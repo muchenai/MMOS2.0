@@ -1,0 +1,41 @@
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Editors and OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Node / pnpm
+node_modules/
+**/node_modules/
+**/dist/
+**/*.tsbuildinfo
+playwright-report/
+test-results/
+
+# Python / uv
+**/.venv/
+**/__pycache__/
+**/.pytest_cache/
+**/.ruff_cache/
+**/.mypy_cache/
+**/.pyright/
+*.py[cod]
+*.egg-info/
+
+# Django runtime
+staticfiles/
+media/
+*.sqlite3
+
+# Runtime data
+.tmp/
+.data/
+coverage/
+htmlcov/
+logs/
+*.log

@@ -1,0 +1,42 @@
+# Enterprise ERP Engineering Rules
+
+本文件是本仓库后续开发的工程约束。用户最新明确要求优先于本文件；技术基线变更时必须同步 README、依赖配置和 ADR。
+
+## 固定技术栈
+
+- 管理端：React 19 + TypeScript + Vite + Ant Design。
+- ERP：Python 3.13 + Django 5.2 LTS + Django Ninja + Django ORM。
+- 数据与异步：PostgreSQL 18 + Redis + Celery；所有环境统一主版本。
+- 登录：Django Session + 飞书 OAuth/SSO；长期令牌不得存入 localStorage。
+- 审批：Django 内部固定轻量审批模块，不引入 BPMN、可视化设计器、复杂会签/或签、动态分支或表达式引擎。
+- Assistant/Agent：位于Django `assistant`模块；当前不引入独立Agent服务或模型运行时，形成明确用例后再评审依赖。
+- 文件：火山引擎 TOS，通过 Django Storage 统一访问。
+- 部署：单服务器 Docker Compose + Nginx；未经明确需求不得引入 Kubernetes。
+- 测试：后端与 Agent 使用 Pytest，关键用户流程使用 Playwright。
+
+## Django 模块边界
+
+- ERP 业务模块位于 `apps/erp-server/src/modules/<module>`。
+- 运行时模块固定为`iam`、`organization`、`hr`、`annotation`、`payroll`、`approval`、`integration`、`audit`和`assistant`；新增模块必须先证明不能并入现有职责。
+- `api.py` 仅定义 Django Ninja 路由和 DTO；`services.py` 负责编排、事务、权限和状态变更；`models.py` 只定义本模块数据；`tasks.py` 承载可重试的 Celery 入口。
+- 跨模块写操作必须调用目标模块 `services.py` 的公开服务，不得跨模块直接保存对方 Model。
+- 查询若跨多个模块，先建立明确的查询服务或只读投影，不把复杂业务逻辑塞进 API 层。
+- 业务状态由领域模块拥有；`approval` 只拥有审批定义、实例、任务、动作和流转记录。
+- 数据库变更必须使用 Django Migration；已应用 Migration 不得改写。
+
+## Assistant 与集成边界
+
+- `assistant`必须使用真实Django用户上下文并调用目标模块`services.py`，不得直接保存其他模块Model。
+- Assistant执行操作必须做身份、权限、数据范围、参数、幂等和审计校验；只生成建议时要与执行动作明确区分。
+- 飞书、TOS 和其他外部系统经 `integration` 模块适配；业务模块只使用 Django `default_storage`，不得直接调用 TOS SDK；外部副作用通过 `transaction.on_commit` 投递 Celery。
+- Celery 任务必须具备幂等键、有限重试和失败可观测性。外部通知失败不能反向判定 ERP 事务失败。
+- Redis 只用于缓存、锁、限流、Celery Broker/Backend 和短期状态。
+
+## 交付约束
+
+- 字段未确认时只建立模块、接口边界、测试底座与文档，不猜测数据库字段和审批流程。
+- REST 契约由 Django Ninja 生成并快照到 `contracts/openapi`，再生成 `packages/api-client`。
+- 后端改动至少运行 Ruff、`pytest`、`python manage.py check` 和 Migration 漂移检查。
+- 前端改动至少运行 ESLint、TypeScript、Vitest；关键业务闭环补 Playwright。
+- OpenAPI 或 API 路由变更必须重新执行 `pnpm api-client:generate` 并提交契约与生成代码。
+- 日志不得包含 Session、Token、密码、工资明细、身份证件或完整简历正文。

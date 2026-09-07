@@ -1,0 +1,119 @@
+name: enterprise-erp
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-enterprise_erp}
+      POSTGRES_USER: ${POSTGRES_USER:-enterprise_erp}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    restart: unless-stopped
+
+  redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    volumes:
+      - redis-data:/data
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    restart: unless-stopped
+
+  erp-server:
+    image: enterprise-erp-server:local
+    build:
+      context: ../../apps/erp-server
+    environment: &erp-environment
+      DJANGO_SETTINGS_MODULE: erp_server.settings.production
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-development-only-secret-key-change-before-production-123456}
+      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1,erp.local,erp-server}
+      DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:-http://localhost,http://erp.local}
+      DJANGO_SESSION_COOKIE_SECURE: ${DJANGO_SESSION_COOKIE_SECURE:-false}
+      POSTGRES_DB: ${POSTGRES_DB:-enterprise_erp}
+      POSTGRES_USER: ${POSTGRES_USER:-enterprise_erp}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/1
+      CELERY_RESULT_BACKEND: redis://redis:6379/2
+      TOS_ENABLED: ${TOS_ENABLED:-false}
+      TOS_ENDPOINT: ${TOS_ENDPOINT:-}
+      TOS_REGION: ${TOS_REGION:-cn-beijing}
+      TOS_BUCKET_NAME: ${TOS_BUCKET_NAME:-}
+      TOS_ACCESS_KEY: ${TOS_ACCESS_KEY:-}
+      TOS_SECRET_KEY: ${TOS_SECRET_KEY:-}
+      TOS_SECURITY_TOKEN: ${TOS_SECURITY_TOKEN:-}
+      TOS_KEY_PREFIX: ${TOS_KEY_PREFIX:-enterprise-erp}
+      TOS_CUSTOM_DOMAIN: ${TOS_CUSTOM_DOMAIN:-}
+      TOS_SIGNED_URL_EXPIRE_SECONDS: ${TOS_SIGNED_URL_EXPIRE_SECONDS:-3600}
+      FEISHU_CLIENT_ID: ${FEISHU_CLIENT_ID:-}
+      FEISHU_CLIENT_SECRET: ${FEISHU_CLIENT_SECRET:-}
+      FEISHU_REDIRECT_URI: ${FEISHU_REDIRECT_URI:-http://localhost/api/v1/auth/feishu/callback}
+    command: ["sh", "-c", "python manage.py migrate --noinput && python manage.py collectstatic --noinput && gunicorn erp_server.wsgi:application --bind 0.0.0.0:8080 --workers 3 --access-logfile -"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health/ready', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    expose:
+      - "8080"
+    volumes:
+      - django-static:/app/staticfiles
+    restart: unless-stopped
+
+  celery-worker:
+    image: enterprise-erp-server:local
+    user: "65534:65534"
+    environment: *erp-environment
+    command: ["celery", "-A", "erp_server", "worker", "--loglevel=INFO", "--concurrency=2"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      erp-server:
+        condition: service_healthy
+    restart: unless-stopped
+
+  nginx:
+    build:
+      context: ../..
+      dockerfile: deploy/compose/Dockerfile.nginx
+    depends_on:
+      erp-server:
+        condition: service_healthy
+    ports:
+      - "80:80"
+    volumes:
+      - django-static:/var/www/django-static:ro
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--spider", "http://127.0.0.1/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  redis-data:
+  django-static:

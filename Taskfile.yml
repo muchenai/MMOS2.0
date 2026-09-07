@@ -1,0 +1,65 @@
+version: "3"
+
+tasks:
+  setup:
+    desc: Install locked JavaScript and Django dependencies
+    cmds:
+      - pnpm install --frozen-lockfile
+      - pnpm --filter @enterprise-erp/e2e exec playwright install chromium
+      - cd apps/erp-server && uv sync --locked --dev
+
+  up:
+    desc: Start the single-server development stack
+    cmds:
+      - docker compose -f deploy/compose/compose.yaml up -d --build
+
+  down:
+    cmds:
+      - docker compose -f deploy/compose/compose.yaml down
+
+  web:dev:
+    cmds:
+      - pnpm dev:web
+
+  web:test:
+    cmds:
+      - pnpm lint
+      - pnpm typecheck
+      - pnpm test:web
+      - pnpm build:web
+
+  server:dev:
+    cmds:
+      - cd apps/erp-server && uv run python manage.py runserver 0.0.0.0:8080
+
+  server:test:
+    cmds:
+      - cd apps/erp-server && uv run python manage.py check
+      - cd apps/erp-server && uv run python manage.py makemigrations --check --dry-run
+      - cd apps/erp-server && uv run pytest
+      - cd apps/erp-server && uv run ruff check .
+      - cd apps/erp-server && uv run ruff format --check .
+
+  server:migrate:
+    desc: Apply migrations to the configured PostgreSQL database
+    cmds:
+      - cd apps/erp-server && uv run python manage.py migrate --noinput
+
+  contracts:generate:
+    cmds:
+      - pnpm api-client:generate
+
+  contracts:check:
+    cmds:
+      - pnpm contracts:check
+
+  e2e:
+    cmds:
+      - pnpm test:e2e
+
+  verify:
+    cmds:
+      - task: web:test
+      - task: server:test
+      - task: contracts:check
+      - docker compose -f deploy/compose/compose.yaml config --quiet

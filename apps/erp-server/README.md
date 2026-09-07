@@ -1,0 +1,19 @@
+# ERP Server
+
+Django 5.2 LTS 模块化单体，是 ERP 业务规则、事务和数据的唯一权威源。
+
+## 约定
+
+- HTTP：Django Ninja，统一挂载在 `/api/v1/`，OpenAPI 文档位于 `/api/v1/docs`。
+- 登录：Django Session；飞书 OAuth 由 `modules.iam` 接入并映射到 ERP 用户。
+- 异步：事务成功后通过 `transaction.on_commit` 投递 Celery；任务必须幂等。
+- 数据库：所有环境统一使用 PostgreSQL 18 和 Django Migration。
+- 文件：`modules.integration.storage.TOSStorage` 使用火山引擎官方 SDK 接入 TOS；模型和服务只依赖 Django `default_storage`。
+- 模块之间的写操作调用对方服务层，不直接保存对方模型。
+- Assistant：`modules.assistant`使用真实ERP用户上下文，只编排领域服务，不建立第二套数据访问层。
+
+运行时模块限定为`iam`、`organization`、`hr`、`annotation`、`payroll`、`approval`、`integration`、`audit`和`assistant`。
+
+业务字段未确认前，模块只保留结构与职责说明。`iam.User` 作为技术性自定义用户模型会在第一次迁移中建立，以避免上线后再切换 Django 用户模型。
+
+存活检查为`/health/live`，就绪检查为`/health/ready`；后者会实际检查 PostgreSQL 和 Redis。从仓库根目录执行`pnpm api-client:generate`可导出 OpenAPI 并重新生成 TypeScript Client。

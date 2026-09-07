@@ -1,0 +1,20 @@
+{
+  "name": "@enterprise-erp/api-client",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "generate": "openapi-typescript ../../contracts/openapi/schema.json -o src/generated/schema.d.ts",
+    "typecheck": "tsc -p tsconfig.json --pretty false"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "openapi-fetch": "^0.15.2"
+  },
+  "devDependencies": {
+    "openapi-typescript": "^7.13.0",
+    "typescript": "5.9.3"
+  }
+}

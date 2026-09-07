@@ -1,0 +1,103 @@
+name: Engineering baseline
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: enterprise_erp
+          POSTGRES_USER: enterprise_erp
+          POSTGRES_PASSWORD: ci-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U enterprise_erp -d enterprise_erp"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:8-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    env:
+      DJANGO_SETTINGS_MODULE: erp_server.settings.test
+      POSTGRES_DB: enterprise_erp
+      POSTGRES_USER: enterprise_erp
+      POSTGRES_PASSWORD: ci-only-password
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: 5432
+      REDIS_URL: redis://127.0.0.1:6379/0
+      CELERY_BROKER_URL: redis://127.0.0.1:6379/1
+      CELERY_RESULT_BACKEND: redis://127.0.0.1:6379/2
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.27.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: 0.11.14
+          python-version: "3.13.13"
+          enable-cache: true
+          cache-dependency-glob: apps/erp-server/uv.lock
+
+      - name: Install JavaScript dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Python dependencies
+        working-directory: apps/erp-server
+        run: uv sync --locked --dev
+
+      - name: Verify frontend
+        run: |
+          pnpm lint
+          pnpm typecheck
+          pnpm test:web
+          pnpm build:web
+
+      - name: Verify Django and migrations
+        working-directory: apps/erp-server
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+          uv run python manage.py check
+          uv run python manage.py makemigrations --check --dry-run
+          uv run python manage.py migrate --noinput
+          uv run pytest
+
+      - name: Verify generated contracts
+        run: |
+          pnpm contracts:check
+          pnpm --filter @enterprise-erp/api-client typecheck
+
+      - name: Validate and build deployment images
+        run: |
+          docker compose -f deploy/compose/compose.yaml config --quiet
+          docker compose -f deploy/compose/compose.yaml build erp-server nginx
+
+      - name: Install Playwright browser
+        run: pnpm --filter @enterprise-erp/e2e exec playwright install --with-deps chromium
+
+      - name: Run Playwright smoke test
+        run: pnpm test:e2e

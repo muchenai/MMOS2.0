@@ -1,0 +1,158 @@
+import os
+from pathlib import Path
+
+from django.core.exceptions import ImproperlyConfigured
+
+
+def env_bool(name: str, default: bool = False) -> bool:
+    return os.getenv(name, str(default)).lower() in {"1", "true", "yes", "on"}
+
+
+def env_list(name: str, default: str = "") -> list[str]:
+    return [item.strip() for item in os.getenv(name, default).split(",") if item.strip()]
+
+
+BASE_DIR = Path(__file__).resolve().parents[3]
+
+SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "unsafe-development-key-change-before-production")
+DEBUG = env_bool("DJANGO_DEBUG")
+ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
+CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
+
+INSTALLED_APPS = [
+    "django.contrib.admin",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    "modules.iam.apps.IamConfig",
+    "modules.organization.apps.OrganizationConfig",
+    "modules.hr.apps.HrConfig",
+    "modules.annotation.apps.AnnotationConfig",
+    "modules.payroll.apps.PayrollConfig",
+    "modules.approval.apps.ApprovalConfig",
+    "modules.integration.apps.IntegrationConfig",
+    "modules.audit.apps.AuditConfig",
+    "modules.assistant.apps.AssistantConfig",
+]
+
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+]
+
+ROOT_URLCONF = "erp_server.urls"
+WSGI_APPLICATION = "erp_server.wsgi.application"
+ASGI_APPLICATION = "erp_server.asgi.application"
+
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
+            ],
+        },
+    },
+]
+
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": os.getenv("POSTGRES_DB", "enterprise_erp"),
+        "USER": os.getenv("POSTGRES_USER", "enterprise_erp"),
+        "PASSWORD": os.getenv("POSTGRES_PASSWORD", "change-me"),
+        "HOST": os.getenv("POSTGRES_HOST", "localhost"),
+        "PORT": os.getenv("POSTGRES_PORT", "5432"),
+        "CONN_MAX_AGE": 60,
+        "CONN_HEALTH_CHECKS": True,
+        "OPTIONS": {"connect_timeout": int(os.getenv("POSTGRES_CONNECT_TIMEOUT", "3"))},
+    }
+}
+
+CACHES = {
+    "default": {
+        "BACKEND": "django_redis.cache.RedisCache",
+        "LOCATION": os.getenv("REDIS_URL", "redis://localhost:6379/0"),
+        "OPTIONS": {"CLIENT_CLASS": "django_redis.client.DefaultClient"},
+    }
+}
+
+AUTH_USER_MODEL = "iam.User"
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+]
+
+LANGUAGE_CODE = "zh-hans"
+TIME_ZONE = "Asia/Shanghai"
+USE_I18N = True
+USE_TZ = True
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SECURE = env_bool("DJANGO_SESSION_COOKIE_SECURE")
+SESSION_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_HTTPONLY = False
+CSRF_COOKIE_SECURE = SESSION_COOKIE_SECURE
+CSRF_COOKIE_SAMESITE = "Lax"
+
+STATIC_URL = "/static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
+MEDIA_URL = "/media/"
+MEDIA_ROOT = BASE_DIR / "media"
+
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+}
+
+TOS_ENDPOINT = os.getenv("TOS_ENDPOINT", "")
+TOS_REGION = os.getenv("TOS_REGION", "")
+TOS_BUCKET_NAME = os.getenv("TOS_BUCKET_NAME", "")
+TOS_ACCESS_KEY = os.getenv("TOS_ACCESS_KEY", "")
+TOS_SECRET_KEY = os.getenv("TOS_SECRET_KEY", "")
+TOS_SECURITY_TOKEN = os.getenv("TOS_SECURITY_TOKEN", "")
+TOS_KEY_PREFIX = os.getenv("TOS_KEY_PREFIX", "enterprise-erp")
+TOS_CUSTOM_DOMAIN = os.getenv("TOS_CUSTOM_DOMAIN", "")
+TOS_SIGNED_URL_EXPIRE_SECONDS = int(os.getenv("TOS_SIGNED_URL_EXPIRE_SECONDS", "3600"))
+TOS_ENABLED = env_bool("TOS_ENABLED", bool(TOS_BUCKET_NAME))
+
+_tos_required_settings = {
+    "TOS_ENDPOINT": TOS_ENDPOINT,
+    "TOS_REGION": TOS_REGION,
+    "TOS_BUCKET_NAME": TOS_BUCKET_NAME,
+    "TOS_ACCESS_KEY": TOS_ACCESS_KEY,
+    "TOS_SECRET_KEY": TOS_SECRET_KEY,
+}
+if TOS_ENABLED:
+    _tos_missing_settings = [name for name, value in _tos_required_settings.items() if not value]
+    if _tos_missing_settings:
+        raise ImproperlyConfigured(
+            "TOS configuration is incomplete; missing: " + ", ".join(_tos_missing_settings)
+        )
+    STORAGES["default"] = {"BACKEND": "modules.integration.storage.TOSStorage"}
+
+CELERY_BROKER_URL = os.getenv("CELERY_BROKER_URL", "redis://localhost:6379/1")
+CELERY_RESULT_BACKEND = os.getenv("CELERY_RESULT_BACKEND", "redis://localhost:6379/2")
+CELERY_TASK_SERIALIZER = "json"
+CELERY_RESULT_SERIALIZER = "json"
+CELERY_ACCEPT_CONTENT = ["json"]
+CELERY_TASK_TRACK_STARTED = True
+CELERY_TASK_TIME_LIMIT = 15 * 60
+
+FEISHU_CLIENT_ID = os.getenv("FEISHU_CLIENT_ID", "")
+FEISHU_CLIENT_SECRET = os.getenv("FEISHU_CLIENT_SECRET", "")
+FEISHU_REDIRECT_URI = os.getenv("FEISHU_REDIRECT_URI", "")

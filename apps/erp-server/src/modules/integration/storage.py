@@ -1,0 +1,144 @@
+"""Django Storage adapter for Volcengine TOS."""
+
+import mimetypes
+import posixpath
+from contextlib import suppress
+from functools import cached_property
+
+import tos
+from django.conf import settings
+from django.core.files.base import File
+from django.core.files.storage import Storage
+from django.utils.deconstruct import deconstructible
+from tos.enum import HttpMethodType
+from tos.exceptions import TosServerError
+
+
+class TOSObjectFile(File):
+    """Expose a streaming TOS response as a Django file."""
+
+    @property
+    def size(self) -> int:
+        return self.file.content_length
+
+    @property
+    def closed(self) -> bool:
+        return bool(getattr(self.file.content, "closed", False))
+
+    def close(self) -> None:
+        close = getattr(self.file.content, "close", None)
+        if close is not None:
+            close()
+
+
+@deconstructible
+class TOSStorage(Storage):
+    """Store private ERP files in Volcengine TOS and return signed URLs."""
+
+    def __init__(
+        self,
+        *,
+        endpoint: str | None = None,
+        region: str | None = None,
+        bucket_name: str | None = None,
+        access_key: str | None = None,
+        secret_key: str | None = None,
+        security_token: str | None = None,
+        key_prefix: str | None = None,
+        custom_domain: str | None = None,
+        signed_url_expire_seconds: int | None = None,
+    ) -> None:
+        self.endpoint = endpoint or settings.TOS_ENDPOINT
+        self.region = region or settings.TOS_REGION
+        self.bucket_name = bucket_name or settings.TOS_BUCKET_NAME
+        self.access_key = access_key or settings.TOS_ACCESS_KEY
+        self.secret_key = secret_key or settings.TOS_SECRET_KEY
+        self.security_token = security_token or settings.TOS_SECURITY_TOKEN or None
+        self.key_prefix = (key_prefix if key_prefix is not None else settings.TOS_KEY_PREFIX).strip(
+            "/"
+        )
+        self.custom_domain = (
+            custom_domain if custom_domain is not None else settings.TOS_CUSTOM_DOMAIN
+        ).strip("/")
+        self.signed_url_expire_seconds = (
+            signed_url_expire_seconds
+            if signed_url_expire_seconds is not None
+            else settings.TOS_SIGNED_URL_EXPIRE_SECONDS
+        )
+
+    @cached_property
+    def client(self) -> tos.TosClientV2:
+        return tos.TosClientV2(
+            self.access_key,
+            self.secret_key,
+            self.endpoint,
+            self.region,
+            security_token=self.security_token,
+        )
+
+    def _object_key(self, name: str) -> str:
+        normalized_name = name.replace("\\", "/").lstrip("/")
+        if not self.key_prefix:
+            return normalized_name
+        return posixpath.join(self.key_prefix, normalized_name)
+
+    def _open(self, name: str, mode: str = "rb") -> TOSObjectFile:
+        if mode not in {"r", "rb"}:
+            raise ValueError("TOSStorage only supports read mode when opening files")
+        response = self.client.get_object(self.bucket_name, self._object_key(name))
+        return TOSObjectFile(response, name=name)
+
+    def _save(self, name: str, content: File) -> str:
+        with suppress(AttributeError, OSError):
+            content.seek(0)
+
+        content_type = getattr(content, "content_type", None)
+        if not content_type:
+            content_type = mimetypes.guess_type(name)[0] or "application/octet-stream"
+
+        self.client.put_object(
+            self.bucket_name,
+            self._object_key(name),
+            content=content,
+            content_length=getattr(content, "size", None),
+            content_type=content_type,
+            forbid_overwrite=True,
+        )
+        return name.replace("\\", "/")
+
+    def delete(self, name: str) -> None:
+        self.client.delete_object(self.bucket_name, self._object_key(name))
+
+    def exists(self, name: str) -> bool:
+        try:
+            self.client.head_object(self.bucket_name, self._object_key(name))
+        except TosServerError as exc:
+            if exc.status_code == 404 and exc.code in {"NoSuchKey", "NotFound"}:
+                return False
+            raise
+        return True
+
+    def size(self, name: str) -> int:
+        response = self.client.head_object(self.bucket_name, self._object_key(name))
+        return response.content_length
+
+    def get_modified_time(self, name: str):
+        response = self.client.head_object(self.bucket_name, self._object_key(name))
+        return response.last_modified
+
+    def url(self, name: str) -> str:
+        object_key = self._object_key(name)
+        options = {}
+        if self.custom_domain:
+            options = {
+                "alternative_endpoint": self.custom_domain,
+                "is_custom_domain": True,
+            }
+        response = self.client.pre_signed_url(
+            HttpMethodType.Http_Method_Get,
+            self.bucket_name,
+            object_key,
+            expires=self.signed_url_expire_seconds,
+            **options,
+        )
+        return response.signed_url
