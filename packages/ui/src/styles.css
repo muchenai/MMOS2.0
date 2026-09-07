@@ -1,0 +1,120 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  min-width: 320px;
+  background: #f8fafc;
+}
+.erp-shell {
+  min-height: 100vh;
+}
+.erp-main,
+.erp-content {
+  min-width: 0;
+}
+.erp-sidebar {
+  position: sticky !important;
+  top: 0;
+  height: 100vh;
+  overflow: auto;
+}
+.erp-brand {
+  min-height: 68px;
+  padding: 24px 20px;
+  color: #fff;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.erp-collapse.ant-btn {
+  margin: 16px 12px;
+  color: #cbd5e1;
+}
+.erp-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 24px;
+  border-bottom: 1px solid #e2e8f0;
+}
+.erp-content {
+  padding: 24px;
+}
+.erp-workspace {
+  display: grid;
+  gap: 20px;
+}
+.erp-page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.erp-page-header h1.ant-typography {
+  margin: 0 0 8px;
+  font-size: 26px;
+}
+.erp-page-header .ant-typography {
+  margin-bottom: 0;
+}
+.erp-filter-panel,
+.erp-table-region {
+  padding: 16px;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  min-width: 0;
+}
+.erp-table-region {
+  overflow-x: auto;
+}
+.erp-mobile-menu.ant-btn {
+  display: none;
+}
+.erp-skip-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  transform: translateY(-160%);
+  padding: 8px 16px;
+  background: #1d4ed8;
+  color: white;
+  z-index: 1500;
+}
+.erp-skip-link:focus {
+  transform: none;
+}
+:where(button, a, input, [tabindex]):focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+@media (max-width: 767px) {
+  .erp-sidebar {
+    display: none;
+  }
+  .erp-mobile-menu.ant-btn {
+    display: inline-flex;
+  }
+  .erp-topbar {
+    padding: 0 12px;
+  }
+  .erp-user-name {
+    display: none;
+  }
+  .erp-content {
+    padding: 16px 12px;
+  }
+  .erp-page-header {
+    flex-direction: column;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,111 @@
+import { useState, type ReactNode } from "react";
+import { Avatar, Button, Drawer, Layout, Menu, Space, Typography } from "antd";
+
+export interface NavigationItem {
+  key: string;
+  label: string;
+  icon?: ReactNode;
+}
+
+interface Props {
+  title: string;
+  displayName: string;
+  items: NavigationItem[];
+  activeKey: string;
+  onNavigate: (key: string) => void;
+  onLogout: () => void;
+  logoutLoading?: boolean;
+  children: ReactNode;
+}
+
+export function AppShell({
+  title,
+  displayName,
+  items,
+  activeKey,
+  onNavigate,
+  onLogout,
+  logoutLoading,
+  children,
+}: Props) {
+  const [collapsed, setCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const navigation = (
+    <Menu
+      theme="dark"
+      mode="inline"
+      selectedKeys={[activeKey]}
+      items={items.map((item) => ({ ...item, type: "item" as const }))}
+      onClick={({ key }) => {
+        onNavigate(key);
+        setMobileOpen(false);
+      }}
+    />
+  );
+  return (
+    <>
+      <a className="erp-skip-link" href="#main-content">
+        跳至主要内容
+      </a>
+      <Layout className="erp-shell">
+        <Layout.Sider
+          className="erp-sidebar"
+          width={248}
+          collapsedWidth={72}
+          collapsed={collapsed}
+          trigger={null}
+        >
+          <div className="erp-brand">{collapsed ? "ERP" : title}</div>
+          <nav aria-label="主要导航">{navigation}</nav>
+          <Button
+            className="erp-collapse"
+            type="text"
+            onClick={() => setCollapsed(!collapsed)}
+            aria-label={collapsed ? "展开侧栏" : "折叠侧栏"}
+          >
+            {collapsed ? "展开" : "折叠侧栏"}
+          </Button>
+        </Layout.Sider>
+        <Drawer
+          title={title}
+          className="erp-mobile-navigation"
+          placement="left"
+          open={mobileOpen}
+          onClose={() => setMobileOpen(false)}
+          styles={{ body: { padding: 0, background: "#0f1b33" } }}
+        >
+          <nav aria-label="移动端导航">{navigation}</nav>
+        </Drawer>
+        <Layout className="erp-main">
+          <Layout.Header className="erp-topbar">
+            <Space>
+              <Button
+                className="erp-mobile-menu"
+                onClick={() => setMobileOpen(true)}
+              >
+                打开导航
+              </Button>
+              <Typography.Text strong>{title}</Typography.Text>
+            </Space>
+            <Space>
+              <Avatar aria-hidden>{displayName.slice(0, 1)}</Avatar>
+              <Typography.Text className="erp-user-name">
+                {displayName}
+              </Typography.Text>
+              <Button onClick={onLogout} loading={logoutLoading}>
+                退出登录
+              </Button>
+            </Space>
+          </Layout.Header>
+          <Layout.Content
+            id="main-content"
+            tabIndex={-1}
+            className="erp-content"
+          >
+            {children}
+          </Layout.Content>
+        </Layout>
+      </Layout>
+    </>
+  );
+}

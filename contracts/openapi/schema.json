@@ -52,6 +52,19 @@
         "title": "AssistantHealthSchema",
         "type": "object"
       },
+      "EventQuery": {
+        "properties": {
+          "page": {
+            "default": 1,
+            "maximum": 10000,
+            "minimum": 1,
+            "title": "Page",
+            "type": "integer"
+          }
+        },
+        "title": "EventQuery",
+        "type": "object"
+      },
       "HealthSchema": {
         "properties": {
           "service": {
@@ -69,12 +82,177 @@
         ],
         "title": "HealthSchema",
         "type": "object"
+      },
+      "LoggedOut": {
+        "properties": {
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "LoggedOut",
+        "type": "object"
+      },
+      "SecurityEvent": {
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "actor_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Id"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "outcome": {
+            "title": "Outcome",
+            "type": "string"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "target_user_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target User Id"
+          }
+        },
+        "required": [
+          "id",
+          "actor_id",
+          "target_user_id",
+          "action",
+          "outcome",
+          "request_id",
+          "created_at"
+        ],
+        "title": "SecurityEvent",
+        "type": "object"
+      },
+      "SecurityEvents": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SecurityEvent"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "SecurityEvents",
+        "type": "object"
+      },
+      "SessionInfo": {
+        "properties": {
+          "authenticated": {
+            "title": "Authenticated",
+            "type": "boolean"
+          },
+          "configured": {
+            "title": "Configured",
+            "type": "boolean"
+          },
+          "sso_enabled": {
+            "title": "Sso Enabled",
+            "type": "boolean"
+          },
+          "user": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SessionUser"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "authenticated",
+          "sso_enabled",
+          "configured",
+          "user"
+        ],
+        "title": "SessionInfo",
+        "type": "object"
+      },
+      "SessionUser": {
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Permissions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "display_name",
+          "employee_no",
+          "permissions"
+        ],
+        "title": "SessionUser",
+        "type": "object"
       }
     },
     "securitySchemes": {
-      "SessionAuth": {
+      "ErpSessionAuth": {
         "in": "cookie",
-        "name": "sessionid",
+        "name": "erp_sessionid",
         "type": "apiKey"
       }
     }
@@ -127,12 +305,52 @@
         },
         "security": [
           {
-            "SessionAuth": []
+            "ErpSessionAuth": []
           }
         ],
         "summary": "Health",
         "tags": [
           "assistant"
+        ]
+      }
+    },
+    "/api/v1/audit/security-events": {
+      "get": {
+        "operationId": "modules_audit_api_security_events",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 10000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityEvents"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Security Events",
+        "tags": [
+          "audit"
         ]
       }
     },
@@ -155,6 +373,127 @@
         "summary": "Health",
         "tags": [
           "system"
+        ]
+      }
+    },
+    "/api/v1/iam/feishu/callback": {
+      "get": {
+        "operationId": "modules_iam_api_feishu_callback",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "State",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "code",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Code",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "error",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Error",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Feishu Callback",
+        "tags": [
+          "iam"
+        ]
+      }
+    },
+    "/api/v1/iam/feishu/login": {
+      "get": {
+        "operationId": "modules_iam_api_feishu_login",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "return_to",
+            "required": false,
+            "schema": {
+              "default": "/",
+              "title": "Return To",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Feishu Login",
+        "tags": [
+          "iam"
+        ]
+      }
+    },
+    "/api/v1/iam/logout": {
+      "post": {
+        "operationId": "modules_iam_api_logout_view",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoggedOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Logout View",
+        "tags": [
+          "iam"
+        ]
+      }
+    },
+    "/api/v1/iam/session": {
+      "get": {
+        "operationId": "modules_iam_api_session",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionInfo"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Session",
+        "tags": [
+          "iam"
         ]
       }
     }

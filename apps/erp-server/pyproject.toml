@@ -11,6 +11,7 @@ dependencies = [
   "django-ninja>=1.4,<2",
   "django-redis>=6,<7",
   "gunicorn>=23,<24",
+  "httpx>=0.28,<1",
   "psycopg[binary,pool]>=3.2,<4",
   "tos>=2.9.2,<3",
 ]

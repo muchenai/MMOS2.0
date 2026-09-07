@@ -62,7 +62,11 @@ services:
       TOS_SIGNED_URL_EXPIRE_SECONDS: ${TOS_SIGNED_URL_EXPIRE_SECONDS:-3600}
       FEISHU_CLIENT_ID: ${FEISHU_CLIENT_ID:-}
       FEISHU_CLIENT_SECRET: ${FEISHU_CLIENT_SECRET:-}
-      FEISHU_REDIRECT_URI: ${FEISHU_REDIRECT_URI:-http://localhost/api/v1/auth/feishu/callback}
+      FEISHU_REDIRECT_URI: ${FEISHU_REDIRECT_URI:-http://localhost/api/v1/iam/feishu/callback}
+      FEISHU_SSO_ENABLED: ${FEISHU_SSO_ENABLED:-false}
+      FEISHU_ALLOWED_TENANT_KEYS: ${FEISHU_ALLOWED_TENANT_KEYS:-}
+      FEISHU_OAUTH_SCOPES: ${FEISHU_OAUTH_SCOPES:-contact:user.employee_id:readonly}
+      GUNICORN_CMD_ARGS: "--access-logformat '%(m)s %(U)s %(s)s %(L)s'"
     command: ["sh", "-c", "python manage.py migrate --noinput && python manage.py collectstatic --noinput && gunicorn erp_server.wsgi:application --bind 0.0.0.0:8080 --workers 3 --access-logfile -"]
     depends_on:
       postgres:

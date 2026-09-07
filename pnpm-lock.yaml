@@ -16,6 +16,9 @@ importers:
       '@enterprise-erp/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
+      '@enterprise-erp/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       antd:
         specifier: ^6.0.0
         version: 6.6.2(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
@@ -90,7 +93,27 @@ importers:
 
   packages/config: {}
 
-  packages/ui: {}
+  packages/ui:
+    dependencies:
+      antd:
+        specifier: ^6.0.0
+        version: 6.6.2(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      react:
+        specifier: ^19.2.0
+        version: 19.2.8
+      react-dom:
+        specifier: ^19.2.0
+        version: 19.2.8(react@19.2.8)
+    devDependencies:
+      '@types/react':
+        specifier: ^19.2.0
+        version: 19.2.18
+      eslint:
+        specifier: ^9.39.4
+        version: 9.39.4
+      typescript:
+        specifier: ^5.9.0
+        version: 5.9.3
 
   tests/e2e:
     devDependencies:

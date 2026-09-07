@@ -63,7 +63,7 @@ apps/erp-server/src/modules/
 cp .env.example .env
 pnpm install --frozen-lockfile
 pnpm --filter @enterprise-erp/e2e exec playwright install chromium
-cd apps/erp-server && uv sync --locked --dev
+(cd apps/erp-server && uv sync --locked --dev)
 docker compose -f deploy/compose/compose.yaml up -d --build
 ```
 
@@ -123,3 +123,22 @@ pnpm test:e2e
 - 本地未启用 TOS 时使用文件系统；生产使用私有 TOS Bucket 和短期签名 URL。
 
 领域范围见 [docs/domain/README.md](docs/domain/README.md)，架构决策见 [docs/adr/README.md](docs/adr/README.md)。
+
+## MMOS 复用落地
+
+管理端已接入公共布局、主题、列表/详情容器、六类页面状态、飞书登录页、会话管理和安全审计。
+Django 已接入 state/PKCE、工号授权匹配、身份绑定、Session/CSRF 和安全事件。
+默认未配置飞书时显示“飞书登录暂未开放”，不会提供模拟登录或本地密码绕过。
+
+员工无需注册 ERP 密码，但必须有内部技术身份和授权来源。当前由最小 LoginGrant 名单预开通，
+HR 主库字段确定后再接管；还没有员工业务表、自动离职同步或完整组织/薪资数据权限。
+
+详见 [飞书 SSO 运维与联调](docs/runbooks/feishu-sso.md) 和
+[MMOS 复用边界 ADR](docs/adr/0005-mmos-reuse-and-feishu-sso.md)。
+
+所有上述命令默认从仓库根目录执行。PowerShell 首次准备环境使用
+`Copy-Item .env.example .env`；依赖同步用 `uv sync --project apps/erp-server --locked --dev`。
+Compose 读取根 `.env`，直接运行 Django 则需要在终端/IDE 注入环境变量。
+运行后端测试前启动 PostgreSQL 18；Pytest 创建独立 `test_enterprise_erp` 测试库，
+不要将测试连接指向生产。Playwright 默认自动启动 Django:18080 与 Vite:4173；
+设置 `E2E_BASE_URL` 时使用已有部署，不另启动进程。

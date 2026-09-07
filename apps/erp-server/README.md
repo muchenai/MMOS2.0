@@ -16,4 +16,8 @@ Django 5.2 LTS 模块化单体，是 ERP 业务规则、事务和数据的唯一
 
 业务字段未确认前，模块只保留结构与职责说明。`iam.User` 作为技术性自定义用户模型会在第一次迁移中建立，以避免上线后再切换 Django 用户模型。
 
+已追加 IAM 技术授权、飞书绑定、一次性 OAuth 尝试和安全事件表；没有新增 HR、标注项目和薪资业务模型。
+使用 `python manage.py provision_sso_access --help` 查看可信运维开通命令。
+飞书默认关闭，配置与联调见根目录 `docs/runbooks/feishu-sso.md`。
+
 存活检查为`/health/live`，就绪检查为`/health/ready`；后者会实际检查 PostgreSQL 和 Redis。从仓库根目录执行`pnpm api-client:generate`可导出 OpenAPI 并重新生成 TypeScript Client。

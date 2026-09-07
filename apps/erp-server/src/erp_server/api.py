@@ -1,5 +1,5 @@
+from django.core.exceptions import PermissionDenied
 from ninja import NinjaAPI, Schema
-from ninja.security import django_auth
 
 from modules.annotation.api import router as annotation_router
 from modules.approval.api import router as approval_router
@@ -7,6 +7,7 @@ from modules.assistant.api import router as assistant_router
 from modules.audit.api import router as audit_router
 from modules.hr.api import router as hr_router
 from modules.iam.api import router as iam_router
+from modules.iam.authentication import erp_session
 from modules.integration.api import router as integration_router
 from modules.organization.api import router as organization_router
 from modules.payroll.api import router as payroll_router
@@ -27,8 +28,13 @@ class HealthSchema(Schema):
 api = NinjaAPI(
     title="Enterprise ERP API",
     version="1.0.0",
-    auth=django_auth,
+    auth=erp_session,
 )
+
+
+@api.exception_handler(PermissionDenied)
+def permission_denied(request, exc):
+    return api.create_response(request, {"detail": "无权访问"}, status=403)
 
 
 @api.get("/", auth=None, tags=["system"], response=ApiRootSchema)

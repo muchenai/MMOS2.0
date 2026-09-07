@@ -1,6 +1,91 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from "@playwright/test";
 
-test('loads the ERP shell', async ({ page }) => {
-  await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Enterprise ERP' })).toBeVisible();
+test("loads the ERP shell", async ({ page }, testInfo) => {
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "Enterprise ERP" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "重新检查登录状态" }),
+  ).toBeVisible();
+  await expect(page.getByText("登录服务暂时不可用")).not.toBeVisible();
+  await page.screenshot({
+    path: testInfo.outputPath("login.png"),
+    fullPage: true,
+  });
+});
+
+test("real anonymous API denies protected access", async ({ request }) => {
+  const session = await request.get("/api/v1/iam/session");
+  expect(session.status()).toBe(200);
+  expect((await session.json()).authenticated).toBe(false);
+  expect((await request.get("/api/v1/assistant/health")).status()).toBe(401);
+  expect((await request.get("/api/v1/audit/security-events")).status()).toBe(
+    401,
+  );
+});
+
+// 页面交互使用明确的合成会话；不把此测试当作真实飞书授权成功。
+test("authorized layout navigates and logs out", async ({ page }, testInfo) => {
+  await page.route("**/api/v1/iam/session", (route) =>
+    route.fulfill({
+      json: {
+        authenticated: true,
+        configured: true,
+        sso_enabled: true,
+        user: {
+          id: 1,
+          display_name: "测试员工",
+          employee_no: "E001",
+          permissions: [],
+        },
+      },
+    }),
+  );
+  await page.route("**/api/v1/iam/logout", (route) =>
+    route.fulfill({ json: { ok: true } }),
+  );
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "工作台" })).toBeVisible();
+  await page.screenshot({
+    path: testInfo.outputPath("workspace.png"),
+    fullPage: true,
+  });
+  await page.getByRole("menuitem", { name: "我的账号" }).click();
+  await expect(page.getByText("E001")).toBeVisible();
+  await page.getByRole("menuitem", { name: "系统说明" }).click();
+  await expect(
+    page.getByText("为单人开发收敛的企业经营管理 ERP"),
+  ).toBeVisible();
+  await page.getByRole("button", { name: /退出/ }).click();
+  await expect(
+    page.getByRole("button", { name: "使用飞书登录" }),
+  ).toBeVisible();
+  await expect(page.getByText("测试员工")).not.toBeVisible();
+});
+
+test("mobile shell and unauthorized audit route", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("**/api/v1/iam/session", (route) =>
+    route.fulfill({
+      json: {
+        authenticated: true,
+        configured: true,
+        sso_enabled: true,
+        user: {
+          id: 1,
+          display_name: "测试员工",
+          employee_no: "E001",
+          permissions: [],
+        },
+      },
+    }),
+  );
+  await page.goto("/audit");
+  await expect(page.getByText("对象不存在或当前账号无权访问")).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
 });

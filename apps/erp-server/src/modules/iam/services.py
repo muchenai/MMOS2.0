@@ -1,1 +1,282 @@
-"""身份、会话、飞书 SSO 与授权的用例、事务与跨模块公开服务。"""
+import base64
+import hashlib
+import secrets
+from datetime import timedelta
+from urllib.parse import urlencode, urlsplit
+from uuid import uuid4
+
+from django.conf import settings
+from django.contrib.auth import login, logout
+from django.core.exceptions import PermissionDenied
+from django.db import IntegrityError, transaction
+from django.db.models import F
+from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.debug import sensitive_variables
+
+from modules.audit.services import record_security_event
+from modules.integration.feishu.oauth_client import AUTHORIZE_URL, FeishuOAuthClient
+
+from .models import FeishuIdentity, LoginGrant, OAuthAttempt, User
+
+
+class LoginRejected(Exception):
+    pass
+
+
+def safe_return_to(value):
+    if not isinstance(value, str) or len(value) > 500 or not value.startswith("/"):
+        return "/"
+    if (
+        value.startswith("//")
+        or "\\" in value
+        or any(ord(ch) < 32 or ord(ch) == 127 for ch in value)
+    ):
+        return "/"
+    if not url_has_allowed_host_and_scheme(value, allowed_hosts=set()):
+        return "/"
+    if urlsplit(value).path.startswith(("/api/", "/login", "/admin/login", "/admin/logout")):
+        return "/"
+    return value
+
+
+def sso_configured():
+    try:
+        uri = urlsplit(settings.FEISHU_REDIRECT_URI)
+        hostname = uri.hostname
+    except ValueError:
+        return False
+    valid_uri = uri.scheme == "https" or (
+        not settings.SESSION_COOKIE_SECURE
+        and uri.scheme == "http"
+        and hostname in {"localhost", "127.0.0.1"}
+    )
+    return bool(
+        settings.FEISHU_SSO_ENABLED
+        and settings.FEISHU_CLIENT_ID
+        and settings.FEISHU_CLIENT_SECRET
+        and settings.FEISHU_ALLOWED_TENANT_KEYS
+        and valid_uri
+        and uri.netloc
+        and not uri.username
+        and not uri.password
+        and not uri.query
+        and not uri.fragment
+        and uri.path == "/api/v1/iam/feishu/callback"
+    )
+
+
+def digest(value):
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+@sensitive_variables()
+def start_login(request, return_to="/"):
+    if not sso_configured():
+        raise LoginRejected("sso_unavailable")
+    browser = request.session.get("sso_browser") or secrets.token_urlsafe(32)
+    request.session["sso_browser"] = browser
+    state, verifier = secrets.token_urlsafe(32), secrets.token_urlsafe(48)
+    challenge = (
+        base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+    )
+    OAuthAttempt.objects.create(
+        state_hash=digest(state),
+        browser_hash=digest(browser),
+        code_verifier=verifier,
+        return_to=safe_return_to(return_to),
+        expires_at=timezone.now() + timedelta(minutes=10),
+    )
+    record_security_event("login_started", request_id=request.request_id)
+    return (
+        AUTHORIZE_URL
+        + "?"
+        + urlencode(
+            {
+                "client_id": settings.FEISHU_CLIENT_ID,
+                "response_type": "code",
+                "redirect_uri": settings.FEISHU_REDIRECT_URI,
+                "state": state,
+                "code_challenge": challenge,
+                "code_challenge_method": "S256",
+                "scope": " ".join(settings.FEISHU_OAUTH_SCOPES),
+            }
+        )
+    )
+
+
+@sensitive_variables()
+def consume_attempt(request, state):
+    browser = request.session.get("sso_browser", "")
+    if not state or len(state) > 256 or not browser:
+        raise LoginRejected("state_invalid")
+    with transaction.atomic():
+        attempt = OAuthAttempt.objects.select_for_update().filter(state_hash=digest(state)).first()
+        if (
+            not attempt
+            or attempt.consumed_at
+            or attempt.expires_at <= timezone.now()
+            or not secrets.compare_digest(attempt.browser_hash, digest(browser))
+        ):
+            raise LoginRejected("state_invalid")
+        verifier, return_to = attempt.code_verifier, attempt.return_to
+        attempt.code_verifier = ""
+        attempt.consumed_at = timezone.now()
+        attempt.save(update_fields=["code_verifier", "consumed_at"])
+    return verifier, return_to
+
+
+@transaction.atomic
+def resolve_identity(profile):
+    if profile.tenant_key not in settings.FEISHU_ALLOWED_TENANT_KEYS:
+        raise LoginRejected("tenant_denied")
+    grant = (
+        LoginGrant.objects.select_for_update()
+        .filter(
+            tenant_key=profile.tenant_key,
+            employee_no=profile.employee_no,
+            is_active=True,
+        )
+        .first()
+    )
+    if not grant:
+        raise LoginRejected("employee_not_provisioned")
+    user = User.objects.select_for_update().get(pk=grant.user_id)
+    if not user.is_active:
+        raise LoginRejected("account_inactive")
+    identity = FeishuIdentity.objects.filter(
+        app_id=settings.FEISHU_CLIENT_ID,
+        tenant_key=profile.tenant_key,
+        open_id=profile.open_id,
+    ).first()
+    if identity:
+        if (
+            not identity.is_active
+            or identity.user_id != user.pk
+            or identity.employee_no != profile.employee_no
+        ):
+            raise LoginRejected("identity_conflict")
+    else:
+        try:
+            with transaction.atomic():
+                identity = FeishuIdentity.objects.create(
+                    user=user,
+                    app_id=settings.FEISHU_CLIENT_ID,
+                    tenant_key=profile.tenant_key,
+                    open_id=profile.open_id,
+                    union_id=profile.union_id,
+                    feishu_user_id=profile.user_id,
+                    employee_no=profile.employee_no,
+                )
+        except IntegrityError:
+            raise LoginRejected("identity_conflict") from None
+    return user, identity
+
+
+@sensitive_variables()
+def complete_login(request, *, state, code, error=""):
+    if not sso_configured():
+        raise LoginRejected("sso_unavailable")
+    verifier, return_to = consume_attempt(request, state)
+    if error:
+        raise LoginRejected("access_denied")
+    if not code or len(code) > 2048:
+        raise LoginRejected("code_missing")
+    profile = FeishuOAuthClient().fetch_profile(code, verifier)
+    with transaction.atomic():
+        user, identity = resolve_identity(profile)
+        record_security_event("login_succeeded", actor=user, request_id=request.request_id)
+        login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+        request.session["iam_identity_id"] = identity.pk
+        request.session["iam_auth_version"] = user.auth_version
+        request.session.set_expiry(settings.SESSION_COOKIE_AGE)
+    return safe_return_to(return_to)
+
+
+def current_actor(request):
+    user = request.user
+    if not user.is_authenticated:
+        return None
+    # 普通 Django admin/password session 不能作为业务 API 的认证旁路。
+    identity = FeishuIdentity.objects.filter(
+        pk=request.session.get("iam_identity_id"),
+        user=user,
+        is_active=True,
+        app_id=settings.FEISHU_CLIENT_ID,
+        tenant_key__in=settings.FEISHU_ALLOWED_TENANT_KEYS,
+    ).first()
+    grant = LoginGrant.objects.filter(user=user, is_active=True).first()
+    if (
+        not settings.FEISHU_SSO_ENABLED
+        or not identity
+        or not grant
+        or not user.is_active
+        or user.auth_version != request.session.get("iam_auth_version")
+        or grant.employee_no != identity.employee_no
+        or grant.tenant_key != identity.tenant_key
+    ):
+        record_security_event("session_revoked", actor=user, request_id=request.request_id)
+        logout(request)
+        return None
+    return user
+
+
+def session_info(request):
+    user = current_actor(request)
+    grant = LoginGrant.objects.get(user=user) if user else None
+    return {
+        "authenticated": bool(user),
+        "sso_enabled": settings.FEISHU_SSO_ENABLED,
+        "configured": sso_configured(),
+        "user": {
+            "id": user.pk,
+            "display_name": grant.display_name,
+            "employee_no": grant.employee_no,
+            "permissions": sorted(user.get_all_permissions()),
+        }
+        if user
+        else None,
+    }
+
+
+def end_session(request):
+    record_security_event("logout", actor=request.user, request_id=request.request_id)
+    logout(request)
+
+
+@transaction.atomic
+def provision_access(*, tenant_key, employee_no, display_name, administrator=False):
+    if not all(
+        isinstance(value, str) and value.strip()
+        for value in (tenant_key, employee_no, display_name)
+    ):
+        raise ValueError("Tenant, employee number and display name are required")
+    if len(tenant_key) > 128 or len(employee_no) > 64 or len(display_name) > 128:
+        raise ValueError("Identity field exceeds maximum length")
+    # 不自动更新既有授权或抢占已使用的工号。
+    user = User(
+        username=f"feishu_{uuid4().hex}", is_staff=administrator, is_superuser=administrator
+    )
+    user.set_unusable_password()
+    user.save()
+    grant = LoginGrant.objects.create(
+        user=user,
+        tenant_key=tenant_key.strip(),
+        employee_no=employee_no.strip(),
+        display_name=display_name.strip(),
+    )
+    # 可信 CLI 的操作者不是该新员工；不伪造“员工给自己开权限”。
+    record_security_event("access_provisioned", target_user=user)
+    return grant
+
+
+@transaction.atomic
+def disable_access(*, user_id, actor):
+    if not actor.is_active or not actor.is_superuser:
+        raise PermissionDenied
+    # 与登录一致：先锁授权记录，再锁用户，避免反向加锁死锁。
+    grant = LoginGrant.objects.select_for_update().get(user_id=user_id)
+    user = User.objects.select_for_update().get(pk=user_id)
+    LoginGrant.objects.filter(pk=grant.pk).update(is_active=False, updated_at=timezone.now())
+    User.objects.filter(pk=user.pk).update(is_active=False, auth_version=F("auth_version") + 1)
+    record_security_event("access_disabled", actor=actor, target_user=user)

@@ -41,6 +41,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/audit/security-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Security Events */
+        get: operations["modules_audit_api_security_events"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -50,6 +67,74 @@ export interface paths {
         };
         /** Health */
         get: operations["erp_server_api_health"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/iam/feishu/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Feishu Callback */
+        get: operations["modules_iam_api_feishu_callback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/iam/feishu/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Feishu Login */
+        get: operations["modules_iam_api_feishu_login"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/iam/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Logout View */
+        post: operations["modules_iam_api_logout_view"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/iam/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Session */
+        get: operations["modules_iam_api_session"];
         put?: never;
         post?: never;
         delete?: never;
@@ -82,12 +167,73 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** EventQuery */
+        EventQuery: {
+            /**
+             * Page
+             * @default 1
+             */
+            page: number;
+        };
         /** HealthSchema */
         HealthSchema: {
             /** Service */
             service: string;
             /** Status */
             status: string;
+        };
+        /** LoggedOut */
+        LoggedOut: {
+            /** Ok */
+            ok: boolean;
+        };
+        /** SecurityEvent */
+        SecurityEvent: {
+            /** Action */
+            action: string;
+            /** Actor Id */
+            actor_id: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: number;
+            /** Outcome */
+            outcome: string;
+            /** Request Id */
+            request_id: string | null;
+            /** Target User Id */
+            target_user_id: number | null;
+        };
+        /** SecurityEvents */
+        SecurityEvents: {
+            /** Items */
+            items: components["schemas"]["SecurityEvent"][];
+            /** Total */
+            total: number;
+        };
+        /** SessionInfo */
+        SessionInfo: {
+            /** Authenticated */
+            authenticated: boolean;
+            /** Configured */
+            configured: boolean;
+            /** Sso Enabled */
+            sso_enabled: boolean;
+            user: components["schemas"]["SessionUser"] | null;
+        };
+        /** SessionUser */
+        SessionUser: {
+            /** Display Name */
+            display_name: string;
+            /** Employee No */
+            employee_no: string;
+            /** Id */
+            id: number;
+            /** Permissions */
+            permissions: string[];
         };
     };
     responses: never;
@@ -138,6 +284,28 @@ export interface operations {
             };
         };
     };
+    modules_audit_api_security_events: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityEvents"];
+                };
+            };
+        };
+    };
     erp_server_api_health: {
         parameters: {
             query?: never;
@@ -154,6 +322,88 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthSchema"];
+                };
+            };
+        };
+    };
+    modules_iam_api_feishu_callback: {
+        parameters: {
+            query?: {
+                state?: string;
+                code?: string;
+                error?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    modules_iam_api_feishu_login: {
+        parameters: {
+            query?: {
+                return_to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    modules_iam_api_logout_view: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoggedOut"];
+                };
+            };
+        };
+    };
+    modules_iam_api_session: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionInfo"];
                 };
             };
         };
