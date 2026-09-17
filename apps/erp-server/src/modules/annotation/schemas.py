@@ -1,0 +1,218 @@
+from datetime import date, datetime
+from typing import Annotated, Literal
+
+from ninja import Schema
+from pydantic import Field, model_validator
+
+from erp_server.business import NonEmpty, PositiveId, StrictSchema
+
+Offset = Annotated[int, Field(ge=0)]
+Limit = Annotated[int, Field(ge=1, le=100)]
+
+
+class Capabilities(Schema):
+    can_view_projects: bool
+    can_edit_projects: bool
+    manage_all_projects: bool
+    manage_customers: bool
+    manage_people: bool
+    manage_person_links: bool
+    person_id: int | None
+
+
+class CustomerInput(StrictSchema):
+    customer_code: NonEmpty = Field(max_length=64)
+    customer_name: NonEmpty = Field(max_length=200)
+    project_prefix: str = Field(pattern=r"^[A-Z][A-Z0-9]{0,15}$")
+    status: Literal["ACTIVE", "INACTIVE"] = "ACTIVE"
+
+
+class CustomerOut(Schema):
+    customer_id: int
+    customer_code: str
+    customer_name: str
+    project_prefix: str | None
+    status: str
+
+
+class CustomerPage(Schema):
+    count: int
+    items: list[CustomerOut]
+
+
+class RequirementInput(StrictSchema):
+    name: NonEmpty = Field(max_length=200)
+    customer_id: PositiveId
+    business_type: NonEmpty = Field(max_length=100)
+    confidentiality_level: NonEmpty = Field(max_length=100)
+    business_tags: str = Field(default="", max_length=1000)
+    domain_knowledge: str = Field(default="", max_length=2000)
+    languages: str = Field(default="", max_length=500)
+    tool_capabilities: str = Field(default="", max_length=2000)
+    rule_document_url: str = Field(default="", max_length=2000)
+    claim_deadline: date | None = None
+    personnel_profile: str = Field(default="", max_length=4000)
+    headcount: Annotated[int, Field(ge=1, le=2147483647)] | None = None
+    personnel_level: str = Field(default="", max_length=200)
+    expected_city: str = Field(default="", max_length=200)
+    resource_start_date: date | None = None
+    resource_end_date: date | None = None
+    target_efficiency: str = Field(default="", max_length=2000)
+    target_accuracy: str = Field(default="", max_length=2000)
+    accepts_part_time: bool | None = None
+    daily_hours: str = Field(default="", max_length=1000)
+
+
+class RequirementUpdate(RequirementInput):
+    version: PositiveId
+
+
+class RequirementOut(RequirementInput):
+    id: int
+    version: int
+    status: str
+
+
+class RequirementPage(Schema):
+    count: int
+    items: list[RequirementOut]
+
+
+class ProjectCreate(StrictSchema):
+    idempotency_key: NonEmpty = Field(max_length=128)
+    project_name: NonEmpty = Field(max_length=200)
+    requirement_id: PositiveId
+    purpose: NonEmpty = Field(max_length=1000)
+    pm_id: PositiveId
+    parent_id: PositiveId | None = None
+    remarks: str = Field(default="", max_length=4000)
+    management_document_url: str = Field(default="", max_length=2000)
+    key_progress: str = Field(default="", max_length=4000)
+    started_on: date | None = None
+    ended_on: date | None = None
+
+
+class ProjectUpdate(StrictSchema):
+    version: PositiveId
+    project_name: NonEmpty | None = Field(default=None, max_length=200)
+    purpose: NonEmpty | None = Field(default=None, max_length=1000)
+    remarks: str | None = Field(default=None, max_length=4000)
+    management_document_url: str | None = Field(default=None, max_length=2000)
+    key_progress: str | None = Field(default=None, max_length=4000)
+    business_type: NonEmpty | None = Field(default=None, max_length=100)
+    confidentiality_level: NonEmpty | None = Field(default=None, max_length=100)
+    started_on: date | None = None
+    ended_on: date | None = None
+
+    @model_validator(mode="after")
+    def disallow_explicit_null_strings(self):
+        for field in self.model_fields_set - {"started_on", "ended_on"}:
+            if getattr(self, field) is None:
+                raise ValueError("非日期字段不可为空")
+        return self
+
+
+class ReassignInput(StrictSchema):
+    version: PositiveId
+    pm_id: PositiveId
+    reason: NonEmpty = Field(max_length=1000)
+
+
+class VoidInput(StrictSchema):
+    version: PositiveId
+    reason: NonEmpty = Field(max_length=1000)
+
+
+class ParentSummary(Schema):
+    project_code: str
+    project_name: str
+
+
+class ProjectOut(Schema):
+    project_id: int
+    project_code: str
+    project_name: str
+    requirement_id: int
+    requirement_name: str
+    purpose: str
+    customer_id: int
+    customer_name: str
+    pm_id: int
+    pm_name: str
+    parent: ParentSummary | None
+    remarks: str
+    management_document_url: str
+    key_progress: str
+    business_type: str
+    confidentiality_level: str
+    started_on: date | None
+    ended_on: date | None
+    status: str
+    version: int
+    created_at: datetime
+    updated_at: datetime
+    can_edit: bool
+    can_reassign: bool
+    can_void: bool
+
+
+class ProjectPage(Schema):
+    count: int
+    items: list[ProjectOut]
+
+
+class Option(Schema):
+    id: int
+    label: str
+
+
+class Options(Schema):
+    count: int
+    items: list[Option]
+
+
+class StatusEntry(Schema):
+    history_id: int
+    from_status: str
+    to_status: str
+    changed_by_id: int | None
+    changed_at: datetime
+    reason: str
+
+
+class OperationEntry(Schema):
+    id: int
+    actor_id: int
+    action: str
+    before: dict
+    after: dict
+    reason: str
+    created_at: datetime
+
+
+class ApplicationProjectSnapshot(Schema):
+    project_name: str
+    requirement_id: int
+    purpose: str
+    pm_id: int
+    parent_id: int | None
+    remarks: str
+    management_document_url: str
+    key_progress: str
+    started_on: date | None
+    ended_on: date | None
+    requirement: RequirementOut
+
+
+class ApplicationOut(Schema):
+    id: int
+    actor_id: int
+    created_at: datetime
+    source: Literal["ERP_WEB"]
+    snapshot: ApplicationProjectSnapshot
+
+
+class ProjectHistory(Schema):
+    statuses: list[StatusEntry]
+    operations: list[OperationEntry]
+    application: ApplicationOut

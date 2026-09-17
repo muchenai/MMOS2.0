@@ -1,0 +1,24 @@
+from django.contrib.auth.models import Group, Permission
+from django.db import transaction
+
+
+@transaction.atomic
+def initialize_project_roles():
+    """Create role templates only; never assign users or elevate existing broad groups."""
+    roles = {
+        "ERP Project PMO": ("annotation.manage_all_projects",),
+        "ERP Project PM": ("annotation.view_project", "annotation.change_project"),
+        "ERP Project Administrator": (
+            "hr.manage_people",
+            "iam.manage_person_links",
+            "annotation.manage_customers",
+        ),
+    }
+    for name, permissions in roles.items():
+        group, _ = Group.objects.get_or_create(name=name)
+        for label in permissions:
+            app, codename = label.split(".")
+            group.permissions.add(
+                Permission.objects.get(content_type__app_label=app, codename=codename)
+            )
+    return list(roles)

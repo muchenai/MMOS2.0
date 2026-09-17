@@ -1,0 +1,137 @@
+import hashlib
+import json
+from zoneinfo import ZoneInfo
+
+from django.core.serializers.json import DjangoJSONEncoder
+from django.db import connection, transaction
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from ninja.errors import HttpError
+
+from erp_server.business import validated
+from modules.audit.services import record_business_operation
+from modules.hr.models import Person
+
+from ..models import (
+    Customer,
+    Project,
+    ProjectCodeSequence,
+    ProjectInitiationRequest,
+    ProjectRequirement,
+    ProjectStatusHistory,
+)
+from ..schemas import ProjectCreate, RequirementInput
+from .access import check_dates, check_url, project_result, project_snapshot, require_pmo
+
+
+def valid_pm(person_id):
+    person = get_object_or_404(Person.objects.select_for_update(), pk=person_id)
+    if person.status != "ACTIVE" or person.person_type != "INTERNAL" or not person.employee_no:
+        raise HttpError(422, "PM 须为有效且有员工编号的内部人员")
+    return person
+
+
+def next_code(prefix):
+    day = timezone.now().astimezone(ZoneInfo("Asia/Shanghai")).date()
+    # get_or_create uses a unique constraint/savepoint for concurrent first use.
+    sequence, _ = ProjectCodeSequence.objects.get_or_create(prefix=prefix, business_date=day)
+    sequence = ProjectCodeSequence.objects.select_for_update().get(pk=sequence.pk)
+    # Old/imported codes may predate the counter. Advance the locked counter past
+    # occupied numbers; never derive the sequence via max(project_code) + 1.
+    while True:
+        sequence.value += 1
+        code = f"{prefix}{day:%Y%m%d}{sequence.value:04d}"
+        if not Project.objects.filter(project_code=code).exists():
+            break
+    sequence.save(update_fields=["value"])
+    return code
+
+
+@transaction.atomic
+def create_project(actor, data):
+    require_pmo(actor)
+    data = validated(ProjectCreate, data)
+    check_dates(data["started_on"], data["ended_on"])
+    check_url(data["management_document_url"])
+    canonical = json.dumps(data, cls=DjangoJSONEncoder, sort_keys=True, separators=(",", ":"))
+    fingerprint = hashlib.sha256(canonical.encode()).hexdigest()
+    lock_key = int.from_bytes(
+        hashlib.sha256(f"project-create:{actor.pk}:{data['idempotency_key']}".encode()).digest()[
+            :8
+        ],
+        signed=True,
+    )
+    # Transaction advisory lock covers the absent idempotency-row race on PostgreSQL.
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(%s)", [lock_key])
+    previous = ProjectInitiationRequest.objects.filter(
+        actor=actor, idempotency_key=data["idempotency_key"]
+    ).first()
+    if previous:
+        if previous.request_hash != fingerprint:
+            raise HttpError(409, "幂等键已用于不同申请")
+        return project_result(actor, previous.project)
+    requirement = get_object_or_404(ProjectRequirement, pk=data["requirement_id"])
+    if requirement.is_legacy or requirement.status != "ACTIVE":
+        raise HttpError(409, "需求尚未回填或不可用于创建项目")
+    customer = get_object_or_404(Customer.objects.select_for_update(), pk=requirement.customer_id)
+    requirement = ProjectRequirement.objects.select_for_update().get(pk=requirement.pk)
+    if (
+        requirement.customer_id != customer.pk
+        or requirement.is_legacy
+        or requirement.status != "ACTIVE"
+    ):
+        raise HttpError(409, "需求已变更或不可用，请刷新后重试")
+    if customer.status != "ACTIVE" or not customer.project_prefix:
+        raise HttpError(409, "客户须有效且已配置项目编号前缀")
+    pm = valid_pm(data["pm_id"])
+    parent = None
+    if data["parent_id"]:
+        parent = get_object_or_404(Project.objects.select_for_update(), pk=data["parent_id"])
+        if parent.is_legacy or parent.status == "VOIDED":
+            raise HttpError(409, "父项目无效")
+        if parent.parent_id:
+            raise HttpError(422, "项目仅允许两级父子关系")
+    payload = {
+        k: v
+        for k, v in data.items()
+        if k not in {"idempotency_key", "requirement_id", "pm_id", "parent_id"}
+    }
+    project = Project.objects.create(
+        **payload,
+        requirement=requirement,
+        customer=customer,
+        pm=pm,
+        parent=parent,
+        project_code=next_code(customer.project_prefix),
+        status="WAITING_TRIAL",
+        is_legacy=False,
+        business_type=requirement.business_type,
+        confidentiality_level=requirement.confidentiality_level,
+    )
+    request_snapshot = json.loads(canonical)
+    request_snapshot.pop("idempotency_key")
+    request_snapshot["requirement"] = {
+        key: getattr(requirement, key)
+        for key in (*RequirementInput.model_fields, "id", "version", "status")
+    }
+    request_snapshot = json.loads(json.dumps(request_snapshot, cls=DjangoJSONEncoder))
+    ProjectInitiationRequest.objects.create(
+        project=project,
+        actor=actor,
+        idempotency_key=data["idempotency_key"],
+        request_hash=fingerprint,
+        snapshot=request_snapshot,
+        status="CREATED",
+    )
+    ProjectStatusHistory.objects.create(
+        project=project, to_status="WAITING_TRIAL", changed_by_id=actor.pk, reason="直接创建项目"
+    )
+    record_business_operation(
+        actor=actor,
+        action="project.created",
+        object_type="project",
+        object_id=project.pk,
+        after=project_snapshot(project),
+    )
+    return project_result(actor, project)

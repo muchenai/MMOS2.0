@@ -1,0 +1,98 @@
+"""Read-only preflight works both before and after V1 schema migrations."""
+
+from django.db import connection
+from django.db.models import Q
+
+from .. import models
+
+JSON_DOWNSTREAM = (
+    models.ProjectTrial,
+    models.ProjectQuote,
+    models.ProjectAcceptance,
+    models.ProjectDailyOperation,
+    models.ProjectRiskReview,
+    models.ProjectDailyOutputSummary,
+    models.ProjectCost,
+    models.Procurement,
+    models.ProcurementAcceptance,
+    models.CompanyContract,
+    models.ExpenseClaim,
+    models.SupplierInvoice,
+)
+
+
+def downstream_blockers(project):
+    # Historical JSON has no trustworthy FK/schema: never infer association from a name or
+    # unchecked JSON ID. Any such row requires an explicit backfill before void is enabled.
+    if any(model.objects.exists() for model in JSON_DOWNSTREAM):
+        return True
+    if any(
+        getattr(project, relation).exists()
+        for relation in ("members", "work_records", "receivables", "invoices", "payment_plans")
+    ):
+        return True
+    return (
+        models.ProjectMember.objects.filter(project__isnull=True).exists()
+        or models.ProjectWorkRecord.objects.filter(
+            Q(project__isnull=True) | Q(subproject_id=project.pk)
+        ).exists()
+    )
+
+
+def project_v1_preflight():
+    result = {"schema_ready": False, "issues": []}
+    with connection.cursor() as cursor:
+        tables = set(connection.introspection.table_names(cursor))
+
+        def collect(table, pk, condition, issue):
+            if table not in tables:
+                return
+            quote = connection.ops.quote_name
+            cursor.execute(
+                f"SELECT {quote(pk)} FROM {quote(table)} WHERE {condition} ORDER BY {quote(pk)}"
+            )
+            ids = [row[0] for row in cursor.fetchall()]
+            if ids:
+                result["issues"].append(
+                    {"table": table, "issue": issue, "count": len(ids), "ids": ids}
+                )
+
+        columns = (
+            {c.name for c in connection.introspection.get_table_description(cursor, "project")}
+            if "project" in tables
+            else set()
+        )
+        result["schema_ready"] = "is_legacy" in columns
+        collect(
+            "project",
+            "project_id",
+            "is_legacy = true OR requirement_id IS NULL OR pm_id IS NULL"
+            if result["schema_ready"]
+            else "true",
+            "legacy_project_backfill",
+        )
+        collect(
+            "project_requirement",
+            "id",
+            "is_legacy = true OR customer_id IS NULL" if result["schema_ready"] else "true",
+            "legacy_requirement_backfill",
+        )
+        collect(
+            "person", "person_id", "employee_no IS NULL OR employee_no = ''", "missing_employee_no"
+        )
+        collect(
+            "customer",
+            "customer_id",
+            "project_prefix IS NULL OR project_prefix = ''" if result["schema_ready"] else "true",
+            "missing_project_prefix",
+        )
+        for model in JSON_DOWNSTREAM:
+            collect(model._meta.db_table, "id", "true", "unresolved_json_project_link")
+        for model in (models.ProjectMember, models.ProjectWorkRecord):
+            collect(
+                model._meta.db_table,
+                model._meta.pk.column,
+                "project_id IS NULL",
+                "unresolved_project_link",
+            )
+    return result

@@ -14,8 +14,50 @@ class Project(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    requirement = models.ForeignKey(
+        "ProjectRequirement",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="projects",
+    )
+    purpose = models.CharField(max_length=1000, blank=True)
+    pm = models.ForeignKey(
+        "hr.Person",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="managed_projects",
+    )
+    parent = models.ForeignKey(
+        "self",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="children",
+    )
+    remarks = models.CharField(max_length=4000, blank=True)
+    management_document_url = models.URLField(max_length=2000, blank=True)
+    key_progress = models.CharField(max_length=4000, blank=True)
+    business_type = models.CharField(max_length=100, blank=True)
+    confidentiality_level = models.CharField(max_length=100, blank=True)
+    version = models.PositiveIntegerField(default=1)
+    is_legacy = models.BooleanField(default=True)
+
     class Meta:
         db_table = "project"
+        permissions = [("manage_all_projects", "PMO 全量管理项目和需求")]
+        constraints = [
+            models.CheckConstraint(
+                condition=~models.Q(parent=models.F("project_id")),
+                name="project_not_own_parent",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(is_legacy=True)
+                | (models.Q(requirement__isnull=False, pm__isnull=False) & ~models.Q(purpose="")),
+                name="project_v1_required_links",
+            ),
+        ]
 
     def __str__(self):
         return f"Project:{self.pk}"
@@ -44,6 +86,30 @@ class ProjectRequirement(models.Model):
     details = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    name = models.CharField(max_length=200, blank=True)
+    customer = models.ForeignKey(
+        "Customer", null=True, blank=True, on_delete=models.PROTECT, related_name="requirements"
+    )
+    business_type = models.CharField(max_length=100, blank=True)
+    confidentiality_level = models.CharField(max_length=100, blank=True)
+    business_tags = models.CharField(max_length=1000, blank=True)
+    domain_knowledge = models.CharField(max_length=2000, blank=True)
+    languages = models.CharField(max_length=500, blank=True)
+    tool_capabilities = models.CharField(max_length=2000, blank=True)
+    rule_document_url = models.URLField(max_length=2000, blank=True)
+    claim_deadline = models.DateField(null=True, blank=True)
+    personnel_profile = models.CharField(max_length=4000, blank=True)
+    headcount = models.PositiveIntegerField(null=True, blank=True)
+    personnel_level = models.CharField(max_length=200, blank=True)
+    expected_city = models.CharField(max_length=200, blank=True)
+    resource_start_date = models.DateField(null=True, blank=True)
+    resource_end_date = models.DateField(null=True, blank=True)
+    target_efficiency = models.CharField(max_length=2000, blank=True)
+    target_accuracy = models.CharField(max_length=2000, blank=True)
+    accepts_part_time = models.BooleanField(null=True, blank=True)
+    daily_hours = models.CharField(max_length=1000, blank=True)
+    version = models.PositiveIntegerField(default=1)
+    is_legacy = models.BooleanField(default=True)
 
     class Meta:
         db_table = "project_requirement"
@@ -58,12 +124,40 @@ class ProjectInitiationRequest(models.Model):
     details = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    project = models.OneToOneField(
+        Project, null=True, blank=True, on_delete=models.PROTECT, related_name="initiation"
+    )
+    actor = models.ForeignKey("iam.User", null=True, blank=True, on_delete=models.PROTECT)
+    idempotency_key = models.CharField(max_length=128, null=True, blank=True)
+    request_hash = models.CharField(max_length=64, blank=True)
+    snapshot = models.JSONField(default=dict)
 
     class Meta:
         db_table = "project_initiation_request"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["actor", "idempotency_key"], name="project_creation_actor_key_uq"
+            )
+        ]
 
     def __str__(self):
         return f"ProjectInitiationRequest:{self.pk}"
+
+
+class ProjectCodeSequence(models.Model):
+    prefix = models.CharField(max_length=16)
+    business_date = models.DateField()
+    value = models.PositiveBigIntegerField(default=0)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["prefix", "business_date"], name="project_prefix_day_sequence_uq"
+            )
+        ]
+
+    def __str__(self):
+        return f"ProjectCodeSequence:{self.pk}"
 
 
 class ProjectTrial(models.Model):

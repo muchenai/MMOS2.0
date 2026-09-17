@@ -1,0 +1,486 @@
+"""V1 public API behavior: SSO, explicit identity, ownership and transactions."""
+
+from datetime import UTC
+
+import pytest
+from django.contrib.auth.models import Permission
+from django.test import Client
+
+from modules.hr.models import Person
+from modules.iam.models import FeishuIdentity
+from modules.iam.services import provision_access
+
+BASE = "/api/v1/annotation-projects/"
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture(autouse=True)
+def sso(settings):
+    settings.FEISHU_SSO_ENABLED = True
+    settings.FEISHU_CLIENT_ID = "v1-test"
+    settings.FEISHU_ALLOWED_TENANT_KEYS = ["v1-tenant"]
+    settings.SESSION_COOKIE_SECURE = False
+
+
+def actor(number, *, admin=False, permissions=()):
+    grant = provision_access(
+        tenant_key="v1-tenant", employee_no=number, display_name=number, administrator=admin
+    )
+    for permission in permissions:
+        app, codename = permission.split(".")
+        grant.user.user_permissions.add(
+            Permission.objects.get(content_type__app_label=app, codename=codename)
+        )
+    identity = FeishuIdentity.objects.create(
+        user=grant.user,
+        app_id="v1-test",
+        tenant_key="v1-tenant",
+        open_id=f"open-{number}",
+        employee_no=number,
+    )
+    client = Client()
+    client.force_login(grant.user)
+    session = client.session
+    session["iam_identity_id"] = identity.pk
+    session["iam_auth_version"] = grant.user.auth_version
+    session.save()
+    return client, grant.user
+
+
+def post(client, path, data):
+    return client.post(path, data, content_type="application/json")
+
+
+def patch(client, path, data):
+    return client.patch(path, data, content_type="application/json")
+
+
+@pytest.fixture
+def admin():
+    return actor("ADMIN", admin=True)[0]
+
+
+@pytest.fixture
+def setup_project(admin):
+    pm, user = actor("PM1", permissions=("annotation.view_project", "annotation.change_project"))
+    person = Person.objects.create(employee_no="PM1", name="项目经理")
+    result = post(admin, "/api/v1/iam/person-links", {"user_id": user.pk, "person_id": person.pk})
+    assert result.status_code == 200, result.content
+    customer = post(
+        admin,
+        BASE + "customers",
+        {
+            "customer_code": "CLIENT",
+            "customer_name": "客户",
+            "project_prefix": "AC",
+        },
+    )
+    assert customer.status_code == 200, customer.content
+    requirement = post(
+        admin,
+        BASE + "requirements",
+        {
+            "name": "语料需求",
+            "customer_id": customer.json()["customer_id"],
+            "business_type": "文本",
+            "confidentiality_level": "内部",
+        },
+    )
+    assert requirement.status_code == 200, requirement.content
+    payload = {
+        "project_name": "测试项目",
+        "requirement_id": requirement.json()["id"],
+        "purpose": "首批试标",
+        "pm_id": person.pk,
+        "idempotency_key": "first",
+    }
+    return pm, user, person, payload
+
+
+def test_capabilities_require_real_sso_and_show_explicit_roles(admin):
+    assert Client().get(BASE + "capabilities").status_code == 401
+    response = admin.get(BASE + "capabilities")
+    assert response.status_code == 200
+    assert response.json()["manage_all_projects"] is True
+    assert response.json()["manage_people"] is True
+
+
+def test_person_maintenance_requires_admin_and_unique_number(admin):
+    ordinary, _ = actor("EMP")
+    data = {"employee_no": "NEW", "name": "新人", "status": "ACTIVE"}
+    assert post(ordinary, "/api/v1/hr/people", data).status_code == 403
+    created = post(admin, "/api/v1/hr/people", data)
+    assert created.status_code == 200
+    assert post(admin, "/api/v1/hr/people", data).status_code == 409
+    assert post(admin, "/api/v1/hr/people", {**data, "name": "  "}).status_code == 422
+
+
+def test_identity_link_checks_exact_employee_and_never_overwrites(admin):
+    _, user = actor("ONE")
+    wrong = Person.objects.create(employee_no="TWO", name="同名")
+    assert (
+        post(
+            admin,
+            "/api/v1/iam/person-links",
+            {
+                "user_id": user.pk,
+                "person_id": wrong.pk,
+            },
+        ).status_code
+        == 409
+    )
+    correct = Person.objects.create(employee_no="ONE", name="同名")
+    data = {"user_id": user.pk, "person_id": correct.pk}
+    assert post(admin, "/api/v1/iam/person-links", data).status_code == 200
+    assert post(admin, "/api/v1/iam/person-links", data).status_code == 200
+
+
+def test_create_is_immediate_atomic_and_idempotent(admin, setup_project):
+    from modules.annotation.models import Project, ProjectInitiationRequest, ProjectStatusHistory
+
+    pm, _, _, payload = setup_project
+    result = post(admin, BASE + "projects", payload)
+    assert result.status_code == 200, result.content
+    project = result.json()
+    assert project["status"] == "WAITING_TRIAL"
+    assert project["version"] == 1
+    assert project["project_code"].startswith("AC")
+    assert ProjectInitiationRequest.objects.filter(project_id=project["project_id"]).count() == 1
+    assert ProjectStatusHistory.objects.filter(project_id=project["project_id"]).count() == 1
+    assert post(admin, BASE + "projects", payload).json()["project_id"] == project["project_id"]
+    assert Project.objects.count() == 1
+    assert post(admin, BASE + "projects", {**payload, "purpose": "不同"}).status_code == 409
+    assert pm.get(BASE + f"projects/{project['project_id']}").status_code == 200
+
+
+def test_scope_limited_fields_and_version_conflict(admin, setup_project):
+    pm, _, _, payload = setup_project
+    project = post(admin, BASE + "projects", payload).json()
+    path = BASE + f"projects/{project['project_id']}"
+    outsider, _ = actor("OUT", permissions=("annotation.view_project",))
+    assert outsider.get(BASE + "projects").json()["count"] == 0
+    assert outsider.get(path).status_code == 404
+    assert outsider.get(path + "/history").status_code == 404
+    assert patch(pm, path, {"version": 1, "project_name": "越权"}).status_code == 403
+    assert patch(pm, path, {"version": 1, "remarks": "进展"}).status_code == 200
+    assert patch(pm, path, {"version": 1, "remarks": "过期"}).status_code == 409
+    assert patch(admin, path, {"version": 2, "customer_id": 1}).status_code == 422
+
+
+def test_reassignment_immediately_revokes_old_pm_and_preserves_history(admin, setup_project):
+    pm, _, _, payload = setup_project
+    new_pm, new_user = actor(
+        "PM2", permissions=("annotation.view_project", "annotation.change_project")
+    )
+    new_person = Person.objects.create(employee_no="PM2", name="新PM")
+    post(admin, "/api/v1/iam/person-links", {"user_id": new_user.pk, "person_id": new_person.pk})
+    project = post(admin, BASE + "projects", payload).json()
+    path = BASE + f"projects/{project['project_id']}"
+    assert (
+        post(
+            admin,
+            path + "/reassign",
+            {
+                "version": 1,
+                "pm_id": new_person.pk,
+                "reason": "交接",
+            },
+        ).status_code
+        == 200
+    )
+    assert pm.get(path).status_code == 404
+    assert pm.get(path + "/history").status_code == 404
+    history = new_pm.get(path + "/history")
+    assert history.status_code == 200
+    assert any(event["action"] == "project.reassigned" for event in history.json()["operations"])
+
+
+def test_children_do_not_inherit_scope_and_parent_cannot_be_voided(admin, setup_project):
+    pm, _, _, payload = setup_project
+    other = Person.objects.create(employee_no="OTHER", name="其他经理")
+    parent = post(admin, BASE + "projects", {**payload, "pm_id": other.pk}).json()
+    child = post(
+        admin,
+        BASE + "projects",
+        {
+            **payload,
+            "idempotency_key": "child",
+            "parent_id": parent["project_id"],
+        },
+    ).json()
+    assert pm.get(BASE + f"projects/{parent['project_id']}").status_code == 404
+    visible = pm.get(BASE + f"projects/{child['project_id']}").json()
+    assert set(visible["parent"]) == {"project_code", "project_name"}
+    assert (
+        post(
+            admin,
+            BASE + "projects",
+            {
+                **payload,
+                "idempotency_key": "grandchild",
+                "parent_id": child["project_id"],
+            },
+        ).status_code
+        == 422
+    )
+    assert (
+        post(
+            admin,
+            BASE + f"projects/{parent['project_id']}/void",
+            {
+                "version": 1,
+                "reason": "终止",
+            },
+        ).status_code
+        == 409
+    )
+
+
+def test_void_keeps_code_history_and_blocks_future_edit(admin, setup_project):
+    _, _, _, payload = setup_project
+    project = post(admin, BASE + "projects", payload).json()
+    path = BASE + f"projects/{project['project_id']}"
+    result = post(admin, path + "/void", {"version": 1, "reason": "需求取消"})
+    assert result.status_code == 200, result.content
+    assert result.json()["status"] == "VOIDED"
+    assert result.json()["project_code"] == project["project_code"]
+    assert patch(admin, path, {"version": 2, "remarks": "后补"}).status_code == 409
+
+
+def test_unresolved_legacy_downstream_blocks_void(admin, setup_project):
+    from modules.annotation.models import ProjectTrial
+
+    _, _, _, payload = setup_project
+    project = post(admin, BASE + "projects", payload).json()
+    ProjectTrial.objects.create(details={"unmapped": "private"})
+    response = post(
+        admin,
+        BASE + f"projects/{project['project_id']}/void",
+        {
+            "version": 1,
+            "reason": "取消",
+        },
+    )
+    assert response.status_code == 409
+    assert "private" not in response.content.decode()
+
+
+def test_api_rejects_extra_fields_and_empty_purpose(admin, setup_project):
+    _, _, _, payload = setup_project
+    assert post(admin, BASE + "projects", {**payload, "purpose": "  "}).status_code == 422
+    assert post(admin, BASE + "projects", {**payload, "status": "ACTIVE"}).status_code == 422
+
+
+def test_history_exposes_immutable_application_projection(admin, setup_project):
+    _, _, _, payload = setup_project
+    project = post(admin, BASE + "projects", payload).json()
+    history = admin.get(BASE + f"projects/{project['project_id']}/history").json()
+    application = history["application"]
+    assert application["source"] == "ERP_WEB"
+    assert application["snapshot"]["purpose"] == "首批试标"
+    assert "idempotency_key" not in application["snapshot"]
+    assert "actor_id" in application and "created_at" in application
+
+
+def test_audit_rejects_database_update(admin, setup_project):
+    from django.db import DatabaseError, connection, transaction
+
+    from modules.audit.models import BusinessOperation
+
+    _, _, _, payload = setup_project
+    post(admin, BASE + "projects", payload)
+    entry = BusinessOperation.objects.filter(action="project.created").get()
+    with pytest.raises(DatabaseError), transaction.atomic(), connection.cursor() as cursor:
+        cursor.execute(
+            "UPDATE audit_businessoperation SET reason = 'tamper' WHERE id = %s", [entry.pk]
+        )
+
+
+def test_role_initialization_and_non_superuser_pmo(admin, setup_project):
+    from django.contrib.auth.models import Group
+    from django.core.management import call_command
+
+    _, _, _, payload = setup_project
+    call_command("initialize_project_roles")
+    call_command("initialize_project_roles")
+    pmo, user = actor("PMO")
+    user.groups.add(Group.objects.get(name="ERP Project PMO"))
+    assert pmo.get(BASE + "capabilities").json()["manage_all_projects"] is True
+    assert pmo.get(BASE + "capabilities").json()["manage_people"] is False
+    assert post(pmo, BASE + "projects", {**payload, "idempotency_key": "pmo"}).status_code == 200
+    assert (
+        post(pmo, "/api/v1/hr/people", {"employee_no": "DENY", "name": "员工"}).status_code == 403
+    )
+
+
+def test_child_pm_history_masks_parent_id(admin, setup_project):
+    pm, _, _, payload = setup_project
+    parent = post(admin, BASE + "projects", payload).json()
+    child = post(
+        admin,
+        BASE + "projects",
+        {**payload, "idempotency_key": "child-history", "parent_id": parent["project_id"]},
+    ).json()
+    history = pm.get(BASE + f"projects/{child['project_id']}/history").json()
+    assert history["application"]["snapshot"]["parent_id"] is None
+    assert all("parent_id" not in entry["after"] for entry in history["operations"])
+
+
+def test_inactive_person_loses_scope_without_breaking_sso(admin, setup_project):
+    pm, _, person, payload = setup_project
+    project = post(admin, BASE + "projects", payload).json()
+    response = patch(
+        admin,
+        f"/api/v1/hr/people/{person.pk}",
+        {"employee_no": "PM1", "name": "项目经理", "status": "INACTIVE"},
+    )
+    assert response.status_code == 200
+    assert pm.get(BASE + f"projects/{project['project_id']}").status_code == 404
+    assert pm.get(BASE + "projects").json()["count"] == 0
+    assert pm.get("/api/v1/iam/session").json()["authenticated"] is True
+
+
+def test_options_and_catalogs_deny_pm_and_requirements_keep_snapshot(admin, setup_project):
+    pm, _, _, payload = setup_project
+    for endpoint in (
+        "options/people",
+        "options/customers",
+        "options/parents",
+        "requirements",
+        "customers",
+    ):
+        assert pm.get(BASE + endpoint).status_code == 403
+    assert pm.get("/api/v1/iam/user-options").status_code == 403
+    assert pm.get("/api/v1/hr/people").status_code == 403
+    project = post(admin, BASE + "projects", payload).json()
+    path = BASE + f"requirements/{payload['requirement_id']}"
+    original = admin.get(path).json()
+    update = {k: v for k, v in original.items() if k not in {"id", "status"}}
+    assert patch(admin, path, {**update, "name": "新名称", "headcount": 3}).status_code == 200
+    assert patch(admin, path, update).status_code == 409
+    assert (
+        admin.get(BASE + f"projects/{project['project_id']}/history").json()["application"][
+            "snapshot"
+        ]["requirement"]["name"]
+        == "语料需求"
+    )
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"management_document_url": "javascript:alert(1)"},
+        {"started_on": "2026-10-02", "ended_on": "2026-10-01"},
+        {"pm_id": -1},
+        {"project_name": " "},
+        {"purpose": "x" * 1001},
+    ],
+)
+def test_project_invalid_parameters_never_create(admin, setup_project, changes):
+    from modules.annotation.models import Project
+
+    _, _, _, payload = setup_project
+    assert post(admin, BASE + "projects", {**payload, **changes}).status_code == 422
+    assert Project.objects.count() == 0
+
+
+def test_create_audit_failure_rolls_back_everything(admin, setup_project, mocker):
+    from modules.annotation.models import (
+        Project,
+        ProjectCodeSequence,
+        ProjectInitiationRequest,
+        ProjectStatusHistory,
+    )
+    from modules.annotation.services import create_project
+    from modules.iam.models import User
+
+    _, _, _, payload = setup_project
+    # Inject a failure at the audit storage boundary after all three domain writes.
+    mocker.patch(
+        "modules.annotation.use_cases.creation.record_business_operation",
+        side_effect=RuntimeError("audit unavailable"),
+    )
+    with pytest.raises(RuntimeError, match="audit unavailable"):
+        create_project(User.objects.get(is_superuser=True), payload)
+    assert not Project.objects.exists()
+    assert not ProjectInitiationRequest.objects.exists()
+    assert not ProjectStatusHistory.objects.exists()
+    assert not ProjectCodeSequence.objects.exists()
+
+
+def test_number_uses_shanghai_date_and_overflow_is_not_truncated(admin, setup_project, mocker):
+    from datetime import datetime
+
+    from modules.annotation.models import ProjectCodeSequence
+
+    _, _, _, payload = setup_project
+    instant = datetime(2026, 12, 31, 17, 0, tzinfo=UTC)
+    from types import SimpleNamespace
+
+    mocker.patch(
+        "modules.annotation.use_cases.creation.timezone", new=SimpleNamespace(now=lambda: instant)
+    )
+    ProjectCodeSequence.objects.create(prefix="AC", business_date="2027-01-01", value=9999)
+    response = post(admin, BASE + "projects", payload)
+    assert response.json()["project_code"] == "AC2027010110000"
+
+
+def test_prefix_change_does_not_renumber_and_legacy_collision_is_skipped(
+    admin, setup_project, mocker
+):
+    from datetime import datetime
+
+    from modules.annotation.models import Customer, Project
+
+    _, _, _, payload = setup_project
+    from types import SimpleNamespace
+
+    instant = datetime(2027, 1, 1, tzinfo=UTC)
+    mocker.patch(
+        "modules.annotation.use_cases.creation.timezone", new=SimpleNamespace(now=lambda: instant)
+    )
+    customer = Customer.objects.get()
+    Project.objects.create(project_code="AC202701010001", project_name="历史", customer=customer)
+    project = post(admin, BASE + "projects", payload).json()
+    assert project["project_code"] == "AC202701010002"
+    assert (
+        patch(
+            admin,
+            BASE + f"customers/{customer.pk}",
+            {"customer_code": "CLIENT", "customer_name": "客户", "project_prefix": "BC"},
+        ).status_code
+        == 200
+    )
+    next_project = post(admin, BASE + "projects", {**payload, "idempotency_key": "next"}).json()
+    assert next_project["project_code"] == "BC202701010001"
+    assert (
+        admin.get(BASE + f"projects/{project['project_id']}").json()["project_code"]
+        == "AC202701010002"
+    )
+
+
+@pytest.mark.parametrize(
+    "problem",
+    ["inactive_grant", "bad_tenant", "bad_identity", "inactive_person", "external_person"],
+)
+def test_identity_link_rejects_inconsistent_context(admin, problem):
+    from modules.iam.models import LoginGrant
+
+    _, user = actor("LINK")
+    person = Person.objects.create(employee_no="LINK", name="待关联")
+    if problem == "inactive_grant":
+        LoginGrant.objects.filter(user=user).update(is_active=False)
+    elif problem == "bad_tenant":
+        LoginGrant.objects.filter(user=user).update(tenant_key="denied")
+    elif problem == "bad_identity":
+        FeishuIdentity.objects.filter(user=user).update(employee_no="WRONG")
+    elif problem == "inactive_person":
+        Person.objects.filter(pk=person.pk).update(status="INACTIVE")
+    else:
+        Person.objects.filter(pk=person.pk).update(person_type="EXTERNAL")
+    assert (
+        post(
+            admin, "/api/v1/iam/person-links", {"user_id": user.pk, "person_id": person.pk}
+        ).status_code
+        == 409
+    )

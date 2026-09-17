@@ -26,6 +26,7 @@ from .partners import (
 from .projects import (
     Project,
     ProjectAcceptance,
+    ProjectCodeSequence,
     ProjectCost,
     ProjectDailyOperation,
     ProjectDailyOutputSummary,
@@ -51,6 +52,7 @@ __all__ = [
     "ProjectRiskReview",
     "ProjectDailyOutputSummary",
     "ProjectCost",
+    "ProjectCodeSequence",
     "ExternalWorkSubject",
     "ProjectMember",
     "ProjectWorkRecord",

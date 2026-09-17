@@ -1,0 +1,137 @@
+from django.core.exceptions import PermissionDenied
+from django.db import IntegrityError, transaction
+from django.db.models import Q
+from django.shortcuts import get_object_or_404
+from ninja.errors import HttpError
+
+from erp_server.business import validated
+from modules.audit.services import record_business_operation
+from modules.hr.models import Person
+
+from ..models import Customer, ProjectRequirement
+from ..schemas import CustomerInput, RequirementInput, RequirementUpdate
+from .access import check_dates, check_url, require_pmo, search_projects, visible_projects
+
+
+def require_customer_admin(actor):
+    if not actor.is_active or not actor.has_perm("annotation.manage_customers"):
+        raise PermissionDenied
+
+
+def customers(actor, *, search="", offset=0, limit=50):
+    require_customer_admin(actor)
+    rows = Customer.objects.filter(
+        Q(customer_code__icontains=search) | Q(customer_name__icontains=search)
+    )
+    return {
+        "count": rows.count(),
+        "items": list(rows.order_by("customer_id")[offset : offset + limit]),
+    }
+
+
+@transaction.atomic
+def save_customer(actor, data, *, customer_id=None):
+    require_customer_admin(actor)
+    data = validated(CustomerInput, data)
+    row = (
+        get_object_or_404(Customer.objects.select_for_update(), pk=customer_id)
+        if customer_id
+        else None
+    )
+    before = {k: getattr(row, k) for k in data} if row else {}
+    try:
+        with transaction.atomic():
+            if row:
+                for key, value in data.items():
+                    setattr(row, key, value)
+                row.save()
+            else:
+                row = Customer.objects.create(**data)
+    except IntegrityError:
+        raise HttpError(409, "客户编码或项目编号前缀重复") from None
+    record_business_operation(
+        actor=actor,
+        action="customer.updated" if before else "customer.created",
+        object_type="customer",
+        object_id=row.pk,
+        before=before,
+        after=data,
+    )
+    return row
+
+
+def requirements(actor, *, search="", offset=0, limit=50):
+    require_pmo(actor)
+    rows = ProjectRequirement.objects.filter(is_legacy=False, name__icontains=search)
+    return {"count": rows.count(), "items": list(rows.order_by("-id")[offset : offset + limit])}
+
+
+def requirement_detail(actor, requirement_id):
+    require_pmo(actor)
+    return get_object_or_404(ProjectRequirement, pk=requirement_id, is_legacy=False)
+
+
+@transaction.atomic
+def save_requirement(actor, data, *, requirement_id=None):
+    require_pmo(actor)
+    data = validated(RequirementUpdate if requirement_id else RequirementInput, data)
+    check_dates(data["resource_start_date"], data["resource_end_date"])
+    check_url(data["rule_document_url"])
+    customer = get_object_or_404(Customer.objects.select_for_update(), pk=data["customer_id"])
+    if customer.status != "ACTIVE" or not customer.project_prefix:
+        raise HttpError(409, "客户须有效且已配置项目编号前缀")
+    before = {}
+    if requirement_id:
+        row = get_object_or_404(
+            ProjectRequirement.objects.select_for_update(), pk=requirement_id, is_legacy=False
+        )
+        version = data.pop("version")
+        if row.version != version:
+            raise HttpError(409, "需求已更新，请刷新后重试")
+        if row.customer_id != data["customer_id"]:
+            raise HttpError(422, "需求客户创建后不可修改")
+        before = {key: getattr(row, key) for key in data}
+        before["version"] = row.version
+        for key, value in data.items():
+            setattr(row, key, value)
+        row.version += 1
+        row.save()
+    else:
+        row = ProjectRequirement.objects.create(**data, is_legacy=False)
+    record_business_operation(
+        actor=actor,
+        action="requirement.updated" if before else "requirement.created",
+        object_type="requirement",
+        object_id=row.pk,
+        before=before,
+        after={**data, "version": row.version},
+    )
+    return row
+
+
+def options(actor, kind, *, search="", offset=0, limit=50):
+    require_pmo(actor)
+    if kind == "people":
+        query = (
+            Person.objects.filter(status="ACTIVE", person_type="INTERNAL")
+            .exclude(employee_no__isnull=True)
+            .exclude(employee_no="")
+        )
+        query = query.filter(Q(name__icontains=search) | Q(employee_no__icontains=search)).order_by(
+            "person_id"
+        )
+        label = lambda row: f"{row.employee_no} · {row.name}"  # noqa: E731
+    elif kind == "customers":
+        query = Customer.objects.filter(
+            status="ACTIVE", project_prefix__isnull=False, customer_name__icontains=search
+        ).order_by("customer_id")
+        label = lambda row: f"{row.customer_code} · {row.customer_name}"  # noqa: E731
+    else:
+        query = search_projects(
+            visible_projects(actor).filter(parent__isnull=True).exclude(status="VOIDED"), search
+        ).order_by("project_id")
+        label = lambda row: f"{row.project_code} · {row.project_name}"  # noqa: E731
+    return {
+        "count": query.count(),
+        "items": [{"id": row.pk, "label": label(row)} for row in query[offset : offset + limit]],
+    }

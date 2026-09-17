@@ -1,5 +1,6 @@
 """本模块模型的显式导出。"""
 
+from .business import BusinessOperation
 from .legacy import (
     AuditLog,
     ExportLog,
@@ -10,6 +11,7 @@ from .security import (
 )
 
 __all__ = [
+    "BusinessOperation",
     "AuditLog",
     "SensitiveAccessLog",
     "ExportLog",

@@ -7,12 +7,14 @@ class Customer(models.Model):
     customer_id = models.BigAutoField(primary_key=True)
     customer_code = models.CharField(max_length=64, unique=True)
     customer_name = models.CharField(max_length=200)
+    project_prefix = models.CharField(max_length=16, unique=True, null=True, blank=True)
     status = models.CharField(max_length=16, default="ACTIVE")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         db_table = "customer"
+        permissions = [("manage_customers", "维护项目客户与编号前缀")]
 
     def __str__(self):
         return f"Customer:{self.pk}"

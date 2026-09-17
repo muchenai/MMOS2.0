@@ -33,6 +33,7 @@ class Person(models.Model):
 
     class Meta:
         db_table = "person"
+        permissions = [("manage_people", "维护最小人员资料")]
 
     def __str__(self):
         return f"{self.employee_no or 'NO-EMPLOYEE-NO'} {self.name}"

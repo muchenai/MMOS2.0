@@ -9,6 +9,7 @@ from .identity import (
 from .legacy import (
     LegacyFeishuIdentity,
 )
+from .person_link import UserPersonLink
 from .scope import (
     DataScopeRule,
 )
@@ -20,4 +21,5 @@ __all__ = [
     "LoginGrant",
     "FeishuIdentity",
     "OAuthAttempt",
+    "UserPersonLink",
 ]

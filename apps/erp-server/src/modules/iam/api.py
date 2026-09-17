@@ -1,7 +1,13 @@
+from typing import Annotated
+
 from django.http import HttpResponseRedirect
 from django.middleware.csrf import get_token
 from ninja import Router, Schema
+from pydantic import Field
 
+from erp_server.business import ERRORS, PositiveId, StrictSchema
+
+from . import services
 from .services import (
     LOGIN_FAILURES,
     LoginRejected,
@@ -13,6 +19,38 @@ from .services import (
 )
 
 router = Router(tags=["iam"])
+
+
+class PersonLinkInput(StrictSchema):
+    user_id: PositiveId
+    person_id: PositiveId
+
+
+class UserOption(Schema):
+    user_id: int
+    employee_no: str
+    display_name: str
+    person_id: int | None
+
+
+class UserOptions(Schema):
+    count: int
+    items: list[UserOption]
+
+
+@router.post("person-links", response={200: PersonLinkInput, **ERRORS})
+def create_person_link(request, payload: PersonLinkInput):
+    return services.link_person(request.auth, **payload.model_dump())
+
+
+@router.get("user-options", response={200: UserOptions, **ERRORS})
+def get_user_options(
+    request,
+    search: str = "",
+    offset: Annotated[int, Field(ge=0)] = 0,
+    limit: Annotated[int, Field(ge=1, le=100)] = 50,
+):
+    return services.user_options(request.auth, search=search, offset=offset, limit=limit)
 
 
 class SessionUser(Schema):
