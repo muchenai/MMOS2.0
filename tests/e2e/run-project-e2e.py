@@ -19,6 +19,16 @@ ROOT = Path(__file__).resolve().parents[2]
 BACKEND = ROOT / "apps" / "erp-server"
 
 
+def create_private_directory(directory):
+    directory.mkdir(mode=0o700, parents=True, exist_ok=False)
+
+
+def write_private_json(path, payload):
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+    with os.fdopen(os.open(path, flags, 0o600), "w", encoding="utf-8") as stream:
+        json.dump(payload, stream)
+
+
 def seed(fixtures):
     from django.conf import settings
     from django.contrib.auth.models import Group
@@ -79,9 +89,7 @@ def seed(fixtures):
             }
         }
     # Credentials stay only in ignored temporary files, never stdout or test traces.
-    with fixtures.open("x", encoding="utf-8") as stream:
-        json.dump(output, stream)
-    fixtures.chmod(0o600)
+    write_private_json(fixtures, output)
 
 
 def main():
@@ -109,7 +117,7 @@ def main():
         "connect_timeout": 5,
     }
     directory = ROOT / ".tmp" / dbname
-    directory.mkdir(parents=True, exist_ok=False)
+    create_private_directory(directory)
     fixtures = directory / "sessions.json"
     marker = directory / "owner.json"
     marker.write_text(json.dumps({"database": dbname, "runner_pid": os.getpid()}), encoding="utf-8")

@@ -35,7 +35,7 @@ def save_customer(actor, data, *, customer_id=None):
     data = validated(CustomerInput, data)
     row = (
         get_object_or_404(Customer.objects.select_for_update(), pk=customer_id)
-        if customer_id
+        if customer_id is not None
         else None
     )
     before = {k: getattr(row, k) for k in data} if row else {}

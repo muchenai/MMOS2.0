@@ -115,6 +115,55 @@ def test_person_maintenance_requires_admin_and_unique_number(admin):
     assert post(admin, "/api/v1/hr/people", {**data, "name": "  "}).status_code == 422
 
 
+def test_person_zero_patch_never_creates_and_valid_create_update_still_work(admin):
+    data = {"employee_no": "ZERO-PERSON", "name": "零号人员", "status": "ACTIVE"}
+
+    rejected = patch(admin, "/api/v1/hr/people/0", data)
+
+    assert rejected.status_code == 404
+    assert not Person.objects.exists()
+
+    created = post(admin, "/api/v1/hr/people", data)
+    assert created.status_code == 200
+    person_id = created.json()["person_id"]
+    updated = patch(
+        admin,
+        f"/api/v1/hr/people/{person_id}",
+        {**data, "name": "有效更新"},
+    )
+    assert updated.status_code == 200
+    assert updated.json()["name"] == "有效更新"
+    assert Person.objects.count() == 1
+
+
+def test_customer_zero_patch_never_creates_and_valid_create_update_still_work(admin):
+    from modules.annotation.models import Customer
+
+    data = {
+        "customer_code": "ZERO-CUSTOMER",
+        "customer_name": "零号客户",
+        "project_prefix": "ZC",
+        "status": "ACTIVE",
+    }
+
+    rejected = patch(admin, BASE + "customers/0", data)
+
+    assert rejected.status_code == 404
+    assert not Customer.objects.exists()
+
+    created = post(admin, BASE + "customers", data)
+    assert created.status_code == 200
+    customer_id = created.json()["customer_id"]
+    updated = patch(
+        admin,
+        BASE + f"customers/{customer_id}",
+        {**data, "customer_name": "有效更新"},
+    )
+    assert updated.status_code == 200
+    assert updated.json()["customer_name"] == "有效更新"
+    assert Customer.objects.count() == 1
+
+
 def test_identity_link_checks_exact_employee_and_never_overwrites(admin):
     _, user = actor("ONE")
     wrong = Person.objects.create(employee_no="TWO", name="同名")

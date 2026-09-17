@@ -50,3 +50,25 @@
 - 编号按现有上海业务时区生成；若实际业务改用其他时区，需要显式调整配置并保留旧编号。
 - 本次不部署、不合并、不升级原库；因此新功能还需要发布窗口及权限初始化后才进入现有运行环境。
 - 自定义拆分角色仅有身份关联权限、没有人员查询权限时使用精确人员 ID；标准人员管理员仍可搜索选择。这样不扩大查询权限，但拆分角色的操作便利性较低。
+
+## 最终审查单轮修复回归（2026-09-17）
+
+本轮仅修复最终审查指出的两个 Minor，并规范 Smoke 子进程颜色环境；没有重跑上表的完整 276 项后端测试，也没有覆盖或替代上表的完整验收记录。
+
+- `PATCH /api/v1/hr/people/0` 与 `PATCH /api/v1/annotation-projects/customers/0` 不再被服务层误判为创建；真实 API/数据库回归同时证明正常 POST 与有效 PATCH 仍可用。
+- 项目 E2E 临时目录从创建时即请求 `0700`；`sessions.json` 使用 `O_CREAT | O_EXCL | O_WRONLY` 和 `0600` 原子独占创建后再写入，不再先写后 chmod。Windows 实跑验证了调用参数、独占语义与清理；测试只在 POSIX 分支断言实际权限位，本轮未虚称在 Windows 验证 POSIX 访问控制。
+- Smoke 继续运行原有 5 个场景、保留日志与业务断言，只在 Python 子进程 wrapper 中移除冲突的 `NO_COLOR`；`FORCE_COLOR` 及其余环境原样传递。
+
+| 本轮实际命令 | 结果 |
+| --- | --- |
+| 后端目录 `uv run pytest tests/test_project_v1.py tests/test_project_v1_concurrency.py tests/test_project_v1_migrations.py` | 38/38 通过，58.64 秒 |
+| `uv run --project apps/erp-server python tests/e2e/test_runner_safety.py` | 6/6 通过，包含目录/文件初始权限调用、独占创建及 Smoke 环境回归 |
+| `pnpm test:e2e:project` | 2/2 通过，23.1 秒；隔离库 `erp_e2e_cee0fa66da1947c694a64448e86a5a21` 已删除并查询确认不存在 |
+| `pnpm test:e2e` | 5/5 通过，8.6 秒；没有 `NO_COLOR` / `FORCE_COLOR` 冲突提示，预期的 401/503 断言仍保留 |
+| 后端聚焦 `uv run ruff check` 与 `uv run ruff format --check` | 3 个改动 Python 文件通过 |
+| 根目录聚焦 E2E `ruff check` 与 `ruff format --check` | 3 个 runner/safety Python 文件通过 |
+| 后端目录 `uv run python manage.py check` | 无问题 |
+| 后端目录 `uv run python manage.py makemigrations --check --dry-run` | 无迁移变化 |
+| `git diff --check` | 通过；仅有 Windows 行尾转换提示 |
+
+原 `enterprise_erp` 数据库仍未执行 V1 Migration 或业务写入；未部署、未合并、未发布，也未执行 Linux/POSIX 远程 CI 或故障注入。

@@ -31,7 +31,9 @@ def save_person(actor, data, *, person_id=None):
     require_people_admin(actor)
     data = validated(PersonInput, data)
     person = (
-        get_object_or_404(Person.objects.select_for_update(), pk=person_id) if person_id else None
+        get_object_or_404(Person.objects.select_for_update(), pk=person_id)
+        if person_id is not None
+        else None
     )
     before = {k: getattr(person, k) for k in data} if person else {}
     if (
