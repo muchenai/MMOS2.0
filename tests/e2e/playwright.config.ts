@@ -4,7 +4,10 @@ export default defineConfig({
   testDir: "./specs",
   fullyParallel: true,
   retries: process.env.CI ? 2 : 0,
-  reporter: "html",
+  reporter: [
+    ["html", { outputFolder: "playwright-report/smoke", open: "never" }],
+  ],
+  outputDir: "test-results/smoke",
   webServer: process.env.E2E_BASE_URL
     ? undefined
     : [

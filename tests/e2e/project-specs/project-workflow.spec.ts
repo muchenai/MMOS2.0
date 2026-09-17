@@ -1,0 +1,333 @@
+import { readFileSync } from "node:fs";
+import { expect, test, type Browser, type Page } from "@playwright/test";
+
+const base = "/api/v1/annotation-projects/";
+type Role = "admin" | "pmo" | "pm1" | "pm2" | "outsider";
+const identities = JSON.parse(
+  readFileSync(process.env.PROJECT_E2E_FIXTURES!, "utf8"),
+);
+
+async function asRole(browser: Browser, role: Role) {
+  const context = await browser.newContext({
+    storageState: identities[role].storage,
+  });
+  // All business responses come from Django; reject accidental external traffic.
+  await context.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    return url.hostname === "127.0.0.1" ? route.continue() : route.abort();
+  });
+  return { context, page: await context.newPage() };
+}
+
+async function choose(page: Page, label: string, text: string) {
+  await page.getByLabel(label, { exact: true }).click();
+  await page
+    .locator(".ant-select-dropdown:visible .ant-select-item-option-content")
+    .filter({ hasText: text })
+    .click();
+}
+
+test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history", async ({
+  browser,
+}, info) => {
+  test.setTimeout(120_000);
+  const admin = await asRole(browser, "admin");
+  const pmo = await asRole(browser, "pmo");
+  const pm1 = await asRole(browser, "pm1");
+  const pm2 = await asRole(browser, "pm2");
+  const outsider = await asRole(browser, "outsider");
+  try {
+    await admin.page.goto("/customers");
+    await admin.page
+      .getByRole("button", { name: "新建客户", exact: true })
+      .click();
+    await admin.page.getByLabel("客户编码", { exact: true }).fill("SYNTHETIC");
+    await admin.page
+      .getByLabel("客户名称", { exact: true })
+      .fill("合成验收客户");
+    await admin.page.getByLabel("项目编号前缀", { exact: true }).fill("E2E");
+    await admin.page
+      .getByRole("button", { name: "保存客户", exact: true })
+      .click();
+    await expect(
+      admin.page.getByRole("cell", { name: "合成验收客户", exact: true }),
+    ).toBeVisible();
+
+    await pmo.page.goto("/requirements/new");
+    await choose(pmo.page, "客户", "合成验收客户");
+    await pmo.page.getByLabel("需求名称", { exact: true }).fill("合成语料需求");
+    await pmo.page.getByLabel("业务类型", { exact: true }).fill("文本标注");
+    await pmo.page.getByLabel("密级标记", { exact: true }).fill("内部合成数据");
+    await pmo.page.getByLabel("需求人数", { exact: true }).fill("3");
+    await pmo.page
+      .getByRole("button", { name: "创建需求", exact: true })
+      .click();
+    await expect(pmo.page).toHaveURL(/\/requirements\/\d+$/);
+
+    async function createProject(name: string, pm: string, parent?: string) {
+      await pmo.page.goto("/projects/new");
+      await choose(pmo.page, "来源需求", "合成语料需求");
+      await pmo.page.getByLabel("用途", { exact: true }).fill("集成验收试标");
+      await pmo.page.getByLabel("项目名称", { exact: true }).fill(name);
+      await choose(pmo.page, "项目 PM", pm);
+      if (parent) await choose(pmo.page, "父项目", parent);
+      await pmo.page
+        .getByRole("button", { name: "创建项目", exact: true })
+        .click();
+      await expect(pmo.page).toHaveURL(/\/projects\/\d+$/);
+      await expect(
+        pmo.page.getByText("创建申请快照", { exact: true }),
+      ).toBeVisible();
+      const id = Number(new URL(pmo.page.url()).pathname.split("/").pop());
+      const response = await pmo.context.request.get(`${base}projects/${id}`);
+      expect(response.status()).toBe(200);
+      const project = await response.json();
+      return { ...project, id: project.project_id };
+    }
+    const parent = await createProject("合成父项目", "合成PM二");
+    const child = await createProject("合成子项目", "合成PM一", "合成父项目");
+    expect(child.project_code).toMatch(/^E2E\d{8}\d{4,}$/);
+    expect(child.project_code).not.toBe(parent.project_code);
+    expect(child.status).toBe("WAITING_TRIAL");
+
+    await pm1.page.goto(`/projects/${child.id}`);
+    await expect(pm1.page.locator("#page-title")).toContainText("合成子项目");
+    await expect(
+      pm1.page.getByText(parent.project_code, { exact: false }).first(),
+    ).toBeVisible();
+    await pm1.page.reload();
+    await expect(pm1.page.locator("#page-title")).toContainText("合成子项目");
+    expect(
+      (await pm1.context.request.get(`${base}projects/${parent.id}`)).status(),
+    ).toBe(404);
+    expect(
+      (
+        await pm1.context.request.get(`${base}projects/${parent.id}/history`)
+      ).status(),
+    ).toBe(404);
+    expect(
+      (await pm1.context.request.get(`${base}options/people`)).status(),
+    ).toBe(403);
+    const scoped = await (
+      await pm1.context.request.get(`${base}projects`)
+    ).json();
+    expect(scoped.count).toBe(1);
+    expect(
+      scoped.items.map((item: { project_id: number }) => item.project_id),
+    ).toEqual([child.id]);
+    // Actual authenticated write without CSRF must be rejected by Django.
+    expect(
+      (
+        await pm1.context.request.patch(`${base}projects/${child.id}`, {
+          data: {
+            version: child.version,
+            remarks: "missing csrf must not persist",
+          },
+        })
+      ).status(),
+    ).toBe(403);
+    const csrf = (await pm1.context.cookies()).find(
+      (cookie) => cookie.name === "erp_csrftoken",
+    )!;
+    expect(
+      (
+        await pm1.context.request.patch(`${base}projects/${child.id}`, {
+          headers: {
+            "X-CSRFToken": csrf.value,
+            Origin: "http://127.0.0.1:4175",
+          },
+          data: { version: child.version, project_name: "PM不得修改名称" },
+        })
+      ).status(),
+    ).toBe(403);
+    await pm1.page
+      .getByRole("button", { name: "编辑项目", exact: true })
+      .click();
+    await expect(pm1.page.getByLabel("项目名称", { exact: true })).toHaveCount(
+      0,
+    );
+    await expect(
+      pm1.page.getByRole("button", { name: "改派 PM", exact: true }),
+    ).toHaveCount(0);
+    await pm1.page
+      .getByLabel("备注", { exact: true })
+      .fill("PM一浏览器填写备注");
+    await pm1.page
+      .getByLabel("管理文档", { exact: true })
+      .fill("https://example.invalid/synthetic");
+    await pm1.page
+      .getByLabel("关键进展", { exact: true })
+      .fill("合成试标准备完成");
+    const updated = pm1.page.waitForResponse(
+      (response) =>
+        response.url().endsWith(`/projects/${child.id}`) &&
+        response.request().method() === "PATCH",
+    );
+    await pm1.page
+      .getByRole("button", { name: "保存项目", exact: true })
+      .click();
+    expect((await updated).status()).toBe(200);
+    await expect(pm1.page.getByLabel("关键进展", { exact: true })).toHaveCount(
+      0,
+    );
+    await expect(
+      pm1.page.getByText("合成试标准备完成", { exact: true }).first(),
+    ).toBeVisible();
+    await pm1.page.screenshot({
+      path: info.outputPath("pm-child-summary.png"),
+      fullPage: true,
+    });
+
+    await outsider.page.goto(`/projects/${child.id}`);
+    await expect(
+      outsider.page.getByText("对象不存在或当前账号无权访问", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      outsider.page.getByText("合成子项目", { exact: true }),
+    ).toHaveCount(0);
+    expect(
+      (
+        await outsider.context.request.get(`${base}projects/${child.id}`)
+      ).status(),
+    ).toBe(403);
+
+    await pmo.page.reload();
+    await pmo.page
+      .getByRole("button", { name: "改派 PM", exact: true })
+      .click();
+    await choose(pmo.page, "新 PM", "合成PM二");
+    await pmo.page.getByLabel("改派原因", { exact: true }).fill("合成轮岗验收");
+    const reassigned = pmo.page.waitForResponse(
+      (response) =>
+        response.url().endsWith(`/projects/${child.id}/reassign`) &&
+        response.request().method() === "POST",
+    );
+    await pmo.page
+      .getByRole("button", { name: "确认改派", exact: true })
+      .click();
+    expect((await reassigned).status()).toBe(200);
+    await expect(pmo.page.getByLabel("改派原因", { exact: true })).toHaveCount(
+      0,
+    );
+    await expect(
+      pmo.page.getByText("合成轮岗验收", { exact: true }).first(),
+    ).toBeVisible();
+    for (const suffix of ["", "/history"]) {
+      expect(
+        (
+          await pm1.context.request.get(`${base}projects/${child.id}${suffix}`)
+        ).status(),
+      ).toBe(404);
+    }
+    await pm1.page
+      .getByRole("button", { name: "刷新项目", exact: true })
+      .click();
+    await expect(pm1.page.getByText(/当前无权访问或记录不存在/)).toBeVisible();
+    await expect(
+      pm1.page.getByText("合成试标准备完成", { exact: true }),
+    ).toHaveCount(0);
+    await pm2.page.goto(`/projects/${child.id}`);
+    await pm2.page.reload();
+    await expect(pm2.page.locator("#page-title")).toContainText("合成子项目");
+    await expect(
+      pm2.page.getByText("合成试标准备完成", { exact: true }).first(),
+    ).toBeVisible();
+    expect(
+      (
+        await pm2.context.request.get(`${base}projects/${child.id}/history`)
+      ).status(),
+    ).toBe(200);
+
+    await pmo.page
+      .getByRole("button", { name: "作废项目", exact: true })
+      .click();
+    await pmo.page.getByLabel("作废原因", { exact: true }).fill("合成验收完成");
+    const voided = pmo.page.waitForResponse(
+      (response) =>
+        response.url().endsWith(`/projects/${child.id}/void`) &&
+        response.request().method() === "POST",
+    );
+    await pmo.page
+      .getByRole("button", { name: "确认作废", exact: true })
+      .click();
+    expect((await voided).status()).toBe(200);
+    await expect(
+      pmo.page.getByText("已作废", { exact: true }).first(),
+    ).toBeVisible();
+    await expect(
+      pmo.page.getByText(child.project_code, { exact: false }).first(),
+    ).toBeVisible();
+    await expect(
+      pmo.page.getByText("创建申请快照", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      pmo.page.getByRole("button", { name: "编辑项目", exact: true }),
+    ).toHaveCount(0);
+    const history = await (
+      await pmo.context.request.get(`${base}projects/${child.id}/history`)
+    ).json();
+    expect(
+      history.operations.map(
+        (operation: { action: string }) => operation.action,
+      ),
+    ).toEqual(
+      expect.arrayContaining([
+        "project.created",
+        "project.updated",
+        "project.reassigned",
+        "project.voided",
+      ]),
+    );
+    expect(history.application.snapshot.project_name).toBe("合成子项目");
+    await pmo.page.screenshot({
+      path: info.outputPath("pmo-voided-history.png"),
+      fullPage: true,
+    });
+
+    // A real session loss during a loaded business page clears business UI on 401.
+    await pm2.context.clearCookies();
+    await pm2.page
+      .getByRole("button", { name: "刷新项目", exact: true })
+      .click();
+    await expect(
+      pm2.page.getByRole("button", { name: "使用飞书登录", exact: true }),
+    ).toBeVisible();
+    await expect(pm2.page.getByText("合成子项目", { exact: true })).toHaveCount(
+      0,
+    );
+  } finally {
+    await Promise.all(
+      [admin, pmo, pm1, pm2, outsider].map(({ context }) => context.close()),
+    );
+  }
+});
+
+test("personnel administrator creates a real internal person using the browser form", async ({
+  browser,
+}, info) => {
+  const admin = await asRole(browser, "admin");
+  try {
+    await admin.page.goto("/people");
+    await admin.page
+      .getByRole("button", { name: "新建人员", exact: true })
+      .click();
+    await admin.page.getByLabel("员工编号", { exact: true }).fill("SYNTH-NEW");
+    await admin.page.getByLabel("姓名", { exact: true }).fill("合成新增人员");
+    await admin.page
+      .getByRole("button", { name: "保存人员", exact: true })
+      .click();
+    await expect(
+      admin.page.getByRole("cell", { name: "合成新增人员", exact: true }),
+    ).toBeVisible();
+    await admin.page.reload();
+    await expect(
+      admin.page.getByRole("cell", { name: "SYNTH-NEW", exact: true }),
+    ).toBeVisible();
+    await admin.page.screenshot({
+      path: info.outputPath("people-created.png"),
+      fullPage: true,
+    });
+  } finally {
+    await admin.context.close();
+  }
+});

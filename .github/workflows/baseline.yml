@@ -101,3 +101,10 @@ jobs:
 
       - name: Run Playwright smoke test
         run: pnpm test:e2e
+
+      - name: Run real PostgreSQL project workflow with synthetic SSO identities
+        run: |
+          uv run --project apps/erp-server ruff check --config apps/erp-server/pyproject.toml tests/e2e/*.py tests/e2e/project-settings/*.py
+          uv run --project apps/erp-server ruff format --check --config apps/erp-server/pyproject.toml tests/e2e/*.py tests/e2e/project-settings/*.py
+          uv run --project apps/erp-server python tests/e2e/test_runner_safety.py
+          pnpm test:e2e:project

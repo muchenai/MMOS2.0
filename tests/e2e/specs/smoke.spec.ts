@@ -45,6 +45,21 @@ test("authorized layout navigates and logs out", async ({ page }, testInfo) => {
   await page.route("**/api/v1/iam/logout", (route) =>
     route.fulfill({ json: { ok: true } }),
   );
+  // This layout-only fixture must agree with its synthetic auth session.
+  // Real capability/permission behavior is covered by test:e2e:project.
+  await page.route("**/api/v1/annotation-projects/capabilities", (route) =>
+    route.fulfill({
+      json: {
+        can_view_projects: false,
+        can_edit_projects: false,
+        manage_all_projects: false,
+        manage_customers: false,
+        manage_people: false,
+        manage_person_links: false,
+        person_id: null,
+      },
+    }),
+  );
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "工作台" })).toBeVisible();
   await page.screenshot({
@@ -78,6 +93,19 @@ test("mobile shell and unauthorized audit route", async ({ page }) => {
           employee_no: "E001",
           permissions: [],
         },
+      },
+    }),
+  );
+  await page.route("**/api/v1/annotation-projects/capabilities", (route) =>
+    route.fulfill({
+      json: {
+        can_view_projects: false,
+        can_edit_projects: false,
+        manage_all_projects: false,
+        manage_customers: false,
+        manage_people: false,
+        manage_person_links: false,
+        person_id: null,
       },
     }),
   );

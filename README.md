@@ -2,7 +2,11 @@
 
 供公司内部使用的经营管理 ERP。当前采用 React 管理端、Django 模块化单体、PostgreSQL、Redis、Celery 和 Docker Compose，优先保证单人开发时的可理解性、数据正确性、权限和审计。
 
-## 当前业务范围
+## 业务规划与当前交付
+
+项目管理 V1 已提供人员/客户维护、技术账号与人员显式关联、需求登记、PMO 创建项目、普通 PM 有限编辑、改派、受限作废和历史查询。创建直接进入待试标，不含立项审批。项目 PM/PMO 数据范围已提供；组织、薪资权限和完整人事生命周期尚未完成。初始化角色、人员绑定、编号与升级限制见[项目 V1 操作手册](docs/runbooks/project-management-v1.md)。
+
+以下是模块规划范围，不能据此认定全部业务已实现：
 
 - 人事管理：员工档案、入职、转正、调岗、调部门、离职、状态与历史变更。
 - 标注类型项目：项目、成员、批次、工作分配、产量、工时、质检、返工和交付验收。
@@ -56,7 +60,7 @@ apps/erp-server/src/modules/
 每个业务模块使用 `api.py`、`models.py` 或 `models/` 包、公开 `services.py`、`tasks.py`、`migrations/` 和 `tests/`。复杂用例按职责放入 `use_cases/`，不同时创建 `services.py` 和 `services/` 包。跨模块写操作必须调用目标模块 `services.py`，不能导入其他模块内部用例或直接保存其 Model。
 
 模型归属纠偏已将 44 个错放于 annotation 的模型迁入 HR、薪资、审批、集成、IAM 和审计。
-物理表名保持不变，annotation 中保留 28 个项目/经营配套模型，并按 partners、projects、execution、legacy_finance 分文件。
+物理表名保持不变，annotation 负责项目、合作方、执行及历史经营配套数据，并按 partners、projects、execution、legacy_finance 分文件。
 其中 JSON 骨架仍只是存量结构，不能据表数量判断业务已完成。
 
 已有数据库不能随意删除旧模型 ContentType 或重建表。迁移需同时移动权限标签、保留权限 ID，
@@ -116,6 +120,7 @@ cd apps/erp-server && uv run python manage.py check
 cd apps/erp-server && uv run python manage.py makemigrations --check --dry-run
 cd apps/erp-server && uv run pytest
 pnpm test:e2e
+pnpm test:e2e:project
 ```
 
 ## 工程边界
@@ -155,3 +160,7 @@ Compose 读取根 `.env`，直接运行 Django 则需要在终端/IDE 注入环�
 运行后端测试前启动 PostgreSQL 18；Pytest 创建独立 `test_enterprise_erp` 测试库，
 不要将测试连接指向生产。Playwright 默认自动启动 Django:18080 与 Vite:4173；
 设置 `E2E_BASE_URL` 时使用已有部署，不另启动进程。
+
+`pnpm test:e2e:project` 是独立的本地业务验收：连接本机 PostgreSQL 18 的维护库 `postgres`，创建随机命名的 `erp_e2e_<UUID>` 空库，完整迁移并离线构造合成 SSO 身份、数据库 Session 和角色；启动 Django:18082 与 Vite:4175，通过真实页面表单读写 ERP。不会迁移 `POSTGRES_DB` 指向的原库，也不调用真实飞书/TOS。需要数据库账号具备建库/删库权限；连接参数取 `POSTGRES_USER/PASSWORD/HOST/PORT`，默认与本地开发配置一致。
+
+专项命令拒绝 `E2E_BASE_URL` 和非本机数据库地址；现网 Smoke 与本地业务验收应分别运行。会话只存放在忽略的 `.tmp/erp_e2e_<UUID>/sessions.json`，不记录 trace；结束后清理本次创建的精确数据库和会话文件。强制结束后的核查、截图位置与清理方法见[操作手册](docs/runbooks/project-management-v1.md#真实浏览器验收)。合成身份验收不代表真实 OAuth 授权或原库已部署。
