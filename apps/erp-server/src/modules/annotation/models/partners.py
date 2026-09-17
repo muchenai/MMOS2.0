@@ -1,0 +1,33 @@
+"""所属模块数据；历史 JSON 骨架仅保留存量结构，不代表业务实现完成。"""
+
+from django.db import models
+
+
+class Customer(models.Model):
+    customer_id = models.BigAutoField(primary_key=True)
+    customer_code = models.CharField(max_length=64, unique=True)
+    customer_name = models.CharField(max_length=200)
+    status = models.CharField(max_length=16, default="ACTIVE")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "customer"
+
+    def __str__(self):
+        return f"Customer:{self.pk}"
+
+
+class Supplier(models.Model):
+    supplier_id = models.BigAutoField(primary_key=True)
+    supplier_code = models.CharField(max_length=64, unique=True)
+    supplier_name = models.CharField(max_length=200)
+    status = models.CharField(max_length=16, default="ACTIVE")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "supplier"
+
+    def __str__(self):
+        return f"Supplier:{self.pk}"

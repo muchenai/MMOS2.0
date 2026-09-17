@@ -26,6 +26,16 @@ Vite 本地开发入口则改为 `http://localhost:5173/api/v1/iam/feishu/callba
 上面的工号 scope 只是请求配置，不等于应用已经获得通讯录及字段权限；
 需要由飞书管理员核对开放平台当前权限、应用可用范围和授权响应，失败时不扩大到全租户权限兜底。
 
+审批身份解析走应用身份 `tenant_access_token`，调用
+`GET /open-apis/contact/v3/users/:user_id`，不是登录用户的 OAuth token。
+开放平台至少为本应用开通并发布：
+
+- 获取用户基本信息 `contact:user.base:readonly`（`open_id` / `union_id` / `user_id`）
+- 获取用户 user ID `contact:user.employee_id:readonly`（`user_id`）
+- 获取用户工号（控制台字段权限，对应 `employee_no`）
+
+应用可用范围必须覆盖被查询员工。只按工号匹配 `Person`，禁止姓名或邮箱兜底。
+
 Compose 自动读取根目录 `.env` 并注入变量；直接运行 Django 不自动加载该文件，
 应在终端/IDE 设置相同环境变量。不要把线上密钥放进命令历史。
 

@@ -6,7 +6,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from django.contrib.auth.models import Permission
-from django.db import IntegrityError, close_old_connections
+from django.db import IntegrityError, close_old_connections, connection
 from django.test import Client
 from django.utils import timezone
 
@@ -226,7 +226,8 @@ def test_concurrent_callbacks_consume_state_only_once(client):
         except LoginRejected as error:
             return str(error)
         finally:
-            close_old_connections()
+            connection.close()
+            assert connection.connection is None or connection.connection.closed
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(lambda _: consume(), range(2)))
@@ -244,7 +245,8 @@ def test_concurrent_first_logins_create_one_binding(grant):
             _, identity = resolve_identity(FeishuProfile("tenant-test", "open-test", "E001"))
             return identity.pk
         finally:
-            close_old_connections()
+            connection.close()
+            assert connection.connection is None or connection.connection.closed
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(lambda _: bind(), range(2)))

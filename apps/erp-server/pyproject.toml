@@ -48,3 +48,17 @@ ignore = ["DJ001"]
 
 [tool.ruff.lint.per-file-ignores]
 "src/modules/*/migrations/*.py" = ["E501"]
+
+[tool.ruff.format]
+# 已应用的历史迁移保持原字节；仅冻结这八个旧文件的格式，Lint 仍检查。
+# tests/test_model_ownership.py 另校验全部历史迁移内容；新迁移不可加入此豁免。
+exclude = [
+  "src/modules/annotation/migrations/0001_initial.py",
+  "src/modules/annotation/migrations/0002_customer_supplier_collectionrecord_project_and_more.py",
+  "src/modules/annotation/migrations/0003_invoice_and_more.py",
+  "src/modules/annotation/migrations/0004_alter_invoice_table.py",
+  "src/modules/annotation/migrations/0005_approvalaction_approvaldefinition_approvalinstance_and_more.py",
+  "src/modules/annotation/migrations/0006_integrationinboxevent_event_id_and_more.py",
+  "src/modules/hr/migrations/0001_initial.py",
+  "src/modules/organization/migrations/0001_initial.py",
+]

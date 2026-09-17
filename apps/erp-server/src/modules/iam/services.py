@@ -15,13 +15,21 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.debug import sensitive_variables
 
 from modules.audit.services import record_security_event
-from modules.integration.feishu.oauth_client import AUTHORIZE_URL, FeishuOAuthClient
+from modules.integration.services import AUTHORIZE_URL, FeishuError, FeishuOAuthClient
 
 from .models import FeishuIdentity, LoginGrant, OAuthAttempt, User
 
 
 class LoginRejected(Exception):
     pass
+
+
+# 错误类型是公开登录契约；路由不需要了解外部适配器路径。
+LOGIN_FAILURES = (LoginRejected, FeishuError)
+
+
+def record_login_failure(reason, *, request_id):
+    return record_security_event("login_failed", reason, request_id=request_id)
 
 
 def safe_return_to(value):

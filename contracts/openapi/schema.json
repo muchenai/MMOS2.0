@@ -52,6 +52,24 @@
         "title": "AssistantHealthSchema",
         "type": "object"
       },
+      "CallbackUnavailable": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "CallbackUnavailable",
+        "type": "object"
+      },
       "EventQuery": {
         "properties": {
           "page": {
@@ -494,6 +512,28 @@
         "summary": "Session",
         "tags": [
           "iam"
+        ]
+      }
+    },
+    "/api/v1/integrations/feishu/approval/events": {
+      "post": {
+        "operationId": "modules_integration_api_feishu_approval_event",
+        "parameters": [],
+        "responses": {
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallbackUnavailable"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Feishu Approval Event",
+        "tags": [
+          "integration"
         ]
       }
     }

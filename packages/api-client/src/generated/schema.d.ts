@@ -143,6 +143,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integrations/feishu/approval/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Feishu Approval Event */
+        post: operations["modules_integration_api_feishu_approval_event"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -166,6 +183,13 @@ export interface components {
             service: string;
             /** Status */
             status: string;
+        };
+        /** CallbackUnavailable */
+        CallbackUnavailable: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
         };
         /** EventQuery */
         EventQuery: {
@@ -404,6 +428,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SessionInfo"];
+                };
+            };
+        };
+    };
+    modules_integration_api_feishu_approval_event: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallbackUnavailable"];
                 };
             };
         };

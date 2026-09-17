@@ -1,0 +1,486 @@
+{
+  "models": {
+    "Customer": {
+      "app": "annotation",
+      "name": "Customer",
+      "table": "customer",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'customer_code': models.CharField(max_length=64, unique=True), 'customer_id': models.BigAutoField(primary_key=True, serialize=False), 'customer_name': models.CharField(max_length=200), 'status': models.CharField(default='ACTIVE', max_length=16), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "Supplier": {
+      "app": "annotation",
+      "name": "Supplier",
+      "table": "supplier",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'status': models.CharField(default='ACTIVE', max_length=16), 'supplier_code': models.CharField(max_length=64, unique=True), 'supplier_id': models.BigAutoField(primary_key=True, serialize=False), 'supplier_name': models.CharField(max_length=200), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "Project": {
+      "app": "annotation",
+      "name": "Project",
+      "table": "project",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'customer': models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='projects', to='annotation.customer'), 'ended_on': models.DateField(blank=True, null=True), 'project_code': models.CharField(max_length=64, unique=True), 'project_id': models.BigAutoField(primary_key=True, serialize=False), 'project_name': models.CharField(max_length=200), 'started_on': models.DateField(blank=True, null=True), 'status': models.CharField(default='DRAFT', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "ProjectStatusHistory": {
+      "app": "annotation",
+      "name": "ProjectStatusHistory",
+      "table": "project_status_history",
+      "state": "{'changed_at': models.DateTimeField(auto_now_add=True), 'changed_by_id': models.BigIntegerField(blank=True, null=True), 'from_status': models.CharField(blank=True, max_length=32), 'history_id': models.BigAutoField(primary_key=True, serialize=False), 'project': models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='status_history', to='annotation.project'), 'reason': models.TextField(blank=True), 'to_status': models.CharField(max_length=32)}"
+    },
+    "Receivable": {
+      "app": "annotation",
+      "name": "Receivable",
+      "table": "receivable",
+      "state": "{'amount': models.DecimalField(decimal_places=2, max_digits=18), 'created_at': models.DateTimeField(auto_now_add=True), 'due_date': models.DateField(blank=True, null=True), 'invoice_no': models.CharField(blank=True, max_length=64), 'project': models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='receivables', to='annotation.project'), 'receivable_id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='OPEN', max_length=16)}"
+    },
+    "Invoice": {
+      "app": "annotation",
+      "name": "Invoice",
+      "table": "customer_invoice",
+      "state": "{'amount': models.DecimalField(decimal_places=2, max_digits=18), 'created_at': models.DateTimeField(auto_now_add=True), 'customer': models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='invoices', to='annotation.customer'), 'invoice_id': models.BigAutoField(primary_key=True, serialize=False), 'invoice_no': models.CharField(max_length=64, unique=True), 'issued_on': models.DateField(blank=True, null=True), 'project': models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='invoices', to='annotation.project'), 'status': models.CharField(default='DRAFT', max_length=16)}"
+    },
+    "CollectionRecord": {
+      "app": "annotation",
+      "name": "CollectionRecord",
+      "table": "collection_record",
+      "state": "{'amount': models.DecimalField(decimal_places=2, max_digits=18), 'collection_id': models.BigAutoField(primary_key=True, serialize=False), 'created_at': models.DateTimeField(auto_now_add=True), 'customer': models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='collections', to='annotation.customer'), 'received_on': models.DateField(), 'status': models.CharField(default='POSTED', max_length=16)}"
+    },
+    "CollectionAllocation": {
+      "app": "annotation",
+      "name": "CollectionAllocation",
+      "table": "collection_allocation",
+      "state": "{'allocation_id': models.BigAutoField(primary_key=True, serialize=False), 'amount': models.DecimalField(decimal_places=2, max_digits=18), 'collection': models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='allocations', to='annotation.collectionrecord'), 'created_at': models.DateTimeField(auto_now_add=True), 'receivable': models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='collection_allocations', to='annotation.receivable')}"
+    },
+    "PaymentPlan": {
+      "app": "annotation",
+      "name": "PaymentPlan",
+      "table": "payment_plan",
+      "state": "{'amount': models.DecimalField(decimal_places=2, max_digits=18), 'created_at': models.DateTimeField(auto_now_add=True), 'payment_plan_id': models.BigAutoField(primary_key=True, serialize=False), 'planned_on': models.DateField(blank=True, null=True), 'project': models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='payment_plans', to='annotation.project'), 'status': models.CharField(default='OPEN', max_length=16), 'supplier': models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='payment_plans', to='annotation.supplier')}"
+    },
+    "Payment": {
+      "app": "annotation",
+      "name": "Payment",
+      "table": "payment",
+      "state": "{'amount': models.DecimalField(decimal_places=2, max_digits=18), 'created_at': models.DateTimeField(auto_now_add=True), 'paid_on': models.DateField(), 'payment_id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='POSTED', max_length=16), 'supplier': models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='payments', to='annotation.supplier')}"
+    },
+    "PaymentAllocation": {
+      "app": "annotation",
+      "name": "PaymentAllocation",
+      "table": "payment_allocation",
+      "state": "{'allocation_id': models.BigAutoField(primary_key=True, serialize=False), 'amount': models.DecimalField(decimal_places=2, max_digits=18), 'created_at': models.DateTimeField(auto_now_add=True), 'payment': models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='allocations', to='annotation.payment'), 'payment_plan': models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='allocations', to='annotation.paymentplan')}"
+    },
+    "ExternalWorkSubject": {
+      "app": "annotation",
+      "name": "ExternalWorkSubject",
+      "table": "annotation_externalworksubject",
+      "state": "{'contact_info': models.CharField(blank=True, max_length=256), 'created_at': models.DateTimeField(auto_now_add=True), 'display_name': models.CharField(max_length=128), 'external_ref': models.CharField(blank=True, max_length=128), 'id': models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID'), 'identity_status': models.CharField(choices=[('UNVERIFIED', '未核实'), ('VERIFIED', '已核实'), ('MERGED', '已合并')], default='UNVERIFIED', max_length=32), 'is_active': models.BooleanField(default=True), 'source_record_key': models.CharField(blank=True, max_length=256), 'source_system': models.CharField(blank=True, max_length=64), 'subject_code': models.CharField(max_length=64, unique=True), 'subject_type': models.CharField(choices=[('PART_TIME_PERSON', '外部兼职'), ('SUPPLIER_PERSON', '供应商人员'), ('UNKNOWN_EXTERNAL_PERSON', '待核实外部个人')], max_length=32), 'supplier': models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name='external_subjects', to='annotation.supplier'), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "ProjectMember": {
+      "app": "annotation",
+      "name": "ProjectMember",
+      "table": "annotation_projectmember",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'employee_no_snapshot': models.CharField(blank=True, max_length=64), 'exited_at': models.DateTimeField(blank=True, null=True), 'external_subject': models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name='project_members', to='annotation.externalworksubject'), 'id': models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID'), 'joined_at': models.DateTimeField(), 'member_type': models.CharField(choices=[('INTERNAL', '内部人员'), ('EXTERNAL', '外部人员')], max_length=16), 'name_snapshot': models.CharField(max_length=128), 'person': models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name='project_members', to='hr.person'), 'project': models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name='members', to='annotation.project'), 'project_role': models.CharField(max_length=32), 'status': models.CharField(max_length=32), 'updated_at': models.DateTimeField(auto_now=True), 'work_type': models.CharField(max_length=32)}"
+    },
+    "ProjectWorkRecord": {
+      "app": "annotation",
+      "name": "ProjectWorkRecord",
+      "table": "annotation_projectworkrecord",
+      "state": "{'attendance_hours': models.DecimalField(decimal_places=2, default=0, max_digits=8), 'created_at': models.DateTimeField(auto_now_add=True), 'effective_quantity': models.DecimalField(decimal_places=4, default=0, max_digits=18), 'excellent_performance_amount': models.DecimalField(decimal_places=2, default=0, max_digits=18), 'output_quantity': models.DecimalField(decimal_places=4, default=0, max_digits=18), 'output_value': models.DecimalField(decimal_places=2, default=0, max_digits=18), 'pricing_type': models.CharField(max_length=32), 'project': models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name='work_records', to='annotation.project'), 'project_member': models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='work_records', to='annotation.projectmember'), 'project_role': models.CharField(max_length=32), 'rejection_reason': models.TextField(blank=True), 'review_status': models.CharField(default='PENDING', max_length=32), 'reviewed_at': models.DateTimeField(blank=True, null=True), 'reviewed_by_id': models.BigIntegerField(blank=True, null=True), 'rework_quantity': models.DecimalField(decimal_places=4, default=0, max_digits=18), 'sampled_quantity': models.DecimalField(decimal_places=4, default=0, max_digits=18), 'settlement_hours': models.DecimalField(decimal_places=2, default=0, max_digits=8), 'source_record_key': models.CharField(blank=True, max_length=256), 'source_system': models.CharField(blank=True, max_length=64), 'state_segment_no': models.PositiveSmallIntegerField(default=1), 'subproject_id': models.BigIntegerField(blank=True, db_index=True, null=True), 'target_quantity': models.DecimalField(decimal_places=4, default=0, max_digits=18), 'trial_cost_amount': models.DecimalField(decimal_places=2, default=0, max_digits=18), 'unit': models.CharField(max_length=32), 'updated_at': models.DateTimeField(auto_now=True), 'work_date': models.DateField(db_index=True), 'work_record_id': models.BigAutoField(primary_key=True, serialize=False), 'work_type': models.CharField(max_length=32)}"
+    },
+    "ProjectRequirement": {
+      "app": "annotation",
+      "name": "ProjectRequirement",
+      "table": "project_requirement",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "ProjectInitiationRequest": {
+      "app": "annotation",
+      "name": "ProjectInitiationRequest",
+      "table": "project_initiation_request",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "ProjectTrial": {
+      "app": "annotation",
+      "name": "ProjectTrial",
+      "table": "project_trial",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "ProjectQuote": {
+      "app": "annotation",
+      "name": "ProjectQuote",
+      "table": "project_quote",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "ProjectAcceptance": {
+      "app": "annotation",
+      "name": "ProjectAcceptance",
+      "table": "project_acceptance",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "ProjectDailyOperation": {
+      "app": "annotation",
+      "name": "ProjectDailyOperation",
+      "table": "project_daily_operation",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "ProjectRiskReview": {
+      "app": "annotation",
+      "name": "ProjectRiskReview",
+      "table": "project_risk_review",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "ProjectDailyOutputSummary": {
+      "app": "annotation",
+      "name": "ProjectDailyOutputSummary",
+      "table": "project_daily_output_summary",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "ProjectCost": {
+      "app": "annotation",
+      "name": "ProjectCost",
+      "table": "project_cost",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "RecruitmentDemand": {
+      "app": "hr",
+      "name": "RecruitmentDemand",
+      "table": "recruitment_demand",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "RecruitmentProfile": {
+      "app": "hr",
+      "name": "RecruitmentProfile",
+      "table": "recruitment_profile",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "Candidate": {
+      "app": "hr",
+      "name": "Candidate",
+      "table": "candidate",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "PendingOnboarding": {
+      "app": "hr",
+      "name": "PendingOnboarding",
+      "table": "pending_onboarding",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "CandidateApplication": {
+      "app": "hr",
+      "name": "CandidateApplication",
+      "table": "candidate_application",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "InterviewRecord": {
+      "app": "hr",
+      "name": "InterviewRecord",
+      "table": "interview_record",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "CandidateSkillTag": {
+      "app": "hr",
+      "name": "CandidateSkillTag",
+      "table": "candidate_skill_tag",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "RecruitmentDemandProfile": {
+      "app": "hr",
+      "name": "RecruitmentDemandProfile",
+      "table": "recruitment_demand_profile",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "PersonLifecycleHistory": {
+      "app": "hr",
+      "name": "PersonLifecycleHistory",
+      "table": "person_lifecycle_history",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "EmploymentContract": {
+      "app": "hr",
+      "name": "EmploymentContract",
+      "table": "employment_contract",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "PersonnelChange": {
+      "app": "hr",
+      "name": "PersonnelChange",
+      "table": "personnel_change",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "ProbationConversion": {
+      "app": "hr",
+      "name": "ProbationConversion",
+      "table": "probation_conversion",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "SalaryAdjustment": {
+      "app": "hr",
+      "name": "SalaryAdjustment",
+      "table": "salary_adjustment",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "ContractRenewal": {
+      "app": "hr",
+      "name": "ContractRenewal",
+      "table": "contract_renewal",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "PromotionTransfer": {
+      "app": "hr",
+      "name": "PromotionTransfer",
+      "table": "promotion_transfer",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "IdentityChange": {
+      "app": "hr",
+      "name": "IdentityChange",
+      "table": "identity_change",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "Resignation": {
+      "app": "hr",
+      "name": "Resignation",
+      "table": "resignation",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "AvailableTalent": {
+      "app": "hr",
+      "name": "AvailableTalent",
+      "table": "available_talent",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "SalaryProfile": {
+      "app": "payroll",
+      "name": "SalaryProfile",
+      "table": "salary_profile",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "PayrollBatch": {
+      "app": "payroll",
+      "name": "PayrollBatch",
+      "table": "payroll_batch",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "PayrollResult": {
+      "app": "payroll",
+      "name": "PayrollResult",
+      "table": "payroll_result",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "PayrollResultItem": {
+      "app": "payroll",
+      "name": "PayrollResultItem",
+      "table": "payroll_result_item",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "PayrollStatement": {
+      "app": "payroll",
+      "name": "PayrollStatement",
+      "table": "payroll_statement",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "LeaveRecord": {
+      "app": "hr",
+      "name": "LeaveRecord",
+      "table": "leave_record",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "TimeOffRecord": {
+      "app": "hr",
+      "name": "TimeOffRecord",
+      "table": "time_off_record",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "PositionCost": {
+      "app": "payroll",
+      "name": "PositionCost",
+      "table": "position_cost",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "PositionCostHistory": {
+      "app": "payroll",
+      "name": "PositionCostHistory",
+      "table": "position_cost_history",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "SocialInsuranceRecord": {
+      "app": "hr",
+      "name": "SocialInsuranceRecord",
+      "table": "social_insurance_record",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "InternInsurance": {
+      "app": "hr",
+      "name": "InternInsurance",
+      "table": "intern_insurance",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "Procurement": {
+      "app": "annotation",
+      "name": "Procurement",
+      "table": "procurement",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "ProcurementAcceptance": {
+      "app": "annotation",
+      "name": "ProcurementAcceptance",
+      "table": "procurement_acceptance",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "CompanyContract": {
+      "app": "annotation",
+      "name": "CompanyContract",
+      "table": "company_contract",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "ExpenseClaim": {
+      "app": "annotation",
+      "name": "ExpenseClaim",
+      "table": "expense_claim",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "SupplierInvoice": {
+      "app": "annotation",
+      "name": "SupplierInvoice",
+      "table": "supplier_invoice",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "FileObject": {
+      "app": "integration",
+      "name": "FileObject",
+      "table": "file_object",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "BusinessAttachment": {
+      "app": "integration",
+      "name": "BusinessAttachment",
+      "table": "business_attachment",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "FeishuTenant": {
+      "app": "integration",
+      "name": "FeishuTenant",
+      "table": "feishu_tenant",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "FeishuIdentity": {
+      "app": "iam",
+      "name": "LegacyFeishuIdentity",
+      "table": "feishu_identity",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "IntegrationInboxEvent": {
+      "app": "integration",
+      "name": "IntegrationInboxEvent",
+      "table": "integration_inbox_event",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'event_id': models.CharField(blank=True, max_length=256, null=True, unique=True), 'event_type': models.CharField(blank=True, max_length=128), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "IntegrationSyncBatch": {
+      "app": "integration",
+      "name": "IntegrationSyncBatch",
+      "table": "integration_sync_batch",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "IntegrationSyncFailure": {
+      "app": "integration",
+      "name": "IntegrationSyncFailure",
+      "table": "integration_sync_failure",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "ApprovalDefinition": {
+      "app": "approval",
+      "name": "ApprovalDefinition",
+      "table": "approval_definition",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "ApprovalInstance": {
+      "app": "approval",
+      "name": "ApprovalInstance",
+      "table": "approval_instance",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "ApprovalTask": {
+      "app": "approval",
+      "name": "ApprovalTask",
+      "table": "approval_task",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "ApprovalAction": {
+      "app": "approval",
+      "name": "ApprovalAction",
+      "table": "approval_action",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "DataScopeRule": {
+      "app": "iam",
+      "name": "DataScopeRule",
+      "table": "data_scope_rule",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "AuditLog": {
+      "app": "audit",
+      "name": "AuditLog",
+      "table": "audit_log",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "SensitiveAccessLog": {
+      "app": "audit",
+      "name": "SensitiveAccessLog",
+      "table": "sensitive_access_log",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    },
+    "ExportLog": {
+      "app": "audit",
+      "name": "ExportLog",
+      "table": "export_log",
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'details': models.JSONField(blank=True, default=dict), 'id': models.BigAutoField(primary_key=True, serialize=False), 'status': models.CharField(default='ACTIVE', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+    }
+  },
+  "migrations": [
+    {
+      "path": "apps/erp-server/src/modules/annotation/migrations/0001_initial.py",
+      "hash": "b7441ca7d33c9717b88e1b5d1ac64d1b745c3226eb315a725b2baae01c25c700"
+    },
+    {
+      "path": "apps/erp-server/src/modules/annotation/migrations/0002_customer_supplier_collectionrecord_project_and_more.py",
+      "hash": "11a5232857f96a2ecb270c36366d2830ef28c8bea106f60e284fe1266908f46f"
+    },
+    {
+      "path": "apps/erp-server/src/modules/annotation/migrations/0003_invoice_and_more.py",
+      "hash": "cc7c2a03fb9898ca63498892af4645e22bfee4df579539f799f5b22635ef759d"
+    },
+    {
+      "path": "apps/erp-server/src/modules/annotation/migrations/0004_alter_invoice_table.py",
+      "hash": "c3879795174734e7888c2d1b838251f8c1412e45f8e3db52699fdc9567807310"
+    },
+    {
+      "path": "apps/erp-server/src/modules/annotation/migrations/0005_approvalaction_approvaldefinition_approvalinstance_and_more.py",
+      "hash": "18360333044eb04a71d3ca246d9e079ddb987040e3bf4c8c9fd3244c29d97e7f"
+    },
+    {
+      "path": "apps/erp-server/src/modules/annotation/migrations/0006_integrationinboxevent_event_id_and_more.py",
+      "hash": "0e1ed4606de9eac70153360691234511efde4ab99954010d099561c54f33b0fd"
+    },
+    {
+      "path": "apps/erp-server/src/modules/audit/migrations/0001_initial.py",
+      "hash": "0fa1745dc17bd1a7d858fac3dd4f8d1c39431f3a7e263a71dded0cb0b19807bb"
+    },
+    {
+      "path": "apps/erp-server/src/modules/audit/migrations/0002_auditevent_target_user_alter_auditevent_actor.py",
+      "hash": "9dbd2c874c4921b479a90df82b0b3597f0efaff1ea342647d54eda7a40d51de8"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/migrations/0001_initial.py",
+      "hash": "665e9c363ab7d075a6259d158b460cad932358578269ef01bb1d4ee80c2d84d8"
+    },
+    {
+      "path": "apps/erp-server/src/modules/iam/migrations/0001_initial.py",
+      "hash": "1f63151efb5ced66090d5693f6fb7299b6013d6bc430b7e5961832fdc8abf3ae"
+    },
+    {
+      "path": "apps/erp-server/src/modules/iam/migrations/0002_oauthattempt_user_auth_version_feishuidentity_and_more.py",
+      "hash": "a974b1e6a36d13e0803cea22f74417ef3f63629c820ec0a422f8c2b9538b7c51"
+    },
+    {
+      "path": "apps/erp-server/src/modules/organization/migrations/0001_initial.py",
+      "hash": "5dd95a86cedce73c73b3edf21ac65ce1d84d97fb799836b0c1af052741ca621a"
+    }
+  ]
+}

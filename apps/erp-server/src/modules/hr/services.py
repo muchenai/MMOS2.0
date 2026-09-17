@@ -1,1 +1,7 @@
-"""员工档案与入转调离的用例、事务与跨模块公开服务。"""
+"""HR 公开用例入口；事务由内部用例持有。"""
+
+from .use_cases.assignment import apply_assignment_approval
+from .use_cases.lifecycle import apply_lifecycle_approval
+from .use_cases.probation import apply_probation_approval
+
+__all__ = ["apply_assignment_approval", "apply_lifecycle_approval", "apply_probation_approval"]

@@ -18,11 +18,14 @@
 
 - ERP 业务模块位于 `apps/erp-server/src/modules/<module>`。
 - 运行时模块固定为`iam`、`organization`、`hr`、`annotation`、`payroll`、`approval`、`integration`、`audit`和`assistant`；新增模块必须先证明不能并入现有职责。
-- `api.py` 仅定义 Django Ninja 路由和 DTO；`services.py` 负责编排、事务、权限和状态变更；`models.py` 只定义本模块数据；`tasks.py` 承载可重试的 Celery 入口。
+- `api.py` 仅定义 Django Ninja 路由和 DTO；`services.py` 是公开服务入口，复杂用例放在本模块 `use_cases/`；`models.py` 或 `models/` 包只定义本模块数据，禁止同名文件和包并存；`tasks.py` 承载可重试的 Celery 入口。
+- `models/__init__.py` 显式导出本模块模型；其他模块不能导入 `use_cases`、`dispatcher` 或外部适配器内部实现。路由和任务经本模块服务发起操作。跨模块模型导入仅用于关系定义和明确的只读查询。
 - 跨模块写操作必须调用目标模块 `services.py` 的公开服务，不得跨模块直接保存对方 Model。
 - 查询若跨多个模块，先建立明确的查询服务或只读投影，不把复杂业务逻辑塞进 API 层。
 - 业务状态由领域模块拥有；`approval` 只拥有审批定义、实例、任务、动作和流转记录。
 - 数据库变更必须使用 Django Migration；已应用 Migration 不得改写。
+- 模型归属搬迁保留原 `db_table`，以新增 state-only migration 调整归属，并保留 ContentType/Permission 的 ID 与关联；禁止删表重建、自动合并身份或执行 `remove_stale_contenttypes` 清理搬迁中的权限。升级必须完整执行迁移图，不能在中间状态运行服务。
+- `iam.FeishuIdentity` 是现有登录绑定；`iam.LegacyFeishuIdentity` 仅隔离历史 JSON 结构，不得加入登录或自动匹配。现有 JSON 骨架不代表业务字段、权限或审批闭环已完成。
 
 ## Assistant 与集成边界
 

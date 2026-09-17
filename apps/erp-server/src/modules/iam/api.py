@@ -2,10 +2,15 @@ from django.http import HttpResponseRedirect
 from django.middleware.csrf import get_token
 from ninja import Router, Schema
 
-from modules.audit.services import record_security_event
-from modules.integration.feishu.oauth_client import FeishuError
-
-from .services import LoginRejected, complete_login, end_session, session_info, start_login
+from .services import (
+    LOGIN_FAILURES,
+    LoginRejected,
+    complete_login,
+    end_session,
+    record_login_failure,
+    session_info,
+    start_login,
+)
 
 router = Router(tags=["iam"])
 
@@ -47,9 +52,9 @@ def feishu_login(request, return_to: str = "/"):
 def feishu_callback(request, state: str = "", code: str = "", error: str = ""):
     try:
         return HttpResponseRedirect(complete_login(request, state=state, code=code, error=error))
-    except (LoginRejected, FeishuError) as exc:
+    except LOGIN_FAILURES as exc:
         reason = exc.args[0]
-        record_security_event("login_failed", reason, request_id=request.request_id)
+        record_login_failure(reason, request_id=request.request_id)
         return HttpResponseRedirect(f"/login?error={reason}")
 
 

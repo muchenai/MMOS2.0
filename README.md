@@ -53,7 +53,14 @@ apps/erp-server/src/modules/
 └── assistant/                  # 受权限约束的Assistant/Agent入口
 ```
 
-每个业务模块统一使用 `api.py`、`models.py`、`services.py`、`tasks.py`、`migrations/` 和 `tests/`。跨模块写操作必须调用目标模块 `services.py` 的公开服务。
+每个业务模块使用 `api.py`、`models.py` 或 `models/` 包、公开 `services.py`、`tasks.py`、`migrations/` 和 `tests/`。复杂用例按职责放入 `use_cases/`，不同时创建 `services.py` 和 `services/` 包。跨模块写操作必须调用目标模块 `services.py`，不能导入其他模块内部用例或直接保存其 Model。
+
+模型归属纠偏已将 44 个错放于 annotation 的模型迁入 HR、薪资、审批、集成、IAM 和审计。
+物理表名保持不变，annotation 中保留 28 个项目/经营配套模型，并按 partners、projects、execution、legacy_finance 分文件。
+其中 JSON 骨架仍只是存量结构，不能据表数量判断业务已完成。
+
+已有数据库不能随意删除旧模型 ContentType 或重建表。迁移需同时移动权限标签、保留权限 ID，
+按[模型归属升级手册](docs/runbooks/model-ownership-upgrade.md)完成备份恢复验证和停写升级。
 
 ## 本地启动
 
@@ -131,7 +138,13 @@ Django 已接入 state/PKCE、工号授权匹配、身份绑定、Session/CSRF �
 默认未配置飞书时显示“飞书登录暂未开放”，不会提供模拟登录或本地密码绕过。
 
 员工无需注册 ERP 密码，但必须有内部技术身份和授权来源。当前由最小 LoginGrant 名单预开通，
-HR 主库字段确定后再接管；还没有员工业务表、自动离职同步或完整组织/薪资数据权限。
+现有 Person 和 EmploymentAssignment 已有基础表，但 LoginGrant 尚未被完整 HR 授权闭环替代；
+自动离职同步、完整组织/薪资数据权限仍未完成。
+
+飞书审批回调当前已在 Nginx 和 Django 双层隔离：统一返回 503，不解析事件、不回显 challenge、不写入收件箱。
+验签、租户验证、重放防护、JSON 事件接收、可靠入队、详情拉取和业务生效闭环仍待实现；没有允许绕过安全实现的开关。
+2026-09-17 已在保留原数据库和数据卷的前提下应用 7 个模型归属迁移并恢复服务，详见
+[`docs/runbooks/model-ownership-upgrade.md`](docs/runbooks/model-ownership-upgrade.md)。审批同步暂停不影响飞书登录路由。
 
 详见 [飞书 SSO 运维与联调](docs/runbooks/feishu-sso.md) 和
 [MMOS 复用边界 ADR](docs/adr/0005-mmos-reuse-and-feishu-sso.md)。
