@@ -95,7 +95,6 @@ function MasterForm({
 export function MasterDataPage({ kind }: { kind: "people" | "customers" }) {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
-  const [edit, setEdit] = useState<Row | null | undefined>();
   const loader = useCallback(
     async (signal: AbortSignal) => {
       const query = { search, offset: (page - 1) * 20, limit: 20 };
@@ -137,6 +136,53 @@ export function MasterDataPage({ kind }: { kind: "people" | "customers" }) {
     [kind, search, page],
   );
   const state = useResource<{ count: number; items: Row[] }>(loader);
+  if (!state.data)
+    return (
+      <EntityListPage title={kind === "people" ? "人员维护" : "客户管理"}>
+        <ResourceState error={state.error} reload={state.reload} />
+      </EntityListPage>
+    );
+  return (
+    <LoadedMasterDataPage
+      kind={kind}
+      search={search}
+      page={page}
+      state={{ data: state.data, reload: state.reload, deny: state.deny }}
+      onSearch={(value) => {
+        setSearch(value);
+        setPage(1);
+        state.reload();
+      }}
+      onPageChange={(value) => {
+        setPage(value);
+        state.reload();
+      }}
+    />
+  );
+}
+
+// The editable copy belongs to the current successful read. Loading or denial
+// unmounts this component, discarding the copy and any pending form callbacks.
+function LoadedMasterDataPage({
+  kind,
+  search,
+  page,
+  state,
+  onSearch,
+  onPageChange,
+}: {
+  kind: "people" | "customers";
+  search: string;
+  page: number;
+  state: {
+    data: { count: number; items: Row[] };
+    reload: () => void;
+    deny: (error: Error) => void;
+  };
+  onSearch: (value: string) => void;
+  onPageChange: (value: number) => void;
+}) {
+  const [edit, setEdit] = useState<Row | null | undefined>();
   const title = kind === "people" ? "人员" : "客户";
   return (
     <EntityListPage
@@ -167,11 +213,8 @@ export function MasterDataPage({ kind }: { kind: "people" | "customers" }) {
         <Input.Search
           aria-label={`搜索${title}`}
           placeholder={`搜索${title}编号或名称`}
-          onSearch={(value) => {
-            setSearch(value);
-            setPage(1);
-            state.reload();
-          }}
+          defaultValue={search}
+          onSearch={onSearch}
         />
         <Button
           onClick={() => {
@@ -182,47 +225,40 @@ export function MasterDataPage({ kind }: { kind: "people" | "customers" }) {
           刷新列表
         </Button>
       </FilterPanel>
-      {!state.data ? (
-        <ResourceState error={state.error} reload={state.reload} />
-      ) : (
-        <Table<Row>
-          rowKey="id"
-          dataSource={state.data.items}
-          scroll={{ x: 650 }}
-          locale={{ emptyText: `暂无${title}` }}
-          pagination={{
-            current: page,
-            pageSize: 20,
-            total: state.data.count,
-            showSizeChanger: false,
-            onChange: (value) => {
-              setPage(value);
-              state.reload();
-            },
-          }}
-          columns={[
-            {
-              title: kind === "people" ? "人员 ID" : "客户 ID",
-              dataIndex: "id",
-            },
-            { title: "编号", dataIndex: "code" },
-            {
-              title: kind === "people" ? "姓名" : "客户名称",
-              dataIndex: "name",
-            },
-            ...(kind === "customers"
-              ? [{ title: "项目编号前缀", dataIndex: "prefix" }]
-              : []),
-            { title: "状态", dataIndex: "status", render: statusLabel },
-            {
-              title: "操作",
-              render: (_, row) => (
-                <Button onClick={() => setEdit(row)}>编辑{title}</Button>
-              ),
-            },
-          ]}
-        />
-      )}
+      <Table<Row>
+        rowKey="id"
+        dataSource={state.data.items}
+        scroll={{ x: 650 }}
+        locale={{ emptyText: `暂无${title}` }}
+        pagination={{
+          current: page,
+          pageSize: 20,
+          total: state.data.count,
+          showSizeChanger: false,
+          onChange: onPageChange,
+        }}
+        columns={[
+          {
+            title: kind === "people" ? "人员 ID" : "客户 ID",
+            dataIndex: "id",
+          },
+          { title: "编号", dataIndex: "code" },
+          {
+            title: kind === "people" ? "姓名" : "客户名称",
+            dataIndex: "name",
+          },
+          ...(kind === "customers"
+            ? [{ title: "项目编号前缀", dataIndex: "prefix" }]
+            : []),
+          { title: "状态", dataIndex: "status", render: statusLabel },
+          {
+            title: "操作",
+            render: (_, row) => (
+              <Button onClick={() => setEdit(row)}>编辑{title}</Button>
+            ),
+          },
+        ]}
+      />
     </EntityListPage>
   );
 }
