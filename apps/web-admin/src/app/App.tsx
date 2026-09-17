@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Alert, Descriptions, Typography } from "antd";
 import {
   AppShell,
@@ -8,12 +8,47 @@ import {
 } from "@enterprise-erp/ui";
 import { FeishuLoginPage } from "../features/auth/FeishuLoginPage";
 import { useAuthSession } from "../features/auth/useAuthSession";
-import { WorkspacePage } from "../features/system-overview/WorkspacePage";
-import { SystemBoundaryTable } from "../features/system-overview/SystemBoundaryTable";
-import { SecurityEventsPage } from "../features/audit/SecurityEventsPage";
+import { api } from "../features/projects/api";
+import { useResource } from "../features/projects/useResource";
+
+const SecurityEventsPage = lazy(() =>
+  import("../features/audit/SecurityEventsPage").then((module) => ({
+    default: module.SecurityEventsPage,
+  })),
+);
+const BusinessPages = lazy(() => import("../features/projects/BusinessPages"));
+const WorkspacePage = lazy(() =>
+  import("../features/system-overview/WorkspacePage").then((module) => ({
+    default: module.WorkspacePage,
+  })),
+);
+const SystemBoundaryTable = lazy(() =>
+  import("../features/system-overview/SystemBoundaryTable").then((module) => ({
+    default: module.SystemBoundaryTable,
+  })),
+);
 
 export function App() {
   const auth = useAuthSession();
+  if (auth.loading || !auth.session?.authenticated || !auth.session.user)
+    return (
+      <FeishuLoginPage
+        loading={auth.loading}
+        session={auth.session}
+        error={auth.error}
+        onLogin={auth.login}
+        onRetry={() => void auth.refresh()}
+      />
+    );
+  return <AuthenticatedApp key={auth.session.user.id} auth={auth} />;
+}
+
+function AuthenticatedApp({
+  auth,
+}: {
+  auth: ReturnType<typeof useAuthSession>;
+}) {
+  const capabilities = useResource(api.capabilities);
   const [path, setPath] = useState(window.location.pathname);
   useEffect(() => {
     const changed = () => setPath(window.location.pathname);
@@ -42,6 +77,21 @@ export function App() {
   const canReadAudit = user.permissions.includes("audit.view_auditevent");
   const items: NavigationItem[] = [
     { key: "/", label: "工作台" },
+    ...(capabilities.data?.can_view_projects
+      ? [{ key: "/projects", label: "项目管理" }]
+      : []),
+    ...(capabilities.data?.manage_all_projects
+      ? [{ key: "/requirements", label: "需求管理" }]
+      : []),
+    ...(capabilities.data?.manage_customers
+      ? [{ key: "/customers", label: "客户管理" }]
+      : []),
+    ...(capabilities.data?.manage_people
+      ? [{ key: "/people", label: "人员维护" }]
+      : []),
+    ...(capabilities.data?.manage_person_links
+      ? [{ key: "/person-links", label: "身份关联" }]
+      : []),
     { key: "/account", label: "我的账号" },
     ...(canReadAudit ? [{ key: "/audit", label: "安全审计" }] : []),
     { key: "/system", label: "系统说明" },
@@ -77,13 +127,27 @@ export function App() {
     );
   else if (activePath === "/audit" && canReadAudit)
     page = <SecurityEventsPage />;
+  else if (
+    /^\/(projects|requirements|customers|people|person-links)(\/|$)/.test(
+      activePath,
+    )
+  )
+    page = capabilities.data ? (
+      <BusinessPages
+        path={activePath}
+        capabilities={capabilities.data}
+        navigate={navigate}
+      />
+    ) : (
+      <PageState state={capabilities.error ? "error" : "loading"} />
+    );
   else page = <PageState state="forbidden" />;
   return (
     <AppShell
       title="Enterprise ERP"
       displayName={user.display_name}
       items={items}
-      activeKey={activePath}
+      activeKey={`/${activePath.split("/")[1] ?? ""}`}
       onNavigate={navigate}
       onLogout={() => void auth.logout()}
       logoutLoading={auth.loggingOut}
@@ -96,7 +160,7 @@ export function App() {
           style={{ marginBottom: 16 }}
         />
       )}
-      {page}
+      <Suspense fallback={<PageState state="loading" />}>{page}</Suspense>
     </AppShell>
   );
 }

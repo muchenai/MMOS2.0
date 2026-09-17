@@ -1,0 +1,86 @@
+import { Descriptions, Form, Input, InputNumber, Select } from "antd";
+import { display, safeLink, type Field } from "./fieldDefinitions";
+
+export function FieldInputs({ fields }: { fields: Field[] }) {
+  return fields.map((field) => (
+    <Form.Item
+      key={field.name}
+      name={field.name}
+      label={field.label}
+      normalize={
+        field.kind === "date" ? (value: string) => value || null : undefined
+      }
+      rules={[
+        { required: field.required, message: `请填写${field.label}` },
+        ...(field.kind === "url"
+          ? [
+              {
+                validator: (_: unknown, value: string) =>
+                  !value || safeLink(value)
+                    ? Promise.resolve()
+                    : Promise.reject(new Error("文档链接仅支持 http 或 https")),
+              },
+            ]
+          : []),
+      ]}
+    >
+      {field.kind === "long" ? (
+        <Input.TextArea rows={3} maxLength={field.max} />
+      ) : field.kind === "number" ? (
+        <InputNumber min={1} max={2147483647} precision={0} />
+      ) : field.kind === "bool" ? (
+        <Select
+          allowClear
+          options={[
+            { value: true, label: "是" },
+            { value: false, label: "否" },
+          ]}
+        />
+      ) : field.kind === "status" ? (
+        <Select
+          options={[
+            { value: "ACTIVE", label: "启用" },
+            { value: "INACTIVE", label: "停用" },
+          ]}
+        />
+      ) : (
+        <Input
+          type={field.kind === "date" ? "date" : "text"}
+          maxLength={field.max}
+        />
+      )}
+    </Form.Item>
+  ));
+}
+export function FieldDetails({
+  fields,
+  values,
+}: {
+  fields: Field[];
+  values: object;
+}) {
+  const record = values as Record<string, unknown>;
+  return (
+    <Descriptions
+      bordered
+      column={{ xs: 1, sm: 2 }}
+      items={fields.map((field) => {
+        const value = record[field.name];
+        return {
+          key: field.name,
+          label: field.label,
+          children:
+            field.kind === "url" &&
+            typeof value === "string" &&
+            safeLink(value) ? (
+              <a href={value} target="_blank" rel="noopener noreferrer">
+                打开文档
+              </a>
+            ) : (
+              display(value)
+            ),
+        };
+      })}
+    />
+  );
+}

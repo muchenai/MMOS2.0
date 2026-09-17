@@ -1,0 +1,228 @@
+import { useCallback, useState } from "react";
+import { Alert, Button, Form, Input, Space, Table } from "antd";
+import { EntityListPage, FilterPanel } from "@enterprise-erp/ui";
+import { api, type Schema } from "./api";
+import { FieldInputs } from "./Fields";
+import { type Field } from "./fieldDefinitions";
+import { statusLabel } from "./fieldDefinitions";
+import { ResourceState } from "./ResourceState";
+import { useMutation, useResource } from "./useResource";
+
+const personFields: Field[] = [
+  { name: "employee_no", label: "员工编号", required: true, max: 64 },
+  { name: "name", label: "姓名", required: true, max: 128 },
+  { name: "status", label: "状态", kind: "status", required: true },
+];
+const customerFields: Field[] = [
+  { name: "customer_code", label: "客户编码", required: true, max: 64 },
+  { name: "customer_name", label: "客户名称", required: true, max: 200 },
+  { name: "project_prefix", label: "项目编号前缀", required: true, max: 16 },
+  { name: "status", label: "状态", kind: "status", required: true },
+];
+type MasterValues = Schema["CustomerInput"] & Schema["PersonInput"];
+type Row = {
+  id: number;
+  values: Partial<MasterValues>;
+  code: string;
+  name: string;
+  status: string;
+  prefix?: string | null;
+};
+
+function MasterForm({
+  kind,
+  row,
+  onSaved,
+  onDenied,
+  onCancel,
+}: {
+  kind: "people" | "customers";
+  row: Row | null;
+  onSaved: () => void;
+  onDenied: (error: Error) => void;
+  onCancel: () => void;
+}) {
+  const mutation = useMutation(onDenied);
+  const people = kind === "people";
+  return (
+    <Form
+      layout="vertical"
+      initialValues={row?.values ?? { status: "ACTIVE" }}
+      onFinish={(values: MasterValues) =>
+        void mutation.run(async () => {
+          if (people)
+            return api.savePerson(
+              {
+                employee_no: values.employee_no,
+                name: values.name,
+                status: values.status,
+              },
+              row?.id,
+            );
+          return api.saveCustomer(
+            {
+              customer_code: values.customer_code,
+              customer_name: values.customer_name,
+              project_prefix: values.project_prefix,
+              status: values.status,
+            },
+            row?.id,
+          );
+        }, onSaved)
+      }
+    >
+      <Alert
+        type="info"
+        title={
+          people
+            ? "已关联账号的员工编号不可更改；此处维护内部人员基础资料。"
+            : "前缀以大写字母开头，仅含大写字母和数字，最多 16 位且全局唯一。修改前缀不会重命名旧项目。"
+        }
+      />
+      <FieldInputs fields={people ? personFields : customerFields} />
+      {mutation.error && <Alert type="error" title={mutation.error.message} />}
+      <Space>
+        <Button type="primary" htmlType="submit" loading={mutation.pending}>
+          {people ? "保存人员" : "保存客户"}
+        </Button>
+        <Button disabled={mutation.pending} onClick={onCancel}>
+          取消编辑
+        </Button>
+      </Space>
+    </Form>
+  );
+}
+export function MasterDataPage({ kind }: { kind: "people" | "customers" }) {
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [edit, setEdit] = useState<Row | null | undefined>();
+  const loader = useCallback(
+    async (signal: AbortSignal) => {
+      const query = { search, offset: (page - 1) * 20, limit: 20 };
+      if (kind === "people") {
+        const data = await api.people(query, signal);
+        return {
+          count: data.count,
+          items: data.items.map((row) => ({
+            id: row.person_id,
+            values: {
+              employee_no: row.employee_no ?? "",
+              name: row.name,
+              status: row.status as "ACTIVE" | "INACTIVE",
+            },
+            code: row.employee_no ?? "—",
+            name: row.name,
+            status: row.status,
+          })),
+        };
+      }
+      const data = await api.customers(query, signal);
+      return {
+        count: data.count,
+        items: data.items.map((row) => ({
+          id: row.customer_id,
+          values: {
+            customer_code: row.customer_code,
+            customer_name: row.customer_name,
+            project_prefix: row.project_prefix ?? "",
+            status: row.status as "ACTIVE" | "INACTIVE",
+          },
+          code: row.customer_code,
+          name: row.customer_name,
+          status: row.status,
+          prefix: row.project_prefix,
+        })),
+      };
+    },
+    [kind, search, page],
+  );
+  const state = useResource<{ count: number; items: Row[] }>(loader);
+  const title = kind === "people" ? "人员" : "客户";
+  return (
+    <EntityListPage
+      title={kind === "people" ? "人员维护" : "客户管理"}
+      actions={
+        <Button type="primary" onClick={() => setEdit(null)}>
+          新建{title}
+        </Button>
+      }
+    >
+      {edit !== undefined && (
+        <MasterForm
+          key={edit?.id ?? "new"}
+          kind={kind}
+          row={edit}
+          onSaved={() => {
+            setEdit(undefined);
+            state.reload();
+          }}
+          onDenied={(error) => {
+            setEdit(undefined);
+            state.deny(error);
+          }}
+          onCancel={() => setEdit(undefined)}
+        />
+      )}
+      <FilterPanel>
+        <Input.Search
+          aria-label={`搜索${title}`}
+          placeholder={`搜索${title}编号或名称`}
+          onSearch={(value) => {
+            setSearch(value);
+            setPage(1);
+            state.reload();
+          }}
+        />
+        <Button
+          onClick={() => {
+            setEdit(undefined);
+            state.reload();
+          }}
+        >
+          刷新列表
+        </Button>
+      </FilterPanel>
+      {!state.data ? (
+        <ResourceState error={state.error} reload={state.reload} />
+      ) : (
+        <Table<Row>
+          rowKey="id"
+          dataSource={state.data.items}
+          scroll={{ x: 650 }}
+          locale={{ emptyText: `暂无${title}` }}
+          pagination={{
+            current: page,
+            pageSize: 20,
+            total: state.data.count,
+            showSizeChanger: false,
+            onChange: (value) => {
+              setPage(value);
+              state.reload();
+            },
+          }}
+          columns={[
+            {
+              title: kind === "people" ? "人员 ID" : "客户 ID",
+              dataIndex: "id",
+            },
+            { title: "编号", dataIndex: "code" },
+            {
+              title: kind === "people" ? "姓名" : "客户名称",
+              dataIndex: "name",
+            },
+            ...(kind === "customers"
+              ? [{ title: "项目编号前缀", dataIndex: "prefix" }]
+              : []),
+            { title: "状态", dataIndex: "status", render: statusLabel },
+            {
+              title: "操作",
+              render: (_, row) => (
+                <Button onClick={() => setEdit(row)}>编辑{title}</Button>
+              ),
+            },
+          ]}
+        />
+      )}
+    </EntityListPage>
+  );
+}

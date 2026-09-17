@@ -1,0 +1,157 @@
+import { Descriptions, Divider, Table, Typography } from "antd";
+import type { Schema } from "./api";
+import { FieldDetails } from "./Fields";
+import {
+  display,
+  progressFields,
+  projectFields,
+  requirementGroups,
+} from "./fieldDefinitions";
+
+const labels: Record<string, string> = {
+  project_name: "项目名称",
+  purpose: "用途",
+  pm_id: "PM 人员编号",
+  parent_id: "父项目编号",
+  status: "状态",
+  project_code: "项目编号",
+  requirement_id: "需求编号",
+  business_type: "业务类型",
+  confidentiality_level: "密级标记",
+  started_on: "开始日期",
+  ended_on: "结束日期",
+  remarks: "备注",
+  key_progress: "关键进展",
+  management_document_url: "管理文档",
+  version: "版本",
+};
+import { statusLabel } from "./fieldDefinitions";
+const actions: Record<string, string> = {
+  "project.created": "创建项目",
+  "project.updated": "修改项目",
+  "project.reassigned": "改派 PM",
+  "project.voided": "作废项目",
+};
+function Changes({
+  before,
+  after,
+}: {
+  before: Record<string, unknown>;
+  after: Record<string, unknown>;
+}) {
+  const keys = Array.from(
+    new Set([...Object.keys(before), ...Object.keys(after)]),
+  ).filter((key) => before[key] !== after[key] && key in labels);
+  return (
+    <>
+      {keys.map((key) => (
+        <div key={key}>
+          {labels[key]}：
+          {key === "status"
+            ? statusLabel(String(before[key] ?? "")) || "—"
+            : display(before[key])}{" "}
+          →{" "}
+          {key === "status"
+            ? statusLabel(String(after[key] ?? "")) || "—"
+            : display(after[key])}
+        </div>
+      ))}
+    </>
+  );
+}
+export function ProjectHistory({
+  history,
+}: {
+  history: Schema["ProjectHistory"];
+}) {
+  const application = history.application;
+  return (
+    <>
+      <Divider titlePlacement="left">创建申请快照</Divider>
+      <Typography.Paragraph type="secondary">
+        以下资料保留创建时的原始内容，与当前项目资料独立。
+      </Typography.Paragraph>
+      <Descriptions
+        items={[
+          {
+            key: "time",
+            label: "创建时间",
+            children: new Date(application.created_at).toLocaleString("zh-CN"),
+          },
+          {
+            key: "actor",
+            label: "创建人用户编号",
+            children: application.actor_id,
+          },
+          { key: "source", label: "来源", children: "ERP 网页" },
+        ]}
+      />
+      <FieldDetails
+        fields={[
+          ...projectFields.filter(
+            (field) =>
+              !["business_type", "confidentiality_level"].includes(field.name),
+          ),
+          ...progressFields,
+          { name: "pm_id", label: "原 PM 人员编号" },
+        ]}
+        values={application.snapshot}
+      />
+      <Typography.Title level={4}>
+        原始需求（版本 {application.snapshot.requirement.version}）
+      </Typography.Title>
+      <FieldDetails
+        fields={[
+          { name: "customer_id", label: "原客户编号" },
+          ...requirementGroups.flatMap((group) => group.fields),
+        ]}
+        values={application.snapshot.requirement}
+      />
+      <Divider titlePlacement="left">状态流转</Divider>
+      <Table
+        rowKey="history_id"
+        dataSource={history.statuses}
+        pagination={false}
+        scroll={{ x: 650 }}
+        columns={[
+          {
+            title: "时间",
+            dataIndex: "changed_at",
+            render: (value: string) => new Date(value).toLocaleString("zh-CN"),
+          },
+          { title: "原状态", dataIndex: "from_status", render: statusLabel },
+          { title: "新状态", dataIndex: "to_status", render: statusLabel },
+          { title: "操作人用户编号", dataIndex: "changed_by_id" },
+          { title: "原因", dataIndex: "reason" },
+        ]}
+      />
+      <Divider titlePlacement="left">操作记录</Divider>
+      <Table
+        rowKey="id"
+        dataSource={history.operations}
+        pagination={false}
+        scroll={{ x: 650 }}
+        columns={[
+          {
+            title: "时间",
+            dataIndex: "created_at",
+            render: (value: string) => new Date(value).toLocaleString("zh-CN"),
+          },
+          {
+            title: "操作",
+            dataIndex: "action",
+            render: (value: string) => actions[value] ?? value,
+          },
+          { title: "操作人用户编号", dataIndex: "actor_id" },
+          {
+            title: "变更内容",
+            render: (_, row) => (
+              <Changes before={row.before} after={row.after} />
+            ),
+          },
+          { title: "原因", dataIndex: "reason" },
+        ]}
+      />
+    </>
+  );
+}

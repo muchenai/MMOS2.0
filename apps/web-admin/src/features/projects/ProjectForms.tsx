@@ -1,0 +1,192 @@
+import { useRef } from "react";
+import { Alert, Button, Form, Input, Space } from "antd";
+import { api, type Project, type Schema } from "./api";
+import { FieldInputs } from "./Fields";
+import { pickFields, progressFields, projectFields } from "./fieldDefinitions";
+import { RemoteSelect } from "./RemoteSelect";
+import { useMutation } from "./useResource";
+
+export function ProjectEdit({
+  project,
+  manageAll,
+  onSaved,
+  onDenied,
+  onCancel,
+}: {
+  project: Project;
+  manageAll: boolean;
+  onSaved: () => void;
+  onDenied: (error: Error) => void;
+  onCancel: () => void;
+}) {
+  const mutation = useMutation(onDenied);
+  const fields = manageAll
+    ? [...projectFields, ...progressFields]
+    : progressFields;
+  return (
+    <Form
+      layout="vertical"
+      initialValues={project}
+      onFinish={(values: Record<string, unknown>) =>
+        void mutation.run(
+          () =>
+            api.update(project.project_id, {
+              ...pickFields(fields, values),
+              version: project.version,
+            }),
+          onSaved,
+        )
+      }
+    >
+      <FieldInputs fields={fields} />
+      {mutation.error && <Alert type="error" title={mutation.error.message} />}
+      <Space>
+        <Button
+          htmlType="submit"
+          type="primary"
+          loading={mutation.pending}
+          disabled={
+            !!mutation.error &&
+            "status" in mutation.error &&
+            mutation.error.status === 409
+          }
+        >
+          保存项目
+        </Button>
+        <Button onClick={onCancel} disabled={mutation.pending}>
+          取消编辑
+        </Button>
+      </Space>
+    </Form>
+  );
+}
+export function ProjectAction({
+  project,
+  action,
+  onSaved,
+  onDenied,
+  onCancel,
+}: {
+  project: Project;
+  action: "reassign" | "void";
+  onSaved: () => void;
+  onDenied: (error: Error) => void;
+  onCancel: () => void;
+}) {
+  const mutation = useMutation(onDenied);
+  return (
+    <Form
+      layout="vertical"
+      onFinish={(values: { pm_id: number; reason: string }) =>
+        void mutation.run(
+          () =>
+            action === "reassign"
+              ? api.reassign(project.project_id, {
+                  ...values,
+                  version: project.version,
+                })
+              : api.void(project.project_id, {
+                  reason: values.reason,
+                  version: project.version,
+                }),
+          onSaved,
+        )
+      }
+    >
+      <Alert
+        type="warning"
+        title={
+          action === "reassign"
+            ? "改派后原 PM 将失去项目访问权限。"
+            : "作废后编号与历史保留，不能恢复；存在有效子项目或下游业务时不可作废。"
+        }
+      />
+      {action === "reassign" && (
+        <Form.Item
+          name="pm_id"
+          label="新 PM"
+          rules={[{ required: true, message: "请选择新 PM" }]}
+        >
+          <RemoteSelect kind="people" />
+        </Form.Item>
+      )}
+      <Form.Item
+        name="reason"
+        label={action === "reassign" ? "改派原因" : "作废原因"}
+        rules={[{ required: true, whitespace: true, message: "请填写原因" }]}
+      >
+        <Input.TextArea rows={3} maxLength={1000} />
+      </Form.Item>
+      {mutation.error && <Alert type="error" title={mutation.error.message} />}
+      <Space>
+        <Button
+          type="primary"
+          danger={action === "void"}
+          htmlType="submit"
+          loading={mutation.pending}
+          disabled={
+            !!mutation.error &&
+            "status" in mutation.error &&
+            mutation.error.status === 409
+          }
+        >
+          {action === "reassign" ? "确认改派" : "确认作废"}
+        </Button>
+        <Button onClick={onCancel} disabled={mutation.pending}>
+          取消操作
+        </Button>
+      </Space>
+    </Form>
+  );
+}
+export function ProjectCreate({
+  onCreated,
+}: {
+  onCreated: (project: Project) => void;
+}) {
+  const mutation = useMutation();
+  const attempt = useRef<{ content: string; key: string } | null>(null);
+  return (
+    <Form
+      layout="vertical"
+      onFinish={(values: Omit<Schema["ProjectCreate"], "idempotency_key">) => {
+        const content = JSON.stringify(values);
+        if (!attempt.current || attempt.current.content !== content)
+          attempt.current = { content, key: crypto.randomUUID() };
+        const key = attempt.current.key;
+        void mutation.run(
+          () => api.create({ ...values, idempotency_key: key }),
+          onCreated,
+        );
+      }}
+    >
+      <Alert
+        type="info"
+        title="项目编号由系统生成，无需审批，创建后为待试标。客户、业务类型与密级从需求带入；密级仅作标记。"
+      />
+      <Form.Item
+        name="requirement_id"
+        label="来源需求"
+        rules={[{ required: true, message: "请选择来源需求" }]}
+      >
+        <RemoteSelect kind="requirements" />
+      </Form.Item>
+      <FieldInputs fields={[projectFields[1], projectFields[0]]} />
+      <Form.Item
+        name="pm_id"
+        label="项目 PM"
+        rules={[{ required: true, message: "请选择项目 PM" }]}
+      >
+        <RemoteSelect kind="people" />
+      </Form.Item>
+      <Form.Item name="parent_id" label="父项目">
+        <RemoteSelect kind="parents" />
+      </Form.Item>
+      <FieldInputs fields={[...projectFields.slice(4), ...progressFields]} />
+      {mutation.error && <Alert type="error" title={mutation.error.message} />}
+      <Button type="primary" htmlType="submit" loading={mutation.pending}>
+        创建项目
+      </Button>
+    </Form>
+  );
+}

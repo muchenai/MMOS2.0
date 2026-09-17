@@ -1,0 +1,74 @@
+import { ObjectDetailPage, PageState } from "@enterprise-erp/ui";
+import { Button } from "antd";
+import type { Capabilities } from "./api";
+import { ProjectList } from "./ProjectList";
+import { ProjectDetail } from "./ProjectDetail";
+import { ProjectCreate } from "./ProjectForms";
+import { MasterDataPage } from "./MasterDataPage";
+import { PersonLinksPage } from "./PersonLinksPage";
+import {
+  RequirementCreate,
+  RequirementDetail,
+  RequirementsList,
+} from "./RequirementsPage";
+
+export default function BusinessPages({
+  path,
+  capabilities,
+  navigate,
+}: {
+  path: string;
+  capabilities: Capabilities;
+  navigate: (path: string) => void;
+}) {
+  if (path === "/people" && capabilities.manage_people)
+    return <MasterDataPage key="people" kind="people" />;
+  if (path === "/customers" && capabilities.manage_customers)
+    return <MasterDataPage key="customers" kind="customers" />;
+  if (path === "/person-links" && capabilities.manage_person_links)
+    return <PersonLinksPage capabilities={capabilities} />;
+  if (path === "/requirements" && capabilities.manage_all_projects)
+    return <RequirementsList navigate={navigate} />;
+  if (path === "/requirements/new" && capabilities.manage_all_projects)
+    return <RequirementCreate navigate={navigate} />;
+  const requirement = /^\/requirements\/(\d+)$/.exec(path);
+  if (requirement && capabilities.manage_all_projects)
+    return (
+      <RequirementDetail
+        key={path}
+        id={Number(requirement[1])}
+        navigate={navigate}
+      />
+    );
+  if (path === "/projects" && capabilities.can_view_projects)
+    return (
+      <ProjectList
+        manageAll={capabilities.manage_all_projects}
+        navigate={navigate}
+      />
+    );
+  if (path === "/projects/new" && capabilities.manage_all_projects)
+    return (
+      <ObjectDetailPage
+        title="创建项目"
+        actions={
+          <Button onClick={() => navigate("/projects")}>返回项目列表</Button>
+        }
+      >
+        <ProjectCreate
+          onCreated={(project) => navigate(`/projects/${project.project_id}`)}
+        />
+      </ObjectDetailPage>
+    );
+  const match = /^\/projects\/(\d+)$/.exec(path);
+  if (match && capabilities.can_view_projects)
+    return (
+      <ProjectDetail
+        key={path}
+        id={Number(match[1])}
+        manageAll={capabilities.manage_all_projects}
+        navigate={navigate}
+      />
+    );
+  return <PageState state="forbidden" />;
+}

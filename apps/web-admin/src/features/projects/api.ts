@@ -1,0 +1,206 @@
+import type { components } from "@enterprise-erp/api-client";
+import { erpApi } from "../../shared/api/client";
+
+export type Schema = components["schemas"];
+export type Capabilities = Schema["Capabilities"];
+export type Project = Schema["ProjectOut"];
+export type Query = { search: string; offset: number; limit: number };
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, detail: unknown) {
+    super(
+      status === 409
+        ? `数据已更新，请刷新后重新编辑；请求也可能存在内容冲突。${errorText(detail)}`
+        : errorText(detail),
+    );
+    this.status = status;
+  }
+}
+export function errorText(detail: unknown): string {
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail))
+    return detail
+      .map((item: unknown) => {
+        if (
+          item &&
+          typeof item === "object" &&
+          "msg" in item &&
+          typeof item.msg === "string"
+        )
+          return `字段校验未通过：${item.msg}`;
+        return "字段校验未通过";
+      })
+      .join("；");
+  return "请求未完成，请检查网络后重试。";
+}
+export async function result<T>(
+  promise: Promise<{ data?: T; error?: unknown; response: Response }>,
+): Promise<T> {
+  const { data, error, response } = await promise;
+  if (!response.ok || data === undefined)
+    throw new ApiError(
+      response.status,
+      error && typeof error === "object" && "detail" in error
+        ? error.detail
+        : undefined,
+    );
+  return data;
+}
+export const api = {
+  capabilities: (signal: AbortSignal) =>
+    result(erpApi.GET("/api/v1/annotation-projects/capabilities", { signal })),
+  projects: (query: Query, signal: AbortSignal) =>
+    result(
+      erpApi.GET("/api/v1/annotation-projects/projects", {
+        params: { query },
+        signal,
+      }),
+    ),
+  project: (project_id: number, signal: AbortSignal) =>
+    result(
+      erpApi.GET("/api/v1/annotation-projects/projects/{project_id}", {
+        params: { path: { project_id } },
+        signal,
+      }),
+    ),
+  history: (project_id: number, signal: AbortSignal) =>
+    result(
+      erpApi.GET("/api/v1/annotation-projects/projects/{project_id}/history", {
+        params: { path: { project_id } },
+        signal,
+      }),
+    ),
+  create: (body: Schema["ProjectCreate"]) =>
+    result(erpApi.POST("/api/v1/annotation-projects/projects", { body })),
+  update: (project_id: number, body: Schema["ProjectUpdate"]) =>
+    result(
+      erpApi.PATCH("/api/v1/annotation-projects/projects/{project_id}", {
+        params: { path: { project_id } },
+        body,
+      }),
+    ),
+  reassign: (project_id: number, body: Schema["ReassignInput"]) =>
+    result(
+      erpApi.POST(
+        "/api/v1/annotation-projects/projects/{project_id}/reassign",
+        { params: { path: { project_id } }, body },
+      ),
+    ),
+  void: (project_id: number, body: Schema["VoidInput"]) =>
+    result(
+      erpApi.POST("/api/v1/annotation-projects/projects/{project_id}/void", {
+        params: { path: { project_id } },
+        body,
+      }),
+    ),
+  requirements: (query: Query, signal: AbortSignal) =>
+    result(
+      erpApi.GET("/api/v1/annotation-projects/requirements", {
+        params: { query },
+        signal,
+      }),
+    ),
+  requirement: (requirement_id: number, signal: AbortSignal) =>
+    result(
+      erpApi.GET("/api/v1/annotation-projects/requirements/{requirement_id}", {
+        params: { path: { requirement_id } },
+        signal,
+      }),
+    ),
+  saveRequirement: (
+    body: Schema["RequirementInput"],
+    current?: Schema["RequirementOut"],
+  ) =>
+    current
+      ? result(
+          erpApi.PATCH(
+            "/api/v1/annotation-projects/requirements/{requirement_id}",
+            {
+              params: { path: { requirement_id: current.id } },
+              body: { ...body, version: current.version },
+            },
+          ),
+        )
+      : result(
+          erpApi.POST("/api/v1/annotation-projects/requirements", { body }),
+        ),
+  people: (query: Query, signal: AbortSignal) =>
+    result(erpApi.GET("/api/v1/hr/people", { params: { query }, signal })),
+  savePerson: (body: Schema["PersonInput"], person_id?: number) =>
+    person_id
+      ? result(
+          erpApi.PATCH("/api/v1/hr/people/{person_id}", {
+            params: { path: { person_id } },
+            body,
+          }),
+        )
+      : result(erpApi.POST("/api/v1/hr/people", { body })),
+  customers: (query: Query, signal: AbortSignal) =>
+    result(
+      erpApi.GET("/api/v1/annotation-projects/customers", {
+        params: { query },
+        signal,
+      }),
+    ),
+  saveCustomer: (body: Schema["CustomerInput"], customer_id?: number) =>
+    customer_id
+      ? result(
+          erpApi.PATCH("/api/v1/annotation-projects/customers/{customer_id}", {
+            params: { path: { customer_id } },
+            body,
+          }),
+        )
+      : result(erpApi.POST("/api/v1/annotation-projects/customers", { body })),
+  users: (query: Query, signal: AbortSignal) =>
+    result(
+      erpApi.GET("/api/v1/iam/user-options", { params: { query }, signal }),
+    ),
+  link: (body: Schema["PersonLinkInput"]) =>
+    result(erpApi.POST("/api/v1/iam/person-links", { body })),
+};
+export type OptionKind =
+  | "people"
+  | "customers"
+  | "parents"
+  | "requirements"
+  | "users"
+  | "hrPeople";
+export async function options(
+  kind: OptionKind,
+  query: Query,
+  signal: AbortSignal,
+): Promise<Schema["Options"]> {
+  if (kind === "requirements") {
+    const page = await api.requirements(query, signal);
+    return {
+      count: page.count,
+      items: page.items.map((row) => ({ id: row.id, label: row.name })),
+    };
+  }
+  if (kind === "hrPeople") {
+    const page = await api.people(query, signal);
+    return {
+      count: page.count,
+      items: page.items.map((row) => ({
+        id: row.person_id,
+        label: `${row.employee_no} · ${row.name}`,
+      })),
+    };
+  }
+  if (kind === "users") {
+    const page = await api.users(query, signal);
+    return {
+      count: page.count,
+      items: page.items.map((row) => ({
+        id: row.user_id,
+        label: `${row.employee_no} · ${row.display_name}${row.person_id ? "（已关联）" : ""}`,
+      })),
+    };
+  }
+  return result(
+    erpApi.GET(`/api/v1/annotation-projects/options/${kind}`, {
+      params: { query },
+      signal,
+    }),
+  );
+}

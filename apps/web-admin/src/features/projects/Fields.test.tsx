@@ -1,0 +1,78 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { Button, Form } from "antd";
+import { expect, it, vi } from "vitest";
+import { FieldDetails, FieldInputs } from "./Fields";
+import { requirementGroups } from "./fieldDefinitions";
+import { ApiError, errorText } from "./api";
+
+it("rejects unsafe document URLs before submission and renders validation arrays safely", async () => {
+  const submit = vi.fn();
+  render(
+    <Form layout="vertical" onFinish={submit}>
+      <FieldInputs fields={[{ name: "url", label: "规则文档", kind: "url" }]} />
+      <Button htmlType="submit">保存字段</Button>
+    </Form>,
+  );
+  fireEvent.change(screen.getByLabelText("规则文档"), {
+    target: { value: "javascript:alert(1)" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "保存字段" }));
+  expect(
+    await screen.findByText("文档链接仅支持 http 或 https"),
+  ).toBeInTheDocument();
+  expect(submit).not.toHaveBeenCalled();
+  expect(
+    errorText([{ msg: "请输入合法日期", loc: ["body", "started_on"] }]),
+  ).toContain("请输入合法日期");
+  expect(new ApiError(422, [{ msg: { invalid: true } }]).message).not.toContain(
+    "[object Object]",
+  );
+});
+
+it("uses real boolean and null values for optional personnel requirements", async () => {
+  const submit = vi.fn();
+  render(
+    <Form
+      layout="vertical"
+      initialValues={{ accepts_part_time: false, resource_start_date: null }}
+      onFinish={submit}
+    >
+      <FieldInputs
+        fields={requirementGroups[1].fields.filter((field) =>
+          ["accepts_part_time", "resource_start_date"].includes(field.name),
+        )}
+      />
+      <Button htmlType="submit">保存字段</Button>
+    </Form>,
+  );
+  expect(screen.getByLabelText("资源开始日期")).toHaveValue("");
+  fireEvent.mouseDown(screen.getByLabelText("接受兼职"));
+  fireEvent.click(await screen.findByText("是"));
+  fireEvent.click(screen.getByRole("button", { name: "保存字段" }));
+  await waitFor(() =>
+    expect(submit).toHaveBeenCalledWith({
+      accepts_part_time: true,
+      resource_start_date: null,
+    }),
+  );
+});
+
+it("only renders HTTP(S) document links with isolated opener", () => {
+  const { rerender } = render(
+    <FieldDetails
+      fields={[{ name: "url", label: "文档", kind: "url" }]}
+      values={{ url: "javascript:alert(1)" }}
+    />,
+  );
+  expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  rerender(
+    <FieldDetails
+      fields={[{ name: "url", label: "文档", kind: "url" }]}
+      values={{ url: "https://example.com/rules" }}
+    />,
+  );
+  expect(screen.getByRole("link")).toHaveAttribute(
+    "rel",
+    "noopener noreferrer",
+  );
+});

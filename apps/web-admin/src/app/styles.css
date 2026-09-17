@@ -3,3 +3,7 @@
 .login-card { width: min(100%, 440px); box-shadow: 0 12px 32px rgb(15 23 42 / 8%); }
 .login-brand { display: grid; place-items: center; width: 56px; height: 56px; color: white; background: #1d4ed8; border-radius: 12px; font-weight: 700; }
 .login-card h1.ant-typography { font-size: 30px; margin-bottom: 8px; }
+.erp-workspace .ant-form { max-width: 880px; margin-block: 20px; }
+.erp-workspace .ant-form > .ant-alert { margin-bottom: 20px; }
+.erp-workspace > .ant-alert { margin-block: 16px; }
+.erp-workspace .ant-descriptions-item-content { overflow-wrap: anywhere; white-space: pre-wrap; }
