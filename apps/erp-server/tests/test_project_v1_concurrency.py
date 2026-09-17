@@ -2,12 +2,12 @@
 # ruff: noqa: F811
 
 from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier
+from threading import Barrier, Event
 
 import pytest
-from django.db import close_old_connections, connections
+from django.db import close_old_connections, connection, connections
 from ninja.errors import HttpError
-from tests.test_project_v1 import admin, setup_project, sso  # noqa: F401
+from tests.test_project_v1 import actor, admin, setup_project, sso  # noqa: F401
 
 from modules.annotation.models import Project, ProjectInitiationRequest
 from modules.annotation.services import (
@@ -17,7 +17,8 @@ from modules.annotation.services import (
     void_project,
 )
 from modules.hr.models import Person
-from modules.iam.models import User
+from modules.iam.models import User, UserPersonLink
+from modules.iam.services import link_person
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -121,3 +122,62 @@ def test_concurrent_updates_have_one_version_winner(setup_project):
     assert 409 in results
     assert sum(isinstance(result, dict) for result in results) == 1
     assert Project.objects.get(pk=project["project_id"]).version == 2
+
+
+def test_linking_creator_while_creating_own_project_does_not_deadlock(setup_project):
+    _, _, _, payload = setup_project
+    _, creator = actor("SELFPM", permissions=("annotation.manage_all_projects",))
+    person = Person.objects.create(employee_no="SELFPM", name="PMO兼项目经理")
+    person_locked, user_locked = Event(), Event()
+
+    def creation_checkpoint(execute, sql, params, many, context):
+        result = execute(sql, params, many, context)
+        if 'FROM "person"' in sql and "FOR UPDATE" in sql:
+            # The real project transaction has acquired Person before IAM locks User.
+            person_locked.set()
+            assert user_locked.wait(timeout=10), "IAM never acquired its target User lock"
+        return result
+
+    def linking_checkpoint(execute, sql, params, many, context):
+        result = execute(sql, params, many, context)
+        if 'FROM "iam_user"' in sql and ("FOR UPDATE" in sql or "FOR NO KEY UPDATE" in sql):
+            # Both transactions now hold the contested locks. Creation will insert
+            # actor FKs, while linking attempts to acquire the already-held Person.
+            user_locked.set()
+        return result
+
+    def create():
+        close_old_connections()
+        try:
+            user = User.objects.get(pk=creator.pk)
+            with connection.cursor() as cursor:
+                cursor.execute("SET lock_timeout = '10s'")
+            with connection.execute_wrapper(creation_checkpoint):
+                return create_project(user, {**payload, "pm_id": person.pk})
+        finally:
+            connections.close_all()
+
+    def link():
+        close_old_connections()
+        try:
+            assert person_locked.wait(timeout=10), "Creation never acquired Person"
+            administrator = User.objects.get(is_superuser=True)
+            with connection.cursor() as cursor:
+                cursor.execute("SET lock_timeout = '10s'")
+            with connection.execute_wrapper(linking_checkpoint):
+                return link_person(administrator, user_id=creator.pk, person_id=person.pk)
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        creation = pool.submit(create)
+        linking = pool.submit(link)
+        project = creation.result(timeout=20)
+        association = linking.result(timeout=20)
+    assert project["pm_id"] == person.pk
+    assert association == {"user_id": creator.pk, "person_id": person.pk}
+    assert UserPersonLink.objects.filter(user=creator, person=person).count() == 1
+    assert (
+        ProjectInitiationRequest.objects.get(project_id=project["project_id"]).actor_id
+        == creator.pk
+    )

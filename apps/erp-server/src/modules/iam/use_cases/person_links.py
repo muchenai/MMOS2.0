@@ -57,7 +57,9 @@ def user_options(actor, *, search="", offset=0, limit=50):
 def link_person(actor, *, user_id, person_id):
     require_link_admin(actor)
     grant = get_object_or_404(LoginGrant.objects.select_for_update(), user_id=user_id)
-    user = get_object_or_404(User.objects.select_for_update(), pk=user_id)
+    # Lock user state without blocking actor FK KEY SHARE locks from project/audit
+    # inserts that may already hold this Person. The user's key is never changed here.
+    user = get_object_or_404(User.objects.select_for_update(no_key=True), pk=user_id)
     person = get_object_or_404(Person.objects.select_for_update(), pk=person_id)
     identities = FeishuIdentity.objects.filter(
         user=user, is_active=True, app_id=settings.FEISHU_CLIENT_ID
