@@ -1,0 +1,394 @@
+erDiagram
+  HR_PERSON ||--|| HR_PERSON_PRIVATE : "隔离隐私信息"
+  HR_PERSON ||--o{ HR_EMERGENCY_CONTACT : "维护紧急联系人"
+  HR_PERSON ||--o{ HR_EDUCATION : "拥有教育经历"
+  HR_PERSON ||--o{ HR_PERSON_SKILL : "具备能力"
+  HR_SKILL_CATALOG ||--o{ HR_PERSON_SKILL : "定义能力"
+  HR_PERSON ||--o{ HR_EMPLOYMENT : "建立任职关系"
+  ORGANIZATION_LEGAL_ENTITY ||--o{ HR_EMPLOYMENT : "作为任职主体"
+  ORGANIZATION_WORK_SITE o|--o{ HR_EMPLOYMENT : "配置办公地点"
+  HR_EMPLOYMENT ||--o{ HR_EMPLOYMENT_TYPE_HISTORY : "保留类型历史"
+  HR_EMPLOYMENT ||--o{ HR_ASSIGNMENT : "产生组织任职履历"
+  ORGANIZATION_DEPARTMENT ||--o{ HR_ASSIGNMENT : "归属部门"
+  ORGANIZATION_POSITION ||--o{ HR_ASSIGNMENT : "担任岗位"
+  HR_EMPLOYMENT o|--o{ HR_ASSIGNMENT : "作为直属经理"
+  ORGANIZATION_DEPARTMENT o|--o{ ORGANIZATION_DEPARTMENT : "上级部门"
+  HR_EMPLOYMENT ||--o{ HR_EMPLOYMENT_CONTRACT : "签订合同"
+  ORGANIZATION_LEGAL_ENTITY ||--o{ HR_EMPLOYMENT_CONTRACT : "作为合同主体"
+  HR_EMPLOYMENT ||--o{ HR_PROBATION : "形成试用转正记录"
+  HR_LIFECYCLE_CASE o|--o{ HR_PROBATION : "驱动转正"
+  HR_EMPLOYMENT ||--o{ HR_BENEFIT_ENROLLMENT : "形成参保记录"
+  ORGANIZATION_LEGAL_ENTITY ||--o{ HR_BENEFIT_ENROLLMENT : "作为参保主体"
+  HR_EMPLOYMENT ||--o{ HR_DEVELOPMENT_ENROLLMENT : "参加培养计划"
+  HR_EMPLOYMENT o|--o{ HR_RECRUITMENT_ORIGIN : "追溯招聘来源"
+  HR_EMPLOYMENT ||--o{ HR_LIFECYCLE_CASE : "发起生命周期流程"
+  HR_LIFECYCLE_CASE ||--o{ HR_LIFECYCLE_EVENT : "记录状态事件"
+  HR_EMPLOYMENT ||--o{ HR_LIFECYCLE_EVENT : "归属任职关系"
+  HR_LIFECYCLE_CASE o|--o{ HR_EMPLOYMENT_TYPE_HISTORY : "驱动类型变更"
+  IAM_USER ||--o{ IAM_FEISHU_IDENTITY : "绑定飞书身份"
+  HR_EMPLOYMENT ||--o{ IAM_FEISHU_IDENTITY : "对应员工身份"
+  IAM_USER o|--o{ HR_PERSON : "记录建档审计"
+  IAM_USER o|--o{ HR_EMPLOYMENT_TYPE_HISTORY : "记录变更审计"
+  IAM_USER o|--o{ HR_DOCUMENT : "记录附件上传者"
+  HR_PERSON ||--o{ PAYROLL_BANK_ACCOUNT : "维护工资卡"
+  HR_PERSON o|--o{ HR_DOCUMENT : "拥有人员附件"
+  HR_EMPLOYMENT o|--o{ HR_DOCUMENT : "拥有关联附件"
+  HR_DOCUMENT o|--o{ HR_EMPLOYMENT_CONTRACT : "作为合同文件"
+  HR_DOCUMENT o|--o{ HR_EDUCATION : "作为学历附件"
+  HR_DOCUMENT o|--o{ PAYROLL_BANK_ACCOUNT : "作为银行卡附件"
+  HR_PERSON o|--o{ INTEGRATION_SOURCE_RECORD : "绑定自然人来源"
+  HR_EMPLOYMENT o|--o{ INTEGRATION_SOURCE_RECORD : "绑定旧Base来源"
+
+  ORGANIZATION_LEGAL_ENTITY {
+    uuid id PK
+    varchar(64) code UK
+    varchar(200) name
+    varchar(64) credit_code UK
+    varchar(20) status
+    timestamptz created_at
+    timestamptz updated_at
+  }
+
+  ORGANIZATION_DEPARTMENT {
+    uuid id PK
+    varchar(64) code UK
+    varchar(200) name
+    uuid parent_id FK
+    date valid_from
+    date valid_to
+    timestamptz created_at
+    timestamptz updated_at
+  }
+
+  ORGANIZATION_POSITION {
+    uuid id PK
+    varchar(64) code UK
+    varchar(200) name
+    varchar(100) job_family
+    varchar(50) job_level
+    varchar(20) status
+    timestamptz created_at
+    timestamptz updated_at
+  }
+
+  ORGANIZATION_WORK_SITE {
+    uuid id PK
+    varchar(64) code UK
+    varchar(200) name
+    varchar(100) city
+    varchar(500) address
+    varchar(20) status
+    timestamptz created_at
+    timestamptz updated_at
+  }
+
+  HR_PERSON {
+    uuid id PK
+    varchar(100) legal_name
+    varchar(20) gender
+    varchar(50) ethnicity
+    varchar(255) native_place
+    varchar(30) political_status
+    varchar(20) person_status
+    uuid created_by FK
+    uuid updated_by FK
+    timestamptz created_at
+    timestamptz updated_at
+  }
+
+  HR_PERSON_PRIVATE {
+    uuid id PK
+    uuid person_id FK, UK "one-to-one"
+    varchar(30) id_type
+    bytea id_number_encrypted
+    char(64) id_number_hash UK
+    date birth_date
+    bytea mobile_encrypted
+    char(64) mobile_hash
+    bytea email_encrypted
+    char(64) email_hash
+    bytea contact_address_encrypted
+    timestamptz created_at
+    timestamptz updated_at
+  }
+
+  HR_EMERGENCY_CONTACT {
+    uuid id PK
+    uuid person_id FK
+    varchar(100) name
+    varchar(50) relationship
+    bytea mobile_encrypted
+    char(64) mobile_hash
+    boolean is_primary
+    date valid_from
+    date valid_to
+    timestamptz created_at
+    timestamptz updated_at
+  }
+
+  HR_EMPLOYMENT {
+    uuid id PK
+    uuid person_id FK
+    uuid company_id FK, UK "UK1 company+employee"
+    varchar(64) employee_no UK "UK1 company+employee"
+    varchar(30) employment_type
+    varchar(30) employment_status
+    date hire_date
+    date first_work_date
+    date termination_date
+    varchar(20) work_mode
+    uuid work_site_id FK
+    integer version
+    timestamptz created_at
+    timestamptz updated_at
+  }
+
+  HR_ASSIGNMENT {
+    uuid id PK
+    uuid employment_id FK
+    uuid department_id FK
+    uuid position_id FK
+    uuid manager_employment_id FK
+    boolean is_primary
+    date effective_from
+    date effective_to
+    varchar(255) change_reason
+    timestamptz created_at
+    timestamptz updated_at
+  }
+
+  HR_EMPLOYMENT_TYPE_HISTORY {
+    uuid id PK
+    uuid employment_id FK
+    varchar(30) employment_type
+    date effective_from
+    date effective_to
+    varchar(255) change_reason
+    uuid lifecycle_case_id FK
+    uuid created_by FK
+    timestamptz created_at
+  }
+
+  HR_EMPLOYMENT_CONTRACT {
+    uuid id PK
+    uuid employment_id FK
+    uuid legal_entity_id FK
+    varchar(100) contract_no
+    varchar(30) contract_type
+    varchar(20) signing_form
+    date start_date
+    date end_date
+    varchar(30) status
+    integer renewal_no
+    uuid document_id FK
+    timestamptz created_at
+    timestamptz updated_at
+  }
+
+  HR_PROBATION {
+    uuid id PK
+    uuid employment_id FK
+    date start_date
+    date expected_regularization_date
+    date actual_regularization_date
+    varchar(30) status
+    uuid lifecycle_case_id FK
+    timestamptz created_at
+    timestamptz updated_at
+  }
+
+  HR_EDUCATION {
+    uuid id PK
+    uuid person_id FK
+    varchar(200) school_name
+    varchar(50) education_level
+    varchar(50) school_tier
+    varchar(200) major_name
+    varchar(100) major_category
+    date graduation_month
+    varchar(50) language_level
+    boolean is_highest
+    uuid document_id FK
+    timestamptz created_at
+    timestamptz updated_at
+  }
+
+  HR_SKILL_CATALOG {
+    uuid id PK
+    varchar(64) code UK
+    varchar(200) name
+    varchar(100) category
+    varchar(20) status
+    timestamptz created_at
+    timestamptz updated_at
+  }
+
+  HR_PERSON_SKILL {
+    uuid id PK
+    uuid person_id FK
+    uuid skill_id FK
+    varchar(30) proficiency
+    varchar(30) source
+    timestamptz verified_at
+    timestamptz created_at
+    timestamptz updated_at
+  }
+
+  HR_DEVELOPMENT_ENROLLMENT {
+    uuid id PK
+    uuid employment_id FK
+    varchar(200) development_plan
+    date training_start_date
+    varchar(30) training_status
+    date completion_date
+    varchar(255) completion_result
+    timestamptz created_at
+    timestamptz updated_at
+  }
+
+  HR_BENEFIT_ENROLLMENT {
+    uuid id PK
+    uuid employment_id FK
+    varchar(30) benefit_type
+    uuid legal_entity_id FK
+    varchar(30) status
+    date start_date
+    date end_date
+    date effective_from
+    date effective_to
+    timestamptz created_at
+    timestamptz updated_at
+  }
+
+  PAYROLL_BANK_ACCOUNT {
+    uuid id PK
+    uuid person_id FK
+    varchar(32) bank_code
+    bytea account_number_encrypted
+    char(64) account_number_hash UK
+    varchar(32) account_number_masked
+    varchar(255) branch_name
+    boolean is_primary
+    date valid_from
+    date valid_to
+    uuid document_id FK
+    timestamptz created_at
+    timestamptz updated_at
+  }
+
+  HR_DOCUMENT {
+    uuid id PK
+    uuid person_id FK
+    uuid employment_id FK
+    varchar(30) document_type
+    varchar(128) tos_bucket
+    varchar(1024) tos_object_key
+    varchar(255) original_filename
+    varchar(128) content_type
+    bigint size
+    char(64) sha256
+    varchar(30) classification
+    uuid uploaded_by FK
+    timestamptz uploaded_at
+    timestamptz deleted_at
+  }
+
+  HR_RECRUITMENT_ORIGIN {
+    uuid id PK
+    uuid employment_id FK
+    varchar(255) candidate_ref
+    varchar(255) recruiter_contact
+    varchar(100) recruitment_entry_no
+    varchar(255) recruitment_plan_ref
+    varchar(255) onboarding_checklist_ref
+    varchar(100) resume_source
+    timestamptz created_at
+    timestamptz updated_at
+  }
+
+  HR_LIFECYCLE_CASE {
+    uuid id PK
+    uuid employment_id FK
+    varchar(30) case_type
+    varchar(30) source
+    varchar(128) source_instance_code
+    varchar(30) status
+    date effective_date
+    timestamptz requested_at
+    timestamptz approved_at
+    timestamptz executed_at
+    text failure_reason
+    timestamptz created_at
+    timestamptz updated_at
+  }
+
+  HR_LIFECYCLE_EVENT {
+    uuid id PK
+    uuid case_id FK
+    uuid employment_id FK
+    varchar(50) event_type
+    varchar(30) from_status
+    varchar(30) to_status
+    varchar(128) source_event_id
+    timestamptz occurred_at
+    varchar(30) operator_type
+    char(64) payload_hash
+    timestamptz created_at
+  }
+
+  IAM_USER {
+    uuid id PK
+    boolean is_active
+    boolean is_staff
+    boolean is_superuser
+    timestamptz last_login
+    timestamptz created_at
+    timestamptz updated_at
+  }
+
+  IAM_FEISHU_IDENTITY {
+    uuid id PK
+    uuid user_id FK
+    uuid employment_id FK
+    varchar(64) app_id UK "UK2 app+tenant+open"
+    varchar(64) tenant_key UK "UK2 app+tenant+open"
+    varchar(128) open_id UK "UK2 app+tenant+open"
+    varchar(128) union_id
+    varchar(128) feishu_user_id
+    varchar(64) employee_no_snapshot
+    timestamptz bound_at
+    timestamptz unbound_at
+    varchar(20) status
+    timestamptz created_at
+    timestamptz updated_at
+  }
+
+  INTEGRATION_INBOX_EVENT {
+    uuid id PK
+    varchar(30) provider UK "UK3 provider+event"
+    varchar(128) event_id UK "UK3 provider+event"
+    varchar(100) event_type
+    char(64) payload_hash
+    varchar(30) status
+    integer retry_count
+    timestamptz received_at
+    timestamptz processed_at
+    text error_message
+  }
+
+  INTEGRATION_SOURCE_RECORD {
+    uuid id PK
+    varchar(30) provider
+    varchar(128) base_token UK "UK4 base+table+record"
+    varchar(128) table_id UK "UK4 base+table+record"
+    varchar(128) record_id UK "UK4 base+table+record"
+    uuid person_id FK
+    uuid employment_id FK
+    varchar(64) source_employee_no
+    char(64) content_hash
+    timestamptz last_synced_at
+    varchar(30) sync_status
+    varchar(100) error_code
+    timestamptz created_at
+    timestamptz updated_at
+  }

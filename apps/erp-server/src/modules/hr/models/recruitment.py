@@ -4,17 +4,139 @@ from django.db import models
 
 
 class RecruitmentDemand(models.Model):
+    class DemandType(models.TextChoices):
+        LEGACY = "LEGACY", "历史骨架"
+        TRIAL = "TRIAL", "试标招聘"
+
+    class DispatchStatus(models.TextChoices):
+        PENDING = "PENDING", "待投递"
+        SENDING = "SENDING", "投递中"
+        SENT = "SENT", "已投递"
+        FAILED = "FAILED", "投递失败"
+        NOT_CONFIGURED = "NOT_CONFIGURED", "未配置"
+
     id = models.BigAutoField(primary_key=True)
     status = models.CharField(max_length=32, default="ACTIVE")
     details = models.JSONField(default=dict, blank=True)
+    demand_type = models.CharField(
+        max_length=16,
+        choices=DemandType.choices,
+        default=DemandType.LEGACY,
+    )
+    project = models.ForeignKey(
+        "annotation.Project",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="recruitment_demands",
+    )
+    trial = models.ForeignKey(
+        "annotation.ProjectTrial",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="recruitment_demands",
+    )
+    initiation_application = models.ForeignKey(
+        "annotation.ProjectInitiationRequest",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="recruitment_demands",
+    )
+    requested_by = models.ForeignKey(
+        "iam.User",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="trial_recruitment_demands",
+    )
+    headcount = models.PositiveIntegerField(null=True, blank=True)
+    requirement_text = models.TextField(blank=True)
+    dispatch_status = models.CharField(
+        max_length=32,
+        choices=DispatchStatus.choices,
+        blank=True,
+    )
+    idempotency_key = models.CharField(max_length=128, null=True, blank=True)
+    request_hash = models.CharField(max_length=64, blank=True)
+    error_code = models.CharField(max_length=64, blank=True)
+    external_request_id = models.CharField(max_length=128, blank=True)
+    attempt_count = models.PositiveIntegerField(default=0)
+    last_error_at = models.DateTimeField(null=True, blank=True)
+    version = models.PositiveIntegerField(default=1)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         db_table = "recruitment_demand"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["requested_by", "idempotency_key"],
+                condition=models.Q(idempotency_key__isnull=False),
+                name="recruitment_actor_key_uq",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(demand_type="LEGACY")
+                | (
+                    models.Q(
+                        project__isnull=False,
+                        trial__isnull=False,
+                        initiation_application__isnull=False,
+                        requested_by__isnull=False,
+                        headcount__gt=0,
+                    )
+                    & ~models.Q(requirement_text="")
+                ),
+                name="trial_recruitment_required_fields_ck",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["trial", "status", "created_at"],
+                name="trial_recruitment_status_idx",
+            ),
+            models.Index(
+                fields=["dispatch_status", "updated_at"],
+                name="trial_recruit_dispatch_idx",
+            ),
+        ]
 
     def __str__(self):
         return f"RecruitmentDemand:{self.pk}"
+
+
+class RecruitmentDemandPerson(models.Model):
+    id = models.BigAutoField(primary_key=True)
+    demand = models.ForeignKey(
+        RecruitmentDemand,
+        on_delete=models.PROTECT,
+        related_name="confirmed_people",
+    )
+    person = models.ForeignKey(
+        "hr.Person",
+        on_delete=models.PROTECT,
+        related_name="trial_recruitment_confirmations",
+    )
+    result_key = models.CharField(max_length=128)
+    result_hash = models.CharField(max_length=64)
+    confirmed_at = models.DateTimeField()
+
+    class Meta:
+        db_table = "recruitment_demand_person"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["demand", "person"],
+                name="recruitment_demand_person_uq",
+            ),
+            models.UniqueConstraint(
+                fields=["demand", "result_key"],
+                name="recruitment_demand_result_key_uq",
+            ),
+        ]
+
+    def __str__(self):
+        return f"RecruitmentDemandPerson:{self.pk}"
 
 
 class RecruitmentProfile(models.Model):

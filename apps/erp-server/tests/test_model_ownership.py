@@ -47,11 +47,91 @@ V1_ADDITIONS = {
         "target_accuracy",
         "accepts_part_time",
         "daily_hours",
+        "pricing_method",
         "version",
         "is_legacy",
     },
-    "ProjectInitiationRequest": {"project", "actor", "idempotency_key", "request_hash", "snapshot"},
+    "ProjectInitiationRequest": {
+        "project",
+        "requirement",
+        "responsible_pm",
+        "version",
+        "actor",
+        "idempotency_key",
+        "request_hash",
+        "snapshot",
+    },
+    "ProjectTrial": {
+        "project",
+        "result",
+        "started_at",
+        "first_result_at",
+        "retrospective_completed_at",
+        "failure_reason",
+        "lessons_learned",
+        "improvement_actions",
+        "material_url",
+        "version",
+    },
+    "RecruitmentDemand": {
+        "demand_type",
+        "project",
+        "trial",
+        "initiation_application",
+        "requested_by",
+        "headcount",
+        "requirement_text",
+        "dispatch_status",
+        "idempotency_key",
+        "request_hash",
+        "error_code",
+        "external_request_id",
+        "attempt_count",
+        "last_error_at",
+        "version",
+    },
+    "ApprovalInstance": {
+        "approval_type",
+        "object_type",
+        "object_id",
+        "current_round",
+        "decided_at",
+    },
+    "ApprovalAction": {
+        "instance",
+        "actor",
+        "decision",
+        "reason",
+        "round",
+        "application_version",
+        "decided_at",
+    },
 }
+
+FROZEN_PROJECT_STATUS_CHOICES = [
+    ("WAITING_TRIAL", "待试标"),
+    ("TRIAL", "试标中"),
+    ("QUOTING", "报价中"),
+    ("ESTABLISHED", "已立项"),
+    ("OPERATING", "执行中"),
+    ("ACCEPTING", "验收中"),
+    ("SETTLING", "结算中"),
+    ("CLOSED", "已结项"),
+    ("VOIDED", "已作废"),
+    ("CANCELLED", "已取消"),
+]
+
+
+def _freeze_original_status_choices(model_name, fields):
+    names = {
+        "Project": ("status",),
+        "ProjectStatusHistory": ("from_status", "to_status"),
+    }.get(model_name, ())
+    for name in names:
+        field = fields[name].clone()
+        field.choices = FROZEN_PROJECT_STATUS_CHOICES
+        fields[name] = field
+    return fields
 
 
 @pytest.mark.parametrize("old_name", OWNERSHIP)
@@ -65,8 +145,29 @@ def test_owned_model_preserves_storage_contract(old_name):
     fields = ModelState.from_model(model).fields
     additions = V1_ADDITIONS.get(old_name, set())
     assert additions <= fields.keys()
-    original_fields = {key: value for key, value in fields.items() if key not in additions}
+    original_fields = _freeze_original_status_choices(
+        old_name,
+        {key: value for key, value in fields.items() if key not in additions},
+    )
     assert MigrationWriter.serialize(original_fields)[0] == expected["state"]
+
+
+def test_trial_result_revision_has_structured_ownership_contract():
+    model = apps.get_model("annotation", "ProjectTrialResultRevision")
+    assert model._meta.db_table == "project_trial_result_revision"
+    assert {
+        "trial",
+        "revision",
+        "result",
+        "failure_reason",
+        "lessons_learned",
+        "improvement_actions",
+        "material_url",
+        "is_correction",
+        "reason",
+        "recorded_by",
+        "recorded_at",
+    } <= {field.name for field in model._meta.fields}
 
 
 def test_historical_migrations_are_unchanged():

@@ -6,6 +6,8 @@ from pydantic import Field, model_validator
 
 from erp_server.business import NonEmpty, PositiveId, StrictSchema
 
+from .project_status import ProjectStatus
+
 Offset = Annotated[int, Field(ge=0)]
 Limit = Annotated[int, Field(ge=1, le=100)]
 
@@ -44,7 +46,8 @@ class RequirementInput(StrictSchema):
     name: NonEmpty = Field(max_length=200)
     customer_id: PositiveId
     business_type: NonEmpty = Field(max_length=100)
-    confidentiality_level: NonEmpty = Field(max_length=100)
+    pricing_method: str = Field(default="", max_length=200)
+    confidentiality_level: str = Field(default="", max_length=100)
     business_tags: str = Field(default="", max_length=1000)
     domain_knowledge: str = Field(default="", max_length=2000)
     languages: str = Field(default="", max_length=500)
@@ -76,6 +79,100 @@ class RequirementOut(RequirementInput):
 class RequirementPage(Schema):
     count: int
     items: list[RequirementOut]
+
+
+class RequirementSubmit(StrictSchema):
+    version: PositiveId
+
+
+class RequirementClaim(StrictSchema):
+    version: PositiveId
+    idempotency_key: NonEmpty = Field(max_length=128)
+
+
+class InitiationApplicationOut(Schema):
+    id: int
+    requirement_id: int
+    responsible_pm_id: int
+    status: str
+    version: int
+    snapshot: dict
+    project_id: int | None
+    review: dict | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class InitiationApplicationPage(Schema):
+    count: int
+    items: list[InitiationApplicationOut]
+
+
+class ApplicationUpdate(StrictSchema):
+    version: PositiveId
+    project_name: NonEmpty = Field(max_length=200)
+    purpose: NonEmpty = Field(max_length=1000)
+
+
+class ApplicationAction(StrictSchema):
+    version: PositiveId
+
+
+class ApplicationWithdraw(StrictSchema):
+    version: PositiveId
+    reason: NonEmpty = Field(max_length=1000)
+
+
+class ApplicationReview(StrictSchema):
+    version: PositiveId
+    decision: Literal["APPROVE", "RETURN"]
+    reason: str = Field(default="", max_length=1000)
+
+
+class TrialResultInput(StrictSchema):
+    version: PositiveId
+    result: Literal["SUCCESS", "FAILURE"]
+    failure_reason: str = Field(default="", max_length=4000)
+    lessons_learned: str = Field(default="", max_length=4000)
+    improvement_actions: str = Field(default="", max_length=4000)
+    material_url: str = Field(default="", max_length=2000)
+
+
+class TrialRetrospectiveComplete(StrictSchema):
+    version: PositiveId
+
+
+class TrialCorrection(TrialResultInput):
+    reason: NonEmpty = Field(max_length=1000)
+
+
+class TrialResultRevisionOut(Schema):
+    revision: int
+    result: str
+    failure_reason: str
+    lessons_learned: str
+    improvement_actions: str
+    material_url: str
+    is_correction: bool
+    reason: str
+    recorded_by_id: int
+    recorded_at: datetime
+
+
+class TrialOut(Schema):
+    trial_id: int
+    project_id: int
+    status: str
+    result: str
+    started_at: datetime | None
+    first_result_at: datetime | None
+    retrospective_completed_at: datetime | None
+    failure_reason: str
+    lessons_learned: str
+    improvement_actions: str
+    material_url: str
+    version: int
+    revisions: list[TrialResultRevisionOut]
 
 
 class ProjectCreate(StrictSchema):
@@ -147,7 +244,7 @@ class ProjectOut(Schema):
     confidentiality_level: str
     started_on: date | None
     ended_on: date | None
-    status: str
+    status: ProjectStatus
     version: int
     created_at: datetime
     updated_at: datetime
@@ -173,8 +270,8 @@ class Options(Schema):
 
 class StatusEntry(Schema):
     history_id: int
-    from_status: str
-    to_status: str
+    from_status: ProjectStatus | Literal[""]
+    to_status: ProjectStatus
     changed_by_id: int | None
     changed_at: datetime
     reason: str
@@ -209,7 +306,10 @@ class ApplicationOut(Schema):
     actor_id: int
     created_at: datetime
     source: Literal["ERP_WEB"]
-    snapshot: ApplicationProjectSnapshot
+    status: str
+    version: int
+    snapshot: dict
+    reviews: list[dict]
 
 
 class ProjectHistory(Schema):

@@ -1,0 +1,321 @@
+from unittest.mock import patch
+
+import pytest
+from django.test import Client
+
+from modules.annotation.models import (
+    Project,
+    ProjectInitiationRequest,
+    ProjectStatusHistory,
+    ProjectTrial,
+)
+from modules.hr.models import Person
+from modules.iam.models import FeishuIdentity
+from modules.iam.services import provision_access
+
+pytestmark = pytest.mark.django_db
+
+
+def _actor(employee_no, *, admin=False, permissions=()):
+    from django.contrib.auth.models import Permission
+
+    grant = provision_access(
+        tenant_key="review-tenant",
+        employee_no=employee_no,
+        display_name=employee_no,
+        administrator=admin,
+    )
+    for value in permissions:
+        app, codename = value.split(".")
+        grant.user.user_permissions.add(
+            Permission.objects.get(content_type__app_label=app, codename=codename)
+        )
+    identity = FeishuIdentity.objects.create(
+        user=grant.user,
+        app_id="review-test",
+        tenant_key="review-tenant",
+        open_id=f"open-{employee_no}",
+        employee_no=employee_no,
+    )
+    client = Client()
+    client.force_login(grant.user)
+    session = client.session
+    session["iam_identity_id"] = identity.pk
+    session["iam_auth_version"] = grant.user.auth_version
+    session.save()
+    return client
+
+
+@pytest.fixture(autouse=True)
+def settings_override(settings):
+    settings.FEISHU_SSO_ENABLED = True
+    settings.FEISHU_CLIENT_ID = "review-test"
+    settings.FEISHU_ALLOWED_TENANT_KEYS = ["review-tenant"]
+    settings.SESSION_COOKIE_SECURE = False
+
+
+def _submitted_application():
+    pmo = _actor("REVIEW-PMO", admin=True)
+    pm = _actor("REVIEW-PM", permissions=("annotation.view_project",))
+    person = Person.objects.create(employee_no="REVIEW-PM", name="审核 PM")
+    customer = pmo.post(
+        "/api/v1/annotation-projects/customers",
+        {"customer_code": "RC", "customer_name": "审核客户", "project_prefix": "RC"},
+        content_type="application/json",
+    ).json()
+    requirement = pmo.post(
+        "/api/v1/annotation-projects/requirements",
+        {
+            "name": "审核需求",
+            "customer_id": customer["customer_id"],
+            "business_type": "文本",
+            "pricing_method": "按量",
+        },
+        content_type="application/json",
+    ).json()
+    assert (
+        pmo.post(
+            "/api/v1/iam/person-links",
+            {"user_id": pm.session.get("_auth_user_id"), "person_id": person.pk},
+            content_type="application/json",
+        ).status_code
+        == 200
+    )
+    submitted_requirement = pmo.post(
+        f"/api/v1/annotation-projects/requirements/{requirement['id']}/submit",
+        {"version": requirement["version"]},
+        content_type="application/json",
+    )
+    assert submitted_requirement.status_code == 200
+    claimed = pm.post(
+        f"/api/v1/annotation-projects/requirements/{requirement['id']}/claim",
+        {"version": submitted_requirement.json()["version"], "idempotency_key": "review-claim"},
+        content_type="application/json",
+    )
+    assert claimed.status_code == 200, claimed.content
+    application = claimed.json()
+    saved = pm.patch(
+        f"/api/v1/annotation-projects/applications/{application['id']}",
+        {
+            "version": application["version"],
+            "project_name": "审核项目",
+            "purpose": "审核用途",
+        },
+        content_type="application/json",
+    )
+    assert saved.status_code == 200, saved.content
+    submitted = pm.post(
+        f"/api/v1/annotation-projects/applications/{application['id']}/submit",
+        {"version": saved.json()["version"]},
+        content_type="application/json",
+    )
+    assert submitted.status_code == 200, submitted.content
+    return pmo, pm, application["id"], submitted.json()
+
+
+def test_non_pmo_cannot_review_project_application():
+    _, pm, application_id, submitted = _submitted_application()
+
+    response = pm.post(
+        f"/api/v1/annotation-projects/applications/{application_id}/review",
+        {"version": submitted["version"], "decision": "APPROVE"},
+        content_type="application/json",
+    )
+
+    assert response.status_code == 403
+    assert Project.objects.count() == 0
+
+
+def test_application_initiator_cannot_review_own_application_even_when_pmo():
+    pmo, _, application_id, submitted = _submitted_application()
+    ProjectInitiationRequest.objects.filter(pk=application_id).update(
+        actor_id=int(pmo.session.get("_auth_user_id"))
+    )
+
+    response = pmo.post(
+        f"/api/v1/annotation-projects/applications/{application_id}/review",
+        {"version": submitted["version"], "decision": "APPROVE"},
+        content_type="application/json",
+    )
+
+    assert response.status_code == 403
+    assert Project.objects.count() == 0
+
+
+def test_review_rejects_stale_version_and_requires_reason_for_return():
+    pmo, _, application_id, submitted = _submitted_application()
+
+    stale = pmo.post(
+        f"/api/v1/annotation-projects/applications/{application_id}/review",
+        {"version": submitted["version"] - 1, "decision": "APPROVE"},
+        content_type="application/json",
+    )
+    assert stale.status_code == 409
+
+    missing_reason = pmo.post(
+        f"/api/v1/annotation-projects/applications/{application_id}/review",
+        {"version": submitted["version"], "decision": "RETURN"},
+        content_type="application/json",
+    )
+    assert missing_reason.status_code == 422
+    assert Project.objects.count() == 0
+
+
+def test_pmo_return_keeps_application_history_without_creating_project():
+    from modules.approval.models import ApprovalAction, ApprovalInstance
+
+    pmo, _, application_id, submitted = _submitted_application()
+
+    returned = pmo.post(
+        f"/api/v1/annotation-projects/applications/{application_id}/review",
+        {
+            "version": submitted["version"],
+            "decision": "RETURN",
+            "reason": "请补充试标范围",
+        },
+        content_type="application/json",
+    )
+
+    assert returned.status_code == 200, returned.content
+    assert returned.json()["status"] == "RETURNED"
+    assert Project.objects.count() == 0
+    assert ProjectInitiationRequest.objects.get(pk=application_id).project_id is None
+    instance = ApprovalInstance.objects.get()
+    action = ApprovalAction.objects.get()
+    assert instance.approval_type == "PROJECT_INITIATION"
+    assert instance.object_type == "project_initiation_request"
+    assert instance.object_id == application_id
+    assert instance.current_round == 1
+    assert action.instance_id == instance.pk
+    assert action.decision == "RETURNED"
+    assert action.actor_id == int(pmo.session.get("_auth_user_id"))
+    assert action.reason == "请补充试标范围"
+    assert returned.json()["review"]["decided_at"] == action.decided_at.isoformat()
+
+
+def test_returned_application_can_be_resubmitted_and_approved_as_second_round():
+    from modules.approval.models import ApprovalAction, ApprovalInstance
+
+    pmo, pm, application_id, submitted = _submitted_application()
+    returned = pmo.post(
+        f"/api/v1/annotation-projects/applications/{application_id}/review",
+        {
+            "version": submitted["version"],
+            "decision": "RETURN",
+            "reason": "请补充范围",
+        },
+        content_type="application/json",
+    ).json()
+    revised = pm.patch(
+        f"/api/v1/annotation-projects/applications/{application_id}",
+        {
+            "version": returned["version"],
+            "project_name": "二轮审核项目",
+            "purpose": "已补充范围",
+        },
+        content_type="application/json",
+    )
+    assert revised.status_code == 200, revised.content
+    resubmitted = pm.post(
+        f"/api/v1/annotation-projects/applications/{application_id}/submit",
+        {"version": revised.json()["version"]},
+        content_type="application/json",
+    )
+    assert resubmitted.status_code == 200, resubmitted.content
+    approved = pmo.post(
+        f"/api/v1/annotation-projects/applications/{application_id}/review",
+        {"version": resubmitted.json()["version"], "decision": "APPROVE"},
+        content_type="application/json",
+    )
+
+    assert approved.status_code == 200, approved.content
+    instance = ApprovalInstance.objects.get()
+    assert instance.current_round == 2
+    assert list(instance.actions.order_by("round").values_list("decision", flat=True)) == [
+        "RETURNED",
+        "APPROVED",
+    ]
+    assert ApprovalAction.objects.count() == 2
+    assert Project.objects.count() == 1
+    assert ProjectTrial.objects.count() == 1
+    application = ProjectInitiationRequest.objects.get(pk=application_id)
+    assert [row["snapshot"]["project_name"] for row in application.details["submissions"]] == [
+        "审核项目",
+        "二轮审核项目",
+    ]
+
+
+def test_pmo_approval_creates_project_once_and_records_status_history():
+    from modules.approval.models import ApprovalAction, ApprovalInstance
+
+    pmo, _, application_id, submitted = _submitted_application()
+
+    approved = pmo.post(
+        f"/api/v1/annotation-projects/applications/{application_id}/review",
+        {"version": submitted["version"], "decision": "APPROVE"},
+        content_type="application/json",
+    )
+
+    assert approved.status_code == 200, approved.content
+    body = approved.json()
+    assert body["status"] == "APPROVED"
+    assert body["project_id"] is not None
+    assert Project.objects.count() == 1
+    project = Project.objects.get()
+    assert project.status == "TRIAL"
+    assert ProjectInitiationRequest.objects.get(pk=application_id).project_id == body["project_id"]
+    assert ProjectStatusHistory.objects.filter(project_id=body["project_id"]).count() == 1
+    trial = ProjectTrial.objects.get(project_id=body["project_id"])
+    assert trial.status == "IN_PROGRESS"
+    assert trial.started_at is not None
+    instance = ApprovalInstance.objects.get()
+    action = ApprovalAction.objects.get()
+    assert instance.approval_type == "PROJECT_INITIATION"
+    assert instance.object_id == application_id
+    assert action.instance_id == instance.pk
+    assert action.decision == "APPROVED"
+    assert action.decided_at == trial.started_at
+
+    history = pmo.get(f"/api/v1/annotation-projects/projects/{body['project_id']}/history")
+    assert history.status_code == 200, history.content
+    assert history.json()["application"]["status"] == "APPROVED"
+    assert history.json()["application"]["reviews"][0]["decision"] == "APPROVED"
+    reviewed_at = history.json()["application"]["reviews"][0]["decided_at"]
+    assert reviewed_at == action.decided_at.isoformat()
+
+    duplicate = pmo.post(
+        f"/api/v1/annotation-projects/applications/{application_id}/review",
+        {"version": body["version"], "decision": "APPROVE"},
+        content_type="application/json",
+    )
+    assert duplicate.status_code == 409
+    assert Project.objects.count() == 1
+    assert ApprovalAction.objects.count() == 1
+
+
+def test_trial_creation_failure_rolls_back_review_project_and_history():
+    from modules.approval.models import ApprovalAction, ApprovalInstance
+
+    pmo, _, application_id, submitted = _submitted_application()
+
+    with (
+        patch(
+            "modules.annotation.use_cases.creation.ProjectTrial.objects.create",
+            side_effect=RuntimeError("trial write failed"),
+        ),
+        pytest.raises(RuntimeError, match="trial write failed"),
+    ):
+        pmo.post(
+            f"/api/v1/annotation-projects/applications/{application_id}/review",
+            {"version": submitted["version"], "decision": "APPROVE"},
+            content_type="application/json",
+        )
+
+    application = ProjectInitiationRequest.objects.get(pk=application_id)
+    assert application.status == "SUBMITTED"
+    assert application.project_id is None
+    assert Project.objects.count() == 0
+    assert ProjectTrial.objects.count() == 0
+    assert ProjectStatusHistory.objects.count() == 0
+    assert ApprovalInstance.objects.count() == 0
+    assert ApprovalAction.objects.count() == 0

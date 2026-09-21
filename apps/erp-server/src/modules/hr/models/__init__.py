@@ -29,12 +29,14 @@ from .recruitment import (
     InterviewRecord,
     PendingOnboarding,
     RecruitmentDemand,
+    RecruitmentDemandPerson,
     RecruitmentDemandProfile,
     RecruitmentProfile,
 )
 
 __all__ = [
     "RecruitmentDemand",
+    "RecruitmentDemandPerson",
     "RecruitmentProfile",
     "Candidate",
     "PendingOnboarding",

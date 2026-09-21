@@ -16,13 +16,13 @@
       "app": "annotation",
       "name": "Project",
       "table": "project",
-      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'customer': models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='projects', to='annotation.customer'), 'ended_on': models.DateField(blank=True, null=True), 'project_code': models.CharField(max_length=64, unique=True), 'project_id': models.BigAutoField(primary_key=True, serialize=False), 'project_name': models.CharField(max_length=200), 'started_on': models.DateField(blank=True, null=True), 'status': models.CharField(default='DRAFT', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
+      "state": "{'created_at': models.DateTimeField(auto_now_add=True), 'customer': models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='projects', to='annotation.customer'), 'ended_on': models.DateField(blank=True, null=True), 'project_code': models.CharField(max_length=64, unique=True), 'project_id': models.BigAutoField(primary_key=True, serialize=False), 'project_name': models.CharField(max_length=200), 'started_on': models.DateField(blank=True, null=True), 'status': models.CharField(choices=[('WAITING_TRIAL', '待试标'), ('TRIAL', '试标中'), ('QUOTING', '报价中'), ('ESTABLISHED', '已立项'), ('OPERATING', '执行中'), ('ACCEPTING', '验收中'), ('SETTLING', '结算中'), ('CLOSED', '已结项'), ('VOIDED', '已作废'), ('CANCELLED', '已取消')], default='WAITING_TRIAL', max_length=32), 'updated_at': models.DateTimeField(auto_now=True)}"
     },
     "ProjectStatusHistory": {
       "app": "annotation",
       "name": "ProjectStatusHistory",
       "table": "project_status_history",
-      "state": "{'changed_at': models.DateTimeField(auto_now_add=True), 'changed_by_id': models.BigIntegerField(blank=True, null=True), 'from_status': models.CharField(blank=True, max_length=32), 'history_id': models.BigAutoField(primary_key=True, serialize=False), 'project': models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='status_history', to='annotation.project'), 'reason': models.TextField(blank=True), 'to_status': models.CharField(max_length=32)}"
+      "state": "{'changed_at': models.DateTimeField(auto_now_add=True), 'changed_by_id': models.BigIntegerField(blank=True, null=True), 'from_status': models.CharField(blank=True, choices=[('WAITING_TRIAL', '待试标'), ('TRIAL', '试标中'), ('QUOTING', '报价中'), ('ESTABLISHED', '已立项'), ('OPERATING', '执行中'), ('ACCEPTING', '验收中'), ('SETTLING', '结算中'), ('CLOSED', '已结项'), ('VOIDED', '已作废'), ('CANCELLED', '已取消')], max_length=32), 'history_id': models.BigAutoField(primary_key=True, serialize=False), 'project': models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='status_history', to='annotation.project'), 'reason': models.TextField(blank=True), 'to_status': models.CharField(choices=[('WAITING_TRIAL', '待试标'), ('TRIAL', '试标中'), ('QUOTING', '报价中'), ('ESTABLISHED', '已立项'), ('OPERATING', '执行中'), ('ACCEPTING', '验收中'), ('SETTLING', '结算中'), ('CLOSED', '已结项'), ('VOIDED', '已作废'), ('CANCELLED', '已取消')], max_length=32)}"
     },
     "Receivable": {
       "app": "annotation",

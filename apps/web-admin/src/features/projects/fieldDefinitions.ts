@@ -5,13 +5,22 @@ export type Field = {
   max?: number;
   kind?: "text" | "long" | "url" | "date" | "number" | "bool" | "status";
 };
-export const statusLabel = (value: string) =>
+export const projectStatusLabel = (value: string) =>
   ({
     WAITING_TRIAL: "待试标",
+    TRIAL: "试标中",
+    QUOTING: "报价中",
+    ESTABLISHED: "已立项",
+    OPERATING: "执行中",
+    ACCEPTING: "验收中",
+    SETTLING: "结算中",
+    CLOSED: "已结项",
     VOIDED: "已作废",
-    ACTIVE: "启用",
-    INACTIVE: "停用",
-  })[value] ?? value;
+    CANCELLED: "已取消",
+  })[value] ?? (value || "—");
+
+export const masterDataStatusLabel = (value: string) =>
+  ({ ACTIVE: "启用", INACTIVE: "停用" })[value] ?? (value || "—");
 export const progressFields: Field[] = [
   { name: "remarks", label: "备注", max: 4000, kind: "long" },
   {
@@ -41,10 +50,10 @@ export const requirementGroups: { title: string; fields: Field[] }[] = [
     fields: [
       { name: "name", label: "需求名称", required: true, max: 200 },
       { name: "business_type", label: "业务类型", required: true, max: 100 },
+      { name: "pricing_method", label: "计价方式", required: true, max: 200 },
       {
         name: "confidentiality_level",
         label: "密级标记",
-        required: true,
         max: 100,
       },
       { name: "business_tags", label: "业务标签", max: 1000 },

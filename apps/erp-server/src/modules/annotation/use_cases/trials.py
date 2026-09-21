@@ -1,0 +1,289 @@
+from django.core.exceptions import PermissionDenied
+from django.db import transaction
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from ninja.errors import HttpError
+
+from erp_server.business import validated
+from modules.audit.services import record_business_operation
+
+from ..models import (
+    ProjectStatusHistory,
+    ProjectTrial,
+    ProjectTrialResultRevision,
+    TrialResult,
+    TrialStatus,
+)
+from ..project_status import ProjectStatus, can_transition_project_status
+from ..schemas import TrialCorrection, TrialResultInput, TrialRetrospectiveComplete
+from .access import check_url, manages_projects, project_for_actor, project_snapshot
+
+
+def _revision_result(revision):
+    return {
+        "revision": revision.revision,
+        "result": revision.result,
+        "failure_reason": revision.failure_reason,
+        "lessons_learned": revision.lessons_learned,
+        "improvement_actions": revision.improvement_actions,
+        "material_url": revision.material_url,
+        "is_correction": revision.is_correction,
+        "reason": revision.reason,
+        "recorded_by_id": revision.recorded_by_id,
+        "recorded_at": revision.recorded_at,
+    }
+
+
+def _trial_result(trial):
+    return {
+        "trial_id": trial.pk,
+        "project_id": trial.project_id,
+        "status": trial.status,
+        "result": trial.result,
+        "started_at": trial.started_at,
+        "first_result_at": trial.first_result_at,
+        "retrospective_completed_at": trial.retrospective_completed_at,
+        "failure_reason": trial.failure_reason,
+        "lessons_learned": trial.lessons_learned,
+        "improvement_actions": trial.improvement_actions,
+        "material_url": trial.material_url,
+        "version": trial.version,
+        "revisions": [_revision_result(row) for row in trial.result_revisions.order_by("revision")],
+    }
+
+
+def trial_detail(actor, project_id):
+    project = project_for_actor(actor, project_id)
+    trial = get_object_or_404(ProjectTrial, project=project)
+    return _trial_result(trial)
+
+
+def _locked_trial_for_actor(actor, trial_id):
+    pointer = get_object_or_404(
+        ProjectTrial.objects.only("id", "project_id"), pk=trial_id, project__isnull=False
+    )
+    project = project_for_actor(actor, pointer.project_id, lock=True)
+    trial = get_object_or_404(
+        ProjectTrial.objects.select_for_update(), pk=pointer.pk, project=project
+    )
+    return project, trial
+
+
+def _require_result_editor(actor):
+    if not manages_projects(actor) and not actor.has_perm("annotation.change_project"):
+        raise PermissionDenied
+
+
+def _check_trial_version(trial, version):
+    if trial.version != version:
+        raise HttpError(409, "试标记录已更新，请刷新后重试")
+
+
+def _failure_material(payload):
+    fields = ("failure_reason", "lessons_learned", "improvement_actions")
+    if any(not payload[field].strip() for field in fields):
+        raise HttpError(422, "失败结果必须填写失败原因、经验总结和改进措施")
+    check_url(payload["material_url"])
+    return {field: payload[field].strip() for field in fields} | {
+        "material_url": payload["material_url"].strip()
+    }
+
+
+def _result_material(payload):
+    if payload["result"] == TrialResult.FAILURE:
+        return _failure_material(payload)
+    return {
+        "failure_reason": "",
+        "lessons_learned": "",
+        "improvement_actions": "",
+        "material_url": "",
+    }
+
+
+def _transition_project(actor, project, to_status, *, reason, action):
+    if not can_transition_project_status(project.status, to_status):
+        raise HttpError(409, "当前项目状态不允许此试标操作")
+    before = project_snapshot(project)
+    from_status = project.status
+    project.status = to_status
+    project.version += 1
+    project.save(update_fields=["status", "version", "updated_at"])
+    ProjectStatusHistory.objects.create(
+        project=project,
+        from_status=from_status,
+        to_status=to_status,
+        changed_by_id=actor.pk,
+        reason=reason,
+    )
+    record_business_operation(
+        actor=actor,
+        action=action,
+        object_type="project",
+        object_id=project.pk,
+        before=before,
+        after=project_snapshot(project),
+        reason=reason,
+    )
+
+
+def _save_revision(actor, trial, *, occurred_at, material, reason, is_correction):
+    return ProjectTrialResultRevision.objects.create(
+        trial=trial,
+        revision=trial.result_revisions.count() + 1,
+        result=trial.result,
+        **material,
+        is_correction=is_correction,
+        reason=reason,
+        recorded_by=actor,
+        recorded_at=occurred_at,
+    )
+
+
+def _audit_trial(actor, trial, *, action, before, reason=""):
+    after = {
+        "status": trial.status,
+        "result": trial.result,
+        "first_result_at": trial.first_result_at,
+        "retrospective_completed_at": trial.retrospective_completed_at,
+        "failure_reason": trial.failure_reason,
+        "lessons_learned": trial.lessons_learned,
+        "improvement_actions": trial.improvement_actions,
+        "material_url": trial.material_url,
+        "version": trial.version,
+    }
+    record_business_operation(
+        actor=actor,
+        action=action,
+        object_type="project_trial",
+        object_id=trial.pk,
+        before=before,
+        after=after,
+        reason=reason,
+    )
+
+
+@transaction.atomic
+def record_trial_result(actor, trial_id, data):
+    _require_result_editor(actor)
+    payload = validated(TrialResultInput, data)
+    project, trial = _locked_trial_for_actor(actor, trial_id)
+    _check_trial_version(trial, payload["version"])
+    if trial.status != TrialStatus.IN_PROGRESS or trial.result:
+        raise HttpError(409, "试标结果已经登记")
+    if project.status != ProjectStatus.TRIAL:
+        raise HttpError(409, "项目不在试标中")
+    material = _result_material(payload)
+    occurred_at = timezone.now()
+    before = {"status": trial.status, "result": trial.result, "version": trial.version}
+    trial.result = payload["result"]
+    trial.status = (
+        TrialStatus.SUCCEEDED
+        if payload["result"] == TrialResult.SUCCESS
+        else TrialStatus.RETROSPECTIVE
+    )
+    trial.first_result_at = occurred_at
+    for field, value in material.items():
+        setattr(trial, field, value)
+    trial.version += 1
+    trial.save()
+    _save_revision(
+        actor,
+        trial,
+        occurred_at=occurred_at,
+        material=material,
+        reason="",
+        is_correction=False,
+    )
+    target = (
+        ProjectStatus.TRIAL_SUCCEEDED
+        if payload["result"] == TrialResult.SUCCESS
+        else ProjectStatus.RETROSPECTIVE
+    )
+    _transition_project(
+        actor,
+        project,
+        target,
+        reason="登记试标结果",
+        action="project.trial_result_recorded",
+    )
+    _audit_trial(actor, trial, action="trial.result_recorded", before=before)
+    return _trial_result(trial)
+
+
+@transaction.atomic
+def complete_trial_retrospective(actor, trial_id, data):
+    if not manages_projects(actor):
+        raise PermissionDenied
+    payload = validated(TrialRetrospectiveComplete, data)
+    project, trial = _locked_trial_for_actor(actor, trial_id)
+    _check_trial_version(trial, payload["version"])
+    if trial.status != TrialStatus.RETROSPECTIVE or trial.result != TrialResult.FAILURE:
+        raise HttpError(409, "当前试标没有待确认的失败复盘")
+    before = {"status": trial.status, "result": trial.result, "version": trial.version}
+    trial.status = TrialStatus.FAILED
+    trial.retrospective_completed_at = timezone.now()
+    trial.version += 1
+    trial.save(update_fields=["status", "retrospective_completed_at", "version", "updated_at"])
+    _transition_project(
+        actor,
+        project,
+        ProjectStatus.TRIAL_FAILED,
+        reason="PMO确认失败复盘完成",
+        action="project.trial_retrospective_completed",
+    )
+    _audit_trial(actor, trial, action="trial.retrospective_completed", before=before)
+    return _trial_result(trial)
+
+
+@transaction.atomic
+def correct_trial_result(actor, trial_id, data):
+    if not manages_projects(actor):
+        raise PermissionDenied
+    payload = validated(TrialCorrection, data)
+    project, trial = _locked_trial_for_actor(actor, trial_id)
+    _check_trial_version(trial, payload["version"])
+    if trial.status not in {TrialStatus.SUCCEEDED, TrialStatus.RETROSPECTIVE}:
+        raise HttpError(409, "当前试标结果不可更正")
+    if trial.result == payload["result"]:
+        raise HttpError(422, "更正结果必须与当前结果不同")
+    material = _result_material(payload)
+    occurred_at = timezone.now()
+    before = {"status": trial.status, "result": trial.result, "version": trial.version}
+    trial.result = payload["result"]
+    trial.status = (
+        TrialStatus.SUCCEEDED
+        if payload["result"] == TrialResult.SUCCESS
+        else TrialStatus.RETROSPECTIVE
+    )
+    for field, value in material.items():
+        setattr(trial, field, value)
+    trial.version += 1
+    trial.save()
+    _save_revision(
+        actor,
+        trial,
+        occurred_at=occurred_at,
+        material=material,
+        reason=payload["reason"],
+        is_correction=True,
+    )
+    target = (
+        ProjectStatus.TRIAL_SUCCEEDED
+        if payload["result"] == TrialResult.SUCCESS
+        else ProjectStatus.RETROSPECTIVE
+    )
+    _transition_project(
+        actor,
+        project,
+        target,
+        reason=payload["reason"],
+        action="project.trial_result_corrected",
+    )
+    _audit_trial(
+        actor,
+        trial,
+        action="trial.result_corrected",
+        before=before,
+        reason=payload["reason"],
+    )
+    return _trial_result(trial)

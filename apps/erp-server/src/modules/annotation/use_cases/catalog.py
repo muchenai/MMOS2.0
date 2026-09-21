@@ -7,9 +7,11 @@ from ninja.errors import HttpError
 from erp_server.business import validated
 from modules.audit.services import record_business_operation
 from modules.hr.models import Person
+from modules.iam.services import active_person_id
 
 from ..models import Customer, ProjectRequirement
-from ..schemas import CustomerInput, RequirementInput, RequirementUpdate
+from ..project_status import TERMINAL_PROJECT_STATUSES
+from ..schemas import CustomerInput, RequirementInput, RequirementSubmit, RequirementUpdate
 from .access import check_dates, check_url, require_pmo, search_projects, visible_projects
 
 
@@ -66,9 +68,54 @@ def requirements(actor, *, search="", offset=0, limit=50):
     return {"count": rows.count(), "items": list(rows.order_by("-id")[offset : offset + limit])}
 
 
+def available_requirements(actor, *, search="", offset=0, limit=50):
+    if (
+        not actor.is_active
+        or not actor.has_perm("annotation.view_project")
+        or not active_person_id(actor)
+    ):
+        raise PermissionDenied
+    rows = ProjectRequirement.objects.filter(
+        is_legacy=False,
+        status="AVAILABLE",
+        name__icontains=search,
+        customer__status="ACTIVE",
+    ).select_related("customer")
+    return {"count": rows.count(), "items": list(rows.order_by("id")[offset : offset + limit])}
+
+
 def requirement_detail(actor, requirement_id):
     require_pmo(actor)
     return get_object_or_404(ProjectRequirement, pk=requirement_id, is_legacy=False)
+
+
+@transaction.atomic
+def submit_requirement(actor, requirement_id, data):
+    require_pmo(actor)
+    row = get_object_or_404(
+        ProjectRequirement.objects.select_for_update(), pk=requirement_id, is_legacy=False
+    )
+    payload = validated(RequirementSubmit, data)
+    if row.version != payload["version"]:
+        raise HttpError(409, "需求已更新，请刷新后重试")
+    required = {
+        "name": row.name.strip(),
+        "business_type": row.business_type.strip(),
+        "pricing_method": row.pricing_method.strip(),
+        "customer_id": row.customer_id,
+    }
+    missing = [key for key, value in required.items() if not value]
+    row.status = "INCOMPLETE" if missing else "AVAILABLE"
+    row.version += 1
+    row.save(update_fields=["status", "version", "updated_at"])
+    record_business_operation(
+        actor=actor,
+        action="requirement.submitted",
+        object_type="requirement",
+        object_id=row.pk,
+        after={"status": row.status, "missing_fields": missing, "version": row.version},
+    )
+    return row
 
 
 @transaction.atomic
@@ -97,7 +144,11 @@ def save_requirement(actor, data, *, requirement_id=None):
         row.version += 1
         row.save()
     else:
-        row = ProjectRequirement.objects.create(**data, is_legacy=False)
+        # ACTIVE remains the compatibility state for the existing requirement
+        # endpoint.  The explicit submit action owns the new intake transition
+        # to INCOMPLETE or AVAILABLE; this avoids silently changing the legacy
+        # project-creation contract while the UI migrates to the staged flow.
+        row = ProjectRequirement.objects.create(**data, status="ACTIVE", is_legacy=False)
     record_business_operation(
         actor=actor,
         action="requirement.updated" if before else "requirement.created",
@@ -128,7 +179,10 @@ def options(actor, kind, *, search="", offset=0, limit=50):
         label = lambda row: f"{row.customer_code} · {row.customer_name}"  # noqa: E731
     else:
         query = search_projects(
-            visible_projects(actor).filter(parent__isnull=True).exclude(status="VOIDED"), search
+            visible_projects(actor)
+            .filter(parent__isnull=True)
+            .exclude(status__in=TERMINAL_PROJECT_STATUSES),
+            search,
         ).order_by("project_id")
         label = lambda row: f"{row.project_code} · {row.project_name}"  # noqa: E731
     return {

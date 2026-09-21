@@ -50,6 +50,9 @@ services:
       REDIS_URL: redis://redis:6379/0
       CELERY_BROKER_URL: redis://redis:6379/1
       CELERY_RESULT_BACKEND: redis://redis:6379/2
+      TRIAL_RECOMMENDATION_TTL_SECONDS: ${TRIAL_RECOMMENDATION_TTL_SECONDS:-900}
+      TRIAL_RESOURCE_DISPATCH_STALE_SECONDS: ${TRIAL_RESOURCE_DISPATCH_STALE_SECONDS:-300}
+      TRIAL_RESOURCE_DISPATCH_SCAN_LIMIT: ${TRIAL_RESOURCE_DISPATCH_SCAN_LIMIT:-100}
       TOS_ENABLED: ${TOS_ENABLED:-false}
       TOS_ENDPOINT: ${TOS_ENDPOINT:-}
       TOS_REGION: ${TOS_REGION:-cn-beijing}
@@ -90,6 +93,20 @@ services:
     user: "65534:65534"
     environment: *erp-environment
     command: ["celery", "-A", "erp_server", "worker", "--loglevel=INFO", "--concurrency=2"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      erp-server:
+        condition: service_healthy
+    restart: unless-stopped
+
+  celery-beat:
+    image: enterprise-erp-server:local
+    user: "65534:65534"
+    environment: *erp-environment
+    command: ["celery", "-A", "erp_server", "beat", "--loglevel=INFO", "--schedule=/tmp/celerybeat-schedule"]
     depends_on:
       postgres:
         condition: service_healthy

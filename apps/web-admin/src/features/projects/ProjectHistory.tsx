@@ -5,6 +5,7 @@ import {
   display,
   progressFields,
   projectFields,
+  projectStatusLabel,
   requirementGroups,
 } from "./fieldDefinitions";
 
@@ -25,7 +26,6 @@ const labels: Record<string, string> = {
   management_document_url: "管理文档",
   version: "版本",
 };
-import { statusLabel } from "./fieldDefinitions";
 const actions: Record<string, string> = {
   "project.created": "创建项目",
   "project.updated": "修改项目",
@@ -48,11 +48,11 @@ function Changes({
         <div key={key}>
           {labels[key]}：
           {key === "status"
-            ? statusLabel(String(before[key] ?? "")) || "—"
+            ? projectStatusLabel(String(before[key] ?? "")) || "—"
             : display(before[key])}{" "}
           →{" "}
           {key === "status"
-            ? statusLabel(String(after[key] ?? "")) || "—"
+            ? projectStatusLabel(String(after[key] ?? "")) || "—"
             : display(after[key])}
         </div>
       ))}
@@ -119,8 +119,8 @@ export function ProjectHistory({
             dataIndex: "changed_at",
             render: (value: string) => new Date(value).toLocaleString("zh-CN"),
           },
-          { title: "原状态", dataIndex: "from_status", render: statusLabel },
-          { title: "新状态", dataIndex: "to_status", render: statusLabel },
+          { title: "原状态", dataIndex: "from_status", render: projectStatusLabel },
+          { title: "新状态", dataIndex: "to_status", render: projectStatusLabel },
           { title: "操作人用户编号", dataIndex: "changed_by_id" },
           { title: "原因", dataIndex: "reason" },
         ]}

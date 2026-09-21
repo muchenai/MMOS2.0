@@ -4,7 +4,7 @@
 | --- | --- | --- | --- | --- | --- |
 | 员工 | 企业人员主档，不等于ERP登录账号 | hr | 待确认 | 建档至离职后归档 | scope-confirmed |
 | 任职关系 | 员工在公司、部门和岗位上的有效任职 | hr | 员工编号规则待确认 | 入职至离职 | scope-confirmed |
-| 标注项目 | 标注业务管理和交付的根对象 | annotation | 项目编号规则待确认 | 建立至交付关闭 | scope-confirmed |
+| 标注项目 | 标注业务管理和交付的根对象 | annotation | 项目编号 | `WAITING_TRIAL` 建档至 `CLOSED`/`VOIDED`/`CANCELLED` 终态 | scope-confirmed |
 | 项目成员 | 员工参与标注项目的职责关系 | annotation | 待确认 | 加入至退出 | scope-confirmed |
 | 标注批次 | 项目内可分配、统计和验收的工作批次 | annotation | 批次编号规则待确认 | 创建至验收 | scope-confirmed |
 | 工作分配 | 批次工作向员工或小组的分配 | annotation | 待确认 | 分配至完成/撤销 | scope-confirmed |

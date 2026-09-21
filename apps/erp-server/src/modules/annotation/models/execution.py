@@ -93,7 +93,16 @@ class ProjectMember(models.Model):
                     )
                 ),
                 name="annotation_member_identity_ck",
-            )
+            ),
+            models.UniqueConstraint(
+                fields=["project", "person"],
+                condition=models.Q(
+                    member_type="INTERNAL",
+                    status="ACTIVE",
+                    exited_at__isnull=True,
+                ),
+                name="annotation_active_project_person_uq",
+            ),
         ]
 
     def __str__(self):

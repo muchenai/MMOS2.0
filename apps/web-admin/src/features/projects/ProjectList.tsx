@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import { Button, Input, Table, Tag } from "antd";
 import { EntityListPage, FilterPanel } from "@enterprise-erp/ui";
 import { api } from "./api";
-import { statusLabel } from "./fieldDefinitions";
+import { projectStatusLabel } from "./fieldDefinitions";
 import { ResourceState } from "./ResourceState";
 import { useResource } from "./useResource";
 
@@ -85,7 +85,7 @@ export function ProjectList({
             {
               title: "状态",
               dataIndex: "status",
-              render: (value: string) => <Tag>{statusLabel(value)}</Tag>,
+              render: (value: string) => <Tag>{projectStatusLabel(value)}</Tag>,
             },
           ]}
         />

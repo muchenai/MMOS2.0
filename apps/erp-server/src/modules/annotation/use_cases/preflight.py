@@ -4,6 +4,7 @@ from django.db import connection
 from django.db.models import Q
 
 from .. import models
+from ..project_status import PROJECT_STATUS_VALUES
 
 JSON_DOWNSTREAM = (
     models.ProjectTrial,
@@ -71,6 +72,14 @@ def project_v1_preflight():
             else "true",
             "legacy_project_backfill",
         )
+        if result["schema_ready"]:
+            allowed_statuses = ", ".join(f"'{status}'" for status in PROJECT_STATUS_VALUES)
+            collect(
+                "project",
+                "project_id",
+                f"is_legacy = false AND status NOT IN ({allowed_statuses})",
+                "invalid_project_status",
+            )
         collect(
             "project_requirement",
             "id",

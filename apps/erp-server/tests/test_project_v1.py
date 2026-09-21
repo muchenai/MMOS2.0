@@ -202,6 +202,108 @@ def test_create_is_immediate_atomic_and_idempotent(admin, setup_project):
     assert pm.get(BASE + f"projects/{project['project_id']}").status_code == 200
 
 
+def test_old_create_rejects_staged_requirement_on_idempotent_replay(admin, setup_project):
+    """An idempotent replay must still respect the current requirement state."""
+    from django.db.models import F
+
+    from modules.annotation.models import Project, ProjectInitiationRequest, ProjectRequirement
+
+    _, _, _, payload = setup_project
+    created = post(admin, BASE + "projects", payload)
+    assert created.status_code == 200, created.content
+    requirement = ProjectRequirement.objects.get(pk=payload["requirement_id"])
+    requirement.status = "AVAILABLE"
+    requirement.version = F("version") + 1
+    requirement.save(update_fields=["status", "version", "updated_at"])
+
+    replay = post(admin, BASE + "projects", payload)
+    assert replay.status_code == 409, replay.content
+    assert Project.objects.count() == 1
+    assert ProjectInitiationRequest.objects.count() == 1
+
+
+def test_old_create_rejects_available_claimed_and_submitted_intake_states(admin, setup_project):
+    """All staged intake states must use the application/review path."""
+    from modules.annotation.models import Project, ProjectInitiationRequest
+
+    pm, _, person, _ = setup_project
+    customer = post(
+        admin,
+        BASE + "customers",
+        {
+            "customer_code": "STAGED-STATES",
+            "customer_name": "分阶段客户",
+            "project_prefix": "SS",
+        },
+    )
+    assert customer.status_code == 200, customer.content
+    requirement = post(
+        admin,
+        BASE + "requirements",
+        {
+            "name": "分阶段需求",
+            "customer_id": customer.json()["customer_id"],
+            "business_type": "文本",
+            "pricing_method": "按量",
+        },
+    )
+    assert requirement.status_code == 200, requirement.content
+    requirement_id = requirement.json()["id"]
+    submitted = post(
+        admin,
+        BASE + f"requirements/{requirement_id}/submit",
+        {"version": requirement.json()["version"]},
+    )
+    assert submitted.status_code == 200, submitted.content
+    assert submitted.json()["status"] == "AVAILABLE"
+
+    legacy_payload = {
+        "project_name": "不得直接创建",
+        "requirement_id": requirement_id,
+        "purpose": "旁路检查",
+        "pm_id": person.pk,
+        "idempotency_key": "staged-available",
+    }
+    available = post(admin, BASE + "projects", legacy_payload)
+    assert available.status_code == 409, available.content
+
+    claimed = pm.post(
+        BASE + f"requirements/{requirement_id}/claim",
+        {"version": submitted.json()["version"], "idempotency_key": "staged-claim"},
+        content_type="application/json",
+    )
+    assert claimed.status_code == 200, claimed.content
+    assert claimed.json()["status"] == "EDITING"
+    claimed_payload = {**legacy_payload, "idempotency_key": "staged-claimed"}
+    claimed_response = post(admin, BASE + "projects", claimed_payload)
+    assert claimed_response.status_code == 409, claimed_response.content
+
+    saved = pm.patch(
+        BASE + f"applications/{claimed.json()['id']}",
+        {
+            "version": claimed.json()["version"],
+            "project_name": "申请项目",
+            "purpose": "申请用途",
+        },
+        content_type="application/json",
+    )
+    assert saved.status_code == 200, saved.content
+    submitted_application = pm.post(
+        BASE + f"applications/{claimed.json()['id']}/submit",
+        {"version": saved.json()["version"]},
+        content_type="application/json",
+    )
+    assert submitted_application.status_code == 200, submitted_application.content
+    submitted_response = post(
+        admin,
+        BASE + "projects",
+        {**legacy_payload, "idempotency_key": "staged-submitted"},
+    )
+    assert submitted_response.status_code == 409, submitted_response.content
+    assert Project.objects.count() == 0
+    assert ProjectInitiationRequest.objects.count() == 1
+
+
 def test_scope_limited_fields_and_version_conflict(admin, setup_project):
     pm, _, _, payload = setup_project
     project = post(admin, BASE + "projects", payload).json()

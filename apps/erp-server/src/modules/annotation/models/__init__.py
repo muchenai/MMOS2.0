@@ -35,8 +35,17 @@ from .projects import (
     ProjectRequirement,
     ProjectRiskReview,
     ProjectStatusHistory,
-    ProjectTrial,
 )
+from .trial_resources import (
+    RecommendationPool,
+    RecommendationStatus,
+    ResourceDispatchStatus,
+    SecondmentStatus,
+    TrialRecommendationRequest,
+    TrialResourceCandidate,
+    TrialSecondmentRequest,
+)
+from .trials import ProjectTrial, ProjectTrialResultRevision, TrialResult, TrialStatus
 
 __all__ = [
     "Customer",
@@ -46,6 +55,16 @@ __all__ = [
     "ProjectRequirement",
     "ProjectInitiationRequest",
     "ProjectTrial",
+    "ProjectTrialResultRevision",
+    "TrialResult",
+    "TrialStatus",
+    "RecommendationPool",
+    "RecommendationStatus",
+    "ResourceDispatchStatus",
+    "SecondmentStatus",
+    "TrialRecommendationRequest",
+    "TrialResourceCandidate",
+    "TrialSecondmentRequest",
     "ProjectQuote",
     "ProjectAcceptance",
     "ProjectDailyOperation",

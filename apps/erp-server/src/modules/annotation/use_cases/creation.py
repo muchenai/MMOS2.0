@@ -19,7 +19,9 @@ from ..models import (
     ProjectInitiationRequest,
     ProjectRequirement,
     ProjectStatusHistory,
+    ProjectTrial,
 )
+from ..project_status import ProjectStatus
 from ..schemas import ProjectCreate, RequirementInput
 from .access import check_dates, check_url, project_result, project_snapshot, require_pmo
 
@@ -47,6 +49,58 @@ def next_code(prefix):
     return code
 
 
+def create_project_from_application(actor, application, *, trial_started_at):
+    """Create the project represented by a locked, approved application."""
+    require_pmo(actor)
+    if application.project_id:
+        raise HttpError(409, "申请已经创建项目")
+    if application.status != "SUBMITTED":
+        raise HttpError(409, "只有已提交申请可以审核通过")
+    requirement = ProjectRequirement.objects.select_for_update().get(pk=application.requirement_id)
+    if requirement.is_legacy or requirement.status != "CLAIMED":
+        raise HttpError(409, "需求已不在可审核状态")
+    customer = get_object_or_404(Customer.objects.select_for_update(), pk=requirement.customer_id)
+    if customer.status != "ACTIVE" or not customer.project_prefix:
+        raise HttpError(409, "客户须有效且已配置项目编号前缀")
+    pm = valid_pm(application.responsible_pm_id)
+    snapshot = application.snapshot
+    project = Project.objects.create(
+        project_name=snapshot.get("project_name", snapshot.get("name", "")),
+        purpose=snapshot.get("purpose", ""),
+        requirement=requirement,
+        customer=customer,
+        pm=pm,
+        project_code=next_code(customer.project_prefix),
+        status=ProjectStatus.TRIAL,
+        is_legacy=False,
+        business_type=requirement.business_type,
+        confidentiality_level=requirement.confidentiality_level,
+    )
+    application.project = project
+    application.status = "APPROVED"
+    application.version += 1
+    application.save(update_fields=["project", "status", "version", "updated_at"])
+    ProjectStatusHistory.objects.create(
+        project=project,
+        to_status=ProjectStatus.TRIAL,
+        changed_by_id=actor.pk,
+        reason="PMO审核通过并进入试标",
+    )
+    ProjectTrial.objects.create(
+        project=project,
+        status="IN_PROGRESS",
+        started_at=trial_started_at,
+    )
+    record_business_operation(
+        actor=actor,
+        action="project.created_from_application",
+        object_type="project",
+        object_id=project.pk,
+        after=project_snapshot(project),
+    )
+    return project
+
+
 @transaction.atomic
 def create_project(actor, data):
     require_pmo(actor)
@@ -64,16 +118,24 @@ def create_project(actor, data):
     # Transaction advisory lock covers the absent idempotency-row race on PostgreSQL.
     with connection.cursor() as cursor:
         cursor.execute("SELECT pg_advisory_xact_lock(%s)", [lock_key])
+    # Read the requirement before honoring an idempotent replay.  Otherwise a
+    # previously successful legacy request could return 200 for a different
+    # requirement payload without checking the staged intake boundary.
+    requirement = get_object_or_404(ProjectRequirement, pk=data["requirement_id"])
     previous = ProjectInitiationRequest.objects.filter(
         actor=actor, idempotency_key=data["idempotency_key"]
     ).first()
     if previous:
+        # Recheck under the row lock so a concurrent claim/submit cannot race
+        # an idempotent replay and make the old endpoint appear successful.
+        requirement = ProjectRequirement.objects.select_for_update().get(pk=requirement.pk)
+        if requirement.is_legacy or requirement.status != "ACTIVE":
+            raise HttpError(409, "需求必须通过承接和审核流程")
         if previous.request_hash != fingerprint:
             raise HttpError(409, "幂等键已用于不同申请")
         return project_result(actor, previous.project)
-    requirement = get_object_or_404(ProjectRequirement, pk=data["requirement_id"])
     if requirement.is_legacy or requirement.status != "ACTIVE":
-        raise HttpError(409, "需求尚未回填或不可用于创建项目")
+        raise HttpError(409, "需求必须通过承接和审核流程")
     customer = get_object_or_404(Customer.objects.select_for_update(), pk=requirement.customer_id)
     requirement = ProjectRequirement.objects.select_for_update().get(pk=requirement.pk)
     if (
@@ -88,7 +150,11 @@ def create_project(actor, data):
     parent = None
     if data["parent_id"]:
         parent = get_object_or_404(Project.objects.select_for_update(), pk=data["parent_id"])
-        if parent.is_legacy or parent.status == "VOIDED":
+        if parent.is_legacy or parent.status in {
+            ProjectStatus.VOIDED,
+            ProjectStatus.CANCELLED,
+            ProjectStatus.CLOSED,
+        }:
             raise HttpError(409, "父项目无效")
         if parent.parent_id:
             raise HttpError(422, "项目仅允许两级父子关系")
@@ -104,7 +170,7 @@ def create_project(actor, data):
         pm=pm,
         parent=parent,
         project_code=next_code(customer.project_prefix),
-        status="WAITING_TRIAL",
+        status=ProjectStatus.WAITING_TRIAL,
         is_legacy=False,
         business_type=requirement.business_type,
         confidentiality_level=requirement.confidentiality_level,
@@ -125,7 +191,10 @@ def create_project(actor, data):
         status="CREATED",
     )
     ProjectStatusHistory.objects.create(
-        project=project, to_status="WAITING_TRIAL", changed_by_id=actor.pk, reason="直接创建项目"
+        project=project,
+        to_status=ProjectStatus.WAITING_TRIAL,
+        changed_by_id=actor.pk,
+        reason="直接创建项目",
     )
     record_business_operation(
         actor=actor,

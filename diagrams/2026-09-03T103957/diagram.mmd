@@ -1,0 +1,277 @@
+erDiagram
+  人员 ||--|| 人员隐私信息 : "隔离隐私信息"
+  人员 ||--o{ 紧急联系人 : "维护紧急联系人"
+  人员 ||--o{ 教育经历 : "拥有教育经历"
+  人员 ||--o{ 人员能力 : "具备能力"
+  能力目录 ||--o{ 人员能力 : "定义能力"
+  人员 ||--o{ 任职关系 : "建立任职关系"
+  法人主体 ||--o{ 任职关系 : "作为任职主体"
+  办公地点 o|--o{ 任职关系 : "配置办公地点"
+  任职关系 ||--o{ 任职类型历史 : "保留类型历史"
+  任职关系 ||--o{ 组织任职履历 : "产生组织任职履历"
+  部门 ||--o{ 组织任职履历 : "归属部门"
+  岗位 ||--o{ 组织任职履历 : "担任岗位"
+  任职关系 o|--o{ 组织任职履历 : "作为直属经理"
+  部门 o|--o{ 部门 : "上级部门"
+  任职关系 ||--o{ 劳动合同 : "签订合同"
+  法人主体 ||--o{ 劳动合同 : "作为合同主体"
+  任职关系 ||--o{ 试用转正 : "形成试用转正记录"
+  生命周期单据 o|--o{ 试用转正 : "驱动转正"
+  任职关系 ||--o{ 福利参保 : "形成参保记录"
+  法人主体 ||--o{ 福利参保 : "作为参保主体"
+  任职关系 ||--o{ 培养记录 : "参加培养计划"
+  任职关系 o|--o{ 招聘来源 : "追溯招聘来源"
+  任职关系 ||--o{ 生命周期单据 : "发起生命周期流程"
+  生命周期单据 ||--o{ 生命周期事件 : "记录状态事件"
+  任职关系 ||--o{ 生命周期事件 : "归属任职关系"
+  生命周期单据 o|--o{ 任职类型历史 : "驱动类型变更"
+  内部技术用户 ||--o{ 飞书身份绑定 : "绑定飞书身份"
+  任职关系 ||--o{ 飞书身份绑定 : "对应员工身份"
+  内部技术用户 o|--o{ 人员 : "记录建档审计"
+  内部技术用户 o|--o{ 任职类型历史 : "记录变更审计"
+  内部技术用户 o|--o{ 人员附件 : "记录附件上传者"
+  人员 ||--o{ 工资卡账户 : "维护工资卡"
+  人员 o|--o{ 人员附件 : "拥有人事附件"
+  任职关系 o|--o{ 人员附件 : "拥有关联附件"
+  人员附件 o|--o{ 劳动合同 : "作为合同文件"
+  人员附件 o|--o{ 教育经历 : "作为学历附件"
+  人员附件 o|--o{ 工资卡账户 : "作为银行卡附件"
+  人员 o|--o{ 旧多维表格来源绑定 : "绑定自然人来源"
+  任职关系 o|--o{ 旧多维表格来源绑定 : "绑定旧多维表格来源"
+
+  法人主体 {
+    uuid 主键 PK
+    varchar(64) 编码 UK
+    varchar(200) 名称
+    varchar(64) 统一社会信用代码 UK
+    varchar(20) 状态
+  }
+
+  部门 {
+    uuid 主键 PK
+    varchar(64) 编码 UK
+    varchar(200) 名称
+    uuid 上级部门主键 FK
+    date 生效日期
+    date 失效日期
+  }
+
+  岗位 {
+    uuid 主键 PK
+    varchar(64) 编码 UK
+    varchar(200) 名称
+    varchar(100) 职族
+    varchar(50) 职级
+    varchar(20) 状态
+  }
+
+  办公地点 {
+    uuid 主键 PK
+    varchar(64) 编码 UK
+    varchar(200) 名称
+    varchar(100) 城市
+    varchar(20) 状态
+  }
+
+  人员 {
+    uuid 主键 PK
+    varchar(100) 姓名
+    varchar(20) 性别
+    varchar(20) 人员状态
+    uuid 建档人主键 FK
+  }
+
+  人员隐私信息 {
+    uuid 主键 PK
+    uuid 人员主键 FK, UK "一对一"
+    bytea 证件号码密文
+    char(64) 证件号码摘要 UK
+    bytea 手机号码密文
+    bytea 联系地址密文
+  }
+
+  紧急联系人 {
+    uuid 主键 PK
+    uuid 人员主键 FK
+    varchar(100) 姓名
+    varchar(50) 与本人关系
+    bytea 手机号码密文
+  }
+
+  任职关系 {
+    uuid 主键 PK
+    uuid 人员主键 FK
+    uuid 公司主键 FK, UK "UK1 company_id+employee_no"
+    varchar(64) 员工编号 UK "UK1 company_id+employee_no"
+    varchar(30) 任职类型
+    varchar(30) 任职状态
+    date 入职日期
+    date 离职日期
+    uuid 办公地点主键 FK
+  }
+
+  组织任职履历 {
+    uuid 主键 PK
+    uuid 任职关系主键 FK
+    uuid 部门主键 FK
+    uuid 岗位主键 FK
+    uuid 直属经理任职主键 FK
+    boolean 是否主岗位
+    date 生效日期
+    date 失效日期
+  }
+
+  任职类型历史 {
+    uuid 主键 PK
+    uuid 任职关系主键 FK
+    varchar(30) 任职类型
+    date 生效日期
+    date 失效日期
+    uuid 生命周期单据主键 FK
+    uuid 变更人主键 FK
+  }
+
+  劳动合同 {
+    uuid 主键 PK
+    uuid 任职关系主键 FK
+    uuid 法人主体主键 FK
+    varchar(100) 合同编号
+    date 开始日期
+    date 结束日期
+    varchar(30) 状态
+    uuid 附件主键 FK
+  }
+
+  试用转正 {
+    uuid 主键 PK
+    uuid 任职关系主键 FK
+    date 试用开始日期
+    date 预计转正日期
+    date 实际转正日期
+    varchar(30) 状态
+    uuid 生命周期单据主键 FK
+  }
+
+  教育经历 {
+    uuid 主键 PK
+    uuid 人员主键 FK
+    varchar(200) 学校名称
+    varchar(50) 学历层次
+    date 毕业年月
+    uuid 附件主键 FK
+  }
+
+  能力目录 {
+    uuid 主键 PK
+    varchar(64) 能力编码 UK
+    varchar(200) 能力名称
+    varchar(100) 能力分类
+    varchar(20) 状态
+  }
+
+  人员能力 {
+    uuid 主键 PK
+    uuid 人员主键 FK
+    uuid 能力主键 FK
+    varchar(30) 熟练程度
+    timestamptz 核验时间
+  }
+
+  培养记录 {
+    uuid 主键 PK
+    uuid 任职关系主键 FK
+    varchar(200) 培养计划
+    varchar(30) 培训状态
+    date 结业日期
+  }
+
+  福利参保 {
+    uuid 主键 PK
+    uuid 任职关系主键 FK
+    varchar(30) 福利类型
+    uuid 法人主体主键 FK
+    varchar(30) 状态
+    date 生效日期
+    date 失效日期
+  }
+
+  工资卡账户 {
+    uuid 主键 PK
+    uuid 人员主键 FK
+    bytea 账户号码密文
+    char(64) 账户号码摘要 UK
+    varchar(32) 账户号码掩码
+    uuid 附件主键 FK
+  }
+
+  人员附件 {
+    uuid 主键 PK
+    uuid 人员主键 FK
+    uuid 任职关系主键 FK
+    varchar(30) 附件类型
+    varchar(128) 存储桶
+    varchar(1024) 对象键 "tos_object_key"
+    uuid 上传人主键 FK
+  }
+
+  招聘来源 {
+    uuid 主键 PK
+    uuid 任职关系主键 FK
+    varchar(255) 候选人来源引用
+    varchar(255) 招聘计划引用
+    varchar(100) 简历来源
+  }
+
+  生命周期单据 {
+    uuid 主键 PK
+    uuid 任职关系主键 FK
+    varchar(30) 单据类型
+    varchar(30) 来源
+    varchar(128) 来源实例编号
+    varchar(30) 状态
+    date 生效日期
+  }
+
+  生命周期事件 {
+    uuid 主键 PK
+    uuid 生命周期单据主键 FK
+    uuid 任职关系主键 FK
+    varchar(50) 事件类型
+    varchar(128) 来源事件编号
+    timestamptz 发生时间
+  }
+
+  内部技术用户 {
+    uuid 主键 PK
+    boolean 是否启用
+    boolean 是否管理人员
+    timestamptz 创建时间
+  }
+
+  飞书身份绑定 {
+    uuid 主键 PK
+    uuid 内部用户主键 FK
+    uuid 任职关系主键 FK
+    varchar(64) 应用标识 UK "UK2 app_id+tenant_key+open_id"
+    varchar(64) 租户标识 UK "UK2 app_id+tenant_key+open_id"
+    varchar(128) 用户开放标识 UK "UK2 app_id+tenant_key+open_id"
+    varchar(20) 状态
+  }
+
+  飞书事件收件箱["飞书事件收件箱（独立接入）"] {
+    uuid 主键 PK
+    varchar(30) 提供方 UK "UK3 provider+event_id"
+    varchar(128) 事件编号 UK "UK3 provider+event_id"
+    varchar(100) 事件类型
+    varchar(30) 处理状态
+    timestamptz 接收时间
+  }
+
+  旧多维表格来源绑定 {
+    uuid 主键 PK
+    varchar(128) 多维表格标识 UK "UK4 base_token+table_id+record_id"
+    varchar(128) 数据表标识 UK "UK4 base_token+table_id+record_id"
+    varchar(128) 记录标识 UK "UK4 base_token+table_id+record_id"
+    uuid 人员主键 FK
+    uuid 任职关系主键 FK
+  }

@@ -7,6 +7,7 @@ from ninja.errors import HttpError
 from modules.iam.services import active_person_id
 
 from ..models import Project
+from ..project_status import TERMINAL_PROJECT_STATUSES, ProjectStatus
 
 
 def manages_projects(actor):
@@ -57,7 +58,7 @@ def project_for_actor(actor, project_id, *, lock=False):
 
 
 def check_version(project, version):
-    if project.is_legacy or project.status == "VOIDED":
+    if project.is_legacy or project.status in TERMINAL_PROJECT_STATUSES:
         raise HttpError(409, "历史未回填或已作废记录不可操作")
     if project.version != version:
         raise HttpError(409, "记录已更新，请刷新后重试")
@@ -106,7 +107,7 @@ def project_snapshot(project):
 def project_result(actor, project):
     result = project_snapshot(project)
     result.pop("parent_id")
-    mutable = project.status != "VOIDED" and not project.is_legacy
+    mutable = project.status not in TERMINAL_PROJECT_STATUSES and not project.is_legacy
     pmo = manages_projects(actor)
     result.update(
         project_id=project.pk,
@@ -123,6 +124,6 @@ def project_result(actor, project):
         updated_at=project.updated_at,
         can_edit=mutable and (pmo or actor.has_perm("annotation.change_project")),
         can_reassign=mutable and pmo,
-        can_void=mutable and pmo and project.status == "WAITING_TRIAL",
+        can_void=mutable and pmo and project.status == ProjectStatus.WAITING_TRIAL,
     )
     return result

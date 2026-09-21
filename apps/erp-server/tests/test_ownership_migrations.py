@@ -6,6 +6,11 @@ from django.db.migrations.executor import MigrationExecutor
 from tests.architecture.ownership_manifest import MOVED
 
 FINAL = ("annotation", "0007_transfer_model_ownership")
+TRANSFER_TARGET = [
+    ("admin", "0003_logentry_add_action_flag_choices"),
+    ("sessions", "0001_initial"),
+    FINAL,
+]
 OLD = [
     ("admin", "0003_logentry_add_action_flag_choices"),
     ("sessions", "0001_initial"),
@@ -80,7 +85,7 @@ def assert_permissions(apps, ids, app_label, model_name):
 
 
 def test_forward_and_reverse_preserve_rows_constraints_and_permissions(old_state):
-    apps, leaves = old_state
+    apps, _leaves = old_state
     original = {}
     for old_name in MOVED:
         model = apps.get_model("annotation", old_name)
@@ -95,8 +100,8 @@ def test_forward_and_reverse_preserve_rows_constraints_and_permissions(old_state
     )
 
     executor = MigrationExecutor(connection)
-    executor.migrate(leaves)
-    new_apps = executor.loader.project_state(leaves).apps
+    executor.migrate(TRANSFER_TARGET)
+    new_apps = executor.loader.project_state(TRANSFER_TARGET).apps
     assert table_contracts() == before
     for old_name, item in MOVED.items():
         model = new_apps.get_model(item["app"], item["name"])
@@ -129,7 +134,7 @@ def test_forward_and_reverse_preserve_rows_constraints_and_permissions(old_state
 
 @pytest.mark.parametrize("conflict", ["content_type", "permission"])
 def test_conflict_aborts_without_changing_authorizations(old_state, conflict):
-    apps, leaves = old_state
+    apps, _leaves = old_state
     ids = seed_permissions(apps, "FeishuIdentity")
     other_ids = seed_permissions(apps, "PersonnelChange")
     if conflict == "content_type":
@@ -142,7 +147,7 @@ def test_conflict_aborts_without_changing_authorizations(old_state, conflict):
         )
     try:
         with pytest.raises(RuntimeError, match="conflict"), transaction.atomic():
-            MigrationExecutor(connection).migrate(leaves)
+            MigrationExecutor(connection).migrate(TRANSFER_TARGET)
         assert_permissions(apps, ids, "annotation", "FeishuIdentity")
         assert_permissions(apps, other_ids, "annotation", "PersonnelChange")
     finally:

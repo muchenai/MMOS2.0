@@ -6,7 +6,7 @@ from pydantic import ValidationError
 from erp_server.business import validated
 from modules.audit.services import business_operations_for_object, record_business_operation
 
-from ..models import ProjectStatusHistory
+from ..project_status import ProjectStatus
 from ..schemas import ProjectUpdate, ReassignInput, VoidInput
 from .access import (
     check_dates,
@@ -22,6 +22,7 @@ from .access import (
 )
 from .creation import valid_pm
 from .preflight import downstream_blockers
+from .status import transition_project_status
 
 
 def projects(actor, *, search="", offset=0, limit=50):
@@ -58,7 +59,10 @@ def project_history(actor, project_id):
             "actor_id": application.actor_id,
             "created_at": application.created_at,
             "source": "ERP_WEB",
+            "status": application.status,
+            "version": application.version,
             "snapshot": snapshot,
+            "reviews": application.details.get("review_history", []),
         },
         "statuses": list(project.status_history.order_by("history_id")),
         "operations": operations,
@@ -133,30 +137,18 @@ def void_project(actor, project_id, data):
     data = validated(VoidInput, data)
     project = project_for_actor(actor, project_id, lock=True)
     check_version(project, data["version"])
-    if project.status != "WAITING_TRIAL":
+    if project.status != ProjectStatus.WAITING_TRIAL:
         raise HttpError(409, "仅待试标项目可以作废")
-    if project.children.exclude(status="VOIDED").exists():
+    if project.children.exclude(status=ProjectStatus.VOIDED).exists():
         raise HttpError(409, "存在有效子项目，不能作废")
     if downstream_blockers(project):
         raise HttpError(409, "存在下游业务或未回填的历史关联；请执行 project_v1_preflight 检查")
-    before = project_snapshot(project)
-    project.status = "VOIDED"
-    project.version += 1
-    project.save()
-    ProjectStatusHistory.objects.create(
-        project=project,
-        from_status="WAITING_TRIAL",
-        to_status="VOIDED",
-        changed_by_id=actor.pk,
+    transition_project_status(
+        actor,
+        project,
+        to_status=ProjectStatus.VOIDED,
+        expected_version=data["version"],
         reason=data["reason"],
-    )
-    record_business_operation(
-        actor=actor,
         action="project.voided",
-        object_type="project",
-        object_id=project.pk,
-        before=before,
-        after=project_snapshot(project),
-        reason=data["reason"],
     )
     return project_result(actor, project)

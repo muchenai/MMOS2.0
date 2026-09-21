@@ -1,0 +1,47 @@
+from modules.annotation.project_status import (
+    OPEN_PROJECT_STATUS_TRANSITIONS,
+    PROJECT_STATUS_TRANSITIONS,
+    ProjectStatus,
+    can_transition_project_status,
+    is_open_project_status_transition,
+)
+
+
+def test_project_status_matrix_contains_only_frozen_states():
+    assert set(ProjectStatus) == {
+        ProjectStatus.WAITING_TRIAL,
+        ProjectStatus.TRIAL,
+        ProjectStatus.TRIAL_SUCCEEDED,
+        ProjectStatus.RETROSPECTIVE,
+        ProjectStatus.TRIAL_FAILED,
+        ProjectStatus.QUOTING,
+        ProjectStatus.ESTABLISHED,
+        ProjectStatus.OPERATING,
+        ProjectStatus.ACCEPTING,
+        ProjectStatus.SETTLING,
+        ProjectStatus.CLOSED,
+        ProjectStatus.TRIAL_FAILED,
+        ProjectStatus.VOIDED,
+        ProjectStatus.CANCELLED,
+    }
+    assert PROJECT_STATUS_TRANSITIONS[ProjectStatus.SETTLING] == frozenset({ProjectStatus.CLOSED})
+
+
+def test_terminal_states_have_no_outgoing_transitions():
+    for status in (
+        ProjectStatus.CLOSED,
+        ProjectStatus.VOIDED,
+        ProjectStatus.CANCELLED,
+    ):
+        assert PROJECT_STATUS_TRANSITIONS[status] == frozenset()
+
+
+def test_only_v1_status_transition_is_open():
+    assert {
+        ProjectStatus.WAITING_TRIAL: frozenset({ProjectStatus.VOIDED})
+    } == OPEN_PROJECT_STATUS_TRANSITIONS
+    assert can_transition_project_status(ProjectStatus.WAITING_TRIAL, ProjectStatus.TRIAL)
+    assert (
+        is_open_project_status_transition(ProjectStatus.WAITING_TRIAL, ProjectStatus.TRIAL) is False
+    )
+    assert is_open_project_status_transition(ProjectStatus.WAITING_TRIAL, ProjectStatus.VOIDED)

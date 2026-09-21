@@ -4,10 +4,16 @@ from erp_server.business import ERRORS
 
 from . import services
 from .schemas import (
+    ApplicationAction,
+    ApplicationReview,
+    ApplicationUpdate,
+    ApplicationWithdraw,
     Capabilities,
     CustomerInput,
     CustomerOut,
     CustomerPage,
+    InitiationApplicationOut,
+    InitiationApplicationPage,
     Limit,
     Offset,
     Options,
@@ -17,14 +23,22 @@ from .schemas import (
     ProjectPage,
     ProjectUpdate,
     ReassignInput,
+    RequirementClaim,
     RequirementInput,
     RequirementOut,
     RequirementPage,
+    RequirementSubmit,
     RequirementUpdate,
+    TrialCorrection,
+    TrialOut,
+    TrialResultInput,
+    TrialRetrospectiveComplete,
     VoidInput,
 )
+from .trial_resources_api import router as trial_resources_router
 
 router = Router(tags=["annotation-projects"])
+router.add_router("", trial_resources_router)
 
 
 @router.get("capabilities", response={200: Capabilities, **ERRORS})
@@ -52,6 +66,11 @@ def requirements(request, search: str = "", offset: Offset = 0, limit: Limit = 5
     return services.requirements(request.auth, search=search, offset=offset, limit=limit)
 
 
+@router.get("requirements/available", response={200: RequirementPage, **ERRORS})
+def available_requirements(request, search: str = "", offset: Offset = 0, limit: Limit = 50):
+    return services.available_requirements(request.auth, search=search, offset=offset, limit=limit)
+
+
 @router.get("requirements/{requirement_id}", response={200: RequirementOut, **ERRORS})
 def requirement_detail(request, requirement_id: int):
     return services.requirement_detail(request.auth, requirement_id)
@@ -67,6 +86,89 @@ def update_requirement(request, requirement_id: int, payload: RequirementUpdate)
     return services.save_requirement(
         request.auth, payload.model_dump(), requirement_id=requirement_id
     )
+
+
+@router.post("requirements/{requirement_id}/submit", response={200: RequirementOut, **ERRORS})
+def submit_requirement(request, requirement_id: int, payload: RequirementSubmit):
+    return services.submit_requirement(request.auth, requirement_id, payload.model_dump())
+
+
+@router.post(
+    "requirements/{requirement_id}/claim",
+    response={200: InitiationApplicationOut, **ERRORS},
+)
+def claim_requirement(request, requirement_id: int, payload: RequirementClaim):
+    return services.claim_requirement(request.auth, requirement_id, payload.model_dump())
+
+
+@router.get("applications/{application_id}", response={200: InitiationApplicationOut, **ERRORS})
+def application_detail(request, application_id: int):
+    return services.application_detail(request.auth, application_id)
+
+
+@router.get("applications", response={200: InitiationApplicationPage, **ERRORS})
+def applications(request, offset: Offset = 0, limit: Limit = 50):
+    return services.applications(request.auth, offset=offset, limit=limit)
+
+
+@router.patch("applications/{application_id}", response={200: InitiationApplicationOut, **ERRORS})
+def update_application(request, application_id: int, payload: ApplicationUpdate):
+    return services.save_application(request.auth, application_id, payload.model_dump())
+
+
+@router.post(
+    "applications/{application_id}/submit",
+    response={200: InitiationApplicationOut, **ERRORS},
+)
+def submit_application(request, application_id: int, payload: ApplicationAction):
+    return services.submit_application(request.auth, application_id, payload.model_dump())
+
+
+@router.post(
+    "applications/{application_id}/withdraw",
+    response={200: InitiationApplicationOut, **ERRORS},
+)
+def withdraw_application(request, application_id: int, payload: ApplicationWithdraw):
+    return services.withdraw_application(request.auth, application_id, payload.model_dump())
+
+
+@router.post(
+    "applications/{application_id}/force-withdraw",
+    response={200: InitiationApplicationOut, **ERRORS},
+)
+def force_withdraw_application(request, application_id: int, payload: ApplicationWithdraw):
+    return services.force_withdraw_application(request.auth, application_id, payload.model_dump())
+
+
+@router.post(
+    "applications/{application_id}/review",
+    response={200: InitiationApplicationOut, **ERRORS},
+)
+def review_application(request, application_id: int, payload: ApplicationReview):
+    return services.review_application(request.auth, application_id, payload.model_dump())
+
+
+@router.get("projects/{project_id}/trial", response={200: TrialOut, **ERRORS})
+def trial_detail(request, project_id: int):
+    return services.trial_detail(request.auth, project_id)
+
+
+@router.post("trials/{trial_id}/result", response={200: TrialOut, **ERRORS})
+def record_trial_result(request, trial_id: int, payload: TrialResultInput):
+    return services.record_trial_result(request.auth, trial_id, payload.model_dump())
+
+
+@router.post(
+    "trials/{trial_id}/retrospective/complete",
+    response={200: TrialOut, **ERRORS},
+)
+def complete_trial_retrospective(request, trial_id: int, payload: TrialRetrospectiveComplete):
+    return services.complete_trial_retrospective(request.auth, trial_id, payload.model_dump())
+
+
+@router.post("trials/{trial_id}/correction", response={200: TrialOut, **ERRORS})
+def correct_trial_result(request, trial_id: int, payload: TrialCorrection):
+    return services.correct_trial_result(request.auth, trial_id, payload.model_dump())
 
 
 @router.get("projects", response={200: ProjectPage, **ERRORS})

@@ -3,8 +3,7 @@ import { Alert, Button, Form, Input, Space, Table } from "antd";
 import { EntityListPage, FilterPanel } from "@enterprise-erp/ui";
 import { api, type Schema } from "./api";
 import { FieldInputs } from "./Fields";
-import { type Field } from "./fieldDefinitions";
-import { statusLabel } from "./fieldDefinitions";
+import { masterDataStatusLabel, type Field } from "./fieldDefinitions";
 import { ResourceState } from "./ResourceState";
 import { useMutation, useResource } from "./useResource";
 
@@ -250,7 +249,7 @@ function LoadedMasterDataPage({
           ...(kind === "customers"
             ? [{ title: "项目编号前缀", dataIndex: "prefix" }]
             : []),
-          { title: "状态", dataIndex: "status", render: statusLabel },
+          { title: "状态", dataIndex: "status", render: masterDataStatusLabel },
           {
             title: "操作",
             render: (_, row) => (

@@ -1,5 +1,15 @@
 import { useCallback, useState } from "react";
-import { Alert, Button, Divider, Form, Input, Space, Table } from "antd";
+import {
+  Alert,
+  Button,
+  Divider,
+  Form,
+  Input,
+  Space,
+  Table,
+  Tabs,
+  Tag,
+} from "antd";
 import {
   EntityListPage,
   FilterPanel,
@@ -93,9 +103,11 @@ export function RequirementCreate({
 export function RequirementDetail({
   id,
   navigate,
+  readOnly = false,
 }: {
   id: number;
   navigate: (path: string) => void;
+  readOnly?: boolean;
 }) {
   const loader = useCallback(
     (signal: AbortSignal) => api.requirement(id, signal),
@@ -103,6 +115,7 @@ export function RequirementDetail({
   );
   const state = useResource(loader);
   const [editing, setEditing] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const refresh = () => {
     setEditing(false);
     state.reload();
@@ -120,9 +133,27 @@ export function RequirementDetail({
             返回需求列表
           </Button>
           <Button onClick={refresh}>刷新需求</Button>
-          <Button onClick={() => setEditing(!editing)}>
-            {editing ? "取消编辑" : "编辑需求"}
-          </Button>
+          {row.status !== "AVAILABLE" && row.status !== "CLAIMED" && (
+            <Button
+              loading={submitting}
+              onClick={async () => {
+                setSubmitting(true);
+                try {
+                  await api.submitRequirement(row.id, row.version);
+                  refresh();
+                } finally {
+                  setSubmitting(false);
+                }
+              }}
+            >
+              提交校验
+            </Button>
+          )}
+          {!readOnly && (
+            <Button onClick={() => setEditing(!editing)}>
+              {editing ? "取消编辑" : "编辑需求"}
+            </Button>
+          )}
         </Space>
       }
     >
@@ -146,27 +177,53 @@ export function RequirementDetail({
 }
 export function RequirementsList({
   navigate,
+  readOnly = false,
+  title = "需求管理",
+  availableOnly = false,
 }: {
   navigate: (path: string) => void;
+  readOnly?: boolean;
+  title?: string;
+  availableOnly?: boolean;
 }) {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
+  const [status, setStatus] = useState("ALL");
+  const claimMutation = useMutation();
   const loader = useCallback(
     (signal: AbortSignal) =>
-      api.requirements({ search, offset: (page - 1) * 20, limit: 20 }, signal),
-    [search, page],
+      (availableOnly ? api.availableRequirements : api.requirements)(
+        { search, offset: (page - 1) * 20, limit: 20 },
+        signal,
+      ),
+    [availableOnly, search, page],
   );
   const state = useResource(loader);
   return (
     <EntityListPage
-      title="需求管理"
+      title={title}
       actions={
-        <Button type="primary" onClick={() => navigate("/requirements/new")}>
-          创建需求
-        </Button>
+        !readOnly && (
+          <Button type="primary" onClick={() => navigate("/requirements/new")}>
+            创建需求
+          </Button>
+        )
       }
     >
       <FilterPanel>
+        <Tabs
+          activeKey={status}
+          onChange={(value) => {
+            setStatus(value);
+            setPage(1);
+          }}
+          items={[
+            { key: "ALL", label: "全部需求" },
+            { key: "DRAFT", label: "草稿" },
+            { key: "INCOMPLETE", label: "待补充" },
+            { key: "AVAILABLE", label: "可承接" },
+          ]}
+        />
         <Input.Search
           aria-label="搜索需求"
           placeholder="搜索需求名称"
@@ -183,7 +240,11 @@ export function RequirementsList({
       ) : (
         <Table
           rowKey="id"
-          dataSource={state.data.items}
+          dataSource={state.data.items.filter(
+            (row) =>
+              status === "ALL" ||
+              (row.status === "ACTIVE" ? "DRAFT" : (row.status ?? "DRAFT")) === status,
+          )}
           scroll={{ x: 600 }}
           locale={{ emptyText: "暂无需求" }}
           pagination={{
@@ -212,9 +273,53 @@ export function RequirementsList({
             { title: "客户编号", dataIndex: "customer_id" },
             { title: "业务类型", dataIndex: "business_type" },
             { title: "密级标记", dataIndex: "confidentiality_level" },
+            {
+              title: "状态",
+              dataIndex: "status",
+              render: (value: string | undefined) => (
+                <Tag>
+                  {{
+                    DRAFT: "草稿",
+                    ACTIVE: "草稿",
+                    INCOMPLETE: "待补充",
+                    AVAILABLE: "可承接",
+                    CLAIMED: "已承接",
+                  }[value ?? "DRAFT"] ?? value ?? "草稿"}
+                </Tag>
+              ),
+            },
             { title: "版本", dataIndex: "version" },
+            ...(availableOnly
+              ? [
+                  {
+                    title: "操作",
+                    key: "actions",
+                    render: (_: unknown, row: Schema["RequirementOut"]) => (
+                      <Button
+                        loading={claimMutation.pending}
+                        onClick={() =>
+                          void claimMutation.run(
+                            () =>
+                              api.claimRequirement(
+                                row.id,
+                                row.version,
+                                `claim-${row.id}-${Date.now()}`,
+                              ),
+                            (application) => navigate(`/applications/${application.id}`),
+                          )
+                        }
+                      >
+                        承接需求
+                      </Button>
+                    ),
+                  },
+                ]
+              : []),
           ]}
         />
+      )}
+      {claimMutation.error && (
+        <Alert type="error" title={claimMutation.error.message} />
       )}
     </EntityListPage>
   );

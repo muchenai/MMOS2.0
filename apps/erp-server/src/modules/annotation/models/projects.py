@@ -2,13 +2,19 @@
 
 from django.db import models
 
+from ..project_status import PROJECT_STATUS_VALUES, ProjectStatus
+
 
 class Project(models.Model):
     project_id = models.BigAutoField(primary_key=True)
     project_code = models.CharField(max_length=64, unique=True)
     project_name = models.CharField(max_length=200)
     customer = models.ForeignKey("Customer", on_delete=models.PROTECT, related_name="projects")
-    status = models.CharField(max_length=32, default="DRAFT")
+    status = models.CharField(
+        max_length=32,
+        choices=ProjectStatus.choices,
+        default=ProjectStatus.WAITING_TRIAL,
+    )
     started_on = models.DateField(null=True, blank=True)
     ended_on = models.DateField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -57,6 +63,10 @@ class Project(models.Model):
                 | (models.Q(requirement__isnull=False, pm__isnull=False) & ~models.Q(purpose="")),
                 name="project_v1_required_links",
             ),
+            models.CheckConstraint(
+                condition=models.Q(is_legacy=True) | models.Q(status__in=PROJECT_STATUS_VALUES),
+                name="project_status_valid_for_nonlegacy",
+            ),
         ]
 
     def __str__(self):
@@ -66,8 +76,8 @@ class Project(models.Model):
 class ProjectStatusHistory(models.Model):
     history_id = models.BigAutoField(primary_key=True)
     project = models.ForeignKey(Project, on_delete=models.PROTECT, related_name="status_history")
-    from_status = models.CharField(max_length=32, blank=True)
-    to_status = models.CharField(max_length=32)
+    from_status = models.CharField(max_length=32, choices=ProjectStatus.choices, blank=True)
+    to_status = models.CharField(max_length=32, choices=ProjectStatus.choices)
     changed_by_id = models.BigIntegerField(null=True, blank=True)
     changed_at = models.DateTimeField(auto_now_add=True)
     reason = models.TextField(blank=True)
@@ -91,6 +101,7 @@ class ProjectRequirement(models.Model):
         "Customer", null=True, blank=True, on_delete=models.PROTECT, related_name="requirements"
     )
     business_type = models.CharField(max_length=100, blank=True)
+    pricing_method = models.CharField(max_length=200, blank=True)
     confidentiality_level = models.CharField(max_length=100, blank=True)
     business_tags = models.CharField(max_length=1000, blank=True)
     domain_knowledge = models.CharField(max_length=2000, blank=True)
@@ -127,6 +138,21 @@ class ProjectInitiationRequest(models.Model):
     project = models.OneToOneField(
         Project, null=True, blank=True, on_delete=models.PROTECT, related_name="initiation"
     )
+    requirement = models.ForeignKey(
+        ProjectRequirement,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="initiation_requests",
+    )
+    responsible_pm = models.ForeignKey(
+        "hr.Person",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="project_initiation_requests",
+    )
+    version = models.PositiveIntegerField(default=1)
     actor = models.ForeignKey("iam.User", null=True, blank=True, on_delete=models.PROTECT)
     idempotency_key = models.CharField(max_length=128, null=True, blank=True)
     request_hash = models.CharField(max_length=64, blank=True)
@@ -158,20 +184,6 @@ class ProjectCodeSequence(models.Model):
 
     def __str__(self):
         return f"ProjectCodeSequence:{self.pk}"
-
-
-class ProjectTrial(models.Model):
-    id = models.BigAutoField(primary_key=True)
-    status = models.CharField(max_length=32, default="ACTIVE")
-    details = models.JSONField(default=dict, blank=True)
-    created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
-
-    class Meta:
-        db_table = "project_trial"
-
-    def __str__(self):
-        return f"ProjectTrial:{self.pk}"
 
 
 class ProjectQuote(models.Model):

@@ -2,8 +2,20 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Button, Form } from "antd";
 import { expect, it, vi } from "vitest";
 import { FieldDetails, FieldInputs } from "./Fields";
-import { requirementGroups } from "./fieldDefinitions";
+import {
+  masterDataStatusLabel,
+  projectStatusLabel,
+  requirementGroups,
+} from "./fieldDefinitions";
 import { ApiError, errorText } from "./api";
+
+it("keeps project lifecycle labels separate from master-data status labels", () => {
+  expect(projectStatusLabel("WAITING_TRIAL")).toBe("待试标");
+  expect(projectStatusLabel("CANCELLED")).toBe("已取消");
+  expect(projectStatusLabel("")).toBe("—");
+  expect(masterDataStatusLabel("ACTIVE")).toBe("启用");
+  expect(masterDataStatusLabel("WAITING_TRIAL")).toBe("WAITING_TRIAL");
+});
 
 it("rejects unsafe document URLs before submission and renders validation arrays safely", async () => {
   const submit = vi.fn();

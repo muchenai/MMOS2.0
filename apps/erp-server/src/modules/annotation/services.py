@@ -1,13 +1,25 @@
 """标注项目全流程的用例、事务、权限校验和跨模块公开服务。"""
 
 from .use_cases.access import capabilities
+from .use_cases.applications import (
+    application_detail,
+    applications,
+    claim_requirement,
+    force_withdraw_application,
+    review_application,
+    save_application,
+    submit_application,
+    withdraw_application,
+)
 from .use_cases.catalog import (
+    available_requirements,
     customers,
     options,
     requirement_detail,
     requirements,
     save_customer,
     save_requirement,
+    submit_requirement,
 )
 from .use_cases.creation import create_project
 from .use_cases.preflight import project_v1_preflight
@@ -19,6 +31,24 @@ from .use_cases.projects import (
     update_project,
     void_project,
 )
+from .use_cases.trial_dispatch import (
+    complete_trial_resource_dispatch,
+    fail_trial_resource_dispatch,
+    prepare_trial_resource_dispatch,
+    recoverable_trial_resource_dispatches,
+)
+from .use_cases.trial_recommendations import (
+    apply_recommendation_result,
+    create_recommendation_request,
+)
+from .use_cases.trial_recruitment import create_trial_recruitment_request
+from .use_cases.trial_secondments import apply_secondment_result, create_secondment_request
+from .use_cases.trials import (
+    complete_trial_retrospective,
+    correct_trial_result,
+    record_trial_result,
+    trial_detail,
+)
 
 __all__ = [
     "capabilities",
@@ -28,12 +58,35 @@ __all__ = [
     "requirements",
     "save_customer",
     "save_requirement",
+    "submit_requirement",
+    "available_requirements",
     "create_project",
+    "claim_requirement",
+    "application_detail",
+    "applications",
+    "save_application",
+    "submit_application",
+    "withdraw_application",
+    "force_withdraw_application",
+    "review_application",
     "project_detail",
     "project_history",
     "projects",
     "reassign_project",
     "update_project",
     "void_project",
+    "trial_detail",
+    "record_trial_result",
+    "complete_trial_retrospective",
+    "correct_trial_result",
+    "create_recommendation_request",
+    "apply_recommendation_result",
+    "prepare_trial_resource_dispatch",
+    "complete_trial_resource_dispatch",
+    "fail_trial_resource_dispatch",
+    "recoverable_trial_resource_dispatches",
+    "create_secondment_request",
+    "apply_secondment_result",
+    "create_trial_recruitment_request",
     "project_v1_preflight",
 ]

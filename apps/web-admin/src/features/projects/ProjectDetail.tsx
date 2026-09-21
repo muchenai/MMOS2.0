@@ -3,9 +3,12 @@ import { Alert, Button, Descriptions, Divider, Space, Tag } from "antd";
 import { ObjectDetailPage } from "@enterprise-erp/ui";
 import { api } from "./api";
 import { FieldDetails } from "./Fields";
-import { progressFields, projectFields } from "./fieldDefinitions";
+import {
+  progressFields,
+  projectFields,
+  projectStatusLabel,
+} from "./fieldDefinitions";
 import { ProjectHistory } from "./ProjectHistory";
-import { statusLabel } from "./fieldDefinitions";
 import { ProjectAction, ProjectEdit } from "./ProjectForms";
 import { ResourceState } from "./ResourceState";
 import { useResource } from "./useResource";
@@ -68,7 +71,7 @@ export function ProjectDetail({
           {
             key: "status",
             label: "状态",
-            children: <Tag>{statusLabel(project.status)}</Tag>,
+            children: <Tag>{projectStatusLabel(project.status)}</Tag>,
           },
           { key: "customer", label: "客户", children: project.customer_name },
           {
