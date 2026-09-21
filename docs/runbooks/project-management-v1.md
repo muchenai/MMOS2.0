@@ -114,7 +114,7 @@ POST /api/v1/annotation-projects/trials/{trial_id}/correction
 POST /api/v1/annotation-projects/trials/{trial_id}/retrospective/complete
 ```
 
-### 试标资源 P5.3 本地派发闭环
+### 试标资源 P6a 本地派发与安全收件箱
 
 当前只开放资源请求的本地记录和校验，不代表真实人才系统已经联通：
 
@@ -124,10 +124,12 @@ POST /api/v1/annotation-projects/trials/{trial_id}/retrospective/complete
 - 空闲人员和其他项目人员都必须建立借调请求，不能直接加入试标项目。借调批准结果会在同一数据库事务内写入批准状态和唯一内部项目成员；拒绝结果不会加人，重复结果不能重复关联。由于标注、质检等执行角色尚未冻结，批准时只写入无授权含义的 `TRIAL_PARTICIPANT` 技术角色，不擅自把所有借调人员归类为标注员。
 - 试标招聘复用 HR 的 `recruitment_demand`，结构化关联项目、申请和试标。招聘人员必须先成为人员主库中具有员工编号的有效内部人员，再通过 `recruitment_demand_person` 明细按稳定 `person_id` 确认；禁止按姓名兜底，也不会在招聘确认时直接创建项目成员。
 - 招聘到位人员与推荐候选使用同一套借调流程。创建借调请求时引用招聘到位明细，借调批准前不创建项目成员；批准后才以 `TRIAL_PARTICIPANT` 加入试标项目。
-- 已配置的推荐、借调和招聘请求只在本地事务提交成功后投入 Celery。投递状态按 `PENDING → SENDING → SENT/FAILED` 记录，保存外部请求 ID、尝试次数和最近失败时间；可重试异常最多自动重试 3 次，非重试异常直接保留失败事实。
+- 已配置的推荐、借调和招聘请求只在本地事务提交成功后投入 Celery。投递状态按 `PENDING → SENDING → SENT/FAILED` 记录，同时保存 provider 与外部请求 ID、尝试次数和最近失败时间；可重试异常最多自动重试 3 次，非重试异常直接保留失败事实。
 - Celery Beat 每分钟扫描一次超过 300 秒仍为 `PENDING` 或卡在 `SENDING` 的请求，恢复并重新入队；单批默认最多 100 条。可分别通过 `TRIAL_RESOURCE_DISPATCH_STALE_SECONDS` 和 `TRIAL_RESOURCE_DISPATCH_SCAN_LIMIT` 调整。`FAILED` 不会被扫描器无限重放。
 - Redis/Celery 暂时不可用不会回滚或伪装删除已提交的业务请求。请求保持 `PENDING`，等待补偿扫描；日志只记录请求类型和本地 ID，不记录人员内容或完整请求正文。
-- 借调结果和招聘人员确认目前是供后续受控集成适配器调用的内部服务，没有开放未验签的公网回调接口。真实回调必须等 P6 完成认证/验签、Inbox 幂等和乱序处理。
+- P6a 本地安全收件箱已经完成：严格规范化事件按 `provider + event_key` 幂等，按 `external_provider + external_request_id` 精确关联业务请求，并处理同键异载荷、旧版本和同版本冲突。推荐、借调和招聘结果只通过 annotation/hr 的公开业务服务应用；招聘到位仍只形成招聘人员明细，不会直接加入项目。
+- 新事件在事务提交后进入 Celery；消费异常最多自动重试 3 次。Beat 每分钟扫描超过 300 秒的 `RECEIVED/PROCESSING`，单批默认 100 条，可通过 `TRIAL_RESOURCE_INBOX_STALE_SECONDS` 和 `TRIAL_RESOURCE_INBOX_SCAN_LIMIT` 调整。`FAILED/CONFLICT/IGNORED_STALE/PROCESSED` 不会被无限补偿。
+- 当前没有试标资源公网回调接口，猜测路径返回 404；只有后续完成验签的适配器才能调用内部入箱服务。状态、排查和 P6b 前置资料见 [试标资源集成 P6a 运维说明](trial-resource-integration.md)。
 - 推荐、借调、招聘适配器在 P6 真实协议和鉴权完成前统一返回 `NOT_CONFIGURED`，且 `can_retry=false`，不能把占位实现描述为外部调用成功。
 
 当前后端接口：
@@ -138,7 +140,7 @@ POST /api/v1/annotation-projects/trials/{trial_id}/secondment-requests
 POST /api/v1/annotation-projects/trials/{trial_id}/recruitment-demands
 ```
 
-尚未开放的动作：真实外部协议与鉴权、验签回调、Inbox 幂等与乱序处理、人工手动重试。当前仓库提供的是可测试的本地派发和补偿基础设施；默认适配器仍未配置，不能据此声称真实人才系统已经接通。
+尚未开放的动作：真实外部协议与鉴权、验签公网回调、人工手动重试。当前仓库提供的是可测试的本地派发、安全 Inbox 和补偿基础设施；默认适配器仍未配置，不能据此声称真实人才系统已经接通。
 
 ### 权限和日常维护
 
