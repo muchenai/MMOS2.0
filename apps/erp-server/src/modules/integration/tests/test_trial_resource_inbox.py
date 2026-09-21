@@ -1,6 +1,10 @@
+import copy
+import json
+
 import pytest
 from django.db import IntegrityError, transaction
 from django.utils import timezone
+from ninja.errors import HttpError
 from tests.test_project_trials import _approved_trial
 
 from modules.integration.models import IntegrationInboxEvent
@@ -29,6 +33,24 @@ def _inbox(provider: str, event_key: str) -> IntegrationInboxEvent:
         status="RECEIVED",
         details={"status": "SUCCEEDED", "candidates": []},
     )
+
+
+def _recommendation_event(**overrides):
+    event = {
+        "provider": "talent-test",
+        "event_key": "evt-rec-1",
+        "resource_kind": "recommendation",
+        "external_request_id": "EXT-REC-1",
+        "event_version": 1,
+        "occurred_at": "2026-09-21T08:00:00Z",
+        "normalized_payload": {
+            "status": "SUCCEEDED",
+            "error_code": "",
+            "candidates": [],
+        },
+    }
+    event.update(overrides)
+    return event
 
 
 def test_event_key_is_namespaced_by_provider():
@@ -186,3 +208,81 @@ def test_blank_external_namespace_remains_compatible_with_existing_rows():
         )
 
     assert TrialRecommendationRequest.objects.filter(external_provider="").count() == 2
+
+
+def test_verified_event_ingest_is_idempotent_and_provider_scoped():
+    from modules.integration import services
+
+    event = _recommendation_event()
+    first = services.ingest_verified_trial_resource_event(event)
+    second = services.ingest_verified_trial_resource_event(copy.deepcopy(event))
+    other_provider = services.ingest_verified_trial_resource_event(
+        _recommendation_event(provider="talent-other")
+    )
+
+    assert first == {
+        "inbox_id": first["inbox_id"],
+        "status": "RECEIVED",
+        "duplicate": False,
+        "conflict": False,
+    }
+    assert second == {
+        "inbox_id": first["inbox_id"],
+        "status": "RECEIVED",
+        "duplicate": True,
+        "conflict": False,
+    }
+    assert other_provider["inbox_id"] != first["inbox_id"]
+    assert IntegrationInboxEvent.objects.count() == 2
+
+
+def test_same_event_key_with_changed_payload_is_recorded_as_conflict_without_overwrite():
+    from modules.integration import services
+    from modules.integration.models import IntegrationSyncFailure
+
+    event = _recommendation_event()
+    first = services.ingest_verified_trial_resource_event(event)
+    original = IntegrationInboxEvent.objects.get(pk=first["inbox_id"])
+    original_hash = original.payload_hash
+    original_details = copy.deepcopy(original.details)
+    changed = copy.deepcopy(event)
+    changed["normalized_payload"] = {
+        "status": "FAILED",
+        "error_code": "UPSTREAM-SENSITIVE-MESSAGE",
+        "candidates": [],
+    }
+
+    conflict = services.ingest_verified_trial_resource_event(changed)
+
+    original.refresh_from_db()
+    failure = IntegrationSyncFailure.objects.get()
+    assert conflict == {
+        "inbox_id": original.pk,
+        "status": "CONFLICT",
+        "duplicate": False,
+        "conflict": True,
+    }
+    assert original.payload_hash == original_hash
+    assert original.details == original_details
+    assert failure.status == "CONFLICT"
+    assert "UPSTREAM-SENSITIVE-MESSAGE" not in json.dumps(failure.details)
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        lambda event: event["normalized_payload"].update(token="secret-token"),
+        lambda event: event.update(verified_at="2026-09-21T08:00:01Z"),
+    ],
+)
+def test_verified_event_rejects_unknown_or_sensitive_fields_without_writing(mutation):
+    from modules.integration import services
+
+    event = _recommendation_event()
+    mutation(event)
+
+    with pytest.raises(HttpError) as exc_info:
+        services.ingest_verified_trial_resource_event(event)
+
+    assert exc_info.value.status_code == 422
+    assert IntegrationInboxEvent.objects.count() == 0
