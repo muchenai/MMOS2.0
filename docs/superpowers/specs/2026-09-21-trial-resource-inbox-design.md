@@ -5,7 +5,7 @@
 - 适用系统：企业经营管理 ERP
 - 阶段：项目管理 V1.0 / P6a
 - 日期：2026-09-21
-- 状态：待评审
+- 状态：已确认
 - 范围：推荐、借调、试标招聘结果的安全接收与可靠处理基础
 
 ## 2. 背景与结论
@@ -23,6 +23,7 @@ P6a 因此只建设协议无关的安全收件箱和规范化事件处理能力�
 5. 同一外部请求按 `event_version` 控制乱序；旧版本只保留事实，不修改业务状态。
 6. 业务处理继续调用 `annotation.services` 或 `hr.services`，integration 不直接保存业务模块 Model。
 7. 招聘到位仍要求人员先进入人员主库并具备稳定 `person_id` 和员工编号；禁止按姓名、邮箱自动匹配。
+8. P5.3 的推荐、借调和招聘请求同时保存 `external_provider + external_request_id`，避免不同系统请求号重号时错误关联。
 
 ## 3. 建设边界
 
@@ -92,6 +93,8 @@ P6a 因此只建设协议无关的安全收件箱和规范化事件处理能力�
 - 顺序索引：`provider + correlation_key + event_version`，支持乱序判断。
 - 保留历史 `event_id` 唯一约束，避免破坏已有飞书审批事件。
 
+P5.3 的 `TrialRecommendationRequest`、`TrialSecondmentRequest` 和 `RecruitmentDemand` 增加可空的 `external_provider`。三个模型分别建立 `external_provider + external_request_id` 条件唯一约束，只有两个字段均非空且非空字符串时生效。外发适配器的成功结果必须同时返回 provider 和外部请求 ID；历史空值不回填。
+
 ## 6. 规范化事件契约
 
 内部事件 Envelope：
@@ -105,6 +108,8 @@ event_version
 occurred_at（可空）
 normalized_payload
 ```
+
+Inbox 处理器使用 `provider + external_request_id` 精确查找对应业务请求。只匹配到请求号但 provider 不一致时视为未知关联，不允许退化为裸请求号查询。
 
 业务载荷：
 
