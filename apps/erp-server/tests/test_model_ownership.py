@@ -85,10 +85,26 @@ V1_ADDITIONS = {
         "idempotency_key",
         "request_hash",
         "error_code",
+        "external_provider",
         "external_request_id",
         "attempt_count",
         "last_error_at",
         "version",
+    },
+    "IntegrationInboxEvent": {
+        "provider",
+        "event_key",
+        "resource_kind",
+        "external_request_id",
+        "correlation_key",
+        "event_version",
+        "payload_hash",
+        "verified_at",
+        "occurred_at",
+        "attempt_count",
+        "error_code",
+        "last_error_at",
+        "processed_at",
     },
     "ApprovalInstance": {
         "approval_type",
@@ -123,6 +139,11 @@ FROZEN_PROJECT_STATUS_CHOICES = [
 
 
 def _freeze_original_status_choices(model_name, fields):
+    if model_name == "IntegrationInboxEvent":
+        field = fields["status"].clone()
+        field.choices = None
+        fields["status"] = field
+        return fields
     names = {
         "Project": ("status",),
         "ProjectStatusHistory": ("from_status", "to_status"),

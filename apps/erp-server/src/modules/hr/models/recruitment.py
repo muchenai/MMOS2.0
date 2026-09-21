@@ -61,6 +61,7 @@ class RecruitmentDemand(models.Model):
     idempotency_key = models.CharField(max_length=128, null=True, blank=True)
     request_hash = models.CharField(max_length=64, blank=True)
     error_code = models.CharField(max_length=64, blank=True)
+    external_provider = models.CharField(max_length=64, blank=True)
     external_request_id = models.CharField(max_length=128, blank=True)
     attempt_count = models.PositiveIntegerField(default=0)
     last_error_at = models.DateTimeField(null=True, blank=True)
@@ -89,6 +90,11 @@ class RecruitmentDemand(models.Model):
                     & ~models.Q(requirement_text="")
                 ),
                 name="trial_recruitment_required_fields_ck",
+            ),
+            models.UniqueConstraint(
+                fields=["external_provider", "external_request_id"],
+                condition=~models.Q(external_provider="") & ~models.Q(external_request_id=""),
+                name="trial_hire_external_req_uq",
             ),
         ]
         indexes = [

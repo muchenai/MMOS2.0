@@ -58,6 +58,7 @@ class TrialRecommendationRequest(models.Model):
     candidate_count = models.PositiveIntegerField(default=0)
     attempt_count = models.PositiveIntegerField(default=0)
     error_code = models.CharField(max_length=64, blank=True)
+    external_provider = models.CharField(max_length=64, blank=True)
     external_request_id = models.CharField(max_length=128, blank=True)
     last_error_at = models.DateTimeField(null=True, blank=True)
     completed_at = models.DateTimeField(null=True, blank=True)
@@ -72,7 +73,12 @@ class TrialRecommendationRequest(models.Model):
             models.UniqueConstraint(
                 fields=["requested_by", "idempotency_key"],
                 name="trial_recommendation_actor_key_uq",
-            )
+            ),
+            models.UniqueConstraint(
+                fields=["external_provider", "external_request_id"],
+                condition=~models.Q(external_provider="") & ~models.Q(external_request_id=""),
+                name="trial_rec_external_req_uq",
+            ),
         ]
         indexes = [
             models.Index(
@@ -198,6 +204,7 @@ class TrialSecondmentRequest(models.Model):
         choices=ResourceDispatchStatus.choices,
         default=ResourceDispatchStatus.NOT_CONFIGURED,
     )
+    external_provider = models.CharField(max_length=64, blank=True)
     external_request_id = models.CharField(max_length=128, blank=True)
     attempt_count = models.PositiveIntegerField(default=0)
     error_code = models.CharField(max_length=64, blank=True)
@@ -237,6 +244,11 @@ class TrialSecondmentRequest(models.Model):
                     | models.Q(candidate__isnull=True, recruitment_person__isnull=False)
                 ),
                 name="trial_secondment_one_source_ck",
+            ),
+            models.UniqueConstraint(
+                fields=["external_provider", "external_request_id"],
+                condition=~models.Q(external_provider="") & ~models.Q(external_request_id=""),
+                name="trial_sec_external_req_uq",
             ),
         ]
         indexes = [
