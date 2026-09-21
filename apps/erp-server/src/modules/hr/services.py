@@ -14,6 +14,9 @@ from .use_cases.trial_recruitment_dispatch import (
     prepare_trial_recruitment_dispatch,
     recoverable_trial_recruitment_dispatches,
 )
+from .use_cases.trial_recruitment_external import (
+    confirm_external_trial_recruitment_person,
+)
 
 __all__ = [
     "apply_assignment_approval",
@@ -23,6 +26,7 @@ __all__ = [
     "save_person",
     "create_trial_recruitment",
     "confirm_trial_recruitment_person",
+    "confirm_external_trial_recruitment_person",
     "prepare_trial_recruitment_dispatch",
     "complete_trial_recruitment_dispatch",
     "fail_trial_recruitment_dispatch",

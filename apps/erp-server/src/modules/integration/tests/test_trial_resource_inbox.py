@@ -3,6 +3,7 @@ import json
 
 import pytest
 from django.db import IntegrityError, transaction
+from django.http import Http404
 from django.utils import timezone
 from ninja.errors import HttpError
 from tests.test_project_trials import _approved_trial
@@ -286,3 +287,174 @@ def test_verified_event_rejects_unknown_or_sensitive_fields_without_writing(muta
 
     assert exc_info.value.status_code == 422
     assert IntegrationInboxEvent.objects.count() == 0
+
+
+def test_external_recommendation_result_uses_provider_and_request_id():
+    _pmo, pm, _project, trial = _approved_trial()
+    user_id = int(pm.session["_auth_user_id"])
+    from modules.annotation import services
+    from modules.annotation.models import TrialRecommendationRequest
+
+    rows = []
+    for provider in ("talent-a", "talent-b"):
+        rows.append(
+            TrialRecommendationRequest.objects.create(
+                trial=trial,
+                pool="IDLE",
+                status="RUNNING",
+                dispatch_status="SENT",
+                requested_by_id=user_id,
+                idempotency_key=f"external-rec-{provider}",
+                request_hash=provider.ljust(64, "x"),
+                external_provider=provider,
+                external_request_id="EXT-REC-SHARED",
+            )
+        )
+
+    services.apply_external_recommendation_result(
+        "talent-b",
+        "EXT-REC-SHARED",
+        "talent-b:evt-rec-result",
+        {"status": "FAILED", "error_code": "NO_MATCH", "candidates": []},
+    )
+
+    for row in rows:
+        row.refresh_from_db()
+    assert rows[0].status == "RUNNING"
+    assert rows[1].status == "FAILED"
+
+
+def test_external_secondment_result_uses_provider_and_request_id():
+    _pmo, pm, _project, trial = _approved_trial()
+    user_id = int(pm.session["_auth_user_id"])
+    from modules.annotation import services
+    from modules.annotation.models import (
+        TrialRecommendationRequest,
+        TrialResourceCandidate,
+        TrialSecondmentRequest,
+    )
+    from modules.hr.models import Person
+
+    recommendation = TrialRecommendationRequest.objects.create(
+        trial=trial,
+        pool="IDLE",
+        status="SUCCEEDED",
+        requested_by_id=user_id,
+        idempotency_key="external-sec-source",
+        request_hash="s" * 64,
+    )
+    rows = []
+    for index, provider in enumerate(("talent-a", "talent-b"), start=1):
+        person = Person.objects.create(
+            employee_no=f"EXT-SEC-{index}",
+            name=f"借调人员{index}",
+        )
+        candidate = TrialResourceCandidate.objects.create(
+            recommendation_request=recommendation,
+            person=person,
+            source_pool="IDLE",
+            stable_subject_key=f"person:{person.pk}",
+            display_name_snapshot=person.name,
+            employee_no_snapshot=person.employee_no,
+        )
+        rows.append(
+            TrialSecondmentRequest.objects.create(
+                trial=trial,
+                candidate=candidate,
+                person=person,
+                requested_by_id=user_id,
+                idempotency_key=f"external-sec-{provider}",
+                request_hash=provider.ljust(64, "y"),
+                status="PENDING",
+                dispatch_status="SENT",
+                external_provider=provider,
+                external_request_id="EXT-SEC-SHARED",
+            )
+        )
+
+    services.apply_external_secondment_result(
+        "talent-b",
+        "EXT-SEC-SHARED",
+        "talent-b:evt-sec-result",
+        {"status": "REJECTED", "reason": "资源暂不可用"},
+    )
+
+    for row in rows:
+        row.refresh_from_db()
+    assert rows[0].status == "PENDING"
+    assert rows[1].status == "REJECTED"
+
+
+def test_external_recruitment_result_requires_master_person_and_does_not_join_project():
+    _pmo, pm, project, trial = _approved_trial()
+    user_id = int(pm.session["_auth_user_id"])
+    from modules.annotation.models import ProjectMember
+    from modules.hr import services
+    from modules.hr.models import Person, RecruitmentDemand, RecruitmentDemandPerson
+
+    common = {
+        "demand_type": RecruitmentDemand.DemandType.TRIAL,
+        "project": project,
+        "trial": trial,
+        "initiation_application": project.initiation,
+        "requested_by_id": user_id,
+        "headcount": 1,
+        "requirement_text": "内部试标人员",
+        "status": "DRAFT",
+        "dispatch_status": RecruitmentDemand.DispatchStatus.SENT,
+        "external_request_id": "EXT-HIRE-SHARED",
+    }
+    rows = [
+        RecruitmentDemand.objects.create(
+            **common,
+            idempotency_key=f"external-hire-{provider}",
+            request_hash=provider.ljust(64, "z"),
+            external_provider=provider,
+        )
+        for provider in ("talent-a", "talent-b")
+    ]
+    person = Person.objects.create(
+        employee_no="EXT-HIRE-PERSON-1",
+        name="招聘到位人员",
+        status="ACTIVE",
+        person_type="INTERNAL",
+    )
+
+    services.confirm_external_trial_recruitment_person(
+        "talent-b",
+        "EXT-HIRE-SHARED",
+        "talent-b:evt-hire-result",
+        {"person_id": person.pk},
+    )
+
+    assert RecruitmentDemandPerson.objects.filter(demand=rows[1], person=person).count() == 1
+    assert RecruitmentDemandPerson.objects.filter(demand=rows[0], person=person).count() == 0
+    assert ProjectMember.objects.filter(project=project, person=person).count() == 0
+    with pytest.raises(HttpError) as extra_field_error:
+        services.confirm_external_trial_recruitment_person(
+            "talent-b",
+            "EXT-HIRE-SHARED",
+            "talent-b:evt-hire-name",
+            {"person_id": person.pk, "name": "禁止姓名匹配"},
+        )
+    assert extra_field_error.value.status_code == 422
+
+
+def test_external_result_services_return_404_for_unknown_namespace():
+    from modules.annotation import services as annotation_services
+    from modules.hr import services as hr_services
+
+    calls = [
+        lambda: annotation_services.apply_external_recommendation_result(
+            "unknown", "missing", "unknown:rec", {"status": "FAILED"}
+        ),
+        lambda: annotation_services.apply_external_secondment_result(
+            "unknown", "missing", "unknown:sec", {"status": "REJECTED"}
+        ),
+        lambda: hr_services.confirm_external_trial_recruitment_person(
+            "unknown", "missing", "unknown:hire", {"person_id": 1}
+        ),
+    ]
+    for call in calls:
+        with pytest.raises(Http404):
+            call()

@@ -37,6 +37,10 @@ from .use_cases.trial_dispatch import (
     prepare_trial_resource_dispatch,
     recoverable_trial_resource_dispatches,
 )
+from .use_cases.trial_external_results import (
+    apply_external_recommendation_result,
+    apply_external_secondment_result,
+)
 from .use_cases.trial_recommendations import (
     apply_recommendation_result,
     create_recommendation_request,
@@ -85,6 +89,8 @@ __all__ = [
     "complete_trial_resource_dispatch",
     "fail_trial_resource_dispatch",
     "recoverable_trial_resource_dispatches",
+    "apply_external_recommendation_result",
+    "apply_external_secondment_result",
     "create_secondment_request",
     "apply_secondment_result",
     "create_trial_recruitment_request",
