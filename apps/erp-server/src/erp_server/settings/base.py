@@ -162,11 +162,17 @@ TRIAL_RESOURCE_DISPATCH_STALE_SECONDS = int(
     os.getenv("TRIAL_RESOURCE_DISPATCH_STALE_SECONDS", "300")
 )
 TRIAL_RESOURCE_DISPATCH_SCAN_LIMIT = int(os.getenv("TRIAL_RESOURCE_DISPATCH_SCAN_LIMIT", "100"))
+TRIAL_RESOURCE_INBOX_STALE_SECONDS = int(os.getenv("TRIAL_RESOURCE_INBOX_STALE_SECONDS", "300"))
+TRIAL_RESOURCE_INBOX_SCAN_LIMIT = int(os.getenv("TRIAL_RESOURCE_INBOX_SCAN_LIMIT", "100"))
 CELERY_BEAT_SCHEDULE = {
     "recover-trial-resource-dispatches": {
         "task": "modules.integration.tasks.recover_trial_resource_dispatches_task",
         "schedule": 60.0,
-    }
+    },
+    "recover-trial-resource-inbox-events": {
+        "task": "modules.integration.tasks.recover_trial_resource_inbox_events_task",
+        "schedule": 60.0,
+    },
 }
 
 FEISHU_CLIENT_ID = os.getenv("FEISHU_CLIENT_ID", "")

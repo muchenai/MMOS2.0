@@ -1,5 +1,6 @@
 import hashlib
 import json
+import logging
 
 from django.db import IntegrityError, transaction
 from django.utils import timezone
@@ -7,6 +8,27 @@ from django.utils import timezone
 from erp_server.business import validated
 from modules.integration.dto import TrialResourceEventEnvelope
 from modules.integration.models import IntegrationInboxEvent, IntegrationSyncFailure
+
+logger = logging.getLogger(__name__)
+
+
+def schedule_trial_resource_inbox_processing(
+    inbox_id: int, provider: str, resource_kind: str
+) -> None:
+    def enqueue():
+        from modules.integration.tasks import process_trial_resource_inbox_event_task
+
+        try:
+            process_trial_resource_inbox_event_task.delay(inbox_id)
+        except Exception:
+            logger.error(
+                "试标资源收件箱入队失败，等待补偿扫描: provider=%s inbox_id=%s kind=%s",
+                provider,
+                inbox_id,
+                resource_kind,
+            )
+
+    transaction.on_commit(enqueue)
 
 
 def _payload_hash(event: dict) -> str:
@@ -90,4 +112,5 @@ def ingest_verified_trial_resource_event(data: dict) -> dict:
             raise
         return _compare_existing(existing, payload_hash)
 
+    schedule_trial_resource_inbox_processing(event.pk, provider, normalized["resource_kind"])
     return _result(event, duplicate=False, conflict=False)

@@ -1,4 +1,5 @@
 import logging
+from datetime import timedelta
 
 from django.db import transaction
 from django.http import Http404
@@ -153,6 +154,43 @@ def _fail(inbox_id: int, error_code: str) -> dict:
     event.last_error_at = timezone.now()
     event.save(update_fields=["status", "error_code", "last_error_at", "updated_at"])
     return _result(event)
+
+
+@transaction.atomic
+def mark_trial_resource_inbox_retry_exhausted(inbox_id: int) -> dict:
+    return _fail(inbox_id, "RETRY_EXHAUSTED")
+
+
+@transaction.atomic
+def recover_trial_resource_inbox_events(*, stale_seconds: int, limit: int) -> int:
+    if stale_seconds <= 0 or limit <= 0:
+        return 0
+    stale_before = timezone.now() - timedelta(seconds=stale_seconds)
+    rows = list(
+        IntegrationInboxEvent.objects.select_for_update(skip_locked=True)
+        .filter(
+            status__in=[
+                IntegrationInboxEvent.InboxStatus.RECEIVED,
+                IntegrationInboxEvent.InboxStatus.PROCESSING,
+            ],
+            updated_at__lte=stale_before,
+            provider__isnull=False,
+            resource_kind__isnull=False,
+        )
+        .order_by("updated_at", "pk")[:limit]
+    )
+    from .trial_resource_inbox import schedule_trial_resource_inbox_processing
+
+    for event in rows:
+        if event.status == IntegrationInboxEvent.InboxStatus.PROCESSING:
+            event.status = IntegrationInboxEvent.InboxStatus.RECEIVED
+            event.save(update_fields=["status", "updated_at"])
+        schedule_trial_resource_inbox_processing(
+            event.pk,
+            event.provider,
+            event.resource_kind,
+        )
+    return len(rows)
 
 
 def process_trial_resource_inbox_event(inbox_id: int) -> dict:

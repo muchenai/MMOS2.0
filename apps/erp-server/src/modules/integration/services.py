@@ -15,7 +15,9 @@ from .use_cases.trial_resource_dispatch import (
 from .use_cases.trial_resource_inbox import ingest_verified_trial_resource_event
 from .use_cases.trial_resource_processing import (
     RetryableInboxProcessingError,
+    mark_trial_resource_inbox_retry_exhausted,
     process_trial_resource_inbox_event,
+    recover_trial_resource_inbox_events,
 )
 
 __all__ = [
@@ -33,4 +35,6 @@ __all__ = [
     "ingest_verified_trial_resource_event",
     "RetryableInboxProcessingError",
     "process_trial_resource_inbox_event",
+    "mark_trial_resource_inbox_retry_exhausted",
+    "recover_trial_resource_inbox_events",
 ]

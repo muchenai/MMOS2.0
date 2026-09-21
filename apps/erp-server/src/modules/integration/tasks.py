@@ -5,6 +5,7 @@ from django.conf import settings
 
 from . import services
 from .use_cases.trial_resource_dispatch import RetryableTrialResourceDispatchError
+from .use_cases.trial_resource_processing import RetryableInboxProcessingError
 
 
 @shared_task(bind=True, autoretry_for=(Exception,), retry_backoff=True, max_retries=3)
@@ -27,4 +28,24 @@ def recover_trial_resource_dispatches_task():
     return services.recover_trial_resource_dispatches(
         stale_seconds=settings.TRIAL_RESOURCE_DISPATCH_STALE_SECONDS,
         limit=settings.TRIAL_RESOURCE_DISPATCH_SCAN_LIMIT,
+    )
+
+
+@shared_task(bind=True, max_retries=3)
+def process_trial_resource_inbox_event_task(self, inbox_id: int):
+    try:
+        return services.process_trial_resource_inbox_event(inbox_id)
+    except RetryableInboxProcessingError as exc:
+        if self.request.retries >= self.max_retries:
+            services.mark_trial_resource_inbox_retry_exhausted(inbox_id)
+            raise
+        countdown = min(2**self.request.retries, 60)
+        raise self.retry(exc=exc, countdown=countdown) from exc
+
+
+@shared_task
+def recover_trial_resource_inbox_events_task():
+    return services.recover_trial_resource_inbox_events(
+        stale_seconds=settings.TRIAL_RESOURCE_INBOX_STALE_SECONDS,
+        limit=settings.TRIAL_RESOURCE_INBOX_SCAN_LIMIT,
     )

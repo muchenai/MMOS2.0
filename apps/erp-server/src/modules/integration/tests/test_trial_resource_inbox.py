@@ -1,5 +1,6 @@
 import copy
 import json
+from datetime import timedelta
 
 import pytest
 from django.db import IntegrityError, transaction
@@ -812,3 +813,92 @@ def test_processing_recruitment_with_unknown_person_is_a_deterministic_failure()
     inbox = IntegrationInboxEvent.objects.get(pk=event["inbox_id"])
     assert inbox.status == "FAILED"
     assert inbox.error_code == "BUSINESS_STATE_REJECTED"
+
+
+def test_new_inbox_is_enqueued_once_after_commit(mocker, django_capture_on_commit_callbacks):
+    from modules.integration import services
+
+    delay = mocker.patch("modules.integration.tasks.process_trial_resource_inbox_event_task.delay")
+    event = _recommendation_event(event_key="evt-enqueue-once")
+    with django_capture_on_commit_callbacks(execute=True):
+        first = services.ingest_verified_trial_resource_event(event)
+    with django_capture_on_commit_callbacks(execute=True):
+        second = services.ingest_verified_trial_resource_event(copy.deepcopy(event))
+
+    delay.assert_called_once_with(first["inbox_id"])
+    assert second["duplicate"] is True
+
+
+def test_inbox_broker_failure_keeps_event_received(mocker, django_capture_on_commit_callbacks):
+    from modules.integration import services
+
+    mocker.patch(
+        "modules.integration.tasks.process_trial_resource_inbox_event_task.delay",
+        side_effect=RuntimeError("broker URL with credentials must not be logged"),
+    )
+    with django_capture_on_commit_callbacks(execute=True):
+        result = services.ingest_verified_trial_resource_event(
+            _recommendation_event(event_key="evt-broker-failure")
+        )
+
+    inbox = IntegrationInboxEvent.objects.get(pk=result["inbox_id"])
+    assert inbox.status == "RECEIVED"
+    assert inbox.attempt_count == 0
+
+
+def test_inbox_processing_task_stops_after_three_retries_and_marks_exhausted(mocker):
+    inbox = _inbox("talent-test", "evt-retry-exhausted")
+    from modules.integration.tasks import process_trial_resource_inbox_event_task
+    from modules.integration.use_cases.trial_resource_processing import (
+        RetryableInboxProcessingError,
+    )
+
+    process = mocker.patch(
+        "modules.integration.services.process_trial_resource_inbox_event",
+        side_effect=RetryableInboxProcessingError("TRANSIENT_INTERNAL"),
+    )
+
+    result = process_trial_resource_inbox_event_task.apply(args=(inbox.pk,))
+
+    inbox.refresh_from_db()
+    assert result.failed()
+    assert process.call_count == 4
+    assert inbox.status == "FAILED"
+    assert inbox.error_code == "RETRY_EXHAUSTED"
+
+
+def test_recovery_only_enqueues_stale_received_and_processing_events(
+    mocker, django_capture_on_commit_callbacks
+):
+    from modules.integration import services
+
+    old = timezone.now() - timedelta(minutes=10)
+    rows = {}
+    for status in (
+        "RECEIVED",
+        "PROCESSING",
+        "FAILED",
+        "CONFLICT",
+        "IGNORED_STALE",
+        "PROCESSED",
+    ):
+        row = _inbox("talent-test", f"evt-recovery-{status.lower()}")
+        IntegrationInboxEvent.objects.filter(pk=row.pk).update(status=status, updated_at=old)
+        rows[status] = row
+    delay = mocker.patch("modules.integration.tasks.process_trial_resource_inbox_event_task.delay")
+
+    with django_capture_on_commit_callbacks(execute=True):
+        recovered = services.recover_trial_resource_inbox_events(
+            stale_seconds=300,
+            limit=100,
+        )
+
+    assert recovered == 2
+    assert set(call.args[0] for call in delay.call_args_list) == {
+        rows["RECEIVED"].pk,
+        rows["PROCESSING"].pk,
+    }
+    rows["RECEIVED"].refresh_from_db()
+    rows["PROCESSING"].refresh_from_db()
+    assert rows["RECEIVED"].status == "RECEIVED"
+    assert rows["PROCESSING"].status == "RECEIVED"
