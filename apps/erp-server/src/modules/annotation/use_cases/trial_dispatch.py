@@ -62,13 +62,14 @@ def prepare_trial_resource_dispatch(kind, object_id):
 
 
 @transaction.atomic
-def complete_trial_resource_dispatch(kind, object_id, external_request_id):
+def complete_trial_resource_dispatch(kind, object_id, provider, external_request_id):
     row = _locked_dispatch_row(kind, object_id)
     if row.dispatch_status == ResourceDispatchStatus.SENT:
         return
     if row.dispatch_status != ResourceDispatchStatus.SENDING:
         raise HttpError(409, "试标资源请求不在投递中")
     row.dispatch_status = ResourceDispatchStatus.SENT
+    row.external_provider = provider
     row.external_request_id = external_request_id
     row.error_code = ""
     if kind == "recommendation" and row.status == RecommendationStatus.PENDING:

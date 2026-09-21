@@ -33,7 +33,7 @@ def prepare_trial_recruitment_dispatch(object_id):
 
 
 @transaction.atomic
-def complete_trial_recruitment_dispatch(object_id, external_request_id):
+def complete_trial_recruitment_dispatch(object_id, provider, external_request_id):
     row = RecruitmentDemand.objects.select_for_update().get(
         pk=object_id,
         demand_type=RecruitmentDemand.DemandType.TRIAL,
@@ -43,6 +43,7 @@ def complete_trial_recruitment_dispatch(object_id, external_request_id):
     if row.dispatch_status != RecruitmentDemand.DispatchStatus.SENDING:
         raise HttpError(409, "试标招聘需求不在投递中")
     row.dispatch_status = RecruitmentDemand.DispatchStatus.SENT
+    row.external_provider = provider
     row.external_request_id = external_request_id
     row.error_code = ""
     row.version += 1

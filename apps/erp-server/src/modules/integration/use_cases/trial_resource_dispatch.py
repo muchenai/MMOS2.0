@@ -70,10 +70,13 @@ def dispatch_trial_resource_request(kind, object_id):
     else:
         payload = business_services.prepare_trial_resource_dispatch(kind, object_id)
     if payload is None:
-        return {"status": "SKIPPED", "external_request_id": ""}
+        return {"status": "SKIPPED", "provider": "", "external_request_id": ""}
     try:
         result = send_trial_resource(kind, payload)
+        provider = str(result.get("provider", "")).strip()
         external_request_id = str(result.get("external_request_id", "")).strip()
+        if not provider or len(provider) > 64:
+            raise TrialResourceDispatchError("INVALID_EXTERNAL_PROVIDER", retryable=False)
         if not external_request_id or len(external_request_id) > 128:
             raise TrialResourceDispatchError("INVALID_EXTERNAL_REQUEST_ID", retryable=False)
     except TrialResourceDispatchError as exc:
@@ -83,7 +86,7 @@ def dispatch_trial_resource_request(kind, object_id):
             business_services.fail_trial_resource_dispatch(kind, object_id, exc.code)
         if exc.retryable:
             raise RetryableTrialResourceDispatchError(exc.code) from exc
-        return {"status": "FAILED", "external_request_id": ""}
+        return {"status": "FAILED", "provider": "", "external_request_id": ""}
     except Exception as exc:
         if kind == "recruitment":
             business_services.fail_trial_recruitment_dispatch(object_id, "UPSTREAM_ERROR")
@@ -92,9 +95,17 @@ def dispatch_trial_resource_request(kind, object_id):
         raise RetryableTrialResourceDispatchError("UPSTREAM_ERROR") from exc
     try:
         if kind == "recruitment":
-            business_services.complete_trial_recruitment_dispatch(object_id, external_request_id)
+            business_services.complete_trial_recruitment_dispatch(
+                object_id, provider, external_request_id
+            )
         else:
-            business_services.complete_trial_resource_dispatch(kind, object_id, external_request_id)
+            business_services.complete_trial_resource_dispatch(
+                kind, object_id, provider, external_request_id
+            )
     except HttpError:
         raise
-    return {"status": "SENT", "external_request_id": external_request_id}
+    return {
+        "status": "SENT",
+        "provider": provider,
+        "external_request_id": external_request_id,
+    }

@@ -38,7 +38,10 @@ def test_recommendation_dispatch_records_external_request_and_attempt(mocker):
     request_id = response.json()["request_id"]
     mocker.patch(
         "modules.integration.use_cases.trial_resource_dispatch.send_trial_resource",
-        return_value={"external_request_id": "EXT-RECOMMENDATION-1"},
+        return_value={
+            "provider": "talent-test",
+            "external_request_id": "EXT-RECOMMENDATION-1",
+        },
     )
     from modules.annotation.models import TrialRecommendationRequest
     from modules.integration import services
@@ -46,12 +49,51 @@ def test_recommendation_dispatch_records_external_request_and_attempt(mocker):
     result = services.dispatch_trial_resource_request("recommendation", request_id)
 
     row = TrialRecommendationRequest.objects.get(pk=request_id)
-    assert result == {"status": "SENT", "external_request_id": "EXT-RECOMMENDATION-1"}
+    assert result == {
+        "status": "SENT",
+        "provider": "talent-test",
+        "external_request_id": "EXT-RECOMMENDATION-1",
+    }
     assert row.dispatch_status == "SENT"
     assert row.status == "RUNNING"
+    assert row.external_provider == "talent-test"
     assert row.external_request_id == "EXT-RECOMMENDATION-1"
     assert row.attempt_count == 1
     assert row.error_code == ""
+
+
+@pytest.mark.parametrize("provider", [None, "", "x" * 65])
+def test_dispatch_rejects_invalid_external_provider_without_saving_request_id(mocker, provider):
+    _pmo, pm, _project, trial = _approved_trial()
+    mocker.patch(
+        "modules.annotation.use_cases.trial_recommendations.trial_resource_capabilities",
+        return_value=_configured_capabilities(),
+    )
+    response = pm.post(
+        f"/api/v1/annotation-projects/trials/{trial.pk}/resource-recommendations",
+        {"pool": "IDLE", "idempotency_key": f"invalid-provider-{provider!s}"},
+        content_type="application/json",
+    )
+    assert response.status_code == 200, response.content
+    request_id = response.json()["request_id"]
+    payload = {"external_request_id": "MUST-NOT-BE-SAVED"}
+    if provider is not None:
+        payload["provider"] = provider
+    mocker.patch(
+        "modules.integration.use_cases.trial_resource_dispatch.send_trial_resource",
+        return_value=payload,
+    )
+    from modules.annotation.models import TrialRecommendationRequest
+    from modules.integration import services
+
+    result = services.dispatch_trial_resource_request("recommendation", request_id)
+
+    row = TrialRecommendationRequest.objects.get(pk=request_id)
+    assert result["status"] == "FAILED"
+    assert row.dispatch_status == "FAILED"
+    assert row.error_code == "INVALID_EXTERNAL_PROVIDER"
+    assert row.external_provider == ""
+    assert row.external_request_id == ""
 
 
 def test_retryable_dispatch_failure_is_recorded_without_external_success(mocker):
@@ -283,7 +325,10 @@ def test_recruited_person_secondment_uses_same_dispatch_boundary(
     delay.assert_called_once_with("secondment", request_id)
     mocker.patch(
         "modules.integration.use_cases.trial_resource_dispatch.send_trial_resource",
-        return_value={"external_request_id": "EXT-SECONDMENT-1"},
+        return_value={
+            "provider": "talent-test",
+            "external_request_id": "EXT-SECONDMENT-1",
+        },
     )
     from modules.annotation.models import ProjectMember, TrialSecondmentRequest
     from modules.integration import services
@@ -291,8 +336,13 @@ def test_recruited_person_secondment_uses_same_dispatch_boundary(
     result = services.dispatch_trial_resource_request("secondment", request_id)
 
     row = TrialSecondmentRequest.objects.get(pk=request_id)
-    assert result == {"status": "SENT", "external_request_id": "EXT-SECONDMENT-1"}
+    assert result == {
+        "status": "SENT",
+        "provider": "talent-test",
+        "external_request_id": "EXT-SECONDMENT-1",
+    }
     assert row.dispatch_status == "SENT"
+    assert row.external_provider == "talent-test"
     assert row.external_request_id == "EXT-SECONDMENT-1"
     assert row.attempt_count == 1
     assert row.error_code == ""
@@ -323,7 +373,10 @@ def test_recruitment_demand_uses_dispatch_boundary_without_creating_people(
     delay.assert_called_once_with("recruitment", demand_id)
     mocker.patch(
         "modules.integration.use_cases.trial_resource_dispatch.send_trial_resource",
-        return_value={"external_request_id": "EXT-RECRUITMENT-1"},
+        return_value={
+            "provider": "talent-test",
+            "external_request_id": "EXT-RECRUITMENT-1",
+        },
     )
     from modules.hr.models import Person, RecruitmentDemand
     from modules.integration import services
@@ -332,8 +385,13 @@ def test_recruitment_demand_uses_dispatch_boundary_without_creating_people(
     result = services.dispatch_trial_resource_request("recruitment", demand_id)
 
     row = RecruitmentDemand.objects.get(pk=demand_id)
-    assert result == {"status": "SENT", "external_request_id": "EXT-RECRUITMENT-1"}
+    assert result == {
+        "status": "SENT",
+        "provider": "talent-test",
+        "external_request_id": "EXT-RECRUITMENT-1",
+    }
     assert row.dispatch_status == "SENT"
+    assert row.external_provider == "talent-test"
     assert row.external_request_id == "EXT-RECRUITMENT-1"
     assert row.attempt_count == 1
     assert row.error_code == ""
