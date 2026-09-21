@@ -458,3 +458,357 @@ def test_external_result_services_return_404_for_unknown_namespace():
     for call in calls:
         with pytest.raises(Http404):
             call()
+
+
+def test_processing_routes_recommendation_result_and_completes_inbox():
+    _pmo, pm, _project, trial = _approved_trial()
+    from modules.annotation.models import TrialRecommendationRequest
+    from modules.integration import services
+
+    request = TrialRecommendationRequest.objects.create(
+        trial=trial,
+        pool="IDLE",
+        status="RUNNING",
+        dispatch_status="SENT",
+        requested_by_id=int(pm.session["_auth_user_id"]),
+        idempotency_key="process-rec",
+        request_hash="r" * 64,
+        external_provider="talent-test",
+        external_request_id="EXT-PROCESS-REC",
+    )
+    event = services.ingest_verified_trial_resource_event(
+        _recommendation_event(
+            event_key="evt-process-rec",
+            external_request_id="EXT-PROCESS-REC",
+            normalized_payload={
+                "status": "FAILED",
+                "error_code": "NO_MATCH",
+                "candidates": [],
+            },
+        )
+    )
+
+    result = services.process_trial_resource_inbox_event(event["inbox_id"])
+
+    request.refresh_from_db()
+    inbox = IntegrationInboxEvent.objects.get(pk=event["inbox_id"])
+    assert result["status"] == "PROCESSED"
+    assert request.status == "FAILED"
+    assert inbox.status == "PROCESSED"
+    assert inbox.attempt_count == 1
+    assert inbox.processed_at is not None
+
+
+def test_processing_routes_approved_secondment_and_creates_unique_trial_member():
+    _pmo, pm, project, trial = _approved_trial()
+    user_id = int(pm.session["_auth_user_id"])
+    from modules.annotation.models import (
+        ProjectMember,
+        TrialRecommendationRequest,
+        TrialResourceCandidate,
+        TrialSecondmentRequest,
+    )
+    from modules.hr.models import Person
+    from modules.integration import services
+
+    person = Person.objects.create(
+        employee_no="PROCESS-SEC-1",
+        name="处理借调人员",
+        status="ACTIVE",
+        person_type="INTERNAL",
+    )
+    recommendation = TrialRecommendationRequest.objects.create(
+        trial=trial,
+        pool="IDLE",
+        status="SUCCEEDED",
+        requested_by_id=user_id,
+        idempotency_key="process-sec-source",
+        request_hash="s" * 64,
+    )
+    candidate = TrialResourceCandidate.objects.create(
+        recommendation_request=recommendation,
+        person=person,
+        source_pool="IDLE",
+        stable_subject_key=f"person:{person.pk}",
+        display_name_snapshot=person.name,
+        employee_no_snapshot=person.employee_no,
+    )
+    secondment = TrialSecondmentRequest.objects.create(
+        trial=trial,
+        candidate=candidate,
+        person=person,
+        requested_by_id=user_id,
+        idempotency_key="process-sec",
+        request_hash="t" * 64,
+        status="PENDING",
+        dispatch_status="SENT",
+        external_provider="talent-test",
+        external_request_id="EXT-PROCESS-SEC",
+    )
+    event = services.ingest_verified_trial_resource_event(
+        {
+            "provider": "talent-test",
+            "event_key": "evt-process-sec",
+            "resource_kind": "secondment",
+            "external_request_id": "EXT-PROCESS-SEC",
+            "event_version": 1,
+            "occurred_at": "2026-09-21T08:01:00Z",
+            "normalized_payload": {"status": "APPROVED", "reason": "同意借调"},
+        }
+    )
+
+    services.process_trial_resource_inbox_event(event["inbox_id"])
+
+    secondment.refresh_from_db()
+    inbox = IntegrationInboxEvent.objects.get(pk=event["inbox_id"])
+    assert secondment.status == "APPROVED"
+    assert (
+        ProjectMember.objects.filter(
+            project=project,
+            person=person,
+            project_role="TRIAL_PARTICIPANT",
+        ).count()
+        == 1
+    )
+    assert inbox.status == "PROCESSED"
+    assert inbox.attempt_count == 1
+
+
+def test_processing_routes_recruitment_without_direct_project_membership():
+    _pmo, pm, project, trial = _approved_trial()
+    from modules.annotation.models import ProjectMember
+    from modules.hr.models import Person, RecruitmentDemand, RecruitmentDemandPerson
+    from modules.integration import services
+
+    demand = RecruitmentDemand.objects.create(
+        demand_type=RecruitmentDemand.DemandType.TRIAL,
+        project=project,
+        trial=trial,
+        initiation_application=project.initiation,
+        requested_by_id=int(pm.session["_auth_user_id"]),
+        headcount=1,
+        requirement_text="内部试标人员",
+        status="DRAFT",
+        dispatch_status="SENT",
+        idempotency_key="process-hire",
+        request_hash="h" * 64,
+        external_provider="talent-test",
+        external_request_id="EXT-PROCESS-HIRE",
+    )
+    person = Person.objects.create(
+        employee_no="PROCESS-HIRE-1",
+        name="处理招聘人员",
+        status="ACTIVE",
+        person_type="INTERNAL",
+    )
+    event = services.ingest_verified_trial_resource_event(
+        {
+            "provider": "talent-test",
+            "event_key": "evt-process-hire",
+            "resource_kind": "recruitment",
+            "external_request_id": "EXT-PROCESS-HIRE",
+            "event_version": 1,
+            "occurred_at": "2026-09-21T08:02:00Z",
+            "normalized_payload": {"person_id": person.pk},
+        }
+    )
+
+    services.process_trial_resource_inbox_event(event["inbox_id"])
+
+    inbox = IntegrationInboxEvent.objects.get(pk=event["inbox_id"])
+    assert RecruitmentDemandPerson.objects.filter(demand=demand, person=person).count() == 1
+    assert ProjectMember.objects.filter(project=project, person=person).count() == 0
+    assert inbox.status == "PROCESSED"
+
+
+def test_processing_ignores_stale_event_and_conflicts_on_same_processed_version():
+    _pmo, pm, _project, trial = _approved_trial()
+    from modules.annotation.models import TrialRecommendationRequest
+    from modules.integration import services
+    from modules.integration.models import IntegrationSyncFailure
+
+    request = TrialRecommendationRequest.objects.create(
+        trial=trial,
+        pool="IDLE",
+        status="RUNNING",
+        dispatch_status="SENT",
+        requested_by_id=int(pm.session["_auth_user_id"]),
+        idempotency_key="ordering-rec",
+        request_hash="o" * 64,
+        external_provider="talent-test",
+        external_request_id="EXT-ORDERING-REC",
+    )
+    version_two = services.ingest_verified_trial_resource_event(
+        _recommendation_event(
+            event_key="evt-ordering-v2",
+            external_request_id="EXT-ORDERING-REC",
+            event_version=2,
+            normalized_payload={
+                "status": "FAILED",
+                "error_code": "NO_MATCH",
+                "candidates": [],
+            },
+        )
+    )
+    services.process_trial_resource_inbox_event(version_two["inbox_id"])
+    version_one = services.ingest_verified_trial_resource_event(
+        _recommendation_event(
+            event_key="evt-ordering-v1",
+            external_request_id="EXT-ORDERING-REC",
+            event_version=1,
+            normalized_payload={
+                "status": "FAILED",
+                "error_code": "OLDER_RESULT",
+                "candidates": [],
+            },
+        )
+    )
+    services.process_trial_resource_inbox_event(version_one["inbox_id"])
+    same_version = services.ingest_verified_trial_resource_event(
+        _recommendation_event(
+            event_key="evt-ordering-v2-conflict",
+            external_request_id="EXT-ORDERING-REC",
+            event_version=2,
+            normalized_payload={
+                "status": "FAILED",
+                "error_code": "CONFLICTING_RESULT",
+                "candidates": [],
+            },
+        )
+    )
+    services.process_trial_resource_inbox_event(same_version["inbox_id"])
+
+    request.refresh_from_db()
+    stale = IntegrationInboxEvent.objects.get(pk=version_one["inbox_id"])
+    conflict = IntegrationInboxEvent.objects.get(pk=same_version["inbox_id"])
+    failure = IntegrationSyncFailure.objects.get(status="CONFLICT")
+    assert request.error_code == "NO_MATCH"
+    assert stale.status == "IGNORED_STALE"
+    assert conflict.status == "CONFLICT"
+    assert conflict.error_code == "EVENT_VERSION_CONFLICT"
+    assert "CONFLICTING_RESULT" not in json.dumps(failure.details)
+
+
+def test_processing_unknown_request_is_a_deterministic_failure():
+    from modules.integration import services
+
+    event = services.ingest_verified_trial_resource_event(
+        _recommendation_event(
+            event_key="evt-unknown-request",
+            external_request_id="EXT-UNKNOWN",
+        )
+    )
+
+    result = services.process_trial_resource_inbox_event(event["inbox_id"])
+
+    inbox = IntegrationInboxEvent.objects.get(pk=event["inbox_id"])
+    assert result["status"] == "FAILED"
+    assert inbox.status == "FAILED"
+    assert inbox.error_code == "UNKNOWN_EXTERNAL_REQUEST"
+
+
+def test_processing_business_validation_error_is_a_deterministic_failure():
+    _pmo, pm, _project, trial = _approved_trial()
+    from modules.annotation.models import TrialRecommendationRequest
+    from modules.integration import services
+
+    TrialRecommendationRequest.objects.create(
+        trial=trial,
+        pool="IDLE",
+        status="RUNNING",
+        dispatch_status="SENT",
+        requested_by_id=int(pm.session["_auth_user_id"]),
+        idempotency_key="invalid-payload-rec",
+        request_hash="v" * 64,
+        external_provider="talent-test",
+        external_request_id="EXT-INVALID-PAYLOAD",
+    )
+    event = services.ingest_verified_trial_resource_event(
+        _recommendation_event(
+            event_key="evt-invalid-business-payload",
+            external_request_id="EXT-INVALID-PAYLOAD",
+            normalized_payload={"status": "FAILED", "error_code": "", "candidates": []},
+        )
+    )
+
+    services.process_trial_resource_inbox_event(event["inbox_id"])
+
+    inbox = IntegrationInboxEvent.objects.get(pk=event["inbox_id"])
+    assert inbox.status == "FAILED"
+    assert inbox.error_code == "BUSINESS_STATE_REJECTED"
+
+
+def test_processing_result_for_ended_trial_is_a_deterministic_failure():
+    _pmo, pm, project, trial = _approved_trial()
+    from modules.annotation.models import TrialRecommendationRequest
+    from modules.integration import services
+
+    TrialRecommendationRequest.objects.create(
+        trial=trial,
+        pool="IDLE",
+        status="RUNNING",
+        dispatch_status="SENT",
+        requested_by_id=int(pm.session["_auth_user_id"]),
+        idempotency_key="ended-trial-rec",
+        request_hash="e" * 64,
+        external_provider="talent-test",
+        external_request_id="EXT-ENDED-TRIAL",
+    )
+    project.status = "OPERATING"
+    project.save(update_fields=["status", "updated_at"])
+    event = services.ingest_verified_trial_resource_event(
+        _recommendation_event(
+            event_key="evt-ended-trial",
+            external_request_id="EXT-ENDED-TRIAL",
+            normalized_payload={
+                "status": "FAILED",
+                "error_code": "LATE_RESULT",
+                "candidates": [],
+            },
+        )
+    )
+
+    services.process_trial_resource_inbox_event(event["inbox_id"])
+
+    inbox = IntegrationInboxEvent.objects.get(pk=event["inbox_id"])
+    assert inbox.status == "FAILED"
+    assert inbox.error_code == "BUSINESS_STATE_REJECTED"
+
+
+def test_processing_recruitment_with_unknown_person_is_a_deterministic_failure():
+    _pmo, pm, project, trial = _approved_trial()
+    from modules.hr.models import RecruitmentDemand
+    from modules.integration import services
+
+    RecruitmentDemand.objects.create(
+        demand_type=RecruitmentDemand.DemandType.TRIAL,
+        project=project,
+        trial=trial,
+        initiation_application=project.initiation,
+        requested_by_id=int(pm.session["_auth_user_id"]),
+        headcount=1,
+        requirement_text="内部试标人员",
+        status="DRAFT",
+        dispatch_status="SENT",
+        idempotency_key="unknown-person-hire",
+        request_hash="u" * 64,
+        external_provider="talent-test",
+        external_request_id="EXT-UNKNOWN-PERSON",
+    )
+    event = services.ingest_verified_trial_resource_event(
+        {
+            "provider": "talent-test",
+            "event_key": "evt-unknown-person",
+            "resource_kind": "recruitment",
+            "external_request_id": "EXT-UNKNOWN-PERSON",
+            "event_version": 1,
+            "occurred_at": "2026-09-21T08:03:00Z",
+            "normalized_payload": {"person_id": 999999},
+        }
+    )
+
+    services.process_trial_resource_inbox_event(event["inbox_id"])
+
+    inbox = IntegrationInboxEvent.objects.get(pk=event["inbox_id"])
+    assert inbox.status == "FAILED"
+    assert inbox.error_code == "BUSINESS_STATE_REJECTED"

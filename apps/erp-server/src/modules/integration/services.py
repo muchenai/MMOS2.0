@@ -13,6 +13,10 @@ from .use_cases.trial_resource_dispatch import (
     schedule_trial_resource_dispatch,
 )
 from .use_cases.trial_resource_inbox import ingest_verified_trial_resource_event
+from .use_cases.trial_resource_processing import (
+    RetryableInboxProcessingError,
+    process_trial_resource_inbox_event,
+)
 
 __all__ = [
     "AUTHORIZE_URL",
@@ -27,4 +31,6 @@ __all__ = [
     "schedule_trial_resource_dispatch",
     "recover_trial_resource_dispatches",
     "ingest_verified_trial_resource_event",
+    "RetryableInboxProcessingError",
+    "process_trial_resource_inbox_event",
 ]
