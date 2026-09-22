@@ -50,7 +50,7 @@ export function buildNavigation({
     ...(baseDataItems.length
       ? [{ key: "base-data", label: "基础数据", children: baseDataItems }]
       : []),
-    { key: "system-management", label: "系统管理", children: systemItems },
+    { key: "system-management", label: "账号与系统", children: systemItems },
   ];
 }
 

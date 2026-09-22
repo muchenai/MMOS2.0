@@ -4,7 +4,7 @@
 body {
   margin: 0;
   min-width: 320px;
-  background: #f8fafc;
+  background: #f6f8fb;
 }
 .erp-shell {
   min-height: 100vh;
@@ -36,10 +36,23 @@ body {
   justify-content: space-between;
   gap: 12px;
   padding: 0 24px;
-  border-bottom: 1px solid #e2e8f0;
+  background: #fff;
+  border-bottom: 1px solid #dbe3ee;
 }
 .erp-content {
   padding: 24px;
+  background: #f6f8fb;
+}
+.erp-breadcrumbs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.erp-breadcrumbs .ant-typography {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .erp-workspace {
   display: grid;
@@ -78,7 +91,7 @@ body {
   left: 8px;
   transform: translateY(-160%);
   padding: 8px 16px;
-  background: #1d4ed8;
+  background: #2563eb;
   color: white;
   z-index: 1500;
 }
@@ -98,6 +111,22 @@ body {
   }
   .erp-topbar {
     padding: 0 12px;
+  }
+  .erp-topbar > .ant-space:first-child {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .erp-topbar > .ant-space:first-child > .ant-space-item:last-child {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .erp-topbar > .ant-space:last-child {
+    flex: 0 0 auto;
+  }
+  .erp-breadcrumbs {
+    max-width: 100%;
   }
   .erp-user-name {
     display: none;

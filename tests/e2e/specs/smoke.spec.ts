@@ -50,9 +50,9 @@ test("authorized layout navigates and logs out", async ({ page }, testInfo) => {
   await page.route("**/api/v1/annotation-projects/capabilities", (route) =>
     route.fulfill({
       json: {
-        can_view_projects: false,
-        can_edit_projects: false,
-        manage_all_projects: false,
+        can_view_projects: true,
+        can_edit_projects: true,
+        manage_all_projects: true,
         manage_customers: false,
         manage_people: false,
         manage_person_links: false,
@@ -62,10 +62,23 @@ test("authorized layout navigates and logs out", async ({ page }, testInfo) => {
   );
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "工作台" })).toBeVisible();
+  await expect(page.getByText("项目中心")).toBeVisible();
+  await page.getByText("项目中心").click();
+  await expect(
+    page.getByRole("menuitem", { name: "项目主库" }),
+  ).toBeVisible();
+  await expect
+    .poll(() =>
+      page
+        .locator(".erp-content")
+        .evaluate((element) => getComputedStyle(element).backgroundColor),
+    )
+    .toBe("rgb(246, 248, 251)");
   await page.screenshot({
     path: testInfo.outputPath("workspace.png"),
     fullPage: true,
   });
+  await page.getByText("账号与系统").click();
   await page.getByRole("menuitem", { name: "我的账号" }).click();
   await expect(page.getByText("E001")).toBeVisible();
   await page.getByRole("menuitem", { name: "系统说明" }).click();
@@ -111,6 +124,14 @@ test("mobile shell and unauthorized audit route", async ({ page }) => {
   );
   await page.goto("/audit");
   await expect(page.getByText("对象不存在或当前账号无权访问")).toBeVisible();
+  await page.goto("/");
+  await page.getByRole("button", { name: "打开导航" }).click();
+  const drawer = page.locator(".erp-mobile-navigation");
+  await expect(drawer).toBeVisible();
+  await drawer.getByText("账号与系统").click();
+  await drawer.getByRole("menuitem", { name: "我的账号" }).click();
+  await expect(page.getByText("E001")).toBeVisible();
+  await expect(drawer).not.toBeVisible();
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
