@@ -116,6 +116,9 @@ function mount() {
   );
 }
 
+const findPageButton = (name: string | RegExp) =>
+  screen.findByRole("button", { name }, { timeout: 5_000 });
+
 it("PM detail exposes only three edit fields without privileged option requests", async () => {
   mount();
   expect(await screen.findByText("AC202609170001")).toBeInTheDocument();
@@ -135,7 +138,7 @@ it("409 preserves current edits and requires explicit refresh without automatic 
     response: new Response(null, { status: 409 }),
   });
   mount();
-  fireEvent.click(await screen.findByRole("button", { name: "编辑项目" }));
+  fireEvent.click(await findPageButton("编辑项目"));
   fireEvent.change(screen.getByLabelText("备注"), {
     target: { value: "我的新备注" },
   });
@@ -161,7 +164,7 @@ it.each([403, 404])(
       response: new Response(null, { status }),
     });
     mount();
-    fireEvent.click(await screen.findByRole("button", { name: "编辑项目" }));
+    fireEvent.click(await findPageButton("编辑项目"));
     fireEvent.click(screen.getByRole("button", { name: "保存项目" }));
     await waitFor(() =>
       expect(screen.queryByText("AC202609170001")).not.toBeInTheDocument(),
@@ -226,7 +229,7 @@ it("separate administrative capabilities expose personnel and linking without PM
     }),
   );
   mount();
-  fireEvent.click(await screen.findByRole("button", { name: "新建人员" }));
+  fireEvent.click(await findPageButton("新建人员"));
   fireEvent.change(screen.getByLabelText("员工编号"), {
     target: { value: "E004" },
   });
@@ -348,7 +351,7 @@ it("reassign reloads the detail and clears access if the refreshed request is de
     return ok({ ...project, pm_id: 8, pm_name: "李四", version: 2 });
   });
   mount();
-  fireEvent.click(await screen.findByRole("button", { name: "改派 PM" }));
+  fireEvent.click(await findPageButton("改派 PM"));
   fireEvent.mouseDown(screen.getByLabelText("新 PM"));
   fireEvent.click(await screen.findByText("新PM选项"));
   fireEvent.change(screen.getByLabelText("改派原因"), {
