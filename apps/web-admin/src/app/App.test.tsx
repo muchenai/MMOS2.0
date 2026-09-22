@@ -19,6 +19,15 @@ const authorized = {
     permissions: [],
   },
 };
+const pmCapabilities = {
+  can_view_projects: true,
+  can_edit_projects: true,
+  manage_all_projects: false,
+  manage_customers: false,
+  manage_people: false,
+  manage_person_links: false,
+  person_id: 7,
+};
 
 function renderApp() {
   return render(
@@ -48,6 +57,47 @@ describe("App", () => {
       screen.getByText("为单人开发收敛的企业经营管理 ERP"),
     ).toBeInTheDocument();
     expect(screen.queryByText("agent-service")).not.toBeInTheDocument();
+  });
+
+  it("renders grouped project navigation from backend capabilities", async () => {
+    get.mockImplementation((path: string) =>
+      Promise.resolve({
+        data:
+          path === "/api/v1/iam/session" ? authorized : pmCapabilities,
+        response: new Response(null, { status: 200 }),
+      }),
+    );
+    renderApp();
+
+    fireEvent.click(await screen.findByText("项目中心"));
+    expect(await screen.findByText("项目主库")).toBeInTheDocument();
+    expect(screen.getByText("可承接需求")).toBeInTheDocument();
+    expect(screen.queryByText("需求管理")).not.toBeInTheDocument();
+  });
+
+  it("routes an eligible PM to the available requirement list", async () => {
+    window.history.replaceState(null, "", "/available-requirements");
+    get.mockImplementation((path: string) => {
+      const data =
+        path === "/api/v1/iam/session"
+          ? authorized
+          : path === "/api/v1/annotation-projects/capabilities"
+            ? pmCapabilities
+            : { count: 0, items: [] };
+      return Promise.resolve({
+        data,
+        response: new Response(null, { status: 200 }),
+      });
+    });
+    renderApp();
+
+    expect(
+      await screen.findByRole(
+        "heading",
+        { name: "可承接需求" },
+        { timeout: 5_000 },
+      ),
+    ).toBeInTheDocument();
   });
 
   it("does not expose the shell when SSO is not configured", async () => {
