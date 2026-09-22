@@ -1083,3 +1083,9 @@ Expected: 计划内提交清晰可追溯，工作区干净；未执行或受环�
 | E2E 文件独立 TypeScript 检查 | 通过，响应类型引用生成契约 |
 | 真实 PostgreSQL 项目 E2E | 2 项通过，运行器确认删除所属临时数据库 |
 | 既有日志噪声 | Vitest 仍输出 jsdom CSS stylesheet 解析提示；未关闭日志或测试以隐藏 |
+
+## 最终审查修复记录
+
+- 整分支审查发现并复现了申请审核迟到响应丢失、试标旧版本响应覆盖新版本、提交态申请缺少撤回入口，以及申请列表缺少申请编号和时间列。
+- 修复提交：`f00ce95 fix: close application and trial lifecycle races`。申请审核 mutation 提升到按申请 ID 键控的详情页；试标按 `trial_id` 和版本号单调合并；撤回权限与编辑权限分离；列表补齐申请编号、提交时间和更新时间。
+- 修复范围独立复审结论为 Approved；聚焦回归 57 项、完整前端 107 项、后端 371 项和真实 PostgreSQL + Chromium E2E 2 项均通过。
