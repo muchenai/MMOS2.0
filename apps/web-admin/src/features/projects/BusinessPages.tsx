@@ -13,6 +13,7 @@ import {
 } from "./RequirementsPage";
 import { ApplicationDetailPage } from "../applications/ApplicationDetailPage";
 import { ApplicationListPage } from "../applications/ApplicationListPage";
+import { TrialDetailPage } from "../trials/TrialDetailPage";
 
 export default function BusinessPages({
   path,
@@ -87,6 +88,17 @@ export default function BusinessPages({
           onCreated={(project) => navigate(`/projects/${project.project_id}`)}
         />
       </ObjectDetailPage>
+    );
+  const trial = /^\/projects\/(\d+)\/trial$/.exec(path);
+  if (trial && capabilities.can_view_projects)
+    return (
+      <TrialDetailPage
+        key={path}
+        projectId={Number(trial[1])}
+        canEdit={capabilities.can_edit_projects}
+        manageAll={capabilities.manage_all_projects}
+        navigate={navigate}
+      />
     );
   const match = /^\/projects\/(\d+)$/.exec(path);
   if (match && capabilities.can_view_projects)

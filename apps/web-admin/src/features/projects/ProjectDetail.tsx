@@ -49,6 +49,11 @@ export function ProjectDetail({
         <Space wrap>
           <Button onClick={() => navigate("/projects")}>返回项目列表</Button>
           <Button onClick={refresh}>刷新项目</Button>
+          {["TRIAL", "TRIAL_SUCCEEDED", "RETROSPECTIVE", "TRIAL_FAILED"].includes(project.status) && (
+            <Button onClick={() => navigate(`/projects/${project.project_id}/trial`)}>
+              试标管理
+            </Button>
+          )}
           {!mode && project.can_edit && (
             <Button onClick={() => setMode("edit")}>编辑项目</Button>
           )}
