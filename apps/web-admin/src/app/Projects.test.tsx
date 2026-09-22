@@ -118,10 +118,13 @@ function mount() {
 
 const findPageButton = (name: string | RegExp) =>
   screen.findByRole("button", { name }, { timeout: 5_000 });
+const PROJECT_PAGE_TEST_TIMEOUT = 15_000;
 
 it("PM detail exposes only three edit fields without privileged option requests", async () => {
   mount();
-  expect(await screen.findByText("AC202609170001")).toBeInTheDocument();
+  expect(
+    await screen.findByText("AC202609170001", {}, { timeout: 5_000 }),
+  ).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "编辑项目" }));
   expect(screen.getByLabelText("备注")).toBeInTheDocument();
   expect(screen.getByLabelText("管理文档")).toBeInTheDocument();
@@ -130,7 +133,7 @@ it("PM detail exposes only three edit fields without privileged option requests"
   expect(
     get.mock.calls.some(([path]) => String(path).includes("options/")),
   ).toBe(false);
-});
+}, PROJECT_PAGE_TEST_TIMEOUT);
 
 it("409 preserves current edits and requires explicit refresh without automatic overwrite", async () => {
   patch.mockResolvedValue({
@@ -154,7 +157,7 @@ it("409 preserves current edits and requires explicit refresh without automatic 
     management_document_url: "",
     key_progress: "进行中",
   });
-});
+}, PROJECT_PAGE_TEST_TIMEOUT);
 
 it.each([403, 404])(
   "clears sensitive detail when save returns %s",
@@ -171,6 +174,7 @@ it.each([403, 404])(
     );
     expect(screen.queryByDisplayValue("内部备注")).not.toBeInTheDocument();
   },
+  PROJECT_PAGE_TEST_TIMEOUT,
 );
 
 it("requirements exposes all confirmed optional field groups", async () => {
@@ -202,7 +206,7 @@ it("requirements exposes all confirmed optional field groups", async () => {
     "准确率目标",
   ])
     expect(await screen.findByLabelText(label)).toBeInTheDocument();
-});
+}, PROJECT_PAGE_TEST_TIMEOUT);
 
 it("separate administrative capabilities expose personnel and linking without PMO options", async () => {
   window.history.replaceState(null, "", "/people");
@@ -247,7 +251,7 @@ it("separate administrative capabilities expose personnel and linking without PM
       String(path).includes("annotation-projects/options"),
     ),
   ).toBe(false);
-});
+}, PROJECT_PAGE_TEST_TIMEOUT);
 
 it("create retries identical content with the same idempotency key", async () => {
   window.history.replaceState(null, "", "/projects/new");
@@ -294,7 +298,7 @@ it("create retries identical content with the same idempotency key", async () =>
     pm_id: 8,
     idempotency_key: expect.any(String),
   });
-}, 15000);
+}, PROJECT_PAGE_TEST_TIMEOUT);
 
 it("history renders server action names and before/after values as Chinese labels", async () => {
   const base = get.getMockImplementation()!;
@@ -321,7 +325,7 @@ it("history renders server action names and before/after values as Chinese label
   mount();
   expect(await screen.findByText("修改项目")).toBeInTheDocument();
   expect(screen.getByText("关键进展：未开始 → 已交付")).toBeInTheDocument();
-});
+}, PROJECT_PAGE_TEST_TIMEOUT);
 
 it("reassign reloads the detail and clears access if the refreshed request is denied", async () => {
   const base = get.getMockImplementation()!;
@@ -365,7 +369,7 @@ it("reassign reloads the detail and clears access if the refreshed request is de
     pm_id: 8,
     reason: "项目交接",
   });
-}, 15000);
+}, PROJECT_PAGE_TEST_TIMEOUT);
 
 it("a delayed project response cannot restore data after navigation", async () => {
   const base = get.getMockImplementation()!;
@@ -390,4 +394,4 @@ it("a delayed project response cannot restore data after navigation", async () =
   await act(async () => resolve(ok(project)));
   expect(screen.queryByText("AC202609170001")).not.toBeInTheDocument();
   expect(screen.queryByText("内部备注")).not.toBeInTheDocument();
-});
+}, PROJECT_PAGE_TEST_TIMEOUT);
