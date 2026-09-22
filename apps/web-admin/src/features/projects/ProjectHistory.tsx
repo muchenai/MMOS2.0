@@ -1,4 +1,4 @@
-import { Descriptions, Divider, Table, Typography } from "antd";
+import { Alert, Descriptions, Divider, Table, Typography } from "antd";
 import type { Schema } from "./api";
 import { FieldDetails } from "./Fields";
 import {
@@ -8,6 +8,7 @@ import {
   projectStatusLabel,
   requirementGroups,
 } from "./fieldDefinitions";
+import { parseRequirementSnapshot } from "./model/snapshot";
 
 const labels: Record<string, string> = {
   project_name: "项目名称",
@@ -65,6 +66,7 @@ export function ProjectHistory({
   history: Schema["ProjectHistory"];
 }) {
   const application = history.application;
+  const requirement = parseRequirementSnapshot(application.snapshot);
   return (
     <>
       <Divider titlePlacement="left">创建申请快照</Divider>
@@ -97,16 +99,27 @@ export function ProjectHistory({
         ]}
         values={application.snapshot}
       />
-      <Typography.Title level={4}>
-        原始需求（版本 {application.snapshot.requirement.version}）
-      </Typography.Title>
-      <FieldDetails
-        fields={[
-          { name: "customer_id", label: "原客户编号" },
-          ...requirementGroups.flatMap((group) => group.fields),
-        ]}
-        values={application.snapshot.requirement}
-      />
+      {requirement ? (
+        <>
+          <Typography.Title level={4}>
+            原始需求（版本 {requirement.version}）
+          </Typography.Title>
+          <FieldDetails
+            fields={[
+              { name: "customer_id", label: "原客户编号" },
+              ...requirementGroups.flatMap((group) => group.fields),
+            ]}
+            values={requirement}
+          />
+        </>
+      ) : (
+        <Alert
+          type="warning"
+          showIcon
+          title="原始需求快照格式不完整"
+          description="项目与操作历史仍可查看，请联系管理员检查历史数据。"
+        />
+      )}
       <Divider titlePlacement="left">状态流转</Divider>
       <Table
         rowKey="history_id"
