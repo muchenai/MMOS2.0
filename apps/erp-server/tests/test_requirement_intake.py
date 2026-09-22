@@ -46,6 +46,50 @@ def settings_override(settings):
     settings.SESSION_COOKIE_SECURE = False
 
 
+def _claimed_application_for_access_test(employee_no):
+    pmo = _actor(f"PMO-{employee_no}", admin=True)
+    pm = _actor(employee_no, permissions=("annotation.view_project",))
+    person = Person.objects.create(employee_no=employee_no, name=f"{employee_no} PM")
+    customer = pmo.post(
+        "/api/v1/annotation-projects/customers",
+        {
+            "customer_code": employee_no,
+            "customer_name": f"{employee_no} 客户",
+            "project_prefix": "ACCESS",
+        },
+        content_type="application/json",
+    ).json()
+    requirement = pmo.post(
+        "/api/v1/annotation-projects/requirements",
+        {
+            "name": f"{employee_no} 需求",
+            "customer_id": customer["customer_id"],
+            "business_type": "标注",
+            "pricing_method": "按量",
+        },
+        content_type="application/json",
+    ).json()
+    submitted = pmo.post(
+        f"/api/v1/annotation-projects/requirements/{requirement['id']}/submit",
+        {"version": requirement["version"]},
+        content_type="application/json",
+    )
+    assert submitted.status_code == 200, submitted.content
+    linked = pmo.post(
+        "/api/v1/iam/person-links",
+        {"user_id": pm.session.get("_auth_user_id"), "person_id": person.pk},
+        content_type="application/json",
+    )
+    assert linked.status_code == 200, linked.content
+    claimed = pm.post(
+        f"/api/v1/annotation-projects/requirements/{requirement['id']}/claim",
+        {"version": submitted.json()["version"], "idempotency_key": f"{employee_no}-claim"},
+        content_type="application/json",
+    )
+    assert claimed.status_code == 200, claimed.content
+    return pmo, pm, person, claimed.json()
+
+
 def test_submit_marks_complete_requirement_available_and_pm_can_read_it():
     pmo = _actor("PMO", admin=True)
     pm = _actor("PM", permissions=("annotation.view_project",))
@@ -234,6 +278,43 @@ def test_application_list_is_scoped_to_pm_and_pmo_can_see_all():
 
     unlinked = _actor("PM-LIST-UNLINKED", permissions=("annotation.view_project",))
     assert unlinked.get("/api/v1/annotation-projects/applications").status_code == 403
+
+
+def test_application_detail_requires_current_project_view_permission():
+    from django.contrib.auth.models import Permission
+
+    pmo, pm, _, application = _claimed_application_for_access_test("PM-DETAIL-ACCESS")
+    identity = FeishuIdentity.objects.get(pk=pm.session["iam_identity_id"])
+    identity.user.user_permissions.remove(
+        Permission.objects.get(content_type__app_label="annotation", codename="view_project")
+    )
+
+    response = pm.get(f"/api/v1/annotation-projects/applications/{application['id']}")
+
+    assert response.status_code == 403
+    pmo_response = pmo.get(f"/api/v1/annotation-projects/applications/{application['id']}")
+    assert pmo_response.status_code == 200
+
+
+def test_application_save_requires_current_active_internal_person():
+    pmo, pm, person, application = _claimed_application_for_access_test("PM-SAVE-ACCESS")
+    person.status = "INACTIVE"
+    person.save(update_fields=["status", "updated_at"])
+
+    response = pm.patch(
+        f"/api/v1/annotation-projects/applications/{application['id']}",
+        {
+            "version": application["version"],
+            "project_name": "不应保存",
+            "purpose": "权限已失效",
+        },
+        content_type="application/json",
+    )
+
+    assert response.status_code == 403
+    unchanged = pmo.get(f"/api/v1/annotation-projects/applications/{application['id']}").json()
+    assert unchanged["version"] == application["version"]
+    assert "project_name" not in unchanged["snapshot"]
 
 
 def test_claim_is_idempotent_for_same_pm_and_conflicts_for_different_requirement():

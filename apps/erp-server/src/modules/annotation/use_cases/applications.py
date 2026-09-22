@@ -24,10 +24,15 @@ from ..schemas import (
 from .creation import create_project_from_application
 
 
-def _pm_person(actor):
+def _active_project_person_id(actor):
     person_id = active_person_id(actor)
     if not person_id or not actor.has_perm("annotation.view_project"):
         raise PermissionDenied
+    return person_id
+
+
+def _pm_person(actor):
+    person_id = _active_project_person_id(actor)
     return get_object_or_404(Person, pk=person_id, status="ACTIVE", person_type="INTERNAL")
 
 
@@ -213,8 +218,11 @@ def _application_for_actor(actor, application_id, *, lock=False):
     query = _application_query()
     if lock:
         query = query.select_for_update(of=("self",))
+    person_id = None
+    if not actor.has_perm("annotation.manage_all_projects"):
+        person_id = _active_project_person_id(actor)
     application = get_object_or_404(query, pk=application_id)
-    if not actor.has_perm("annotation.manage_all_projects") and application.actor_id != actor.pk:
+    if person_id is not None and application.responsible_pm_id != person_id:
         raise PermissionDenied
     return application
 
@@ -226,9 +234,7 @@ def application_detail(actor, application_id):
 def applications(actor, *, status=None, search="", offset=0, limit=50):
     query = _application_query()
     if not actor.has_perm("annotation.manage_all_projects"):
-        person_id = active_person_id(actor)
-        if not person_id or not actor.has_perm("annotation.view_project"):
-            raise PermissionDenied
+        person_id = _active_project_person_id(actor)
         query = query.filter(responsible_pm_id=person_id)
     if status:
         query = query.filter(status=status)
