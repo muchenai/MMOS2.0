@@ -35,6 +35,7 @@ media/
 # Runtime data
 .tmp/
 .data/
+.worktrees/
 coverage/
 htmlcov/
 logs/
