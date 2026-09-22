@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Modal } from "antd";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { ApplicationDetailPage } from "./ApplicationDetailPage";
 import { ApplicationListPage } from "./ApplicationListPage";
 
@@ -14,11 +14,8 @@ vi.mock("../../shared/api/client", () => ({
 }));
 
 beforeEach(() => {
+  vi.restoreAllMocks();
   vi.resetAllMocks();
-});
-
-afterEach(() => {
-  Modal.destroyAll();
 });
 
 function application(id: number, projectName: string) {
@@ -229,6 +226,35 @@ it("confirms approval and opens the created project", async () => {
     }),
   );
   expect(navigate).toHaveBeenCalledWith("/projects/12");
+});
+
+it("destroys an obsolete approval confirmation and ignores its callback", async () => {
+  const confirm = vi.spyOn(Modal, "confirm");
+  get.mockResolvedValue({ data: submittedApplication, response: new Response() });
+  const view = render(
+    <ApplicationDetailPage id={7} manageAll navigate={vi.fn()} />,
+  );
+
+  fireEvent.click(await screen.findByRole("button", { name: "通过申请" }));
+  expect(
+    await screen.findByRole("button", { name: "确认通过" }),
+  ).toBeInTheDocument();
+  const obsoleteOnOk = confirm.mock.calls[0]?.[0].onOk;
+  expect(obsoleteOnOk).toBeTypeOf("function");
+
+  view.rerender(
+    <ApplicationDetailPage id={7} manageAll={false} navigate={vi.fn()} />,
+  );
+  await act(async () => {
+    await obsoleteOnOk?.();
+  });
+
+  expect(post).not.toHaveBeenCalled();
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("button", { name: "确认通过" }),
+    ).not.toBeInTheDocument(),
+  );
 });
 
 it("keeps the return form and reason after a conflict", async () => {

@@ -1,5 +1,5 @@
 import { Alert, Button, Form, Input, Modal, Space } from "antd";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation } from "../../shared/resource";
 import { applicationApi, type Application } from "./api";
 
@@ -21,17 +21,32 @@ export function ApplicationReviewPanel({
   const [returnOpen, setReturnOpen] = useState(false);
   const [form] = Form.useForm<ReturnFormValues>();
   const mutation = useMutation(onDenied);
+  const approval = useRef<ReturnType<typeof Modal.confirm> | null>(null);
+  const approvalGeneration = useRef(0);
+
+  useEffect(
+    () => () => {
+      approvalGeneration.current += 1;
+      approval.current?.destroy();
+      approval.current = null;
+    },
+    [application.id, application.status, application.version],
+  );
 
   if (application.status !== "SUBMITTED") return null;
 
   const approve = () => {
-    Modal.confirm({
+    approvalGeneration.current += 1;
+    const generation = approvalGeneration.current;
+    approval.current?.destroy();
+    approval.current = Modal.confirm({
       title: "确认通过立项申请？",
       content: "通过后将按当前申请创建项目。",
       okText: "确认通过",
       cancelText: "取消",
-      onOk: () =>
-        mutation.run(
+      onOk: () => {
+        if (generation !== approvalGeneration.current) return;
+        return mutation.run(
           () =>
             applicationApi.review(application.id, {
               version: application.version,
@@ -39,7 +54,8 @@ export function ApplicationReviewPanel({
               reason: "",
             }),
           onReviewed,
-        ),
+        );
+      },
     });
   };
 
