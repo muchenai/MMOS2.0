@@ -113,6 +113,46 @@ def _submitted_application():
     return pmo, pm, application["id"], submitted.json()
 
 
+def test_application_list_exposes_projection_and_filters_current_submission():
+    pmo, _, application_id, submitted = _submitted_application()
+
+    for search in ("审核项目", "审核需求", "审核 PM", "REVIEW-PM"):
+        response = pmo.get(
+            "/api/v1/annotation-projects/applications",
+            {"status": "SUBMITTED", "search": search},
+        )
+        assert response.status_code == 200, response.content
+        assert response.json()["count"] == 1
+        row = response.json()["items"][0]
+        assert row["id"] == application_id
+        assert row["requirement_name"] == "审核需求"
+        assert row["responsible_pm_name"] == "审核 PM"
+        assert row["responsible_pm_employee_no"] == "REVIEW-PM"
+        assert row["applicant_display_name"] == "REVIEW-PM"
+        assert row["submitted_at"] == submitted["submitted_at"]
+        assert row["project_code"] is None
+
+    assert (
+        pmo.get(
+            "/api/v1/annotation-projects/applications",
+            {"status": "RETURNED"},
+        ).json()["count"]
+        == 0
+    )
+
+
+def test_approved_application_projection_contains_stable_project_code():
+    pmo, _, application_id, submitted = _submitted_application()
+    approved = pmo.post(
+        f"/api/v1/annotation-projects/applications/{application_id}/review",
+        {"version": submitted["version"], "decision": "APPROVE"},
+        content_type="application/json",
+    )
+    assert approved.status_code == 200, approved.content
+    project = Project.objects.get(pk=approved.json()["project_id"])
+    assert approved.json()["project_code"] == project.project_code
+
+
 def test_non_pmo_cannot_review_project_application():
     _, pm, application_id, submitted = _submitted_application()
 

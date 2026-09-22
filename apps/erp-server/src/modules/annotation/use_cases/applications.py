@@ -2,6 +2,7 @@ import json
 
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from ninja.errors import HttpError
@@ -30,16 +31,36 @@ def _pm_person(actor):
     return get_object_or_404(Person, pk=person_id, status="ACTIVE", person_type="INTERNAL")
 
 
+def _application_query():
+    return ProjectInitiationRequest.objects.filter(
+        requirement__isnull=False,
+        responsible_pm__isnull=False,
+    ).select_related("requirement", "responsible_pm", "actor", "actor__logingrant", "project")
+
+
+def _current_submitted_at(application):
+    submissions = application.details.get("submissions", [])
+    return submissions[-1].get("submitted_at") if submissions else None
+
+
 def _application_result(application):
     return {
         "id": application.pk,
         "requirement_id": application.requirement_id,
+        "requirement_name": application.requirement.name,
         "responsible_pm_id": application.responsible_pm_id,
+        "responsible_pm_name": application.responsible_pm.name,
+        "responsible_pm_employee_no": application.responsible_pm.employee_no,
+        "applicant_display_name": (
+            application.actor.logingrant.display_name if application.actor_id else ""
+        ),
         "status": application.status,
         "version": application.version,
         "snapshot": application.snapshot,
         "project_id": application.project_id,
+        "project_code": application.project.project_code if application.project_id else None,
         "review": application.details.get("last_review"),
+        "submitted_at": _current_submitted_at(application),
         "created_at": application.created_at,
         "updated_at": application.updated_at,
     }
@@ -189,11 +210,9 @@ def review_application(actor, application_id, data):
 
 
 def _application_for_actor(actor, application_id, *, lock=False):
-    query = ProjectInitiationRequest.objects.filter(
-        requirement__isnull=False, responsible_pm__isnull=False
-    )
+    query = _application_query()
     if lock:
-        query = query.select_for_update()
+        query = query.select_for_update(of=("self",))
     application = get_object_or_404(query, pk=application_id)
     if not actor.has_perm("annotation.manage_all_projects") and application.actor_id != actor.pk:
         raise PermissionDenied
@@ -204,15 +223,23 @@ def application_detail(actor, application_id):
     return _application_result(_application_for_actor(actor, application_id))
 
 
-def applications(actor, *, offset=0, limit=50):
-    query = ProjectInitiationRequest.objects.filter(
-        requirement__isnull=False, responsible_pm__isnull=False
-    )
+def applications(actor, *, status=None, search="", offset=0, limit=50):
+    query = _application_query()
     if not actor.has_perm("annotation.manage_all_projects"):
         person_id = active_person_id(actor)
         if not person_id or not actor.has_perm("annotation.view_project"):
             raise PermissionDenied
         query = query.filter(responsible_pm_id=person_id)
+    if status:
+        query = query.filter(status=status)
+    search = search.strip()
+    if search:
+        query = query.filter(
+            Q(snapshot__project_name__icontains=search)
+            | Q(requirement__name__icontains=search)
+            | Q(responsible_pm__name__icontains=search)
+            | Q(responsible_pm__employee_no__icontains=search)
+        )
     query = query.order_by("-id")
     return {
         "count": query.count(),

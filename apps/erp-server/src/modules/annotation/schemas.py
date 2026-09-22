@@ -90,15 +90,31 @@ class RequirementClaim(StrictSchema):
     idempotency_key: NonEmpty = Field(max_length=128)
 
 
+ApplicationStatus = Literal[
+    "EDITING",
+    "SUBMITTED",
+    "RETURNED",
+    "APPROVED",
+    "WITHDRAWN",
+    "CREATED",
+]
+
+
 class InitiationApplicationOut(Schema):
     id: int
     requirement_id: int
+    requirement_name: str
     responsible_pm_id: int
-    status: str
+    responsible_pm_name: str
+    responsible_pm_employee_no: str
+    applicant_display_name: str
+    status: ApplicationStatus
     version: int
     snapshot: dict
     project_id: int | None
+    project_code: str | None
     review: dict | None
+    submitted_at: datetime | None
     created_at: datetime
     updated_at: datetime
 

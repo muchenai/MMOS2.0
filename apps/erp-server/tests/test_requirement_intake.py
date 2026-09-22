@@ -225,6 +225,16 @@ def test_application_list_is_scoped_to_pm_and_pmo_can_see_all():
     all_rows = pmo.get("/api/v1/annotation-projects/applications").json()
     assert all_rows["count"] == 2
 
+    searched = pm_one.get(
+        "/api/v1/annotation-projects/applications",
+        {"search": "列表需求2"},
+    )
+    assert searched.status_code == 200
+    assert searched.json() == {"count": 0, "items": []}
+
+    unlinked = _actor("PM-LIST-UNLINKED", permissions=("annotation.view_project",))
+    assert unlinked.get("/api/v1/annotation-projects/applications").status_code == 403
+
 
 def test_claim_is_idempotent_for_same_pm_and_conflicts_for_different_requirement():
     pmo = _actor("PMO-IDEMP", admin=True)

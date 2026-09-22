@@ -6,6 +6,7 @@ from . import services
 from .schemas import (
     ApplicationAction,
     ApplicationReview,
+    ApplicationStatus,
     ApplicationUpdate,
     ApplicationWithdraw,
     Capabilities,
@@ -107,8 +108,20 @@ def application_detail(request, application_id: int):
 
 
 @router.get("applications", response={200: InitiationApplicationPage, **ERRORS})
-def applications(request, offset: Offset = 0, limit: Limit = 50):
-    return services.applications(request.auth, offset=offset, limit=limit)
+def applications(
+    request,
+    status: ApplicationStatus | None = None,
+    search: str = "",
+    offset: Offset = 0,
+    limit: Limit = 50,
+):
+    return services.applications(
+        request.auth,
+        status=status,
+        search=search,
+        offset=offset,
+        limit=limit,
+    )
 
 
 @router.patch("applications/{application_id}", response={200: InitiationApplicationOut, **ERRORS})
