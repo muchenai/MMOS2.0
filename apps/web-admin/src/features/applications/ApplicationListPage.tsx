@@ -67,6 +67,7 @@ export function ApplicationListPage({
           onChange={(value) => {
             setStatus(value as ApplicationStatus | "ALL");
             setPage(1);
+            state.reload();
           }}
           items={[
             { key: "ALL", label: "全部申请" },
@@ -85,6 +86,7 @@ export function ApplicationListPage({
           onSearch={(value) => {
             setSearch(value.trim());
             setPage(1);
+            state.reload();
           }}
         />
         <Button onClick={state.reload}>刷新列表</Button>
@@ -106,7 +108,10 @@ export function ApplicationListPage({
             pageSize: PAGE_SIZE,
             total: state.data.count,
             showSizeChanger: false,
-            onChange: setPage,
+            onChange: (value) => {
+              setPage(value);
+              state.reload();
+            },
           }}
           columns={[
             {
