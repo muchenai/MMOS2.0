@@ -2,7 +2,7 @@
 
 ## 1. 文档信息
 
-- 文档状态：待用户评审
+- 文档状态：已确认
 - 设计日期：2026-09-22
 - 适用范围：`annotation` 后端模块、管理端申请与试标页面、OpenAPI 契约和项目闭环端到端测试
 - 技术基线：Django 5.2、Django Ninja、PostgreSQL 18、React 19、TypeScript 5.9、Ant Design 6
@@ -241,7 +241,7 @@ POST /api/v1/annotation-projects/projects
 - 父项目必须是根项目；
 - 不允许形成第三级、自关联或循环关联；
 - 责任 PM 必须是有效内部人员；
-- 需求必须是兼容流程已有的非 legacy、`ACTIVE` 记录；`AVAILABLE`、`CLAIMED`、`SUBMITTED` 等分阶段流程状态不得进入兼容入口；
+- 需求必须是兼容流程已有的非 legacy、`ACTIVE` 记录；`INCOMPLETE`、`AVAILABLE`、`CLAIMED` 等分阶段需求状态不得进入兼容入口；申请进入 `SUBMITTED` 时需求仍为 `CLAIMED`，因此也无法绕过审核；
 - 创建结果仍保留申请快照、状态历史和业务审计；
 - 不允许通过幂等重放绕过当前状态校验。
 
