@@ -1,12 +1,12 @@
 import { Alert, Button, Form, Input, Modal, Space } from "antd";
 import { useEffect, useRef, useState } from "react";
-import { useMutation } from "../../shared/resource";
+import type { useMutation } from "../../shared/resource";
 import { applicationApi, type Application } from "./api";
 
 export interface ApplicationReviewPanelProps {
   application: Application;
   onReviewed: (application: Application) => void;
-  onDenied: (error: Error) => void;
+  mutation: ReturnType<typeof useMutation>;
 }
 
 interface ReturnFormValues {
@@ -16,11 +16,10 @@ interface ReturnFormValues {
 export function ApplicationReviewPanel({
   application,
   onReviewed,
-  onDenied,
+  mutation,
 }: ApplicationReviewPanelProps) {
   const [returnOpen, setReturnOpen] = useState(false);
   const [form] = Form.useForm<ReturnFormValues>();
-  const mutation = useMutation(onDenied);
   const approval = useRef<ReturnType<typeof Modal.confirm> | null>(null);
   const approvalGeneration = useRef(0);
 
@@ -67,11 +66,7 @@ export function ApplicationReviewPanel({
           decision: "RETURN",
           reason,
         }),
-      (reviewed) => {
-        setReturnOpen(false);
-        form.resetFields();
-        onReviewed(reviewed);
-      },
+      onReviewed,
     );
   };
 

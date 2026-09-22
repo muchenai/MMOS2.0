@@ -26,6 +26,12 @@ function snapshotText(application: Application, key: string): string {
     : "-";
 }
 
+function timestamp(value: Application["submitted_at"]): string {
+  return value
+    ? new Date(value).toLocaleString("zh-CN", { hour12: false })
+    : "—";
+}
+
 export function ApplicationListPage({
   manageAll,
   navigate,
@@ -98,7 +104,7 @@ export function ApplicationListPage({
           rowKey="id"
           dataSource={state.data.items}
           locale={{ emptyText: "暂无申请" }}
-          scroll={{ x: 900 }}
+          scroll={{ x: 1300 }}
           onRow={(row) => ({
             onClick: () => navigate(`/applications/${row.id}`),
             style: { cursor: "pointer" },
@@ -114,6 +120,11 @@ export function ApplicationListPage({
             },
           }}
           columns={[
+            {
+              title: "申请编号",
+              dataIndex: "id",
+              render: (value: Application["id"]) => `#${value}`,
+            },
             {
               title: "项目名称",
               key: "project_name",
@@ -141,6 +152,8 @@ export function ApplicationListPage({
                 <Tag>{statusLabels[value]}</Tag>
               ),
             },
+            { title: "提交时间", dataIndex: "submitted_at", render: timestamp },
+            { title: "更新时间", dataIndex: "updated_at", render: timestamp },
             { title: "项目编号", dataIndex: "project_code", render: (value) => value ?? "-" },
             { title: "版本", dataIndex: "version" },
           ]}

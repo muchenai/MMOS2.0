@@ -509,6 +509,49 @@ it("adopts a pending result response after refreshing the same project", async (
   ).not.toBeInTheDocument();
 });
 
+it("keeps a newer refreshed trial and its material when an older mutation completes late", async () => {
+  load();
+  let finish!: (value: unknown) => void;
+  post.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+  page(true);
+  fireEvent.click(await screen.findByRole("button", { name: "登记成功" }));
+  fireEvent.click(screen.getByRole("button", { name: "提交试标结果" }));
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+
+  load({ ...failed, version: 3, failure_reason: "客户核定失败" });
+  fireEvent.click(screen.getByRole("button", { name: "刷新试标" }));
+  expect(await screen.findByText("待复盘")).toBeInTheDocument();
+  await act(async () => finish(ok(succeeded)));
+
+  expect(screen.getByText("待复盘")).toBeInTheDocument();
+  expect(screen.getByText("客户核定失败")).toBeInTheDocument();
+  expect(screen.getByRole("row", { name: /版本 3/ })).toBeInTheDocument();
+  expect(screen.queryByText("试标成功")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "完成复盘" }));
+  post.mockResolvedValue(ok({ ...failed, status: "FAILED", version: 4 }));
+  fireEvent.click(await screen.findByRole("button", { name: "确认完成" }));
+  await waitFor(() => expect(post).toHaveBeenLastCalledWith(
+    "/api/v1/annotation-projects/trials/{trial_id}/retrospective/complete",
+    expect.objectContaining({ body: { version: 3 } }),
+  ));
+  expect(await screen.findByText("试标失败")).toBeInTheDocument();
+});
+
+it("keeps a confirmed mutation version when a following refresh reads an older version", async () => {
+  load();
+  post.mockResolvedValue(ok(succeeded));
+  page();
+  fireEvent.click(await screen.findByRole("button", { name: "登记成功" }));
+  fireEvent.click(screen.getByRole("button", { name: "提交试标结果" }));
+  expect(await screen.findByText("试标成功")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "刷新试标" }));
+  await waitFor(() => expect(get).toHaveBeenCalledTimes(4));
+  expect(await screen.findByText("试标成功")).toBeInTheDocument();
+  expect(screen.getByRole("row", { name: /版本 2/ })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "登记成功" })).not.toBeInTheDocument();
+});
+
 it("clears a late correction denial after management capability is revoked", async () => {
   load(failed);
   let finish!: (value: unknown) => void;

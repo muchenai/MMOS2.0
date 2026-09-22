@@ -61,7 +61,11 @@ export interface ApplicationDetailPageProps {
   navigate: (path: string) => void;
 }
 
-export function ApplicationDetailPage({
+export function ApplicationDetailPage(props: ApplicationDetailPageProps) {
+  return <ApplicationDetail key={props.id} {...props} />;
+}
+
+function ApplicationDetail({
   id,
   manageAll,
   navigate,
@@ -72,9 +76,15 @@ export function ApplicationDetailPage({
       [id],
     ),
   );
-  const mutation = useMutation(state.deny);
   const [editing, setEditing] = useState(false);
   const [reviewed, setReviewed] = useState<Application>();
+  const deny = (error: Error) => {
+    setEditing(false);
+    setReviewed(undefined);
+    state.deny(error);
+  };
+  // Requests belong to the application, even if refresh removes the review panel.
+  const mutation = useMutation(deny);
 
   const refresh = () => {
     setEditing(false);
@@ -86,9 +96,13 @@ export function ApplicationDetailPage({
     return <ResourceState error={state.error} reload={refresh} />;
 
   const application =
-    reviewed?.id === state.data.id ? reviewed : state.data;
+    reviewed?.id === state.data.id && reviewed.version >= state.data.version
+      ? reviewed
+      : state.data;
   const editable =
     application.status === "EDITING" || application.status === "RETURNED";
+  const withdrawable = editable || application.status === "SUBMITTED";
+  const reviewable = manageAll && application.status === "SUBMITTED";
 
   return (
     <ObjectDetailPage
@@ -127,7 +141,7 @@ export function ApplicationDetailPage({
               提交审核
             </Button>
           )}
-          {editable && (
+          {withdrawable && (
             <Button
               danger
               loading={mutation.pending}
@@ -194,7 +208,7 @@ export function ApplicationDetailPage({
           },
         ]}
       />
-      {mutation.error && (
+      {mutation.error && !reviewable && (
         <Alert
           type="error"
           showIcon
@@ -259,12 +273,12 @@ export function ApplicationDetailPage({
           ]}
         />
       )}
-      {manageAll && application.status === "SUBMITTED" && (
+      {reviewable && (
         <div style={{ marginTop: 16 }}>
           <ApplicationReviewPanel
             application={application}
             onReviewed={setReviewed}
-            onDenied={state.deny}
+            mutation={mutation}
           />
         </div>
       )}

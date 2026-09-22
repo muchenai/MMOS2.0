@@ -25,6 +25,13 @@ const resultLabel = (value: string) =>
 const time = (value: string | null) =>
   value ? new Date(value).toLocaleString("zh-CN", { hour12: false }) : "—";
 
+function newestTrial(previous: Trial | undefined, incoming: Trial): Trial {
+  return previous?.trial_id === incoming.trial_id &&
+    previous.version > incoming.version
+    ? previous
+    : incoming;
+}
+
 export function TrialDetailPage(props: TrialDetailPageProps) {
   return <TrialDetail key={props.projectId} {...props} />;
 }
@@ -51,7 +58,10 @@ function TrialDetail({
     null,
   );
   const refresh = () => {
-    setUpdated(undefined);
+    // Preserve the highest known version while useResource hides the page.
+    setUpdated((previous) =>
+      state.data ? newestTrial(previous, state.data.trial) : previous,
+    );
     setMode(null);
     state.reload();
   };
@@ -63,13 +73,13 @@ function TrialDetail({
   // Writes belong to this project page, even while their form is unmounted.
   const mutation = useMutation(deny);
   const saved = (trial: Trial) => {
-    setUpdated(trial);
+    setUpdated((previous) => newestTrial(previous, trial));
     setMode(null);
   };
   if (!state.data)
     return <ResourceState error={state.error} reload={refresh} />;
   const { project } = state.data;
-  const trial = updated ?? state.data.trial;
+  const trial = newestTrial(updated, state.data.trial);
   const canRecord = canEdit && trial.status === "IN_PROGRESS" && !trial.result;
   const canCorrect =
     manageAll && ["SUCCEEDED", "RETROSPECTIVE"].includes(trial.status);
