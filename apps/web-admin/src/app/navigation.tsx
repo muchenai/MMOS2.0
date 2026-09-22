@@ -23,6 +23,10 @@ export function buildNavigation({
   if (capabilities.can_view_projects) {
     projectItems.push(
       { key: "/available-requirements", label: "可承接需求" },
+      {
+        key: "/applications",
+        label: capabilities.manage_all_projects ? "立项审核" : "我的申请",
+      },
       { key: "/projects", label: "项目主库" },
     );
   }

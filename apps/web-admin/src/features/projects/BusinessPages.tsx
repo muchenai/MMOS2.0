@@ -12,6 +12,7 @@ import {
   RequirementsList,
 } from "./RequirementsPage";
 import { ApplicationDetail } from "./ApplicationDetail";
+import { ApplicationListPage } from "../applications/ApplicationListPage";
 
 export default function BusinessPages({
   path,
@@ -37,6 +38,13 @@ export default function BusinessPages({
         readOnly
         availableOnly
         title="可承接需求"
+      />
+    );
+  if (path === "/applications" && capabilities.can_view_projects)
+    return (
+      <ApplicationListPage
+        manageAll={capabilities.manage_all_projects}
+        navigate={navigate}
       />
     );
   const application = /^\/applications\/(\d+)$/.exec(path);

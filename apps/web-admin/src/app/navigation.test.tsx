@@ -19,8 +19,19 @@ describe("buildNavigation", () => {
 
     expect(serialized).toContain("项目主库");
     expect(serialized).toContain("可承接需求");
+    expect(serialized).toContain("我的申请");
     expect(serialized).not.toContain("需求管理");
     expect(serialized).not.toContain("客户管理");
+  });
+
+  it("labels the application queue for PMO reviewers", () => {
+    const items = buildNavigation({
+      capabilities: { ...base, manage_all_projects: true },
+      canReadAudit: false,
+    });
+
+    expect(JSON.stringify(items)).toContain("立项审核");
+    expect(findNavigationLabel(items, "/applications/18")).toBe("立项审核");
   });
 
   it("shows independent administrative capabilities", () => {
