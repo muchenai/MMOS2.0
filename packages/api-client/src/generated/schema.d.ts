@@ -900,6 +900,8 @@ export interface components {
         };
         /** InitiationApplicationOut */
         InitiationApplicationOut: {
+            /** Applicant Display Name */
+            applicant_display_name: string;
             /**
              * Created At
              * Format: date-time
@@ -907,12 +909,20 @@ export interface components {
             created_at: string;
             /** Id */
             id: number;
+            /** Project Code */
+            project_code: string | null;
             /** Project Id */
             project_id: number | null;
             /** Requirement Id */
             requirement_id: number;
+            /** Requirement Name */
+            requirement_name: string;
+            /** Responsible Pm Employee No */
+            responsible_pm_employee_no: string;
             /** Responsible Pm Id */
             responsible_pm_id: number;
+            /** Responsible Pm Name */
+            responsible_pm_name: string;
             /** Review */
             review: {
                 [key: string]: unknown;
@@ -921,8 +931,13 @@ export interface components {
             snapshot: {
                 [key: string]: unknown;
             };
-            /** Status */
-            status: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "EDITING" | "SUBMITTED" | "RETURNED" | "APPROVED" | "WITHDRAWN" | "CREATED";
+            /** Submitted At */
+            submitted_at: string | null;
             /**
              * Updated At
              * Format: date-time
@@ -1833,6 +1848,8 @@ export interface operations {
     modules_annotation_api_applications: {
         parameters: {
             query?: {
+                status?: ("EDITING" | "SUBMITTED" | "RETURNED" | "APPROVED" | "WITHDRAWN" | "CREATED") | null;
+                search?: string;
                 offset?: number;
                 limit?: number;
             };

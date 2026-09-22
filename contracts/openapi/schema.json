@@ -427,6 +427,10 @@
       },
       "InitiationApplicationOut": {
         "properties": {
+          "applicant_display_name": {
+            "title": "Applicant Display Name",
+            "type": "string"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -435,6 +439,17 @@
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "project_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Code"
           },
           "project_id": {
             "anyOf": [
@@ -451,9 +466,21 @@
             "title": "Requirement Id",
             "type": "integer"
           },
+          "requirement_name": {
+            "title": "Requirement Name",
+            "type": "string"
+          },
+          "responsible_pm_employee_no": {
+            "title": "Responsible Pm Employee No",
+            "type": "string"
+          },
           "responsible_pm_id": {
             "title": "Responsible Pm Id",
             "type": "integer"
+          },
+          "responsible_pm_name": {
+            "title": "Responsible Pm Name",
+            "type": "string"
           },
           "review": {
             "anyOf": [
@@ -473,8 +500,28 @@
             "type": "object"
           },
           "status": {
+            "enum": [
+              "EDITING",
+              "SUBMITTED",
+              "RETURNED",
+              "APPROVED",
+              "WITHDRAWN",
+              "CREATED"
+            ],
             "title": "Status",
             "type": "string"
+          },
+          "submitted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted At"
           },
           "updated_at": {
             "format": "date-time",
@@ -489,12 +536,18 @@
         "required": [
           "id",
           "requirement_id",
+          "requirement_name",
           "responsible_pm_id",
+          "responsible_pm_name",
+          "responsible_pm_employee_no",
+          "applicant_display_name",
           "status",
           "version",
           "snapshot",
           "project_id",
+          "project_code",
           "review",
+          "submitted_at",
           "created_at",
           "updated_at"
         ],
@@ -2819,6 +2872,40 @@
       "get": {
         "operationId": "modules_annotation_api_applications",
         "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "EDITING",
+                    "SUBMITTED",
+                    "RETURNED",
+                    "APPROVED",
+                    "WITHDRAWN",
+                    "CREATED"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Search",
+              "type": "string"
+            }
+          },
           {
             "in": "query",
             "name": "offset",
