@@ -49,7 +49,7 @@ def test_simultaneous_first_idempotency_key_creates_once(setup_project):
         lambda actor: create_project(actor, payload), lambda actor: create_project(actor, payload)
     )
     assert results[0]["project_id"] == results[1]["project_id"]
-    assert Project.objects.count() == 1
+    assert Project.objects.count() == 2
     assert ProjectInitiationRequest.objects.count() == 1
 
 
@@ -70,17 +70,14 @@ def test_simultaneous_first_sequence_issues_unique_codes(setup_project):
 
 def test_parent_void_and_child_creation_cannot_both_succeed(setup_project):
     _, _, _, payload = setup_project
-    actor = User.objects.get(is_superuser=True)
-    parent = create_project(actor, payload)
+    parent = Project.objects.get(pk=payload["parent_id"])
     results = simultaneous(
-        lambda actor: create_project(
-            actor, {**payload, "parent_id": parent["project_id"], "idempotency_key": "child-race"}
-        ),
-        lambda actor: void_project(actor, parent["project_id"], {"version": 1, "reason": "取消"}),
+        lambda actor: create_project(actor, {**payload, "idempotency_key": "child-race"}),
+        lambda actor: void_project(actor, parent.pk, {"version": 1, "reason": "取消"}),
     )
     assert sum(isinstance(result, dict) for result in results) == 1
     assert 409 in results
-    parent_row = Project.objects.get(pk=parent["project_id"])
+    parent_row = Project.objects.get(pk=parent.pk)
     assert not (
         parent_row.status == "VOIDED" and parent_row.children.exclude(status="VOIDED").exists()
     )
@@ -88,8 +85,7 @@ def test_parent_void_and_child_creation_cannot_both_succeed(setup_project):
 
 def test_child_creation_and_parent_reassignment_have_consistent_lock_order(setup_project):
     _, _, _, payload = setup_project
-    actor = User.objects.get(is_superuser=True)
-    parent = create_project(actor, payload)
+    parent = Project.objects.get(pk=payload["parent_id"])
     replacement = Person.objects.create(employee_no="NEWPM", name="替补PM")
     results = simultaneous(
         lambda actor: create_project(
@@ -97,12 +93,11 @@ def test_child_creation_and_parent_reassignment_have_consistent_lock_order(setup
             {
                 **payload,
                 "pm_id": replacement.pk,
-                "parent_id": parent["project_id"],
                 "idempotency_key": "assign-race",
             },
         ),
         lambda actor: reassign_project(
-            actor, parent["project_id"], {"version": 1, "reason": "交接", "pm_id": replacement.pk}
+            actor, parent.pk, {"version": 1, "reason": "交接", "pm_id": replacement.pk}
         ),
     )
     assert all(isinstance(result, dict) for result in results)

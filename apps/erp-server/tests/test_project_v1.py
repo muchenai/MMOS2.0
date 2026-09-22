@@ -62,6 +62,8 @@ def admin():
 
 @pytest.fixture
 def setup_project(admin):
+    from modules.annotation.models import Project
+
     pm, user = actor("PM1", permissions=("annotation.view_project", "annotation.change_project"))
     person = Person.objects.create(employee_no="PM1", name="项目经理")
     result = post(admin, "/api/v1/iam/person-links", {"user_id": user.pk, "person_id": person.pk})
@@ -87,11 +89,24 @@ def setup_project(admin):
         },
     )
     assert requirement.status_code == 200, requirement.content
+    root = Project.objects.create(
+        project_code="COMPAT-ROOT-0001",
+        project_name="兼容根项目",
+        requirement_id=requirement.json()["id"],
+        customer_id=customer.json()["customer_id"],
+        pm=person,
+        purpose="兼容子项目父级",
+        status="WAITING_TRIAL",
+        is_legacy=False,
+        business_type="文本",
+        confidentiality_level="内部",
+    )
     payload = {
-        "project_name": "测试项目",
+        "project_name": "测试子项目",
         "requirement_id": requirement.json()["id"],
         "purpose": "首批试标",
         "pm_id": person.pk,
+        "parent_id": root.pk,
         "idempotency_key": "first",
     }
     return pm, user, person, payload
@@ -197,9 +212,65 @@ def test_create_is_immediate_atomic_and_idempotent(admin, setup_project):
     assert ProjectInitiationRequest.objects.filter(project_id=project["project_id"]).count() == 1
     assert ProjectStatusHistory.objects.filter(project_id=project["project_id"]).count() == 1
     assert post(admin, BASE + "projects", payload).json()["project_id"] == project["project_id"]
-    assert Project.objects.count() == 1
+    assert Project.objects.count() == 2
     assert post(admin, BASE + "projects", {**payload, "purpose": "不同"}).status_code == 409
     assert pm.get(BASE + f"projects/{project['project_id']}").status_code == 200
+
+
+@pytest.mark.parametrize("omit_parent", [False, True])
+def test_compat_create_requires_parent_and_rejects_root_idempotent_replay(
+    admin, setup_project, omit_parent
+):
+    from modules.annotation.models import Project, ProjectInitiationRequest
+
+    _, _, _, payload = setup_project
+    baseline_projects = Project.objects.count()
+    root_payload = {**payload, "parent_id": None, "idempotency_key": "root-bypass"}
+    if omit_parent:
+        root_payload.pop("parent_id")
+
+    first = post(admin, BASE + "projects", root_payload)
+    second = post(admin, BASE + "projects", root_payload)
+
+    assert first.status_code == second.status_code == 409
+    assert "根项目必须通过承接和审核流程创建" in first.json()["detail"]
+    assert Project.objects.count() == baseline_projects
+    assert not ProjectInitiationRequest.objects.filter(idempotency_key="root-bypass").exists()
+
+
+def test_compat_create_rejects_preexisting_successful_root_replay(admin, setup_project):
+    import hashlib
+    import json
+
+    from modules.annotation.models import Project, ProjectInitiationRequest
+    from modules.annotation.schemas import ProjectCreate
+    from modules.iam.models import User
+
+    _, _, _, payload = setup_project
+    root_payload = {**payload, "parent_id": None, "idempotency_key": "historical-root"}
+    # Seed a successful historical request using the persisted canonical format.
+    canonical = json.dumps(
+        ProjectCreate(**root_payload).model_dump(), sort_keys=True, separators=(",", ":")
+    )
+    previous = ProjectInitiationRequest.objects.create(
+        project_id=payload["parent_id"],
+        actor=User.objects.get(is_superuser=True),
+        idempotency_key="historical-root",
+        request_hash=hashlib.sha256(canonical.encode()).hexdigest(),
+        snapshot=json.loads(canonical),
+        status="CREATED",
+    )
+    baseline_projects = Project.objects.count()
+
+    replay = post(admin, BASE + "projects", root_payload)
+
+    assert replay.status_code == 409, replay.content
+    assert "根项目必须通过承接和审核流程创建" in replay.json()["detail"]
+    assert Project.objects.count() == baseline_projects
+    assert ProjectInitiationRequest.objects.count() == 1
+    previous.refresh_from_db()
+    assert previous.status == "CREATED"
+    assert previous.project_id == payload["parent_id"]
 
 
 def test_old_create_rejects_staged_requirement_on_idempotent_replay(admin, setup_project):
@@ -218,7 +289,7 @@ def test_old_create_rejects_staged_requirement_on_idempotent_replay(admin, setup
 
     replay = post(admin, BASE + "projects", payload)
     assert replay.status_code == 409, replay.content
-    assert Project.objects.count() == 1
+    assert Project.objects.count() == 2
     assert ProjectInitiationRequest.objects.count() == 1
 
 
@@ -226,7 +297,8 @@ def test_old_create_rejects_available_claimed_and_submitted_intake_states(admin,
     """All staged intake states must use the application/review path."""
     from modules.annotation.models import Project, ProjectInitiationRequest
 
-    pm, _, person, _ = setup_project
+    pm, _, person, payload = setup_project
+    baseline_projects = Project.objects.count()
     customer = post(
         admin,
         BASE + "customers",
@@ -262,10 +334,13 @@ def test_old_create_rejects_available_claimed_and_submitted_intake_states(admin,
         "requirement_id": requirement_id,
         "purpose": "旁路检查",
         "pm_id": person.pk,
+        "parent_id": payload["parent_id"],
         "idempotency_key": "staged-available",
     }
     available = post(admin, BASE + "projects", legacy_payload)
     assert available.status_code == 409, available.content
+    assert available.json()["detail"] == "需求必须通过承接和审核流程"
+    assert Project.objects.count() == baseline_projects
 
     claimed = pm.post(
         BASE + f"requirements/{requirement_id}/claim",
@@ -277,6 +352,8 @@ def test_old_create_rejects_available_claimed_and_submitted_intake_states(admin,
     claimed_payload = {**legacy_payload, "idempotency_key": "staged-claimed"}
     claimed_response = post(admin, BASE + "projects", claimed_payload)
     assert claimed_response.status_code == 409, claimed_response.content
+    assert claimed_response.json()["detail"] == "需求必须通过承接和审核流程"
+    assert Project.objects.count() == baseline_projects
 
     saved = pm.patch(
         BASE + f"applications/{claimed.json()['id']}",
@@ -300,7 +377,8 @@ def test_old_create_rejects_available_claimed_and_submitted_intake_states(admin,
         {**legacy_payload, "idempotency_key": "staged-submitted"},
     )
     assert submitted_response.status_code == 409, submitted_response.content
-    assert Project.objects.count() == 0
+    assert submitted_response.json()["detail"] == "需求必须通过承接和审核流程"
+    assert Project.objects.count() == baseline_projects
     assert ProjectInitiationRequest.objects.count() == 1
 
 
@@ -347,19 +425,23 @@ def test_reassignment_immediately_revokes_old_pm_and_preserves_history(admin, se
 
 
 def test_children_do_not_inherit_scope_and_parent_cannot_be_voided(admin, setup_project):
+    from modules.annotation.models import Project
+
     pm, _, _, payload = setup_project
     other = Person.objects.create(employee_no="OTHER", name="其他经理")
-    parent = post(admin, BASE + "projects", {**payload, "pm_id": other.pk}).json()
+    parent = Project.objects.get(pk=payload["parent_id"])
+    parent.pm = other
+    parent.save(update_fields=["pm"])
     child = post(
         admin,
         BASE + "projects",
         {
             **payload,
             "idempotency_key": "child",
-            "parent_id": parent["project_id"],
+            "parent_id": parent.pk,
         },
     ).json()
-    assert pm.get(BASE + f"projects/{parent['project_id']}").status_code == 404
+    assert pm.get(BASE + f"projects/{parent.pk}").status_code == 404
     visible = pm.get(BASE + f"projects/{child['project_id']}").json()
     assert set(visible["parent"]) == {"project_code", "project_name"}
     assert (
@@ -377,7 +459,7 @@ def test_children_do_not_inherit_scope_and_parent_cannot_be_voided(admin, setup_
     assert (
         post(
             admin,
-            BASE + f"projects/{parent['project_id']}/void",
+            BASE + f"projects/{parent.pk}/void",
             {
                 "version": 1,
                 "reason": "终止",
@@ -466,11 +548,10 @@ def test_role_initialization_and_non_superuser_pmo(admin, setup_project):
 
 def test_child_pm_history_masks_parent_id(admin, setup_project):
     pm, _, _, payload = setup_project
-    parent = post(admin, BASE + "projects", payload).json()
     child = post(
         admin,
         BASE + "projects",
-        {**payload, "idempotency_key": "child-history", "parent_id": parent["project_id"]},
+        {**payload, "idempotency_key": "child-history"},
     ).json()
     history = pm.get(BASE + f"projects/{child['project_id']}/history").json()
     assert history["application"]["snapshot"]["parent_id"] is None
@@ -531,8 +612,9 @@ def test_project_invalid_parameters_never_create(admin, setup_project, changes):
     from modules.annotation.models import Project
 
     _, _, _, payload = setup_project
+    baseline_projects = Project.objects.count()
     assert post(admin, BASE + "projects", {**payload, **changes}).status_code == 422
-    assert Project.objects.count() == 0
+    assert Project.objects.count() == baseline_projects
 
 
 def test_create_audit_failure_rolls_back_everything(admin, setup_project, mocker):
@@ -546,6 +628,9 @@ def test_create_audit_failure_rolls_back_everything(admin, setup_project, mocker
     from modules.iam.models import User
 
     _, _, _, payload = setup_project
+    baseline_projects = Project.objects.count()
+    baseline_requests = ProjectInitiationRequest.objects.count()
+    baseline_history = ProjectStatusHistory.objects.count()
     # Inject a failure at the audit storage boundary after all three domain writes.
     mocker.patch(
         "modules.annotation.use_cases.creation.record_business_operation",
@@ -553,9 +638,9 @@ def test_create_audit_failure_rolls_back_everything(admin, setup_project, mocker
     )
     with pytest.raises(RuntimeError, match="audit unavailable"):
         create_project(User.objects.get(is_superuser=True), payload)
-    assert not Project.objects.exists()
-    assert not ProjectInitiationRequest.objects.exists()
-    assert not ProjectStatusHistory.objects.exists()
+    assert Project.objects.count() == baseline_projects
+    assert ProjectInitiationRequest.objects.count() == baseline_requests
+    assert ProjectStatusHistory.objects.count() == baseline_history
     assert not ProjectCodeSequence.objects.exists()
 
 

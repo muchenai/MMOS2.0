@@ -28,7 +28,7 @@ export function ProjectList({
       actions={
         manageAll && (
           <Button type="primary" onClick={() => navigate("/projects/new")}>
-            创建项目
+            创建子项目
           </Button>
         )
       }

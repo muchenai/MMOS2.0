@@ -269,6 +269,10 @@ it("create retries identical content with the same idempotency key", async () =>
       return Promise.resolve(
         ok({ count: 1, items: [{ id: 8, label: "PM选项" }] }),
       );
+    if (path.endsWith("options/parents"))
+      return Promise.resolve(
+        ok({ count: 1, items: [{ id: 9, label: "父项目选项" }] }),
+      );
     return base(path, ...args);
   });
   post
@@ -285,9 +289,11 @@ it("create retries identical content with the same idempotency key", async () =>
   fireEvent.click(await screen.findByText("需求选项"));
   fireEvent.mouseDown(screen.getByLabelText("项目 PM"));
   fireEvent.click(await screen.findByText("PM选项"));
-  fireEvent.click(screen.getByRole("button", { name: "创建项目" }));
+  fireEvent.mouseDown(screen.getByLabelText("父项目"));
+  fireEvent.click(await screen.findByText("父项目选项"));
+  fireEvent.click(screen.getByRole("button", { name: "创建子项目" }));
   expect(await screen.findByText("网络连接中断")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "创建项目" }));
+  fireEvent.click(screen.getByRole("button", { name: "创建子项目" }));
   expect(await screen.findByText("AC202609170001")).toBeInTheDocument();
   expect(post).toHaveBeenCalledTimes(2);
   expect(post.mock.calls[0][1].body).toEqual(post.mock.calls[1][1].body);
@@ -296,6 +302,7 @@ it("create retries identical content with the same idempotency key", async () =>
     purpose: "客户试标",
     requirement_id: 7,
     pm_id: 8,
+    parent_id: 9,
     idempotency_key: expect.any(String),
   });
 }, PROJECT_PAGE_TEST_TIMEOUT);

@@ -79,7 +79,7 @@ export default function BusinessPages({
   if (path === "/projects/new" && capabilities.manage_all_projects)
     return (
       <ObjectDetailPage
-        title="创建项目"
+        title="创建子项目"
         actions={
           <Button onClick={() => navigate("/projects")}>返回项目列表</Button>
         }

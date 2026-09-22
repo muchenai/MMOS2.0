@@ -162,7 +162,7 @@ export function ProjectCreate({
     >
       <Alert
         type="info"
-        title="项目编号由系统生成，无需审批，创建后为待试标。客户、业务类型与密级从需求带入；密级仅作标记。"
+        title="该入口仅用于创建二级子项目；根项目必须从需求承接和审核流程创建。"
       />
       <Form.Item
         name="requirement_id"
@@ -179,13 +179,17 @@ export function ProjectCreate({
       >
         <RemoteSelect kind="people" />
       </Form.Item>
-      <Form.Item name="parent_id" label="父项目">
+      <Form.Item
+        name="parent_id"
+        label="父项目"
+        rules={[{ required: true, message: "请选择父项目" }]}
+      >
         <RemoteSelect kind="parents" />
       </Form.Item>
       <FieldInputs fields={[...projectFields.slice(4), ...progressFields]} />
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
       <Button type="primary" htmlType="submit" loading={mutation.pending}>
-        创建项目
+        创建子项目
       </Button>
     </Form>
   );

@@ -105,6 +105,8 @@ def create_project_from_application(actor, application, *, trial_started_at):
 def create_project(actor, data):
     require_pmo(actor)
     data = validated(ProjectCreate, data)
+    if not data["parent_id"]:
+        raise HttpError(409, "根项目必须通过承接和审核流程创建")
     check_dates(data["started_on"], data["ended_on"])
     check_url(data["management_document_url"])
     canonical = json.dumps(data, cls=DjangoJSONEncoder, sort_keys=True, separators=(",", ":"))
@@ -147,17 +149,15 @@ def create_project(actor, data):
     if customer.status != "ACTIVE" or not customer.project_prefix:
         raise HttpError(409, "客户须有效且已配置项目编号前缀")
     pm = valid_pm(data["pm_id"])
-    parent = None
-    if data["parent_id"]:
-        parent = get_object_or_404(Project.objects.select_for_update(), pk=data["parent_id"])
-        if parent.is_legacy or parent.status in {
-            ProjectStatus.VOIDED,
-            ProjectStatus.CANCELLED,
-            ProjectStatus.CLOSED,
-        }:
-            raise HttpError(409, "父项目无效")
-        if parent.parent_id:
-            raise HttpError(422, "项目仅允许两级父子关系")
+    parent = get_object_or_404(Project.objects.select_for_update(), pk=data["parent_id"])
+    if parent.is_legacy or parent.status in {
+        ProjectStatus.VOIDED,
+        ProjectStatus.CANCELLED,
+        ProjectStatus.CLOSED,
+    }:
+        raise HttpError(409, "父项目无效")
+    if parent.parent_id:
+        raise HttpError(422, "项目仅允许两级父子关系")
     payload = {
         k: v
         for k, v in data.items()
