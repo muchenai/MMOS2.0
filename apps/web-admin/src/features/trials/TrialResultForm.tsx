@@ -1,11 +1,11 @@
 import { Alert, Button, Form, Input, Space } from "antd";
-import { useMutation } from "../../shared/resource";
+import type { useMutation } from "../../shared/resource";
 import { trialApi, type Trial, type TrialResultInput } from "./api";
 
 export interface TrialActionProps {
   trial: Trial;
   onSaved: (trial: Trial) => void;
-  onDenied: (error: Error) => void;
+  mutation: ReturnType<typeof useMutation>;
 }
 
 export function FailureMaterialFields() {
@@ -44,13 +44,12 @@ export function TrialResultForm({
   trial,
   result,
   onSaved,
-  onDenied,
+  mutation,
   onCancel,
 }: TrialActionProps & {
   result: TrialResultInput["result"];
   onCancel: () => void;
 }) {
-  const mutation = useMutation(onDenied);
   return (
     <Form<TrialResultInput>
       layout="vertical"

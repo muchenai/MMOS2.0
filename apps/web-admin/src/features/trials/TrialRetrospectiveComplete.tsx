@@ -1,16 +1,14 @@
 import { Alert, Button, Modal } from "antd";
 import { useState } from "react";
-import { useMutation } from "../../shared/resource";
 import { trialApi } from "./api";
 import type { TrialActionProps } from "./TrialResultForm";
 
 export function TrialRetrospectiveComplete({
   trial,
   onSaved,
-  onDenied,
+  mutation,
 }: TrialActionProps) {
   const [open, setOpen] = useState(false);
-  const mutation = useMutation(onDenied);
   return (
     <>
       <Button onClick={() => setOpen(true)}>完成复盘</Button>
@@ -30,10 +28,7 @@ export function TrialRetrospectiveComplete({
         onOk={() =>
           void mutation.run(
             () => trialApi.completeRetrospective(trial.trial_id, trial.version),
-            (next) => {
-              setOpen(false);
-              onSaved(next);
-            },
+            onSaved,
           )
         }
       >

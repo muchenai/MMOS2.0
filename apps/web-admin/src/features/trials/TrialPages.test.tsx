@@ -480,6 +480,130 @@ it("routes project trial pages with capability gating and returns to the project
   ).not.toBeInTheDocument();
 });
 
+it("adopts a pending result response after refreshing the same project", async () => {
+  load();
+  let finish!: (value: unknown) => void;
+  post.mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  page();
+  fireEvent.click(await screen.findByRole("button", { name: "登记成功" }));
+  fireEvent.click(screen.getByRole("button", { name: "提交试标结果" }));
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+
+  fireEvent.click(screen.getByRole("button", { name: "刷新试标" }));
+  await waitFor(() => expect(get).toHaveBeenCalledTimes(4));
+  expect(await screen.findByText("试标中")).toBeInTheDocument();
+  await act(async () => finish(ok(succeeded)));
+
+  expect(await screen.findByText("试标成功")).toBeInTheDocument();
+  expect(screen.getByRole("row", { name: /版本 2/ })).toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "登记成功" }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "登记失败" }),
+  ).not.toBeInTheDocument();
+});
+
+it("clears a late correction denial after management capability is revoked", async () => {
+  load(failed);
+  let finish!: (value: unknown) => void;
+  post.mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  const view = page(true);
+  fireEvent.click(await screen.findByRole("button", { name: "纠正结果" }));
+  fireEvent.change(screen.getByLabelText("纠正原因"), {
+    target: { value: "客户更正" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "提交纠正" }));
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+
+  view.rerender(
+    <TrialDetailPage
+      projectId={12}
+      canEdit
+      manageAll={false}
+      navigate={vi.fn()}
+    />,
+  );
+  expect(
+    screen.queryByRole("button", { name: "提交纠正" }),
+  ).not.toBeInTheDocument();
+  await act(async () =>
+    finish({
+      error: { detail: "无权访问" },
+      response: new Response(null, { status: 403 }),
+    }),
+  );
+
+  expect(
+    await screen.findByText("当前无权访问或记录不存在，已清除页面资料。"),
+  ).toBeInTheDocument();
+  expect(screen.queryByText("P-0012")).not.toBeInTheDocument();
+  expect(screen.queryByText("语音试标项目")).not.toBeInTheDocument();
+  expect(screen.queryByText("样本不足")).not.toBeInTheDocument();
+  expect(screen.queryByText("预检不足")).not.toBeInTheDocument();
+  expect(screen.queryByText("增加预检")).not.toBeInTheDocument();
+});
+
+it.each(["success", "denied"])(
+  "ignores a late %s mutation response after changing projects",
+  async (outcome) => {
+    load();
+    let finish!: (value: unknown) => void;
+    post.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const view = page();
+    fireEvent.click(await screen.findByRole("button", { name: "登记成功" }));
+    fireEvent.click(screen.getByRole("button", { name: "提交试标结果" }));
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+
+    load(
+      { ...inProgress, project_id: 13 },
+      { ...project, project_id: 13, project_code: "P-0013" },
+    );
+    view.rerender(
+      <TrialDetailPage
+        projectId={13}
+        canEdit
+        manageAll={false}
+        navigate={vi.fn()}
+      />,
+    );
+    expect(await screen.findByText("P-0013")).toBeInTheDocument();
+    await act(async () =>
+      finish(
+        outcome === "success"
+          ? ok(succeeded)
+          : {
+              error: { detail: "无权访问" },
+              response: new Response(null, { status: 403 }),
+            },
+      ),
+    );
+
+    expect(screen.getByText("P-0013")).toBeInTheDocument();
+    expect(screen.getByText("试标中")).toBeInTheDocument();
+    expect(screen.queryByText("P-0012")).not.toBeInTheDocument();
+    expect(screen.queryByText("试标成功")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("当前无权访问或记录不存在，已清除页面资料。"),
+    ).not.toBeInTheDocument();
+  },
+);
+
 it.each([
   "TRIAL",
   "TRIAL_SUCCEEDED",

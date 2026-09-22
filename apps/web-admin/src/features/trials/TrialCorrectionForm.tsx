@@ -1,5 +1,4 @@
 import { Alert, Button, Form, Input, Space } from "antd";
-import { useMutation } from "../../shared/resource";
 import { trialApi, type TrialCorrection } from "./api";
 import {
   FailureMaterialFields,
@@ -9,10 +8,9 @@ import {
 export function TrialCorrectionForm({
   trial,
   onSaved,
-  onDenied,
+  mutation,
   onCancel,
 }: TrialActionProps & { onCancel: () => void }) {
-  const mutation = useMutation(onDenied);
   const result = trial.result === "SUCCESS" ? "FAILURE" : "SUCCESS";
   return (
     <Form<TrialCorrection>

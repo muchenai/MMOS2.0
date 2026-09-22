@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { Button, Descriptions, Divider, Space, Table, Tag } from "antd";
 import { ObjectDetailPage } from "@enterprise-erp/ui";
-import { ResourceState, useResource } from "../../shared/resource";
+import { ResourceState, useMutation, useResource } from "../../shared/resource";
 import { trialApi, type Trial } from "./api";
 import { TrialResultForm } from "./TrialResultForm";
 import { TrialCorrectionForm } from "./TrialCorrectionForm";
@@ -60,6 +60,8 @@ function TrialDetail({
     setMode(null);
     state.deny(error);
   };
+  // Writes belong to this project page, even while their form is unmounted.
+  const mutation = useMutation(deny);
   const saved = (trial: Trial) => {
     setUpdated(trial);
     setMode(null);
@@ -102,7 +104,7 @@ function TrialDetail({
               key={trial.version}
               trial={trial}
               onSaved={saved}
-              onDenied={deny}
+              mutation={mutation}
             />
           )}
         </Space>
@@ -178,7 +180,7 @@ function TrialDetail({
           trial={trial}
           result={mode}
           onSaved={saved}
-          onDenied={deny}
+          mutation={mutation}
           onCancel={() => setMode(null)}
         />
       )}
@@ -186,7 +188,7 @@ function TrialDetail({
         <TrialCorrectionForm
           trial={trial}
           onSaved={saved}
-          onDenied={deny}
+          mutation={mutation}
           onCancel={() => setMode(null)}
         />
       )}
