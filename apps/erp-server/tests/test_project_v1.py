@@ -498,6 +498,65 @@ def test_unresolved_legacy_downstream_blocks_void(admin, setup_project):
     assert "private" not in response.content.decode()
 
 
+@pytest.mark.parametrize("belongs_to_target", [False, True])
+def test_structured_trial_only_blocks_its_own_project_void(admin, setup_project, belongs_to_target):
+    from modules.annotation.models import ProjectTrial
+
+    _, _, _, payload = setup_project
+    created = post(admin, BASE + "projects", payload)
+    assert created.status_code == 200
+    project = created.json()
+    ProjectTrial.objects.create(
+        project_id=project["project_id"] if belongs_to_target else payload["parent_id"],
+        status="IN_PROGRESS",
+    )
+
+    response = post(
+        admin,
+        BASE + f"projects/{project['project_id']}/void",
+        {"version": project["version"], "reason": "仅校验当前项目下游"},
+    )
+
+    assert response.status_code == (409 if belongs_to_target else 200), response.content
+    if not belongs_to_target:
+        assert response.json()["status"] == "VOIDED"
+
+
+def test_unstructured_other_downstream_still_blocks_void(admin, setup_project):
+    from modules.annotation.models import ProjectQuote
+
+    _, _, _, payload = setup_project
+    project = post(admin, BASE + "projects", payload).json()
+    ProjectQuote.objects.create(details={"unmapped": "private"})
+
+    response = post(
+        admin,
+        BASE + f"projects/{project['project_id']}/void",
+        {"version": project["version"], "reason": "仍须回填历史关联"},
+    )
+
+    assert response.status_code == 409
+
+
+def test_preflight_reports_only_unlinked_trials(admin, setup_project):
+    from modules.annotation.models import ProjectTrial
+    from modules.annotation.services import project_v1_preflight
+
+    _, _, _, payload = setup_project
+    linked = ProjectTrial.objects.create(project_id=payload["parent_id"], status="IN_PROGRESS")
+    unresolved = ProjectTrial.objects.create(details={"private": "never-print"})
+
+    issues = [
+        issue for issue in project_v1_preflight()["issues"] if issue["table"] == "project_trial"
+    ]
+
+    assert len(issues) == 1
+    assert issues[0]["issue"] == "unresolved_json_project_link"
+    assert issues[0]["ids"] == [unresolved.pk]
+    assert linked.pk not in issues[0]["ids"]
+    assert "never-print" not in str(issues)
+
+
 def test_api_rejects_extra_fields_and_empty_purpose(admin, setup_project):
     _, _, _, payload = setup_project
     assert post(admin, BASE + "projects", {**payload, "purpose": "  "}).status_code == 422

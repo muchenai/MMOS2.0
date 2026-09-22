@@ -89,7 +89,7 @@ apps/web-admin/src/features/projects/ApplicationDetail.tsx
 - Consumes: `ProjectInitiationRequest.requirement`、`responsible_pm`、`actor`、`project` 及现有 `active_person_id(actor)`。
 - Produces: `applications(actor, *, status=None, search="", offset=0, limit=50)`；扩展后的 `InitiationApplicationOut`。
 
-- [ ] **Step 1: 编写申请投影与筛选失败测试**
+- [x] **Step 1: 编写申请投影与筛选失败测试**
 
 在 `test_project_review.py` 增加以下测试，明确当前有效提交时间取 `details.submissions` 的最后一条：
 
@@ -134,7 +134,7 @@ def test_approved_application_projection_contains_stable_project_code():
     assert approved.json()["project_code"] == project.project_code
 ```
 
-- [ ] **Step 2: 编写数据范围不被筛选扩大测试**
+- [x] **Step 2: 编写数据范围不被筛选扩大测试**
 
 在 `test_requirement_intake.py::test_application_list_is_scoped_to_pm_and_pmo_can_see_all` 末尾增加：
 
@@ -150,7 +150,7 @@ def test_approved_application_projection_contains_stable_project_code():
     assert unlinked.get("/api/v1/annotation-projects/applications").status_code == 403
 ```
 
-- [ ] **Step 3: 运行测试并确认失败原因**
+- [x] **Step 3: 运行测试并确认失败原因**
 
 Run:
 
@@ -161,7 +161,7 @@ uv run pytest tests/test_project_review.py tests/test_requirement_intake.py -q
 
 Expected: 新增测试因列表不接受 `status/search`，且响应缺少展示投影字段而失败；既有权限测试继续通过。
 
-- [ ] **Step 4: 扩展申请 Schema 和 API 参数**
+- [x] **Step 4: 扩展申请 Schema 和 API 参数**
 
 在 `schemas.py` 定义并使用精确状态类型：
 
@@ -215,7 +215,7 @@ def applications(
     )
 ```
 
-- [ ] **Step 5: 实现只读投影、服务端筛选和统一查询集**
+- [x] **Step 5: 实现只读投影、服务端筛选和统一查询集**
 
 在 `applications.py` 引入 `django.db.models.Q`，建立统一查询：
 
@@ -268,7 +268,7 @@ if search:
     )
 ```
 
-- [ ] **Step 6: 运行后端聚焦验证**
+- [x] **Step 6: 运行后端聚焦验证**
 
 Run:
 
@@ -282,7 +282,7 @@ uv run python manage.py makemigrations --check --dry-run
 
 Expected: 全部成功，Migration 检查显示 `No changes detected`。
 
-- [ ] **Step 7: 提交申请查询后端**
+- [x] **Step 7: 提交申请查询后端**
 
 ```powershell
 git add apps/erp-server/src/modules/annotation apps/erp-server/tests/test_project_review.py apps/erp-server/tests/test_requirement_intake.py
@@ -301,7 +301,7 @@ git commit -m "feat: expose scoped application review projections"
 - Consumes: Task 1 的 `ApplicationStatus`、申请查询参数和 `InitiationApplicationOut`。
 - Produces: 前端可直接引用的申请列表查询参数与响应类型。
 
-- [ ] **Step 1: 导出 Schema 并生成客户端**
+- [x] **Step 1: 导出 Schema 并生成客户端**
 
 Run:
 
@@ -311,7 +311,7 @@ pnpm api-client:generate
 
 Expected: 命令成功，生成文件包含 `status`、`search`、`requirement_name`、`responsible_pm_name`、`submitted_at` 和 `project_code`。
 
-- [ ] **Step 2: 检查契约差异只包含预期增量**
+- [x] **Step 2: 检查契约差异只包含预期增量**
 
 Run:
 
@@ -323,7 +323,7 @@ pnpm --filter @enterprise-erp/api-client typecheck
 
 Expected: 不出现无关路由删除或字段退化；契约检查和类型检查成功。
 
-- [ ] **Step 3: 提交契约**
+- [x] **Step 3: 提交契约**
 
 ```powershell
 git add contracts/openapi/schema.json packages/api-client/src/generated/schema.d.ts
@@ -351,7 +351,7 @@ git commit -m "chore: generate application review contract"
 - Consumes: 生成客户端的 `InitiationApplicationPage` 和申请列表查询参数。
 - Produces: `/applications` 页面；`applicationApi.list(query, signal)`；共享 `result()`、`ApiError`、`useResource()`、`useMutation()` 和 `ResourceState`。
 
-- [ ] **Step 1: 编写导航和申请列表失败测试**
+- [x] **Step 1: 编写导航和申请列表失败测试**
 
 在 `navigation.test.tsx` 的 PM 场景增加：
 
@@ -413,7 +413,7 @@ it("loads the PMO queue with a server-side submitted filter", async () => {
 });
 ```
 
-- [ ] **Step 2: 运行测试并确认路由与组件缺失**
+- [x] **Step 2: 运行测试并确认路由与组件缺失**
 
 Run:
 
@@ -423,7 +423,7 @@ pnpm --filter @enterprise-erp/web-admin test -- src/app/navigation.test.tsx src/
 
 Expected: 因导航尚无申请项且新组件不存在而失败。
 
-- [ ] **Step 3: 提取可复用请求和资源状态**
+- [x] **Step 3: 提取可复用请求和资源状态**
 
 将 `ApiError`、`errorText`、`result` 移到 `shared/api/result.ts`；将现有 `useResource`、`useMutation` 和 `ResourceState` 移到 `shared/resource.tsx`。为避免一次性改写全部项目页面，原文件保留稳定再导出：
 
@@ -441,7 +441,7 @@ import { result } from "../../shared/api/result";
 
 `shared/resource.tsx` 直接复用现有实现，并从 `./api/result` 导入 `ApiError`。
 
-- [ ] **Step 4: 实现申请 API 和列表页面**
+- [x] **Step 4: 实现申请 API 和列表页面**
 
 `features/applications/api.ts` 提供：
 
@@ -472,7 +472,7 @@ export const applicationApi = {
 
 `ApplicationListPage` 使用服务端搜索、状态筛选和分页；PMO 初始 `status="SUBMITTED"`，PM 初始不传状态。表格行点击 `navigate(`/applications/${row.id}`)`，不在浏览器中二次过滤数据范围。
 
-- [ ] **Step 5: 接入业务路由和角色化导航**
+- [x] **Step 5: 接入业务路由和角色化导航**
 
 在 `navigation.tsx` 的 `can_view_projects` 分支加入：
 
@@ -485,7 +485,7 @@ export const applicationApi = {
 
 在 `BusinessPages.tsx` 增加 `/applications` 精确路由并传入 `manageAll`。详情路由仍暂用现有组件，下一任务替换。
 
-- [ ] **Step 6: 运行前端聚焦验证**
+- [x] **Step 6: 运行前端聚焦验证**
 
 Run:
 
@@ -497,7 +497,7 @@ pnpm --filter @enterprise-erp/web-admin lint
 
 Expected: 全部成功。
 
-- [ ] **Step 7: 提交申请列表**
+- [x] **Step 7: 提交申请列表**
 
 ```powershell
 git add apps/web-admin/src/shared apps/web-admin/src/features/applications apps/web-admin/src/features/projects apps/web-admin/src/app/navigation.tsx apps/web-admin/src/app/navigation.test.tsx
@@ -520,7 +520,7 @@ git commit -m "feat: add scoped application review queue"
 - Consumes: `ApplicationUpdate`、`ApplicationReview` 和申请详情/提交/撤回/审核路由。
 - Produces: `ApplicationDetailPage({ id, manageAll, navigate })`；审核通过后的项目跳转。
 
-- [ ] **Step 1: 编写审核动作失败测试**
+- [x] **Step 1: 编写审核动作失败测试**
 
 在 `ApplicationPages.test.tsx` 增加 POST mock 和以下用例：
 
@@ -560,7 +560,7 @@ it("requires a return reason and sends the current application version", async (
 
 再增加：PM 不显示审核按钮；APPROVE 二次确认后跳转 `/projects/{project_id}`；409 后表单和原因仍保留；403 后不再显示申请快照。
 
-- [ ] **Step 2: 运行组件测试并确认失败**
+- [x] **Step 2: 运行组件测试并确认失败**
 
 Run:
 
@@ -570,7 +570,7 @@ pnpm --filter @enterprise-erp/web-admin test -- src/features/applications/Applic
 
 Expected: 因详情与审核组件尚未实现而失败。
 
-- [ ] **Step 3: 扩展申请 API 封装**
+- [x] **Step 3: 扩展申请 API 封装**
 
 在 `applications/api.ts` 增加 `detail`、`update`、`submit`、`withdraw` 和 `review`。审核方法签名固定为：
 
@@ -586,7 +586,7 @@ review: (
 ),
 ```
 
-- [ ] **Step 4: 实现详情与审核面板**
+- [x] **Step 4: 实现详情与审核面板**
 
 `ApplicationDetailPage` 复用现有编辑、提交和撤回行为，并增加需求名称、责任 PM、提交时间、审核结果和项目编号。`ApplicationReviewPanel` 只在 `manageAll && status === "SUBMITTED"` 时渲染：
 
@@ -600,11 +600,11 @@ export interface ApplicationReviewPanelProps {
 
 通过动作使用 Ant Design `Modal.confirm`；退回动作使用具备必填规则的 `Form`。成功响应存在 `project_id` 时显示“查看项目”，由 `navigate` 跳转。`useMutation(state.deny)` 保证 401/403/404 后清除详情；409 只展示错误，不关闭当前表单。
 
-- [ ] **Step 5: 替换旧详情并删除重复文件**
+- [x] **Step 5: 替换旧详情并删除重复文件**
 
 `BusinessPages.tsx` 改为从 `features/applications/ApplicationDetailPage` 引入详情并传入 `capabilities.manage_all_projects`。删除 `features/projects/ApplicationDetail.tsx`，确保只有一个生产实现。
 
-- [ ] **Step 6: 运行申请前端验证**
+- [x] **Step 6: 运行申请前端验证**
 
 Run:
 
@@ -616,7 +616,7 @@ pnpm --filter @enterprise-erp/web-admin lint
 
 Expected: 全部成功，无 `any` 和重复请求类型。
 
-- [ ] **Step 7: 提交申请审核页面**
+- [x] **Step 7: 提交申请审核页面**
 
 ```powershell
 git add apps/web-admin/src/features/applications apps/web-admin/src/features/projects/BusinessPages.tsx apps/web-admin/src/features/projects/ApplicationDetail.tsx
@@ -641,7 +641,7 @@ git commit -m "feat: add PMO application review actions"
 - Consumes: `GET /projects/{project_id}`、`GET /projects/{project_id}/trial`、`POST /trials/{trial_id}/result`、`correction` 和 `retrospective/complete`。
 - Produces: `/projects/:projectId/trial` 页面和项目详情中的“试标管理”入口。
 
-- [ ] **Step 1: 编写试标页面失败测试**
+- [x] **Step 1: 编写试标页面失败测试**
 
 在 `TrialPages.test.tsx` 覆盖以下状态：
 
@@ -681,7 +681,7 @@ it("records a failed result with complete retrospective material", async () => {
 
 另覆盖：成功结果不发送失败材料；PM 不显示纠正和完成复盘；PMO 在 `SUCCEEDED/RETROSPECTIVE` 可纠正；`RETROSPECTIVE` 可完成复盘；409 保留表单；403 清除项目与试标资料；修订历史按 `revision` 展示。
 
-- [ ] **Step 2: 运行试标测试并确认失败**
+- [x] **Step 2: 运行试标测试并确认失败**
 
 Run:
 
@@ -691,7 +691,7 @@ pnpm --filter @enterprise-erp/web-admin test -- src/features/trials/TrialPages.t
 
 Expected: 因试标页面和 API 尚未实现而失败。
 
-- [ ] **Step 3: 实现试标 API**
+- [x] **Step 3: 实现试标 API**
 
 `trials/api.ts` 从生成类型导出 `TrialOut` 和 `ProjectOut`，提供以下方法：
 
@@ -733,13 +733,13 @@ export const trialApi = {
 };
 ```
 
-- [ ] **Step 4: 实现三个试标动作组件**
+- [x] **Step 4: 实现三个试标动作组件**
 
 `TrialResultForm` 支持 SUCCESS/FAILURE；FAILURE 时三个复盘文本必填。`TrialCorrectionForm` 由当前结果自动选择相反结果，原因必填，并在改为 FAILURE 时要求完整材料。`TrialRetrospectiveComplete` 使用二次确认，只传当前版本。
 
 所有表单成功后把最新 `TrialOut` 交给父组件更新；409 不关闭表单，401/403/404 调用父组件 `onDenied`。
 
-- [ ] **Step 5: 实现详情页面和修订历史**
+- [x] **Step 5: 实现详情页面和修订历史**
 
 `TrialDetailPage` 并行读取项目和试标，展示项目编号、状态、试标时间、当前结果和 `revisions`。动作规则固定为：
 
@@ -749,11 +749,11 @@ const canCorrect = manageAll && ["SUCCEEDED", "RETROSPECTIVE"].includes(trial.st
 const canComplete = manageAll && trial.status === "RETROSPECTIVE" && trial.result === "FAILURE";
 ```
 
-- [ ] **Step 6: 接入项目详情和路由**
+- [x] **Step 6: 接入项目详情和路由**
 
 在 `ProjectDetail.tsx` 中仅当项目状态属于 `TRIAL`、`TRIAL_SUCCEEDED`、`RETROSPECTIVE` 或 `TRIAL_FAILED` 时显示“试标管理”。在 `BusinessPages.tsx` 中先匹配 `/projects/(\d+)/trial`，再匹配项目详情，并传入 `canEdit` 与 `manageAll`。
 
-- [ ] **Step 7: 运行试标前端验证**
+- [x] **Step 7: 运行试标前端验证**
 
 Run:
 
@@ -765,7 +765,7 @@ pnpm --filter @enterprise-erp/web-admin lint
 
 Expected: 全部成功。
 
-- [ ] **Step 8: 提交试标页面**
+- [x] **Step 8: 提交试标页面**
 
 ```powershell
 git add apps/web-admin/src/features/trials apps/web-admin/src/features/projects/BusinessPages.tsx apps/web-admin/src/features/projects/ProjectDetail.tsx
@@ -789,7 +789,7 @@ git commit -m "feat: add project trial management UI"
 - Consumes: 旧 `ProjectCreate.parent_id` 可空契约；现有 `create_project()` 幂等和锁实现。
 - Produces: 缺少 `parent_id` 时稳定返回 409；合法根父项目仍可创建唯一二级项目。
 
-- [ ] **Step 1: 将 V1 测试夹具改成受控的根项目基线**
+- [x] **Step 1: 将 V1 测试夹具改成受控的根项目基线**
 
 在 `setup_project` 创建客户和需求后，使用 ORM 建立仅供测试的根项目，再把 `parent_id` 写入兼容请求：
 
@@ -828,7 +828,7 @@ git commit -m "feat: add project trial management UI"
 
 父子限制测试直接使用 `payload["parent_id"]` 所指根项目，再尝试以已创建子项目为父项目验证第三级被拒绝。`test_parent_void_and_child_creation_cannot_both_succeed` 和 `test_child_creation_and_parent_reassignment_have_consistent_lock_order` 直接加载夹具根项目，不再调用旧接口创建一个所谓父项目。
 
-- [ ] **Step 2: 编写根项目绕过和幂等重放失败测试**
+- [x] **Step 2: 编写根项目绕过和幂等重放失败测试**
 
 在 `test_project_v1.py` 增加：
 
@@ -851,7 +851,7 @@ def test_compat_create_requires_parent_and_rejects_root_idempotent_replay(admin,
 
 现有 `test_old_create_rejects_available_claimed_and_submitted_intake_states` 的请求继续携带合法 `parent_id`，证明状态边界独立于父级校验。
 
-- [ ] **Step 3: 运行后端测试并确认旧入口仍接受根项目**
+- [x] **Step 3: 运行后端测试并确认旧入口仍接受根项目**
 
 Run:
 
@@ -862,7 +862,7 @@ uv run pytest tests/test_project_v1.py tests/test_project_v1_concurrency.py -q
 
 Expected: 新增根项目拒绝测试失败；更新后的合法子项目测试应保持通过。
 
-- [ ] **Step 4: 在所有幂等返回路径之前拒绝缺失父项目**
+- [x] **Step 4: 在所有幂等返回路径之前拒绝缺失父项目**
 
 在 `create_project()` 完成 `validated(ProjectCreate, data)` 后立即增加：
 
@@ -873,7 +873,7 @@ if not data["parent_id"]:
 
 随后将父项目加载从条件分支改为必执行逻辑。状态校验、父项目行锁、两级限制、无效状态校验、幂等哈希和审计保持不变。这样历史成功的根项目幂等键也不能在新规则下重放成 200。
 
-- [ ] **Step 5: 编写并运行子项目表单失败测试**
+- [x] **Step 5: 编写并运行子项目表单失败测试**
 
 `ProjectForms.test.tsx` 验证父项目必填和文案：
 
@@ -896,7 +896,7 @@ pnpm --filter @enterprise-erp/web-admin test -- src/features/projects/ProjectFor
 
 Expected: 当前文案和可选父项目导致测试失败。
 
-- [ ] **Step 6: 将前端入口改为 PMO 专用子项目创建**
+- [x] **Step 6: 将前端入口改为 PMO 专用子项目创建**
 
 在 `ProjectForms.tsx`：
 
@@ -906,7 +906,7 @@ Expected: 当前文案和可选父项目导致测试失败。
 
 在 `BusinessPages.tsx` 将 `/projects/new` 页面标题改为“创建子项目”。项目列表中的入口若当前显示“新建项目”，同步改为“创建子项目”，路径保持不变以降低迁移范围。
 
-- [ ] **Step 7: 运行后端和前端聚焦回归**
+- [x] **Step 7: 运行后端和前端聚焦回归**
 
 Run:
 
@@ -923,7 +923,7 @@ pnpm --filter @enterprise-erp/web-admin lint
 
 Expected: 全部成功。
 
-- [ ] **Step 8: 提交旧入口收口**
+- [x] **Step 8: 提交旧入口收口**
 
 ```powershell
 git add apps/erp-server/src/modules/annotation/use_cases/creation.py apps/erp-server/tests/test_project_v1.py apps/erp-server/tests/test_project_v1_concurrency.py apps/web-admin/src/features/projects
@@ -942,7 +942,7 @@ git commit -m "fix: restrict legacy project creation to children"
 - Consumes: Tasks 1–6 的真实 Django API、管理端页面和隔离 PostgreSQL 启动器。
 - Produces: 新主线真实浏览器验收证据；最终无模型漂移和无未预期契约差异的工程基线。
 
-- [ ] **Step 1: 重写主项目 E2E 为新闭环**
+- [x] **Step 1: 重写主项目 E2E 为新闭环**
 
 将旧测试中 PMO 直接创建根项目的部分替换为以下真实页面流程：
 
@@ -960,7 +960,7 @@ PMO 完成失败复盘
 
 测试通过页面提取生成的申请 ID 和项目 ID，不硬编码数据库主键。保留当前用例中的 CSRF 真实写拒绝、越权详情不可见、改派后立即失权和 401 清理敏感页面断言；这些断言所需项目使用新审核流程生成。
 
-- [ ] **Step 2: 在同一 E2E 中验证兼容子项目入口**
+- [x] **Step 2: 在同一 E2E 中验证兼容子项目入口**
 
 PMO 另建一个保持 `ACTIVE` 的兼容需求，进入“创建子项目”，选择上一步生成的根项目并创建二级项目。断言：
 
@@ -972,7 +972,7 @@ await expect(page).toHaveURL(/\/projects\/\d+$/);
 
 同时通过 API 发送无 `parent_id` 的旧创建请求，断言 409，确保页面限制和后端限制一致。
 
-- [ ] **Step 3: 运行聚焦前后端测试**
+- [x] **Step 3: 运行聚焦前后端测试**
 
 Run:
 
@@ -985,7 +985,7 @@ pnpm --filter @enterprise-erp/web-admin test
 
 Expected: 全部成功。
 
-- [ ] **Step 4: 重新生成并确认契约稳定**
+- [x] **Step 4: 重新生成并确认契约稳定**
 
 Run:
 
@@ -997,7 +997,7 @@ pnpm contracts:check
 
 Expected: 生成后无差异，契约检查成功。
 
-- [ ] **Step 5: 执行后端完整质量门**
+- [x] **Step 5: 执行后端完整质量门**
 
 Run:
 
@@ -1012,7 +1012,7 @@ uv run pytest
 
 Expected: 全部成功；Migration 检查为 `No changes detected`。
 
-- [ ] **Step 6: 执行前端完整质量门**
+- [x] **Step 6: 执行前端完整质量门**
 
 Run:
 
@@ -1026,7 +1026,7 @@ pnpm --filter @enterprise-erp/web-admin build
 
 Expected: 全部成功。
 
-- [ ] **Step 7: 执行真实 PostgreSQL 项目 E2E**
+- [x] **Step 7: 执行真实 PostgreSQL 项目 E2E**
 
 Run:
 
@@ -1036,7 +1036,7 @@ pnpm test:e2e:project
 
 Expected: 启动器创建临时 `erp_e2e_*` 数据库、执行迁移和真实浏览器测试后删除该数据库；申请审核、试标、权限和兼容子项目用例全部成功。若本地 PostgreSQL 不可用，必须记录为真实阻塞，不能以 Mock 结果替代。
 
-- [ ] **Step 8: 检查工作区并提交 E2E**
+- [x] **Step 8: 检查工作区并提交 E2E**
 
 Run:
 
@@ -1052,7 +1052,7 @@ git add tests/e2e/project-specs/project-workflow.spec.ts docs/superpowers/plans/
 git commit -m "test: cover project intake review and trial closure"
 ```
 
-- [ ] **Step 9: 最终审查提交范围**
+- [x] **Step 9: 最终审查提交范围**
 
 Run:
 
@@ -1062,3 +1062,24 @@ git status --short --branch
 ```
 
 Expected: 计划内提交清晰可追溯，工作区干净；未执行或受环境阻塞的检查在交付报告中明确列出。
+
+## 2026-09-22 执行记录
+
+- Tasks 1–6 已按各任务报告和独立审查结果完成；复选框按真实实现同步。
+- E2E 中客户由现有客户资料管理员创建，PMO 负责需求和审核，不扩大角色权限。两个根项目均通过需求承接及审核产生：主项目用于失败复盘，第二个活动项目用于改派失权；兼容子项目在主项目仍处于试标中时创建，符合终态不可作为父项目选项的现有规则。
+- 真实 E2E 暴露并修复作废前置检查缺陷：`ProjectTrial` 已有明确项目外键，原全表存在性判断却把其他项目的试标当成当前项目的下游。经范围裁定，仅对试标改为检查目标项目及未回填关联的记录；其他历史 JSON 下游仍执行原保守规则。预检报告相应只报告未关联试标，并保留旧数据库尚无 `project_id` 列时的只读兼容行为。新增用例先观察到 2 项预期失败，修复后相关 5 项及 V1/迁移回归 41 项通过。
+- 前端默认并发预算在本机 20 逻辑核下为 19 workers，完整质量门两次出现已有异步测试超时；单文件 4 项及 `--maxWorkers=2` 全量 93 项均通过。经范围裁定，在既有 `vite.config.ts` 中固定 2 workers，保留所有断言、默认超时、文件并行和测试隔离。
+- 外部飞书授权、TOS 上传及真实审批回调未纳入本次联调；项目 E2E 使用隔离 PostgreSQL、真实 Django 与 Chromium，只有离线身份和外部适配器配置为合成测试环境，不代表真实外部服务已验收。
+
+本轮验证结果：
+
+| 检查 | 实际结果 |
+| --- | --- |
+| 计划指定后端聚焦测试 | 207 项通过；随后新增作废/预检回归由完整后端测试覆盖 |
+| OpenAPI 导出、TypeScript Client 生成及契约检查 | 通过，生成文件无差异 |
+| 后端完整质量门 | Ruff、259 文件格式检查、Django check、Migration 漂移检查通过；371 项 Pytest 通过 |
+| 配置后标准前端 `test` | 16 文件、93 项通过，未附加 worker 参数 |
+| 前端 `lint`、`typecheck`、`build` | 全部通过 |
+| E2E 文件独立 TypeScript 检查 | 通过，响应类型引用生成契约 |
+| 真实 PostgreSQL 项目 E2E | 2 项通过，运行器确认删除所属临时数据库 |
+| 既有日志噪声 | Vitest 仍输出 jsdom CSS stylesheet 解析提示；未关闭日志或测试以隐藏 |

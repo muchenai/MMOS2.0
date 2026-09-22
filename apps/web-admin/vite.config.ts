@@ -33,5 +33,7 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     setupFiles: "./src/test/setup.ts",
+    // Ant Design/jsdom 集成测试限制本机资源并发，保留文件并行和默认超时。
+    maxWorkers: 2,
   },
 });

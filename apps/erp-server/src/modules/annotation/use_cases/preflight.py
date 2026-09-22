@@ -7,7 +7,6 @@ from .. import models
 from ..project_status import PROJECT_STATUS_VALUES
 
 JSON_DOWNSTREAM = (
-    models.ProjectTrial,
     models.ProjectQuote,
     models.ProjectAcceptance,
     models.ProjectDailyOperation,
@@ -23,6 +22,10 @@ JSON_DOWNSTREAM = (
 
 
 def downstream_blockers(project):
+    # Trials have a trustworthy FK now. Only this project's trial or an
+    # unresolved historical trial can block voiding; other projects are unrelated.
+    if models.ProjectTrial.objects.filter(Q(project=project) | Q(project__isnull=True)).exists():
+        return True
     # Historical JSON has no trustworthy FK/schema: never infer association from a name or
     # unchecked JSON ID. Any such row requires an explicit backfill before void is enabled.
     if any(model.objects.exists() for model in JSON_DOWNSTREAM):
@@ -97,6 +100,18 @@ def project_v1_preflight():
         )
         for model in JSON_DOWNSTREAM:
             collect(model._meta.db_table, "id", "true", "unresolved_json_project_link")
+        trial_table = models.ProjectTrial._meta.db_table
+        if trial_table in tables:
+            trial_columns = {
+                column.name
+                for column in connection.introspection.get_table_description(cursor, trial_table)
+            }
+            collect(
+                trial_table,
+                "id",
+                "project_id IS NULL" if "project_id" in trial_columns else "true",
+                "unresolved_json_project_link",
+            )
         for model in (models.ProjectMember, models.ProjectWorkRecord):
             collect(
                 model._meta.db_table,
