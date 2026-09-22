@@ -782,6 +782,7 @@ git commit -m "feat: add project trial management UI"
 - Modify: `apps/erp-server/src/modules/annotation/use_cases/creation.py`
 - Create: `apps/web-admin/src/features/projects/ProjectForms.test.tsx`
 - Modify: `apps/web-admin/src/features/projects/ProjectForms.tsx`
+- Modify: `apps/web-admin/src/features/projects/ProjectList.tsx`
 - Modify: `apps/web-admin/src/features/projects/BusinessPages.tsx`
 
 **Interfaces:**
