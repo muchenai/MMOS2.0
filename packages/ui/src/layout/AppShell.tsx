@@ -1,14 +1,25 @@
 import { useState, type ReactNode } from "react";
-import { Avatar, Button, Drawer, Layout, Menu, Space, Typography } from "antd";
+import {
+  Avatar,
+  Button,
+  Drawer,
+  Layout,
+  Menu,
+  Space,
+  Typography,
+  type MenuProps,
+} from "antd";
 
 export interface NavigationItem {
   key: string;
   label: string;
   icon?: ReactNode;
+  children?: NavigationItem[];
 }
 
 interface Props {
   title: string;
+  currentLabel?: string;
   displayName: string;
   items: NavigationItem[];
   activeKey: string;
@@ -20,6 +31,7 @@ interface Props {
 
 export function AppShell({
   title,
+  currentLabel,
   displayName,
   items,
   activeKey,
@@ -30,12 +42,16 @@ export function AppShell({
 }: Props) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const navigation = (
+  const defaultOpenKeys = items
+    .filter((item) => item.children?.some((child) => child.key === activeKey))
+    .map((item) => item.key);
+  const renderNavigation = () => (
     <Menu
       theme="dark"
       mode="inline"
       selectedKeys={[activeKey]}
-      items={items.map((item) => ({ ...item, type: "item" as const }))}
+      defaultOpenKeys={defaultOpenKeys}
+      items={items.map(toMenuItem)}
       onClick={({ key }) => {
         onNavigate(key);
         setMobileOpen(false);
@@ -56,7 +72,7 @@ export function AppShell({
           trigger={null}
         >
           <div className="erp-brand">{collapsed ? "ERP" : title}</div>
-          <nav aria-label="主要导航">{navigation}</nav>
+          <nav aria-label="主要导航">{renderNavigation()}</nav>
           <Button
             className="erp-collapse"
             type="text"
@@ -74,7 +90,7 @@ export function AppShell({
           onClose={() => setMobileOpen(false)}
           styles={{ body: { padding: 0, background: "#0f1b33" } }}
         >
-          <nav aria-label="移动端导航">{navigation}</nav>
+          <nav aria-label="移动端导航">{renderNavigation()}</nav>
         </Drawer>
         <Layout className="erp-main">
           <Layout.Header className="erp-topbar">
@@ -85,7 +101,15 @@ export function AppShell({
               >
                 打开导航
               </Button>
-              <Typography.Text strong>{title}</Typography.Text>
+              <div className="erp-breadcrumbs" aria-label="当前位置">
+                <Typography.Text type="secondary">{title}</Typography.Text>
+                {currentLabel && (
+                  <>
+                    <span aria-hidden>/</span>
+                    <Typography.Text strong>{currentLabel}</Typography.Text>
+                  </>
+                )}
+              </div>
             </Space>
             <Space>
               <Avatar aria-hidden>{displayName.slice(0, 1)}</Avatar>
@@ -108,4 +132,15 @@ export function AppShell({
       </Layout>
     </>
   );
+}
+
+type MenuItem = NonNullable<MenuProps["items"]>[number];
+
+function toMenuItem(item: NavigationItem): MenuItem {
+  return {
+    key: item.key,
+    label: item.label,
+    icon: item.icon,
+    children: item.children?.map(toMenuItem),
+  };
 }
