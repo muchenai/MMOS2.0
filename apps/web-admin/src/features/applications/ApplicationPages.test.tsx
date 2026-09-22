@@ -1,14 +1,24 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, expect, it, vi } from "vitest";
+import { Modal } from "antd";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { ApplicationDetailPage } from "./ApplicationDetailPage";
 import { ApplicationListPage } from "./ApplicationListPage";
 
-const { get } = vi.hoisted(() => ({ get: vi.fn() }));
+const { get, patch, post } = vi.hoisted(() => ({
+  get: vi.fn(),
+  patch: vi.fn(),
+  post: vi.fn(),
+}));
 vi.mock("../../shared/api/client", () => ({
-  erpApi: { GET: get },
+  erpApi: { GET: get, PATCH: patch, POST: post },
 }));
 
 beforeEach(() => {
   vi.resetAllMocks();
+});
+
+afterEach(() => {
+  Modal.destroyAll();
 });
 
 function application(id: number, projectName: string) {
@@ -38,6 +48,8 @@ function ok(items: ReturnType<typeof application>[], count = items.length) {
     response: new Response(),
   };
 }
+
+const submittedApplication = application(7, "语音试标");
 
 it("loads the PMO queue with a server-side submitted filter", async () => {
   get.mockResolvedValue({
@@ -124,4 +136,170 @@ it("invalidates rows across query transitions and ignores an obsolete late respo
   await act(async () => resolvers[3](ok([application(4, "过时结果")])));
   expect(screen.getByText("当前结果")).toBeInTheDocument();
   expect(screen.queryByText("过时结果")).not.toBeInTheDocument();
+});
+
+it("requires a return reason and sends the current application version", async () => {
+  get.mockResolvedValue({ data: submittedApplication, response: new Response() });
+  post.mockResolvedValue({
+    data: { ...submittedApplication, status: "RETURNED", version: 5 },
+    response: new Response(),
+  });
+  render(<ApplicationDetailPage id={7} manageAll navigate={vi.fn()} />);
+
+  fireEvent.click(await screen.findByRole("button", { name: "退回申请" }));
+  fireEvent.click(screen.getByRole("button", { name: "确认退回" }));
+  expect(await screen.findByText("请填写退回原因")).toBeInTheDocument();
+
+  fireEvent.change(screen.getByLabelText("退回原因"), {
+    target: { value: "请补充试标范围" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "确认退回" }));
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      "/api/v1/annotation-projects/applications/{application_id}/review",
+      expect.objectContaining({
+        body: {
+          version: 4,
+          decision: "RETURN",
+          reason: "请补充试标范围",
+        },
+      }),
+    ),
+  );
+});
+
+it("renders the projected application details and stored review result", async () => {
+  get.mockResolvedValue({
+    data: {
+      ...submittedApplication,
+      status: "RETURNED",
+      project_code: "P-0007",
+      review: { decision: "RETURNED", reason: "请补充试标范围" },
+    },
+    response: new Response(),
+  });
+
+  render(<ApplicationDetailPage id={7} manageAll={false} navigate={vi.fn()} />);
+
+  expect(await screen.findByText("语音需求")).toBeInTheDocument();
+  expect(screen.getByText("张三 · E009")).toBeInTheDocument();
+  expect(screen.getByText("P-0007")).toBeInTheDocument();
+  expect(screen.getByText("退回 · 请补充试标范围")).toBeInTheDocument();
+});
+
+it("does not show review actions to a PM", async () => {
+  get.mockResolvedValue({ data: submittedApplication, response: new Response() });
+
+  render(<ApplicationDetailPage id={7} manageAll={false} navigate={vi.fn()} />);
+
+  expect(
+    await screen.findByRole("heading", { name: "语音试标" }),
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "通过申请" }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "退回申请" }),
+  ).not.toBeInTheDocument();
+});
+
+it("confirms approval and opens the created project", async () => {
+  const navigate = vi.fn();
+  get.mockResolvedValue({ data: submittedApplication, response: new Response() });
+  post.mockResolvedValue({
+    data: {
+      ...submittedApplication,
+      status: "CREATED",
+      version: 5,
+      project_id: 12,
+      project_code: "P-0012",
+    },
+    response: new Response(),
+  });
+  render(<ApplicationDetailPage id={7} manageAll navigate={navigate} />);
+
+  fireEvent.click(await screen.findByRole("button", { name: "通过申请" }));
+  fireEvent.click(await screen.findByRole("button", { name: "确认通过" }));
+  fireEvent.click(await screen.findByRole("button", { name: "查看项目" }));
+
+  expect(post).toHaveBeenCalledWith(
+    "/api/v1/annotation-projects/applications/{application_id}/review",
+    expect.objectContaining({
+      body: { version: 4, decision: "APPROVE", reason: "" },
+    }),
+  );
+  expect(navigate).toHaveBeenCalledWith("/projects/12");
+});
+
+it("keeps the return form and reason after a conflict", async () => {
+  get.mockResolvedValue({ data: submittedApplication, response: new Response() });
+  post.mockResolvedValue({
+    error: { detail: "申请版本已变化" },
+    response: new Response(null, { status: 409 }),
+  });
+  render(<ApplicationDetailPage id={7} manageAll navigate={vi.fn()} />);
+
+  fireEvent.click(await screen.findByRole("button", { name: "退回申请" }));
+  fireEvent.change(screen.getByLabelText("退回原因"), {
+    target: { value: "请补充试标范围" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "确认退回" }));
+
+  expect(
+    await screen.findByDisplayValue("请补充试标范围"),
+  ).toBeInTheDocument();
+  expect(await screen.findByText(/数据已更新/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "确认退回" })).toBeInTheDocument();
+});
+
+it("keeps PM edits after an update conflict", async () => {
+  const returnedApplication = {
+    ...submittedApplication,
+    status: "RETURNED" as const,
+  };
+  get.mockResolvedValue({ data: returnedApplication, response: new Response() });
+  patch.mockResolvedValue({
+    error: { detail: "申请版本已变化" },
+    response: new Response(null, { status: 409 }),
+  });
+  render(<ApplicationDetailPage id={7} manageAll={false} navigate={vi.fn()} />);
+
+  fireEvent.click(await screen.findByRole("button", { name: "编辑申请" }));
+  fireEvent.change(screen.getByLabelText("项目名称"), {
+    target: { value: "语音试标（补充）" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "保存申请" }));
+
+  expect(await screen.findByDisplayValue("语音试标（补充）")).toBeInTheDocument();
+  expect(await screen.findByText(/数据已更新/)).toBeInTheDocument();
+  expect(patch).toHaveBeenCalledWith(
+    "/api/v1/annotation-projects/applications/{application_id}",
+    expect.objectContaining({
+      body: {
+        project_name: "语音试标（补充）",
+        purpose: "客户验证",
+        version: 4,
+      },
+    }),
+  );
+});
+
+it("clears the application snapshot after a denied review", async () => {
+  get.mockResolvedValue({ data: submittedApplication, response: new Response() });
+  post.mockResolvedValue({
+    error: { detail: "无权审核" },
+    response: new Response(null, { status: 403 }),
+  });
+  render(<ApplicationDetailPage id={7} manageAll navigate={vi.fn()} />);
+
+  expect(
+    await screen.findByRole("heading", { name: "语音试标" }),
+  ).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "通过申请" }));
+  fireEvent.click(await screen.findByRole("button", { name: "确认通过" }));
+
+  expect(
+    await screen.findByText("当前无权访问或记录不存在，已清除页面资料。"),
+  ).toBeInTheDocument();
+  expect(screen.queryByText("语音试标")).not.toBeInTheDocument();
 });

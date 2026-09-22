@@ -107,34 +107,6 @@ export const api = {
         body: { version, idempotency_key },
       }),
     ),
-  application: (application_id: number, signal: AbortSignal) =>
-    result(
-      erpApi.GET("/api/v1/annotation-projects/applications/{application_id}", {
-        params: { path: { application_id } },
-        signal,
-      }),
-    ),
-  updateApplication: (application_id: number, body: Schema["ApplicationUpdate"]) =>
-    result(
-      erpApi.PATCH("/api/v1/annotation-projects/applications/{application_id}", {
-        params: { path: { application_id } },
-        body,
-      }),
-    ),
-  submitApplication: (application_id: number, version: number) =>
-    result(
-      erpApi.POST("/api/v1/annotation-projects/applications/{application_id}/submit", {
-        params: { path: { application_id } },
-        body: { version },
-      }),
-    ),
-  withdrawApplication: (application_id: number, version: number, reason: string) =>
-    result(
-      erpApi.POST("/api/v1/annotation-projects/applications/{application_id}/withdraw", {
-        params: { path: { application_id } },
-        body: { version, reason },
-      }),
-    ),
   people: (query: Query, signal: AbortSignal) =>
     result(erpApi.GET("/api/v1/hr/people", { params: { query }, signal })),
   savePerson: (body: Schema["PersonInput"], person_id?: number) =>

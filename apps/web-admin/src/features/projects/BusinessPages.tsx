@@ -11,7 +11,7 @@ import {
   RequirementDetail,
   RequirementsList,
 } from "./RequirementsPage";
-import { ApplicationDetail } from "./ApplicationDetail";
+import { ApplicationDetailPage } from "../applications/ApplicationDetailPage";
 import { ApplicationListPage } from "../applications/ApplicationListPage";
 
 export default function BusinessPages({
@@ -49,7 +49,14 @@ export default function BusinessPages({
     );
   const application = /^\/applications\/(\d+)$/.exec(path);
   if (application && capabilities.can_view_projects)
-    return <ApplicationDetail key={path} id={Number(application[1])} navigate={navigate} />;
+    return (
+      <ApplicationDetailPage
+        key={path}
+        id={Number(application[1])}
+        manageAll={capabilities.manage_all_projects}
+        navigate={navigate}
+      />
+    );
   if (path === "/requirements/new" && capabilities.manage_all_projects)
     return <RequirementCreate navigate={navigate} />;
   const requirement = /^\/requirements\/(\d+)$/.exec(path);
