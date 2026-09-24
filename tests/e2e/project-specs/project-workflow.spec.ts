@@ -41,11 +41,9 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
     await admin.page
       .getByRole("button", { name: "新建客户", exact: true })
       .click();
-    await admin.page.getByLabel("客户编码", { exact: true }).fill("SYNTHETIC");
     await admin.page
       .getByLabel("客户名称", { exact: true })
       .fill("合成验收客户");
-    await admin.page.getByLabel("项目编号前缀", { exact: true }).fill("E2E");
     await admin.page
       .getByRole("button", { name: "保存客户", exact: true })
       .click();
@@ -59,7 +57,7 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
     await pmo.page.getByLabel("原始需求文字", { exact: true }).fill(sourceText);
     await pmo.page.getByRole("button", { name: "识别并填充" }).click();
     await expect(pmo.page.getByLabel("需求名称", { exact: true })).toHaveValue("合成语料需求");
-    await expect(pmo.page.getByText("SYNTHETIC · 合成验收客户", { exact: true })).toBeVisible();
+    await expect(pmo.page.getByText(/KH\d{6} · 合成验收客户/)).toBeVisible();
     await pmo.page
       .getByRole("button", { name: "创建需求", exact: true })
       .click();
@@ -88,7 +86,7 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
     }
     const parent = await createProject("合成父项目", "合成PM二");
     const child = await createProject("合成子项目", "合成PM一", "合成父项目");
-    expect(child.project_code).toMatch(/^E2E\d{8}\d{4,}$/);
+    expect(child.project_code).toMatch(/^C\d{4}\d{8}\d{4,}$/);
     expect(child.project_code).not.toBe(parent.project_code);
     expect(child.status).toBe("WAITING_TRIAL");
 
@@ -331,5 +329,55 @@ test("personnel administrator creates a real internal person using the browser f
     });
   } finally {
     await admin.context.close();
+  }
+});
+
+test("PM starts an editing application from a separate available requirement", async ({ browser }) => {
+  test.setTimeout(90_000);
+  const admin = await asRole(browser, "admin");
+  const pmo = await asRole(browser, "pmo");
+  const pm = await asRole(browser, "pm1");
+  const source = "只给 PMO 的客户原文：合成立项申请需求";
+  try {
+    await admin.page.goto("/customers");
+    await admin.page.getByRole("button", { name: "新建客户", exact: true }).click();
+    await admin.page.getByLabel("客户名称", { exact: true }).fill("合成申请客户");
+    await admin.page.getByRole("button", { name: "保存客户", exact: true }).click();
+    await expect(admin.page.getByRole("cell", { name: "合成申请客户", exact: true })).toBeVisible();
+
+    await pmo.page.goto("/requirements/new");
+    await choose(pmo.page, "客户", "合成申请客户");
+    await pmo.page.getByLabel("原始需求文字", { exact: true }).fill(source);
+    await pmo.page.getByLabel("需求名称", { exact: true }).fill("合成申请需求");
+    await pmo.page.getByLabel("业务类型", { exact: true }).fill("文本标注");
+    await pmo.page.getByLabel("计价方式", { exact: true }).fill("按量");
+    await pmo.page.getByRole("button", { name: "创建需求", exact: true }).click();
+    await expect(pmo.page).toHaveURL(/\/requirements\/\d+$/);
+    const requirementId = Number(new URL(pmo.page.url()).pathname.split("/").pop());
+    await expect(pmo.page.getByText(source, { exact: true })).toBeVisible();
+    const submitted = pmo.page.waitForResponse((response) =>
+      response.url().endsWith(`/requirements/${requirementId}/submit`) &&
+      response.request().method() === "POST",
+    );
+    await pmo.page.getByRole("button", { name: "提交校验", exact: true }).click();
+    expect((await submitted).status()).toBe(200);
+    expect((await (await pmo.context.request.get(`${base}requirements/${requirementId}`)).json()).status).toBe("AVAILABLE");
+
+    await pm.page.goto(`/requirements/${requirementId}`);
+    await expect(pm.page.locator("#page-title")).toContainText("合成申请需求");
+    await expect(pm.page.getByText(source, { exact: true })).toHaveCount(0);
+    await expect(pm.page.getByText("原始需求文字", { exact: true })).toHaveCount(0);
+    await expect(pm.page.getByRole("button", { name: "编辑需求" })).toHaveCount(0);
+    await expect(pm.page.getByRole("button", { name: "提交校验" })).toHaveCount(0);
+    const claimed = pm.page.waitForResponse((response) =>
+      response.url().endsWith(`/requirements/${requirementId}/claim`) &&
+      response.request().method() === "POST",
+    );
+    await pm.page.getByRole("button", { name: "发起立项申请", exact: true }).click();
+    expect((await claimed).status()).toBe(200);
+    await expect(pm.page).toHaveURL(/\/applications\/\d+$/);
+    await expect(pm.page.getByText("EDITING", { exact: true })).toBeVisible();
+  } finally {
+    await Promise.all([admin, pmo, pm].map(({ context }) => context.close()));
   }
 });

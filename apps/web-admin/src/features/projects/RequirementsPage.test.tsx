@@ -1,6 +1,6 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
-import { RequirementCreate, RequirementsList } from "./RequirementsPage";
+import { RequirementCreate, RequirementDetail, RequirementsList } from "./RequirementsPage";
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({
@@ -156,3 +156,80 @@ it("does not treat an option without a customer-name separator as an exact match
 
   expect(await screen.findByText(/客户未能唯一匹配/)).toBeInTheDocument();
 }, 30000);
+
+const availableDetail = {
+  ...rows[1],
+  pricing_method: "按量",
+  source_text: "只给 PMO 的客户原文",
+};
+
+it("starts a real application from PM detail without exposing PMO controls or source text", async () => {
+  const navigate = vi.fn();
+  get.mockResolvedValue({ data: availableDetail, response: new Response() });
+  post.mockResolvedValue({
+    data: { id: 9, requirement_id: 2, status: "EDITING", version: 1 },
+    response: new Response(),
+  });
+
+  render(<RequirementDetail id={2} navigate={navigate} readOnly />);
+  const action = await screen.findByRole("button", { name: "发起立项申请" });
+  expect(action).toBeEnabled();
+  expect(screen.queryByText("只给 PMO 的客户原文")).not.toBeInTheDocument();
+  expect(screen.queryByText("原始需求文字")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "编辑需求" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "提交校验" })).not.toBeInTheDocument();
+
+  fireEvent.click(action);
+  await waitFor(() => expect(post).toHaveBeenCalledWith(
+    "/api/v1/annotation-projects/requirements/{requirement_id}/claim",
+    expect.objectContaining({
+      params: { path: { requirement_id: 2 } },
+      body: { version: 1, idempotency_key: expect.any(String) },
+    }),
+  ));
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith("/applications/9"));
+});
+
+it("reuses the claim key when the PM retries after a network failure", async () => {
+  get.mockResolvedValue({ data: availableDetail, response: new Response() });
+  post.mockRejectedValueOnce(new Error("网络中断")).mockResolvedValueOnce({
+    data: { id: 9, requirement_id: 2, status: "EDITING", version: 1 },
+    response: new Response(),
+  });
+  const navigate = vi.fn();
+  render(<RequirementDetail id={2} navigate={navigate} readOnly />);
+
+  fireEvent.click(await screen.findByRole("button", { name: "发起立项申请" }));
+  expect(await screen.findByText("网络中断")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "发起立项申请" }));
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+  expect(post.mock.calls[1][1].body.idempotency_key).toBe(post.mock.calls[0][1].body.idempotency_key);
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith("/applications/9"));
+});
+
+it("shows a claim conflict and keeps the PM on requirement detail", async () => {
+  get.mockResolvedValue({ data: availableDetail, response: new Response() });
+  post.mockResolvedValue({
+    error: { detail: "需求已被承接" },
+    response: new Response(null, { status: 409 }),
+  });
+  const navigate = vi.fn();
+  render(<RequirementDetail id={2} navigate={navigate} readOnly />);
+
+  fireEvent.click(await screen.findByRole("button", { name: "发起立项申请" }));
+  expect(await screen.findByText(/需求已被承接/)).toBeInTheDocument();
+  expect(navigate).not.toHaveBeenCalled();
+});
+
+it("preserves PMO editing and submit validation on requirement detail", async () => {
+  get.mockResolvedValue({
+    data: { ...availableDetail, status: "INCOMPLETE" },
+    response: new Response(),
+  });
+  render(<RequirementDetail id={2} navigate={vi.fn()} />);
+
+  expect(await screen.findByText("只给 PMO 的客户原文")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "编辑需求" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "提交校验" })).toBeEnabled();
+  expect(screen.queryByRole("button", { name: "发起立项申请" })).not.toBeInTheDocument();
+});
