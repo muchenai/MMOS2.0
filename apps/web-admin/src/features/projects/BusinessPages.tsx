@@ -12,6 +12,7 @@ import {
   RequirementsList,
 } from "./RequirementsPage";
 import { ApplicationDetail } from "./ApplicationDetail";
+import { ApplicationList } from "./ApplicationList";
 
 export default function BusinessPages({
   path,
@@ -36,6 +37,8 @@ export default function BusinessPages({
         title="需求列表"
       />
     );
+  if (path === "/applications" && capabilities.can_view_projects)
+    return <ApplicationList navigate={navigate} />;
   const application = /^\/applications\/(\d+)$/.exec(path);
   if (application && capabilities.can_view_projects)
     return <ApplicationDetail key={path} id={Number(application[1])} navigate={navigate} />;
