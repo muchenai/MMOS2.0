@@ -7,6 +7,10 @@ describe("application paths", () => {
     ["/projects/12", "/projects"],
     ["/requirements/8", "/requirements"],
     ["/applications/3", "/applications"],
+    ["/trials/3", "/trials"],
+    ["/quotations", "/quotations"],
+    ["/acceptances", "/acceptances"],
+    ["/invoices", "/invoices"],
   ])("maps %s to %s", (path, expected) => {
     expect(activeNavigationKey(normalizePath(path))).toBe(expected);
   });

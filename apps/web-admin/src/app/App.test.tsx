@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { AppProviders } from "./AppProviders";
@@ -107,6 +107,51 @@ describe("App", () => {
         { timeout: 5_000 },
       ),
     ).toBeInTheDocument();
+  });
+
+  it.each([
+    ["/quotations", "报价管理"],
+    ["/acceptances", "验收管理"],
+    ["/invoices", "开票管理"],
+  ])("shows only an empty reserved stage at %s", async (path, title) => {
+    window.history.replaceState(null, "", path);
+    get.mockImplementation((requestPath: string) => Promise.resolve({
+      data: requestPath === "/api/v1/iam/session" ? authorized : pmCapabilities,
+      response: new Response(null, { status: 200 }),
+    }));
+    renderApp();
+
+    expect(
+      await screen.findByRole("heading", { name: title }, { timeout: 5_000 }),
+    ).toBeInTheDocument();
+    const main = screen.getByRole("main");
+    expect(main.querySelector(".ant-empty")).toBeInTheDocument();
+    expect(within(main).queryByRole("button")).not.toBeInTheDocument();
+    expect(get.mock.calls.map(([requestPath]) => requestPath)).toEqual([
+      "/api/v1/iam/session",
+      "/api/v1/annotation-projects/capabilities",
+    ]);
+  });
+
+  it("updates the reserved page and selected stage when browser history changes", async () => {
+    window.history.replaceState(null, "", "/quotations");
+    get.mockImplementation((requestPath: string) => Promise.resolve({
+      data: requestPath === "/api/v1/iam/session" ? authorized : pmCapabilities,
+      response: new Response(null, { status: 200 }),
+    }));
+    renderApp();
+    expect(await screen.findByRole("heading", { name: "报价管理" })).toBeInTheDocument();
+
+    window.history.pushState(null, "", "/invoices");
+    fireEvent.popState(window);
+    expect(await screen.findByRole("heading", { name: "开票管理" })).toBeInTheDocument();
+    const desktop = screen.getByRole("navigation", { name: "主要导航" });
+    expect(within(desktop).getByRole("menuitem", { name: "开票管理" })).toHaveClass("ant-menu-item-selected");
+
+    window.history.replaceState(null, "", "/quotations");
+    fireEvent.popState(window);
+    expect(await screen.findByRole("heading", { name: "报价管理" })).toBeInTheDocument();
+    expect(within(desktop).getByRole("menuitem", { name: "报价管理" })).toHaveClass("ant-menu-item-selected");
   });
 
   it("does not expose the shell when SSO is not configured", async () => {

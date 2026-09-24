@@ -22,6 +22,17 @@ export function buildNavigation({
   }
   if (capabilities.can_view_projects) {
     projectItems.push({ key: "/projects", label: "项目主库" });
+    projectItems.push({
+      key: "project-management",
+      label: "项目管理",
+      children: [
+        { key: "/applications", label: "立项申请" },
+        { key: "/trials", label: "试标管理" },
+        { key: "/quotations", label: "报价管理" },
+        { key: "/acceptances", label: "验收管理" },
+        { key: "/invoices", label: "开票管理" },
+      ],
+    });
   }
 
   if (capabilities.manage_customers) {

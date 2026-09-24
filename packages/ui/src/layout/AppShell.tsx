@@ -42,15 +42,17 @@ export function AppShell({
 }: Props) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const defaultOpenKeys = items
-    .filter((item) => item.children?.some((child) => child.key === activeKey))
-    .map((item) => item.key);
+  const [manuallyOpenKeys, setManuallyOpenKeys] = useState<string[]>([]);
+  const openKeys = [
+    ...new Set([...manuallyOpenKeys, ...(findAncestors(items, activeKey) ?? [])]),
+  ];
   const renderNavigation = () => (
     <Menu
       theme="dark"
       mode="inline"
       selectedKeys={[activeKey]}
-      defaultOpenKeys={defaultOpenKeys}
+      openKeys={openKeys}
+      onOpenChange={setManuallyOpenKeys}
       items={items.map(toMenuItem)}
       onClick={({ key }) => {
         onNavigate(key);
@@ -143,4 +145,19 @@ function toMenuItem(item: NavigationItem): MenuItem {
     icon: item.icon,
     children: item.children?.map(toMenuItem),
   };
+}
+
+function findAncestors(
+  items: NavigationItem[],
+  activeKey: string,
+): string[] | undefined {
+  for (const item of items) {
+    if (item.key === activeKey) return [];
+    if (item.children) {
+      const childAncestors = findAncestors(item.children, activeKey);
+      if (childAncestors) {
+        return [item.key, ...childAncestors];
+      }
+    }
+  }
 }
