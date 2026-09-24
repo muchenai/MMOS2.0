@@ -23,6 +23,7 @@ interface Props {
   displayName: string;
   items: NavigationItem[];
   activeKey: string;
+  routePath?: string;
   onNavigate: (key: string) => void;
   onLogout: () => void;
   logoutLoading?: boolean;
@@ -35,6 +36,7 @@ export function AppShell({
   displayName,
   items,
   activeKey,
+  routePath,
   onNavigate,
   onLogout,
   logoutLoading,
@@ -42,17 +44,25 @@ export function AppShell({
 }: Props) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [manuallyOpenKeys, setManuallyOpenKeys] = useState<string[]>([]);
-  const openKeys = [
-    ...new Set([...manuallyOpenKeys, ...(findAncestors(items, activeKey) ?? [])]),
-  ];
+  const requiredOpenKeys = findAncestors(items, activeKey) ?? [];
+  const menuContext = JSON.stringify([routePath ?? activeKey, activeKey, navigationKeys(items)]);
+  const [menuState, setMenuState] = useState(() => ({
+    context: menuContext,
+    openKeys: requiredOpenKeys,
+  }));
+  let openKeys = menuState.openKeys;
+  if (menuState.context !== menuContext) {
+    openKeys = [...new Set([...openKeys, ...requiredOpenKeys])];
+    setMenuState({ context: menuContext, openKeys });
+  }
+
   const renderNavigation = () => (
     <Menu
       theme="dark"
       mode="inline"
       selectedKeys={[activeKey]}
       openKeys={openKeys}
-      onOpenChange={setManuallyOpenKeys}
+      onOpenChange={(keys) => setMenuState({ context: menuContext, openKeys: keys })}
       items={items.map(toMenuItem)}
       onClick={({ key }) => {
         onNavigate(key);
@@ -160,4 +170,11 @@ function findAncestors(
       }
     }
   }
+}
+
+function navigationKeys(items: NavigationItem[]): unknown[] {
+  return items.map((item) => [
+    item.key,
+    item.children ? navigationKeys(item.children) : null,
+  ]);
 }
