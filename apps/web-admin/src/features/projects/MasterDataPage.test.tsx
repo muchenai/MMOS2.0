@@ -1,10 +1,47 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
 import { MasterDataPage } from "./MasterDataPage";
 
-const { get } = vi.hoisted(() => ({ get: vi.fn() }));
-vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get } }));
+const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
+vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }));
+
+it("creates a customer in a dialog without asking for generated identifiers", async () => {
+  get.mockResolvedValue({ data: { count: 0, items: [] }, response: new Response() });
+  post.mockResolvedValue({
+    data: {
+      customer_id: 1,
+      customer_code: "KH000001",
+      customer_name: "新客户",
+      project_prefix: "C0001",
+      status: "ACTIVE",
+    },
+    response: new Response(),
+  });
+  render(
+    <AppProviders>
+      <MasterDataPage kind="customers" />
+    </AppProviders>,
+  );
+
+  fireEvent.click(await screen.findByRole("button", { name: "新建客户" }));
+  const dialog = screen.getByRole("dialog", { name: "新建客户" });
+  expect(dialog).toBeInTheDocument();
+  expect(screen.queryByRole("textbox", { name: "客户编码" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("textbox", { name: "项目编号前缀" })).not.toBeInTheDocument();
+  fireEvent.change(screen.getByRole("textbox", { name: "客户名称" }), {
+    target: { value: "新客户" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "保存客户" }));
+
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      "/api/v1/annotation-projects/customers",
+      expect.objectContaining({ body: { customer_name: "新客户", status: "ACTIVE" } }),
+    ),
+  );
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "新建客户" })).not.toBeInTheDocument());
+});
 
 it.each([
   ["people", "人员", 403],

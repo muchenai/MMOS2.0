@@ -20,6 +20,18 @@ class Customer(models.Model):
         return f"Customer:{self.pk}"
 
 
+class CustomerNumberSequence(models.Model):
+    key = models.CharField(max_length=16, primary_key=True)
+    customer_code_value = models.PositiveBigIntegerField(default=0)
+    project_prefix_value = models.PositiveBigIntegerField(default=0)
+
+    class Meta:
+        db_table = "customer_number_sequence"
+
+    def __str__(self):
+        return f"CustomerNumberSequence:{self.pk}"
+
+
 class Supplier(models.Model):
     supplier_id = models.BigAutoField(primary_key=True)
     supplier_code = models.CharField(max_length=64, unique=True)

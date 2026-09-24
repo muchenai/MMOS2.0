@@ -841,6 +841,21 @@ export interface components {
             /** Person Id */
             person_id: number | null;
         };
+        /** CustomerCreate */
+        CustomerCreate: {
+            /** Customer Code */
+            customer_code?: string | null;
+            /** Customer Name */
+            customer_name: string;
+            /** Project Prefix */
+            project_prefix?: string | null;
+            /**
+             * Status
+             * @default ACTIVE
+             * @enum {string}
+             */
+            status: "ACTIVE" | "INACTIVE";
+        };
         /** CustomerInput */
         CustomerInput: {
             /** Customer Code */
@@ -2492,7 +2507,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CustomerInput"];
+                "application/json": components["schemas"]["CustomerCreate"];
             };
         };
         responses: {

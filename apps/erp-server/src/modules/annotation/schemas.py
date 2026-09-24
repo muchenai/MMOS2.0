@@ -29,6 +29,13 @@ class CustomerInput(StrictSchema):
     status: Literal["ACTIVE", "INACTIVE"] = "ACTIVE"
 
 
+class CustomerCreate(StrictSchema):
+    customer_name: NonEmpty = Field(max_length=200)
+    customer_code: NonEmpty | None = Field(default=None, max_length=64)
+    project_prefix: str | None = Field(default=None, pattern=r"^[A-Z][A-Z0-9]{0,15}$")
+    status: Literal["ACTIVE", "INACTIVE"] = "ACTIVE"
+
+
 class CustomerOut(Schema):
     customer_id: int
     customer_code: str

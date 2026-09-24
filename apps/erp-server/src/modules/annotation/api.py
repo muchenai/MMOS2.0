@@ -11,6 +11,7 @@ from .schemas import (
     ApplicationUpdate,
     ApplicationWithdraw,
     Capabilities,
+    CustomerCreate,
     CustomerInput,
     CustomerOut,
     CustomerPage,
@@ -54,7 +55,7 @@ def customers(request, search: str = "", offset: Offset = 0, limit: Limit = 50):
 
 
 @router.post("customers", response={200: CustomerOut, **ERRORS})
-def create_customer(request, payload: CustomerInput):
+def create_customer(request, payload: CustomerCreate):
     return services.save_customer(request.auth, payload.model_dump())
 
 

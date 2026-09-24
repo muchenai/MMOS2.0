@@ -194,15 +194,15 @@ export const api = {
         signal,
       }),
     ),
-  saveCustomer: (body: Schema["CustomerInput"], customer_id?: number) =>
-    customer_id
-      ? result(
-          erpApi.PATCH("/api/v1/annotation-projects/customers/{customer_id}", {
-            params: { path: { customer_id } },
-            body,
-          }),
-        )
-      : result(erpApi.POST("/api/v1/annotation-projects/customers", { body })),
+  createCustomer: (body: Schema["CustomerCreate"]) =>
+    result(erpApi.POST("/api/v1/annotation-projects/customers", { body })),
+  updateCustomer: (customer_id: number, body: Schema["CustomerInput"]) =>
+    result(
+      erpApi.PATCH("/api/v1/annotation-projects/customers/{customer_id}", {
+        params: { path: { customer_id } },
+        body,
+      }),
+    ),
   users: (query: Query, signal: AbortSignal) =>
     result(
       erpApi.GET("/api/v1/iam/user-options", { params: { query }, signal }),

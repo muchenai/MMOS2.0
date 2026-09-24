@@ -164,6 +164,27 @@ def test_customer_zero_patch_never_creates_and_valid_create_update_still_work(ad
     assert Customer.objects.count() == 1
 
 
+def test_new_customer_allocates_code_and_prefix_without_manual_values(admin):
+    from modules.annotation.models import Customer
+
+    Customer.objects.create(
+        customer_code="KH000001", customer_name="占用编码", project_prefix="OLD"
+    )
+    Customer.objects.create(
+        customer_code="LEGACY", customer_name="占用前缀", project_prefix="C0001"
+    )
+
+    first = post(admin, BASE + "customers", {"customer_name": "自动客户一"})
+    assert first.status_code == 200, first.content
+    assert first.json()["customer_code"] == "KH000002"
+    assert first.json()["project_prefix"] == "C0002"
+
+    second = post(admin, BASE + "customers", {"customer_name": "自动客户二"})
+    assert second.status_code == 200, second.content
+    assert second.json()["customer_code"] == "KH000003"
+    assert second.json()["project_prefix"] == "C0003"
+
+
 def test_identity_link_checks_exact_employee_and_never_overwrites(admin):
     _, user = actor("ONE")
     wrong = Person.objects.create(employee_no="TWO", name="同名")
