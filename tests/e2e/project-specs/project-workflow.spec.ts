@@ -363,7 +363,9 @@ test("PM starts an editing application from a separate available requirement", a
     expect((await submitted).status()).toBe(200);
     expect((await (await pmo.context.request.get(`${base}requirements/${requirementId}`)).json()).status).toBe("AVAILABLE");
 
-    await pm.page.goto(`/requirements/${requirementId}`);
+    await pm.page.goto("/requirements");
+    await pm.page.getByRole("button", { name: "合成申请需求", exact: true }).click();
+    await expect(pm.page).toHaveURL(new RegExp(`/requirements/${requirementId}$`));
     await expect(pm.page.locator("#page-title")).toContainText("合成申请需求");
     await expect(pm.page.getByText(source, { exact: true })).toHaveCount(0);
     await expect(pm.page.getByText("原始需求文字", { exact: true })).toHaveCount(0);

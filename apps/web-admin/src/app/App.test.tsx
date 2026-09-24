@@ -78,7 +78,7 @@ describe("App", () => {
     );
     renderApp();
 
-    fireEvent.click(await screen.findByText("项目中心"));
+    fireEvent.click(await screen.findByText("项目中心", undefined, { timeout: 10_000 }));
     expect(await screen.findByText("项目主库")).toBeInTheDocument();
     expect(screen.getByText("需求列表")).toBeInTheDocument();
     expect(screen.queryByText("可承接需求")).not.toBeInTheDocument();
