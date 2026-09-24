@@ -1,7 +1,7 @@
 import pytest
 from django.test import Client
 
-from modules.annotation.models import ProjectRequirement
+from modules.annotation.models import Customer, ProjectRequirement
 from modules.audit.models import BusinessOperation
 from modules.hr.models import Person
 from modules.iam.models import FeishuIdentity
@@ -142,6 +142,8 @@ def test_requirement_source_text_cannot_be_replaced_when_editing_fields():
 def test_submit_marks_complete_requirement_available_and_pm_can_read_it():
     pmo = _actor("PMO", admin=True)
     pm = _actor("PM", permissions=("annotation.view_project",))
+    unlinked_pm = _actor("PM-UNLINKED-DETAIL", permissions=("annotation.view_project",))
+    unprivileged = _actor("PM-NO-VIEW")
     person = Person.objects.create(employee_no="PM", name="PM")
     customer = pmo.post(
         "/api/v1/annotation-projects/customers",
@@ -155,6 +157,7 @@ def test_submit_marks_complete_requirement_available_and_pm_can_read_it():
             "customer_id": customer["customer_id"],
             "business_type": "标注",
             "pricing_method": "按人天",
+            "source_text": "只给 PMO 的客户原文",
         },
         content_type="application/json",
     ).json()
@@ -171,7 +174,7 @@ def test_submit_marks_complete_requirement_available_and_pm_can_read_it():
     )
     assert response.status_code == 200
     assert response.json()["status"] == "AVAILABLE"
-    pmo.post(
+    draft = pmo.post(
         "/api/v1/annotation-projects/requirements",
         {
             "name": "仅管理端草稿",
@@ -179,11 +182,29 @@ def test_submit_marks_complete_requirement_available_and_pm_can_read_it():
             "business_type": "标注",
         },
         content_type="application/json",
-    )
+    ).json()
     listing = pm.get("/api/v1/annotation-projects/requirements")
     assert listing.status_code == 200
     assert listing.json()["count"] == 1
     assert listing.json()["items"][0]["status"] == "AVAILABLE"
+
+    detail_path = f"/api/v1/annotation-projects/requirements/{requirement['id']}"
+    detail = pm.get(detail_path)
+    assert detail.status_code == 200, detail.content
+    assert detail.json()["name"] == "需求"
+    assert detail.json()["source_text"] == ""
+    assert pmo.get(detail_path).json()["source_text"] == "只给 PMO 的客户原文"
+    assert ProjectRequirement.objects.get(pk=requirement["id"]).source_text == "只给 PMO 的客户原文"
+    assert pm.get(f"/api/v1/annotation-projects/requirements/{draft['id']}").status_code == 404
+    assert unlinked_pm.get(detail_path).status_code == 403
+    assert unprivileged.get(detail_path).status_code == 403
+
+    Customer.objects.filter(pk=customer["customer_id"]).update(status="INACTIVE")
+    assert pm.get(detail_path).status_code == 404
+    Customer.objects.filter(pk=customer["customer_id"]).update(status="ACTIVE")
+
+    ProjectRequirement.objects.filter(pk=requirement["id"]).update(status="CLAIMED")
+    assert pm.get(detail_path).status_code == 404
 
 
 def test_submit_marks_missing_pricing_incomplete_and_unlinked_user_cannot_read_available():
