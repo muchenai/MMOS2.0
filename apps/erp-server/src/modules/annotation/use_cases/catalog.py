@@ -18,7 +18,14 @@ from ..schemas import (
     RequirementSubmit,
     RequirementUpdate,
 )
-from .access import check_dates, check_url, require_pmo, search_projects, visible_projects
+from .access import (
+    check_dates,
+    check_url,
+    manages_projects,
+    require_pmo,
+    search_projects,
+    visible_projects,
+)
 
 
 def require_customer_admin(actor):
@@ -118,8 +125,23 @@ def available_requirements(actor, *, search="", offset=0, limit=50):
 
 
 def requirement_detail(actor, requirement_id):
-    require_pmo(actor)
-    return get_object_or_404(ProjectRequirement, pk=requirement_id, is_legacy=False)
+    if manages_projects(actor):
+        return get_object_or_404(ProjectRequirement, pk=requirement_id, is_legacy=False)
+    if (
+        not actor.is_active
+        or not actor.has_perm("annotation.view_project")
+        or not active_person_id(actor)
+    ):
+        raise PermissionDenied
+    row = get_object_or_404(
+        ProjectRequirement,
+        pk=requirement_id,
+        is_legacy=False,
+        status="AVAILABLE",
+        customer__status="ACTIVE",
+    )
+    row.source_text = ""
+    return row
 
 
 @transaction.atomic

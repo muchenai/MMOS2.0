@@ -155,6 +155,7 @@ def test_submit_marks_complete_requirement_available_and_pm_can_read_it():
             "customer_id": customer["customer_id"],
             "business_type": "标注",
             "pricing_method": "按人天",
+            "source_text": "只给 PMO 的客户原文",
         },
         content_type="application/json",
     ).json()
@@ -171,7 +172,7 @@ def test_submit_marks_complete_requirement_available_and_pm_can_read_it():
     )
     assert response.status_code == 200
     assert response.json()["status"] == "AVAILABLE"
-    pmo.post(
+    draft = pmo.post(
         "/api/v1/annotation-projects/requirements",
         {
             "name": "仅管理端草稿",
@@ -179,11 +180,23 @@ def test_submit_marks_complete_requirement_available_and_pm_can_read_it():
             "business_type": "标注",
         },
         content_type="application/json",
-    )
+    ).json()
     listing = pm.get("/api/v1/annotation-projects/requirements")
     assert listing.status_code == 200
     assert listing.json()["count"] == 1
     assert listing.json()["items"][0]["status"] == "AVAILABLE"
+    detail = pm.get(f"/api/v1/annotation-projects/requirements/{requirement['id']}")
+    assert detail.status_code == 200, detail.content
+    assert detail.json()["name"] == "需求"
+    assert detail.json()["source_text"] == ""
+    assert pm.get(f"/api/v1/annotation-projects/requirements/{draft['id']}").status_code == 404
+    assert (
+        pmo.get(f"/api/v1/annotation-projects/requirements/{requirement['id']}").json()[
+            "source_text"
+        ]
+        == "只给 PMO 的客户原文"
+    )
+    assert ProjectRequirement.objects.get(pk=requirement["id"]).source_text == "只给 PMO 的客户原文"
 
 
 def test_submit_marks_missing_pricing_incomplete_and_unlinked_user_cannot_read_available():
@@ -283,6 +296,9 @@ def test_pm_claims_available_requirement_into_private_application_without_mutati
     source = pmo.get(f"/api/v1/annotation-projects/requirements/{requirement['id']}").json()
     assert source["name"] == "可承接需求"
     assert source["status"] == "CLAIMED"
+    assert (
+        pm.get(f"/api/v1/annotation-projects/requirements/{requirement['id']}").status_code == 404
+    )
 
     saved = pm.patch(
         f"/api/v1/annotation-projects/applications/{body['id']}",

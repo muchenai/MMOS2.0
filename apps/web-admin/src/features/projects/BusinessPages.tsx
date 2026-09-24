@@ -42,12 +42,13 @@ export default function BusinessPages({
   if (path === "/requirements/new" && capabilities.manage_all_projects)
     return <RequirementCreate navigate={navigate} />;
   const requirement = /^\/requirements\/(\d+)$/.exec(path);
-  if (requirement && capabilities.manage_all_projects)
+  if (requirement && (capabilities.manage_all_projects || capabilities.can_view_projects))
     return (
       <RequirementDetail
         key={path}
         id={Number(requirement[1])}
         navigate={navigate}
+        readOnly={!capabilities.manage_all_projects}
       />
     );
   if (path === "/projects" && capabilities.can_view_projects)

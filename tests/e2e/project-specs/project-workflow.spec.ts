@@ -41,17 +41,20 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
     await admin.page
       .getByRole("button", { name: "新建客户", exact: true })
       .click();
-    await admin.page.getByLabel("客户编码", { exact: true }).fill("SYNTHETIC");
     await admin.page
       .getByLabel("客户名称", { exact: true })
       .fill("合成验收客户");
-    await admin.page.getByLabel("项目编号前缀", { exact: true }).fill("E2E");
     await admin.page
       .getByRole("button", { name: "保存客户", exact: true })
       .click();
     await expect(
       admin.page.getByRole("cell", { name: "合成验收客户", exact: true }),
     ).toBeVisible();
+    const customerList = await (await admin.context.request.get(`${base}customers`)).json();
+    const customer = customerList.items.find(
+      (item: { customer_name: string }) => item.customer_name === "合成验收客户",
+    );
+    expect(customer.project_prefix).toMatch(/^C\d{4}$/);
 
     await pmo.page.goto("/requirements/new");
     const sourceText =
@@ -59,12 +62,32 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
     await pmo.page.getByLabel("原始需求文字", { exact: true }).fill(sourceText);
     await pmo.page.getByRole("button", { name: "识别并填充" }).click();
     await expect(pmo.page.getByLabel("需求名称", { exact: true })).toHaveValue("合成语料需求");
-    await expect(pmo.page.getByText("SYNTHETIC · 合成验收客户", { exact: true })).toBeVisible();
+    await expect(pmo.page.getByText(`${customer.customer_code} · 合成验收客户`, { exact: true })).toBeVisible();
     await pmo.page
       .getByRole("button", { name: "创建需求", exact: true })
       .click();
     await expect(pmo.page).toHaveURL(/\/requirements\/\d+$/);
     await expect(pmo.page.getByText(sourceText, { exact: true })).toBeVisible();
+
+    await pmo.page.goto("/requirements/new");
+    const applicationSource = "项目名称：合成立项申请需求\n客户：合成验收客户\n业务类型：文本标注\n计价方式：按量";
+    await pmo.page.getByLabel("原始需求文字", { exact: true }).fill(applicationSource);
+    await pmo.page.getByRole("button", { name: "识别并填充" }).click();
+    await pmo.page.getByRole("button", { name: "创建需求", exact: true }).click();
+    await expect(pmo.page).toHaveURL(/\/requirements\/\d+$/);
+    const applicationRequirementId = Number(new URL(pmo.page.url()).pathname.split("/").pop());
+    await pmo.page.getByRole("button", { name: "提交校验" }).click();
+    await expect(pmo.page.getByRole("button", { name: "提交校验" })).toHaveCount(0);
+
+    await pm1.page.goto(`/requirements/${applicationRequirementId}`);
+    await expect(pm1.page.getByRole("button", { name: "发起立项申请" })).toBeVisible();
+    await expect(pm1.page.getByText(applicationSource, { exact: true })).toHaveCount(0);
+    await pm1.page.getByRole("button", { name: "发起立项申请" }).click();
+    await expect(pm1.page).toHaveURL(/\/applications\/\d+$/);
+    const applicationId = Number(new URL(pm1.page.url()).pathname.split("/").pop());
+    const application = await (await pm1.context.request.get(`${base}applications/${applicationId}`)).json();
+    expect(application.requirement_id).toBe(applicationRequirementId);
+    expect(application.status).toBe("EDITING");
 
     async function createProject(name: string, pm: string, parent?: string) {
       await pmo.page.goto("/projects/new");
@@ -88,7 +111,7 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
     }
     const parent = await createProject("合成父项目", "合成PM二");
     const child = await createProject("合成子项目", "合成PM一", "合成父项目");
-    expect(child.project_code).toMatch(/^E2E\d{8}\d{4,}$/);
+    expect(child.project_code).toMatch(new RegExp(`^${customer.project_prefix}\\d{8}\\d{4,}$`));
     expect(child.project_code).not.toBe(parent.project_code);
     expect(child.status).toBe("WAITING_TRIAL");
 

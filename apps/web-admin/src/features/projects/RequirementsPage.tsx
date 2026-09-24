@@ -225,6 +225,8 @@ export function RequirementDetail({
     [id],
   );
   const state = useResource(loader);
+  const claim = useMutation(state.deny);
+  const claimKey = useRef(`claim-${id}-${crypto.randomUUID()}`);
   const [editing, setEditing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const refresh = () => {
@@ -244,7 +246,7 @@ export function RequirementDetail({
             返回需求列表
           </Button>
           <Button onClick={refresh}>刷新需求</Button>
-          {row.status !== "AVAILABLE" && row.status !== "CLAIMED" && (
+          {!readOnly && row.status !== "AVAILABLE" && row.status !== "CLAIMED" && (
             <Button
               loading={submitting}
               onClick={async () => {
@@ -265,9 +267,24 @@ export function RequirementDetail({
               {editing ? "取消编辑" : "编辑需求"}
             </Button>
           )}
+          {readOnly && row.status === "AVAILABLE" && (
+            <Button
+              type="primary"
+              loading={claim.pending}
+              onClick={() =>
+                void claim.run(
+                  () => api.claimRequirement(row.id, row.version, claimKey.current),
+                  (application) => navigate(`/applications/${application.id}`),
+                )
+              }
+            >
+              发起立项申请
+            </Button>
+          )}
         </Space>
       }
     >
+      {claim.error && <Alert type="error" title={claim.error.message} />}
       {editing ? (
         <RequirementForm
           key={row.version}
@@ -277,10 +294,12 @@ export function RequirementDetail({
         />
       ) : (
         <>
-          <section className="requirement-original-detail">
-            <Divider titlePlacement="left">原始需求文字</Divider>
-            <p>{row.source_text || "创建时未提供原始需求文字"}</p>
-          </section>
+          {!readOnly && (
+            <section className="requirement-original-detail">
+              <Divider titlePlacement="left">原始需求文字</Divider>
+              <p>{row.source_text || "创建时未提供原始需求文字"}</p>
+            </section>
+          )}
           {requirementGroups.map((group) => (
             <section key={group.title}>
               <Divider titlePlacement="left">{group.title}</Divider>

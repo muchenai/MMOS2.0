@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
-import { RequirementCreate, RequirementsList } from "./RequirementsPage";
+import { RequirementCreate, RequirementDetail, RequirementsList } from "./RequirementsPage";
+import BusinessPages from "./BusinessPages";
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({
@@ -71,6 +72,71 @@ it("does not render removed business fields in the requirement pool", async () =
 
   expect(screen.queryByText("白名单")).not.toBeInTheDocument();
   expect(screen.queryByText("项目招募不使用")).not.toBeInTheDocument();
+});
+
+it("starts an application from an available PM requirement detail", async () => {
+  const navigate = vi.fn();
+  get.mockResolvedValue({
+    data: { ...rows[1], source_text: "", pricing_method: "按量" },
+    response: new Response(),
+  });
+  post.mockResolvedValue({ data: { id: 9, status: "EDITING" }, response: new Response() });
+  render(<RequirementDetail id={2} navigate={navigate} readOnly />);
+
+  fireEvent.click(await screen.findByRole("button", { name: "发起立项申请" }));
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      "/api/v1/annotation-projects/requirements/{requirement_id}/claim",
+      expect.objectContaining({
+        params: { path: { requirement_id: 2 } },
+        body: { version: 1, idempotency_key: expect.any(String) },
+      }),
+    ),
+  );
+  expect(navigate).toHaveBeenCalledWith("/applications/9");
+  expect(screen.queryByRole("button", { name: "编辑需求" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "提交校验" })).not.toBeInTheDocument();
+  expect(screen.queryByText("原始需求文字")).not.toBeInTheDocument();
+});
+
+it("allows a PM to open the requirement detail route", async () => {
+  get.mockResolvedValue({
+    data: { ...rows[1], source_text: "", pricing_method: "按量" },
+    response: new Response(),
+  });
+  render(
+    <BusinessPages
+      path="/requirements/2"
+      navigate={vi.fn()}
+      capabilities={{
+        can_view_projects: true,
+        can_edit_projects: false,
+        manage_all_projects: false,
+        manage_customers: false,
+        manage_people: false,
+        manage_person_links: false,
+        person_id: 5,
+      }}
+    />,
+  );
+  expect(await screen.findByRole("button", { name: "发起立项申请" })).toBeEnabled();
+});
+
+it("reuses its claim key after a failed attempt", async () => {
+  get.mockResolvedValue({
+    data: { ...rows[1], source_text: "", pricing_method: "按量" },
+    response: new Response(),
+  });
+  post.mockRejectedValueOnce(new Error("需求已更新，请刷新后重试"));
+  post.mockResolvedValueOnce({ data: { id: 9 }, response: new Response() });
+  const navigate = vi.fn();
+  render(<RequirementDetail id={2} navigate={navigate} readOnly />);
+  fireEvent.click(await screen.findByRole("button", { name: "发起立项申请" }));
+  expect(await screen.findByText("需求已更新，请刷新后重试")).toBeInTheDocument();
+  expect(navigate).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "发起立项申请" }));
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith("/applications/9"));
+  expect(post.mock.calls[1][1].body.idempotency_key).toBe(post.mock.calls[0][1].body.idempotency_key);
 });
 
 it("recognizes labeled source text and saves the original with the selected customer", async () => {
