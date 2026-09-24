@@ -1,6 +1,6 @@
 import React from 'react';
 import {
-  Button, Card, Drawer, Empty, Form, Input, Modal, Row, Select,
+  Button, Card, Empty, Form, Input, Modal, Row, Select,
   Space, Table, Tabs, Tag, Tooltip, message,
 } from 'antd';
 import {
@@ -74,33 +74,80 @@ function FieldGrid({ values, editable = false, onChange }) {
   return <div className="requirements-field-grid">{FIELD_GROUPS.map((group, groupIndex) => <div className="requirements-field-group" key={groupIndex}>{group.map(field => <div className="requirements-field" key={field}><span>{field}{REQUIRED_FIELDS.includes(field) && <b>*</b>}</span>{editable && field !== '项目需求标识' ? <Input value={values[field] || ''} placeholder="原文未识别，待补充" onChange={event => onChange?.(field, event.target.value)} /> : <strong className={!values[field] ? 'is-empty' : ''}>{values[field] || '待补充 / 待确认'}</strong>}</div>)}</div>)}</div>;
 }
 
-function DetailDrawer({ record, open, onClose, editable, onSave, onConfirm, canInitiate }) {
+function DetailModal({ record, open, onClose, editable, onSave, onConfirm, canInitiate }) {
   const [values, setValues] = React.useState(() => record?.fieldValues || fullFieldValue(record || {}));
   React.useEffect(() => { if (record) setValues(record.fieldValues || fullFieldValue(record)); }, [record]);
   if (!record) return null;
   const save = () => onSave?.({ ...record, project: values['项目名称'], type: values['业务类型'], client: values.客户, pricing: values['计价方式'], fieldValues: values });
   const confirm = () => onConfirm?.({ ...record, project: values['项目名称'], type: values['业务类型'], client: values.客户, pricing: values['计价方式'], fieldValues: values });
-  return <Drawer title={<div><div className="drawer-kicker">需求详情 · {record.key}</div><h2 className="drawer-title">{record.project || '需求详情'}</h2></div>} width={720} open={open} onClose={onClose} extra={<Space>{editable && <Button type="default" icon={<CheckCircle2 size={15} />} onClick={save}>保存补充</Button>}{editable && <Button type="primary" icon={<Send size={15} />} onClick={confirm}>确认并发布</Button>}{canInitiate && <Button type="primary" icon={<Send size={15} />} onClick={() => message.success('已发起立项申请，需求已锁定')}>发起立项申请</Button>}</Space>}>
+  return <Modal className="requirement-detail-modal" title={<div><div className="drawer-kicker">需求详情 · {record.key}</div><h2 className="drawer-title">{record.project || '需求详情'}</h2></div>} width={880} centered open={open} onCancel={onClose} styles={{ body: { maxHeight: 'calc(100vh - 180px)', overflow: 'auto' } }} footer={<Space><Button onClick={onClose}>关闭</Button>{editable && <Button type="default" icon={<CheckCircle2 size={15} />} onClick={save}>保存补充</Button>}{editable && <Button type="primary" icon={<Send size={15} />} onClick={confirm}>确认并发布</Button>}{canInitiate && <Button type="primary" icon={<Send size={15} />} onClick={() => message.success('已发起立项申请，需求已锁定')}>发起立项申请</Button>}</Space>}>
     <div className="drawer-meta"><StatusTag status={record.status} /><span>创建人：{record.createdBy}</span><span>创建时间：{record.createdAt}</span></div>
     <Card size="small" className="source-card" title={<span><Sparkles size={15} /> Agent 识别结果</span>}><p>Agent仅识别原始文字中明确存在的信息；空字段不会自动猜测或补全。</p><RequiredState record={record} /></Card>
     <section className="drawer-section"><div className="drawer-section-heading"><h3>项目需求表字段</h3><span>{editable ? 'PMO 确认并补充结构化字段' : '完整字段只读展示'}</span></div><FieldGrid values={values} editable={editable} onChange={(field, value) => setValues(current => ({ ...current, [field]: value }))} /></section>
     <section className="drawer-section"><div className="drawer-section-heading"><h3>原始需求文字</h3><span>只读留痕</span></div><div className="raw-requirement">{record.summary}。客户原始需求文本将在接入后完整保留，用于识别结果追溯。</div></section>
     <section className="drawer-section"><div className="drawer-section-heading"><h3>文档链接</h3></div>{record.doc ? <a href={record.doc} target="_blank" rel="noreferrer">打开原始需求文档</a> : <span className="empty-copy">暂无文档链接</span>}</section>
-  </Drawer>;
-}
-
-function NewRequirementModal({ open, onClose, onRecognize }) {
-  const [text, setText] = React.useState('');
-  return <Modal title={<span><FilePlus2 size={17} /> 新建需求 · 原文识别</span>} open={open} onCancel={onClose} width={720} footer={<Space><Button onClick={onClose}>取消</Button><Button onClick={() => message.success('需求草稿已保存')}>保存草稿</Button><Button type="primary" icon={<Sparkles size={15} />} onClick={() => { onRecognize(text); setText(''); }}>开始识别</Button></Space>}>
-    <div className="new-demand-intro">第一步：粘贴客户原始需求。Agent 将按照项目需求表识别所有可确认字段，完成后由 PMO 在详情中确认和补充。</div>
-    <Input.TextArea rows={9} value={text} onChange={event => setText(event.target.value)} placeholder="请粘贴或填写原始需求文字……" />
-    <div className="new-demand-hint"><Sparkles size={15} /> 必填字段：项目名称、业务类型、客户。必须由 Agent 识别到或由 PMO 补充后，才可以确认发布；计价方式属于普通需求字段，不作为发布阻断条件。</div>
   </Modal>;
 }
 
-function AvailableList({ data, onOpen, onNew }) {
+function NewRequirementModal({ open, onClose, onPublish }) {
+  const [text, setText] = React.useState('');
+  const [draft, setDraft] = React.useState(null);
+  const [values, setValues] = React.useState(() => blankFieldValue({ key: '待识别' }));
+  React.useEffect(() => {
+    if (!open) return;
+    setText('');
+    setDraft(null);
+    setValues(blankFieldValue({ key: '待识别' }));
+  }, [open]);
+  const recognize = () => {
+    if (!text.trim()) { message.warning('请先填写原始需求文字'); return; }
+    const record = recognizeRequirement(text);
+    setDraft(record);
+    setValues(record.fieldValues);
+    message.success('原始需求已识别，请在同一弹窗中确认并补充字段');
+  };
+  const buildRecord = () => ({
+    ...(draft || { key: values['项目需求标识'], doc: '', createdBy: '林晓彤', createdAt: '2026-09-20 10:24', status: '待PMO确认' }),
+    project: values['项目名称'], type: values['业务类型'], client: values.客户, pricing: values['计价方式'],
+    fieldValues: values, summary: text.trim() || draft?.summary || '',
+  });
+  const preview = { project: values['项目名称'], type: values['业务类型'], client: values.客户, pricing: values['计价方式'] };
+  return <Modal className="new-requirement-modal" title={<span><FilePlus2 size={17} /> 新建需求</span>} open={open} centered onCancel={onClose} width={1080} styles={{ body: { maxHeight: 'calc(100vh - 180px)', overflow: 'auto' } }} footer={<Space><Button onClick={onClose}>取消</Button><Button onClick={() => message.success('需求草稿已保存')}>保存草稿</Button><Button type="primary" icon={<Send size={15} />} onClick={() => onPublish(buildRecord())}>确认并发布</Button></Space>}>
+    <div className="new-demand-split" style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 340px) minmax(0, 1fr)', gap: 20, alignItems: 'start' }}>
+      <section>
+        <div className="drawer-section-heading"><h3>原文识别</h3><span>与需求详情同时填写</span></div>
+        <div className="new-demand-intro">粘贴客户原始需求后开始识别。识别结果直接填入右侧详情，空字段不会自动猜测。</div>
+        <Input.TextArea rows={10} value={text} onChange={event => setText(event.target.value)} placeholder="请粘贴或填写原始需求文字……" />
+        <div className="new-demand-hint"><Sparkles size={15} /> 必填字段：项目名称、业务类型、客户。必须由 Agent 识别到或由 PMO 补充后，才可以确认发布；计价方式属于普通需求字段，不作为发布阻断条件。</div>
+        <Button type="primary" icon={<Sparkles size={15} />} onClick={recognize} style={{ marginTop: 12 }}>开始识别</Button>
+      </section>
+      <section className="drawer-section" style={{ minWidth: 0 }}>
+        <div className="drawer-section-heading"><h3>需求详情</h3><span>PMO 确认并补充结构化字段</span></div>
+        <Card size="small" className="source-card" title={<span><Sparkles size={15} /> Agent 识别结果</span>}><p>Agent仅识别原始文字中明确存在的信息；空字段不会自动猜测或补全。</p><RequiredState record={preview} /></Card>
+        <FieldGrid values={values} editable onChange={(field, value) => setValues(current => ({ ...current, [field]: value }))} />
+      </section>
+    </div>
+  </Modal>;
+}
+
+function RequirementList({ data, onOpen, onNew }) {
+  const [keyword, setKeyword] = React.useState('');
+  const [filtersOpen, setFiltersOpen] = React.useState(false);
+  const emptyFilters = { status: 'all', type: 'all', client: 'all', pricing: 'all', lock: 'all' };
+  const [filters, setFilters] = React.useState(emptyFilters);
+  const optionsOf = (field, label) => [{ value: 'all', label }, ...[...new Set(data.map(item => item[field]).filter(Boolean))].map(value => ({ value, label: value }))];
+  const filtered = data.filter(item => {
+    const text = `${item.key || ''} ${item.project || ''} ${item.summary || ''}`.toLowerCase();
+    if (keyword.trim() && !text.includes(keyword.trim().toLowerCase())) return false;
+    return (filters.status === 'all' || item.status === filters.status)
+      && (filters.type === 'all' || item.type === filters.type)
+      && (filters.client === 'all' || item.client === filters.client)
+      && (filters.pricing === 'all' || item.pricing === filters.pricing)
+      && (filters.lock === 'all' || item.lock === filters.lock);
+  });
+  const activeCount = Object.values(filters).filter(value => value !== 'all').length;
   const columns = [{ title: '项目名称', dataIndex: 'project', render: (value, record) => <button className="table-link" onClick={() => onOpen(record)}>{value || '待补充项目名称'}</button> }, { title: '业务类型', dataIndex: 'type' }, { title: '客户', dataIndex: 'client' }, { title: '计价方式', dataIndex: 'pricing' }, { title: '需求描述摘要', dataIndex: 'summary', ellipsis: true }, { title: '创建时间', dataIndex: 'createdAt' }, { title: '当前状态', dataIndex: 'status', render: value => <StatusTag status={value} /> }, { title: '承接状态', dataIndex: 'lock', render: value => <Tag color="default">{value}</Tag> }];
-  return <><div className="requirements-toolbar"><div><p className="eyebrow">项目 · 需求接入</p><h1>可承接需求</h1><p className="subtitle">查看已完成 PMO 确认和必填字段校验、等待项目经理承接的需求。</p></div><Button type="primary" icon={<Plus size={15} />} onClick={onNew}>新建需求</Button></div><Card className="requirements-card" bordered={false}><div className="list-summary"><span><strong>{data.length}</strong> 条可承接需求</span><Space><Input prefix={<Search size={14} />} placeholder="搜索项目名称 / 编号" style={{ width: 230 }} /><Button icon={<SlidersHorizontal size={15} />}>筛选</Button></Space></div><Table rowKey="key" columns={columns} dataSource={data} pagination={{ pageSize: 8, showSizeChanger: false }} locale={{ emptyText: <Empty description="暂无可承接需求" /> }} scroll={{ x: 1100 }} onRow={record => ({ onClick: () => onOpen(record) })} /></Card></>;
+  return <><div className="requirements-toolbar"><div><p className="eyebrow">项目 · 需求接入</p><h1>需求列表</h1><p className="subtitle">可承接需求在需求列表中按状态查看，可按名称、业务类型、客户和承接状态筛选。</p></div><Button type="primary" icon={<Plus size={15} />} onClick={onNew}>新建需求</Button></div><Card className="requirements-card" bordered={false}><div className="list-summary"><span><strong>{filtered.length}</strong> 条需求{activeCount || keyword.trim() ? `（共 ${data.length} 条）` : ''}</span><Space><Input prefix={<Search size={14} />} allowClear value={keyword} placeholder="搜索项目名称 / 编号" style={{ width: 230 }} onChange={event => setKeyword(event.target.value)} /><Button icon={<SlidersHorizontal size={15} />} onClick={() => setFiltersOpen(open => !open)}>筛选{activeCount ? ` (${activeCount})` : ''}</Button></Space></div>{filtersOpen && <div className="list-filters" style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 12 }}><Select aria-label="状态" value={filters.status} style={{ width: 150 }} onChange={status => setFilters(current => ({ ...current, status }))} options={[{ value: 'all', label: '全部状态' }, { value: '可承接', label: '可承接需求' }, { value: '待确认', label: '待确认' }, { value: '已承接', label: '已承接' }]} /><Select aria-label="业务类型" value={filters.type} style={{ width: 150 }} onChange={type => setFilters(current => ({ ...current, type }))} options={optionsOf('type', '全部业务类型')} /><Select aria-label="客户" value={filters.client} style={{ width: 150 }} onChange={client => setFilters(current => ({ ...current, client }))} options={optionsOf('client', '全部客户')} /><Select aria-label="计价方式" value={filters.pricing} style={{ width: 150 }} onChange={pricing => setFilters(current => ({ ...current, pricing }))} options={optionsOf('pricing', '全部计价方式')} /><Select aria-label="承接状态" value={filters.lock} style={{ width: 150 }} onChange={lock => setFilters(current => ({ ...current, lock }))} options={optionsOf('lock', '全部承接状态')} /><Button onClick={() => setFilters(emptyFilters)}>重置</Button></div>}<Table rowKey="key" columns={columns} dataSource={filtered} pagination={{ pageSize: 8, showSizeChanger: false }} locale={{ emptyText: <Empty description="没有符合筛选条件的需求" /> }} scroll={{ x: 1100 }} onRow={record => ({ onClick: () => onOpen(record) })} /></Card></>;
 }
 
 function HistoryList({ data, onOpen, onBatch }) {
@@ -116,11 +163,8 @@ export function RequirementsPage() {
   const [activeTab, setActiveTab] = React.useState('available');
   const [newOpen, setNewOpen] = React.useState(false);
   const [detail, setDetail] = React.useState(null);
-  const [confirmOpen, setConfirmOpen] = React.useState(false);
-  const recognize = text => { if (!text.trim()) { message.warning('请先填写原始需求文字'); return; } const record = recognizeRequirement(text); setNewOpen(false); setDetail(record); setConfirmOpen(true); message.success('原始需求已识别，请由 PMO 确认并补充字段'); };
-  const saveDraft = record => { setDetail(record); message.success('需求补充内容已保存'); };
-  const publish = record => { const missing = REQUIRED_FIELDS.filter(field => !record.fieldValues?.[field]); if (missing.length) { message.error(`请先补充必填字段：${missing.join('、')}`); return; } const next = { ...record, status: '可承接', lock: '未承接', createdAt: record.createdAt || '2026-09-20 10:24' }; setAvailable(current => [next, ...current]); setDetail(null); setConfirmOpen(false); setActiveTab('available'); message.success('需求已确认并发布到可承接需求列表'); };
-  const openDetail = record => { setDetail(record); setConfirmOpen(false); };
-  const tabItems = [{ key: 'available', label: <span><ClipboardCheck size={15} /> 可承接需求 <em>{available.length}</em></span>, children: <AvailableList data={available} onOpen={openDetail} onNew={() => setNewOpen(true)} /> }, { key: 'history', label: <span><History size={15} /> 已承接项目记录 <em>{history.length}</em></span>, children: <HistoryList data={history} onOpen={openDetail} /> }];
-  return <div className="requirements-page"><Tabs activeKey={activeTab} onChange={setActiveTab} items={tabItems} className="requirements-tabs" /><NewRequirementModal open={newOpen} onClose={() => setNewOpen(false)} onRecognize={recognize} /><DetailDrawer record={detail} open={Boolean(detail)} onClose={() => { setDetail(null); setConfirmOpen(false); }} editable={confirmOpen} onSave={saveDraft} onConfirm={publish} canInitiate={!confirmOpen && activeTab === 'available'} /></div>;
+  const publish = record => { const missing = REQUIRED_FIELDS.filter(field => !record.fieldValues?.[field]); if (missing.length) { message.error(`请先补充必填字段：${missing.join('、')}`); return; } const next = { ...record, status: '可承接', lock: '未承接', createdAt: record.createdAt || '2026-09-20 10:24' }; setAvailable(current => [next, ...current]); setNewOpen(false); setActiveTab('available'); message.success('需求已确认并发布到可承接需求列表'); };
+  const openDetail = record => { setDetail(record); };
+  const tabItems = [{ key: 'available', label: <span><ClipboardCheck size={15} /> 需求列表 <em>{available.length}</em></span>, children: <RequirementList data={available} onOpen={openDetail} onNew={() => setNewOpen(true)} /> }, { key: 'history', label: <span><History size={15} /> 已承接项目记录 <em>{history.length}</em></span>, children: <HistoryList data={history} onOpen={openDetail} /> }];
+  return <div className="requirements-page"><Tabs activeKey={activeTab} onChange={setActiveTab} items={tabItems} className="requirements-tabs" /><NewRequirementModal open={newOpen} onClose={() => setNewOpen(false)} onPublish={publish} /><DetailModal record={detail} open={Boolean(detail)} onClose={() => setDetail(null)} canInitiate={activeTab === 'available'} /></div>;
 }
