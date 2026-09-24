@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Alert, Button, Form, Input, Space, Table } from "antd";
+import { Alert, Button, Form, Input, Modal, Space, Table } from "antd";
 import { EntityListPage, FilterPanel } from "@enterprise-erp/ui";
 import { api, type Schema } from "./api";
 import { FieldInputs } from "./Fields";
@@ -18,6 +18,9 @@ const customerFields: Field[] = [
   { name: "project_prefix", label: "项目编号前缀", required: true, max: 16 },
   { name: "status", label: "状态", kind: "status", required: true },
 ];
+const customerCreateFields = customerFields.filter(
+  (field) => field.name !== "customer_code" && field.name !== "project_prefix",
+);
 type MasterValues = Schema["CustomerInput"] & Schema["PersonInput"];
 type Row = {
   id: number;
@@ -43,9 +46,10 @@ function MasterForm({
 }) {
   const mutation = useMutation(onDenied);
   const people = kind === "people";
-  return (
+  const form = (
     <Form
       layout="vertical"
+      preserve={false}
       initialValues={row?.values ?? { status: "ACTIVE" }}
       onFinish={(values: MasterValues) =>
         void mutation.run(async () => {
@@ -58,15 +62,17 @@ function MasterForm({
               },
               row?.id,
             );
-          return api.saveCustomer(
-            {
-              customer_code: values.customer_code,
+          if (!row)
+            return api.createCustomer({
               customer_name: values.customer_name,
-              project_prefix: values.project_prefix,
               status: values.status,
-            },
-            row?.id,
-          );
+            });
+          return api.updateCustomer(row.id, {
+            customer_code: values.customer_code,
+            customer_name: values.customer_name,
+            project_prefix: values.project_prefix,
+            status: values.status,
+          });
         }, onSaved)
       }
     >
@@ -75,20 +81,39 @@ function MasterForm({
         title={
           people
             ? "已关联账号的员工编号不可更改；此处维护内部人员基础资料。"
+            : !row
+              ? "客户编码和项目编号前缀将在创建时由系统自动生成。"
             : "前缀以大写字母开头，仅含大写字母和数字，最多 16 位且全局唯一。修改前缀不会重命名旧项目。"
         }
       />
-      <FieldInputs fields={people ? personFields : customerFields} />
+      <FieldInputs fields={people ? personFields : row ? customerFields : customerCreateFields} />
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
       <Space>
         <Button type="primary" htmlType="submit" loading={mutation.pending}>
           {people ? "保存人员" : "保存客户"}
         </Button>
         <Button disabled={mutation.pending} onClick={onCancel}>
-          取消编辑
+          {row ? "取消编辑" : "取消"}
         </Button>
       </Space>
     </Form>
+  );
+  if (people) return form;
+  return (
+    <Modal
+      title={row ? "编辑客户" : "新建客户"}
+      open
+      footer={null}
+      destroyOnHidden
+      closable={!mutation.pending}
+      keyboard={!mutation.pending}
+      mask={{ closable: false }}
+      onCancel={() => {
+        if (!mutation.pending) onCancel();
+      }}
+    >
+      {form}
+    </Modal>
   );
 }
 export function MasterDataPage({ kind }: { kind: "people" | "customers" }) {

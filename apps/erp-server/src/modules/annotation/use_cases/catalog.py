@@ -9,9 +9,15 @@ from modules.audit.services import record_business_operation
 from modules.hr.models import Person
 from modules.iam.services import active_person_id
 
-from ..models import Customer, ProjectRequirement
+from ..models import Customer, CustomerNumberSequence, ProjectRequirement
 from ..project_status import TERMINAL_PROJECT_STATUSES
-from ..schemas import CustomerInput, RequirementInput, RequirementSubmit, RequirementUpdate
+from ..schemas import (
+    CustomerCreate,
+    CustomerInput,
+    RequirementInput,
+    RequirementSubmit,
+    RequirementUpdate,
+)
 from .access import check_dates, check_url, require_pmo, search_projects, visible_projects
 
 
@@ -34,7 +40,7 @@ def customers(actor, *, search="", offset=0, limit=50):
 @transaction.atomic
 def save_customer(actor, data, *, customer_id=None):
     require_customer_admin(actor)
-    data = validated(CustomerInput, data)
+    data = validated(CustomerInput if customer_id is not None else CustomerCreate, data)
     row = (
         get_object_or_404(Customer.objects.select_for_update(), pk=customer_id)
         if customer_id is not None
@@ -48,6 +54,23 @@ def save_customer(actor, data, *, customer_id=None):
                     setattr(row, key, value)
                 row.save()
             else:
+                sequence, _ = CustomerNumberSequence.objects.get_or_create(key="customer")
+                sequence = CustomerNumberSequence.objects.select_for_update().get(pk=sequence.pk)
+                if data["customer_code"] is None:
+                    while True:
+                        sequence.customer_code_value += 1
+                        code = f"KH{sequence.customer_code_value:06d}"
+                        if not Customer.objects.filter(customer_code=code).exists():
+                            data["customer_code"] = code
+                            break
+                if data["project_prefix"] is None:
+                    while True:
+                        sequence.project_prefix_value += 1
+                        prefix = f"C{sequence.project_prefix_value:04d}"
+                        if not Customer.objects.filter(project_prefix=prefix).exists():
+                            data["project_prefix"] = prefix
+                            break
+                sequence.save(update_fields=["customer_code_value", "project_prefix_value"])
                 row = Customer.objects.create(**data)
     except IntegrityError:
         raise HttpError(409, "客户编码或项目编号前缀重复") from None

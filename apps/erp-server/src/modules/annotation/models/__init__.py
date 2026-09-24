@@ -21,6 +21,7 @@ from .legacy_finance import (
 )
 from .partners import (
     Customer,
+    CustomerNumberSequence,
     Supplier,
 )
 from .projects import (
@@ -49,6 +50,7 @@ from .trials import ProjectTrial, ProjectTrialResultRevision, TrialResult, Trial
 
 __all__ = [
     "Customer",
+    "CustomerNumberSequence",
     "Supplier",
     "Project",
     "ProjectStatusHistory",
