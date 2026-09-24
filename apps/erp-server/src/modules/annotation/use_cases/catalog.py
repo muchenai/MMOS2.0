@@ -220,7 +220,14 @@ def save_requirement(actor, data, *, requirement_id=None):
 
 
 def options(actor, kind, *, search="", offset=0, limit=50):
-    require_pmo(actor)
+    if kind == "customers":
+        if not actor.is_active or not (
+            actor.has_perm("annotation.manage_all_projects")
+            or (active_person_id(actor) and actor.has_perm("annotation.view_project"))
+        ):
+            raise PermissionDenied
+    else:
+        require_pmo(actor)
     if kind == "people":
         query = (
             Person.objects.filter(status="ACTIVE", person_type="INTERNAL")

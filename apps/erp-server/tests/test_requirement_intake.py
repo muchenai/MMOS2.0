@@ -387,6 +387,19 @@ def test_pm_claims_available_requirement_into_private_application_without_mutati
     assert body["requirement_id"] == requirement["id"]
     assert body["responsible_pm_id"] == person.pk
     assert body["snapshot"]["name"] == "可承接需求"
+    assert body["snapshot"]["project_name"] == "可承接需求"
+    assert body["snapshot"]["customer_id"] == customer["customer_id"]
+    assert body["snapshot"]["task_type"] == "标注"
+    assert body["snapshot"]["pm_name"] == "承接PM"
+
+    incomplete = pm.post(
+        f"/api/v1/annotation-projects/applications/{body['id']}/submit",
+        {"version": body["version"]},
+        content_type="application/json",
+    )
+    assert incomplete.status_code == 422
+    assert "起始日期" in incomplete.json()["detail"]
+    assert "风险等级" in incomplete.json()["detail"]
 
     source = pmo.get(f"/api/v1/annotation-projects/requirements/{requirement['id']}").json()
     assert source["name"] == "可承接需求"
@@ -397,7 +410,14 @@ def test_pm_claims_available_requirement_into_private_application_without_mutati
 
     saved = pm.patch(
         f"/api/v1/annotation-projects/applications/{body['id']}",
-        {"version": body["version"], "project_name": "申请项目名", "purpose": "试标用途"},
+        {
+            "version": body["version"],
+            "project_name": "申请项目名",
+            "purpose": "试标用途",
+            "start_date": "2026-10-01",
+            "security_level": "L2",
+            "risk_level": "低",
+        },
         content_type="application/json",
     )
     assert saved.status_code == 200, saved.content
@@ -558,7 +578,14 @@ def test_pmo_can_force_withdraw_submitted_application_and_release_requirement():
     ).json()
     saved = pm.patch(
         f"/api/v1/annotation-projects/applications/{claimed['id']}",
-        {"version": claimed["version"], "project_name": "强撤回项目", "purpose": "暂停验证"},
+        {
+            "version": claimed["version"],
+            "project_name": "强撤回项目",
+            "purpose": "暂停验证",
+            "start_date": "2026-10-01",
+            "security_level": "L2",
+            "risk_level": "低",
+        },
         content_type="application/json",
     ).json()
     submitted = pm.post(

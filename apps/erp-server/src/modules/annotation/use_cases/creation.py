@@ -59,11 +59,14 @@ def create_project_from_application(actor, application, *, trial_started_at):
     requirement = ProjectRequirement.objects.select_for_update().get(pk=application.requirement_id)
     if requirement.is_legacy or requirement.status != "CLAIMED":
         raise HttpError(409, "需求已不在可审核状态")
-    customer = get_object_or_404(Customer.objects.select_for_update(), pk=requirement.customer_id)
+    snapshot = application.snapshot
+    customer = get_object_or_404(
+        Customer.objects.select_for_update(),
+        pk=snapshot.get("customer_id", requirement.customer_id),
+    )
     if customer.status != "ACTIVE" or not customer.project_prefix:
         raise HttpError(409, "客户须有效且已配置项目编号前缀")
     pm = valid_pm(application.responsible_pm_id)
-    snapshot = application.snapshot
     project = Project.objects.create(
         project_name=snapshot.get("project_name", snapshot.get("name", "")),
         purpose=snapshot.get("purpose", ""),
@@ -73,8 +76,9 @@ def create_project_from_application(actor, application, *, trial_started_at):
         project_code=next_code(customer.project_prefix),
         status=ProjectStatus.TRIAL,
         is_legacy=False,
-        business_type=requirement.business_type,
-        confidentiality_level=requirement.confidentiality_level,
+        business_type=snapshot.get("task_type", requirement.business_type),
+        confidentiality_level=snapshot.get("security_level", requirement.confidentiality_level),
+        started_on=snapshot.get("start_date"),
     )
     application.project = project
     application.status = "APPROVED"

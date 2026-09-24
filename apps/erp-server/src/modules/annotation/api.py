@@ -124,7 +124,9 @@ def applications(request, offset: Offset = 0, limit: Limit = 50):
 
 @router.patch("applications/{application_id}", response={200: InitiationApplicationOut, **ERRORS})
 def update_application(request, application_id: int, payload: ApplicationUpdate):
-    return services.save_application(request.auth, application_id, payload.model_dump())
+    return services.save_application(
+        request.auth, application_id, payload.model_dump(exclude_unset=True)
+    )
 
 
 @router.post(

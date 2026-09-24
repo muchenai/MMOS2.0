@@ -334,6 +334,9 @@ def test_old_create_rejects_available_claimed_and_submitted_intake_states(admin,
             "version": claimed.json()["version"],
             "project_name": "申请项目",
             "purpose": "申请用途",
+            "start_date": "2026-10-01",
+            "security_level": "L2",
+            "risk_level": "低",
         },
         content_type="application/json",
     )
@@ -545,11 +548,11 @@ def test_options_and_catalogs_deny_pm_and_requirements_keep_snapshot(admin, setu
     pm, _, _, payload = setup_project
     for endpoint in (
         "options/people",
-        "options/customers",
         "options/parents",
         "customers",
     ):
         assert pm.get(BASE + endpoint).status_code == 403
+    assert pm.get(BASE + "options/customers").status_code == 200
     assert pm.get(BASE + "requirements").status_code == 200
     assert pm.get("/api/v1/iam/user-options").status_code == 403
     assert pm.get("/api/v1/hr/people").status_code == 403

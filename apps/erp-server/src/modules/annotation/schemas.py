@@ -115,6 +115,8 @@ class InitiationApplicationOut(Schema):
     version: int
     snapshot: dict
     project_id: int | None
+    project_code: str | None
+    project_status: str | None
     review: dict | None
     created_at: datetime
     updated_at: datetime
@@ -127,8 +129,21 @@ class InitiationApplicationPage(Schema):
 
 class ApplicationUpdate(StrictSchema):
     version: PositiveId
-    project_name: NonEmpty = Field(max_length=200)
-    purpose: NonEmpty = Field(max_length=1000)
+    project_name: str | None = Field(default=None, max_length=200)
+    main_project_name: str | None = Field(default=None, max_length=200)
+    customer_id: PositiveId | None = None
+    customer_manager: str | None = Field(default=None, max_length=200)
+    task_type: str | None = Field(default=None, max_length=100)
+    start_date: date | None = None
+    terminal: str | None = Field(default=None, max_length=200)
+    security_level: str | None = Field(default=None, max_length=100)
+    pa: str | None = Field(default=None, max_length=200)
+    qa_lead: str | None = Field(default=None, max_length=200)
+    deputy_pm: str | None = Field(default=None, max_length=200)
+    mentor_pm: str | None = Field(default=None, max_length=200)
+    risk_level: str | None = Field(default=None, max_length=100)
+    project_tag: str | None = Field(default=None, max_length=200)
+    purpose: str | None = Field(default=None, max_length=1000)
 
 
 class ApplicationAction(StrictSchema):

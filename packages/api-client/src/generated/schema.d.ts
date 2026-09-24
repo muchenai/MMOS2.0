@@ -794,10 +794,36 @@ export interface components {
         };
         /** ApplicationUpdate */
         ApplicationUpdate: {
+            /** Customer Id */
+            customer_id?: number | null;
+            /** Customer Manager */
+            customer_manager?: string | null;
+            /** Deputy Pm */
+            deputy_pm?: string | null;
+            /** Main Project Name */
+            main_project_name?: string | null;
+            /** Mentor Pm */
+            mentor_pm?: string | null;
+            /** Pa */
+            pa?: string | null;
             /** Project Name */
-            project_name: string;
+            project_name?: string | null;
+            /** Project Tag */
+            project_tag?: string | null;
             /** Purpose */
-            purpose: string;
+            purpose?: string | null;
+            /** Qa Lead */
+            qa_lead?: string | null;
+            /** Risk Level */
+            risk_level?: string | null;
+            /** Security Level */
+            security_level?: string | null;
+            /** Start Date */
+            start_date?: string | null;
+            /** Task Type */
+            task_type?: string | null;
+            /** Terminal */
+            terminal?: string | null;
             /** Version */
             version: number;
         };
@@ -918,8 +944,12 @@ export interface components {
             created_at: string;
             /** Id */
             id: number;
+            /** Project Code */
+            project_code: string | null;
             /** Project Id */
             project_id: number | null;
+            /** Project Status */
+            project_status: string | null;
             /** Requirement Id */
             requirement_id: number;
             /** Responsible Pm Id */

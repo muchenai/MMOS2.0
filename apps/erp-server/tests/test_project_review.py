@@ -4,8 +4,10 @@ import pytest
 from django.test import Client
 
 from modules.annotation.models import (
+    Customer,
     Project,
     ProjectInitiationRequest,
+    ProjectRequirement,
     ProjectStatusHistory,
     ProjectTrial,
 )
@@ -54,7 +56,7 @@ def settings_override(settings):
     settings.SESSION_COOKIE_SECURE = False
 
 
-def _submitted_application():
+def _submitted_application(*, change_customer=False):
     pmo = _actor("REVIEW-PMO", admin=True)
     pm = _actor("REVIEW-PM", permissions=("annotation.view_project",))
     person = Person.objects.create(employee_no="REVIEW-PM", name="审核 PM")
@@ -63,6 +65,13 @@ def _submitted_application():
         {"customer_code": "RC", "customer_name": "审核客户", "project_prefix": "RC"},
         content_type="application/json",
     ).json()
+    alternate_customer = None
+    if change_customer:
+        alternate_customer = pmo.post(
+            "/api/v1/annotation-projects/customers",
+            {"customer_code": "AC", "customer_name": "申请客户", "project_prefix": "AC"},
+            content_type="application/json",
+        ).json()
     requirement = pmo.post(
         "/api/v1/annotation-projects/requirements",
         {
@@ -100,6 +109,14 @@ def _submitted_application():
             "version": application["version"],
             "project_name": "审核项目",
             "purpose": "审核用途",
+            "start_date": "2026-10-01",
+            "security_level": "L2",
+            "risk_level": "低",
+            **(
+                {"customer_id": alternate_customer["customer_id"], "task_type": "质检"}
+                if alternate_customer
+                else {}
+            ),
         },
         content_type="application/json",
     )
@@ -263,6 +280,8 @@ def test_pmo_approval_creates_project_once_and_records_status_history():
     assert Project.objects.count() == 1
     project = Project.objects.get()
     assert project.status == "TRIAL"
+    assert str(project.started_on) == "2026-10-01"
+    assert project.confidentiality_level == "L2"
     assert ProjectInitiationRequest.objects.get(pk=application_id).project_id == body["project_id"]
     assert ProjectStatusHistory.objects.filter(project_id=body["project_id"]).count() == 1
     trial = ProjectTrial.objects.get(project_id=body["project_id"])
@@ -291,6 +310,30 @@ def test_pmo_approval_creates_project_once_and_records_status_history():
     assert duplicate.status_code == 409
     assert Project.objects.count() == 1
     assert ApprovalAction.objects.count() == 1
+
+
+def test_application_customer_edit_is_private_and_approved_project_uses_it():
+    pmo, _, application_id, submitted = _submitted_application(change_customer=True)
+    application = ProjectInitiationRequest.objects.get(pk=application_id)
+    source_customer_id = ProjectRequirement.objects.get(pk=application.requirement_id).customer_id
+    assert application.snapshot["customer_id"] != source_customer_id
+    assert application.snapshot["customer_name"] == "申请客户"
+
+    approved = pmo.post(
+        f"/api/v1/annotation-projects/applications/{application_id}/review",
+        {"version": submitted["version"], "decision": "APPROVE"},
+        content_type="application/json",
+    )
+    assert approved.status_code == 200, approved.content
+    project = Project.objects.get(pk=approved.json()["project_id"])
+    assert project.customer == Customer.objects.get(customer_name="申请客户")
+    assert project.project_code.startswith("AC")
+    assert project.business_type == "质检"
+    assert (
+        ProjectRequirement.objects.get(pk=application.requirement_id).customer_id
+        == source_customer_id
+    )
+    assert approved.json()["project_code"] == project.project_code
 
 
 def test_trial_creation_failure_rolls_back_review_project_and_history():

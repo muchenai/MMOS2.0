@@ -88,6 +88,20 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
     const application = await (await pm1.context.request.get(`${base}applications/${applicationId}`)).json();
     expect(application.requirement_id).toBe(applicationRequirementId);
     expect(application.status).toBe("EDITING");
+    await expect(pm1.page.getByLabel("项目名称", { exact: true })).toHaveValue("合成立项申请需求");
+    await expect(pm1.page.getByLabel("任务类型", { exact: true })).toHaveValue("文本标注");
+    await pm1.page.getByLabel("项目名称", { exact: true }).fill("合成申请调整项目");
+    await pm1.page.getByLabel("起始日期", { exact: true }).fill("2026-10-01");
+    await pm1.page.getByLabel("密级", { exact: true }).fill("L2");
+    await choose(pm1.page, "风险等级", "低");
+    await pm1.page.getByLabel("创建用途", { exact: true }).fill("合成试标");
+    await pm1.page.getByRole("button", { name: "提交审核" }).click();
+    await expect(pm1.page.getByRole("button", { name: "提交审核" })).toHaveCount(0);
+    const submittedApplication = await (await pm1.context.request.get(`${base}applications/${applicationId}`)).json();
+    expect(submittedApplication.status).toBe("SUBMITTED");
+    expect(submittedApplication.snapshot.project_name).toBe("合成申请调整项目");
+    const sourceAfterApplication = await (await pmo.context.request.get(`${base}requirements/${applicationRequirementId}`)).json();
+    expect(sourceAfterApplication.name).toBe("合成立项申请需求");
 
     async function createProject(name: string, pm: string, parent?: string) {
       await pmo.page.goto("/projects/new");

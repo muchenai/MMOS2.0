@@ -12,7 +12,7 @@ from modules.audit.services import record_business_operation
 from modules.hr.models import Person
 from modules.iam.services import active_person_id
 
-from ..models import ProjectInitiationRequest, ProjectRequirement
+from ..models import Customer, ProjectInitiationRequest, ProjectRequirement
 from ..schemas import (
     ApplicationAction,
     ApplicationReview,
@@ -40,6 +40,8 @@ def _application_result(application):
         "version": application.version,
         "snapshot": application.snapshot,
         "project_id": application.project_id,
+        "project_code": application.project.project_code if application.project_id else None,
+        "project_status": application.project.status if application.project_id else None,
         "review": application.details.get("last_review"),
         "created_at": application.created_at,
         "updated_at": application.updated_at,
@@ -94,6 +96,18 @@ def claim_requirement(actor, requirement_id, data):
         )
     }
     snapshot = json.loads(json.dumps(snapshot, default=str))
+    snapshot.update(
+        project_name=requirement.name,
+        customer_name=requirement.customer.customer_name,
+        customer_code=requirement.customer.customer_code,
+        task_type=requirement.business_type,
+        start_date=requirement.resource_start_date.isoformat()
+        if requirement.resource_start_date
+        else None,
+        security_level=requirement.confidentiality_level,
+        project_tag=requirement.business_tags,
+        pm_name=person.name,
+    )
     try:
         application = ProjectInitiationRequest.objects.create(
             requirement=requirement,
@@ -226,14 +240,21 @@ def save_application(actor, application_id, data):
     application = _application_for_actor(actor, application_id, lock=True)
     if application.status not in {"EDITING", "RETURNED"}:
         raise HttpError(409, "当前申请不可编辑")
+    provided = set(data) - {"version"}
     payload = validated(ApplicationUpdate, data)
     if application.version != payload["version"]:
         raise HttpError(409, "申请已更新，请刷新后重试")
-    application.snapshot = {
-        **application.snapshot,
-        "project_name": payload["project_name"],
-        "purpose": payload["purpose"],
-    }
+    changes = {field: payload[field] for field in provided}
+    if "customer_id" in changes and changes["customer_id"] is not None:
+        customer = get_object_or_404(Customer, pk=changes["customer_id"])
+        if customer.status != "ACTIVE" or not customer.project_prefix:
+            raise HttpError(422, "客户须有效且已配置项目编号前缀")
+        changes.update(customer_name=customer.customer_name, customer_code=customer.customer_code)
+    elif "customer_id" in changes:
+        changes.update(customer_name="", customer_code="")
+    if "start_date" in changes:
+        changes["start_date"] = changes["start_date"].isoformat() if changes["start_date"] else None
+    application.snapshot = {**application.snapshot, **changes}
     application.version += 1
     application.save(update_fields=["snapshot", "version", "updated_at"])
     return _application_result(application)
@@ -247,8 +268,29 @@ def submit_application(actor, application_id, data):
         raise HttpError(409, "当前申请不可提交")
     if application.version != payload["version"]:
         raise HttpError(409, "申请已更新，请刷新后重试")
-    if not application.snapshot.get("project_name") or not application.snapshot.get("purpose"):
-        raise HttpError(422, "项目名称和创建用途不能为空")
+    required = {
+        "project_name": "项目名称",
+        "customer_id": "客户",
+        "task_type": "任务类型",
+        "start_date": "起始日期",
+        "security_level": "密级",
+        "risk_level": "风险等级",
+        "purpose": "创建用途",
+    }
+    missing = [
+        label
+        for field, label in required.items()
+        if not application.snapshot.get(field)
+        or (
+            isinstance(application.snapshot[field], str) and not application.snapshot[field].strip()
+        )
+    ]
+    if missing or not application.responsible_pm_id:
+        raise HttpError(
+            422,
+            "请补充必填字段："
+            + "、".join([*missing, *(["PM"] if not application.responsible_pm_id else [])]),
+        )
     submissions = application.details.get("submissions", [])
     round_number = len(submissions) + 1
     application.details = {
