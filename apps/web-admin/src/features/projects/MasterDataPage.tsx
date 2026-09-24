@@ -82,10 +82,10 @@ function MasterForm({
       {!people && row && (
         <>
           <Form.Item label="客户编码">
-            <Input aria-label="客户编码" value={row.code} readOnly />
+            <Input aria-label="客户编码" value={row.code} disabled />
           </Form.Item>
           <Form.Item label="项目编号前缀">
-            <Input aria-label="项目编号前缀" value={row.prefix ?? "—"} readOnly />
+            <Input aria-label="项目编号前缀" value={row.prefix ?? "—"} disabled />
           </Form.Item>
         </>
       )}

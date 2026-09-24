@@ -43,7 +43,7 @@ it("creates a customer in a dialog without asking for generated identifiers", as
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "新建客户" })).not.toBeInTheDocument());
 });
 
-it("manages a customer with read-only identifiers and updates only editable fields", async () => {
+it("manages a customer with disabled identifiers and updates only editable fields", async () => {
   get.mockResolvedValue({
     data: {
       count: 1,
@@ -76,8 +76,8 @@ it("manages a customer with read-only identifiers and updates only editable fiel
   fireEvent.click(await screen.findByRole("button", { name: "管理客户" }));
   const dialog = screen.getByRole("dialog", { name: "管理客户" });
   expect(dialog).toBeInTheDocument();
-  expect(screen.getByRole("textbox", { name: "客户编码" })).toHaveAttribute("readonly");
-  expect(screen.getByRole("textbox", { name: "项目编号前缀" })).toHaveAttribute("readonly");
+  expect(screen.getByRole("textbox", { name: "客户编码" })).toBeDisabled();
+  expect(screen.getByRole("textbox", { name: "项目编号前缀" })).toBeDisabled();
   fireEvent.change(screen.getByRole("textbox", { name: "客户名称" }), {
     target: { value: "新名称" },
   });
