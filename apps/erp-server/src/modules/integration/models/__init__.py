@@ -7,6 +7,11 @@ from .files import (
     BusinessAttachment,
     FileObject,
 )
+from .organization_sync import (
+    OrganizationExternalMap,
+    OrganizationSyncBatch,
+    OrganizationSyncItem,
+)
 from .sync import (
     IntegrationInboxEvent,
     IntegrationSyncBatch,
@@ -20,4 +25,7 @@ __all__ = [
     "IntegrationInboxEvent",
     "IntegrationSyncBatch",
     "IntegrationSyncFailure",
+    "OrganizationExternalMap",
+    "OrganizationSyncBatch",
+    "OrganizationSyncItem",
 ]
