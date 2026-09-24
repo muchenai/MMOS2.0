@@ -76,9 +76,19 @@ class RequirementOut(RequirementInput):
     status: str
 
 
+class RequirementListItem(Schema):
+    id: int
+    name: str
+    customer_id: int | None
+    business_type: str
+    confidentiality_level: str
+    status: str
+    version: int
+
+
 class RequirementPage(Schema):
     count: int
-    items: list[RequirementOut]
+    items: list[RequirementListItem]
 
 
 class RequirementSubmit(StrictSchema):

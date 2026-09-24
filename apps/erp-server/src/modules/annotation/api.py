@@ -1,3 +1,5 @@
+from typing import Literal
+
 from ninja import Router
 
 from erp_server.business import ERRORS
@@ -62,8 +64,16 @@ def update_customer(request, customer_id: int, payload: CustomerInput):
 
 
 @router.get("requirements", response={200: RequirementPage, **ERRORS})
-def requirements(request, search: str = "", offset: Offset = 0, limit: Limit = 50):
-    return services.requirements(request.auth, search=search, offset=offset, limit=limit)
+def requirements(
+    request,
+    search: str = "",
+    offset: Offset = 0,
+    limit: Limit = 50,
+    status: Literal["DRAFT", "INCOMPLETE", "AVAILABLE", "CLAIMED"] | None = None,
+):
+    return services.requirements(
+        request.auth, search=search, offset=offset, limit=limit, status=status
+    )
 
 
 @router.get("requirements/available", response={200: RequirementPage, **ERRORS})

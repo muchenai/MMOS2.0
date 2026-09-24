@@ -39,7 +39,6 @@ export function AppRoutes({
   if (path === "/audit" && canReadAudit) return <SecurityEventsPage />;
 
   const isBusinessRoute =
-    path === "/available-requirements" ||
     /^\/(projects|requirements|applications|customers|people|person-links)(\/|$)/.test(
       path,
     );

@@ -62,9 +62,19 @@ def save_customer(actor, data, *, customer_id=None):
     return row
 
 
-def requirements(actor, *, search="", offset=0, limit=50):
-    require_pmo(actor)
+def requirements(actor, *, search="", offset=0, limit=50, status=None):
+    is_pmo = actor.has_perm("annotation.manage_all_projects")
+    if not actor.is_active or not (
+        is_pmo or (actor.has_perm("annotation.view_project") and active_person_id(actor))
+    ):
+        raise PermissionDenied
     rows = ProjectRequirement.objects.filter(is_legacy=False, name__icontains=search)
+    if not is_pmo:
+        rows = rows.filter(status="AVAILABLE", customer__status="ACTIVE")
+    if status == "DRAFT":
+        rows = rows.filter(status__in=("ACTIVE", "DRAFT"))
+    elif status is not None:
+        rows = rows.filter(status=status)
     return {"count": rows.count(), "items": list(rows.order_by("-id")[offset : offset + limit])}
 
 

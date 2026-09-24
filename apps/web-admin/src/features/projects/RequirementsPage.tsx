@@ -7,7 +7,7 @@ import {
   Input,
   Space,
   Table,
-  Tabs,
+  Select,
   Tag,
 } from "antd";
 import {
@@ -178,27 +178,26 @@ export function RequirementDetail({
 export function RequirementsList({
   navigate,
   readOnly = false,
-  title = "需求管理",
-  availableOnly = false,
+  title = "需求列表",
 }: {
   navigate: (path: string) => void;
   readOnly?: boolean;
   title?: string;
-  availableOnly?: boolean;
 }) {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
-  const [status, setStatus] = useState("ALL");
+  const [status, setStatus] = useState<"ALL" | "DRAFT" | "INCOMPLETE" | "AVAILABLE" | "CLAIMED">(readOnly ? "AVAILABLE" : "ALL");
   const claimMutation = useMutation();
   const loader = useCallback(
     (signal: AbortSignal) =>
-      (availableOnly ? api.availableRequirements : api.requirements)(
-        { search, offset: (page - 1) * 20, limit: 20 },
+      api.requirements(
+        { search, offset: (page - 1) * 20, limit: 20, status: status === "ALL" ? undefined : status },
         signal,
       ),
-    [availableOnly, search, page],
+    [search, page, status],
   );
   const state = useResource(loader);
+  const statusOf = (value?: string) => (value === "ACTIVE" ? "DRAFT" : (value ?? "DRAFT"));
   return (
     <EntityListPage
       title={title}
@@ -211,19 +210,22 @@ export function RequirementsList({
       }
     >
       <FilterPanel>
-        <Tabs
-          activeKey={status}
+        {!readOnly && <Select
+          aria-label="需求状态"
+          value={status}
+          style={{ minWidth: 160 }}
           onChange={(value) => {
             setStatus(value);
             setPage(1);
           }}
-          items={[
-            { key: "ALL", label: "全部需求" },
-            { key: "DRAFT", label: "草稿" },
-            { key: "INCOMPLETE", label: "待补充" },
-            { key: "AVAILABLE", label: "可承接" },
+          options={[
+            { value: "ALL", label: "全部状态" },
+            { value: "DRAFT", label: "草稿" },
+            { value: "INCOMPLETE", label: "待补充" },
+            { value: "AVAILABLE", label: "可承接" },
+            { value: "CLAIMED", label: "已承接" },
           ]}
-        />
+        />}
         <Input.Search
           aria-label="搜索需求"
           placeholder="搜索需求名称"
@@ -240,11 +242,7 @@ export function RequirementsList({
       ) : (
         <Table
           rowKey="id"
-          dataSource={state.data.items.filter(
-            (row) =>
-              status === "ALL" ||
-              (row.status === "ACTIVE" ? "DRAFT" : (row.status ?? "DRAFT")) === status,
-          )}
+          dataSource={state.data.items}
           scroll={{ x: 600 }}
           locale={{ emptyText: "暂无需求" }}
           pagination={{
@@ -289,29 +287,30 @@ export function RequirementsList({
               ),
             },
             { title: "版本", dataIndex: "version" },
-            ...(availableOnly
+            ...(readOnly
               ? [
                   {
                     title: "操作",
                     key: "actions",
-                    render: (_: unknown, row: Schema["RequirementOut"]) => (
-                      <Button
-                        loading={claimMutation.pending}
-                        onClick={() =>
-                          void claimMutation.run(
-                            () =>
-                              api.claimRequirement(
-                                row.id,
-                                row.version,
-                                `claim-${row.id}-${Date.now()}`,
-                              ),
-                            (application) => navigate(`/applications/${application.id}`),
-                          )
-                        }
-                      >
-                        承接需求
-                      </Button>
-                    ),
+                    render: (_: unknown, row: Schema["RequirementListItem"]) =>
+                      statusOf(row.status) === "AVAILABLE" ? (
+                        <Button
+                          loading={claimMutation.pending}
+                          onClick={() =>
+                            void claimMutation.run(
+                              () =>
+                                api.claimRequirement(
+                                  row.id,
+                                  row.version,
+                                  `claim-${row.id}-${Date.now()}`,
+                                ),
+                              (application) => navigate(`/applications/${application.id}`),
+                            )
+                          }
+                        >
+                          承接需求
+                        </Button>
+                      ) : null,
                   },
                 ]
               : []),

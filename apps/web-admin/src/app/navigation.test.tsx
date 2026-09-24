@@ -18,8 +18,8 @@ describe("buildNavigation", () => {
     const serialized = JSON.stringify(items);
 
     expect(serialized).toContain("项目主库");
-    expect(serialized).toContain("可承接需求");
-    expect(serialized).not.toContain("需求管理");
+    expect(serialized).toContain("需求列表");
+    expect(serialized).not.toContain("可承接需求");
     expect(serialized).not.toContain("客户管理");
   });
 

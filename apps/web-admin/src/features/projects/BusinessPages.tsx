@@ -28,15 +28,12 @@ export default function BusinessPages({
     return <MasterDataPage key="customers" kind="customers" />;
   if (path === "/person-links" && capabilities.manage_person_links)
     return <PersonLinksPage capabilities={capabilities} />;
-  if (path === "/requirements" && capabilities.manage_all_projects)
-    return <RequirementsList navigate={navigate} />;
-  if (path === "/available-requirements" && capabilities.can_view_projects)
+  if (path === "/requirements" && (capabilities.manage_all_projects || capabilities.can_view_projects))
     return (
       <RequirementsList
         navigate={navigate}
-        readOnly
-        availableOnly
-        title="可承接需求"
+        readOnly={!capabilities.manage_all_projects}
+        title="需求列表"
       />
     );
   const application = /^\/applications\/(\d+)$/.exec(path);

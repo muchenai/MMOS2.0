@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { RequirementsList } from "./RequirementsPage";
 
@@ -36,16 +36,33 @@ beforeEach(() => {
   });
 });
 
-it("shows requirement pool states and filters to available requirements", async () => {
+it("shows requirement statuses in one list and requests the selected status", async () => {
+  get.mockImplementation((_path, config) => {
+    const selectedStatus = config?.params?.query?.status;
+    const items = selectedStatus === "AVAILABLE" ? [rows[1]] : rows;
+    return Promise.resolve({
+      data: { count: items.length, items },
+      response: new Response(),
+    });
+  });
   render(<RequirementsList navigate={vi.fn()} />);
 
   expect(await screen.findByText("待补充需求")).toBeInTheDocument();
-  expect(screen.getByRole("tab", { name: /可承接/ })).toBeInTheDocument();
+  expect(screen.queryByRole("tab", { name: /可承接/ })).not.toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole("tab", { name: /可承接/ }));
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "需求状态" }));
+  fireEvent.click(screen.getByText("可承接", { selector: ".ant-select-item-option-content" }));
 
-  expect(screen.getByText("可承接需求")).toBeInTheDocument();
-  expect(screen.queryByText("待补充需求")).not.toBeInTheDocument();
+  await waitFor(() => {
+    expect(get).toHaveBeenLastCalledWith(
+      "/api/v1/annotation-projects/requirements",
+      expect.objectContaining({
+        params: { query: { search: "", offset: 0, limit: 20, status: "AVAILABLE" } },
+      }),
+    );
+    expect(screen.getByText("可承接需求")).toBeInTheDocument();
+    expect(screen.queryByText("待补充需求")).not.toBeInTheDocument();
+  });
 });
 
 it("does not render removed business fields in the requirement pool", async () => {

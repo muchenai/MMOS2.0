@@ -1317,6 +1317,23 @@ export interface components {
              */
             tool_capabilities: string;
         };
+        /** RequirementListItem */
+        RequirementListItem: {
+            /** Business Type */
+            business_type: string;
+            /** Confidentiality Level */
+            confidentiality_level: string;
+            /** Customer Id */
+            customer_id: number | null;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Status */
+            status: string;
+            /** Version */
+            version: number;
+        };
         /** RequirementOut */
         RequirementOut: {
             /** Accepts Part Time */
@@ -1412,7 +1429,7 @@ export interface components {
             /** Count */
             count: number;
             /** Items */
-            items: components["schemas"]["RequirementOut"][];
+            items: components["schemas"]["RequirementListItem"][];
         };
         /** RequirementSubmit */
         RequirementSubmit: {
@@ -3359,6 +3376,7 @@ export interface operations {
                 search?: string;
                 offset?: number;
                 limit?: number;
+                status?: ("DRAFT" | "INCOMPLETE" | "AVAILABLE" | "CLAIMED") | null;
             };
             header?: never;
             path?: never;

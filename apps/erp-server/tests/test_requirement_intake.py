@@ -1,6 +1,7 @@
 import pytest
 from django.test import Client
 
+from modules.annotation.models import ProjectRequirement
 from modules.hr.models import Person
 from modules.iam.models import FeishuIdentity
 from modules.iam.services import provision_access
@@ -78,7 +79,19 @@ def test_submit_marks_complete_requirement_available_and_pm_can_read_it():
     )
     assert response.status_code == 200
     assert response.json()["status"] == "AVAILABLE"
-    assert pm.get("/api/v1/annotation-projects/requirements/available").status_code == 200
+    pmo.post(
+        "/api/v1/annotation-projects/requirements",
+        {
+            "name": "仅管理端草稿",
+            "customer_id": customer["customer_id"],
+            "business_type": "标注",
+        },
+        content_type="application/json",
+    )
+    listing = pm.get("/api/v1/annotation-projects/requirements")
+    assert listing.status_code == 200
+    assert listing.json()["count"] == 1
+    assert listing.json()["items"][0]["status"] == "AVAILABLE"
 
 
 def test_submit_marks_missing_pricing_incomplete_and_unlinked_user_cannot_read_available():
@@ -105,7 +118,32 @@ def test_submit_marks_missing_pricing_incomplete_and_unlinked_user_cannot_read_a
     )
     assert response.status_code == 200
     assert response.json()["status"] == "INCOMPLETE"
-    assert unlinked_pm.get("/api/v1/annotation-projects/requirements/available").status_code == 403
+    assert unlinked_pm.get("/api/v1/annotation-projects/requirements").status_code == 403
+
+
+def test_requirement_status_filter_counts_matches_before_pagination():
+    pmo = _actor("PMO-FILTER", admin=True)
+    for name, status in (
+        ("旧草稿", "ACTIVE"),
+        ("新草稿", "DRAFT"),
+        ("待补充", "INCOMPLETE"),
+        ("可承接", "AVAILABLE"),
+        ("已承接", "CLAIMED"),
+    ):
+        ProjectRequirement.objects.create(name=name, status=status, is_legacy=False)
+
+    draft = pmo.get(
+        "/api/v1/annotation-projects/requirements",
+        {"status": "DRAFT", "offset": 1, "limit": 1},
+    )
+    assert draft.status_code == 200, draft.content
+    assert draft.json()["count"] == 2
+    assert [row["name"] for row in draft.json()["items"]] == ["旧草稿"]
+
+    available = pmo.get("/api/v1/annotation-projects/requirements", {"status": "AVAILABLE"})
+    assert available.status_code == 200, available.content
+    assert available.json()["count"] == 1
+    assert [row["name"] for row in available.json()["items"]] == ["可承接"]
 
 
 def test_pm_claims_available_requirement_into_private_application_without_mutating_source():

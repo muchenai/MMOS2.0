@@ -31,7 +31,7 @@ export function ApplicationDetail({
       description={`申请 #${application.id} · 来源需求 ${application.requirement_id}`}
       actions={
         <Space wrap>
-          <Button onClick={() => navigate("/available-requirements")}>返回需求池</Button>
+          <Button onClick={() => navigate("/requirements")}>返回需求池</Button>
           <Button onClick={refresh}>刷新申请</Button>
           {editable && <Button onClick={() => setEditing((value) => !value)}>{editing ? "取消编辑" : "编辑申请"}</Button>}
           {editable && (

@@ -5,6 +5,9 @@ export type Schema = components["schemas"];
 export type Capabilities = Schema["Capabilities"];
 export type Project = Schema["ProjectOut"];
 export type Query = { search: string; offset: number; limit: number };
+export type RequirementQuery = Query & {
+  status?: "DRAFT" | "INCOMPLETE" | "AVAILABLE" | "CLAIMED";
+};
 export class ApiError extends Error {
   status: number;
   constructor(status: number, detail: unknown) {
@@ -93,7 +96,7 @@ export const api = {
         body,
       }),
     ),
-  requirements: (query: Query, signal: AbortSignal) =>
+  requirements: (query: RequirementQuery, signal: AbortSignal) =>
     result(
       erpApi.GET("/api/v1/annotation-projects/requirements", {
         params: { query },
