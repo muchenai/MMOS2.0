@@ -61,3 +61,74 @@ def save_person(actor, data, *, person_id=None):
         after=data,
     )
     return person
+
+
+def import_directory_people(records):
+    """按员工编号写入人员主库。不创建登录授权，也不停用快照之外的人员。"""
+    if not isinstance(records, list):
+        raise ValueError("snapshot_incomplete")
+    normalized = []
+    seen, missing_employee_no, invalid = set(), 0, 0
+    for record in records:
+        if not isinstance(record, dict):
+            raise ValueError("snapshot_incomplete")
+        employee_no = record.get("employee_no")
+        name = record.get("name")
+        status = record.get("status")
+        if not isinstance(employee_no, str) or not isinstance(name, str):
+            raise ValueError("snapshot_incomplete")
+        employee_no = employee_no.strip()
+        name = name.strip()
+        if not employee_no:
+            missing_employee_no += 1
+            continue
+        if (
+            not name
+            or len(employee_no) > 64
+            or len(name) > 128
+            or status not in {"ACTIVE", "INACTIVE"}
+        ):
+            invalid += 1
+            continue
+        if employee_no in seen:
+            raise ValueError("identity_duplicate")
+        seen.add(employee_no)
+        normalized.append((employee_no, name, status))
+    created = updated = unchanged = 0
+    with transaction.atomic():
+        existing = (
+            {
+                person.employee_no: person
+                for person in Person.objects.select_for_update().filter(employee_no__in=seen)
+            }
+            if seen
+            else {}
+        )
+        try:
+            with transaction.atomic():
+                for employee_no, name, status in normalized:
+                    person = existing.get(employee_no)
+                    if person is None:
+                        Person.objects.create(
+                            employee_no=employee_no,
+                            name=name,
+                            status=status,
+                            person_type="INTERNAL",
+                        )
+                        created += 1
+                    elif person.name != name or person.status != status:
+                        person.name = name
+                        person.status = status
+                        person.save(update_fields=["name", "status", "updated_at"])
+                        updated += 1
+                    else:
+                        unchanged += 1
+        except IntegrityError:
+            raise ValueError("identity_duplicate") from None
+    return {
+        "created": created,
+        "updated": updated,
+        "unchanged": unchanged,
+        "skipped_without_employee_no": missing_employee_no,
+        "skipped_invalid": invalid,
+    }

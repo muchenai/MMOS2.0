@@ -110,6 +110,150 @@ def test_missing_employee_no_is_returned_empty(settings_app):
     assert client.fetch_contact("ou_1")["employee_no"] == ""
 
 
+def _status(**overrides):
+    status = {
+        "is_activated": True,
+        "is_exited": False,
+        "is_resigned": False,
+        "is_frozen": False,
+        "is_unjoin": False,
+    }
+    status.update(overrides)
+    return status
+
+
+def _directory_page(users, *, has_more=False, page_token=""):
+    data = {"has_more": has_more, "items": users}
+    if page_token:
+        data["page_token"] = page_token
+    return {"code": 0, "data": data}
+
+
+def _directory_user(open_id, employee_no, name="张三", **status):
+    return {
+        "open_id": open_id,
+        "name": name,
+        "employee_no": employee_no,
+        "status": _status(**status),
+    }
+
+
+def test_list_directory_users_walks_scope_children_and_dedupes(settings_app):
+    requests = []
+    client = FeishuContactClient(
+        transport_for(
+            [
+                {"code": 0, "tenant_access_token": "t-test"},
+                {
+                    "code": 0,
+                    "data": {
+                        "department_ids": ["D1"],
+                        "user_ids": ["ou_root"],
+                        "group_ids": ["g1"],
+                        "has_more": False,
+                    },
+                },
+                _directory_page([{"open_department_id": "od-1"}]),
+                _directory_page([_directory_user("ou_root", "E-1", name="根用户")]),
+                _directory_page([_directory_user("ou_dept", "E-2")]),
+                _directory_page(
+                    [
+                        _directory_user("ou_dept", "E-2"),
+                        _directory_user("ou_child", "", name="无工号"),
+                    ]
+                ),
+                {
+                    "code": 0,
+                    "data": {"items": [_directory_user("ou_root", "E-1", name="根用户")]},
+                },
+            ],
+            requests,
+        )
+    )
+
+    assert client.list_directory_users() == [
+        {"open_id": "ou_child", "name": "无工号", "employee_no": "", "status": "ACTIVE"},
+        {"open_id": "ou_dept", "name": "张三", "employee_no": "E-2", "status": "ACTIVE"},
+        {"open_id": "ou_root", "name": "根用户", "employee_no": "E-1", "status": "ACTIVE"},
+    ]
+    assert requests[2].url.path.endswith("/departments/D1/children")
+    assert requests[3].url.params["department_id"] == "0"
+    assert requests[3].url.params["department_id_type"] == "department_id"
+    assert requests[5].url.params["department_id_type"] == "open_department_id"
+    assert requests[6].url.params.get_list("user_ids") == ["ou_root"]
+
+
+def test_list_directory_users_pages_until_complete(settings_app):
+    requests = []
+    client = FeishuContactClient(
+        transport_for(
+            [
+                {"code": 0, "tenant_access_token": "t-test"},
+                {
+                    "code": 0,
+                    "data": {
+                        "department_ids": [],
+                        "user_ids": [],
+                        "has_more": True,
+                        "page_token": "next",
+                    },
+                },
+                {"code": 0, "data": {"department_ids": ["D2"], "user_ids": [], "has_more": False}},
+                _directory_page([]),
+                _directory_page(
+                    [_directory_user("ou_1", "E-1")], has_more=True, page_token="users-2"
+                ),
+                _directory_page([_directory_user("ou_2", "E-2", is_unjoin=True)]),
+                _directory_page([_directory_user("ou_3", "E-3")]),
+            ],
+            requests,
+        )
+    )
+
+    listed = client.list_directory_users()
+    assert [row["open_id"] for row in listed] == ["ou_1", "ou_2", "ou_3"]
+    assert listed[1]["status"] == "INACTIVE"
+    assert requests[2].url.params["page_token"] == "next"
+    assert requests[5].url.params["page_token"] == "users-2"
+
+
+def test_incomplete_directory_page_returns_nothing(settings_app):
+    client = FeishuContactClient(
+        transport_for(
+            [
+                {"code": 0, "tenant_access_token": "t-test"},
+                {
+                    "code": 0,
+                    "data": {"department_ids": [], "user_ids": [], "has_more": True},
+                },
+            ],
+            [],
+        )
+    )
+    with pytest.raises(FeishuError, match="snapshot_incomplete"):
+        client.list_directory_users()
+
+
+def test_conflicting_directory_identity_fails_closed(settings_app):
+    client = FeishuContactClient(
+        transport_for(
+            [
+                {"code": 0, "tenant_access_token": "t-test"},
+                {
+                    "code": 0,
+                    "data": {"department_ids": ["D1"], "user_ids": [], "has_more": False},
+                },
+                _directory_page([]),
+                _directory_page([_directory_user("ou_1", "E-1")]),
+                _directory_page([_directory_user("ou_1", "E-2")]),
+            ],
+            [],
+        )
+    )
+    with pytest.raises(FeishuError, match="identity_conflict"):
+        client.list_directory_users()
+
+
 def test_network_errors_do_not_expose_credentials(settings_app):
     def handler(request):
         raise httpx.ConnectError("sensitive-upstream-content", request=request)

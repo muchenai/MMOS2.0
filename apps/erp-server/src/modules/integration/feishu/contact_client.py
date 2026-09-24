@@ -6,12 +6,62 @@ from django.views.decorators.debug import sensitive_variables
 
 from modules.integration.feishu.oauth_client import (
     CONTACT_URL,
+    TENANT_TOKEN_URL,
     FeishuError,
     identifier,
     object_field,
 )
 
-TENANT_TOKEN_URL = "https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal"
+SCOPES_URL = "https://open.feishu.cn/open-apis/contact/v3/scopes"
+DEPARTMENTS_URL = "https://open.feishu.cn/open-apis/contact/v3/departments/"
+FIND_USERS_URL = "https://open.feishu.cn/open-apis/contact/v3/users/find_by_department"
+BATCH_USERS_URL = "https://open.feishu.cn/open-apis/contact/v3/users/batch"
+_INACTIVE_FLAGS = ("is_exited", "is_resigned", "is_frozen", "is_unjoin")
+
+
+def _id_list(values):
+    if not isinstance(values, list) or not all(
+        isinstance(item, str) and item.strip() for item in values
+    ):
+        raise FeishuError("upstream_invalid")
+    return [item.strip() for item in values]
+
+
+def _unique(values):
+    result, seen = [], set()
+    for value in values:
+        if value not in seen:
+            seen.add(value)
+            result.append(value)
+    return result
+
+
+def _directory_user(item):
+    if not isinstance(item, dict):
+        raise FeishuError("upstream_invalid")
+    open_id = identifier(item, "open_id")
+    status = item.get("status")
+    name = item.get("name", "")
+    employee_no = item.get("employee_no", "")
+    if (
+        not isinstance(status, dict)
+        or not isinstance(name, str)
+        or not isinstance(employee_no, str)
+    ):
+        raise FeishuError("identity_incomplete")
+    name = name.strip()
+    employee_no = employee_no.strip()
+    if len(name) > 128 or len(employee_no) > 64:
+        raise FeishuError("identity_incomplete")
+    active = status.get("is_activated") is True and all(
+        status.get(flag) is False for flag in _INACTIVE_FLAGS
+    )
+    return {
+        "open_id": open_id,
+        "name": name,
+        "employee_no": employee_no,
+        "status": "ACTIVE" if active else "INACTIVE",
+    }
 
 
 def detect_user_id_type(user_id: str) -> str:
@@ -76,3 +126,116 @@ class FeishuContactClient:
                 "union_id": identifier(contact, "union_id", required=False),
                 "employee_no": identifier(contact, "employee_no", 64, required=False),
             }
+
+    def _paged_items(self, client, headers, url, params):
+        page_token, seen = "", set()
+        while True:
+            query = {**params, "page_size": 50}
+            if page_token:
+                query["page_token"] = page_token
+            data = self._json(client, "GET", url, headers=headers, params=query).get("data")
+            if not isinstance(data, dict):
+                raise FeishuError("upstream_invalid")
+            items = data.get("items", [])
+            if not isinstance(items, list):
+                raise FeishuError("upstream_invalid")
+            yield items
+            if data.get("has_more") is not True:
+                return
+            page_token = data.get("page_token")
+            if not isinstance(page_token, str) or not page_token or page_token in seen:
+                raise FeishuError("snapshot_incomplete")
+            seen.add(page_token)
+
+    def _scope_ids(self, client, headers):
+        departments, users = [], []
+        page_token, seen = "", set()
+        while True:
+            params = {
+                "department_id_type": "department_id",
+                "user_id_type": "open_id",
+                "page_size": 100,
+            }
+            if page_token:
+                params["page_token"] = page_token
+            data = self._json(client, "GET", SCOPES_URL, headers=headers, params=params).get("data")
+            if not isinstance(data, dict):
+                raise FeishuError("upstream_invalid")
+            departments.extend(_id_list(data.get("department_ids", [])))
+            users.extend(_id_list(data.get("user_ids", [])))
+            if data.get("has_more") is not True:
+                return _unique(departments), _unique(users)
+            page_token = data.get("page_token")
+            if not isinstance(page_token, str) or not page_token or page_token in seen:
+                raise FeishuError("snapshot_incomplete")
+            seen.add(page_token)
+
+    def _merge_users(self, merged, items):
+        for item in items:
+            user = _directory_user(item)
+            previous = merged.get(user["open_id"])
+            if previous is not None and previous != user:
+                raise FeishuError("identity_conflict")
+            merged[user["open_id"]] = user
+
+    @sensitive_variables()
+    def list_directory_users(self) -> list[dict]:
+        """读取应用可见部门树和单独授权用户。分页不完整时不返回部分结果。"""
+        with httpx.Client(timeout=20, follow_redirects=False, transport=self.transport) as client:
+            token = self._json(
+                client,
+                "POST",
+                TENANT_TOKEN_URL,
+                json={
+                    "app_id": settings.FEISHU_CLIENT_ID,
+                    "app_secret": settings.FEISHU_CLIENT_SECRET,
+                },
+            )
+            headers = {"Authorization": f"Bearer {identifier(token, 'tenant_access_token', 4096)}"}
+            department_ids, user_ids = self._scope_ids(client, headers)
+            child_ids = []
+            for department_id in department_ids:
+                for items in self._paged_items(
+                    client,
+                    headers,
+                    DEPARTMENTS_URL + quote(department_id, safe="") + "/children",
+                    {
+                        "department_id_type": "department_id",
+                        "user_id_type": "open_id",
+                        "fetch_child": "true",
+                    },
+                ):
+                    for item in items:
+                        if not isinstance(item, dict):
+                            raise FeishuError("upstream_invalid")
+                        child_ids.append(identifier(item, "open_department_id"))
+            queries = [("department_id", "0")]
+            queries.extend(("department_id", department_id) for department_id in department_ids)
+            queries.extend(
+                ("open_department_id", department_id) for department_id in _unique(child_ids)
+            )
+            merged = {}
+            for department_id_type, department_id in queries:
+                for items in self._paged_items(
+                    client,
+                    headers,
+                    FIND_USERS_URL,
+                    {
+                        "department_id": department_id,
+                        "department_id_type": department_id_type,
+                        "user_id_type": "open_id",
+                    },
+                ):
+                    self._merge_users(merged, items)
+            for offset in range(0, len(user_ids), 50):
+                data = self._json(
+                    client,
+                    "GET",
+                    BATCH_USERS_URL,
+                    headers=headers,
+                    params={"user_id_type": "open_id", "user_ids": user_ids[offset : offset + 50]},
+                ).get("data")
+                if not isinstance(data, dict) or not isinstance(data.get("items"), list):
+                    raise FeishuError("upstream_invalid")
+                self._merge_users(merged, data["items"])
+            return [merged[key] for key in sorted(merged)]

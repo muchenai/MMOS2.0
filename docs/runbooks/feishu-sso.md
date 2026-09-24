@@ -22,19 +22,36 @@ FEISHU_OAUTH_SCOPES=contact:user.employee_id:readonly
 飞书控制台的重定向 URI 必须与配置逐字符一致；使用 Compose 本地入口为 localhost:80。
 Vite 本地开发入口则改为 `http://localhost:5173/api/v1/iam/feishu/callback`，
 浏览器始终从同一入口开始登录，不能在 localhost 和 127.0.0.1 之间切换。
-确认本应用可以获取本人 user_info、本人通讯录 `employee_no`、`open_id`、账号状态。
-上面的工号 scope 只是请求配置，不等于应用已经获得通讯录及字段权限；
-需要由飞书管理员核对开放平台当前权限、应用可用范围和授权响应，失败时不扩大到全租户权限兜底。
+登录先用用户 OAuth 拿到 `open_id` / `tenant_key`，再用应用身份 `tenant_access_token`
+精确查询本人通讯录的 `employee_no` 和账号状态；不要把机器人权限理解成用户 OAuth
+已经能返回这些字段。飞书在缺字段权限时会直接省略 `status` / `employee_no`，
+登录页就会显示“信息不完整”，而不是授权失败。
+上面的工号 scope 只是 OAuth 请求配置，不等于应用已经获得通讯录及字段权限。
+失败时不扩大到全租户通讯录列表兜底，只允许按本次登录的 `open_id` 精确查询。
 
-审批身份解析走应用身份 `tenant_access_token`，调用
-`GET /open-apis/contact/v3/users/:user_id`，不是登录用户的 OAuth token。
-开放平台至少为本应用开通并发布：
+审批身份解析同样走应用身份 `tenant_access_token`，调用
+`GET /open-apis/contact/v3/users/:user_id`。
+开放平台至少为本应用开通并发布（应用身份 / 机器人权限）：
 
 - 获取用户基本信息 `contact:user.base:readonly`（`open_id` / `union_id` / `user_id`）
 - 获取用户 user ID `contact:user.employee_id:readonly`（`user_id`）
 - 获取用户工号（控制台字段权限，对应 `employee_no`）
+- 获取用户状态（控制台字段权限，对应 `status`）
 
 应用可用范围必须覆盖被查询员工。只按工号匹配 `Person`，禁止姓名或邮箱兜底。
+
+登录失败时仍然不能改成拉取全员通讯录。需要把组织人员写入本地人员主库时，单独执行：
+
+```bash
+docker compose -f deploy/compose/compose.yaml exec erp-server python manage.py sync_feishu_directory
+```
+
+直接运行 Django 时使用同一组环境变量执行 `python manage.py sync_feishu_directory`。
+命令用应用身份读取当前应用可见的部门树（含子部门）、根部门成员，以及通讯录范围里单独授权的用户，
+再按员工编号写入 `Person`。没有工号或姓名的成员只计数跳过，不编造员工编号。
+相同员工编号只更新姓名和在职状态；快照里没有的本地人员保持原状，不能解释为离职。
+命令不创建登录授权。用户组读取权限未开通时不会从用户组补人。
+重复执行是安全的。配置了多个允许租户时命令拒绝写入。
 
 Compose 自动读取根目录 `.env` 并注入变量；直接运行 Django 不自动加载该文件，
 应在终端/IDE 设置相同环境变量。不要把线上密钥放进命令历史。
