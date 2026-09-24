@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { useAuthSession, type Session } from "./useAuthSession";
 
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
@@ -7,6 +7,53 @@ vi.mock("../../shared/api/client", () => ({
   erpApi: { GET: get },
   AUTH_EXPIRED_EVENT: "erp:auth-expired",
 }));
+
+const cached = {
+  authenticated: true,
+  configured: true,
+  sso_enabled: true,
+  user: {
+    id: 1,
+    display_name: "测试员工",
+    employee_no: "E001",
+    permissions: [],
+  },
+} satisfies Session;
+
+beforeEach(() => {
+  sessionStorage.clear();
+  get.mockReset();
+});
+
+it("shows the cached session immediately and still revalidates", async () => {
+  sessionStorage.setItem("erp.session", JSON.stringify(cached));
+  let finish: (value: { data: Session; response: Response }) => void = () => {};
+  get.mockReturnValue(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
+  const { result } = renderHook(useAuthSession);
+  expect(result.current.loading).toBe(false);
+  expect(result.current.session?.user?.display_name).toBe("测试员工");
+
+  await act(async () =>
+    finish({ data: cached, response: new Response(null, { status: 200 }) }),
+  );
+  expect(result.current.session?.authenticated).toBe(true);
+  expect(sessionStorage.getItem("erp.session")).toContain("测试员工");
+});
+
+it("drops the cached session when the server says logged out", async () => {
+  sessionStorage.setItem("erp.session", JSON.stringify(cached));
+  get.mockResolvedValue({
+    data: { ...cached, authenticated: false, user: null },
+    response: new Response(null, { status: 200 }),
+  });
+  const { result } = renderHook(useAuthSession);
+  await waitFor(() => expect(result.current.session?.authenticated).toBe(false));
+  expect(sessionStorage.getItem("erp.session")).toBeNull();
+});
 
 it("a stale session response cannot restore identity after 401", async () => {
   let finish: (value: { data: Session; response: Response }) => void = () => {};

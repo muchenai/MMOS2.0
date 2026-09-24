@@ -38,6 +38,7 @@ function renderApp() {
 }
 beforeEach(() => {
   window.history.replaceState(null, "", "/");
+  sessionStorage.clear();
   get.mockReset();
   post.mockReset();
   get.mockResolvedValue({
@@ -47,6 +48,14 @@ beforeEach(() => {
 });
 
 describe("App", () => {
+  it("keeps the signed-in shell on refresh while session revalidates", () => {
+    sessionStorage.setItem("erp.session", JSON.stringify(authorized));
+    get.mockReturnValue(new Promise(() => {}));
+    renderApp();
+    expect(screen.getByText("测试员工")).toBeInTheDocument();
+    expect(screen.queryByText("正在检查登录状态")).not.toBeInTheDocument();
+  });
+
   it("renders the architecture baseline after authentication", async () => {
     window.history.replaceState(null, "", "/system");
     renderApp();
