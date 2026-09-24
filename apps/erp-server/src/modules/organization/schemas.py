@@ -44,3 +44,17 @@ class PositionOut(Schema):
     position_name: str
     company_id: int
     status: str
+
+
+class AssignmentSummaryItem(Schema):
+    person_id: int
+    employee_no: str | None
+    name: str
+    department_id: int
+    department_name: str
+    position_name: str | None
+
+
+class AssignmentSummaryPage(Schema):
+    total: int
+    items: list[AssignmentSummaryItem]

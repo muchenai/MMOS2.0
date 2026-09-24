@@ -6,6 +6,7 @@ from erp_server.business import ERRORS
 from . import services
 from .models import Organization, Position
 from .schemas import (
+    AssignmentSummaryPage,
     DepartmentCreate,
     DepartmentOut,
     DepartmentPatch,
@@ -72,6 +73,16 @@ def update_department(request, department_id: int, payload: DepartmentPatch):
 @router.get("positions", response={200: list[PositionOut], **ERRORS})
 def positions(request):
     return services.list_positions(request.auth)
+
+
+@router.get("assignments", response={200: AssignmentSummaryPage, **ERRORS})
+def assignments(request, department_id: int | None = None, limit: int = 50, offset: int = 0):
+    try:
+        return services.list_assignment_summaries(
+            request.auth, department_id=department_id, limit=limit, offset=offset
+        )
+    except ValueError as exc:
+        raise HttpError(400, str(exc)) from None
 
 
 @router.post("positions", response={200: PositionOut, **ERRORS})

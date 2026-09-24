@@ -15,6 +15,16 @@ const WorkspacePage = lazy(() =>
     default: module.WorkspacePage,
   })),
 );
+const OrganizationPage = lazy(() =>
+  import("../features/organization/OrganizationPage").then((module) => ({
+    default: module.OrganizationPage,
+  })),
+);
+const SyncCenterPage = lazy(() =>
+  import("../features/organization/SyncCenterPage").then((module) => ({
+    default: module.SyncCenterPage,
+  })),
+);
 
 interface AppRoutesProps {
   path: string;
@@ -37,6 +47,10 @@ export function AppRoutes({
   if (path === "/account") return <AccountPage user={user} />;
   if (path === "/system") return <SystemPage />;
   if (path === "/audit" && canReadAudit) return <SecurityEventsPage />;
+  if (user.permissions.includes("organization.manage_organization")) {
+    if (path === "/organization") return <OrganizationPage />;
+    if (path === "/organization/sync") return <SyncCenterPage />;
+  }
 
   const isBusinessRoute =
     path === "/available-requirements" ||

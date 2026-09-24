@@ -57,6 +57,7 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
     await choose(pmo.page, "客户", "合成验收客户");
     await pmo.page.getByLabel("需求名称", { exact: true }).fill("合成语料需求");
     await pmo.page.getByLabel("业务类型", { exact: true }).fill("文本标注");
+    await pmo.page.getByLabel("计价方式", { exact: true }).fill("按条计费");
     await pmo.page.getByLabel("密级标记", { exact: true }).fill("内部合成数据");
     await pmo.page.getByLabel("需求人数", { exact: true }).fill("3");
     await pmo.page

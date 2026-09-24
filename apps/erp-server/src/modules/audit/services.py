@@ -123,6 +123,9 @@ BUSINESS_FIELDS = {
 }
 BUSINESS_ACTIONS = {
     "organization.imported",
+    "organization.source_activated",
+    "organization.push_confirmed",
+    "organization.push_retried",
     "organization.created",
     "organization.updated",
     "position.created",

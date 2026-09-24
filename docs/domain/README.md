@@ -23,6 +23,12 @@
 - `approval` 完成后调用领域服务，由领域服务判断是否允许变更状态。
 - `assistant` 每次操作都携带真实用户上下文，复用正常业务权限和审计链路。
 
+组织管理的当前实现以 `organization.Organization` 维护公司/部门层级，以
+`organization.Position` 维护公司级职位目录；`hr.Person` 与
+`hr.EmploymentAssignment` 承载当前主任职和历史。飞书外部 ID、首次快照、
+ERP 回写批次及对账由 `integration` 拥有，不把飞书租户等同于 ERP 公司。
+上线切换流程见[操作手册](../runbooks/organization-feishu-sync.md)。
+
 ## 待确认材料
 
 - `process-catalog.md`：流程负责人、入口、结束条件和异常分支。

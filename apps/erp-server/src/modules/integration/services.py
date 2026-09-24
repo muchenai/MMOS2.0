@@ -7,9 +7,24 @@ from .use_cases.approval_instances import (
     normalize_approval_instance,
 )
 from .use_cases.events import ingest_feishu_approval_event, mark_approval_event_processing
+from .use_cases.organization_bot import (
+    handle_organization_bot_event,
+    ingest_organization_bot_event,
+    recover_organization_bot_events,
+)
 from .use_cases.organization_import import (
     execute_organization_import,
     preview_organization_import,
+)
+from .use_cases.organization_sync import (
+    activate_erp_source,
+    confirm_organization_push,
+    organization_batch_detail,
+    preview_organization_push,
+    reconcile_organization,
+    recover_organization_pushes,
+    retry_organization_push,
+    run_organization_push,
 )
 from .use_cases.trial_resource_dispatch import (
     dispatch_trial_resource_request,
@@ -34,6 +49,17 @@ __all__ = [
     "mark_approval_event_processing",
     "preview_organization_import",
     "execute_organization_import",
+    "activate_erp_source",
+    "preview_organization_push",
+    "confirm_organization_push",
+    "organization_batch_detail",
+    "run_organization_push",
+    "reconcile_organization",
+    "retry_organization_push",
+    "handle_organization_bot_event",
+    "ingest_organization_bot_event",
+    "recover_organization_bot_events",
+    "recover_organization_pushes",
     "trial_resource_capabilities",
     "dispatch_trial_resource_request",
     "schedule_trial_resource_dispatch",

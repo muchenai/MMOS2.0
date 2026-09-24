@@ -46,4 +46,22 @@ describe("buildNavigation", () => {
 
     expect(findNavigationLabel(items, "/projects/18")).toBe("项目主库");
   });
+
+  it("shows organization management only with the explicit permission", () => {
+    const without = buildNavigation({
+      capabilities: base,
+      canReadAudit: false,
+      canManageOrganization: false,
+    });
+    const withPermission = buildNavigation({
+      capabilities: base,
+      canReadAudit: false,
+      canManageOrganization: true,
+    });
+
+    expect(JSON.stringify(without)).not.toContain("组织管理");
+    expect(JSON.stringify(withPermission)).toContain("组织管理");
+    expect(JSON.stringify(withPermission)).toContain("同步中心");
+    expect(findNavigationLabel(withPermission, "/organization/sync")).toBe("同步中心");
+  });
 });

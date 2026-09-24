@@ -3065,3 +3065,18 @@
 | 1 | `id` | 主键 | bigint | - | 是 | - | 是 | - | PK | 是 | 否 | 系统生成 | - | UUID域使用UUIDv7；新业务表使用Django BigAutoField |
 | 2 | `user_id` | ERP登录主体主键 | bigint | - | 是 | - | 否 | iam_user.id | UK1 | 是 | 否 | ERP | - | ERP登录主体主键 |
 | 3 | `permission_id` | 权限主键 | bigint | - | 是 | - | 否 | auth_permission.id | UK1 | 是 | 否 | ERP | - | 权限主键 |
+
+## 当前实现补充：组织与飞书同步
+
+上文 101 表为目标设计，并非全部已建库。以下以本仓库 Django Migration 为准，不把规划中的 `organization_department` 等表误认为当前物理表。
+
+| 物理表 | 模块 | 当前关键字段 | 约束与用途 |
+| --- | --- | --- | --- |
+| `organization` | `organization` | `organization_id`, `organization_code`, `organization_name`, `organization_type`, `parent_id`, `status` | 公司/部门树；稳定内部主键、编码唯一、父级无环 |
+| `organization_position` | `organization` | `position_id`, `position_code`, `position_name`, `organization_id`, `legacy_organization_id`, `status` | `organization_id` 当前指向公司根节点；原职位主键和 HR 外键保留 |
+| `organization_external_map` | `integration` | `app_id`, `tenant_key`, `kind`, `company_id`, `external_id`, `internal_id`, `last_pushed` | 外部 ID 唯一映射；职位映射按公司区分，`last_pushed` 为冲突检测基线 |
+| `organization_sync_batch` | `integration` | `direction`, `status`, `preview_version`, `snapshot_hash`, `snapshot`, `company_roots`, `counts`, `conflicts` | 首次导入、回写和对账批次；`snapshot` 含员工基础信息，应按敏感数据控制访问和保留 |
+| `organization_sync_item` | `integration` | `batch_id`, `kind`, `internal_id`, `external_id`, `status`, `before`, `after`, `attempt_count`, `error_code` | 每条同步结果与幂等恢复依据；不保存 Token/密码 |
+| `organization_sync_config` | `integration` | `app_id`, `tenant_key`, `mode`, `company_roots`, `cutover_at` | 单应用/租户唯一切换配置；`ERP` 模式后方可回写 |
+
+实际定义见 `organization/0002_company_positions_and_permission.py` 和 `integration/0003_organization_sync.py` 至 `0005_organization_sync_config.py`；权限由 `organization.manage_organization` 控制，完整组织数据范围仍待实现。

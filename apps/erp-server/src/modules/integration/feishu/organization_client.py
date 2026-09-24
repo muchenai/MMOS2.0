@@ -142,8 +142,24 @@ class FeishuOrganizationClient(FeishuContactClient):
         )
         return _department(object_field(object_field(response, "data"), "department"))
 
+    def get_department_by_custom_id(self, department_id: str) -> dict | None:
+        # A generic non-zero GET result can mean permission failure, not absence.
+        # The fully validated scope snapshot is a safer recovery probe for a custom ID.
+        return next(
+            (
+                row
+                for row in self.fetch_snapshot().departments
+                if row["department_id"] == department_id
+            ),
+            None,
+        )
+
     def create_department(self, payload: dict) -> dict:
-        if not isinstance(payload, dict) or set(payload) - {"name", "parent_department_id"}:
+        if not isinstance(payload, dict) or set(payload) - {
+            "name",
+            "parent_department_id",
+            "department_id",
+        }:
             raise ValueError("unsupported_department_field")
         response = self._call(
             "POST",

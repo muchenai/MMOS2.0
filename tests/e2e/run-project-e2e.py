@@ -31,7 +31,7 @@ def write_private_json(path, payload):
 
 def seed(fixtures):
     from django.conf import settings
-    from django.contrib.auth.models import Group
+    from django.contrib.auth.models import Group, Permission
     from django.test import Client
     from modules.hr.models import Person
     from modules.iam.models import FeishuIdentity
@@ -39,6 +39,7 @@ def seed(fixtures):
 
     roles = {
         "admin": ("合成管理员", "ERP Project Administrator"),
+        "org_admin": ("合成组织管理员", None),
         "pmo": ("合成PMO", "ERP Project PMO"),
         "pm1": ("合成PM一", "ERP Project PM"),
         "pm2": ("合成PM二", "ERP Project PM"),
@@ -53,6 +54,12 @@ def seed(fixtures):
         )
         if group:
             grant.user.groups.add(Group.objects.get(name=group))
+        if role == "org_admin":
+            grant.user.user_permissions.add(
+                Permission.objects.get(
+                    content_type__app_label="organization", codename="manage_organization"
+                )
+            )
         assert not grant.user.is_superuser
         if role == "admin":
             administrator = grant.user

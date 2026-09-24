@@ -160,3 +160,7 @@ SSO使用`app_id+tenant_key+open_id`定位飞书身份，再得到`employment_id
 ## 21. 可立即执行的下一步
 
 先评审阻塞项Q-001～Q-006；随后第一批只落地组织、人员、飞书身份和权限表，打通SSO精确匹配与离职停权；第二批落地客户、项目、成员和阶段门；第三批落地合同—验收—开票—应收—回款。考勤和薪资必须在数据来源、算法口径、审批与关账规则确认后再建Migration。
+
+### 组织同步当前落地补充
+
+本文多数表名和数量属于目标设计，不应作为已迁移数据库事实。当前组织同步使用现有 `organization`、`position`、`hr_person` 和任职表，以及 `integration` 新增的 `organization_external_map`、`organization_sync_batch`、`organization_sync_item`、`organization_sync_config`。飞书顶层部门须显式映射到 ERP 公司；初始化读取飞书，切换后 ERP 权威，飞书侧差异只提示不回灌。现有职位迁移保留原表与主键，将归属调整到公司根节点；详见 [操作手册](../runbooks/organization-feishu-sync.md)。

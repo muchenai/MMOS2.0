@@ -4,6 +4,7 @@ from celery import shared_task
 from django.conf import settings
 
 from . import services
+from .models import OrganizationSyncItem
 from .use_cases.trial_resource_dispatch import RetryableTrialResourceDispatchError
 from .use_cases.trial_resource_processing import RetryableInboxProcessingError
 
@@ -49,3 +50,42 @@ def recover_trial_resource_inbox_events_task():
         stale_seconds=settings.TRIAL_RESOURCE_INBOX_STALE_SECONDS,
         limit=settings.TRIAL_RESOURCE_INBOX_SCAN_LIMIT,
     )
+
+
+@shared_task(bind=True, max_retries=5)
+def push_organization_batch_task(self, batch_id: int):
+    result = services.run_organization_push(batch_id)
+    transient = OrganizationSyncItem.objects.filter(
+        batch_id=batch_id,
+        status="FAILED",
+        error_code__in=["feishu_unavailable", "dependency_pending"],
+    ).exists()
+    if transient and self.request.retries < self.max_retries:
+        raise self.retry(countdown=min(60 * 2**self.request.retries, 900))
+    return result
+
+
+@shared_task
+def reconcile_organization_task():
+    from .models import OrganizationSyncConfig
+
+    if OrganizationSyncConfig.objects.filter(mode="ERP").count() != 1:
+        return None
+    return services.reconcile_organization()
+
+
+@shared_task
+def process_organization_bot_event_task(event_id: int):
+    from .feishu.organization_bot_client import FeishuOrganizationBotClient
+
+    return services.handle_organization_bot_event(event_id, client=FeishuOrganizationBotClient())
+
+
+@shared_task
+def recover_organization_pushes_task():
+    return services.recover_organization_pushes()
+
+
+@shared_task
+def recover_organization_bot_events_task():
+    return services.recover_organization_bot_events(stale_seconds=1800)

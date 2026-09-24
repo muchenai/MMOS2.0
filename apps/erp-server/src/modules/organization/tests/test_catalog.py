@@ -184,7 +184,9 @@ def test_organization_mutations_leave_business_audit(admin, company):
     )
 
     assert list(
-        BusinessOperation.objects.filter(actor=admin).values_list("action", "object_id")
+        BusinessOperation.objects.filter(actor=admin)
+        .order_by("pk")
+        .values_list("action", "object_id")
     ) == [
         ("organization.created", department.pk),
         ("organization.updated", department.pk),
@@ -245,6 +247,44 @@ def test_position_api_creates_company_position(api_admin, company):
 
     assert response.status_code == 200
     assert response.json()["company_id"] == company.pk
+
+
+@pytest.mark.django_db
+def test_assignment_summary_only_exposes_current_minimal_fields(api_admin, company):
+    department = Organization.objects.create(
+        organization_code="HR", organization_name="人事处", parent=company
+    )
+    position = Position.objects.create(
+        position_code="P-1", position_name="专员", organization=company
+    )
+    person = Person.objects.create(
+        employee_no="E-1", name="张三", organization=department, position=position
+    )
+    Person.objects.create(
+        employee_no="E-2", name="离职者", organization=department, status="INACTIVE"
+    )
+
+    response = api_admin.get(f"/api/v1/organization/assignments?department_id={department.pk}")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "total": 1,
+        "items": [
+            {
+                "person_id": person.pk,
+                "employee_no": "E-1",
+                "name": "张三",
+                "department_id": department.pk,
+                "department_name": "人事处",
+                "position_name": "专员",
+            }
+        ],
+    }
+
+
+@pytest.mark.django_db
+def test_assignment_summary_requires_organization_permission(api_outsider):
+    assert api_outsider.get("/api/v1/organization/assignments").status_code == 403
 
 
 @pytest.mark.django_db

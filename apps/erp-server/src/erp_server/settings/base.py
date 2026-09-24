@@ -173,10 +173,24 @@ CELERY_BEAT_SCHEDULE = {
         "task": "modules.integration.tasks.recover_trial_resource_inbox_events_task",
         "schedule": 60.0,
     },
+    "reconcile-organization-directory": {
+        "task": "modules.integration.tasks.reconcile_organization_task",
+        "schedule": 86400.0,
+    },
+    "recover-organization-pushes": {
+        "task": "modules.integration.tasks.recover_organization_pushes_task",
+        "schedule": 60.0,
+    },
+    "recover-organization-bot-events": {
+        "task": "modules.integration.tasks.recover_organization_bot_events_task",
+        "schedule": 60.0,
+    },
 }
 
 FEISHU_CLIENT_ID = os.getenv("FEISHU_CLIENT_ID", "")
 FEISHU_CLIENT_SECRET = os.getenv("FEISHU_CLIENT_SECRET", "")
+FEISHU_BOT_ENCRYPT_KEY = os.getenv("FEISHU_BOT_ENCRYPT_KEY", "")
+FEISHU_BOT_VERIFICATION_TOKEN = os.getenv("FEISHU_BOT_VERIFICATION_TOKEN", "")
 FEISHU_REDIRECT_URI = os.getenv("FEISHU_REDIRECT_URI", "")
 FEISHU_SSO_ENABLED = env_bool("FEISHU_SSO_ENABLED")
 FEISHU_ALLOWED_TENANT_KEYS = env_list("FEISHU_ALLOWED_TENANT_KEYS")

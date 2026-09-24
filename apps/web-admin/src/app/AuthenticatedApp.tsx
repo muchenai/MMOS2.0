@@ -34,6 +34,9 @@ export function AuthenticatedApp({
     );
   };
   const canReadAudit = user.permissions.includes("audit.view_auditevent");
+  const canManageOrganization = user.permissions.includes(
+    "organization.manage_organization",
+  );
   const items = buildNavigation({
     capabilities: capabilities.data ?? {
       can_view_projects: false,
@@ -45,6 +48,7 @@ export function AuthenticatedApp({
       person_id: null,
     },
     canReadAudit,
+    canManageOrganization,
   });
 
   return (

@@ -10,6 +10,7 @@ from .files import (
 from .organization_sync import (
     OrganizationExternalMap,
     OrganizationSyncBatch,
+    OrganizationSyncConfig,
     OrganizationSyncItem,
 )
 from .sync import (
@@ -27,5 +28,6 @@ __all__ = [
     "IntegrationSyncFailure",
     "OrganizationExternalMap",
     "OrganizationSyncBatch",
+    "OrganizationSyncConfig",
     "OrganizationSyncItem",
 ]

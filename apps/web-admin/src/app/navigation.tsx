@@ -5,11 +5,13 @@ import { activeNavigationKey } from "./router";
 export interface NavigationContext {
   capabilities: Capabilities;
   canReadAudit: boolean;
+  canManageOrganization?: boolean;
 }
 
 export function buildNavigation({
   capabilities,
   canReadAudit,
+  canManageOrganization = false,
 }: NavigationContext): NavigationItem[] {
   const projectItems: NavigationItem[] = [];
   const baseDataItems: NavigationItem[] = [];
@@ -35,6 +37,12 @@ export function buildNavigation({
   }
   if (capabilities.manage_person_links) {
     baseDataItems.push({ key: "/person-links", label: "身份关联" });
+  }
+  if (canManageOrganization) {
+    baseDataItems.push(
+      { key: "/organization", label: "组织管理" },
+      { key: "/organization/sync", label: "同步中心" },
+    );
   }
 
   if (canReadAudit) {

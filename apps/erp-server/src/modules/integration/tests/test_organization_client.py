@@ -174,7 +174,29 @@ def test_create_department_returns_stable_external_id(settings):
     module = import_module("modules.integration.feishu.organization_client")
     client = module.FeishuOrganizationClient(transport=_transport(routes, seen))
 
-    result = client.create_department({"name": "行政处", "parent_department_id": "0"})
+    result = client.create_department(
+        {"name": "行政处", "parent_department_id": "0", "department_id": "erp-123"}
+    )
 
     assert result["open_department_id"] == "od-3"
-    assert json.loads(seen[1].content) == {"name": "行政处", "parent_department_id": "0"}
+    assert json.loads(seen[1].content) == {
+        "name": "行政处",
+        "parent_department_id": "0",
+        "department_id": "erp-123",
+    }
+
+
+def test_custom_department_lookup_does_not_treat_permission_error_as_absence(settings):
+    settings.FEISHU_CLIENT_ID = "org-test"
+    settings.FEISHU_CLIENT_SECRET = "test-secret"
+
+    def handle(request):
+        if request.url.path.endswith("tenant_access_token/internal"):
+            return httpx.Response(200, json={"code": 0, "tenant_access_token": "test-token"})
+        return httpx.Response(200, json={"code": 99991672, "msg": "permission denied"})
+
+    module = import_module("modules.integration.feishu.organization_client")
+    client = module.FeishuOrganizationClient(transport=httpx.MockTransport(handle))
+
+    with pytest.raises(FeishuError):
+        client.get_department_by_custom_id("erp-test")
