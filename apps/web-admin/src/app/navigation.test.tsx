@@ -46,4 +46,30 @@ describe("buildNavigation", () => {
 
     expect(findNavigationLabel(items, "/projects/18")).toBe("项目主库");
   });
+
+  it("lists the five project stages in order for a project viewer", () => {
+    const items = buildNavigation({ capabilities: base, canReadAudit: false });
+    const center = items.find((item) => item.key === "project-center");
+    const stages = center?.children?.find((item) => item.key === "project-management");
+
+    expect(stages?.label).toBe("项目管理");
+    expect(stages?.children?.map((item) => [item.key, item.label])).toEqual([
+      ["/applications", "立项申请"],
+      ["/trials", "试标管理"],
+      ["/quotations", "报价管理"],
+      ["/acceptances", "验收管理"],
+      ["/invoices", "开票管理"],
+    ]);
+    expect(findNavigationLabel(items, "/trials/3")).toBe("试标管理");
+  });
+
+  it("hides project stages without project viewing permission", () => {
+    const items = buildNavigation({
+      capabilities: { ...base, can_view_projects: false, manage_all_projects: true },
+      canReadAudit: false,
+    });
+    const center = items.find((item) => item.key === "project-center");
+
+    expect(center?.children?.some((item) => item.key === "project-management")).toBe(false);
+  });
 });

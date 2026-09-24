@@ -12,6 +12,9 @@ import {
   RequirementsList,
 } from "./RequirementsPage";
 import { ApplicationDetail } from "./ApplicationDetail";
+import { ApplicationList } from "./ApplicationList";
+import { TrialDetail, TrialsList } from "./TrialsPage";
+import { ReservedStagePage } from "./ReservedStagePage";
 
 export default function BusinessPages({
   path,
@@ -36,6 +39,18 @@ export default function BusinessPages({
         title="需求列表"
       />
     );
+  if (path === "/applications" && capabilities.can_view_projects)
+    return <ApplicationList navigate={navigate} />;
+  if (path === "/trials" && capabilities.can_view_projects)
+    return <TrialsList navigate={navigate} />;
+  if (capabilities.can_view_projects) {
+    if (path === "/quotations") return <ReservedStagePage title="报价管理" />;
+    if (path === "/acceptances") return <ReservedStagePage title="验收管理" />;
+    if (path === "/invoices") return <ReservedStagePage title="开票管理" />;
+  }
+  const trial = /^\/trials\/(\d+)$/.exec(path);
+  if (trial && capabilities.can_view_projects)
+    return <TrialDetail key={path} id={Number(trial[1])} navigate={navigate} />;
   const application = /^\/applications\/(\d+)$/.exec(path);
   if (application && capabilities.can_view_projects)
     return <ApplicationDetail key={path} id={Number(application[1])} navigate={navigate} />;

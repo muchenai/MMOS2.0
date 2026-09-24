@@ -54,6 +54,7 @@ export function AuthenticatedApp({
       displayName={user.display_name}
       items={items}
       activeKey={activeNavigationKey(path)}
+      routePath={path}
       onNavigate={navigate}
       onLogout={() => void auth.logout()}
       logoutLoading={auth.loggingOut}

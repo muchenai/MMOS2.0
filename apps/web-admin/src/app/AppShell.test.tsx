@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { AppShell } from "@enterprise-erp/ui";
 
@@ -31,5 +31,172 @@ describe("AppShell", () => {
     expect(navigate).toHaveBeenCalledWith("/projects");
     expect(screen.getByText("项目中心")).toBeInTheDocument();
     expect(screen.getByText("项目主库", { selector: "strong" })).toBeInTheDocument();
+  });
+
+  it("expands both ancestors for a deep project route on desktop and mobile", () => {
+    const items = [{
+      key: "project-center",
+      label: "项目中心",
+      children: [{
+        key: "project-management",
+        label: "项目管理",
+        children: [{ key: "/trials", label: "试标管理" }],
+      }],
+    }];
+    render(
+      <AppShell
+        title="ERP"
+        displayName="测试员工"
+        items={items}
+        activeKey="/trials"
+        onNavigate={vi.fn()}
+        onLogout={vi.fn()}
+      >
+        <p>内容</p>
+      </AppShell>,
+    );
+
+    const desktop = screen.getByRole("navigation", { name: "主要导航" });
+    expect(within(desktop).getByText("项目中心").closest("li")).toHaveClass("ant-menu-submenu-open");
+    expect(within(desktop).getByText("项目管理").closest("li")).toHaveClass("ant-menu-submenu-open");
+    expect(within(desktop).getByRole("menuitem", { name: "试标管理" })).toHaveClass("ant-menu-item-selected");
+
+    fireEvent.click(screen.getByRole("button", { name: "打开导航" }));
+    const mobile = screen.getByRole("navigation", { name: "移动端导航" });
+    expect(within(mobile).getByText("项目中心").closest("li")).toHaveClass("ant-menu-submenu-open");
+    expect(within(mobile).getByText("项目管理").closest("li")).toHaveClass("ant-menu-submenu-open");
+    expect(within(mobile).getByRole("menuitem", { name: "试标管理" })).toHaveClass("ant-menu-item-selected");
+  });
+
+  it("opens ancestors after capabilities arrive and preserves manually opened groups across route changes", () => {
+    const items = [
+      {
+        key: "project-center",
+        label: "项目中心",
+        children: [{
+          key: "project-management",
+          label: "项目管理",
+          children: [{ key: "/trials", label: "试标管理" }],
+        }],
+      },
+      { key: "base-data", label: "基础数据", children: [{ key: "/people", label: "人员维护" }] },
+    ];
+    const props = {
+      title: "ERP",
+      displayName: "测试员工",
+      onNavigate: vi.fn(),
+      onLogout: vi.fn(),
+    };
+    const { rerender } = render(<AppShell {...props} items={[]} activeKey="/trials">内容</AppShell>);
+
+    rerender(<AppShell {...props} items={items} activeKey="/trials">内容</AppShell>);
+    const desktop = screen.getByRole("navigation", { name: "主要导航" });
+    expect(within(desktop).getByText("项目中心").closest("li")).toHaveClass("ant-menu-submenu-open");
+    expect(within(desktop).getByText("项目管理").closest("li")).toHaveClass("ant-menu-submenu-open");
+
+    fireEvent.click(within(desktop).getByText("基础数据"));
+    expect(within(desktop).getByText("基础数据").closest("li")).toHaveClass("ant-menu-submenu-open");
+    rerender(<AppShell {...props} items={items} activeKey="/people">内容</AppShell>);
+    rerender(<AppShell {...props} items={items} activeKey="/trials">内容</AppShell>);
+    expect(within(desktop).getByText("基础数据").closest("li")).toHaveClass("ant-menu-submenu-open");
+    expect(within(desktop).getByText("项目管理").closest("li")).toHaveClass("ant-menu-submenu-open");
+  });
+
+  it("honors a desktop collapse until the route or capability menu changes", () => {
+    const projectItems = [{
+      key: "project-center",
+      label: "项目中心",
+      children: [{
+        key: "project-management",
+        label: "项目管理",
+        children: [{ key: "/trials", label: "试标管理" }],
+      }],
+    }];
+    const props = {
+      title: "ERP",
+      displayName: "测试员工",
+      onNavigate: vi.fn(),
+      onLogout: vi.fn(),
+    };
+    const { rerender } = render(
+      <AppShell {...props} items={projectItems} activeKey="/trials">内容</AppShell>,
+    );
+    const desktop = screen.getByRole("navigation", { name: "主要导航" });
+
+    fireEvent.click(within(desktop).getByText("项目管理"));
+    expect(within(desktop).getByText("项目管理").closest("li")).not.toHaveClass("ant-menu-submenu-open");
+    rerender(<AppShell {...props} items={[...projectItems]} activeKey="/trials">内容</AppShell>);
+    expect(within(desktop).getByText("项目管理").closest("li")).not.toHaveClass("ant-menu-submenu-open");
+
+    rerender(<AppShell {...props} items={projectItems} activeKey="/people">内容</AppShell>);
+    rerender(<AppShell {...props} items={projectItems} activeKey="/trials">内容</AppShell>);
+    expect(within(desktop).getByText("项目管理").closest("li")).toHaveClass("ant-menu-submenu-open");
+
+    fireEvent.click(within(desktop).getByText("项目管理"));
+    expect(within(desktop).getByText("项目管理").closest("li")).not.toHaveClass("ant-menu-submenu-open");
+    rerender(<AppShell {...props} items={[...projectItems, { key: "/people", label: "人员维护" }]} activeKey="/trials">内容</AppShell>);
+    expect(within(desktop).getByText("项目管理").closest("li")).toHaveClass("ant-menu-submenu-open");
+  });
+
+  it("lets the active project group stay collapsed in the mobile drawer", () => {
+    const items = [{
+      key: "project-center",
+      label: "项目中心",
+      children: [{
+        key: "project-management",
+        label: "项目管理",
+        children: [{ key: "/trials", label: "试标管理" }],
+      }],
+    }];
+    const props = {
+      title: "ERP",
+      displayName: "测试员工",
+      onNavigate: vi.fn(),
+      onLogout: vi.fn(),
+    };
+    const { rerender } = render(
+      <AppShell {...props} items={items} activeKey="/trials">内容</AppShell>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "打开导航" }));
+    const mobile = screen.getByRole("navigation", { name: "移动端导航" });
+
+    fireEvent.click(within(mobile).getByText("项目中心"));
+    expect(within(mobile).getByText("项目中心").closest("li")).not.toHaveClass("ant-menu-submenu-open");
+    rerender(<AppShell {...props} items={items} activeKey="/trials">内容</AppShell>);
+    expect(within(mobile).getByText("项目中心").closest("li")).not.toHaveClass("ant-menu-submenu-open");
+    rerender(<AppShell {...props} items={items} activeKey="/people">内容</AppShell>);
+    rerender(<AppShell {...props} items={items} activeKey="/trials">内容</AppShell>);
+    expect(within(mobile).getByText("项目中心").closest("li")).toHaveClass("ant-menu-submenu-open");
+  });
+
+  it("reopens ancestors when a detail route changes under the same selected menu item", () => {
+    const items = [{
+      key: "project-center",
+      label: "项目中心",
+      children: [{
+        key: "project-management",
+        label: "项目管理",
+        children: [{ key: "/trials", label: "试标管理" }],
+      }],
+    }];
+    const props = {
+      title: "ERP",
+      displayName: "测试员工",
+      items,
+      activeKey: "/trials",
+      onNavigate: vi.fn(),
+      onLogout: vi.fn(),
+    };
+    const { rerender } = render(
+      <AppShell {...props} routePath="/trials/12">内容</AppShell>,
+    );
+    const desktop = screen.getByRole("navigation", { name: "主要导航" });
+
+    fireEvent.click(within(desktop).getByText("项目管理"));
+    expect(within(desktop).getByText("项目管理").closest("li")).not.toHaveClass("ant-menu-submenu-open");
+    rerender(<AppShell {...props} routePath="/trials/12">内容</AppShell>);
+    expect(within(desktop).getByText("项目管理").closest("li")).not.toHaveClass("ant-menu-submenu-open");
+    rerender(<AppShell {...props} routePath="/trials/13">内容</AppShell>);
+    expect(within(desktop).getByText("项目管理").closest("li")).toHaveClass("ant-menu-submenu-open");
   });
 });

@@ -16,7 +16,13 @@ from ..models import (
 )
 from ..project_status import ProjectStatus, can_transition_project_status
 from ..schemas import TrialCorrection, TrialResultInput, TrialRetrospectiveComplete
-from .access import check_url, manages_projects, project_for_actor, project_snapshot
+from .access import (
+    check_url,
+    manages_projects,
+    project_for_actor,
+    project_snapshot,
+    visible_projects,
+)
 
 
 def _revision_result(revision):
@@ -49,6 +55,30 @@ def _trial_result(trial):
         "material_url": trial.material_url,
         "version": trial.version,
         "revisions": [_revision_result(row) for row in trial.result_revisions.order_by("revision")],
+    }
+
+
+def trials(actor, *, offset=0, limit=50):
+    rows = (
+        ProjectTrial.objects.filter(project__in=visible_projects(actor))
+        .select_related("project")
+        .order_by("-id")
+    )
+    return {
+        "count": rows.count(),
+        "items": [
+            {
+                "trial_id": row.pk,
+                "project_id": row.project_id,
+                "project_code": row.project.project_code,
+                "project_name": row.project.project_name,
+                "status": row.status,
+                "result": row.result,
+                "started_at": row.started_at,
+                "updated_at": row.updated_at,
+            }
+            for row in rows[offset : offset + limit]
+        ],
     }
 
 

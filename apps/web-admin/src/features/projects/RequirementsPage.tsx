@@ -211,6 +211,11 @@ export function RequirementCreate({
     </ObjectDetailPage>
   );
 }
+function claimIdempotencyKey(id: number) {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  const suffix = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `claim-${id}-${suffix}`;
+}
 export function RequirementDetail({
   id,
   navigate,
@@ -227,8 +232,8 @@ export function RequirementDetail({
     [id],
   );
   const state = useResource(loader);
+  const claimKey = useRef(claimIdempotencyKey(id));
   const claim = useMutation(state.deny);
-  const claimKey = useRef(`claim-${id}-${crypto.randomUUID()}`);
   const [editing, setEditing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const refresh = () => {
@@ -292,7 +297,7 @@ export function RequirementDetail({
         <Alert type="info" title="当前账号尚未关联有效的内部人员，关联后可发起立项申请。" />
       )}
       {claim.error && <Alert type="error" title={claim.error.message} />}
-      {editing ? (
+      {!readOnly && editing ? (
         <RequirementForm
           key={row.version}
           current={row}
