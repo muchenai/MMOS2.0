@@ -207,6 +207,31 @@ it("reuses the claim key when the PM retries after a network failure", async () 
   await waitFor(() => expect(navigate).toHaveBeenCalledWith("/applications/9"));
 });
 
+it("renders and reuses a claim key without randomUUID", async () => {
+  const getRandomValues = crypto.getRandomValues.bind(crypto);
+  vi.stubGlobal("crypto", { getRandomValues });
+  try {
+    get.mockResolvedValue({ data: availableDetail, response: new Response() });
+    post.mockRejectedValueOnce(new Error("网络中断")).mockResolvedValueOnce({
+      data: { id: 9, requirement_id: 2, status: "EDITING", version: 1 },
+      response: new Response(),
+    });
+    const navigate = vi.fn();
+    render(<RequirementDetail id={2} navigate={navigate} readOnly />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "发起立项申请" }));
+    expect(await screen.findByText("网络中断")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "发起立项申请" }));
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+    const firstKey = post.mock.calls[0][1].body.idempotency_key;
+    expect(firstKey).toMatch(/^claim-2-[0-9a-f]+$/);
+    expect(post.mock.calls[1][1].body.idempotency_key).toBe(firstKey);
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith("/applications/9"));
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it("shows a claim conflict and keeps the PM on requirement detail", async () => {
   get.mockResolvedValue({ data: availableDetail, response: new Response() });
   post.mockResolvedValue({

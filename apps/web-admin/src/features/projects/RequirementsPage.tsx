@@ -211,6 +211,11 @@ export function RequirementCreate({
     </ObjectDetailPage>
   );
 }
+function claimIdempotencyKey(id: number) {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  const suffix = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `claim-${id}-${suffix}`;
+}
 export function RequirementDetail({
   id,
   navigate,
@@ -225,7 +230,7 @@ export function RequirementDetail({
     [id],
   );
   const state = useResource(loader);
-  const claimKey = useRef(`claim-${id}-${crypto.randomUUID()}`);
+  const claimKey = useRef(claimIdempotencyKey(id));
   const claim = useMutation(state.deny);
   const [editing, setEditing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
