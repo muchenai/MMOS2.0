@@ -14,6 +14,8 @@ SECURITY_ACTIONS = {
 
 # Explicit business fields only; credentials, raw JSON, profiles and payroll are excluded.
 BUSINESS_FIELDS = {
+    "organization": {"organization_code", "organization_name", "parent_id", "status"},
+    "position": {"position_code", "position_name", "company_id", "status"},
     "person": {"employee_no", "name", "status"},
     "person_link": {"user_id", "person_id"},
     "customer": {"customer_code", "customer_name", "project_prefix", "status"},
@@ -114,6 +116,10 @@ BUSINESS_FIELDS = {
     },
 }
 BUSINESS_ACTIONS = {
+    "organization.created",
+    "organization.updated",
+    "position.created",
+    "position.updated",
     "person.created",
     "person.updated",
     "person_link.created",
