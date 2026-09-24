@@ -59,6 +59,101 @@ def _erp_config(actor):
     return app_id, tenant_key, config
 
 
+def link_existing_feishu_job_title(
+    actor, position_id: int, job_title_id: str, *, client=None
+) -> dict:
+    """Explicitly bind a reviewed, existing Feishu title to one ERP position."""
+    app_id, tenant_key, config = _erp_config(actor)
+    if not isinstance(job_title_id, str) or not job_title_id.strip() or len(job_title_id) > 128:
+        raise ValueError("job_title_id_invalid")
+    position = Position.objects.filter(pk=position_id).select_related("organization").first()
+    if (
+        position is None
+        or position.status != "ACTIVE"
+        or position.organization.organization_type != "COMPANY"
+        or position.organization_id not in config.company_roots.values()
+    ):
+        raise ValueError("position_not_in_sync_scope")
+    client = client or FeishuOrganizationClient()
+    matches = [
+        title
+        for title in client.list_job_titles()
+        if title["status"] and title["name"] == position.position_name
+    ]
+    if len(matches) != 1:
+        raise ValueError("job_title_ambiguous")
+    if matches[0]["job_title_id"] != job_title_id:
+        raise ValueError("job_title_mismatch")
+    with transaction.atomic():
+        locked_config = OrganizationSyncConfig.objects.select_for_update().get(pk=config.pk)
+        position = Position.objects.select_for_update().select_related("organization").get(
+            pk=position_id
+        )
+        if (
+            locked_config.mode != "ERP"
+            or position.status != "ACTIVE"
+            or position.organization.organization_type != "COMPANY"
+            or position.organization_id not in locked_config.company_roots.values()
+            or position.position_name != matches[0]["name"]
+        ):
+            raise ValueError("stale_position")
+        existing = OrganizationExternalMap.objects.filter(
+            app_id=app_id, tenant_key=tenant_key, kind="POSITION", internal_id=position.pk
+        ).first()
+        claimed = OrganizationExternalMap.objects.filter(
+            app_id=app_id,
+            tenant_key=tenant_key,
+            kind="POSITION",
+            company_id=position.organization_id,
+            external_id=job_title_id,
+        ).first()
+        if claimed is not None and claimed.pk != getattr(existing, "pk", None):
+            raise ValueError("job_title_mapping_conflict")
+        if (
+            existing is not None
+            and existing.external_id == job_title_id
+            and existing.company_id == position.organization_id
+            and existing.external_name == position.position_name
+            and existing.last_pushed == {"name": position.position_name}
+        ):
+            return {"position_id": position.pk, "job_title_id": job_title_id}
+        before = {"feishu_job_title_id": existing.external_id} if existing else {}
+        if existing is None:
+            OrganizationExternalMap.objects.create(
+                app_id=app_id,
+                tenant_key=tenant_key,
+                kind="POSITION",
+                company_id=position.organization_id,
+                external_id=job_title_id,
+                internal_id=position.pk,
+                external_name=position.position_name,
+                last_pushed={"name": position.position_name},
+            )
+        else:
+            existing.company_id = position.organization_id
+            existing.external_id = job_title_id
+            existing.external_name = position.position_name
+            existing.last_pushed = {"name": position.position_name}
+            existing.save(
+                update_fields=[
+                    "company_id", "external_id", "external_name", "last_pushed", "updated_at"
+                ]
+            )
+        record_business_operation(
+            actor=actor,
+            action="organization.position_linked",
+            object_type="position",
+            object_id=position.pk,
+            before=before,
+            after={
+                "position_name": position.position_name,
+                "company_id": position.organization_id,
+                "feishu_job_title_id": job_title_id,
+            },
+        )
+    return {"position_id": position_id, "job_title_id": job_title_id}
+
+
 def _department_target(item: Organization, mappings: dict) -> dict:
     parent = item.parent
     if parent is None:

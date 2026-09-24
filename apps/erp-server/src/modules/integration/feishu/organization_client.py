@@ -290,6 +290,7 @@ class FeishuOrganizationClient(FeishuContactClient):
                     for raw in page:
                         _add_unique(users, "open_id", _user(raw))
             for offset in range(0, len(scope_users), 50):
+                requested = set(scope_users[offset : offset + 50])
                 response = self._json(
                     client,
                     "GET",
@@ -298,15 +299,20 @@ class FeishuOrganizationClient(FeishuContactClient):
                     params={
                         "user_id_type": "open_id",
                         "department_id_type": "open_department_id",
-                        "user_ids": scope_users[offset : offset + 50],
+                        "user_ids": sorted(requested),
                     },
                 )
                 data = object_field(response, "data")
                 items = data.get("items")
                 if not isinstance(items, list):
                     raise FeishuError("snapshot_incomplete")
+                returned = set()
                 for raw in items:
-                    _add_unique(users, "open_id", _user(raw))
+                    user = _user(raw)
+                    returned.add(user["open_id"])
+                    _add_unique(users, "open_id", user)
+                if returned != requested:
+                    raise FeishuError("snapshot_incomplete")
             scope = {"department_ids": sorted(scope_departments), "user_ids": sorted(scope_users)}
             ordered_departments = tuple(departments[key] for key in sorted(departments))
             ordered_titles = tuple(titles[key] for key in sorted(titles))

@@ -779,6 +779,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integrations/feishu/organization/positions/{position_id}/feishu-title/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Link Feishu Job Title */
+        post: operations["modules_integration_api_link_feishu_job_title"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations/feishu/organization/push/confirm": {
         parameters: {
             query?: never;
@@ -1209,6 +1226,18 @@ export interface components {
              * @default 1
              */
             page: number;
+        };
+        /** FeishuTitleLinkInput */
+        FeishuTitleLinkInput: {
+            /** Job Title Id */
+            job_title_id: string;
+        };
+        /** FeishuTitleLinkResult */
+        FeishuTitleLinkResult: {
+            /** Job Title Id */
+            job_title_id: string;
+            /** Position Id */
+            position_id: number;
         };
         /** HealthSchema */
         HealthSchema: {
@@ -5410,6 +5439,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OrganizationImportPreview"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_integration_api_link_feishu_job_title: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                position_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeishuTitleLinkInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeishuTitleLinkResult"];
                 };
             };
             /** @description Unauthorized */

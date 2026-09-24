@@ -99,3 +99,24 @@ it("offers a reviewed ERP re-push for reconciliation drift", async () => {
   expect(await screen.findByText(/飞书侧改名/)).toBeInTheDocument();
   expect(screen.getByText(/ERP 部门/)).toBeInTheDocument();
 });
+
+it("requires exact IDs and confirmation before linking an existing Feishu title", async () => {
+  post.mockResolvedValue({
+    data: { position_id: 17, job_title_id: "jt-existing" },
+    response: new Response(),
+  });
+  render(<AppProviders><SyncCenterPage /></AppProviders>);
+
+  const link = screen.getByRole("button", { name: "核对后关联" });
+  expect(link).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("ERP 职位 ID"), { target: { value: "17" } });
+  fireEvent.change(screen.getByLabelText("飞书职务 ID"), { target: { value: "jt-existing" } });
+  fireEvent.click(link);
+  fireEvent.click(await screen.findByRole("button", { name: /确\s*定/ }));
+
+  await waitFor(() => expect(post).toHaveBeenCalledWith(
+    "/api/v1/integrations/feishu/organization/positions/{position_id}/feishu-title/link",
+    { params: { path: { position_id: 17 } }, body: { job_title_id: "jt-existing" } },
+  ));
+  expect(await screen.findByText("飞书职务已关联，请重新预览待同步变更。")).toBeInTheDocument();
+});

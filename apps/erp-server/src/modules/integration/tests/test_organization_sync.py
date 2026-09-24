@@ -1,6 +1,7 @@
 from datetime import timedelta
 
 import pytest
+from django.core.exceptions import PermissionDenied
 from django.utils import timezone
 
 from modules.hr.models import Person
@@ -364,6 +365,128 @@ def test_unmapped_existing_feishu_title_requires_human_mapping(actor, mapped_org
     assert not models.OrganizationExternalMap.objects.filter(
         kind="POSITION", internal_id=position.pk
     ).exists()
+
+
+@pytest.mark.django_db
+def test_hr_can_explicitly_link_existing_unique_feishu_title(actor, mapped_organization):
+    company, _, _, _, person = mapped_organization
+    position = Position.objects.create(
+        position_code="NEW-P", position_name="组织顾问", organization=company
+    )
+    person.position = position
+    person.save(update_fields=["position"])
+    fake = FakeFeishu()
+    fake.list_job_titles = lambda: [
+        {"job_title_id": "jt-existing", "name": "组织顾问", "status": True}
+    ]
+
+    linked = services.link_existing_feishu_job_title(
+        actor, position.pk, "jt-existing", client=fake
+    )
+    preview = services.preview_organization_push(actor)
+    services.confirm_organization_push(actor, preview["batch_id"], preview["version"])
+    result = services.run_organization_push(preview["batch_id"], client=fake)
+
+    assert linked["job_title_id"] == "jt-existing"
+    assert result["status"] == "SUCCESS"
+    assert fake.users["ou-1"]["job_title"] == "组织顾问"
+
+
+@pytest.mark.django_db
+def test_title_link_rejects_name_mismatch_or_ambiguity(actor, mapped_organization):
+    company, _, _, _, _ = mapped_organization
+    position = Position.objects.create(
+        position_code="NEW-P", position_name="组织顾问", organization=company
+    )
+    fake = FakeFeishu()
+    fake.list_job_titles = lambda: [
+        {"job_title_id": "jt-wrong", "name": "另一职位", "status": True},
+        {"job_title_id": "jt-1", "name": "组织顾问", "status": True},
+        {"job_title_id": "jt-2", "name": "组织顾问", "status": True},
+    ]
+
+    with pytest.raises(ValueError, match="job_title_ambiguous"):
+        services.link_existing_feishu_job_title(actor, position.pk, "jt-1", client=fake)
+    assert not models.OrganizationExternalMap.objects.filter(
+        kind="POSITION", internal_id=position.pk
+    ).exists()
+
+
+@pytest.mark.django_db
+def test_title_link_requires_permission_and_exact_unclaimed_id(actor, mapped_organization):
+    company, _, _, _, _ = mapped_organization
+    position = Position.objects.create(
+        position_code="NEW-P", position_name="组织顾问", organization=company
+    )
+    fake = FakeFeishu()
+    fake.list_job_titles = lambda: [
+        {"job_title_id": "jt-existing", "name": "组织顾问", "status": True}
+    ]
+    outsider = User.objects.create_user(username="no-org-access")
+
+    with pytest.raises(PermissionDenied):
+        services.link_existing_feishu_job_title(outsider, position.pk, "jt-existing", client=fake)
+    with pytest.raises(ValueError, match="job_title_mismatch"):
+        services.link_existing_feishu_job_title(actor, position.pk, "jt-other", client=fake)
+    services.link_existing_feishu_job_title(actor, position.pk, "jt-existing", client=fake)
+    other = Position.objects.create(
+        position_code="OTHER-P", position_name="组织顾问", organization=company
+    )
+    with pytest.raises(ValueError, match="job_title_mapping_conflict"):
+        services.link_existing_feishu_job_title(actor, other.pk, "jt-existing", client=fake)
+
+
+@pytest.mark.django_db
+def test_title_link_allows_same_feishu_title_for_a_different_company(actor, mapped_organization):
+    company, _, _, _, _ = mapped_organization
+    other_company = Organization.objects.create(
+        organization_code="SECOND", organization_name="第二公司", organization_type="COMPANY"
+    )
+    config = models.OrganizationSyncConfig.objects.get()
+    config.company_roots = {**config.company_roots, "od-second": other_company.pk}
+    config.save(update_fields=["company_roots"])
+    first = Position.objects.create(
+        position_code="P-FIRST", position_name="组织顾问", organization=company
+    )
+    second = Position.objects.create(
+        position_code="P-SECOND", position_name="组织顾问", organization=other_company
+    )
+    fake = FakeFeishu()
+    fake.list_job_titles = lambda: [
+        {"job_title_id": "jt-shared", "name": "组织顾问", "status": True}
+    ]
+
+    services.link_existing_feishu_job_title(actor, first.pk, "jt-shared", client=fake)
+    services.link_existing_feishu_job_title(actor, second.pk, "jt-shared", client=fake)
+
+    assert models.OrganizationExternalMap.objects.filter(
+        kind="POSITION", external_id="jt-shared"
+    ).count() == 2
+
+
+@pytest.mark.django_db
+def test_title_link_can_explicitly_rebind_renamed_erp_position(actor, mapped_organization):
+    company, _, _, _, _ = mapped_organization
+    position = Position.objects.create(
+        position_code="P-RENAME", position_name="旧职务", organization=company
+    )
+    fake = FakeFeishu()
+    fake.list_job_titles = lambda: [
+        {"job_title_id": "jt-old", "name": "旧职务", "status": True}
+    ]
+    services.link_existing_feishu_job_title(actor, position.pk, "jt-old", client=fake)
+    position.position_name = "新职务"
+    position.save(update_fields=["position_name"])
+    fake.list_job_titles = lambda: [
+        {"job_title_id": "jt-old", "name": "旧职务", "status": True},
+        {"job_title_id": "jt-new", "name": "新职务", "status": True},
+    ]
+
+    services.link_existing_feishu_job_title(actor, position.pk, "jt-new", client=fake)
+
+    mapping = models.OrganizationExternalMap.objects.get(kind="POSITION", internal_id=position.pk)
+    assert mapping.external_id == "jt-new"
+    assert mapping.last_pushed == {"name": "新职务"}
 
 
 @pytest.mark.django_db

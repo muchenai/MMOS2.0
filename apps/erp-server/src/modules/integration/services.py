@@ -19,6 +19,7 @@ from .use_cases.organization_import import (
 from .use_cases.organization_sync import (
     activate_erp_source,
     confirm_organization_push,
+    link_existing_feishu_job_title,
     organization_batch_detail,
     preview_organization_push,
     preview_organization_repush,
@@ -54,6 +55,7 @@ __all__ = [
     "preview_organization_push",
     "preview_organization_repush",
     "confirm_organization_push",
+    "link_existing_feishu_job_title",
     "organization_batch_detail",
     "run_organization_push",
     "reconcile_organization",

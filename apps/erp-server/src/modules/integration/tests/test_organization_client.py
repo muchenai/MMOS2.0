@@ -159,6 +159,22 @@ def test_missing_required_user_field_rejects_snapshot(settings, missing_field):
         client.fetch_snapshot()
 
 
+def test_missing_directly_scoped_user_rejects_snapshot(settings):
+    settings.FEISHU_CLIENT_ID = "org-test"
+    settings.FEISHU_CLIENT_SECRET = "test-secret"
+    routes = _routes()
+    routes[("GET", "/open-apis/contact/v3/scopes")] = {
+        "code": 0,
+        "data": {"department_ids": ["D1"], "user_ids": ["ou-missing"], "has_more": False},
+    }
+    routes[("GET", "/open-apis/contact/v3/users/batch")] = {"code": 0, "data": {"items": []}}
+    module = import_module("modules.integration.feishu.organization_client")
+    client = module.FeishuOrganizationClient(transport=_transport(routes, []))
+
+    with pytest.raises(FeishuError, match="snapshot_incomplete"):
+        client.fetch_snapshot()
+
+
 def test_patch_user_only_sends_managed_fields(settings):
     settings.FEISHU_CLIENT_ID = "org-test"
     settings.FEISHU_CLIENT_SECRET = "test-secret"

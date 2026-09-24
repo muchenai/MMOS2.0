@@ -83,6 +83,15 @@ class OrganizationReconcileResult(Schema):
     conflicts: int
 
 
+class FeishuTitleLinkInput(StrictSchema):
+    job_title_id: str
+
+
+class FeishuTitleLinkResult(Schema):
+    position_id: int
+    job_title_id: str
+
+
 @router.post(
     "feishu/organization/import/preview",
     response={200: OrganizationImportPreview, **ERRORS, 503: Error},
@@ -123,6 +132,21 @@ def cutover_feishu_organization(request, payload: OrganizationCutoverInput):
         return services.activate_erp_source(request.auth, payload.import_batch_id)
     except OrganizationSyncBatch.DoesNotExist:
         raise HttpError(404, "导入批次不存在") from None
+    except ValueError as exc:
+        raise HttpError(409, str(exc)) from None
+
+
+@router.post(
+    "feishu/organization/positions/{position_id}/feishu-title/link",
+    response={200: FeishuTitleLinkResult, **ERRORS, 503: Error},
+)
+def link_feishu_job_title(request, position_id: int, payload: FeishuTitleLinkInput):
+    try:
+        return services.link_existing_feishu_job_title(
+            request.auth, position_id, payload.job_title_id
+        )
+    except services.FeishuError:
+        raise HttpError(503, "飞书职务目录读取失败") from None
     except ValueError as exc:
         raise HttpError(409, str(exc)) from None
 

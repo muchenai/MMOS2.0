@@ -75,6 +75,17 @@ def test_import_preview_does_not_change_organization(admin, company, snapshot):
 
 
 @pytest.mark.django_db
+def test_existing_person_preview_preserves_erp_name(admin, company, snapshot):
+    Person.objects.create(employee_no="E-1", name="ERP 姓名", status="ACTIVE")
+
+    preview = services.preview_organization_import(admin, {"od-1": company.pk}, snapshot=snapshot)
+
+    person_change = next(item for item in preview["items"] if item["kind"] == "PERSON")
+    assert person_change["before"]["name"] == "ERP 姓名"
+    assert person_change["after"]["name"] == "ERP 姓名"
+
+
+@pytest.mark.django_db
 def test_import_execute_is_idempotent_and_preserves_assignment(
     admin, company, snapshot, monkeypatch
 ):

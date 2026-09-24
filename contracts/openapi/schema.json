@@ -603,6 +603,38 @@
         "title": "EventQuery",
         "type": "object"
       },
+      "FeishuTitleLinkInput": {
+        "additionalProperties": false,
+        "properties": {
+          "job_title_id": {
+            "title": "Job Title Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_title_id"
+        ],
+        "title": "FeishuTitleLinkInput",
+        "type": "object"
+      },
+      "FeishuTitleLinkResult": {
+        "properties": {
+          "job_title_id": {
+            "title": "Job Title Id",
+            "type": "string"
+          },
+          "position_id": {
+            "title": "Position Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "position_id",
+          "job_title_id"
+        ],
+        "title": "FeishuTitleLinkResult",
+        "type": "object"
+      },
       "HealthSchema": {
         "properties": {
           "service": {
@@ -7765,6 +7797,113 @@
           }
         ],
         "summary": "Preview Feishu Organization Import",
+        "tags": [
+          "integration"
+        ]
+      }
+    },
+    "/api/v1/integrations/feishu/organization/positions/{position_id}/feishu-title/link": {
+      "post": {
+        "operationId": "modules_integration_api_link_feishu_job_title",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "position_id",
+            "required": true,
+            "schema": {
+              "title": "Position Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeishuTitleLinkInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeishuTitleLinkResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Link Feishu Job Title",
         "tags": [
           "integration"
         ]

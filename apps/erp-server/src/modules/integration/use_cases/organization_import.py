@@ -124,7 +124,7 @@ def _review_items(plan: dict, app_id: str, tenant_key: str) -> list[dict]:
                 ),
                 "after": {
                     "employee_no": row["employee_no"],
-                    "name": row["name"],
+                    "name": current.name if current else row["name"],
                     "department_external_id": row["department_external_id"],
                     "title_external_id": row["title_external_id"],
                 },

@@ -44,6 +44,10 @@ export const organizationApi = {
     })),
   previewPush: () =>
     result(erpApi.POST("/api/v1/integrations/feishu/organization/push/preview")),
+  linkFeishuTitle: (position_id: number, job_title_id: string) =>
+    result(erpApi.POST("/api/v1/integrations/feishu/organization/positions/{position_id}/feishu-title/link", {
+      params: { path: { position_id } }, body: { job_title_id },
+    })),
   confirmPush: (batch_id: number, version: string) =>
     result(erpApi.POST("/api/v1/integrations/feishu/organization/push/confirm", {
       body: { batch_id, version },

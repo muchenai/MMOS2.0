@@ -17,6 +17,8 @@ function parseRoots(value: string): Record<string, number> {
 export function SyncCenterPage() {
   const [roots, setRoots] = useState("");
   const [batchInput, setBatchInput] = useState("");
+  const [positionInput, setPositionInput] = useState("");
+  const [titleInput, setTitleInput] = useState("");
   const [preview, setPreview] = useState<Preview | null>(null);
   const [previewKind, setPreviewKind] = useState<"IMPORT" | "PUSH" | null>(null);
   const [importedBatchId, setImportedBatchId] = useState<number | null>(null);
@@ -73,6 +75,21 @@ export function SyncCenterPage() {
           const next = await organizationApi.previewPush();
           setPreview(next); setPreviewKind("PUSH"); setBatch(null);
         })}>预览待同步变更</Button>
+      </section>
+      <section aria-label="关联已有飞书职务">
+        <Typography.Title level={5}>关联已有飞书职务</Typography.Title>
+        <Typography.Paragraph type="secondary">仅在回写提示职位需要映射时使用。先在飞书核对职务名称及唯一性，再填写 ERP 职位 ID 和飞书职务 ID；关联会记入审计，之后请重新预览同步。</Typography.Paragraph>
+        <Space wrap>
+          <Input aria-label="ERP 职位 ID" value={positionInput} onChange={(event) => setPositionInput(event.target.value)} placeholder="ERP 职位 ID" style={{ width: 150 }} />
+          <Input aria-label="飞书职务 ID" value={titleInput} onChange={(event) => setTitleInput(event.target.value)} placeholder="飞书职务 ID" style={{ width: 200 }} />
+          <Popconfirm title="确认已核对这两个 ID 与职务名称？" onConfirm={() => void run(async () => {
+            await organizationApi.linkFeishuTitle(Number(positionInput), titleInput.trim());
+            setNotice("飞书职务已关联，请重新预览待同步变更。");
+            setPreview(null);
+          })}>
+            <Button disabled={busy || !/^[1-9]\d*$/.test(positionInput) || !titleInput.trim()}>核对后关联</Button>
+          </Popconfirm>
+        </Space>
       </section>
       {preview && <section aria-label="同步预览">
         <Typography.Title level={5}>批次 {preview.batch_id} · {previewKind === "IMPORT" ? "飞书导入" : "ERP 回写"}</Typography.Title>
