@@ -150,6 +150,15 @@ export const api = {
     ),
   applications: (query: { offset: number; limit: number }, signal: AbortSignal) =>
     result(erpApi.GET("/api/v1/annotation-projects/applications", { params: { query }, signal })),
+  trials: (query: { offset: number; limit: number }, signal: AbortSignal) =>
+    result(erpApi.GET("/api/v1/annotation-projects/trials", { params: { query }, signal })),
+  trial: (project_id: number, signal: AbortSignal) =>
+    result(
+      erpApi.GET("/api/v1/annotation-projects/projects/{project_id}/trial", {
+        params: { path: { project_id } },
+        signal,
+      }),
+    ),
   application: (application_id: number, signal: AbortSignal) =>
     result(
       erpApi.GET("/api/v1/annotation-projects/applications/{application_id}", {

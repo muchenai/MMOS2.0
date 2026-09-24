@@ -13,6 +13,7 @@ import {
 } from "./RequirementsPage";
 import { ApplicationDetail } from "./ApplicationDetail";
 import { ApplicationList } from "./ApplicationList";
+import { TrialDetail, TrialsList } from "./TrialsPage";
 
 export default function BusinessPages({
   path,
@@ -39,6 +40,11 @@ export default function BusinessPages({
     );
   if (path === "/applications" && capabilities.can_view_projects)
     return <ApplicationList navigate={navigate} />;
+  if (path === "/trials" && capabilities.can_view_projects)
+    return <TrialsList navigate={navigate} />;
+  const trial = /^\/trials\/(\d+)$/.exec(path);
+  if (trial && capabilities.can_view_projects)
+    return <TrialDetail key={path} id={Number(trial[1])} navigate={navigate} />;
   const application = /^\/applications\/(\d+)$/.exec(path);
   if (application && capabilities.can_view_projects)
     return <ApplicationDetail key={path} id={Number(application[1])} navigate={navigate} />;
