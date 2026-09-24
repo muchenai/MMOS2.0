@@ -841,6 +841,21 @@ export interface components {
             /** Person Id */
             person_id: number | null;
         };
+        /** CustomerCreate */
+        CustomerCreate: {
+            /** Customer Code */
+            customer_code?: string | null;
+            /** Customer Name */
+            customer_name: string;
+            /** Project Prefix */
+            project_prefix?: string | null;
+            /**
+             * Status
+             * @default ACTIVE
+             * @enum {string}
+             */
+            status: "ACTIVE" | "INACTIVE";
+        };
         /** CustomerInput */
         CustomerInput: {
             /** Customer Code */
@@ -1317,6 +1332,11 @@ export interface components {
              */
             rule_document_url: string;
             /**
+             * Source Text
+             * @default
+             */
+            source_text: string;
+            /**
              * Target Accuracy
              * @default
              */
@@ -1341,7 +1361,10 @@ export interface components {
              * @default
              */
             business_tags: string;
-            /** Business Type */
+            /**
+             * Business Type
+             * @default
+             */
             business_type: string;
             /** Claim Deadline */
             claim_deadline?: string | null;
@@ -1350,8 +1373,18 @@ export interface components {
              * @default
              */
             confidentiality_level: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
             /** Customer Id */
-            customer_id: number;
+            customer_id?: number | null;
+            /**
+             * Customer Name
+             * @default
+             */
+            customer_name: string;
             /**
              * Daily Hours
              * @default
@@ -1376,7 +1409,10 @@ export interface components {
              * @default
              */
             languages: string;
-            /** Name */
+            /**
+             * Name
+             * @default
+             */
             name: string;
             /**
              * Personnel Level
@@ -1402,6 +1438,11 @@ export interface components {
              * @default
              */
             rule_document_url: string;
+            /**
+             * Source Text
+             * @default
+             */
+            source_text: string;
             /** Status */
             status: string;
             /**
@@ -1502,6 +1543,11 @@ export interface components {
              * @default
              */
             rule_document_url: string;
+            /**
+             * Source Text
+             * @default
+             */
+            source_text: string;
             /**
              * Target Accuracy
              * @default
@@ -2480,7 +2526,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CustomerInput"];
+                "application/json": components["schemas"]["CustomerCreate"];
             };
         };
         responses: {
@@ -2824,6 +2870,8 @@ export interface operations {
                 search?: string;
                 offset?: number;
                 limit?: number;
+                status?: string;
+                lifecycle?: string;
             };
             header?: never;
             path?: never;
@@ -3376,6 +3424,7 @@ export interface operations {
                 search?: string;
                 offset?: number;
                 limit?: number;
+                status?: string;
             };
             header?: never;
             path?: never;

@@ -6,7 +6,12 @@ from pydantic import ValidationError
 from erp_server.business import validated
 from modules.audit.services import business_operations_for_object, record_business_operation
 
-from ..project_status import ProjectStatus
+from ..project_status import (
+    PROJECT_STATUS_VALUES,
+    TERMINAL_PROJECT_STATUSES,
+    TRIAL_PROJECT_STATUSES,
+    ProjectStatus,
+)
 from ..schemas import ProjectUpdate, ReassignInput, VoidInput
 from .access import (
     check_dates,
@@ -25,10 +30,21 @@ from .preflight import downstream_blockers
 from .status import transition_project_status
 
 
-def projects(actor, *, search="", offset=0, limit=50):
-    rows = search_projects(visible_projects(actor), search).select_related(
-        "customer", "requirement", "pm", "parent"
-    )
+def projects(actor, *, search="", offset=0, limit=50, status="", lifecycle=""):
+    rows = visible_projects(actor)
+    if lifecycle == "trial":
+        rows = rows.filter(status__in=TRIAL_PROJECT_STATUSES)
+    elif lifecycle == "open":
+        rows = rows.exclude(status__in=TERMINAL_PROJECT_STATUSES)
+    elif lifecycle == "closed":
+        rows = rows.filter(status__in=TERMINAL_PROJECT_STATUSES)
+    elif lifecycle:
+        raise HttpError(422, "项目阶段不合法")
+    if status:
+        if status not in PROJECT_STATUS_VALUES:
+            raise HttpError(422, "项目状态不合法")
+        rows = rows.filter(status=status)
+    rows = search_projects(rows, search).select_related("customer", "requirement", "pm", "parent")
     return {
         "count": rows.count(),
         "items": [

@@ -9,6 +9,9 @@ export const projectStatusLabel = (value: string) =>
   ({
     WAITING_TRIAL: "待试标",
     TRIAL: "试标中",
+    TRIAL_SUCCEEDED: "试标成功",
+    RETROSPECTIVE: "待复盘",
+    TRIAL_FAILED: "试标失败",
     QUOTING: "报价中",
     ESTABLISHED: "已立项",
     OPERATING: "执行中",
@@ -50,7 +53,7 @@ export const requirementGroups: { title: string; fields: Field[] }[] = [
     fields: [
       { name: "name", label: "需求名称", required: true, max: 200 },
       { name: "business_type", label: "业务类型", required: true, max: 100 },
-      { name: "pricing_method", label: "计价方式", required: true, max: 200 },
+      { name: "pricing_method", label: "计价方式", max: 200 },
       {
         name: "confidentiality_level",
         label: "密级标记",

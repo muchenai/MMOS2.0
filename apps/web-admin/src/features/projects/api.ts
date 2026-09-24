@@ -8,10 +8,11 @@ export type Schema = components["schemas"];
 export type Capabilities = Schema["Capabilities"];
 export type Project = Schema["ProjectOut"];
 export type Query = { search: string; offset: number; limit: number };
+export type ProjectQuery = Query & { status?: string; lifecycle?: string };
 export const api = {
   capabilities: (signal: AbortSignal) =>
     result(erpApi.GET("/api/v1/annotation-projects/capabilities", { signal })),
-  projects: (query: Query, signal: AbortSignal) =>
+  projects: (query: ProjectQuery, signal: AbortSignal) =>
     result(
       erpApi.GET("/api/v1/annotation-projects/projects", {
         params: { query },
@@ -55,7 +56,7 @@ export const api = {
         body,
       }),
     ),
-  requirements: (query: Query, signal: AbortSignal) =>
+  requirements: (query: Query & { status?: string }, signal: AbortSignal) =>
     result(
       erpApi.GET("/api/v1/annotation-projects/requirements", {
         params: { query },
@@ -125,15 +126,22 @@ export const api = {
         signal,
       }),
     ),
-  saveCustomer: (body: Schema["CustomerInput"], customer_id?: number) =>
+  saveCustomer: (
+    body: Schema["CustomerCreate"] | Schema["CustomerInput"],
+    customer_id?: number,
+  ) =>
     customer_id
       ? result(
           erpApi.PATCH("/api/v1/annotation-projects/customers/{customer_id}", {
             params: { path: { customer_id } },
-            body,
+            body: body as Schema["CustomerInput"],
           }),
         )
-      : result(erpApi.POST("/api/v1/annotation-projects/customers", { body })),
+      : result(
+          erpApi.POST("/api/v1/annotation-projects/customers", {
+            body: body as Schema["CustomerCreate"],
+          }),
+        ),
   users: (query: Query, signal: AbortSignal) =>
     result(
       erpApi.GET("/api/v1/iam/user-options", { params: { query }, signal }),

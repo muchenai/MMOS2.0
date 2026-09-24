@@ -13,7 +13,7 @@ export function RemoteSelect({
 }: {
   kind: OptionKind;
   value?: number;
-  onChange?: (value: number | undefined) => void;
+  onChange?: (value: number | undefined, label?: string) => void;
   id?: string;
   initialLabel?: string;
   disabled?: boolean;
@@ -35,7 +35,14 @@ export function RemoteSelect({
       <Select
         id={id}
         value={value}
-        onChange={onChange}
+        onChange={(next, option) => {
+          const raw =
+            option && !Array.isArray(option) ? option.label : undefined;
+          onChange?.(
+            typeof next === "number" ? next : undefined,
+            typeof raw === "string" ? raw : undefined,
+          );
+        }}
         disabled={disabled}
         style={{ width: "100%" }}
         allowClear

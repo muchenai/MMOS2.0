@@ -19,6 +19,15 @@ class ProjectStatus(models.TextChoices):
 
 PROJECT_STATUS_VALUES = tuple(status.value for status in ProjectStatus)
 PROJECT_STATUS_LABELS = dict(ProjectStatus.choices)
+TRIAL_PROJECT_STATUSES = frozenset(
+    {
+        ProjectStatus.WAITING_TRIAL,
+        ProjectStatus.TRIAL,
+        ProjectStatus.TRIAL_SUCCEEDED,
+        ProjectStatus.RETROSPECTIVE,
+        ProjectStatus.TRIAL_FAILED,
+    }
+)
 TERMINAL_PROJECT_STATUSES = frozenset(
     {
         ProjectStatus.CLOSED,

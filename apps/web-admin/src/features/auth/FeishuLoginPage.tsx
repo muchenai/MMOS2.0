@@ -24,11 +24,13 @@ export function FeishuLoginPage({
     <main className="login-page">
       <Card className="login-card">
         <Space orientation="vertical" size={24} style={{ width: "100%" }}>
-          <div className="login-brand">ERP</div>
+          <div className="login-brand" aria-hidden>
+            M
+          </div>
           <div>
-            <Typography.Title level={1}>Enterprise ERP</Typography.Title>
+            <Typography.Title level={1}>MMOS 2.0</Typography.Title>
             <Typography.Paragraph type="secondary">
-              企业经营管理平台
+              运营中台
             </Typography.Paragraph>
           </div>
           {loading ? (

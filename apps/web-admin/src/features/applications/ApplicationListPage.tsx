@@ -32,6 +32,13 @@ function timestamp(value: Application["submitted_at"]): string {
     : "—";
 }
 
+function nextAction(row: Application, manageAll: boolean) {
+  if (manageAll && row.status === "SUBMITTED") return "审核";
+  if (!manageAll && (row.status === "EDITING" || row.status === "RETURNED"))
+    return "继续处理";
+  return "查看";
+}
+
 export function ApplicationListPage({
   manageAll,
   navigate,
@@ -104,7 +111,7 @@ export function ApplicationListPage({
           rowKey="id"
           dataSource={state.data.items}
           locale={{ emptyText: "暂无申请" }}
-          scroll={{ x: 1300 }}
+          scroll={{ x: 1420 }}
           onRow={(row) => ({
             onClick: () => navigate(`/applications/${row.id}`),
             style: { cursor: "pointer" },
@@ -156,6 +163,21 @@ export function ApplicationListPage({
             { title: "更新时间", dataIndex: "updated_at", render: timestamp },
             { title: "项目编号", dataIndex: "project_code", render: (value) => value ?? "-" },
             { title: "版本", dataIndex: "version" },
+            {
+              title: "处理",
+              key: "action",
+              render: (_, row) => (
+                <Button
+                  type="link"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    navigate(`/applications/${row.id}`);
+                  }}
+                >
+                  {nextAction(row, manageAll)}
+                </Button>
+              ),
+            },
           ]}
         />
       )}

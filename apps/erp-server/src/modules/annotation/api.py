@@ -10,6 +10,7 @@ from .schemas import (
     ApplicationUpdate,
     ApplicationWithdraw,
     Capabilities,
+    CustomerCreate,
     CustomerInput,
     CustomerOut,
     CustomerPage,
@@ -53,7 +54,7 @@ def customers(request, search: str = "", offset: Offset = 0, limit: Limit = 50):
 
 
 @router.post("customers", response={200: CustomerOut, **ERRORS})
-def create_customer(request, payload: CustomerInput):
+def create_customer(request, payload: CustomerCreate):
     return services.save_customer(request.auth, payload.model_dump())
 
 
@@ -63,8 +64,16 @@ def update_customer(request, customer_id: int, payload: CustomerInput):
 
 
 @router.get("requirements", response={200: RequirementPage, **ERRORS})
-def requirements(request, search: str = "", offset: Offset = 0, limit: Limit = 50):
-    return services.requirements(request.auth, search=search, offset=offset, limit=limit)
+def requirements(
+    request,
+    search: str = "",
+    offset: Offset = 0,
+    limit: Limit = 50,
+    status: str = "",
+):
+    return services.requirements(
+        request.auth, search=search, offset=offset, limit=limit, status=status
+    )
 
 
 @router.get("requirements/available", response={200: RequirementPage, **ERRORS})
@@ -185,8 +194,22 @@ def correct_trial_result(request, trial_id: int, payload: TrialCorrection):
 
 
 @router.get("projects", response={200: ProjectPage, **ERRORS})
-def projects(request, search: str = "", offset: Offset = 0, limit: Limit = 50):
-    return services.projects(request.auth, search=search, offset=offset, limit=limit)
+def projects(
+    request,
+    search: str = "",
+    offset: Offset = 0,
+    limit: Limit = 50,
+    status: str = "",
+    lifecycle: str = "",
+):
+    return services.projects(
+        request.auth,
+        search=search,
+        offset=offset,
+        limit=limit,
+        status=status,
+        lifecycle=lifecycle,
+    )
 
 
 @router.post("projects", response={200: ProjectOut, **ERRORS})

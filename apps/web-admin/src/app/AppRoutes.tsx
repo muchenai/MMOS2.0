@@ -40,6 +40,8 @@ export function AppRoutes({
 
   const isBusinessRoute =
     path === "/available-requirements" ||
+    path === "/trials" ||
+    path === "/todos" ||
     /^\/(projects|requirements|applications|customers|people|person-links)(\/|$)/.test(
       path,
     );

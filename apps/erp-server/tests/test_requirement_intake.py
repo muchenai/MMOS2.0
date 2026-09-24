@@ -123,9 +123,12 @@ def test_submit_marks_complete_requirement_available_and_pm_can_read_it():
     assert response.status_code == 200
     assert response.json()["status"] == "AVAILABLE"
     assert pm.get("/api/v1/annotation-projects/requirements/available").status_code == 200
+    assert pmo.get("/api/v1/annotation-projects/requirements/available").status_code == 200
 
 
-def test_submit_marks_missing_pricing_incomplete_and_unlinked_user_cannot_read_available():
+def test_submit_publishes_without_pricing_and_keeps_blank_business_type_incomplete():
+    from modules.annotation.models import ProjectRequirement
+
     pmo = _actor("PMO-INCOMPLETE", admin=True)
     unlinked_pm = _actor("UNLINKED-PM", permissions=("annotation.view_project",))
     customer = pmo.post(
@@ -139,16 +142,34 @@ def test_submit_marks_missing_pricing_incomplete_and_unlinked_user_cannot_read_a
             "name": "待补充需求",
             "customer_id": customer["customer_id"],
             "business_type": "标注",
+            "source_text": "客户原始需求",
         },
         content_type="application/json",
     ).json()
+    assert requirement["source_text"] == "客户原始需求"
+    assert requirement["customer_name"] == "客户2"
     response = pmo.post(
         f"/api/v1/annotation-projects/requirements/{requirement['id']}/submit",
         {"version": requirement["version"]},
         content_type="application/json",
     )
     assert response.status_code == 200
-    assert response.json()["status"] == "INCOMPLETE"
+    body = response.json()
+    assert body["status"] == "AVAILABLE"
+    assert body["customer_name"] == "客户2"
+    assert body["created_at"]
+    assert body["pricing_method"] == ""
+    ProjectRequirement.objects.filter(pk=requirement["id"]).update(business_type="")
+    incomplete = pmo.post(
+        f"/api/v1/annotation-projects/requirements/{requirement['id']}/submit",
+        {"version": body["version"]},
+        content_type="application/json",
+    )
+    assert incomplete.status_code == 200
+    assert incomplete.json()["status"] == "INCOMPLETE"
+    listed = pmo.get("/api/v1/annotation-projects/requirements?status=AVAILABLE")
+    assert listed.status_code == 200
+    assert requirement["id"] not in [item["id"] for item in listed.json()["items"]]
     assert unlinked_pm.get("/api/v1/annotation-projects/requirements/available").status_code == 403
 
 

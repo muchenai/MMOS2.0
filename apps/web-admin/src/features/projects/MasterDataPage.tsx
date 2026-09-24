@@ -18,6 +18,18 @@ const customerFields: Field[] = [
   { name: "project_prefix", label: "项目编号前缀", required: true, max: 16 },
   { name: "status", label: "状态", kind: "status", required: true },
 ];
+const newCustomerName: Field = {
+  name: "customer_name",
+  label: "客户名称",
+  required: true,
+  max: 200,
+};
+const newCustomerStatus: Field = {
+  name: "status",
+  label: "状态",
+  kind: "status",
+  required: true,
+};
 type MasterValues = Schema["CustomerInput"] & Schema["PersonInput"];
 type Row = {
   id: number;
@@ -43,10 +55,21 @@ function MasterForm({
 }) {
   const mutation = useMutation(onDenied);
   const people = kind === "people";
+  const creatingCustomer = !people && row == null;
   return (
     <Form
       layout="vertical"
-      initialValues={row?.values ?? { status: "ACTIVE" }}
+      initialValues={
+        row?.values ?? {
+          status: "ACTIVE",
+          ...(creatingCustomer
+            ? {
+                customer_code: "保存后自动生成",
+                project_prefix: "保存后自动生成",
+              }
+            : {}),
+        }
+      }
       onFinish={(values: MasterValues) =>
         void mutation.run(async () => {
           if (people)
@@ -58,15 +81,20 @@ function MasterForm({
               },
               row?.id,
             );
-          return api.saveCustomer(
-            {
-              customer_code: values.customer_code,
-              customer_name: values.customer_name,
-              project_prefix: values.project_prefix,
-              status: values.status,
-            },
-            row?.id,
-          );
+          if (row)
+            return api.saveCustomer(
+              {
+                customer_code: values.customer_code,
+                customer_name: values.customer_name,
+                project_prefix: values.project_prefix,
+                status: values.status,
+              },
+              row.id,
+            );
+          return api.saveCustomer({
+            customer_name: values.customer_name,
+            status: values.status,
+          });
         }, onSaved)
       }
     >
@@ -75,10 +103,25 @@ function MasterForm({
         title={
           people
             ? "已关联账号的员工编号不可更改；此处维护内部人员基础资料。"
-            : "前缀以大写字母开头，仅含大写字母和数字，最多 16 位且全局唯一。修改前缀不会重命名旧项目。"
+            : creatingCustomer
+              ? "客户编码和项目编号前缀由系统自动生成，保存后显示在列表中。"
+              : "前缀以大写字母开头，仅含大写字母和数字，最多 16 位且全局唯一。修改前缀不会重命名旧项目。"
         }
       />
-      <FieldInputs fields={people ? personFields : customerFields} />
+      {creatingCustomer ? (
+        <>
+          <FieldInputs fields={[newCustomerName]} />
+          <Form.Item name="customer_code" label="客户编码">
+            <Input disabled />
+          </Form.Item>
+          <Form.Item name="project_prefix" label="项目编号前缀">
+            <Input disabled />
+          </Form.Item>
+          <FieldInputs fields={[newCustomerStatus]} />
+        </>
+      ) : (
+        <FieldInputs fields={people ? personFields : customerFields} />
+      )}
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
       <Space>
         <Button type="primary" htmlType="submit" loading={mutation.pending}>

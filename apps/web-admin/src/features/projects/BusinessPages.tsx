@@ -13,7 +13,9 @@ import {
 } from "./RequirementsPage";
 import { ApplicationDetailPage } from "../applications/ApplicationDetailPage";
 import { ApplicationListPage } from "../applications/ApplicationListPage";
+import { TodoPage } from "../todos/TodoPage";
 import { TrialDetailPage } from "../trials/TrialDetailPage";
+import { TrialListPage } from "../trials/TrialListPage";
 
 export default function BusinessPages({
   path,
@@ -38,7 +40,22 @@ export default function BusinessPages({
         navigate={navigate}
         readOnly
         availableOnly
+        canClaim={capabilities.person_id != null}
         title="可承接需求"
+      />
+    );
+  if (path === "/todos" && capabilities.can_view_projects)
+    return (
+      <TodoPage
+        manageAll={capabilities.manage_all_projects}
+        navigate={navigate}
+      />
+    );
+  if (path === "/trials" && capabilities.can_view_projects)
+    return (
+      <TrialListPage
+        manageAll={capabilities.manage_all_projects}
+        navigate={navigate}
       />
     );
   if (path === "/applications" && capabilities.can_view_projects)

@@ -22,11 +22,19 @@ class Capabilities(Schema):
     person_id: int | None
 
 
-class CustomerInput(StrictSchema):
-    customer_code: NonEmpty = Field(max_length=64)
+_PROJECT_PREFIX = r"^[A-Z][A-Z0-9]{0,15}$"
+
+
+class CustomerCreate(StrictSchema):
     customer_name: NonEmpty = Field(max_length=200)
-    project_prefix: str = Field(pattern=r"^[A-Z][A-Z0-9]{0,15}$")
     status: Literal["ACTIVE", "INACTIVE"] = "ACTIVE"
+    customer_code: NonEmpty | None = Field(default=None, max_length=64)
+    project_prefix: str | None = Field(default=None, pattern=_PROJECT_PREFIX)
+
+
+class CustomerInput(CustomerCreate):
+    customer_code: NonEmpty = Field(max_length=64)
+    project_prefix: str = Field(pattern=_PROJECT_PREFIX)
 
 
 class CustomerOut(Schema):
@@ -64,6 +72,7 @@ class RequirementInput(StrictSchema):
     target_accuracy: str = Field(default="", max_length=2000)
     accepts_part_time: bool | None = None
     daily_hours: str = Field(default="", max_length=1000)
+    source_text: str = Field(default="", max_length=20000)
 
 
 class RequirementUpdate(RequirementInput):
@@ -71,9 +80,35 @@ class RequirementUpdate(RequirementInput):
 
 
 class RequirementOut(RequirementInput):
+    # Stored rows can be incomplete: name and business type may be blank,
+    # and the customer link may be missing. Input stays strict.
+    name: str = ""
+    customer_id: int | None = None
+    business_type: str = ""
     id: int
     version: int
     status: str
+    customer_name: str = ""
+    created_at: datetime
+
+    @staticmethod
+    def resolve_customer_name(obj):
+        if isinstance(obj, dict):
+            return obj.get("customer_name") or ""
+        customer = getattr(obj, "customer", None)
+        return getattr(customer, "customer_name", "") or ""
+
+    @staticmethod
+    def resolve_source_text(obj):
+        if isinstance(obj, dict):
+            if obj.get("source_text"):
+                return obj["source_text"]
+            details = obj.get("details") or {}
+            return details.get("source_text", "") if isinstance(details, dict) else ""
+        details = getattr(obj, "details", None) or {}
+        if isinstance(details, dict):
+            return str(details.get("source_text") or "")
+        return ""
 
 
 class RequirementPage(Schema):

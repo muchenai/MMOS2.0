@@ -9,6 +9,7 @@ AUTHORIZE_URL = "https://accounts.feishu.cn/open-apis/authen/v1/authorize"
 TOKEN_URL = "https://open.feishu.cn/open-apis/authen/v2/oauth/token"
 USER_INFO_URL = "https://open.feishu.cn/open-apis/authen/v1/user_info"
 CONTACT_URL = "https://open.feishu.cn/open-apis/contact/v3/users/"
+TENANT_TOKEN_URL = "https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal"
 
 
 class FeishuError(Exception):
@@ -79,14 +80,27 @@ class FeishuOAuthClient:
             if tenant not in settings.FEISHU_ALLOWED_TENANT_KEYS:
                 raise FeishuError("tenant_denied")
             open_id = identifier(info, "open_id")
-            # OAuth user_info 不保证带工号；使用同一用户令牌精确查询本人通讯录。
+            # 工号和账号状态必须走应用身份；用户 OAuth 有通讯录 scope 也不等于机器人字段权限已生效。
+            app = self._json(
+                client,
+                "POST",
+                TENANT_TOKEN_URL,
+                json={
+                    "app_id": settings.FEISHU_CLIENT_ID,
+                    "app_secret": settings.FEISHU_CLIENT_SECRET,
+                },
+            )
             contact = object_field(
                 object_field(
                     self._json(
                         client,
                         "GET",
                         CONTACT_URL + quote(open_id, safe=""),
-                        headers=headers,
+                        headers={
+                            "Authorization": (
+                                f"Bearer {identifier(app, 'tenant_access_token', 4096)}"
+                            )
+                        },
                         params={"user_id_type": "open_id"},
                     ),
                     "data",
@@ -95,7 +109,9 @@ class FeishuOAuthClient:
             )
             if identifier(contact, "open_id") != open_id:
                 raise FeishuError("identity_conflict")
-            status = object_field(contact, "status")
+            status = contact.get("status")
+            if not isinstance(status, dict):
+                raise FeishuError("identity_incomplete")
             if status.get("is_activated") is not True or any(
                 status.get(key) is not False for key in ("is_exited", "is_resigned", "is_frozen")
             ):

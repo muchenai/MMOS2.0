@@ -6,6 +6,23 @@ import { MasterDataPage } from "./MasterDataPage";
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get } }));
 
+it("keeps generated customer identifiers out of the create form", async () => {
+  get.mockResolvedValue({
+    data: { count: 0, items: [] },
+    response: new Response(),
+  });
+  render(
+    <AppProviders>
+      <MasterDataPage kind="customers" />
+    </AppProviders>,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "新建客户" }));
+  expect(screen.getByLabelText("客户编码")).toBeDisabled();
+  expect(screen.getByLabelText("项目编号前缀")).toBeDisabled();
+  expect(screen.getAllByDisplayValue("保存后自动生成")).toHaveLength(2);
+  expect(screen.getByLabelText("客户名称")).toBeEnabled();
+});
+
 it.each([
   ["people", "人员", 403],
   ["people", "人员", 404],

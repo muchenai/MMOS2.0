@@ -1,9 +1,82 @@
-:root { font-family: Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; color: #0f172a; font-synthesis: none; text-rendering: optimizeLegibility; }
-.login-page { display: grid; place-items: center; min-height: 100vh; padding: 24px; background: #f6f8fb; }
-.login-card { width: min(100%, 440px); box-shadow: 0 12px 32px rgb(15 23 42 / 8%); }
-.login-brand { display: grid; place-items: center; width: 56px; height: 56px; color: white; background: #2563eb; border-radius: 12px; font-weight: 700; }
-.login-card h1.ant-typography { font-size: 30px; margin-bottom: 8px; }
+:root { font-family: "DM Sans", "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif; color: #4d5058; font-synthesis: none; text-rendering: optimizeLegibility; }
+.login-page { display: grid; place-items: center; min-height: 100vh; padding: 24px; background: linear-gradient(180deg, #f4f8fc 0%, #f5f3ff 100%); }
+.login-card { width: min(100%, 440px); border: 1px solid #e4e7ee; box-shadow: 0 12px 32px rgba(77, 85, 120, 0.08); }
+.login-brand { display: grid; place-items: center; width: 56px; height: 56px; color: white; background: linear-gradient(100deg, #5b73c8, #6553d7); border-radius: 12px; font-weight: 800; }
+.login-card h1.ant-typography { color: #4b4d54; font-family: Manrope, "PingFang SC", "Microsoft YaHei", sans-serif; font-size: 30px; font-weight: 800; letter-spacing: -0.035em; margin-bottom: 8px; }
+.login-card .ant-btn-primary { border: 0; background: linear-gradient(100deg, #5b73c8, #6553d7); box-shadow: 0 7px 17px rgba(98, 80, 215, 0.16); }
 .erp-workspace .ant-form { max-width: 880px; margin-block: 20px; }
 .erp-workspace .ant-form > .ant-alert { margin-bottom: 20px; }
 .erp-workspace > .ant-alert { margin-block: 16px; }
 .erp-workspace .ant-descriptions-item-content { overflow-wrap: anywhere; white-space: pre-wrap; }
+
+.requirements-page { max-width: 1480px; min-width: 0; }
+.requirements-tabs > .ant-tabs-nav { margin: 0 0 24px; background: #fff; border: 1px solid #e4e7ee; border-radius: 10px; padding: 0 16px; box-shadow: 0 8px 24px rgba(77, 85, 120, 0.035); }
+.requirements-tabs > .ant-tabs-nav::before { border-bottom: 0; }
+.requirements-tabs .ant-tabs-tab { padding: 16px 4px; }
+.requirements-tabs .ant-tabs-tab-btn > span { display: flex; align-items: center; gap: 7px; }
+.requirements-tabs .ant-tabs-tab-btn em { font-style: normal; min-width: 20px; height: 19px; padding: 0 6px; border-radius: 10px; background: #f0f1f6; color: #858c9c; font-size: 10px; display: inline-grid; place-items: center; }
+.requirements-tabs .ant-tabs-tab-active .ant-tabs-tab-btn em { background: #e9e6ff; color: #6250d7; }
+.requirements-tabs .ant-tabs-ink-bar { background: #6655d5; height: 3px; border-radius: 3px; }
+.requirements-toolbar { display: flex; align-items: flex-end; justify-content: space-between; gap: 22px; margin-bottom: 18px; }
+.requirements-toolbar h1 { font: 800 29px Manrope, "PingFang SC", "Microsoft YaHei", sans-serif; color: #4b4d54; letter-spacing: -0.035em; margin: 0; }
+.requirements-toolbar .ant-btn { height: 38px; display: inline-flex; align-items: center; gap: 6px; }
+.requirements-toolbar .ant-btn-primary { border: 0; background: linear-gradient(100deg, #5b73c8, #6553d7); box-shadow: 0 7px 17px rgba(98, 80, 215, 0.16); }
+.requirements-page .eyebrow { font-size: 10px; letter-spacing: 0.12em; color: #8f96a2; margin: 0 0 9px; text-transform: uppercase; }
+.requirements-page .subtitle { margin: 8px 0 0; color: #8b919c; font-size: 13px; }
+.requirements-card { border: 1px solid #e4e7ee; border-radius: 10px; box-shadow: 0 8px 24px rgba(77, 85, 120, 0.04); overflow: hidden; }
+.requirements-card > .ant-card-body { padding: 0; }
+.list-summary { min-height: 60px; padding: 11px 18px; display: flex; align-items: center; justify-content: space-between; gap: 14px; border-bottom: 1px solid #edf0f5; background: #fff; }
+.list-summary > span { font-size: 12px; color: #7b8290; }
+.list-summary > span strong { font: 800 19px Manrope, "PingFang SC", sans-serif; color: #535663; margin-right: 5px; }
+.requirements-card .ant-table { font-size: 11px; }
+.requirements-card .ant-table-thead > tr > th { background: #fafbfe; color: #858d9c; font-size: 10px; font-weight: 600; padding: 12px 14px; white-space: nowrap; }
+.requirements-card .ant-table-tbody > tr > td { padding: 14px; color: #596171; font-size: 11px; }
+.requirements-card .ant-table-tbody > tr { cursor: pointer; }
+.requirements-card .ant-table-tbody > tr:hover > td { background: #f8f8fd; }
+.requirements-card .ant-pagination { margin: 16px 18px; }
+.table-link { padding: 0; border: 0; background: transparent; color: #5148b3; font-weight: 700; text-align: left; cursor: pointer; }
+.table-link:hover { text-decoration: underline; }
+.requirements-card .ant-tag { margin-inline-end: 0; font-size: 10px; }
+.drawer-kicker { font-size: 10px; letter-spacing: 0.08em; color: #8c93a2; font-weight: 500; }
+.drawer-title { font: 800 18px Manrope, "PingFang SC", sans-serif; color: #4d5059; margin: 4px 0 0; }
+.drawer-meta { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; color: #8b92a0; font-size: 11px; margin-bottom: 16px; }
+.source-card { border-color: #dedcf5; background: linear-gradient(105deg, #f7faff, #f7f5ff); }
+.source-card .ant-card-head { border-bottom-color: #e6e4f7; }
+.source-card .ant-card-head-title > span { display: flex; align-items: center; gap: 7px; color: #5f55c8; }
+.source-card p { margin-top: 0; color: #7d8493; font-size: 11px; }
+.drawer-section { margin-top: 22px; }
+.drawer-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.drawer-section-heading h3 { font: 700 14px Manrope, "PingFang SC", sans-serif; color: #565964; margin: 0; }
+.drawer-section-heading span { color: #9299a6; font-size: 10px; }
+.requirements-field-grid { display: grid; gap: 10px; }
+.requirements-field-group { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border: 1px solid #e7e9ef; border-radius: 8px; overflow: hidden; }
+.requirements-field { min-height: 61px; padding: 9px 11px; border-bottom: 1px solid #edf0f4; background: #fff; }
+.requirements-field:nth-child(odd) { border-right: 1px solid #edf0f4; }
+.requirements-field:nth-last-child(-n + 2) { border-bottom: 0; }
+.requirements-field > span { display: block; color: #979daa; font-size: 10px; margin-bottom: 6px; }
+.requirements-field > span b { color: #d65d57; margin-left: 2px; }
+.requirements-field > strong { display: block; color: #555c6b; font-size: 11px; font-weight: 600; line-height: 1.5; }
+.requirements-field > strong.is-empty { color: #ad7a75; font-weight: 500; }
+.requirements-field .ant-input,
+.requirements-field .ant-select,
+.requirements-field .ant-input-number { font-size: 11px; width: 100%; }
+.requirements-field .range-inputs { display: flex; gap: 6px; }
+.raw-requirement { padding: 13px 14px; border: 1px solid #e5e8ef; background: #fafbfe; border-radius: 8px; color: #656d7c; font-size: 11px; line-height: 1.75; white-space: pre-wrap; }
+.empty-copy { color: #a1a7b2; font-size: 11px; }
+.new-demand-intro { color: #707888; font-size: 12px; line-height: 1.65; margin: 0 0 12px; }
+.new-demand-hint { display: flex; align-items: flex-start; gap: 7px; margin-top: 12px; padding: 10px 12px; border-radius: 7px; background: #f2f0ff; color: #6a62a9; font-size: 11px; line-height: 1.6; }
+.requirements-page .ant-modal-title > span,
+.ant-modal-title > span { display: flex; align-items: center; gap: 7px; }
+@media (max-width: 900px) {
+  .requirements-toolbar { align-items: flex-start; flex-direction: column; }
+  .requirements-toolbar > .ant-btn { align-self: flex-end; }
+  .list-summary { align-items: flex-start; flex-direction: column; }
+  .requirements-field-group { grid-template-columns: 1fr; }
+  .requirements-field:nth-child(odd) { border-right: 0; }
+  .requirements-field:nth-last-child(2) { border-bottom: 1px solid #edf0f4; }
+}
+@media (max-width: 600px) {
+  .requirements-tabs > .ant-tabs-nav { padding: 0 10px; overflow: hidden; }
+  .requirements-toolbar h1 { font-size: 25px; }
+  .ant-drawer-content-wrapper { width: 100% !important; }
+}

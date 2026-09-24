@@ -49,7 +49,7 @@ export function AuthenticatedApp({
 
   return (
     <AppShell
-      title="Enterprise ERP"
+      title="MMOS 2.0"
       currentLabel={findNavigationLabel(items, path)}
       displayName={user.display_name}
       items={items}

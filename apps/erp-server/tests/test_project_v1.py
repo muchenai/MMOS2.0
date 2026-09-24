@@ -112,6 +112,38 @@ def setup_project(admin):
     return pm, user, person, payload
 
 
+def test_trial_lifecycle_list_is_scoped_to_trial_stages_and_owned_projects(admin, setup_project):
+    from modules.annotation.models import Project
+
+    pm, _user, person, payload = setup_project
+    parent = Project.objects.get(pk=payload["parent_id"])
+    quoting = Project.objects.create(
+        project_code="QUOTE-1",
+        project_name="报价项目",
+        requirement_id=payload["requirement_id"],
+        customer_id=parent.customer_id,
+        pm=person,
+        purpose="报价",
+        status="QUOTING",
+        is_legacy=False,
+        business_type="文本",
+        confidentiality_level="内部",
+    )
+
+    listed = admin.get(BASE + "projects?lifecycle=trial")
+    assert listed.status_code == 200
+    ids = {item["project_id"] for item in listed.json()["items"]}
+    assert parent.pk in ids
+    assert quoting.pk not in ids
+    assert admin.get(BASE + "projects?lifecycle=billing").status_code == 422
+    assert admin.get(BASE + "projects?status=NOT_A_STATUS").status_code == 422
+    assert admin.get(BASE + "projects?lifecycle=trial&status=QUOTING").json()["items"] == []
+
+    own = pm.get(BASE + "projects?lifecycle=trial&status=WAITING_TRIAL")
+    assert own.status_code == 200
+    assert {item["project_id"] for item in own.json()["items"]} == {parent.pk}
+
+
 def test_capabilities_require_real_sso_and_show_explicit_roles(admin):
     assert Client().get(BASE + "capabilities").status_code == 401
     response = admin.get(BASE + "capabilities")
@@ -177,6 +209,55 @@ def test_customer_zero_patch_never_creates_and_valid_create_update_still_work(ad
     assert updated.status_code == 200
     assert updated.json()["customer_name"] == "有效更新"
     assert Customer.objects.count() == 1
+
+
+def test_customer_create_issues_code_and_prefix(admin):
+    from modules.annotation.models import Customer
+
+    rejected = post(
+        admin,
+        BASE + "customers",
+        {"customer_name": "坏前缀", "project_prefix": "e2e"},
+    )
+    assert rejected.status_code == 422
+    assert not Customer.objects.exists()
+
+    first = post(admin, BASE + "customers", {"customer_name": "甲"})
+    assert first.status_code == 200, first.content
+    assert first.json()["customer_code"] == "KH000001"
+    assert first.json()["project_prefix"] == "C0001"
+    assert first.json()["status"] == "ACTIVE"
+
+    Customer.objects.create(customer_code="KH000002", customer_name="占号", project_prefix="C0003")
+    manual_code = post(
+        admin,
+        BASE + "customers",
+        {"customer_name": "乙", "customer_code": "MANUAL"},
+    )
+    assert manual_code.status_code == 200, manual_code.content
+    assert manual_code.json()["customer_code"] == "MANUAL"
+    assert manual_code.json()["project_prefix"] == "C0002"
+
+    manual_prefix = post(
+        admin,
+        BASE + "customers",
+        {"customer_name": "丙", "project_prefix": "HAND", "status": "INACTIVE"},
+    )
+    assert manual_prefix.json()["customer_code"] == "KH000003"
+    assert manual_prefix.json()["project_prefix"] == "HAND"
+    assert manual_prefix.json()["status"] == "INACTIVE"
+
+    fourth = post(admin, BASE + "customers", {"customer_name": "丁"})
+    assert fourth.json()["customer_code"] == "KH000004"
+    assert fourth.json()["project_prefix"] == "C0004"
+
+    missing = patch(
+        admin,
+        BASE + f"customers/{first.json()['customer_id']}",
+        {"customer_name": "只改名称"},
+    )
+    assert missing.status_code == 422
+    assert Customer.objects.get(pk=first.json()["customer_id"]).customer_name == "甲"
 
 
 def test_identity_link_checks_exact_employee_and_never_overwrites(admin):

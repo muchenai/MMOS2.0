@@ -73,17 +73,22 @@ test("real intake, review and trial closure preserve PM scope, CSRF and immutabl
     await admin.page
       .getByRole("button", { name: "新建客户", exact: true })
       .click();
-    await admin.page.getByLabel("客户编码", { exact: true }).fill("SYNTHETIC");
+    await expect(admin.page.getByLabel("客户编码", { exact: true })).toBeDisabled();
+    await expect(
+      admin.page.getByLabel("项目编号前缀", { exact: true }),
+    ).toBeDisabled();
     await admin.page
       .getByLabel("客户名称", { exact: true })
       .fill("合成验收客户");
-    await admin.page.getByLabel("项目编号前缀", { exact: true }).fill("E2E");
     await admin.page
       .getByRole("button", { name: "保存客户", exact: true })
       .click();
     await expect(
       admin.page.getByRole("cell", { name: "合成验收客户", exact: true }),
     ).toBeVisible();
+    const projectPrefix = (
+      await admin.page.getByRole("cell", { name: /^C\d{4,}$/ }).innerText()
+    ).trim();
 
     async function createRequirement(name: string, submit: boolean) {
       await pmo.page.goto("/requirements/new");
@@ -185,7 +190,9 @@ test("real intake, review and trial closure preserve PM scope, CSRF and immutabl
       const project: Schema["ProjectOut"] = await response.json();
       expect(project.project_id).toBe(id);
       expect(project.status).toBe("TRIAL");
-      expect(project.project_code).toMatch(/^E2E\d{8}\d{4,}$/);
+      expect(project.project_code).toMatch(
+        new RegExp(`^${projectPrefix}\\d{8}\\d{4,}$`),
+      );
       const application = await pmo.context.request.get(
         `${base}applications/${applicationId}`,
       );

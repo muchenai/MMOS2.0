@@ -23,7 +23,7 @@ export function ProjectList({
   const state = useResource(loader);
   return (
     <EntityListPage
-      title="项目管理"
+      title="项目主库"
       description="查看权限范围内的项目；每个项目保留独立编号与历史。"
       actions={
         manageAll && (

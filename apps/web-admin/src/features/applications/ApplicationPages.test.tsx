@@ -18,7 +18,11 @@ beforeEach(() => {
   vi.resetAllMocks();
 });
 
-function application(id: number, projectName: string) {
+function application(
+  id: number,
+  projectName: string,
+  status: "SUBMITTED" | "EDITING" | "RETURNED" = "SUBMITTED",
+) {
   return {
     id,
     requirement_id: 3,
@@ -27,7 +31,7 @@ function application(id: number, projectName: string) {
     responsible_pm_name: "张三",
     responsible_pm_employee_no: "E009",
     applicant_display_name: "张三",
-    status: "SUBMITTED" as const,
+    status,
     version: 4,
     snapshot: { project_name: projectName, purpose: "客户验证" },
     project_id: null,
@@ -135,6 +139,22 @@ it("invalidates rows across query transitions and ignores an obsolete late respo
   expect(screen.queryByText("过时结果")).not.toBeInTheDocument();
 });
 
+it("opens the role-specific application action without triggering the row twice", async () => {
+  const navigate = vi.fn();
+  get.mockResolvedValue(ok([application(7, "语音试标")]));
+  const view = render(<ApplicationListPage manageAll navigate={navigate} />);
+
+  fireEvent.click(await screen.findByRole("button", { name: "审核" }));
+  expect(navigate).toHaveBeenCalledTimes(1);
+  expect(navigate).toHaveBeenCalledWith("/applications/7");
+  view.unmount();
+
+  get.mockResolvedValue(ok([application(8, "退回草稿", "RETURNED")]));
+  render(<ApplicationListPage manageAll={false} navigate={navigate} />);
+  fireEvent.click(await screen.findByRole("button", { name: "继续处理" }));
+  expect(navigate).toHaveBeenLastCalledWith("/applications/8");
+});
+
 it("requires a return reason and sends the current application version", async () => {
   get.mockResolvedValue({ data: submittedApplication, response: new Response() });
   post.mockResolvedValue({
@@ -198,6 +218,19 @@ it("does not show review actions to a PM", async () => {
   expect(
     screen.queryByRole("button", { name: "退回申请" }),
   ).not.toBeInTheDocument();
+});
+
+it("does not let PMO edit, submit, or withdraw an application", async () => {
+  const navigate = vi.fn();
+  get.mockResolvedValue({ data: submittedApplication, response: new Response() });
+  render(<ApplicationDetailPage id={7} manageAll navigate={navigate} />);
+
+  expect(await screen.findByRole("button", { name: "通过申请" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "返回立项审核" }));
+  expect(navigate).toHaveBeenCalledWith("/applications");
+  expect(screen.queryByRole("button", { name: "编辑申请" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "提交审核" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "撤回申请" })).not.toBeInTheDocument();
 });
 
 it("confirms approval and opens the created project", async () => {

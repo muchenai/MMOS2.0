@@ -1,31 +1,28 @@
 import type { ThemeConfig } from "antd";
 
-// Adapted from MMOS mmos-theme.js; presentation tokens have no business dependencies.
+// Presentation tokens follow the MMOS 2.0 reference. They carry no business data.
 export const enterpriseTheme: ThemeConfig = {
   token: {
-    colorPrimary: "#2563eb",
-    colorSuccess: "#15803d",
-    colorWarning: "#b45309",
-    colorError: "#b91c1c",
-    colorText: "#0f172a",
-    colorTextSecondary: "#475569",
-    colorBgLayout: "#f6f8fb",
-    colorBorder: "#dbe3ee",
+    colorPrimary: "#6250d7",
+    colorSuccess: "#3c9a74",
+    colorWarning: "#b37a27",
+    colorError: "#c46666",
+    colorText: "#4d5058",
+    colorTextSecondary: "#8b919c",
+    colorBgLayout: "#f7f8fc",
+    colorBorder: "#e4e7ee",
     borderRadius: 8,
-    controlHeight: 40,
-    fontSize: 14,
-    fontFamily:
-      'Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif',
+    controlHeight: 36,
+    fontSize: 13,
+    fontFamily: '"DM Sans", "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif',
   },
   components: {
     Button: { fontWeight: 600, primaryShadow: "none" },
-    Layout: { headerBg: "#ffffff", siderBg: "#0f1b33", bodyBg: "#f6f8fb" },
-    Menu: {
-      darkItemBg: "#0f1b33",
-      darkSubMenuItemBg: "#0f1b33",
-      darkItemSelectedBg: "#2563eb",
-      itemHeight: 44,
+    Table: {
+      headerBg: "#fafbfe",
+      headerColor: "#858d9c",
+      rowHoverBg: "#f8f8fd",
+      cellPaddingBlock: 12,
     },
-    Table: { headerBg: "#f7f9fc", rowHoverBg: "#f7faff", cellPaddingBlock: 12 },
   },
 };

@@ -2,9 +2,7 @@ import { expect, test } from "@playwright/test";
 
 test("loads the ERP shell", async ({ page }, testInfo) => {
   await page.goto("/");
-  await expect(
-    page.getByRole("heading", { name: "Enterprise ERP" }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "MMOS 2.0" })).toBeVisible();
   await expect(
     page.getByRole("button", { name: "重新检查登录状态" }),
   ).toBeVisible();
@@ -62,26 +60,25 @@ test("authorized layout navigates and logs out", async ({ page }, testInfo) => {
   );
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "工作台" })).toBeVisible();
-  await expect(page.getByText("项目中心")).toBeVisible();
-  await page.getByText("项目中心").click();
   await expect(
-    page.getByRole("menuitem", { name: "项目主库" }),
+    page.getByRole("button", { name: "项目", exact: true }),
   ).toBeVisible();
+  await expect(page.getByRole("button", { name: "项目主库" })).toBeVisible();
   await expect
     .poll(() =>
       page
         .locator(".erp-content")
         .evaluate((element) => getComputedStyle(element).backgroundColor),
     )
-    .toBe("rgb(246, 248, 251)");
+    .toBe("rgb(247, 248, 252)");
   await page.screenshot({
     path: testInfo.outputPath("workspace.png"),
     fullPage: true,
   });
-  await page.getByText("账号与系统").click();
-  await page.getByRole("menuitem", { name: "我的账号" }).click();
+  await page.getByRole("button", { name: "系统", exact: true }).click();
+  await page.getByRole("button", { name: "我的账号" }).click();
   await expect(page.getByText("E001")).toBeVisible();
-  await page.getByRole("menuitem", { name: "系统说明" }).click();
+  await page.getByRole("button", { name: "系统说明" }).click();
   await expect(
     page.getByText("为单人开发收敛的企业经营管理 ERP"),
   ).toBeVisible();
@@ -128,8 +125,8 @@ test("mobile shell and unauthorized audit route", async ({ page }) => {
   await page.getByRole("button", { name: "打开导航" }).click();
   const drawer = page.locator(".erp-mobile-navigation");
   await expect(drawer).toBeVisible();
-  await drawer.getByText("账号与系统").click();
-  await drawer.getByRole("menuitem", { name: "我的账号" }).click();
+  await drawer.getByRole("button", { name: "系统", exact: true }).click();
+  await drawer.getByRole("button", { name: "我的账号" }).click();
   await expect(page.getByText("E001")).toBeVisible();
   await expect(drawer).not.toBeVisible();
   expect(

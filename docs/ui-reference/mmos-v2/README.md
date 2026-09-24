@@ -17,7 +17,7 @@
 | `AppShell.jsx` | `packages/ui/src/layout/AppShell.tsx` |
 | `OverviewPage.jsx` | 工作台，首期仅展示真实可用数据与快捷入口 |
 | `RequirementsPage.jsx` | `/requirements`、`/available-requirements` |
-| `InitiationPage.jsx` | 后续阶段的 `/applications` |
+| `InitiationPage.jsx` | `/applications`：PMO 为立项审核，PM 为我的申请 |
 | `ProjectMasterPage.jsx` | `/projects`、`/projects/:id` |
-| `TrialPage.jsx` | 后端试标列表接口完成后的 `/trials` |
-| `TodoPage.jsx` | 后续阶段的 `/todos` |
+| `TrialPage.jsx` | `/trials`：按试标阶段列出当前权限可见的项目 |
+| `TodoPage.jsx` | `/todos`：PMO 处理待审核，PM 处理草稿和已退回 |

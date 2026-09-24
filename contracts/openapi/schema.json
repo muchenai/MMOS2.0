@@ -271,6 +271,56 @@
         "title": "Capabilities",
         "type": "object"
       },
+      "CustomerCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "customer_code": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Code"
+          },
+          "customer_name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Customer Name",
+            "type": "string"
+          },
+          "project_prefix": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Z][A-Z0-9]{0,15}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Prefix"
+          },
+          "status": {
+            "default": "ACTIVE",
+            "enum": [
+              "ACTIVE",
+              "INACTIVE"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "customer_name"
+        ],
+        "title": "CustomerCreate",
+        "type": "object"
+      },
       "CustomerInput": {
         "additionalProperties": false,
         "properties": {
@@ -302,8 +352,8 @@
           }
         },
         "required": [
-          "customer_code",
           "customer_name",
+          "customer_code",
           "project_prefix"
         ],
         "title": "CustomerInput",
@@ -1598,6 +1648,12 @@
             "title": "Rule Document Url",
             "type": "string"
           },
+          "source_text": {
+            "default": "",
+            "maxLength": 20000,
+            "title": "Source Text",
+            "type": "string"
+          },
           "target_accuracy": {
             "default": "",
             "maxLength": 2000,
@@ -1646,8 +1702,7 @@
             "type": "string"
           },
           "business_type": {
-            "maxLength": 100,
-            "minLength": 1,
+            "default": "",
             "title": "Business Type",
             "type": "string"
           },
@@ -1669,10 +1724,26 @@
             "title": "Confidentiality Level",
             "type": "string"
           },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
           "customer_id": {
-            "exclusiveMinimum": 0,
-            "title": "Customer Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Id"
+          },
+          "customer_name": {
+            "default": "",
+            "title": "Customer Name",
+            "type": "string"
           },
           "daily_hours": {
             "default": "",
@@ -1716,8 +1787,7 @@
             "type": "string"
           },
           "name": {
-            "maxLength": 200,
-            "minLength": 1,
+            "default": "",
             "title": "Name",
             "type": "string"
           },
@@ -1769,6 +1839,12 @@
             "title": "Rule Document Url",
             "type": "string"
           },
+          "source_text": {
+            "default": "",
+            "maxLength": 20000,
+            "title": "Source Text",
+            "type": "string"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -1797,12 +1873,10 @@
           }
         },
         "required": [
-          "name",
-          "customer_id",
-          "business_type",
           "id",
           "version",
-          "status"
+          "status",
+          "created_at"
         ],
         "title": "RequirementOut",
         "type": "object"
@@ -1981,6 +2055,12 @@
             "default": "",
             "maxLength": 2000,
             "title": "Rule Document Url",
+            "type": "string"
+          },
+          "source_text": {
+            "default": "",
+            "maxLength": 20000,
+            "title": "Source Text",
             "type": "string"
           },
           "target_accuracy": {
@@ -3767,7 +3847,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CustomerInput"
+                "$ref": "#/components/schemas/CustomerCreate"
               }
             }
           },
@@ -4311,6 +4391,26 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Status",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lifecycle",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Lifecycle",
+              "type": "string"
             }
           }
         ],
@@ -5057,6 +5157,16 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Status",
+              "type": "string"
             }
           }
         ],

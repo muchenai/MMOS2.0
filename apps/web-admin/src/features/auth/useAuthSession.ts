@@ -4,12 +4,52 @@ import { AUTH_EXPIRED_EVENT, erpApi } from "../../shared/api/client";
 
 export type Session = components["schemas"]["SessionInfo"];
 
+const SESSION_CACHE_KEY = "erp.session";
+
+function readCachedSession(): Session | null {
+  try {
+    const raw = sessionStorage.getItem(SESSION_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Session;
+    if (
+      parsed?.authenticated !== true ||
+      !parsed.user ||
+      typeof parsed.user.id !== "number" ||
+      typeof parsed.user.display_name !== "string" ||
+      typeof parsed.user.employee_no !== "string" ||
+      !Array.isArray(parsed.user.permissions)
+    ) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedSession(session: Session | null) {
+  try {
+    if (session?.authenticated && session.user) {
+      sessionStorage.setItem(SESSION_CACHE_KEY, JSON.stringify(session));
+      return;
+    }
+    sessionStorage.removeItem(SESSION_CACHE_KEY);
+  } catch {
+    // 浏览器禁止存储时仍以服务端会话为准，不把缓存失败当成登录失败。
+  }
+}
+
 export function useAuthSession() {
-  const [session, setSession] = useState<Session | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [session, setSession] = useState<Session | null>(readCachedSession);
+  const [loading, setLoading] = useState(() => !readCachedSession()?.user);
   const [error, setError] = useState("");
   const [loggingOut, setLoggingOut] = useState(false);
   const generation = useRef(0);
+  const sessionRef = useRef(session);
+
+  useEffect(() => {
+    sessionRef.current = session;
+  }, [session]);
 
   const readSession = useCallback(() => {
     const current = ++generation.current;
@@ -17,11 +57,17 @@ export function useAuthSession() {
       .GET("/api/v1/iam/session")
       .then(({ data, response }) => {
         if (!response.ok || !data) throw new Error("session");
-        if (current === generation.current) setSession(data);
+        if (current !== generation.current) return;
+        setSession(data);
+        writeCachedSession(data);
+        setError("");
       })
       .catch(() => {
-        if (current === generation.current)
+        if (current !== generation.current) return;
+        const currentSession = sessionRef.current;
+        if (!currentSession?.authenticated || !currentSession.user) {
           setError("无法读取登录状态，请检查网络后重试。");
+        }
       })
       .finally(() => {
         if (current === generation.current) setLoading(false);
@@ -38,6 +84,7 @@ export function useAuthSession() {
     void readSession();
     const expire = () => {
       generation.current += 1;
+      writeCachedSession(null);
       setSession((value) =>
         value ? { ...value, authenticated: false, user: null } : null,
       );
@@ -67,6 +114,7 @@ export function useAuthSession() {
       const { response } = await erpApi.POST("/api/v1/iam/logout");
       if (!response.ok && response.status !== 401) throw new Error("logout");
       generation.current += 1;
+      writeCachedSession(null);
       setSession((value) =>
         value ? { ...value, authenticated: false, user: null } : null,
       );

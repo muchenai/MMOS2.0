@@ -25,7 +25,7 @@ export function PageHeader({
           </Typography.Paragraph>
         )}
       </div>
-      {actions && <Space wrap>{actions}</Space>}
+      {actions && <Space wrap className="mmos-page-actions">{actions}</Space>}
     </header>
   );
 }
@@ -39,10 +39,8 @@ export function FilterPanel({
 }) {
   return (
     <section className="erp-filter-panel" aria-label="筛选条件">
-      <Space wrap>
-        {children}
-        {onClear && <Button onClick={onClear}>清除条件</Button>}
-      </Space>
+      {children}
+      {onClear && <Button onClick={onClear}>清除条件</Button>}
     </section>
   );
 }
@@ -57,9 +55,11 @@ export function EntityListPage({
   return (
     <section className="erp-workspace">
       <PageHeader title={title} description={description} actions={actions} />
-      {filters}
-      <section className="erp-table-region" aria-label={`${title}表格区`}>
-        {children}
+      <section className="mmos-work-card">
+        {filters}
+        <section className="erp-table-region" aria-label={`${title}表格区`}>
+          {children}
+        </section>
       </section>
     </section>
   );
@@ -75,7 +75,9 @@ export function ObjectDetailPage({
   return (
     <section className="erp-workspace">
       <PageHeader title={title} description={description} actions={actions} />
-      {tabs ? <Tabs {...tabs} /> : children}
+      <section className="mmos-detail-card">
+        {tabs ? <Tabs className="mmos-tabs" {...tabs} /> : children}
+      </section>
     </section>
   );
 }

@@ -38,6 +38,7 @@ function renderApp() {
 }
 beforeEach(() => {
   window.history.replaceState(null, "", "/");
+  sessionStorage.clear();
   get.mockReset();
   post.mockReset();
   get.mockResolvedValue({
@@ -47,6 +48,14 @@ beforeEach(() => {
 });
 
 describe("App", () => {
+  it("keeps the signed-in shell on refresh while session revalidates", () => {
+    sessionStorage.setItem("erp.session", JSON.stringify(authorized));
+    get.mockReturnValue(new Promise(() => {}));
+    renderApp();
+    expect(screen.getAllByText("测试员工").length).toBeGreaterThan(0);
+    expect(screen.queryByText("正在检查登录状态")).not.toBeInTheDocument();
+  });
+
   it("renders the architecture baseline after authentication", async () => {
     window.history.replaceState(null, "", "/system");
     renderApp();
@@ -69,8 +78,7 @@ describe("App", () => {
     );
     renderApp();
 
-    fireEvent.click(await screen.findByText("项目中心"));
-    expect(await screen.findByText("项目主库")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "项目主库" })).toBeInTheDocument();
     expect(screen.getByText("可承接需求")).toBeInTheDocument();
     expect(screen.queryByText("需求管理")).not.toBeInTheDocument();
   });
@@ -140,7 +148,7 @@ describe("App", () => {
     renderApp();
     fireEvent.click(await screen.findByRole("button", { name: /退出/ }));
     expect(await screen.findByText("退出未完成，请重试。")).toBeInTheDocument();
-    expect(screen.getByText("测试员工")).toBeInTheDocument();
+    expect(screen.getAllByText("测试员工").length).toBeGreaterThan(0);
   });
 
   it("clears identity only after successful logout", async () => {

@@ -99,9 +99,11 @@ function ApplicationDetail({
     reviewed?.id === state.data.id && reviewed.version >= state.data.version
       ? reviewed
       : state.data;
+  const ownerActions = !manageAll;
   const editable =
-    application.status === "EDITING" || application.status === "RETURNED";
-  const withdrawable = editable || application.status === "SUBMITTED";
+    ownerActions &&
+    (application.status === "EDITING" || application.status === "RETURNED");
+  const withdrawable = ownerActions && (editable || application.status === "SUBMITTED");
   const reviewable = manageAll && application.status === "SUBMITTED";
 
   return (
@@ -110,8 +112,12 @@ function ApplicationDetail({
       description={`申请 #${application.id} · 来源需求 ${application.requirement_name}`}
       actions={
         <Space wrap>
-          <Button onClick={() => navigate("/available-requirements")}>
-            返回需求池
+          <Button
+            onClick={() =>
+              navigate(manageAll ? "/applications" : "/available-requirements")
+            }
+          >
+            {manageAll ? "返回立项审核" : "返回需求池"}
           </Button>
           <Button onClick={refresh}>刷新申请</Button>
           {application.project_id !== null && (

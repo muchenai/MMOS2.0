@@ -27,7 +27,7 @@ describe("AppShell", () => {
       </AppShell>,
     );
 
-    fireEvent.click(screen.getByRole("menuitem", { name: "项目主库" }));
+    fireEvent.click(screen.getByRole("button", { name: "项目主库" }));
     expect(navigate).toHaveBeenCalledWith("/projects");
     expect(screen.getByText("项目中心")).toBeInTheDocument();
     expect(screen.getByText("项目主库", { selector: "strong" })).toBeInTheDocument();
