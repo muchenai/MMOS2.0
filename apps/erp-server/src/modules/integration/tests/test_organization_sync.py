@@ -106,6 +106,7 @@ def test_push_preview_captures_department_and_person_changes(actor, mapped_organ
 
     assert preview["status"] == "PREVIEWED"
     assert preview["counts"] == {"departments": 1, "people": 1}
+    assert any(item["before"]["name"] == "人事处" for item in preview["items"])
     assert set(
         models.OrganizationSyncItem.objects.filter(batch_id=preview["batch_id"]).values_list(
             "kind", flat=True
@@ -218,8 +219,27 @@ def test_external_department_drift_is_conflict_without_overwrite(actor, mapped_o
     assert (
         models.OrganizationSyncItem.objects.get(batch_id=preview["batch_id"]).status == "CONFLICT"
     )
+
+
+@pytest.mark.django_db
+def test_queued_push_does_not_publish_stale_erp_department(actor, mapped_organization):
+    _, department, _, _, _ = mapped_organization
+    department.organization_name = "人力资源部"
+    department.save(update_fields=["organization_name"])
+    preview = services.preview_organization_push(actor)
+    services.confirm_organization_push(actor, preview["batch_id"], preview["version"])
+    department.organization_name = "组织发展部"
+    department.save(update_fields=["organization_name"])
+    fake = FakeFeishu()
+
+    result = services.run_organization_push(preview["batch_id"], client=fake)
+
+    assert result["status"] == "CONFLICT"
+    assert fake.patches == []
+    item = models.OrganizationSyncItem.objects.get(batch_id=preview["batch_id"])
+    assert item.error_code == "erp_state_changed"
     department.refresh_from_db()
-    assert department.organization_name == "人力资源部"
+    assert department.organization_name == "组织发展部"
 
 
 @pytest.mark.django_db
@@ -287,6 +307,66 @@ def test_new_department_is_pushed_before_employee_transfer(actor, mapped_organiz
 
 
 @pytest.mark.django_db
+def test_new_position_is_mapped_after_employee_title_write(actor, mapped_organization):
+    company, _, _, _, person = mapped_organization
+    position = Position.objects.create(
+        position_code="NEW-P", position_name="组织顾问", organization=company
+    )
+    person.position = position
+    person.save(update_fields=["position"])
+    preview = services.preview_organization_push(actor)
+    assert preview["status"] == "PREVIEWED"
+    fake = FakeFeishu()
+    fake.titles = [{"job_title_id": "jt-existing", "name": "招聘专员", "status": True}]
+
+    def list_titles():
+        return fake.titles
+
+    def patch_title(open_id, payload):
+        fake.users[open_id].update(payload)
+        fake.titles.append({"job_title_id": "jt-new", "name": "组织顾问", "status": True})
+        return fake.users[open_id]
+
+    fake.list_job_titles = list_titles
+    fake.patch_user = patch_title
+    services.confirm_organization_push(actor, preview["batch_id"], preview["version"])
+    result = services.run_organization_push(preview["batch_id"], client=fake)
+
+    assert result["status"] == "SUCCESS"
+    assert fake.users["ou-1"]["job_title"] == "组织顾问"
+    assert (
+        models.OrganizationExternalMap.objects.get(
+            kind="POSITION", internal_id=position.pk
+        ).external_id
+        == "jt-new"
+    )
+
+
+@pytest.mark.django_db
+def test_unmapped_existing_feishu_title_requires_human_mapping(actor, mapped_organization):
+    company, _, _, _, person = mapped_organization
+    position = Position.objects.create(
+        position_code="NEW-P", position_name="组织顾问", organization=company
+    )
+    person.position = position
+    person.save(update_fields=["position"])
+    preview = services.preview_organization_push(actor)
+    services.confirm_organization_push(actor, preview["batch_id"], preview["version"])
+    fake = FakeFeishu()
+    fake.list_job_titles = lambda: [
+        {"job_title_id": "jt-unowned", "name": "组织顾问", "status": True}
+    ]
+
+    result = services.run_organization_push(preview["batch_id"], client=fake)
+
+    assert result["status"] == "CONFLICT"
+    assert fake.patches == []
+    assert not models.OrganizationExternalMap.objects.filter(
+        kind="POSITION", internal_id=position.pk
+    ).exists()
+
+
+@pytest.mark.django_db
 def test_retry_recovers_creation_when_feishu_response_was_lost(actor, mapped_organization):
     _, parent, _, _, _ = mapped_organization
     new_parent = Organization.objects.create(
@@ -328,6 +408,40 @@ def test_reconciliation_reports_feishu_drift_without_erp_write(actor, mapped_org
     department.refresh_from_db()
     assert result["conflicts"] == 1
     assert department.organization_name == "人事处"
+
+
+@pytest.mark.django_db
+def test_reconcile_conflict_can_be_previewed_then_republished(actor, mapped_organization):
+    _, department, _, _, _ = mapped_organization
+    fake = FakeFeishu()
+    fake.departments["od-hr"]["name"] = "飞书侧改名"
+    reconciliation = services.reconcile_organization(actor=actor, client=fake)
+
+    preview = services.preview_organization_repush(actor, reconciliation["batch_id"], client=fake)
+
+    assert preview["status"] == "PREVIEWED"
+    assert preview["items"][0]["before"]["name"] == "飞书侧改名"
+    assert preview["items"][0]["after"]["name"] == "人事处"
+    services.confirm_organization_push(actor, preview["batch_id"], preview["version"])
+    result = services.run_organization_push(preview["batch_id"], client=fake)
+    assert result["status"] == "SUCCESS"
+    assert fake.departments["od-hr"]["name"] == department.organization_name
+
+
+@pytest.mark.django_db
+def test_repush_restores_person_primary_and_keeps_secondary(actor, mapped_organization):
+    fake = FakeFeishu()
+    fake.users["ou-1"]["department_ids"] = ["od-it", "od-secondary"]
+    fake.users["ou-1"]["job_title"] = "飞书临时职务"
+    reconciliation = services.reconcile_organization(actor=actor, client=fake)
+    preview = services.preview_organization_repush(actor, reconciliation["batch_id"], client=fake)
+    services.confirm_organization_push(actor, preview["batch_id"], preview["version"])
+
+    result = services.run_organization_push(preview["batch_id"], client=fake)
+
+    assert result["status"] == "SUCCESS"
+    assert fake.users["ou-1"]["department_ids"] == ["od-hr", "od-it", "od-secondary"]
+    assert fake.users["ou-1"]["job_title"] == "招聘专员"
     assert models.OrganizationSyncBatch.objects.filter(
         direction="RECONCILE", status="CONFLICT"
     ).exists()
@@ -384,6 +498,41 @@ def test_retry_recovers_user_update_when_response_was_lost(actor, mapped_organiz
             return result
 
     fake = LostUserResponse()
+    first = services.run_organization_push(preview["batch_id"], client=fake)
+    second = services.run_organization_push(preview["batch_id"], client=fake)
+
+    assert first["status"] == "FAILED"
+    assert second["status"] == "SUCCESS"
+
+
+@pytest.mark.django_db
+def test_retry_recovers_title_only_update_after_lost_response(actor, mapped_organization):
+    _, _, _, position, _ = mapped_organization
+    position.position_name = "高级招聘专员"
+    position.save(update_fields=["position_name"])
+    preview = services.preview_organization_push(actor)
+    services.confirm_organization_push(actor, preview["batch_id"], preview["version"])
+
+    class LostTitleResponse(FakeFeishu):
+        lost = False
+
+        def patch_user(self, open_id, payload):
+            result = super().patch_user(open_id, payload)
+            if not self.lost:
+                self.lost = True
+                raise FeishuError("feishu_unavailable")
+            return result
+
+    fake = LostTitleResponse()
+    fake.list_job_titles = lambda: (
+        [
+            {"job_title_id": "jt-1", "name": "招聘专员", "status": True},
+            {"job_title_id": "jt-new", "name": "高级招聘专员", "status": True},
+        ]
+        if fake.lost
+        else [{"job_title_id": "jt-1", "name": "招聘专员", "status": True}]
+    )
+
     first = services.run_organization_push(preview["batch_id"], client=fake)
     second = services.run_organization_push(preview["batch_id"], client=fake)
 

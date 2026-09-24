@@ -67,11 +67,13 @@ def _job_title(item: dict) -> dict:
 def _user(item: dict) -> dict:
     if not isinstance(item, dict):
         raise FeishuError("snapshot_incomplete")
-    employee_no = item.get("employee_no", "")
+    if "employee_no" not in item or "job_title" not in item:
+        raise FeishuError("snapshot_incomplete")
+    employee_no = item["employee_no"]
     name = item.get("name")
     department_ids = item.get("department_ids")
     orders = item.get("orders", [])
-    job_title = item.get("job_title", "")
+    job_title = item["job_title"]
     status = item.get("status")
     if (
         not isinstance(employee_no, str)
@@ -112,6 +114,10 @@ def _add_unique(merged: dict, key: str, item: dict) -> None:
 
 
 class FeishuOrganizationClient(FeishuContactClient):
+    def __init__(self, transport=None):
+        super().__init__(transport=transport)
+        self._custom_department_index: dict[str, dict] | None = None
+
     @sensitive_variables()
     def _call(self, method: str, url: str, *, params=None, payload=None) -> dict:
         with httpx.Client(timeout=20, follow_redirects=False, transport=self.transport) as client:
@@ -145,14 +151,13 @@ class FeishuOrganizationClient(FeishuContactClient):
     def get_department_by_custom_id(self, department_id: str) -> dict | None:
         # A generic non-zero GET result can mean permission failure, not absence.
         # The fully validated scope snapshot is a safer recovery probe for a custom ID.
-        return next(
-            (
-                row
+        if self._custom_department_index is None:
+            self._custom_department_index = {
+                row["department_id"]: row
                 for row in self.fetch_snapshot().departments
-                if row["department_id"] == department_id
-            ),
-            None,
-        )
+                if row["department_id"]
+            }
+        return self._custom_department_index.get(department_id)
 
     def create_department(self, payload: dict) -> dict:
         if not isinstance(payload, dict) or set(payload) - {
@@ -167,7 +172,10 @@ class FeishuOrganizationClient(FeishuContactClient):
             params={"department_id_type": "open_department_id", "user_id_type": "open_id"},
             payload=payload,
         )
-        return _department(object_field(object_field(response, "data"), "department"))
+        created = _department(object_field(object_field(response, "data"), "department"))
+        if self._custom_department_index is not None and created["department_id"]:
+            self._custom_department_index[created["department_id"]] = created
+        return created
 
     def patch_department(self, open_department_id: str, payload: dict) -> dict:
         if not isinstance(payload, dict) or set(payload) - {"name", "parent_department_id"}:
@@ -198,6 +206,25 @@ class FeishuOrganizationClient(FeishuContactClient):
             payload=payload,
         )
         return _user(object_field(object_field(response, "data"), "user"))
+
+    @sensitive_variables()
+    def list_job_titles(self) -> list[dict]:
+        with httpx.Client(timeout=20, follow_redirects=False, transport=self.transport) as client:
+            token = self._json(
+                client,
+                "POST",
+                TENANT_TOKEN_URL,
+                json={
+                    "app_id": settings.FEISHU_CLIENT_ID,
+                    "app_secret": settings.FEISHU_CLIENT_SECRET,
+                },
+            )
+            headers = {"Authorization": f"Bearer {identifier(token, 'tenant_access_token', 4096)}"}
+            return [
+                _job_title(raw)
+                for page in self._paged_items(client, headers, JOB_TITLES_URL, {})
+                for raw in page
+            ]
 
     @sensitive_variables()
     def fetch_snapshot(self) -> DirectorySnapshot:

@@ -66,3 +66,36 @@ it("recovers the cutover action from an applied import batch", async () => {
 
   expect(await screen.findByRole("button", { name: "核对后切换 ERP 主数据" })).toBeEnabled();
 });
+
+it("shows each proposed value before confirmation", async () => {
+  post.mockResolvedValue({
+    data: {
+      batch_id: 12, version: "v2", status: "PREVIEWED", counts: { departments: 1 }, conflicts: [],
+      items: [{ kind: "DEPARTMENT", external_id: "od-1", before: { name: "旧部门" }, after: { name: "新部门" } }],
+    },
+    response: new Response(),
+  });
+  render(<AppProviders><SyncCenterPage /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "预览待同步变更" }));
+
+  expect(await screen.findByText(/旧部门/)).toBeInTheDocument();
+  expect(screen.getByText(/新部门/)).toBeInTheDocument();
+});
+
+it("offers a reviewed ERP re-push for reconciliation drift", async () => {
+  get.mockResolvedValue({
+    data: { batch_id: 20, direction: "RECONCILE", status: "CONFLICT", counts: { conflicts: 1 }, conflicts: [], items: [] },
+    response: new Response(),
+  });
+  post.mockResolvedValue({
+    data: { batch_id: 21, version: "v3", status: "PREVIEWED", counts: { departments: 1 }, conflicts: [], items: [{ kind: "DEPARTMENT", external_id: "od-1", before: { name: "飞书侧改名" }, after: { name: "ERP 部门" } }] },
+    response: new Response(),
+  });
+  render(<AppProviders><SyncCenterPage /></AppProviders>);
+  fireEvent.change(screen.getByLabelText("批次编号"), { target: { value: "20" } });
+  fireEvent.click(screen.getByRole("button", { name: "查看批次" }));
+  fireEvent.click(await screen.findByRole("button", { name: "按 ERP 值重新推送预览" }));
+
+  expect(await screen.findByText(/飞书侧改名/)).toBeInTheDocument();
+  expect(screen.getByText(/ERP 部门/)).toBeInTheDocument();
+});

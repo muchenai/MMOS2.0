@@ -864,12 +864,26 @@
       },
       "OrganizationBatchItem": {
         "properties": {
+          "after": {
+            "additionalProperties": true,
+            "title": "After",
+            "type": "object"
+          },
           "attempt_count": {
             "title": "Attempt Count",
             "type": "integer"
           },
+          "before": {
+            "additionalProperties": true,
+            "title": "Before",
+            "type": "object"
+          },
           "error_code": {
             "title": "Error Code",
+            "type": "string"
+          },
+          "external_id": {
+            "title": "External Id",
             "type": "string"
           },
           "id": {
@@ -900,9 +914,12 @@
           "id",
           "kind",
           "internal_id",
+          "external_id",
           "status",
           "error_code",
-          "attempt_count"
+          "attempt_count",
+          "before",
+          "after"
         ],
         "title": "OrganizationBatchItem",
         "type": "object"
@@ -979,6 +996,14 @@
             "title": "Counts",
             "type": "object"
           },
+          "items": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Items",
+            "type": "array"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -993,7 +1018,8 @@
           "version",
           "status",
           "counts",
-          "conflicts"
+          "conflicts",
+          "items"
         ],
         "title": "OrganizationImportPreview",
         "type": "object"
@@ -7990,6 +8016,103 @@
           }
         ],
         "summary": "Reconcile Feishu Organization",
+        "tags": [
+          "integration"
+        ]
+      }
+    },
+    "/api/v1/integrations/feishu/organization/reconcile/{batch_id}/repush/preview": {
+      "post": {
+        "operationId": "modules_integration_api_preview_feishu_organization_repush",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "title": "Batch Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationImportPreview"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Preview Feishu Organization Repush",
         "tags": [
           "integration"
         ]

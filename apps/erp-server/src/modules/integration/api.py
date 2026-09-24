@@ -30,6 +30,7 @@ class OrganizationImportPreview(Schema):
     status: str
     counts: dict[str, int]
     conflicts: list[dict]
+    items: list[dict]
 
 
 class OrganizationImportResult(Schema):
@@ -59,9 +60,12 @@ class OrganizationBatchItem(Schema):
     id: int
     kind: str
     internal_id: int | None
+    external_id: str
     status: str
     error_code: str
     attempt_count: int
+    before: dict
+    after: dict
 
 
 class OrganizationBatchDetail(Schema):
@@ -178,6 +182,21 @@ def retry_feishu_organization_batch(request, batch_id: int):
 def reconcile_feishu_organization(request):
     try:
         return services.reconcile_organization(actor=request.auth)
+    except services.FeishuError:
+        raise HttpError(503, "飞书通讯录读取失败") from None
+    except ValueError as exc:
+        raise HttpError(409, str(exc)) from None
+
+
+@router.post(
+    "feishu/organization/reconcile/{batch_id}/repush/preview",
+    response={200: OrganizationImportPreview, **ERRORS, 503: Error},
+)
+def preview_feishu_organization_repush(request, batch_id: int):
+    try:
+        return services.preview_organization_repush(request.auth, batch_id)
+    except OrganizationSyncBatch.DoesNotExist:
+        raise HttpError(404, "对账批次不存在") from None
     except services.FeishuError:
         raise HttpError(503, "飞书通讯录读取失败") from None
     except ValueError as exc:

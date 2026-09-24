@@ -79,6 +79,13 @@ export function SyncCenterPage() {
         <Tag color={preview.status === "PREVIEWED" ? "blue" : "red"}>{preview.status}</Tag>
         <Descriptions size="small" column={2} items={Object.entries(preview.counts).map(([key, value]) => ({ key, label: key, children: value }))} />
         {preview.conflicts.length > 0 && <Table rowKey={(_, index) => String(index)} size="small" pagination={false} dataSource={preview.conflicts} columns={[{ title: "对象", dataIndex: "kind" }, { title: "原因", dataIndex: "code" }, { title: "严重度", dataIndex: "severity" }]} />}
+        <Table rowKey={(_, index) => String(index)} size="small" dataSource={preview.items ?? []} scroll={{ x: 760 }}
+          pagination={{ pageSize: 10, showSizeChanger: false }} columns={[
+            { title: "类型", dataIndex: "kind" },
+            { title: "飞书 ID", dataIndex: "external_id" },
+            { title: "当前 ERP / 飞书值", dataIndex: "before", render: (value: object) => <pre>{JSON.stringify(value, null, 2)}</pre> },
+            { title: "拟写入值", dataIndex: "after", render: (value: object) => <pre>{JSON.stringify(value, null, 2)}</pre> },
+          ]} />
         <Space style={{ marginTop: 12 }}>
           <Popconfirm title={previewKind === "IMPORT" ? "确认执行首次导入？" : "确认将 ERP 变更写入飞书？"} onConfirm={() => void run(async () => {
             if (previewKind === "IMPORT") {
@@ -112,11 +119,20 @@ export function SyncCenterPage() {
             { title: "类型", dataIndex: "kind" }, { title: "ERP ID", dataIndex: "internal_id" },
             { title: "状态", dataIndex: "status" }, { title: "错误码", dataIndex: "error_code" },
             { title: "尝试次数", dataIndex: "attempt_count" },
+            { title: "原值", dataIndex: "before", render: (value: object) => <pre>{JSON.stringify(value, null, 2)}</pre> },
+            { title: "目标值", dataIndex: "after", render: (value: object) => <pre>{JSON.stringify(value, null, 2)}</pre> },
           ]} />
           <Button disabled={busy || !hasFailed} onClick={() => void run(async () => {
             await organizationApi.retry(batch.batch_id);
             await loadBatch(batch.batch_id);
           })}>重试失败项</Button>
+          {batch.direction === "RECONCILE" && batch.status === "CONFLICT" &&
+            <Button disabled={busy} onClick={() => void run(async () => {
+              const next = await organizationApi.previewRepush(batch.batch_id);
+              setPreview(next);
+              setPreviewKind("PUSH");
+              setBatch(null);
+            })}>按 ERP 值重新推送预览</Button>}
         </div>}
       </section>
     </Space>

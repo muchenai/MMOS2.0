@@ -63,6 +63,11 @@ def test_import_preview_does_not_change_organization(admin, company, snapshot):
 
     assert preview["counts"] == {"departments_new": 2, "positions_new": 1, "people_new": 1}
     assert preview["conflicts"] == []
+    assert len(preview["items"]) == 4
+    assert {item["kind"] for item in preview["items"]} == {"DEPARTMENT", "POSITION", "PERSON"}
+    person_change = next(item for item in preview["items"] if item["kind"] == "PERSON")
+    assert person_change["before"] == {}
+    assert person_change["after"]["employee_no"] == "E-1"
     assert Organization.objects.count() == 1
     assert not Position.objects.exists()
     assert not Person.objects.exists()

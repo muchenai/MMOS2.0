@@ -67,6 +67,72 @@ def _conflict(kind: str, external_id: str, code: str, severity: str = "BLOCK") -
     return {"kind": kind, "external_id": external_id, "code": code, "severity": severity}
 
 
+def _review_items(plan: dict, app_id: str, tenant_key: str) -> list[dict]:
+    mappings = {
+        (mapping.kind, mapping.company_id, mapping.external_id): mapping
+        for mapping in OrganizationExternalMap.objects.filter(app_id=app_id, tenant_key=tenant_key)
+    }
+    items = []
+    for row in plan["departments"]:
+        external_id = row["open_department_id"]
+        mapping = mappings.get(("DEPARTMENT", 0, external_id))
+        current = Organization.objects.filter(pk=mapping.internal_id).first() if mapping else None
+        items.append(
+            {
+                "kind": "DEPARTMENT",
+                "external_id": external_id,
+                "before": (
+                    {"name": current.organization_name, "parent_id": current.parent_id}
+                    if current
+                    else {}
+                ),
+                "after": {
+                    "name": row["name"],
+                    "parent_department_id": row["parent_department_id"],
+                    "company_id": plan["companies"][external_id],
+                },
+            }
+        )
+    for row in plan["titles"]:
+        external_id = row["job_title_id"]
+        company_id = row["company_id"]
+        mapping = mappings.get(("POSITION", company_id, external_id))
+        current = Position.objects.filter(pk=mapping.internal_id).first() if mapping else None
+        items.append(
+            {
+                "kind": "POSITION",
+                "external_id": external_id,
+                "before": {"name": current.position_name} if current else {},
+                "after": {"name": row["name"], "company_id": company_id},
+            }
+        )
+    for row in plan["people"]:
+        current = Person.objects.filter(employee_no=row["employee_no"]).first()
+        items.append(
+            {
+                "kind": "PERSON",
+                "external_id": row["open_id"],
+                "before": (
+                    {
+                        "employee_no": current.employee_no,
+                        "name": current.name,
+                        "department_id": current.organization_id,
+                        "position_id": current.position_id,
+                    }
+                    if current
+                    else {}
+                ),
+                "after": {
+                    "employee_no": row["employee_no"],
+                    "name": row["name"],
+                    "department_external_id": row["department_external_id"],
+                    "title_external_id": row["title_external_id"],
+                },
+            }
+        )
+    return items
+
+
 def _plan(snapshot: dict, company_roots: dict, app_id: str, tenant_key: str) -> dict:
     departments = {row["open_department_id"]: row for row in snapshot["departments"]}
     titles = snapshot["job_titles"]
@@ -256,10 +322,12 @@ def preview_organization_import(
         snapshot = FeishuOrganizationClient().fetch_snapshot()
     data = _snapshot_data(snapshot)
     plan = _plan(data, company_roots, app_id, tenant_key)
+    review_items = _review_items(plan, app_id, tenant_key)
     version = uuid.uuid4().hex
     data["erp_state_hash"] = _state_hash(
         [user["employee_no"] for user in data["users"] if user["employee_no"]]
     )
+    data["review_items"] = review_items
     blocked = any(item["severity"] == "BLOCK" for item in plan["conflicts"])
     batch = OrganizationSyncBatch.objects.create(
         app_id=app_id,
@@ -280,6 +348,7 @@ def preview_organization_import(
         "status": batch.status,
         "counts": plan["counts"],
         "conflicts": plan["conflicts"],
+        "items": review_items,
     }
 
 

@@ -124,6 +124,41 @@ def test_repeated_page_token_rejects_snapshot(settings):
         client.fetch_snapshot()
 
 
+@pytest.mark.parametrize(
+    "malformed",
+    [
+        {"has_more": False},
+        {"items": [], "has_more": "false"},
+        {"items": []},
+    ],
+)
+def test_missing_pagination_contract_rejects_snapshot(settings, malformed):
+    settings.FEISHU_CLIENT_ID = "org-test"
+    settings.FEISHU_CLIENT_SECRET = "test-secret"
+    routes = _routes()
+    routes[("GET", "/open-apis/contact/v3/job_titles")] = {"code": 0, "data": malformed}
+    module = import_module("modules.integration.feishu.organization_client")
+    client = module.FeishuOrganizationClient(transport=_transport(routes, []))
+
+    with pytest.raises(FeishuError, match="snapshot_incomplete"):
+        client.fetch_snapshot()
+
+
+@pytest.mark.parametrize("missing_field", ["employee_no", "job_title"])
+def test_missing_required_user_field_rejects_snapshot(settings, missing_field):
+    settings.FEISHU_CLIENT_ID = "org-test"
+    settings.FEISHU_CLIENT_SECRET = "test-secret"
+    routes = _routes()
+    user = _user()
+    user.pop(missing_field)
+    routes[("GET", "/open-apis/contact/v3/users/find_by_department")] = _page([user])
+    module = import_module("modules.integration.feishu.organization_client")
+    client = module.FeishuOrganizationClient(transport=_transport(routes, []))
+
+    with pytest.raises(FeishuError, match="snapshot_incomplete"):
+        client.fetch_snapshot()
+
+
 def test_patch_user_only_sends_managed_fields(settings):
     settings.FEISHU_CLIENT_ID = "org-test"
     settings.FEISHU_CLIENT_SECRET = "test-secret"
@@ -200,3 +235,27 @@ def test_custom_department_lookup_does_not_treat_permission_error_as_absence(set
 
     with pytest.raises(FeishuError):
         client.get_department_by_custom_id("erp-test")
+
+
+def test_custom_department_lookup_reuses_one_validated_snapshot(settings):
+    settings.FEISHU_CLIENT_ID = "org-test"
+    settings.FEISHU_CLIENT_SECRET = "test-secret"
+    seen = []
+    module = import_module("modules.integration.feishu.organization_client")
+    client = module.FeishuOrganizationClient(transport=_transport(_routes(), seen))
+
+    assert client.get_department_by_custom_id("unknown-1") is None
+    assert client.get_department_by_custom_id("unknown-2") is None
+    assert sum(request.url.path == "/open-apis/contact/v3/scopes" for request in seen) == 1
+
+
+def test_list_job_titles_uses_complete_pages(settings):
+    settings.FEISHU_CLIENT_ID = "org-test"
+    settings.FEISHU_CLIENT_SECRET = "test-secret"
+    routes = _routes()
+    module = import_module("modules.integration.feishu.organization_client")
+    client = module.FeishuOrganizationClient(transport=_transport(routes, []))
+
+    assert client.list_job_titles() == [
+        {"job_title_id": "jt-1", "name": "招聘专员", "status": True}
+    ]

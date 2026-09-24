@@ -136,11 +136,12 @@ class FeishuContactClient:
             data = self._json(client, "GET", url, headers=headers, params=query).get("data")
             if not isinstance(data, dict):
                 raise FeishuError("upstream_invalid")
-            items = data.get("items", [])
-            if not isinstance(items, list):
-                raise FeishuError("upstream_invalid")
+            items = data.get("items")
+            has_more = data.get("has_more")
+            if not isinstance(items, list) or not isinstance(has_more, bool):
+                raise FeishuError("snapshot_incomplete")
             yield items
-            if data.get("has_more") is not True:
+            if not has_more:
                 return
             page_token = data.get("page_token")
             if not isinstance(page_token, str) or not page_token or page_token in seen:
@@ -161,9 +162,18 @@ class FeishuContactClient:
             data = self._json(client, "GET", SCOPES_URL, headers=headers, params=params).get("data")
             if not isinstance(data, dict):
                 raise FeishuError("upstream_invalid")
-            departments.extend(_id_list(data.get("department_ids", [])))
-            users.extend(_id_list(data.get("user_ids", [])))
-            if data.get("has_more") is not True:
+            department_ids = data.get("department_ids")
+            user_ids = data.get("user_ids")
+            has_more = data.get("has_more")
+            if (
+                not isinstance(department_ids, list)
+                or not isinstance(user_ids, list)
+                or not isinstance(has_more, bool)
+            ):
+                raise FeishuError("snapshot_incomplete")
+            departments.extend(_id_list(department_ids))
+            users.extend(_id_list(user_ids))
+            if not has_more:
                 return _unique(departments), _unique(users)
             page_token = data.get("page_token")
             if not isinstance(page_token, str) or not page_token or page_token in seen:

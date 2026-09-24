@@ -58,4 +58,8 @@ export const organizationApi = {
     })),
   reconcile: () =>
     result(erpApi.POST("/api/v1/integrations/feishu/organization/reconcile")),
+  previewRepush: (batch_id: number) =>
+    result(erpApi.POST("/api/v1/integrations/feishu/organization/reconcile/{batch_id}/repush/preview", {
+      params: { path: { batch_id } },
+    })),
 };

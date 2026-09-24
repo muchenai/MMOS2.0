@@ -13,7 +13,9 @@ def apply_assignment_approval(payload: dict):
     approval_type = str(payload.get("approval_type", "")).upper()
     if approval_type not in {"POSITION_TRANSFER", "DEPARTMENT_TRANSFER"}:
         raise ValueError("assignment approval type is required")
-    person = Person.objects.get(employee_no=str(payload.get("employee_no", "")).strip())
+    person = Person.objects.select_for_update().get(
+        employee_no=str(payload.get("employee_no", "")).strip()
+    )
     instance_code = str(payload.get("instance_code", "")).strip()
     existing = PersonnelChange.objects.filter(details__instance_code=instance_code).first()
     if existing:

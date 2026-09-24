@@ -830,6 +830,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integrations/feishu/organization/reconcile/{batch_id}/repush/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Feishu Organization Repush */
+        post: operations["modules_integration_api_preview_feishu_organization_repush"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organization/assignments": {
         parameters: {
             query?: never;
@@ -1304,10 +1321,20 @@ export interface components {
         };
         /** OrganizationBatchItem */
         OrganizationBatchItem: {
+            /** After */
+            after: {
+                [key: string]: unknown;
+            };
             /** Attempt Count */
             attempt_count: number;
+            /** Before */
+            before: {
+                [key: string]: unknown;
+            };
             /** Error Code */
             error_code: string;
+            /** External Id */
+            external_id: string;
             /** Id */
             id: number;
             /** Internal Id */
@@ -1348,6 +1375,10 @@ export interface components {
             counts: {
                 [key: string]: number;
             };
+            /** Items */
+            items: {
+                [key: string]: unknown;
+            }[];
             /** Status */
             status: string;
             /** Version */
@@ -5587,6 +5618,82 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OrganizationReconcileResult"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_integration_api_preview_feishu_organization_repush: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationImportPreview"];
                 };
             };
             /** @description Unauthorized */

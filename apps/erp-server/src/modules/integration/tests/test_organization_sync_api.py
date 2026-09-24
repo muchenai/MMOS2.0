@@ -56,3 +56,5 @@ def test_push_api_denies_user_without_organization_permission(settings):
     response = client.post("/api/v1/integrations/feishu/organization/push/preview")
 
     assert response.status_code == 403
+    repush = client.post("/api/v1/integrations/feishu/organization/reconcile/1/repush/preview")
+    assert repush.status_code == 403

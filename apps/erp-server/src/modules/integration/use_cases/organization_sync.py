@@ -11,7 +11,7 @@ from django.utils import timezone
 
 from modules.audit.services import record_business_operation
 from modules.hr.models import Person
-from modules.organization.models import Organization
+from modules.organization.models import Organization, Position
 
 from ..feishu.oauth_client import FeishuError
 from ..feishu.organization_client import FeishuOrganizationClient
@@ -139,9 +139,10 @@ def preview_organization_push(actor) -> dict:
             if (
                 person.position_id is not None
                 and ("POSITION", person.position_id) not in by_internal
+                and person.position.status != "ACTIVE"
             ):
                 conflicts.append(
-                    {"kind": "PERSON", "internal_id": person.pk, "code": "position_unmapped"}
+                    {"kind": "PERSON", "internal_id": person.pk, "code": "position_inactive"}
                 )
                 continue
             desired = {
@@ -151,6 +152,11 @@ def preview_organization_push(actor) -> dict:
                 desired["department_internal_id"] = person.organization_id
             else:
                 desired["department_ids"] = [department_mapping.external_id]
+            if (
+                person.position_id is not None
+                and ("POSITION", person.position_id) not in by_internal
+            ):
+                desired["position_internal_id"] = person.position_id
             before = mapping.last_pushed
             if before != desired:
                 changes.append(("PERSON", person.pk, mapping.external_id, before, desired))
@@ -208,6 +214,159 @@ def preview_organization_push(actor) -> dict:
         "status": batch.status,
         "counts": counts,
         "conflicts": conflicts,
+        "items": [
+            {
+                "kind": kind,
+                "external_id": external_id,
+                "before": before,
+                "after": after,
+            }
+            for kind, _, external_id, before, after in changes
+        ],
+    }
+
+
+def preview_organization_repush(actor, reconcile_batch_id: int, *, client=None) -> dict:
+    app_id, tenant_key, config = _erp_config(actor)
+    source = OrganizationSyncBatch.objects.get(
+        pk=reconcile_batch_id,
+        app_id=app_id,
+        tenant_key=tenant_key,
+        direction="RECONCILE",
+        status="CONFLICT",
+    )
+    client = client or FeishuOrganizationClient()
+    mappings = list(OrganizationExternalMap.objects.filter(app_id=app_id, tenant_key=tenant_key))
+    by_internal = {(mapping.kind, mapping.internal_id): mapping for mapping in mappings}
+    changes = []
+    conflicts = []
+    for finding in source.items.order_by("pk"):
+        mapping = by_internal.get((finding.kind, finding.internal_id))
+        if mapping is None or mapping.external_id != finding.external_id:
+            conflicts.append(
+                {
+                    "kind": finding.kind,
+                    "internal_id": finding.internal_id,
+                    "code": "mapping_changed",
+                }
+            )
+            continue
+        if finding.kind == "DEPARTMENT":
+            department = (
+                Organization.objects.filter(pk=finding.internal_id, status="ACTIVE")
+                .select_related("parent")
+                .first()
+            )
+            if department is None:
+                conflicts.append(
+                    {
+                        "kind": "DEPARTMENT",
+                        "internal_id": finding.internal_id,
+                        "code": "erp_record_missing",
+                    }
+                )
+                continue
+            desired = _department_target(department, by_internal)
+            if "parent_internal_id" in desired:
+                conflicts.append(
+                    {
+                        "kind": "DEPARTMENT",
+                        "internal_id": finding.internal_id,
+                        "code": "parent_unmapped",
+                    }
+                )
+                continue
+            before = _current_managed_department(client.get_department(mapping.external_id))
+        elif finding.kind == "PERSON":
+            person = (
+                Person.objects.filter(pk=finding.internal_id, status="ACTIVE")
+                .select_related("position")
+                .first()
+            )
+            if person is None or person.organization_id is None:
+                conflicts.append(
+                    {
+                        "kind": "PERSON",
+                        "internal_id": finding.internal_id,
+                        "code": "erp_record_missing",
+                    }
+                )
+                continue
+            department_mapping = by_internal.get(("DEPARTMENT", person.organization_id))
+            if department_mapping is None:
+                conflicts.append(
+                    {
+                        "kind": "PERSON",
+                        "internal_id": finding.internal_id,
+                        "code": "department_unmapped",
+                    }
+                )
+                continue
+            desired = {
+                "department_ids": [department_mapping.external_id],
+                "job_title": person.position.position_name if person.position_id else "",
+            }
+            if (
+                person.position_id is not None
+                and ("POSITION", person.position_id) not in by_internal
+            ):
+                desired["position_internal_id"] = person.position_id
+            current = client.get_user(mapping.external_id)
+            baseline_primary = mapping.last_pushed.get("department_ids", [None])[0]
+            before = {
+                "department_ids": [baseline_primary] if baseline_primary else [],
+                "observed_department_ids": current["department_ids"],
+                "managed_primary_missing": baseline_primary not in current["department_ids"],
+                "job_title": current["job_title"],
+            }
+            desired["preserved_department_ids"] = current["department_ids"]
+        else:
+            continue
+        if before != desired:
+            changes.append(
+                (finding.kind, finding.internal_id, mapping.external_id, before, desired)
+            )
+    counts = {
+        "departments": sum(kind == "DEPARTMENT" for kind, *_ in changes),
+        "people": sum(kind == "PERSON" for kind, *_ in changes),
+    }
+    batch = OrganizationSyncBatch.objects.create(
+        app_id=app_id,
+        tenant_key=tenant_key,
+        direction="PUSH",
+        status="BLOCKED" if conflicts else "PREVIEWED",
+        actor_id=actor.pk,
+        preview_version=uuid.uuid4().hex,
+        snapshot_hash=_push_state_hash(),
+        snapshot={"reconcile_batch_id": source.pk},
+        company_roots=config.company_roots,
+        counts=counts,
+        conflicts=conflicts,
+    )
+    OrganizationSyncItem.objects.bulk_create(
+        [
+            OrganizationSyncItem(
+                batch=batch,
+                kind=kind,
+                internal_id=internal_id,
+                external_id=external_id,
+                status="PENDING",
+                before=before,
+                after=after,
+            )
+            for kind, internal_id, external_id, before, after in changes
+        ]
+    )
+    return {
+        "batch_id": batch.pk,
+        "version": batch.preview_version,
+        "status": batch.status,
+        "counts": counts,
+        "conflicts": conflicts,
+        "items": [
+            {"kind": kind, "external_id": external_id, "before": before, "after": after}
+            for kind, _, external_id, before, after in changes
+        ],
     }
 
 
@@ -247,23 +406,43 @@ def confirm_organization_push(actor, batch_id: int, version: str) -> dict:
 def organization_batch_detail(actor, batch_id: int) -> dict:
     app_id, tenant_key = _context(actor)
     batch = OrganizationSyncBatch.objects.get(pk=batch_id, app_id=app_id, tenant_key=tenant_key)
+    if batch.direction == "IMPORT":
+        items = [
+            {
+                "id": index,
+                "kind": item["kind"],
+                "internal_id": None,
+                "external_id": item["external_id"],
+                "status": "SUCCESS" if batch.status == "APPLIED" else batch.status,
+                "error_code": "",
+                "attempt_count": 0,
+                "before": item["before"],
+                "after": item["after"],
+            }
+            for index, item in enumerate(batch.snapshot.get("review_items", []), start=1)
+        ]
+    else:
+        items = [
+            {
+                "id": item.pk,
+                "kind": item.kind,
+                "internal_id": item.internal_id,
+                "external_id": item.external_id,
+                "status": item.status,
+                "error_code": item.error_code,
+                "attempt_count": item.attempt_count,
+                "before": item.before,
+                "after": item.after,
+            }
+            for item in batch.items.order_by("pk")
+        ]
     return {
         "batch_id": batch.pk,
         "direction": batch.direction,
         "status": batch.status,
         "counts": batch.counts,
         "conflicts": batch.conflicts,
-        "items": [
-            {
-                "id": item.pk,
-                "kind": item.kind,
-                "internal_id": item.internal_id,
-                "status": item.status,
-                "error_code": item.error_code,
-                "attempt_count": item.attempt_count,
-            }
-            for item in batch.items.order_by("pk")
-        ],
+        "items": items,
     }
 
 
@@ -410,6 +589,8 @@ def _run_department(item: OrganizationSyncItem, client) -> None:
 def _run_person(item: OrganizationSyncItem, client) -> None:
     desired = item.after.copy()
     department_internal_id = desired.pop("department_internal_id", None)
+    desired.pop("position_internal_id", None)
+    desired.pop("preserved_department_ids", None)
     if department_internal_id is not None:
         department_mapping = OrganizationExternalMap.objects.filter(
             app_id=item.batch.app_id,
@@ -427,34 +608,122 @@ def _run_person(item: OrganizationSyncItem, client) -> None:
         internal_id=item.internal_id,
     )
     current = client.get_user(mapping.external_id)
-    existing_ids = current.get("department_ids")
-    old_primary = item.before.get("department_ids", [None])[0]
-    new_primary = desired["department_ids"][0]
-    if (
-        isinstance(existing_ids, list)
-        and new_primary in existing_ids
-        and old_primary not in existing_ids
-        and current.get("job_title") == desired["job_title"]
-    ):
+    person = Person.objects.select_related("position").get(pk=item.internal_id)
+    position = person.position
+    position_mapping = (
+        OrganizationExternalMap.objects.filter(
+            app_id=item.batch.app_id,
+            tenant_key=item.batch.tenant_key,
+            kind="POSITION",
+            internal_id=position.pk,
+        ).first()
+        if position is not None
+        else None
+    )
+    title_needs_binding = position is not None and (
+        position_mapping is None or position_mapping.last_pushed.get("name") != desired["job_title"]
+    )
+    title_id = None
+    if title_needs_binding:
+        matches = [
+            title
+            for title in client.list_job_titles()
+            if title["status"] and title["name"] == desired["job_title"]
+        ]
+        if len(matches) > 1 or (
+            matches
+            and (
+                (
+                    position_mapping is None
+                    and (
+                        item.attempt_count <= 1 or current.get("job_title") != desired["job_title"]
+                    )
+                )
+                or (
+                    position_mapping is not None
+                    and matches[0]["job_title_id"] != position_mapping.external_id
+                    and (
+                        item.attempt_count <= 1 or current.get("job_title") != desired["job_title"]
+                    )
+                )
+            )
+        ):
+            item.status = "CONFLICT"
+            item.error_code = "position_requires_mapping"
+            item.save(update_fields=["status", "error_code", "updated_at"])
+            return
+        if matches:
+            title_id = matches[0]["job_title_id"]
+
+    def finish_success() -> None:
+        nonlocal title_id
+        if title_needs_binding:
+            if title_id is None:
+                matches = [
+                    title
+                    for title in client.list_job_titles()
+                    if title["status"] and title["name"] == desired["job_title"]
+                ]
+                if len(matches) != 1:
+                    raise FeishuError("job_title_verification_failed")
+                title_id = matches[0]["job_title_id"]
+            if position_mapping is None:
+                OrganizationExternalMap.objects.create(
+                    app_id=item.batch.app_id,
+                    tenant_key=item.batch.tenant_key,
+                    kind="POSITION",
+                    company_id=position.organization_id,
+                    external_id=title_id,
+                    internal_id=position.pk,
+                    external_name=desired["job_title"],
+                    last_pushed={"name": desired["job_title"]},
+                )
+            else:
+                position_mapping.external_id = title_id
+                position_mapping.external_name = desired["job_title"]
+                position_mapping.last_pushed = {"name": desired["job_title"]}
+                position_mapping.save(
+                    update_fields=["external_id", "external_name", "last_pushed", "updated_at"]
+                )
         mapping.last_pushed = desired
         mapping.save(update_fields=["last_pushed", "updated_at"])
         item.after = desired
         item.status = "SUCCESS"
         item.error_code = ""
         item.save(update_fields=["after", "status", "error_code", "updated_at"])
+
+    existing_ids = current.get("department_ids")
+    old_primary = item.before.get("department_ids", [None])[0]
+    new_primary = desired["department_ids"][0]
+    managed_primary_missing = item.before.get("managed_primary_missing", False)
+    if (
+        isinstance(existing_ids, list)
+        and new_primary in existing_ids
+        and (old_primary == new_primary or old_primary not in existing_ids)
+        and current.get("job_title") == desired["job_title"]
+    ):
+        finish_success()
         return
     if (
         not isinstance(existing_ids, list)
-        or old_primary not in existing_ids
+        or (
+            item.before.get("observed_department_ids") is not None
+            and existing_ids != item.before["observed_department_ids"]
+        )
+        or (not managed_primary_missing and old_primary not in existing_ids)
         or current.get("job_title") != item.before.get("job_title")
     ):
         item.status = "CONFLICT"
         item.error_code = "external_drift"
         item.save(update_fields=["status", "error_code", "updated_at"])
         return
-    new_ids = []
+    new_ids = [new_primary] if managed_primary_missing else []
     for external_id in existing_ids:
-        value = new_primary if external_id == old_primary else external_id
+        value = (
+            new_primary
+            if not managed_primary_missing and external_id == old_primary
+            else external_id
+        )
         if value not in new_ids:
             new_ids.append(value)
     result = client.patch_user(
@@ -463,12 +732,7 @@ def _run_person(item: OrganizationSyncItem, client) -> None:
     )
     if result.get("department_ids") != new_ids or result.get("job_title") != desired["job_title"]:
         raise FeishuError("verification_failed")
-    mapping.last_pushed = desired
-    mapping.save(update_fields=["last_pushed", "updated_at"])
-    item.after = desired
-    item.status = "SUCCESS"
-    item.error_code = ""
-    item.save(update_fields=["after", "status", "error_code", "updated_at"])
+    finish_success()
 
 
 def _batch_result(batch: OrganizationSyncBatch) -> dict:
@@ -498,6 +762,70 @@ def _item_order(item: OrganizationSyncItem) -> tuple[int, int, int]:
     return (0, depth, item.pk)
 
 
+def _erp_item_unchanged(item: OrganizationSyncItem) -> bool:
+    if item.kind == "DEPARTMENT":
+        department = Organization.objects.filter(pk=item.internal_id, status="ACTIVE").first()
+        if department is None:
+            return False
+        mappings = {
+            (mapping.kind, mapping.internal_id): mapping
+            for mapping in OrganizationExternalMap.objects.filter(
+                app_id=item.batch.app_id, tenant_key=item.batch.tenant_key, kind="DEPARTMENT"
+            )
+        }
+        try:
+            current = _department_target(department, mappings)
+        except ValueError:
+            return False
+        expected = item.after.copy()
+        parent_internal_id = expected.pop("parent_internal_id", None)
+        if parent_internal_id is not None:
+            parent_mapping = mappings.get(("DEPARTMENT", parent_internal_id))
+            if parent_mapping is None:
+                expected["parent_internal_id"] = parent_internal_id
+            else:
+                expected["parent_department_id"] = parent_mapping.external_id
+        return current == expected
+    if item.kind == "PERSON":
+        person = (
+            Person.objects.filter(pk=item.internal_id, status="ACTIVE")
+            .select_related("position")
+            .first()
+        )
+        if person is None or person.organization_id is None:
+            return False
+        if (person.position.position_name if person.position_id else "") != item.after.get(
+            "job_title"
+        ):
+            return False
+        if (
+            "position_internal_id" in item.after
+            and person.position_id != item.after["position_internal_id"]
+        ):
+            return False
+        if "department_internal_id" in item.after:
+            return person.organization_id == item.after["department_internal_id"]
+        return OrganizationExternalMap.objects.filter(
+            app_id=item.batch.app_id,
+            tenant_key=item.batch.tenant_key,
+            kind="DEPARTMENT",
+            internal_id=person.organization_id,
+            external_id=item.after.get("department_ids", [None])[0],
+        ).exists()
+    return False
+
+
+def _lock_erp_item(item: OrganizationSyncItem) -> None:
+    if item.kind == "DEPARTMENT":
+        department = Organization.objects.select_for_update().filter(pk=item.internal_id).first()
+        if department is not None and department.parent_id is not None:
+            Organization.objects.select_for_update().filter(pk=department.parent_id).first()
+    elif item.kind == "PERSON":
+        person = Person.objects.select_for_update().filter(pk=item.internal_id).first()
+        if person is not None and person.position_id is not None:
+            Position.objects.select_for_update().filter(pk=person.position_id).first()
+
+
 def run_organization_push(batch_id: int, *, client=None) -> dict:
     with transaction.atomic():
         batch = OrganizationSyncBatch.objects.select_for_update().get(pk=batch_id, direction="PUSH")
@@ -508,27 +836,41 @@ def run_organization_push(batch_id: int, *, client=None) -> dict:
         batch.status = "RUNNING"
         batch.save(update_fields=["status", "updated_at"])
     client = client or FeishuOrganizationClient()
-    for item in sorted(batch.items.select_related("batch"), key=_item_order):
-        if item.status in {"SUCCESS", "CONFLICT"}:
-            continue
+    for queued_item in sorted(batch.items.select_related("batch"), key=_item_order):
         try:
-            item.attempt_count += 1
-            item.save(update_fields=["attempt_count", "updated_at"])
-            if item.kind == "DEPARTMENT":
-                _run_department(item, client)
-            elif item.kind == "PERSON":
-                _run_person(item, client)
-            else:
-                raise ValueError("push_kind_invalid")
+            with transaction.atomic():
+                item = (
+                    OrganizationSyncItem.objects.select_for_update()
+                    .select_related("batch")
+                    .get(pk=queued_item.pk)
+                )
+                if item.status in {"SUCCESS", "CONFLICT"}:
+                    continue
+                _lock_erp_item(item)
+                if not _erp_item_unchanged(item):
+                    item.status = "CONFLICT"
+                    item.error_code = "erp_state_changed"
+                    item.save(update_fields=["status", "error_code", "updated_at"])
+                    continue
+                item.attempt_count += 1
+                item.save(update_fields=["attempt_count", "updated_at"])
+                if item.kind == "DEPARTMENT":
+                    _run_department(item, client)
+                elif item.kind == "PERSON":
+                    _run_person(item, client)
+                else:
+                    raise ValueError("push_kind_invalid")
         except FeishuError as exc:
-            item.status = "FAILED"
-            item.error_code = str(exc)
-            item.save(update_fields=["status", "error_code", "updated_at"])
+            OrganizationSyncItem.objects.filter(pk=queued_item.pk).update(
+                status="FAILED", error_code=str(exc), attempt_count=queued_item.attempt_count + 1
+            )
         except Exception:
-            logger.error("组织回写意外失败 batch_id=%s item_id=%s", batch_id, item.pk)
-            item.status = "FAILED"
-            item.error_code = "internal_error"
-            item.save(update_fields=["status", "error_code", "updated_at"])
+            logger.error("组织回写意外失败 batch_id=%s item_id=%s", batch_id, queued_item.pk)
+            OrganizationSyncItem.objects.filter(pk=queued_item.pk).update(
+                status="FAILED",
+                error_code="internal_error",
+                attempt_count=queued_item.attempt_count + 1,
+            )
         OrganizationSyncBatch.objects.filter(pk=batch_id).update(updated_at=timezone.now())
     result = _batch_result(batch)
     batch.status = result["status"]
