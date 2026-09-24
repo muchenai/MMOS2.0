@@ -14,6 +14,12 @@ SECURITY_ACTIONS = {
 
 # Explicit business fields only; credentials, raw JSON, profiles and payroll are excluded.
 BUSINESS_FIELDS = {
+    "organization_sync_batch": {
+        "status",
+        "departments_new",
+        "positions_new",
+        "people_new",
+    },
     "organization": {"organization_code", "organization_name", "parent_id", "status"},
     "position": {"position_code", "position_name", "company_id", "status"},
     "person": {"employee_no", "name", "status"},
@@ -116,6 +122,7 @@ BUSINESS_FIELDS = {
     },
 }
 BUSINESS_ACTIONS = {
+    "organization.imported",
     "organization.created",
     "organization.updated",
     "position.created",

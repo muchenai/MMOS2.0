@@ -7,6 +7,10 @@ from .use_cases.approval_instances import (
     normalize_approval_instance,
 )
 from .use_cases.events import ingest_feishu_approval_event, mark_approval_event_processing
+from .use_cases.organization_import import (
+    execute_organization_import,
+    preview_organization_import,
+)
 from .use_cases.trial_resource_dispatch import (
     dispatch_trial_resource_request,
     recover_trial_resource_dispatches,
@@ -28,6 +32,8 @@ __all__ = [
     "normalize_approval_instance",
     "ingest_feishu_approval_event",
     "mark_approval_event_processing",
+    "preview_organization_import",
+    "execute_organization_import",
     "trial_resource_capabilities",
     "dispatch_trial_resource_request",
     "schedule_trial_resource_dispatch",

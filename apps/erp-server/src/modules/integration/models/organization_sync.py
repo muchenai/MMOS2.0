@@ -8,6 +8,7 @@ class OrganizationExternalMap(models.Model):
     app_id = models.CharField(max_length=64)
     tenant_key = models.CharField(max_length=128)
     kind = models.CharField(max_length=32)
+    company_id = models.BigIntegerField(default=0)
     external_id = models.CharField(max_length=128)
     internal_id = models.BigIntegerField()
     external_name = models.CharField(max_length=255, blank=True)
@@ -19,7 +20,7 @@ class OrganizationExternalMap(models.Model):
         db_table = "organization_external_map"
         constraints = [
             models.UniqueConstraint(
-                fields=["app_id", "tenant_key", "kind", "external_id"],
+                fields=["app_id", "tenant_key", "kind", "company_id", "external_id"],
                 name="org_map_external_uq",
             ),
             models.UniqueConstraint(

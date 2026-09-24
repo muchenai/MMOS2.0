@@ -53,3 +53,25 @@ def test_sync_item_cannot_be_queued_twice_in_one_batch():
         models.OrganizationSyncItem.objects.create(
             batch=batch, kind="DEPARTMENT", internal_id=11, status="PENDING"
         )
+
+
+@pytest.mark.django_db
+def test_one_feishu_title_can_map_to_positions_in_two_companies():
+    first = models.OrganizationExternalMap.objects.create(
+        app_id="app-1",
+        tenant_key="tenant-1",
+        kind="POSITION",
+        external_id="jt-1",
+        company_id=101,
+        internal_id=201,
+    )
+    second = models.OrganizationExternalMap.objects.create(
+        app_id="app-1",
+        tenant_key="tenant-1",
+        kind="POSITION",
+        external_id="jt-1",
+        company_id=102,
+        internal_id=202,
+    )
+
+    assert first.pk != second.pk
