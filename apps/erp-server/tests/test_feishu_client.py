@@ -15,6 +15,7 @@ def upstream(settings):
     return [
         {"code": 0, "access_token": "unit-test-token"},
         {"code": 0, "data": {"tenant_key": "tenant-test", "open_id": "open-test"}},
+        {"code": 0, "tenant_access_token": "unit-test-tenant"},
         {
             "code": 0,
             "data": {
@@ -52,8 +53,9 @@ def test_exchange_uses_pkce_and_exact_identity_lookup(upstream):
     payload = json.loads(requests[0].content)
     assert payload["code_verifier"] == "verifier-test"
     assert payload["redirect_uri"] == "https://erp.test/api/v1/iam/feishu/callback"
-    assert requests[2].url.params["user_id_type"] == "open_id"
-    assert requests[2].headers["Authorization"] == "Bearer unit-test-token"
+    assert requests[1].headers["Authorization"] == "Bearer unit-test-token"
+    assert requests[3].url.params["user_id_type"] == "open_id"
+    assert requests[3].headers["Authorization"] == "Bearer unit-test-tenant"
 
 
 @pytest.mark.parametrize(
@@ -61,6 +63,7 @@ def test_exchange_uses_pkce_and_exact_identity_lookup(upstream):
     [
         ("tenant", "tenant_denied"),
         ("employee", "identity_incomplete"),
+        ("status_missing", "identity_incomplete"),
         ("open_id", "identity_conflict"),
         ("status", "account_inactive"),
         ("body", "feishu_rejected"),
@@ -70,11 +73,13 @@ def test_untrusted_upstream_data_fails_closed(upstream, change, expected):
     if change == "tenant":
         upstream[1]["data"]["tenant_key"] = "other-tenant"
     elif change == "employee":
-        del upstream[2]["data"]["user"]["employee_no"]
+        del upstream[3]["data"]["user"]["employee_no"]
+    elif change == "status_missing":
+        del upstream[3]["data"]["user"]["status"]
     elif change == "open_id":
-        upstream[2]["data"]["user"]["open_id"] = "other-open"
+        upstream[3]["data"]["user"]["open_id"] = "other-open"
     elif change == "status":
-        upstream[2]["data"]["user"]["status"]["is_resigned"] = True
+        upstream[3]["data"]["user"]["status"]["is_resigned"] = True
     else:
         upstream[0] = ["invalid"]
     requests = []
