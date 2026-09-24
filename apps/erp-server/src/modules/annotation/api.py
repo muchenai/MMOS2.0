@@ -34,6 +34,7 @@ from .schemas import (
     RequirementUpdate,
     TrialCorrection,
     TrialOut,
+    TrialPage,
     TrialResultInput,
     TrialRetrospectiveComplete,
     VoidInput,
@@ -162,6 +163,11 @@ def review_application(request, application_id: int, payload: ApplicationReview)
 @router.get("projects/{project_id}/trial", response={200: TrialOut, **ERRORS})
 def trial_detail(request, project_id: int):
     return services.trial_detail(request.auth, project_id)
+
+
+@router.get("trials", response={200: TrialPage, **ERRORS})
+def trials(request, offset: Offset = 0, limit: Limit = 50):
+    return services.trials(request.auth, offset=offset, limit=limit)
 
 
 @router.post("trials/{trial_id}/result", response={200: TrialOut, **ERRORS})

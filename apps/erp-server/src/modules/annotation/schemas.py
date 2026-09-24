@@ -194,6 +194,22 @@ class TrialOut(Schema):
     revisions: list[TrialResultRevisionOut]
 
 
+class TrialListItem(Schema):
+    trial_id: int
+    project_id: int
+    project_code: str
+    project_name: str
+    status: str
+    result: str
+    started_at: datetime | None
+    updated_at: datetime
+
+
+class TrialPage(Schema):
+    count: int
+    items: list[TrialListItem]
+
+
 class ProjectCreate(StrictSchema):
     idempotency_key: NonEmpty = Field(max_length=128)
     project_name: NonEmpty = Field(max_length=200)

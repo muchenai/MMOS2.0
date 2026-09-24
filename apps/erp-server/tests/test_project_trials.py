@@ -1,10 +1,11 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from django.db import DatabaseError, connection, transaction
 from tests.test_project_review import _actor, _submitted_application
 
 from modules.annotation.models import Project, ProjectStatusHistory, ProjectTrial
+from modules.hr.models import Person
 
 pytestmark = pytest.mark.django_db
 
@@ -43,6 +44,74 @@ def _record_result(client, trial, **overrides):
         payload,
         content_type="application/json",
     )
+
+
+def test_trial_list_excludes_orphans_and_obeys_project_scope():
+    pmo, pm, project, trial = _approved_trial()
+    ProjectTrial.objects.create(project=None)
+    outsider = _actor("TRIAL-LIST-OUT", permissions=("annotation.view_project",))
+
+    for client in (pmo, pm):
+        response = client.get("/api/v1/annotation-projects/trials?offset=0&limit=1")
+        assert response.status_code == 200, response.content
+        body = response.json()
+        assert body["count"] == 1
+        assert len(body["items"]) == 1
+        item = body["items"][0]
+        assert item["trial_id"] == trial.pk
+        assert item["project_id"] == project.pk
+        assert item["project_code"] == project.project_code
+        assert item["project_name"] == project.project_name
+        assert item["status"] == trial.status
+        assert item["result"] == trial.result
+        assert abs(datetime.fromisoformat(item["started_at"]) - trial.started_at) < timedelta(
+            milliseconds=1
+        )
+        assert abs(datetime.fromisoformat(item["updated_at"]) - trial.updated_at) < timedelta(
+            milliseconds=1
+        )
+
+    outside = outsider.get("/api/v1/annotation-projects/trials")
+    assert outside.status_code == 200, outside.content
+    assert outside.json() == {"count": 0, "items": []}
+
+
+def test_trial_list_count_is_filtered_before_pagination():
+    _pmo, pm, _project, _trial = _approved_trial()
+    ProjectTrial.objects.create(project=None)
+
+    response = pm.get("/api/v1/annotation-projects/trials?offset=1&limit=1")
+
+    assert response.status_code == 200, response.content
+    assert response.json() == {"count": 1, "items": []}
+
+
+def test_trial_list_pmo_sees_all_projects_while_pm_sees_only_own():
+    pmo, pm, project, trial = _approved_trial()
+    other_project = Project.objects.create(
+        project_code="TRIAL-OTHER",
+        project_name="其他 PM 项目",
+        customer=project.customer,
+        requirement=project.requirement,
+        purpose="试标列表权限测试",
+        pm=Person.objects.create(employee_no="TRIAL-OTHER-PM", name="其他 PM"),
+        is_legacy=False,
+    )
+    other_trial = ProjectTrial.objects.create(project=other_project)
+
+    pmo_first = pmo.get("/api/v1/annotation-projects/trials?offset=0&limit=1")
+    pmo_second = pmo.get("/api/v1/annotation-projects/trials?offset=1&limit=1")
+    pm_response = pm.get("/api/v1/annotation-projects/trials")
+
+    assert pmo_first.status_code == 200, pmo_first.content
+    assert pmo_first.json()["count"] == 2
+    assert [item["trial_id"] for item in pmo_first.json()["items"]] == [other_trial.pk]
+    assert pmo_second.status_code == 200, pmo_second.content
+    assert pmo_second.json()["count"] == 2
+    assert [item["trial_id"] for item in pmo_second.json()["items"]] == [trial.pk]
+    assert pm_response.status_code == 200, pm_response.content
+    assert pm_response.json()["count"] == 1
+    assert [item["trial_id"] for item in pm_response.json()["items"]] == [trial.pk]
 
 
 def test_trial_detail_obeys_project_scope_and_exposes_no_manual_time_actions():
