@@ -1,12 +1,13 @@
 import { Descriptions, Form, Input, InputNumber, Select } from "antd";
 import { display, safeLink, type Field } from "./fieldDefinitions";
 
-export function FieldInputs({ fields }: { fields: Field[] }) {
+export function FieldInputs({ fields, compact = false }: { fields: Field[]; compact?: boolean }) {
   return fields.map((field) => (
     <Form.Item
       key={field.name}
       name={field.name}
       label={field.label}
+      className={compact && field.kind === "long" ? "requirement-field--wide" : undefined}
       normalize={
         field.kind === "date" ? (value: string) => value || null : undefined
       }
@@ -25,7 +26,7 @@ export function FieldInputs({ fields }: { fields: Field[] }) {
       ]}
     >
       {field.kind === "long" ? (
-        <Input.TextArea rows={3} maxLength={field.max} />
+        <Input.TextArea autoSize={compact ? { minRows: 2 } : undefined} rows={compact ? undefined : 3} maxLength={field.max} />
       ) : field.kind === "number" ? (
         <InputNumber min={1} max={2147483647} precision={0} />
       ) : field.kind === "bool" ? (
@@ -43,6 +44,8 @@ export function FieldInputs({ fields }: { fields: Field[] }) {
             { value: "INACTIVE", label: "停用" },
           ]}
         />
+      ) : compact && field.kind !== "date" && field.kind !== "url" ? (
+        <Input.TextArea autoSize={{ minRows: 1 }} maxLength={field.max} />
       ) : (
         <Input
           type={field.kind === "date" ? "date" : "text"}

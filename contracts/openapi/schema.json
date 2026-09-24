@@ -1545,6 +1545,12 @@
             "title": "Rule Document Url",
             "type": "string"
           },
+          "source_text": {
+            "default": "",
+            "maxLength": 20000,
+            "title": "Source Text",
+            "type": "string"
+          },
           "target_accuracy": {
             "default": "",
             "maxLength": 2000,
@@ -1570,6 +1576,56 @@
           "business_type"
         ],
         "title": "RequirementInput",
+        "type": "object"
+      },
+      "RequirementListItem": {
+        "properties": {
+          "business_type": {
+            "title": "Business Type",
+            "type": "string"
+          },
+          "confidentiality_level": {
+            "title": "Confidentiality Level",
+            "type": "string"
+          },
+          "customer_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Id"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "customer_id",
+          "business_type",
+          "confidentiality_level",
+          "status",
+          "version"
+        ],
+        "title": "RequirementListItem",
         "type": "object"
       },
       "RequirementOut": {
@@ -1716,6 +1772,12 @@
             "title": "Rule Document Url",
             "type": "string"
           },
+          "source_text": {
+            "default": "",
+            "maxLength": 20000,
+            "title": "Source Text",
+            "type": "string"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -1762,7 +1824,7 @@
           },
           "items": {
             "items": {
-              "$ref": "#/components/schemas/RequirementOut"
+              "$ref": "#/components/schemas/RequirementListItem"
             },
             "title": "Items",
             "type": "array"
@@ -1929,6 +1991,18 @@
             "maxLength": 2000,
             "title": "Rule Document Url",
             "type": "string"
+          },
+          "source_text": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Text"
           },
           "target_accuracy": {
             "default": "",
@@ -4970,6 +5044,28 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "DRAFT",
+                    "INCOMPLETE",
+                    "AVAILABLE",
+                    "CLAIMED"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
             }
           }
         ],

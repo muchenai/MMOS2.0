@@ -80,12 +80,12 @@ describe("App", () => {
 
     fireEvent.click(await screen.findByText("项目中心"));
     expect(await screen.findByText("项目主库")).toBeInTheDocument();
-    expect(screen.getByText("可承接需求")).toBeInTheDocument();
-    expect(screen.queryByText("需求管理")).not.toBeInTheDocument();
+    expect(screen.getByText("需求列表")).toBeInTheDocument();
+    expect(screen.queryByText("可承接需求")).not.toBeInTheDocument();
   });
 
-  it("routes an eligible PM to the available requirement list", async () => {
-    window.history.replaceState(null, "", "/available-requirements");
+  it("routes an eligible PM to the requirement list", async () => {
+    window.history.replaceState(null, "", "/requirements");
     get.mockImplementation((path: string) => {
       const data =
         path === "/api/v1/iam/session"
@@ -103,7 +103,7 @@ describe("App", () => {
     expect(
       await screen.findByRole(
         "heading",
-        { name: "可承接需求" },
+        { name: "需求列表" },
         { timeout: 5_000 },
       ),
     ).toBeInTheDocument();

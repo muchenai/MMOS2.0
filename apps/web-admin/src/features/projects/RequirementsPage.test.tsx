@@ -1,10 +1,10 @@
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
-import { RequirementsList } from "./RequirementsPage";
+import { RequirementCreate, RequirementsList } from "./RequirementsPage";
 
-const { get } = vi.hoisted(() => ({ get: vi.fn() }));
+const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({
-  erpApi: { GET: get },
+  erpApi: { GET: get, POST: post },
 }));
 
 const rows = [
@@ -36,16 +36,33 @@ beforeEach(() => {
   });
 });
 
-it("shows requirement pool states and filters to available requirements", async () => {
+it("shows requirement statuses in one list and requests the selected status", async () => {
+  get.mockImplementation((_path, config) => {
+    const selectedStatus = config?.params?.query?.status;
+    const items = selectedStatus === "AVAILABLE" ? [rows[1]] : rows;
+    return Promise.resolve({
+      data: { count: items.length, items },
+      response: new Response(),
+    });
+  });
   render(<RequirementsList navigate={vi.fn()} />);
 
   expect(await screen.findByText("待补充需求")).toBeInTheDocument();
-  expect(screen.getByRole("tab", { name: /可承接/ })).toBeInTheDocument();
+  expect(screen.queryByRole("tab", { name: /可承接/ })).not.toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole("tab", { name: /可承接/ }));
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "需求状态" }));
+  fireEvent.click(screen.getByText("可承接", { selector: ".ant-select-item-option-content" }));
 
-  expect(screen.getByText("可承接需求")).toBeInTheDocument();
-  expect(screen.queryByText("待补充需求")).not.toBeInTheDocument();
+  await waitFor(() => {
+    expect(get).toHaveBeenLastCalledWith(
+      "/api/v1/annotation-projects/requirements",
+      expect.objectContaining({
+        params: { query: { search: "", offset: 0, limit: 20, status: "AVAILABLE" } },
+      }),
+    );
+    expect(screen.getByText("可承接需求")).toBeInTheDocument();
+    expect(screen.queryByText("待补充需求")).not.toBeInTheDocument();
+  });
 });
 
 it("does not render removed business fields in the requirement pool", async () => {
@@ -55,3 +72,87 @@ it("does not render removed business fields in the requirement pool", async () =
   expect(screen.queryByText("白名单")).not.toBeInTheDocument();
   expect(screen.queryByText("项目招募不使用")).not.toBeInTheDocument();
 });
+
+it("recognizes labeled source text and saves the original with the selected customer", async () => {
+  const navigate = vi.fn();
+  get.mockResolvedValue({
+    data: { count: 1, items: [{ id: 7, label: "CS · 原文客户" }] },
+    response: new Response(),
+  });
+  post.mockResolvedValue({
+    data: { id: 19, version: 1, status: "ACTIVE" },
+    response: new Response(),
+  });
+  render(<RequirementCreate navigate={navigate} />);
+
+  const source = "项目名称：语音标注\n客户：原文客户\n业务类型：标注\n计价方式：按量\n需求人数：12人\n人员画像：需有语音经验";
+  fireEvent.change(screen.getByRole("textbox", { name: "原始需求文字" }), {
+    target: { value: source },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "识别并填充" }));
+
+  expect(await screen.findByDisplayValue("语音标注")).toBeInTheDocument();
+  expect(screen.getByDisplayValue("标注")).toBeInTheDocument();
+  expect(screen.getByDisplayValue("按量")).toBeInTheDocument();
+  expect(screen.getByDisplayValue("需有语音经验")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "创建需求" }));
+  await waitFor(() => {
+    expect(post).toHaveBeenCalledWith(
+      "/api/v1/annotation-projects/requirements",
+      expect.objectContaining({
+        body: expect.objectContaining({
+          name: "语音标注",
+          business_type: "标注",
+          pricing_method: "按量",
+          customer_id: 7,
+          headcount: 12,
+          source_text: source,
+        }),
+      }),
+    );
+  });
+  expect(navigate).toHaveBeenCalledWith("/requirements/19");
+}, 30000);
+
+it("keeps hand-entered fields and does not choose an ambiguous customer", async () => {
+  get.mockResolvedValue({
+    data: {
+      count: 2,
+      items: [
+        { id: 7, label: "C1 · 同名客户" },
+        { id: 8, label: "C2 · 同名客户" },
+      ],
+    },
+    response: new Response(),
+  });
+  render(<RequirementCreate navigate={vi.fn()} />);
+  fireEvent.change(screen.getByRole("textbox", { name: "需求名称" }), {
+    target: { value: "人工确认名称" },
+  });
+  fireEvent.change(screen.getByRole("textbox", { name: "原始需求文字" }), {
+    target: {
+      value: "项目名称：识别名称\n客户：同名客户\n业务类型：标注\n计价方式：按量",
+    },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "识别并填充" }));
+
+  expect(screen.getByDisplayValue("人工确认名称")).toBeInTheDocument();
+  expect(await screen.findByDisplayValue("标注")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "创建需求" }));
+  await waitFor(() => expect(screen.getByText("请选择客户")).toBeInTheDocument());
+  expect(post).not.toHaveBeenCalled();
+}, 30000);
+
+it("does not treat an option without a customer-name separator as an exact match", async () => {
+  get.mockResolvedValue({
+    data: { count: 1, items: [{ id: 7, label: "XX原文客户" }] },
+    response: new Response(),
+  });
+  render(<RequirementCreate navigate={vi.fn()} />);
+  fireEvent.change(screen.getByRole("textbox", { name: "原始需求文字" }), {
+    target: { value: "客户：原文客户" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "识别并填充" }));
+
+  expect(await screen.findByText(/客户未能唯一匹配/)).toBeInTheDocument();
+}, 30000);

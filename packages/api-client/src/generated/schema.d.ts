@@ -1302,6 +1302,11 @@ export interface components {
              */
             rule_document_url: string;
             /**
+             * Source Text
+             * @default
+             */
+            source_text: string;
+            /**
              * Target Accuracy
              * @default
              */
@@ -1316,6 +1321,23 @@ export interface components {
              * @default
              */
             tool_capabilities: string;
+        };
+        /** RequirementListItem */
+        RequirementListItem: {
+            /** Business Type */
+            business_type: string;
+            /** Confidentiality Level */
+            confidentiality_level: string;
+            /** Customer Id */
+            customer_id: number | null;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Status */
+            status: string;
+            /** Version */
+            version: number;
         };
         /** RequirementOut */
         RequirementOut: {
@@ -1387,6 +1409,11 @@ export interface components {
              * @default
              */
             rule_document_url: string;
+            /**
+             * Source Text
+             * @default
+             */
+            source_text: string;
             /** Status */
             status: string;
             /**
@@ -1412,7 +1439,7 @@ export interface components {
             /** Count */
             count: number;
             /** Items */
-            items: components["schemas"]["RequirementOut"][];
+            items: components["schemas"]["RequirementListItem"][];
         };
         /** RequirementSubmit */
         RequirementSubmit: {
@@ -1487,6 +1514,8 @@ export interface components {
              * @default
              */
             rule_document_url: string;
+            /** Source Text */
+            source_text?: string | null;
             /**
              * Target Accuracy
              * @default
@@ -3359,6 +3388,7 @@ export interface operations {
                 search?: string;
                 offset?: number;
                 limit?: number;
+                status?: ("DRAFT" | "INCOMPLETE" | "AVAILABLE" | "CLAIMED") | null;
             };
             header?: never;
             path?: never;

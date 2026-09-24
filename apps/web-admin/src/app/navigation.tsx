@@ -17,14 +17,11 @@ export function buildNavigation({
     { key: "/account", label: "我的账号" },
   ];
 
-  if (capabilities.manage_all_projects) {
-    projectItems.push({ key: "/requirements", label: "需求管理" });
+  if (capabilities.can_view_projects || capabilities.manage_all_projects) {
+    projectItems.push({ key: "/requirements", label: "需求列表" });
   }
   if (capabilities.can_view_projects) {
-    projectItems.push(
-      { key: "/available-requirements", label: "可承接需求" },
-      { key: "/projects", label: "项目主库" },
-    );
+    projectItems.push({ key: "/projects", label: "项目主库" });
   }
 
   if (capabilities.manage_customers) {

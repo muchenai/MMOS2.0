@@ -497,10 +497,10 @@ def test_options_and_catalogs_deny_pm_and_requirements_keep_snapshot(admin, setu
         "options/people",
         "options/customers",
         "options/parents",
-        "requirements",
         "customers",
     ):
         assert pm.get(BASE + endpoint).status_code == 403
+    assert pm.get(BASE + "requirements").status_code == 200
     assert pm.get("/api/v1/iam/user-options").status_code == 403
     assert pm.get("/api/v1/hr/people").status_code == 403
     project = post(admin, BASE + "projects", payload).json()

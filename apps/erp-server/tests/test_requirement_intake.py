@@ -1,6 +1,8 @@
 import pytest
 from django.test import Client
 
+from modules.annotation.models import ProjectRequirement
+from modules.audit.models import BusinessOperation
 from modules.hr.models import Person
 from modules.iam.models import FeishuIdentity
 from modules.iam.services import provision_access
@@ -46,6 +48,97 @@ def settings_override(settings):
     settings.SESSION_COOKIE_SECURE = False
 
 
+def test_requirement_source_text_is_preserved_without_leaking_to_lists_or_audit():
+    pmo = _actor("PMO-SOURCE", admin=True)
+    customer = pmo.post(
+        "/api/v1/annotation-projects/customers",
+        {"customer_code": "CS", "customer_name": "原文客户", "project_prefix": "CS"},
+        content_type="application/json",
+    ).json()
+    source_text = "项目名称：语音标注\n客户：原文客户\n人员画像：需有语音经验"
+    created = pmo.post(
+        "/api/v1/annotation-projects/requirements",
+        {
+            "name": "语音标注",
+            "customer_id": customer["customer_id"],
+            "business_type": "标注",
+            "source_text": source_text,
+        },
+        content_type="application/json",
+    )
+    assert created.status_code == 200, created.content
+    requirement_id = created.json()["id"]
+    assert created.json()["source_text"] == source_text
+    assert ProjectRequirement.objects.get(pk=requirement_id).source_text == source_text
+
+    detail = pmo.get(f"/api/v1/annotation-projects/requirements/{requirement_id}")
+    assert detail.status_code == 200
+    assert detail.json()["source_text"] == source_text
+    listing = pmo.get("/api/v1/annotation-projects/requirements")
+    assert listing.status_code == 200
+    assert "source_text" not in listing.json()["items"][0]
+    audit = BusinessOperation.objects.get(action="requirement.created", object_id=requirement_id)
+    assert "source_text" not in audit.after
+
+
+def test_requirement_source_text_cannot_be_replaced_when_editing_fields():
+    pmo = _actor("PMO-SOURCE-EDIT", admin=True)
+    customer = pmo.post(
+        "/api/v1/annotation-projects/customers",
+        {"customer_code": "CE", "customer_name": "编辑客户", "project_prefix": "CE"},
+        content_type="application/json",
+    ).json()
+    created = pmo.post(
+        "/api/v1/annotation-projects/requirements",
+        {
+            "name": "原需求",
+            "customer_id": customer["customer_id"],
+            "business_type": "标注",
+            "source_text": "客户原始说明",
+        },
+        content_type="application/json",
+    ).json()
+    path = f"/api/v1/annotation-projects/requirements/{created['id']}"
+    changed = pmo.patch(
+        path,
+        {
+            "version": created["version"],
+            "name": "修订后的需求",
+            "customer_id": customer["customer_id"],
+            "business_type": "标注",
+        },
+        content_type="application/json",
+    )
+    assert changed.status_code == 200, changed.content
+    assert changed.json()["source_text"] == "客户原始说明"
+    rejected = pmo.patch(
+        path,
+        {
+            "version": changed.json()["version"],
+            "name": "恶意改写",
+            "customer_id": customer["customer_id"],
+            "business_type": "标注",
+            "source_text": "改写原文",
+        },
+        content_type="application/json",
+    )
+    assert rejected.status_code == 422
+    cleared = pmo.patch(
+        path,
+        {
+            "version": changed.json()["version"],
+            "name": "恶意清空",
+            "customer_id": customer["customer_id"],
+            "business_type": "标注",
+            "source_text": "",
+        },
+        content_type="application/json",
+    )
+    assert cleared.status_code == 422
+    assert pmo.get(path).json()["name"] == "修订后的需求"
+    assert pmo.get(path).json()["source_text"] == "客户原始说明"
+
+
 def test_submit_marks_complete_requirement_available_and_pm_can_read_it():
     pmo = _actor("PMO", admin=True)
     pm = _actor("PM", permissions=("annotation.view_project",))
@@ -78,7 +171,19 @@ def test_submit_marks_complete_requirement_available_and_pm_can_read_it():
     )
     assert response.status_code == 200
     assert response.json()["status"] == "AVAILABLE"
-    assert pm.get("/api/v1/annotation-projects/requirements/available").status_code == 200
+    pmo.post(
+        "/api/v1/annotation-projects/requirements",
+        {
+            "name": "仅管理端草稿",
+            "customer_id": customer["customer_id"],
+            "business_type": "标注",
+        },
+        content_type="application/json",
+    )
+    listing = pm.get("/api/v1/annotation-projects/requirements")
+    assert listing.status_code == 200
+    assert listing.json()["count"] == 1
+    assert listing.json()["items"][0]["status"] == "AVAILABLE"
 
 
 def test_submit_marks_missing_pricing_incomplete_and_unlinked_user_cannot_read_available():
@@ -105,7 +210,32 @@ def test_submit_marks_missing_pricing_incomplete_and_unlinked_user_cannot_read_a
     )
     assert response.status_code == 200
     assert response.json()["status"] == "INCOMPLETE"
-    assert unlinked_pm.get("/api/v1/annotation-projects/requirements/available").status_code == 403
+    assert unlinked_pm.get("/api/v1/annotation-projects/requirements").status_code == 403
+
+
+def test_requirement_status_filter_counts_matches_before_pagination():
+    pmo = _actor("PMO-FILTER", admin=True)
+    for name, status in (
+        ("旧草稿", "ACTIVE"),
+        ("新草稿", "DRAFT"),
+        ("待补充", "INCOMPLETE"),
+        ("可承接", "AVAILABLE"),
+        ("已承接", "CLAIMED"),
+    ):
+        ProjectRequirement.objects.create(name=name, status=status, is_legacy=False)
+
+    draft = pmo.get(
+        "/api/v1/annotation-projects/requirements",
+        {"status": "DRAFT", "offset": 1, "limit": 1},
+    )
+    assert draft.status_code == 200, draft.content
+    assert draft.json()["count"] == 2
+    assert [row["name"] for row in draft.json()["items"]] == ["旧草稿"]
+
+    available = pmo.get("/api/v1/annotation-projects/requirements", {"status": "AVAILABLE"})
+    assert available.status_code == 200, available.content
+    assert available.json()["count"] == 1
+    assert [row["name"] for row in available.json()["items"]] == ["可承接"]
 
 
 def test_pm_claims_available_requirement_into_private_application_without_mutating_source():

@@ -94,6 +94,7 @@ class ProjectRequirement(models.Model):
     id = models.BigAutoField(primary_key=True)
     status = models.CharField(max_length=32, default="ACTIVE")
     details = models.JSONField(default=dict, blank=True)
+    source_text = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     name = models.CharField(max_length=200, blank=True)

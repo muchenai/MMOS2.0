@@ -1,13 +1,13 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
   Button,
   Divider,
   Form,
   Input,
+  Select,
   Space,
   Table,
-  Tabs,
   Tag,
 } from "antd";
 import {
@@ -15,9 +15,10 @@ import {
   FilterPanel,
   ObjectDetailPage,
 } from "@enterprise-erp/ui";
-import { api, type Schema } from "./api";
+import { api, options, type Schema } from "./api";
 import { FieldDetails, FieldInputs } from "./Fields";
 import { pickFields, requirementGroups } from "./fieldDefinitions";
+import { recognizeRequirement } from "./recognizeRequirement";
 import { RemoteSelect } from "./RemoteSelect";
 import { ResourceState } from "./ResourceState";
 import { useMutation, useResource } from "./useResource";
@@ -32,9 +33,90 @@ function RequirementForm({
   onDenied?: (error: Error) => void;
 }) {
   const mutation = useMutation(onDenied);
+  const [form] = Form.useForm();
+  const [recognizing, setRecognizing] = useState(false);
+  const [recognitionNotice, setRecognitionNotice] = useState<{
+    type: "info" | "warning";
+    text: string;
+  }>();
+  const recognitionAttempt = useRef(0);
+  useEffect(
+    () => () => {
+      recognitionAttempt.current += 1;
+    },
+    [],
+  );
+
+  const recognize = async () => {
+    const source = String(form.getFieldValue("source_text") ?? "");
+    if (!source.trim()) {
+      setRecognitionNotice({ type: "warning", text: "请先粘贴原始需求文字。" });
+      return;
+    }
+    const attempt = ++recognitionAttempt.current;
+    const recognized = recognizeRequirement(source);
+    const existing = form.getFieldsValue(true) as Record<string, unknown>;
+    const fields = Object.fromEntries(
+      Object.entries(recognized.fields).filter(
+        ([key]) =>
+          existing[key] === undefined ||
+          existing[key] === null ||
+          existing[key] === "",
+      ),
+    );
+    form.setFieldsValue(fields);
+    if (!recognized.customerName || existing.customer_id) {
+      setRecognitionNotice({
+        type: "info",
+        text: `已填充 ${Object.keys(fields).length} 个字段；未识别的字段请人工补充。`,
+      });
+      return;
+    }
+    setRecognizing(true);
+    try {
+      const matches = await options(
+        "customers",
+        { search: recognized.customerName, offset: 0, limit: 100 },
+        new AbortController().signal,
+      );
+      if (attempt !== recognitionAttempt.current) return;
+      const exact = matches.items.filter((row) => {
+        const separator = row.label.indexOf(" · ");
+        return (
+          separator >= 0 &&
+          row.label.slice(separator + 3).trim().normalize("NFKC") ===
+            recognized.customerName.trim().normalize("NFKC")
+        );
+      });
+      if (
+        matches.count <= 100 &&
+        exact.length === 1 &&
+        !form.getFieldValue("customer_id")
+      ) {
+        form.setFieldValue("customer_id", exact[0].id);
+      }
+      setRecognitionNotice({
+        type: exact.length === 1 && matches.count <= 100 ? "info" : "warning",
+        text:
+          exact.length === 1 && matches.count <= 100
+            ? `已填充 ${Object.keys(fields).length + 1} 个字段，请核对后创建。`
+            : `已填充 ${Object.keys(fields).length} 个字段；客户未能唯一匹配，请从客户主库手动选择。`,
+      });
+    } catch {
+      if (attempt === recognitionAttempt.current)
+        setRecognitionNotice({
+          type: "warning",
+          text: "已填充文字字段；客户查询失败，请手动选择或稍后重试识别。",
+        });
+    } finally {
+      if (attempt === recognitionAttempt.current) setRecognizing(false);
+    }
+  };
   return (
     <Form
+      form={form}
       layout="vertical"
+      className={current ? "requirement-editor-form" : "requirement-create-form"}
       initialValues={current}
       onFinish={(values: Record<string, unknown>) => {
         const body = {
@@ -43,44 +125,73 @@ function RequirementForm({
             values,
           ),
           customer_id: current?.customer_id ?? values.customer_id,
+          source_text: current?.source_text ?? values.source_text ?? "",
         } as Schema["RequirementInput"];
         void mutation.run(() => api.saveRequirement(body, current), onSaved);
       }}
     >
-      <Alert
-        type="info"
-        title="客户在创建后不可修改。密级仅作为资料标记；效率、准确率与工时按业务描述填写。"
-      />
-      {current ? (
-        <p>客户编号：{current.customer_id}（不可修改）</p>
-      ) : (
-        <Form.Item
-          name="customer_id"
-          label="客户"
-          rules={[{ required: true, message: "请选择客户" }]}
-        >
-          <RemoteSelect kind="customers" />
-        </Form.Item>
+      {!current && (
+        <aside className="requirement-source-panel" aria-label="原文识别">
+          <h2>原文识别</h2>
+          <p>粘贴客户原始需求，识别结果会填入右侧空白字段，不会覆盖手工填写的内容。</p>
+          <Form.Item
+            name="source_text"
+            label="原始需求文字"
+            rules={[{ max: 20000, message: "原文最多 20000 字" }]}
+          >
+            <Input.TextArea
+              autoSize={{ minRows: 10, maxRows: 18 }}
+              maxLength={20000}
+              placeholder="例如：项目名称：语音标注；客户：某客户；业务类型：标注"
+            />
+          </Form.Item>
+          <Button type="default" onClick={() => void recognize()} loading={recognizing}>
+            识别并填充
+          </Button>
+          {recognitionNotice && (
+            <Alert type={recognitionNotice.type} title={recognitionNotice.text} />
+          )}
+          <p className="requirement-source-note">创建后原文只读保留，结构化字段仍需人工核对。</p>
+        </aside>
       )}
-      {requirementGroups.map((group) => (
-        <section key={group.title}>
-          <Divider titlePlacement="left">{group.title}</Divider>
-          <FieldInputs fields={group.fields} />
-        </section>
-      ))}
-      {mutation.error && <Alert type="error" title={mutation.error.message} />}
-      <Button
-        type="primary"
-        htmlType="submit"
-        loading={mutation.pending}
-        disabled={
-          !!mutation.error &&
-          "status" in mutation.error &&
-          mutation.error.status === 409
-        }
-      >
-        {current ? "保存需求" : "创建需求"}
-      </Button>
+      <div className="requirement-fields-panel">
+        <Alert
+          type="info"
+          title="客户在创建后不可修改。密级仅作为资料标记；效率、准确率与工时按业务描述填写。"
+        />
+        {current ? (
+          <p>客户编号：{current.customer_id}（不可修改）</p>
+        ) : (
+          <Form.Item
+            name="customer_id"
+            label="客户"
+            rules={[{ required: true, message: "请选择客户" }]}
+          >
+            <RemoteSelect kind="customers" />
+          </Form.Item>
+        )}
+        {requirementGroups.map((group) => (
+          <section key={group.title} className="requirement-fields-section">
+            <h2>{group.title}</h2>
+            <div className="requirement-fields-grid">
+              <FieldInputs fields={group.fields} compact />
+            </div>
+          </section>
+        ))}
+        {mutation.error && <Alert type="error" title={mutation.error.message} />}
+        <Button
+          type="primary"
+          htmlType="submit"
+          loading={mutation.pending}
+          disabled={
+            !!mutation.error &&
+            "status" in mutation.error &&
+            mutation.error.status === 409
+          }
+        >
+          {current ? "保存需求" : "创建需求"}
+        </Button>
+      </div>
     </Form>
   );
 }
@@ -165,12 +276,18 @@ export function RequirementDetail({
           onDenied={state.deny}
         />
       ) : (
-        requirementGroups.map((group) => (
-          <section key={group.title}>
-            <Divider titlePlacement="left">{group.title}</Divider>
-            <FieldDetails fields={group.fields} values={row} />
+        <>
+          <section className="requirement-original-detail">
+            <Divider titlePlacement="left">原始需求文字</Divider>
+            <p>{row.source_text || "创建时未提供原始需求文字"}</p>
           </section>
-        ))
+          {requirementGroups.map((group) => (
+            <section key={group.title}>
+              <Divider titlePlacement="left">{group.title}</Divider>
+              <FieldDetails fields={group.fields} values={row} />
+            </section>
+          ))}
+        </>
       )}
     </ObjectDetailPage>
   );
@@ -178,27 +295,26 @@ export function RequirementDetail({
 export function RequirementsList({
   navigate,
   readOnly = false,
-  title = "需求管理",
-  availableOnly = false,
+  title = "需求列表",
 }: {
   navigate: (path: string) => void;
   readOnly?: boolean;
   title?: string;
-  availableOnly?: boolean;
 }) {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
-  const [status, setStatus] = useState("ALL");
+  const [status, setStatus] = useState<"ALL" | "DRAFT" | "INCOMPLETE" | "AVAILABLE" | "CLAIMED">(readOnly ? "AVAILABLE" : "ALL");
   const claimMutation = useMutation();
   const loader = useCallback(
     (signal: AbortSignal) =>
-      (availableOnly ? api.availableRequirements : api.requirements)(
-        { search, offset: (page - 1) * 20, limit: 20 },
+      api.requirements(
+        { search, offset: (page - 1) * 20, limit: 20, status: status === "ALL" ? undefined : status },
         signal,
       ),
-    [availableOnly, search, page],
+    [search, page, status],
   );
   const state = useResource(loader);
+  const statusOf = (value?: string) => (value === "ACTIVE" ? "DRAFT" : (value ?? "DRAFT"));
   return (
     <EntityListPage
       title={title}
@@ -211,19 +327,22 @@ export function RequirementsList({
       }
     >
       <FilterPanel>
-        <Tabs
-          activeKey={status}
+        {!readOnly && <Select
+          aria-label="需求状态"
+          value={status}
+          style={{ minWidth: 160 }}
           onChange={(value) => {
             setStatus(value);
             setPage(1);
           }}
-          items={[
-            { key: "ALL", label: "全部需求" },
-            { key: "DRAFT", label: "草稿" },
-            { key: "INCOMPLETE", label: "待补充" },
-            { key: "AVAILABLE", label: "可承接" },
+          options={[
+            { value: "ALL", label: "全部状态" },
+            { value: "DRAFT", label: "草稿" },
+            { value: "INCOMPLETE", label: "待补充" },
+            { value: "AVAILABLE", label: "可承接" },
+            { value: "CLAIMED", label: "已承接" },
           ]}
-        />
+        />}
         <Input.Search
           aria-label="搜索需求"
           placeholder="搜索需求名称"
@@ -240,11 +359,7 @@ export function RequirementsList({
       ) : (
         <Table
           rowKey="id"
-          dataSource={state.data.items.filter(
-            (row) =>
-              status === "ALL" ||
-              (row.status === "ACTIVE" ? "DRAFT" : (row.status ?? "DRAFT")) === status,
-          )}
+          dataSource={state.data.items}
           scroll={{ x: 600 }}
           locale={{ emptyText: "暂无需求" }}
           pagination={{
@@ -289,29 +404,30 @@ export function RequirementsList({
               ),
             },
             { title: "版本", dataIndex: "version" },
-            ...(availableOnly
+            ...(readOnly
               ? [
                   {
                     title: "操作",
                     key: "actions",
-                    render: (_: unknown, row: Schema["RequirementOut"]) => (
-                      <Button
-                        loading={claimMutation.pending}
-                        onClick={() =>
-                          void claimMutation.run(
-                            () =>
-                              api.claimRequirement(
-                                row.id,
-                                row.version,
-                                `claim-${row.id}-${Date.now()}`,
-                              ),
-                            (application) => navigate(`/applications/${application.id}`),
-                          )
-                        }
-                      >
-                        承接需求
-                      </Button>
-                    ),
+                    render: (_: unknown, row: Schema["RequirementListItem"]) =>
+                      statusOf(row.status) === "AVAILABLE" ? (
+                        <Button
+                          loading={claimMutation.pending}
+                          onClick={() =>
+                            void claimMutation.run(
+                              () =>
+                                api.claimRequirement(
+                                  row.id,
+                                  row.version,
+                                  `claim-${row.id}-${Date.now()}`,
+                                ),
+                              (application) => navigate(`/applications/${application.id}`),
+                            )
+                          }
+                        >
+                          承接需求
+                        </Button>
+                      ) : null,
                   },
                 ]
               : []),

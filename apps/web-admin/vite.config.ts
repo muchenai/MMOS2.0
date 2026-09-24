@@ -22,7 +22,9 @@ export default defineConfig({
     },
   },
   server: {
-    port: 5173,
+    host: "localhost",
+    port: 4175,
+    strictPort: true,
     proxy: {
       "/api": backendProxy,
       "/admin": backendProxy,

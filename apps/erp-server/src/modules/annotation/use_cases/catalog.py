@@ -62,9 +62,19 @@ def save_customer(actor, data, *, customer_id=None):
     return row
 
 
-def requirements(actor, *, search="", offset=0, limit=50):
-    require_pmo(actor)
+def requirements(actor, *, search="", offset=0, limit=50, status=None):
+    is_pmo = actor.has_perm("annotation.manage_all_projects")
+    if not actor.is_active or not (
+        is_pmo or (actor.has_perm("annotation.view_project") and active_person_id(actor))
+    ):
+        raise PermissionDenied
     rows = ProjectRequirement.objects.filter(is_legacy=False, name__icontains=search)
+    if not is_pmo:
+        rows = rows.filter(status="AVAILABLE", customer__status="ACTIVE")
+    if status == "DRAFT":
+        rows = rows.filter(status__in=("ACTIVE", "DRAFT"))
+    elif status is not None:
+        rows = rows.filter(status=status)
     return {"count": rows.count(), "items": list(rows.order_by("-id")[offset : offset + limit])}
 
 
@@ -137,6 +147,9 @@ def save_requirement(actor, data, *, requirement_id=None):
             raise HttpError(409, "需求已更新，请刷新后重试")
         if row.customer_id != data["customer_id"]:
             raise HttpError(422, "需求客户创建后不可修改")
+        source_text = data.pop("source_text")
+        if source_text is not None and source_text != row.source_text:
+            raise HttpError(422, "原始需求文字创建后不可修改")
         before = {key: getattr(row, key) for key in data}
         before["version"] = row.version
         for key, value in data.items():
@@ -155,7 +168,8 @@ def save_requirement(actor, data, *, requirement_id=None):
         object_type="requirement",
         object_id=row.pk,
         before=before,
-        after={**data, "version": row.version},
+        after={key: value for key, value in data.items() if key != "source_text"}
+        | {"version": row.version},
     )
     return row
 

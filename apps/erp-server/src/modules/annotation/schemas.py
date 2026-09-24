@@ -44,6 +44,7 @@ class CustomerPage(Schema):
 
 class RequirementInput(StrictSchema):
     name: NonEmpty = Field(max_length=200)
+    source_text: str = Field(default="", max_length=20000)
     customer_id: PositiveId
     business_type: NonEmpty = Field(max_length=100)
     pricing_method: str = Field(default="", max_length=200)
@@ -68,6 +69,7 @@ class RequirementInput(StrictSchema):
 
 class RequirementUpdate(RequirementInput):
     version: PositiveId
+    source_text: str | None = Field(default=None, max_length=20000)
 
 
 class RequirementOut(RequirementInput):
@@ -76,9 +78,19 @@ class RequirementOut(RequirementInput):
     status: str
 
 
+class RequirementListItem(Schema):
+    id: int
+    name: str
+    customer_id: int | None
+    business_type: str
+    confidentiality_level: str
+    status: str
+    version: int
+
+
 class RequirementPage(Schema):
     count: int
-    items: list[RequirementOut]
+    items: list[RequirementListItem]
 
 
 class RequirementSubmit(StrictSchema):

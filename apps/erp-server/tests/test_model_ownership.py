@@ -28,6 +28,7 @@ V1_ADDITIONS = {
     },
     "ProjectRequirement": {
         "name",
+        "source_text",
         "customer",
         "business_type",
         "confidentiality_level",

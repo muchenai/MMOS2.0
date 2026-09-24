@@ -7,3 +7,63 @@
 .erp-workspace .ant-form > .ant-alert { margin-bottom: 20px; }
 .erp-workspace > .ant-alert { margin-block: 16px; }
 .erp-workspace .ant-descriptions-item-content { overflow-wrap: anywhere; white-space: pre-wrap; }
+
+.erp-workspace .requirement-create-form {
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+  max-width: 1180px;
+  margin-block: 16px 32px;
+}
+.erp-workspace .requirement-editor-form { max-width: 900px; }
+.requirement-source-panel,
+.requirement-fields-panel {
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid #dbe3ed;
+  border-radius: 10px;
+  background: #fff;
+}
+.requirement-source-panel h2,
+.requirement-fields-section h2 {
+  margin: 0 0 8px;
+  color: #0f172a;
+  font-size: 16px;
+  font-weight: 650;
+}
+.requirement-source-panel p {
+  margin: 0 0 16px;
+  color: #64748b;
+  line-height: 1.5;
+}
+.requirement-source-panel .ant-alert { margin-top: 14px; }
+.requirement-source-panel .requirement-source-note { margin: 14px 0 0; font-size: 12px; }
+.requirement-fields-panel > .ant-alert { margin-bottom: 16px; }
+.requirement-fields-panel > .ant-form-item { max-width: 360px; }
+.requirement-fields-section { margin: 18px 0 20px; }
+.requirement-fields-section h2 { padding-bottom: 8px; border-bottom: 1px solid #e7edf4; }
+.requirement-fields-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 16px;
+}
+.requirement-fields-grid .ant-form-item { min-width: 0; margin-bottom: 13px; }
+.requirement-fields-grid .requirement-field--wide { grid-column: 1 / -1; }
+.requirement-fields-grid .ant-input-number { width: 100%; }
+.requirement-original-detail p {
+  max-width: 900px;
+  padding: 16px;
+  border: 1px solid #e7edf4;
+  border-radius: 8px;
+  background: #f8fafc;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 980px) {
+  .erp-workspace .requirement-create-form { grid-template-columns: 1fr; }
+}
+@media (max-width: 620px) {
+  .requirement-source-panel, .requirement-fields-panel { padding: 16px; }
+  .requirement-fields-grid { grid-template-columns: 1fr; }
+}
