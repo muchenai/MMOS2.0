@@ -20,7 +20,7 @@ class Migration(migrations.Migration):
                 ("project_prefix_value", models.PositiveBigIntegerField(default=0)),
             ],
             options={
-                "db_table": "customer_number_sequence",
+                "db_table": "annotation_customer_identifier_sequence",
             },
         ),
     ]
