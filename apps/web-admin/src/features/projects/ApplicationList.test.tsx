@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { ApplicationList } from "./ApplicationList";
 
@@ -71,6 +71,44 @@ it("requests the next server page", async () => {
     expect.objectContaining({ params: { query: { offset: 20, limit: 20 } } }),
   ));
   expect(await screen.findByText("10")).toBeInTheDocument();
+});
+
+it("clears stale rows and offers retry when the next page fails", async () => {
+  let secondPageAttempts = 0;
+  let failSecondPage: ((reason?: unknown) => void) | undefined;
+  get.mockImplementation((_path, config) => {
+    if (config.params.query.offset === 0)
+      return Promise.resolve({
+        data: { count: 21, items: [application] },
+        response: new Response(),
+      });
+    secondPageAttempts += 1;
+    if (secondPageAttempts === 1)
+      return new Promise((_resolve, reject) => { failSecondPage = reject; });
+    return Promise.resolve({
+      data: { count: 21, items: [{ ...application, id: 10 }] },
+      response: new Response(),
+    });
+  });
+  render(<ApplicationList navigate={vi.fn()} />);
+
+  await screen.findByText("9");
+  fireEvent.click(screen.getByRole("listitem", { name: "2" }));
+
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(
+    "/api/v1/annotation-projects/applications",
+    expect.objectContaining({ params: { query: { offset: 20, limit: 20 } } }),
+  ));
+  expect(screen.queryByText("9")).not.toBeInTheDocument();
+  await act(async () => failSecondPage?.(new Error("第二页加载失败")));
+  expect(await screen.findByText("第二页加载失败")).toBeInTheDocument();
+  expect(screen.queryByText("9")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /刷\s*新/ }));
+  expect(await screen.findByText("10")).toBeInTheDocument();
+  expect(get).toHaveBeenLastCalledWith(
+    "/api/v1/annotation-projects/applications",
+    expect.objectContaining({ params: { query: { offset: 20, limit: 20 } } }),
+  );
 });
 
 it("offers retry after a failed request", async () => {

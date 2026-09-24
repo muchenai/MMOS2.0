@@ -30,7 +30,10 @@ export function ApplicationList({ navigate }: { navigate: (path: string) => void
             pageSize: 20,
             total: state.data.count,
             showSizeChanger: false,
-            onChange: setPage,
+            onChange: (value) => {
+              setPage(value);
+              state.reload();
+            },
           }}
           columns={[
             { title: "申请编号", dataIndex: "id" },
