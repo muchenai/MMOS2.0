@@ -251,6 +251,101 @@ def test_requirement_status_filter_counts_matches_before_pagination():
     assert [row["name"] for row in available.json()["items"]] == ["可承接"]
 
 
+def test_superuser_can_claim_after_linking_an_active_internal_person():
+    admin = _actor("ADMIN-CLAIM", admin=True)
+    customer = admin.post(
+        "/api/v1/annotation-projects/customers",
+        {"customer_name": "管理员客户", "status": "ACTIVE"},
+        content_type="application/json",
+    ).json()
+    requirement = admin.post(
+        "/api/v1/annotation-projects/requirements",
+        {
+            "name": "管理员可承接需求",
+            "customer_id": customer["customer_id"],
+            "business_type": "标注",
+            "pricing_method": "按量",
+        },
+        content_type="application/json",
+    ).json()
+    submitted = admin.post(
+        f"/api/v1/annotation-projects/requirements/{requirement['id']}/submit",
+        {"version": requirement["version"]},
+        content_type="application/json",
+    )
+    assert submitted.status_code == 200, submitted.content
+    assert submitted.json()["status"] == "AVAILABLE"
+
+    claim_path = f"/api/v1/annotation-projects/requirements/{requirement['id']}/claim"
+    unlinked = admin.post(
+        claim_path,
+        {"version": submitted.json()["version"], "idempotency_key": "admin-unlinked"},
+        content_type="application/json",
+    )
+    assert unlinked.status_code == 403
+
+    person = Person.objects.create(employee_no="ADMIN-CLAIM", name="管理员")
+    linked = admin.post(
+        "/api/v1/iam/person-links",
+        {"user_id": admin.session.get("_auth_user_id"), "person_id": person.pk},
+        content_type="application/json",
+    )
+    assert linked.status_code == 200, linked.content
+    claimed = admin.post(
+        claim_path,
+        {"version": submitted.json()["version"], "idempotency_key": "admin-linked"},
+        content_type="application/json",
+    )
+    assert claimed.status_code == 200, claimed.content
+    assert claimed.json()["status"] == "EDITING"
+    assert claimed.json()["responsible_pm_id"] == person.pk
+
+
+def test_linked_pmo_can_claim_without_separate_view_project_permission():
+    pmo = _actor("PMO-CLAIM-LINKED", permissions=("annotation.manage_all_projects",))
+    admin = _actor("ADMIN-LINK-PMO", admin=True)
+    person = Person.objects.create(employee_no="PMO-CLAIM-LINKED", name="PMO")
+    linked = admin.post(
+        "/api/v1/iam/person-links",
+        {"user_id": pmo.session.get("_auth_user_id"), "person_id": person.pk},
+        content_type="application/json",
+    )
+    assert linked.status_code == 200, linked.content
+    customer = pmo.post(
+        "/api/v1/annotation-projects/customers",
+        {"customer_name": "PMO客户", "status": "ACTIVE"},
+        content_type="application/json",
+    )
+    assert customer.status_code == 403
+    customer = admin.post(
+        "/api/v1/annotation-projects/customers",
+        {"customer_name": "PMO客户", "status": "ACTIVE"},
+        content_type="application/json",
+    ).json()
+    requirement = pmo.post(
+        "/api/v1/annotation-projects/requirements",
+        {
+            "name": "PMO需求",
+            "customer_id": customer["customer_id"],
+            "business_type": "标注",
+            "pricing_method": "按量",
+        },
+        content_type="application/json",
+    ).json()
+    submitted = pmo.post(
+        f"/api/v1/annotation-projects/requirements/{requirement['id']}/submit",
+        {"version": requirement["version"]},
+        content_type="application/json",
+    ).json()
+    claimed = pmo.post(
+        f"/api/v1/annotation-projects/requirements/{requirement['id']}/claim",
+        {"version": submitted["version"], "idempotency_key": "pmo-linked"},
+        content_type="application/json",
+    )
+    assert claimed.status_code == 200, claimed.content
+    assert claimed.json()["responsible_pm_id"] == person.pk
+
+
 def test_pm_claims_available_requirement_into_private_application_without_mutating_source():
     pmo = _actor("PMO-CLAIM", admin=True)
     pm = _actor("PM-CLAIM", permissions=("annotation.view_project",))

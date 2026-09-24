@@ -215,10 +215,12 @@ export function RequirementDetail({
   id,
   navigate,
   readOnly = false,
+  canClaim,
 }: {
   id: number;
   navigate: (path: string) => void;
   readOnly?: boolean;
+  canClaim: boolean;
 }) {
   const loader = useCallback(
     (signal: AbortSignal) => api.requirement(id, signal),
@@ -267,10 +269,12 @@ export function RequirementDetail({
               {editing ? "取消编辑" : "编辑需求"}
             </Button>
           )}
-          {readOnly && row.status === "AVAILABLE" && (
+          {row.status === "AVAILABLE" && (
             <Button
               type="primary"
               loading={claim.pending}
+              disabled={!canClaim}
+              title={!canClaim ? "请先关联有效的内部人员" : undefined}
               onClick={() =>
                 void claim.run(
                   () => api.claimRequirement(row.id, row.version, claimKey.current),
@@ -284,6 +288,9 @@ export function RequirementDetail({
         </Space>
       }
     >
+      {row.status === "AVAILABLE" && !canClaim && (
+        <Alert type="info" title="当前账号尚未关联有效的内部人员，关联后可发起立项申请。" />
+      )}
       {claim.error && <Alert type="error" title={claim.error.message} />}
       {editing ? (
         <RequirementForm

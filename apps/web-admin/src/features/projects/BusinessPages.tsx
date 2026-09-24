@@ -49,6 +49,7 @@ export default function BusinessPages({
         id={Number(requirement[1])}
         navigate={navigate}
         readOnly={!capabilities.manage_all_projects}
+        canClaim={Boolean(capabilities.person_id)}
       />
     );
   if (path === "/projects" && capabilities.can_view_projects)

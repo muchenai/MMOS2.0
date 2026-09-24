@@ -81,7 +81,7 @@ it("starts an application from an available PM requirement detail", async () => 
     response: new Response(),
   });
   post.mockResolvedValue({ data: { id: 9, status: "EDITING" }, response: new Response() });
-  render(<RequirementDetail id={2} navigate={navigate} readOnly />);
+  render(<RequirementDetail id={2} navigate={navigate} readOnly canClaim />);
 
   fireEvent.click(await screen.findByRole("button", { name: "发起立项申请" }));
   await waitFor(() =>
@@ -122,6 +122,66 @@ it("allows a PM to open the requirement detail route", async () => {
   expect(await screen.findByRole("button", { name: "发起立项申请" })).toBeEnabled();
 });
 
+it("lets a linked administrator start an application from the editable requirement detail", async () => {
+  get.mockResolvedValue({
+    data: { ...rows[1], source_text: "客户原文", pricing_method: "按量" },
+    response: new Response(),
+  });
+  post.mockResolvedValue({ data: { id: 12, status: "EDITING" }, response: new Response() });
+  const navigate = vi.fn();
+  render(
+    <BusinessPages
+      path="/requirements/2"
+      navigate={navigate}
+      capabilities={{
+        can_view_projects: true,
+        can_edit_projects: true,
+        manage_all_projects: true,
+        manage_customers: true,
+        manage_people: true,
+        manage_person_links: true,
+        person_id: 5,
+      }}
+    />,
+  );
+  expect(await screen.findByRole("button", { name: "编辑需求" })).toBeEnabled();
+  fireEvent.click(screen.getByRole("button", { name: "发起立项申请" }));
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith("/applications/12"));
+  expect(post).toHaveBeenCalledWith(
+    "/api/v1/annotation-projects/requirements/{requirement_id}/claim",
+    expect.objectContaining({ body: { version: 1, idempotency_key: expect.any(String) } }),
+  );
+});
+
+it("shows why an administrator without an internal person link cannot start an application", async () => {
+  get.mockResolvedValue({
+    data: { ...rows[1], source_text: "客户原文", pricing_method: "按量" },
+    response: new Response(),
+  });
+  render(
+    <BusinessPages
+      path="/requirements/2"
+      navigate={vi.fn()}
+      capabilities={{
+        can_view_projects: true,
+        can_edit_projects: true,
+        manage_all_projects: true,
+        manage_customers: true,
+        manage_people: true,
+        manage_person_links: true,
+        person_id: null,
+      }}
+    />,
+  );
+  expect(await screen.findByRole("button", { name: "发起立项申请" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "发起立项申请" })).toHaveAttribute(
+    "title",
+    "请先关联有效的内部人员",
+  );
+  expect(screen.getByText("当前账号尚未关联有效的内部人员，关联后可发起立项申请。")).toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
+});
+
 it("reuses its claim key after a failed attempt", async () => {
   get.mockResolvedValue({
     data: { ...rows[1], source_text: "", pricing_method: "按量" },
@@ -130,7 +190,7 @@ it("reuses its claim key after a failed attempt", async () => {
   post.mockRejectedValueOnce(new Error("需求已更新，请刷新后重试"));
   post.mockResolvedValueOnce({ data: { id: 9 }, response: new Response() });
   const navigate = vi.fn();
-  render(<RequirementDetail id={2} navigate={navigate} readOnly />);
+  render(<RequirementDetail id={2} navigate={navigate} readOnly canClaim />);
   fireEvent.click(await screen.findByRole("button", { name: "发起立项申请" }));
   expect(await screen.findByText("需求已更新，请刷新后重试")).toBeInTheDocument();
   expect(navigate).not.toHaveBeenCalled();

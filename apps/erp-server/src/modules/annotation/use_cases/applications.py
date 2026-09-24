@@ -20,12 +20,13 @@ from ..schemas import (
     ApplicationWithdraw,
     RequirementClaim,
 )
+from .access import manages_projects
 from .creation import create_project_from_application
 
 
 def _pm_person(actor):
     person_id = active_person_id(actor)
-    if not person_id or not actor.has_perm("annotation.view_project"):
+    if not person_id or not (actor.has_perm("annotation.view_project") or manages_projects(actor)):
         raise PermissionDenied
     return get_object_or_404(Person, pk=person_id, status="ACTIVE", person_type="INTERNAL")
 
