@@ -858,12 +858,8 @@ export interface components {
         };
         /** CustomerInput */
         CustomerInput: {
-            /** Customer Code */
-            customer_code: string;
             /** Customer Name */
             customer_name: string;
-            /** Project Prefix */
-            project_prefix: string;
             /**
              * Status
              * @default ACTIVE

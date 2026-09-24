@@ -146,7 +146,11 @@ def test_customer_zero_patch_never_creates_and_valid_create_update_still_work(ad
         "status": "ACTIVE",
     }
 
-    rejected = patch(admin, BASE + "customers/0", data)
+    rejected = patch(
+        admin,
+        BASE + "customers/0",
+        {"customer_name": data["customer_name"], "status": data["status"]},
+    )
 
     assert rejected.status_code == 404
     assert not Customer.objects.exists()
@@ -157,11 +161,36 @@ def test_customer_zero_patch_never_creates_and_valid_create_update_still_work(ad
     updated = patch(
         admin,
         BASE + f"customers/{customer_id}",
-        {**data, "customer_name": "有效更新"},
+        {"customer_name": "有效更新", "status": "ACTIVE"},
     )
     assert updated.status_code == 200
     assert updated.json()["customer_name"] == "有效更新"
     assert Customer.objects.count() == 1
+
+
+def test_customer_code_and_project_prefix_cannot_be_changed_after_creation(admin):
+    from modules.annotation.models import Customer
+
+    created = post(admin, BASE + "customers", {"customer_name": "原客户"})
+    assert created.status_code == 200, created.content
+    customer_id = created.json()["customer_id"]
+    path = BASE + f"customers/{customer_id}"
+
+    for field, value in (("customer_code", "CHANGED"), ("project_prefix", "CHANGED")):
+        rejected = patch(
+            admin,
+            path,
+            {"customer_name": "误改客户", "status": "INACTIVE", field: value},
+        )
+        assert rejected.status_code == 422, rejected.content
+
+    updated = patch(admin, path, {"customer_name": "新名称", "status": "INACTIVE"})
+    assert updated.status_code == 200, updated.content
+    customer = Customer.objects.get(pk=customer_id)
+    assert customer.customer_code == created.json()["customer_code"]
+    assert customer.project_prefix == created.json()["project_prefix"]
+    assert customer.customer_name == "新名称"
+    assert customer.status == "INACTIVE"
 
 
 def test_new_customer_allocates_code_and_prefix_without_manual_values(admin):
@@ -597,7 +626,7 @@ def test_number_uses_shanghai_date_and_overflow_is_not_truncated(admin, setup_pr
     assert response.json()["project_code"] == "AC2027010110000"
 
 
-def test_prefix_change_does_not_renumber_and_legacy_collision_is_skipped(
+def test_customer_update_keeps_prefix_and_legacy_project_collision_is_skipped(
     admin, setup_project, mocker
 ):
     from datetime import datetime
@@ -619,12 +648,12 @@ def test_prefix_change_does_not_renumber_and_legacy_collision_is_skipped(
         patch(
             admin,
             BASE + f"customers/{customer.pk}",
-            {"customer_code": "CLIENT", "customer_name": "客户", "project_prefix": "BC"},
+            {"customer_name": "客户新名称", "status": "ACTIVE"},
         ).status_code
         == 200
     )
     next_project = post(admin, BASE + "projects", {**payload, "idempotency_key": "next"}).json()
-    assert next_project["project_code"] == "BC202701010001"
+    assert next_project["project_code"] == "AC202701010003"
     assert (
         admin.get(BASE + f"projects/{project['project_id']}").json()["project_code"]
         == "AC202701010002"

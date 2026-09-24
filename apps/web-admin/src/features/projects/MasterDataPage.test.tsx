@@ -3,8 +3,8 @@ import { expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
 import { MasterDataPage } from "./MasterDataPage";
 
-const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
-vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }));
+const { get, post, patch } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn() }));
+vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PATCH: patch } }));
 
 it("creates a customer in a dialog without asking for generated identifiers", async () => {
   get.mockResolvedValue({ data: { count: 0, items: [] }, response: new Response() });
@@ -41,6 +41,57 @@ it("creates a customer in a dialog without asking for generated identifiers", as
     ),
   );
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "新建客户" })).not.toBeInTheDocument());
+});
+
+it("manages a customer with read-only identifiers and updates only editable fields", async () => {
+  get.mockResolvedValue({
+    data: {
+      count: 1,
+      items: [{
+        customer_id: 1,
+        customer_code: "KH000001",
+        customer_name: "原客户",
+        project_prefix: "C0001",
+        status: "ACTIVE",
+      }],
+    },
+    response: new Response(),
+  });
+  patch.mockResolvedValue({
+    data: {
+      customer_id: 1,
+      customer_code: "KH000001",
+      customer_name: "新名称",
+      project_prefix: "C0001",
+      status: "ACTIVE",
+    },
+    response: new Response(),
+  });
+  render(
+    <AppProviders>
+      <MasterDataPage kind="customers" />
+    </AppProviders>,
+  );
+
+  fireEvent.click(await screen.findByRole("button", { name: "管理客户" }));
+  const dialog = screen.getByRole("dialog", { name: "管理客户" });
+  expect(dialog).toBeInTheDocument();
+  expect(screen.getByRole("textbox", { name: "客户编码" })).toHaveAttribute("readonly");
+  expect(screen.getByRole("textbox", { name: "项目编号前缀" })).toHaveAttribute("readonly");
+  fireEvent.change(screen.getByRole("textbox", { name: "客户名称" }), {
+    target: { value: "新名称" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "保存客户" }));
+
+  await waitFor(() =>
+    expect(patch).toHaveBeenCalledWith(
+      "/api/v1/annotation-projects/customers/{customer_id}",
+      expect.objectContaining({
+        params: { path: { customer_id: 1 } },
+        body: { customer_name: "新名称", status: "ACTIVE" },
+      }),
+    ),
+  );
 });
 
 it.each([
@@ -88,7 +139,7 @@ it.each([
       </AppProviders>,
     );
     fireEvent.click(
-      await screen.findByRole("button", { name: `编辑${title}` }),
+      await screen.findByRole("button", { name: kind === "customers" ? "管理客户" : "编辑人员" }),
     );
     expect(screen.getByDisplayValue("PRIVATE001")).toBeInTheDocument();
     denied = true;
@@ -108,7 +159,7 @@ it.each([
     denied = false;
     fireEvent.click(screen.getByRole("button", { name: /^刷\s*新$/ }));
     expect(
-      await screen.findByRole("button", { name: `编辑${title}` }),
+      await screen.findByRole("button", { name: kind === "customers" ? "管理客户" : "编辑人员" }),
     ).toBeInTheDocument();
     expect(screen.queryByDisplayValue("PRIVATE001")).not.toBeInTheDocument();
     expect(

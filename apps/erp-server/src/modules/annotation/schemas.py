@@ -23,9 +23,7 @@ class Capabilities(Schema):
 
 
 class CustomerInput(StrictSchema):
-    customer_code: NonEmpty = Field(max_length=64)
     customer_name: NonEmpty = Field(max_length=200)
-    project_prefix: str = Field(pattern=r"^[A-Z][A-Z0-9]{0,15}$")
     status: Literal["ACTIVE", "INACTIVE"] = "ACTIVE"
 
 

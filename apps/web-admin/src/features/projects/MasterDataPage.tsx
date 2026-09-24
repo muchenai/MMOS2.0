@@ -13,14 +13,9 @@ const personFields: Field[] = [
   { name: "status", label: "状态", kind: "status", required: true },
 ];
 const customerFields: Field[] = [
-  { name: "customer_code", label: "客户编码", required: true, max: 64 },
   { name: "customer_name", label: "客户名称", required: true, max: 200 },
-  { name: "project_prefix", label: "项目编号前缀", required: true, max: 16 },
   { name: "status", label: "状态", kind: "status", required: true },
 ];
-const customerCreateFields = customerFields.filter(
-  (field) => field.name !== "customer_code" && field.name !== "project_prefix",
-);
 type MasterValues = Schema["CustomerInput"] & Schema["PersonInput"];
 type Row = {
   id: number;
@@ -68,9 +63,7 @@ function MasterForm({
               status: values.status,
             });
           return api.updateCustomer(row.id, {
-            customer_code: values.customer_code,
             customer_name: values.customer_name,
-            project_prefix: values.project_prefix,
             status: values.status,
           });
         }, onSaved)
@@ -83,17 +76,27 @@ function MasterForm({
             ? "已关联账号的员工编号不可更改；此处维护内部人员基础资料。"
             : !row
               ? "客户编码和项目编号前缀将在创建时由系统自动生成。"
-            : "前缀以大写字母开头，仅含大写字母和数字，最多 16 位且全局唯一。修改前缀不会重命名旧项目。"
+              : "客户编码和项目编号前缀创建后不可修改；可维护客户名称与状态。"
         }
       />
-      <FieldInputs fields={people ? personFields : row ? customerFields : customerCreateFields} />
+      {!people && row && (
+        <>
+          <Form.Item label="客户编码">
+            <Input aria-label="客户编码" value={row.code} readOnly />
+          </Form.Item>
+          <Form.Item label="项目编号前缀">
+            <Input aria-label="项目编号前缀" value={row.prefix ?? "—"} readOnly />
+          </Form.Item>
+        </>
+      )}
+      <FieldInputs fields={people ? personFields : customerFields} />
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
       <Space>
         <Button type="primary" htmlType="submit" loading={mutation.pending}>
           {people ? "保存人员" : "保存客户"}
         </Button>
         <Button disabled={mutation.pending} onClick={onCancel}>
-          {row ? "取消编辑" : "取消"}
+          {people && row ? "取消编辑" : "取消"}
         </Button>
       </Space>
     </Form>
@@ -101,7 +104,7 @@ function MasterForm({
   if (people) return form;
   return (
     <Modal
-      title={row ? "编辑客户" : "新建客户"}
+      title={row ? "管理客户" : "新建客户"}
       open
       footer={null}
       destroyOnHidden
@@ -145,9 +148,7 @@ export function MasterDataPage({ kind }: { kind: "people" | "customers" }) {
         items: data.items.map((row) => ({
           id: row.customer_id,
           values: {
-            customer_code: row.customer_code,
             customer_name: row.customer_name,
-            project_prefix: row.project_prefix ?? "",
             status: row.status as "ACTIVE" | "INACTIVE",
           },
           code: row.customer_code,
@@ -278,7 +279,9 @@ function LoadedMasterDataPage({
           {
             title: "操作",
             render: (_, row) => (
-              <Button onClick={() => setEdit(row)}>编辑{title}</Button>
+              <Button onClick={() => setEdit(row)}>
+                {kind === "customers" ? "管理客户" : "编辑人员"}
+              </Button>
             ),
           },
         ]}

@@ -324,21 +324,10 @@
       "CustomerInput": {
         "additionalProperties": false,
         "properties": {
-          "customer_code": {
-            "maxLength": 64,
-            "minLength": 1,
-            "title": "Customer Code",
-            "type": "string"
-          },
           "customer_name": {
             "maxLength": 200,
             "minLength": 1,
             "title": "Customer Name",
-            "type": "string"
-          },
-          "project_prefix": {
-            "pattern": "^[A-Z][A-Z0-9]{0,15}$",
-            "title": "Project Prefix",
             "type": "string"
           },
           "status": {
@@ -352,9 +341,7 @@
           }
         },
         "required": [
-          "customer_code",
-          "customer_name",
-          "project_prefix"
+          "customer_name"
         ],
         "title": "CustomerInput",
         "type": "object"
