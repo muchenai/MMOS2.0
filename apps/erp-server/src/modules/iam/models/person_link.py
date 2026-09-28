@@ -3,7 +3,7 @@ from django.db import models
 
 
 class UserPersonLink(models.Model):
-    """人工显式绑定；不是飞书登录自动匹配或创建人员的路径。"""
+    """Validated link between an ERP person and a Feishu-backed login user."""
 
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     person = models.OneToOneField("hr.Person", on_delete=models.PROTECT)

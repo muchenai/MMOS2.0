@@ -28,6 +28,7 @@ from .use_cases.authorization import (  # noqa: F401
     authorization_save,
     authorization_state,
 )
+from .use_cases.directory_accounts import sync_directory_accounts  # noqa: F401
 from .use_cases.hr_roles import initialize_hr_roles  # noqa: F401
 from .use_cases.person_links import active_person_id, link_person, user_options  # noqa: F401
 from .use_cases.project_authorization import (  # noqa: F401

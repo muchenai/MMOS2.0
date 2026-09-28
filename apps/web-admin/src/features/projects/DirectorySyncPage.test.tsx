@@ -39,6 +39,18 @@ it("requests a new directory batch with the generated route", async () => {
   await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/integrations/feishu/directory/batches"));
 });
 
+it("syncs Feishu accounts from the latest complete preview", async () => {
+  const completed = { ...batch, account_sync: { ready: 2, people_imported: 1, accounts_created: 2, people_linked: 2 } };
+  post.mockResolvedValue(ok(completed));
+  render(<AppProviders><DirectorySyncPage navigate={vi.fn()} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "查看预览" }));
+  fireEvent.click(await screen.findByRole("button", { name: "同步飞书账号" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(
+    "/api/v1/integrations/feishu/directory/batches/{batch_id}/accounts",
+    expect.objectContaining({ params: { path: { batch_id: 3 } } }),
+  ));
+});
+
 it("pages a large personnel preview and keeps it usable after refresh", async () => {
   const largeBatch = { ...batch, items: Array.from({ length: 45 }, (_, index) => ({
     open_id: `open-${index}`, employee_no: `E${index}`, name: `人员${index}`, job_title: "", department_ids: [], classification: "MATCH", decision: "KEEP", chosen_department_id: null, chosen_position_id: null, chosen_position_name: null, person_id: index, status: "ACTIVE",

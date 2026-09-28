@@ -42,6 +42,7 @@ class DirectoryBatchOut(StrictSchema):
     created_at: datetime
     scope: dict
     summary: dict[str, int]
+    account_sync: dict | None = None
     departments: list[DepartmentPreview]
     items: list[UserPreview]
 

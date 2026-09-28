@@ -238,6 +238,8 @@ export const api = {
     result(erpApi.PATCH("/api/v1/integrations/feishu/directory/batches/{batch_id}/items/{open_id}", { params: { path: { batch_id, open_id } }, body })),
   confirmDirectoryBatch: (batch_id: number) =>
     result(erpApi.POST("/api/v1/integrations/feishu/directory/batches/{batch_id}/confirm", { params: { path: { batch_id } } })),
+  confirmDirectoryAccounts: (batch_id: number) =>
+    result(erpApi.POST("/api/v1/integrations/feishu/directory/batches/{batch_id}/accounts", { params: { path: { batch_id } } })),
   customers: (query: Query, signal: AbortSignal) =>
     result(
       erpApi.GET("/api/v1/annotation-projects/customers", {

@@ -10,7 +10,7 @@ class User(AbstractUser):
 
 
 class LoginGrant(models.Model):
-    """人员主库未落地前由管理员预配的登录授权，不是员工档案或生命周期表。"""
+    """Feishu login authorization, provisioned from a validated directory snapshot."""
 
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     tenant_key = models.CharField(max_length=128)

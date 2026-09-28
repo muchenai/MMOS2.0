@@ -19,6 +19,7 @@ class PersonOut(PersonInput):
     status: str
     organization_id: int | None
     position_id: int | None
+    position_name: str | None = None
     manager_id: int | None
 
 

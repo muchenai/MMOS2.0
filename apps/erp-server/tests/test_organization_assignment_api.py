@@ -54,6 +54,7 @@ def test_assignment_api_returns_history_and_current_person_fields(admin_client):
     people = admin_client.get("/api/v1/hr/people")
     assert people.status_code == 200, people.content
     assert people.json()["items"][0]["position_id"] == position.pk
+    assert people.json()["items"][0]["position_name"] == "工程师"
 
 
 def test_directory_preview_api_serializes_review_items(admin_client):

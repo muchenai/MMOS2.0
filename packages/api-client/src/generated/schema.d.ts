@@ -951,6 +951,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integrations/feishu/directory/batches/{batch_id}/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm Directory Accounts */
+        post: operations["modules_integration_api_confirm_directory_accounts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations/feishu/directory/batches/{batch_id}/confirm": {
         parameters: {
             query?: never;
@@ -1890,6 +1907,10 @@ export interface components {
         };
         /** DirectoryBatchOut */
         DirectoryBatchOut: {
+            /** Account Sync */
+            account_sync?: {
+                [key: string]: unknown;
+            } | null;
             /** Confirmed At */
             confirmed_at: string | null;
             /** Confirmed By Id */
@@ -2153,6 +2174,8 @@ export interface components {
             person_type: string;
             /** Position Id */
             position_id: number | null;
+            /** Position Name */
+            position_name?: string | null;
             /** Status */
             status: string;
         };
@@ -7065,6 +7088,73 @@ export interface operations {
         };
     };
     modules_integration_api_directory_batch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectoryBatchOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_integration_api_confirm_directory_accounts: {
         parameters: {
             query?: never;
             header?: never;

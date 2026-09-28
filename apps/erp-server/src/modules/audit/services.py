@@ -9,11 +9,25 @@ SECURITY_ACTIONS = {
     "logout",
     "session_revoked",
     "access_provisioned",
+    "identity_bound",
     "access_disabled",
 }
 
 # Explicit business fields only; credentials, raw JSON, profiles and payroll are excluded.
 BUSINESS_FIELDS = {
+    "directory_account_sync": {
+        "ready",
+        "accounts_created",
+        "identities_bound",
+        "people_linked",
+        "people_imported",
+        "assignment_pending",
+        "review_required",
+        "conflict",
+        "person_missing",
+        "disabled",
+        "skipped_inactive_or_missing",
+    },
     "authorization": {"configuration"},
     "person": {"employee_no", "name", "status"},
     "assignment": {"organization_id", "position_id", "manager_id"},
@@ -120,6 +134,7 @@ BUSINESS_FIELDS = {
     },
 }
 BUSINESS_ACTIONS = {
+    "directory_accounts.synced",
     "authorization.pmo_initialized",
     "application.direct_initiated",
     "authorization.changed",

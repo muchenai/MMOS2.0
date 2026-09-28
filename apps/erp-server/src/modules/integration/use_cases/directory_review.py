@@ -1,6 +1,7 @@
 """Reviewable Feishu organization snapshot; ERP remains authoritative after first import."""
 
 from collections import Counter
+from datetime import timedelta
 
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
@@ -9,6 +10,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from ninja.errors import HttpError
 
+from modules.audit.services import record_business_operation
 from modules.hr.models import EmploymentAssignment, Person
 from modules.integration.feishu.contact_client import FeishuContactClient
 from modules.integration.feishu.identity_preflight import IdentityRecord, validate_snapshot
@@ -242,9 +244,138 @@ def _batch_result(batch):
         "created_at": batch.created_at,
         "scope": batch.details.get("scope", {}),
         "summary": batch.details.get("summary", {}),
+        "account_sync": batch.details.get("account_sync"),
         "departments": batch.details.get("departments", []),
         "items": batch.details.get("items", []),
     }
+
+
+@transaction.atomic
+def confirm_directory_accounts(actor, batch_id):
+    """Bind complete Feishu snapshot identities to unique ERP employee numbers."""
+    from modules.hr import services as hr_services
+    from modules.iam import services as iam_services
+
+    _require_hr_admin(actor)
+    organization_services.lock_structure_mutation()
+    batch = get_object_or_404(
+        IntegrationSyncBatch.objects.select_for_update(), pk=batch_id, tenant_key=_tenant_key()
+    )
+    if batch.details.get("account_sync"):
+        return batch
+    if (
+        batch.status != "PREVIEW"
+        or batch.mode != "DIFF"
+        or batch.details.get("scope", {}).get("complete") is not True
+    ):
+        raise HttpError(409, "请先确认首次导入并读取最新飞书差异快照")
+    if batch.created_at < timezone.now() - timedelta(hours=24):
+        raise HttpError(409, "通讯录快照已过期，请重新读取")
+    if IntegrationSyncBatch.objects.filter(tenant_key=batch.tenant_key, id__gt=batch.pk).exists():
+        raise HttpError(409, "请使用最新通讯录批次")
+    items = batch.details.get("items", [])
+    if not items:
+        raise HttpError(409, "通讯录快照没有人员")
+    eligible = [
+        item
+        for item in items
+        if item.get("classification") in {"MATCH", "DIFF", "NEW", "UNASSIGNED"}
+        and (
+            item.get("classification") not in {"NEW", "UNASSIGNED"}
+            or item.get("decision") == "IMPORT"
+        )
+    ]
+    employee_counts = Counter(row.get("employee_no") for row in items if row.get("employee_no"))
+    open_id_counts = Counter(row.get("open_id") for row in items if row.get("open_id"))
+    department_map = {
+        row.external_id: row.organization
+        for row in FeishuDepartmentMapping.objects.filter(
+            tenant_key=batch.tenant_key
+        ).select_related("organization")
+    }
+    imported_people = assignment_pending = 0
+    for item in eligible:
+        employee_no = item.get("employee_no")
+        open_id = item.get("open_id")
+        departments = item.get("department_ids", [])
+        if (
+            item.get("classification") != "NEW"
+            or item.get("decision") != "IMPORT"
+            or item.get("status") != "ACTIVE"
+            or not employee_no
+            or not open_id
+            or employee_counts[employee_no] != 1
+            or open_id_counts[open_id] != 1
+            or not item.get("name")
+            or len(departments) != 1
+            or Person.objects.filter(employee_no=employee_no).exists()
+        ):
+            continue
+        person = hr_services.save_person(
+            actor, {"employee_no": employee_no, "name": item["name"], "status": "ACTIVE"}
+        )
+        organization = department_map.get(departments[0])
+        positions = (
+            list(
+                Position.objects.filter(
+                    organization=organization,
+                    position_name=item["job_title"],
+                    status="ACTIVE",
+                )[:2]
+            )
+            if organization and organization.status == "ACTIVE" and item.get("job_title")
+            else []
+        )
+        if len(positions) == 1:
+            hr_services.change_primary_assignment(
+                actor,
+                person.pk,
+                organization.pk,
+                positions[0].pk,
+                None,
+                f"飞书通讯录账号同步批次 {batch.pk}",
+            )
+        else:
+            assignment_pending += 1
+        imported_people += 1
+    result = iam_services.sync_directory_accounts(
+        actor,
+        tenant_key=batch.tenant_key,
+        app_id=settings.FEISHU_CLIENT_ID,
+        records=eligible,
+    )
+    result["people_imported"] = imported_people
+    result["assignment_pending"] = assignment_pending
+    result["review_required"] = len(items) - len(eligible)
+    details = batch.details
+    details["account_sync"] = {**result, "at": timezone.now().isoformat(), "actor_id": actor.pk}
+    batch.details = details
+    batch.save(update_fields=["details", "updated_at"])
+    record_business_operation(
+        actor=actor,
+        action="directory_accounts.synced",
+        object_type="directory_account_sync",
+        object_id=batch.pk,
+        after={
+            key: value
+            for key, value in result.items()
+            if key
+            in {
+                "ready",
+                "accounts_created",
+                "identities_bound",
+                "people_linked",
+                "people_imported",
+                "assignment_pending",
+                "review_required",
+                "conflict",
+                "person_missing",
+                "disabled",
+                "skipped_inactive_or_missing",
+            }
+        },
+    )
+    return batch
 
 
 def directory_batch(actor, batch_id):

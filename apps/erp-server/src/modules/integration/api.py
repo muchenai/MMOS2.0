@@ -68,6 +68,14 @@ def confirm_directory_batch(request, batch_id: int):
     return services.directory_batch(request.auth, batch.pk)
 
 
+@router.post(
+    "feishu/directory/batches/{batch_id}/accounts", response={200: DirectoryBatchOut, **ERRORS}
+)
+def confirm_directory_accounts(request, batch_id: int):
+    batch = services.confirm_directory_accounts(request.auth, batch_id)
+    return services.directory_batch(request.auth, batch.pk)
+
+
 class CallbackUnavailable(Schema):
     code: str
     message: str

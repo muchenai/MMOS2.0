@@ -8,6 +8,7 @@ from .use_cases.approval_instances import (
 )
 from .use_cases.directory_review import (
     build_directory_preview,
+    confirm_directory_accounts,
     confirm_directory_batch,
     directory_batch,
     recent_directory_batches,
@@ -32,6 +33,7 @@ from .use_cases.trial_resource_processing import (
 __all__ = [
     "build_directory_preview",
     "confirm_directory_batch",
+    "confirm_directory_accounts",
     "directory_batch",
     "recent_directory_batches",
     "request_directory_sync",
