@@ -8,6 +8,8 @@ from modules.iam.models import LoginGrant
 @pytest.mark.django_db
 def test_directory_import_upserts_by_employee_no_and_keeps_absent_people():
     current = Person.objects.create(employee_no="E-1", name="旧名", status="INACTIVE")
+    current.employment_status = "LEAVING"
+    current.save(update_fields=["employment_status"])
     absent = Person.objects.create(employee_no="E-2", name="不在快照", status="ACTIVE")
 
     result = import_directory_people(
@@ -23,6 +25,7 @@ def test_directory_import_upserts_by_employee_no_and_keeps_absent_people():
     absent.refresh_from_db()
     created = Person.objects.get(employee_no="E-3")
     assert (current.name, current.status, current.person_type) == ("新名", "ACTIVE", "INTERNAL")
+    assert current.employment_status == "LEAVING"
     assert (absent.name, absent.status) == ("不在快照", "ACTIVE")
     assert (created.name, created.status, created.person_type) == ("新增", "INACTIVE", "INTERNAL")
     assert result == {

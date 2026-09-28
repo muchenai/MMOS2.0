@@ -2179,6 +2179,8 @@ export interface components {
         PersonOut: {
             /** Employee No */
             employee_no: string | null;
+            /** Employment Status */
+            employment_status?: ("EMPLOYED" | "LEAVING" | "LEFT") | null;
             /** Manager Id */
             manager_id: number | null;
             /** Name */

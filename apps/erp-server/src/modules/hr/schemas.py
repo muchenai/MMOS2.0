@@ -17,6 +17,7 @@ class PersonOut(PersonInput):
     person_type: str
     employee_no: str | None
     status: str
+    employment_status: Literal["EMPLOYED", "LEAVING", "LEFT"] | None = None
     organization_id: int | None
     position_id: int | None
     position_name: str | None = None
