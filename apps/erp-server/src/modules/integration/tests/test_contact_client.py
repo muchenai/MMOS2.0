@@ -261,3 +261,94 @@ def test_network_errors_do_not_expose_credentials(settings_app):
     with pytest.raises(FeishuError) as error:
         FeishuContactClient(httpx.MockTransport(handler)).fetch_contact("ou_1")
     assert str(error.value) == "feishu_unavailable"
+
+
+def test_organization_snapshot_keeps_open_department_ids_and_job_titles(settings_app):
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        path = request.url.path
+        if path.endswith("tenant_access_token/internal"):
+            body = {"code": 0, "tenant_access_token": "t-test"}
+        elif path.endswith("/scopes"):
+            body = {
+                "code": 0,
+                "data": {"department_ids": ["D1"], "user_ids": [], "has_more": False},
+            }
+        elif path.endswith("/departments/D1/children"):
+            body = _directory_page([{"open_department_id": "od-1"}])
+        elif path.endswith("/users/find_by_department"):
+            body = _directory_page([_directory_user("ou-1", "E-1")])
+        elif path.endswith("/users/batch"):
+            body = {
+                "code": 0,
+                "data": {
+                    "items": [
+                        {
+                            **_directory_user("ou-1", "E-1"),
+                            "department_ids": ["od-1"],
+                            "job_title": "工程师",
+                        }
+                    ]
+                },
+            }
+        elif path.endswith("/departments/D1") or path.endswith("/departments/od-1"):
+            body = {
+                "code": 0,
+                "data": {
+                    "department": {
+                        "open_department_id": "od-1",
+                        "name": "研发部",
+                        "parent_department_id": "0",
+                    }
+                },
+            }
+        else:
+            raise AssertionError(path)
+        return httpx.Response(200, json=body)
+
+    result = FeishuContactClient(httpx.MockTransport(handler)).organization_snapshot()
+    assert result["scope"] == {"department_ids": ["D1"], "user_ids": [], "complete": True}
+    assert result["departments"] == [
+        {"external_id": "od-1", "name": "研发部", "parent_external_id": "0"}
+    ]
+    assert result["users"][0]["department_ids"] == ["od-1"]
+    assert result["users"][0]["job_title"] == "工程师"
+    assert any(r.url.path.endswith("/departments/od-1") for r in requests)
+
+
+def test_organization_snapshot_includes_visible_empty_department(settings_app):
+    def handler(request):
+        path = request.url.path
+        if path.endswith("tenant_access_token/internal"):
+            body = {"code": 0, "tenant_access_token": "t-test"}
+        elif path.endswith("/scopes"):
+            body = {
+                "code": 0,
+                "data": {"department_ids": ["D1"], "user_ids": [], "has_more": False},
+            }
+        elif path.endswith("/departments/D1/children") or path.endswith(
+            "/users/find_by_department"
+        ):
+            body = _directory_page([])
+        elif path.endswith("/departments/D1") or path.endswith("/departments/od-1"):
+            body = {
+                "code": 0,
+                "data": {
+                    "department": {
+                        "open_department_id": "od-1",
+                        "name": "空部门",
+                        "parent_department_id": "0",
+                    }
+                },
+            }
+        else:
+            raise AssertionError(path)
+        return httpx.Response(200, json=body)
+
+    result = FeishuContactClient(httpx.MockTransport(handler)).organization_snapshot()
+    assert result["users"] == []
+    assert result["departments"] == [
+        {"external_id": "od-1", "name": "空部门", "parent_external_id": "0"}
+    ]

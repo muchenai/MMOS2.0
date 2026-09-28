@@ -15,6 +15,8 @@ import { ApplicationDetail } from "./ApplicationDetail";
 import { ApplicationList } from "./ApplicationList";
 import { TrialDetail, TrialsList } from "./TrialsPage";
 import { ReservedStagePage } from "./ReservedStagePage";
+import { OrganizationPage } from "./OrganizationPage";
+import { DirectorySyncPage } from "./DirectorySyncPage";
 
 export default function BusinessPages({
   path,
@@ -26,7 +28,9 @@ export default function BusinessPages({
   navigate: (path: string) => void;
 }) {
   if (path === "/people" && capabilities.manage_people)
-    return <MasterDataPage key="people" kind="people" />;
+    return <MasterDataPage key="people" kind="people" manageAssignments={capabilities.manage_assignments} manageDirectorySync={capabilities.manage_directory_sync} />;
+  if (path === "/organization" && capabilities.manage_organization) return <OrganizationPage />;
+  if (path === "/directory-sync" && capabilities.manage_directory_sync) return <DirectorySyncPage navigate={navigate} />;
   if (path === "/customers" && capabilities.manage_customers)
     return <MasterDataPage key="customers" kind="customers" />;
   if (path === "/person-links" && capabilities.manage_person_links)

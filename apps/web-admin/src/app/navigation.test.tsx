@@ -41,6 +41,18 @@ describe("buildNavigation", () => {
     expect(serialized).not.toContain("项目主库");
   });
 
+  it("shows organization and directory administration only with their permissions", () => {
+    const denied = JSON.stringify(buildNavigation({ capabilities: base, canReadAudit: false }));
+    expect(denied).not.toContain("组织与职位维护");
+    expect(denied).not.toContain("飞书通讯录导入");
+    const allowed = JSON.stringify(buildNavigation({
+      capabilities: { ...base, manage_organization: true, manage_directory_sync: true },
+      canReadAudit: false,
+    }));
+    expect(allowed).toContain("组织与职位维护");
+    expect(allowed).toContain("飞书通讯录导入");
+  });
+
   it("finds a child label for deep detail paths", () => {
     const items = buildNavigation({ capabilities: base, canReadAudit: false });
 

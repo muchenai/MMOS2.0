@@ -18,6 +18,9 @@ class Capabilities(Schema):
     manage_all_projects: bool
     manage_customers: bool
     manage_people: bool
+    manage_organization: bool = False
+    manage_assignments: bool = False
+    manage_directory_sync: bool = False
     manage_person_links: bool
     person_id: int | None
 

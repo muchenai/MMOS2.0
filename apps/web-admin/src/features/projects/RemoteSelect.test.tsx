@@ -49,3 +49,12 @@ it("reaches subsequent option pages and preserves the selected person's label", 
   fireEvent.click(await screen.findByText("第二页人员"));
   expect(screen.getAllByText("第二页人员").length).toBeGreaterThan(0);
 });
+
+it("omits an excluded person from supervisor choices", async () => {
+  get.mockResolvedValue({ data: { count: 2, items: [{ person_id: 7, employee_no: "E007", name: "本人" }, { person_id: 8, employee_no: "E008", name: "主管" }] }, response: new Response() });
+  render(<RemoteSelect kind="hrPeople" excludeId={7} />);
+  fireEvent.mouseDown(screen.getByRole("combobox"));
+  expect(await screen.findByText("E008 · 主管")).toBeInTheDocument();
+  expect(screen.queryByText("E007 · 本人")).not.toBeInTheDocument();
+  expect(get).toHaveBeenCalledWith("/api/v1/hr/people", expect.objectContaining({ params: { query: { search: "", offset: 0, limit: 20 } } }));
+});

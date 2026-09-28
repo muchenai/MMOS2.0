@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Literal
 
 from pydantic import Field
@@ -16,8 +17,40 @@ class PersonOut(PersonInput):
     person_type: str
     employee_no: str | None
     status: str
+    organization_id: int | None
+    position_id: int | None
+    manager_id: int | None
 
 
 class PeoplePage(StrictSchema):
     items: list[PersonOut]
     count: int
+
+
+class AssignmentInput(StrictSchema):
+    organization_id: int = Field(gt=0)
+    position_id: int | None = Field(default=None, gt=0)
+    manager_id: int | None = Field(default=None, gt=0)
+    reason: str = Field(min_length=1, max_length=1000)
+
+
+class AssignmentOut(StrictSchema):
+    assignment_id: int
+    organization_id: int
+    position_id: int | None
+    manager_id: int | None
+    effective_from: date
+    effective_to: date | None
+    status: str
+    changed_by_id: int | None
+    change_reason: str
+
+
+class AssignmentHistoryEntry(AssignmentOut):
+    organization_name: str
+    position_name: str | None
+    manager_name: str | None
+
+
+class AssignmentHistoryPage(StrictSchema):
+    items: list[AssignmentHistoryEntry]

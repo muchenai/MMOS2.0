@@ -107,6 +107,14 @@ V1_ADDITIONS = {
         "last_error_at",
         "processed_at",
     },
+    "IntegrationSyncBatch": {
+        "mode",
+        "tenant_key",
+        "requested_by",
+        "confirmed_by",
+        "confirmed_at",
+        "error_code",
+    },
     "ApprovalInstance": {
         "approval_type",
         "object_type",

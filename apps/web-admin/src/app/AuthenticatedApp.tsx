@@ -26,9 +26,8 @@ export function AuthenticatedApp({
   if (!user) return null;
 
   const navigate = (destination: string) => {
-    const nextPath = normalizePath(destination);
-    window.history.pushState(null, "", nextPath);
-    setPath(nextPath);
+    window.history.pushState(null, "", destination);
+    setPath(normalizePath(window.location.pathname));
     window.requestAnimationFrame(() =>
       document.getElementById("page-title")?.focus(),
     );

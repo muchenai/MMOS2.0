@@ -1,4 +1,6 @@
+from django.conf import settings
 from django.db import models
+from django.db.models import Q
 
 
 class Person(models.Model):
@@ -56,11 +58,23 @@ class EmploymentAssignment(models.Model):
     is_primary = models.BooleanField(default=True)
     status = models.CharField(max_length=16, default="ACTIVE")
     source_change_id = models.BigIntegerField(null=True, blank=True)
+    changed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT
+    )
+    change_reason = models.CharField(max_length=1000, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         db_table = "employment_assignment"
+        permissions = [("manage_assignment", "维护人员任职")]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["person"],
+                condition=Q(is_primary=True, status="ACTIVE", effective_to__isnull=True),
+                name="hr_one_current_primary_assignment",
+            )
+        ]
 
     def __str__(self):
         return f"{self.person_id} {self.effective_from}"

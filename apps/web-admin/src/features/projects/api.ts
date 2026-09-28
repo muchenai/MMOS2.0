@@ -2,7 +2,11 @@ import type { components } from "@enterprise-erp/api-client";
 import { erpApi } from "../../shared/api/client";
 
 export type Schema = components["schemas"];
-export type Capabilities = Schema["Capabilities"];
+export type Capabilities = Omit<Schema["Capabilities"], "manage_organization" | "manage_assignments" | "manage_directory_sync"> & {
+  manage_organization?: boolean;
+  manage_assignments?: boolean;
+  manage_directory_sync?: boolean;
+};
 export type Project = Schema["ProjectOut"];
 export type Query = { search: string; offset: number; limit: number };
 export type RequirementQuery = Query & {
@@ -200,6 +204,34 @@ export const api = {
           }),
         )
       : result(erpApi.POST("/api/v1/hr/people", { body })),
+  assignmentHistory: (person_id: number, signal: AbortSignal) =>
+    result(erpApi.GET("/api/v1/hr/people/{person_id}/assignments", { params: { path: { person_id } }, signal })),
+  changeAssignment: (person_id: number, body: Schema["AssignmentInput"]) =>
+    result(erpApi.POST("/api/v1/hr/people/{person_id}/assignments", { params: { path: { person_id } }, body })),
+  departments: (signal: AbortSignal) =>
+    result(erpApi.GET("/api/v1/organization/departments", { signal })),
+  createDepartment: (body: Schema["OrganizationInput"]) =>
+    result(erpApi.POST("/api/v1/organization/departments", { body })),
+  updateDepartment: (organization_id: number, body: Schema["OrganizationInput"]) =>
+    result(erpApi.PATCH("/api/v1/organization/departments/{organization_id}", { params: { path: { organization_id } }, body })),
+  positions: (signal: AbortSignal) =>
+    result(erpApi.GET("/api/v1/organization/positions", { signal })),
+  createPosition: (body: Schema["PositionInput"]) =>
+    result(erpApi.POST("/api/v1/organization/positions", { body })),
+  updatePosition: (position_id: number, body: Schema["PositionInput"]) =>
+    result(erpApi.PATCH("/api/v1/organization/positions/{position_id}", { params: { path: { position_id } }, body })),
+  directoryBatches: (signal: AbortSignal) =>
+    result(erpApi.GET("/api/v1/integrations/feishu/directory/batches", { signal })),
+  directoryBatch: (batch_id: number, signal: AbortSignal) =>
+    result(erpApi.GET("/api/v1/integrations/feishu/directory/batches/{batch_id}", { params: { path: { batch_id } }, signal })),
+  requestDirectoryBatch: () =>
+    result(erpApi.POST("/api/v1/integrations/feishu/directory/batches")),
+  resolveDirectoryDepartment: (batch_id: number, external_id: string, body: Schema["DepartmentResolution"]) =>
+    result(erpApi.PATCH("/api/v1/integrations/feishu/directory/batches/{batch_id}/departments/{external_id}", { params: { path: { batch_id, external_id } }, body })),
+  resolveDirectoryItem: (batch_id: number, open_id: string, body: Schema["ItemResolution"]) =>
+    result(erpApi.PATCH("/api/v1/integrations/feishu/directory/batches/{batch_id}/items/{open_id}", { params: { path: { batch_id, open_id } }, body })),
+  confirmDirectoryBatch: (batch_id: number) =>
+    result(erpApi.POST("/api/v1/integrations/feishu/directory/batches/{batch_id}/confirm", { params: { path: { batch_id } } })),
   customers: (query: Query, signal: AbortSignal) =>
     result(
       erpApi.GET("/api/v1/annotation-projects/customers", {

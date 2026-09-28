@@ -6,6 +6,7 @@ import { FieldInputs } from "./Fields";
 import { masterDataStatusLabel, type Field } from "./fieldDefinitions";
 import { ResourceState } from "./ResourceState";
 import { useMutation, useResource } from "./useResource";
+import { AssignmentButton } from "./AssignmentButton";
 
 const personFields: Field[] = [
   { name: "employee_no", label: "员工编号", required: true, max: 64 },
@@ -101,10 +102,9 @@ function MasterForm({
       </Space>
     </Form>
   );
-  if (people) return form;
   return (
     <Modal
-      title={row ? "管理客户" : "新建客户"}
+      title={row ? (people ? "编辑人员" : "管理客户") : (people ? "新建人员" : "新建客户")}
       open
       footer={null}
       destroyOnHidden
@@ -119,8 +119,8 @@ function MasterForm({
     </Modal>
   );
 }
-export function MasterDataPage({ kind }: { kind: "people" | "customers" }) {
-  const [search, setSearch] = useState("");
+export function MasterDataPage({ kind, manageAssignments = false, manageDirectorySync = false }: { kind: "people" | "customers"; manageAssignments?: boolean; manageDirectorySync?: boolean }) {
+  const [search, setSearch] = useState(() => kind === "people" ? new URLSearchParams(window.location.search).get("search") ?? "" : "");
   const [page, setPage] = useState(1);
   const loader = useCallback(
     async (signal: AbortSignal) => {
@@ -170,6 +170,8 @@ export function MasterDataPage({ kind }: { kind: "people" | "customers" }) {
   return (
     <LoadedMasterDataPage
       kind={kind}
+      manageAssignments={manageAssignments}
+      manageDirectorySync={manageDirectorySync}
       search={search}
       page={page}
       state={{ data: state.data, reload: state.reload, deny: state.deny }}
@@ -190,6 +192,8 @@ export function MasterDataPage({ kind }: { kind: "people" | "customers" }) {
 // unmounts this component, discarding the copy and any pending form callbacks.
 function LoadedMasterDataPage({
   kind,
+  manageAssignments,
+  manageDirectorySync,
   search,
   page,
   state,
@@ -197,6 +201,8 @@ function LoadedMasterDataPage({
   onPageChange,
 }: {
   kind: "people" | "customers";
+  manageAssignments: boolean;
+  manageDirectorySync: boolean;
   search: string;
   page: number;
   state: {
@@ -212,11 +218,12 @@ function LoadedMasterDataPage({
   return (
     <EntityListPage
       title={kind === "people" ? "人员维护" : "客户管理"}
-      actions={
+      actions={<Space>
         <Button type="primary" onClick={() => setEdit(null)}>
           新建{title}
         </Button>
-      }
+        {kind === "people" && manageDirectorySync && <Button href="/directory-sync">飞书通讯录导入</Button>}
+      </Space>}
     >
       {edit !== undefined && (
         <MasterForm
@@ -279,9 +286,9 @@ function LoadedMasterDataPage({
           {
             title: "操作",
             render: (_, row) => (
-              <Button onClick={() => setEdit(row)}>
-                {kind === "customers" ? "管理客户" : "编辑人员"}
-              </Button>
+              <Space><Button onClick={() => setEdit(row)}>{kind === "customers" ? "管理客户" : "编辑人员"}</Button>
+                {kind === "people" && manageAssignments && <AssignmentButton person={row} />}
+              </Space>
             ),
           },
         ]}

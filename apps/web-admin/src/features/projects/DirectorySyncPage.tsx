@@ -1,0 +1,84 @@
+import { useCallback, useEffect, useState } from "react";
+import { Alert, Button, Descriptions, Form, Input, Modal, Select, Space, Table, Tabs, Tag } from "antd";
+import { EntityListPage } from "@enterprise-erp/ui";
+import { api, type Schema } from "./api";
+import { ResourceState } from "./ResourceState";
+import { useMutation, useResource } from "./useResource";
+
+type Batch = Schema["DirectoryBatchOut"];
+type Review = { kind: "department"; row: Schema["DepartmentPreview"] } | { kind: "item"; row: Schema["UserPreview"] };
+
+function reviewValues(review: Review) {
+  if (review.kind === "department") return {
+    action: review.row.decision === "REVIEW" ? undefined : review.row.decision,
+    organization_id: review.row.organization_id ?? undefined,
+  };
+  return {
+    action: review.row.decision === "REVIEW" ? undefined : review.row.decision,
+    department_id: review.row.chosen_department_id ?? undefined,
+    position_id: review.row.chosen_position_id ?? undefined,
+    position_name: review.row.chosen_position_name ?? "",
+  };
+}
+
+export function DirectorySyncPage({ navigate }: { navigate: (path: string) => void }) {
+  const list = useResource(useCallback((signal: AbortSignal) => api.directoryBatches(signal), []));
+  const [selectedId, setSelectedId] = useState<number>();
+  const [review, setReview] = useState<Review>();
+  const [form] = Form.useForm();
+  useEffect(() => {
+    if (review) {
+      form.resetFields();
+      form.setFieldsValue(reviewValues(review));
+    }
+  }, [form, review]);
+  const reviewDepartmentId = Form.useWatch("department_id", form);
+  const [peoplePage, setPeoplePage] = useState(1);
+  const [peoplePageSize, setPeoplePageSize] = useState(20);
+  const [activePreviewTab, setActivePreviewTab] = useState("departments");
+  const detail = useResource(useCallback(async (signal: AbortSignal) => selectedId ? api.directoryBatch(selectedId, signal) : null, [selectedId]));
+  const departments = useResource(useCallback((signal: AbortSignal) => api.departments(signal), []));
+  const positions = useResource(useCallback((signal: AbortSignal) => api.positions(signal), []));
+  const mutation = useMutation();
+  const batch = detail.data;
+  const editable = batch?.mode === "INITIAL" && batch.status === "PREVIEW";
+  const mappedDepartmentId = batch?.departments.find((item) => item.external_id === reviewDepartmentId)?.organization_id;
+  const refresh = () => { list.reload(); detail.reload(); };
+  const run = (work: () => Promise<Batch>) => void mutation.run(work, (updated) => { setSelectedId(updated.id); setReview(undefined); refresh(); });
+  return <EntityListPage title="飞书通讯录导入" actions={<Space><Button type="primary" loading={mutation.pending} onClick={() => run(api.requestDirectoryBatch)}>发起导入</Button><Button onClick={refresh}>刷新批次</Button></Space>}>
+    <Alert type="info" title="导入先生成快照供核对。首次导入可处理待确认项并确认；后续批次只展示差异，请到人员维护页人工调整。" style={{ marginBottom: 16 }} />
+    {mutation.error && <Alert type="error" title={mutation.error.message} style={{ marginBottom: 16 }} />}
+    {!list.data ? <ResourceState error={list.error} reload={list.reload} /> : <Table rowKey="id" dataSource={list.data} pagination={false} columns={[
+      { title: "批次", dataIndex: "id" }, { title: "创建时间", dataIndex: "created_at" },
+      { title: "类型", dataIndex: "mode", render: (value: string) => value === "INITIAL" ? "首次导入" : "差异快照" },
+      { title: "状态", dataIndex: "status", render: (value: string) => <Tag>{value}</Tag> },
+      { title: "操作", render: (_, row: Batch) => <Button onClick={() => { setPeoplePage(1); setActivePreviewTab("departments"); setSelectedId(row.id); }}>查看预览</Button> },
+    ]} />}
+    {selectedId && <Modal open title={`导入批次 #${selectedId}`} width={980} footer={null} onCancel={() => setSelectedId(undefined)} destroyOnHidden>
+      {!batch ? <ResourceState error={detail.error} reload={detail.reload} /> : <>
+        <Descriptions size="small" column={2} items={[{ key: "status", label: "状态", children: batch.status }, { key: "mode", label: "类型", children: batch.mode === "INITIAL" ? "首次导入" : "差异快照" }, { key: "scope", label: "读取范围", children: <pre>{JSON.stringify(batch.scope, null, 2)}</pre> }, { key: "summary", label: "汇总", children: <pre>{JSON.stringify(batch.summary, null, 2)}</pre> }, ...(batch.error_code ? [{ key: "error", label: "错误码", children: batch.error_code }] : [])]} />
+        {batch.mode === "DIFF" && <Alert type="warning" title="差异仅供查看。请到人员维护页人工更新任职资料。" action={<Button onClick={() => navigate("/people")}>前往人员维护</Button>} />}
+        <Tabs activeKey={activePreviewTab} onChange={setActivePreviewTab} items={[
+          { key: "departments", label: `部门预览 (${batch.departments.length})`, children: <Table rowKey="external_id" dataSource={batch.departments} pagination={false} scroll={{ x: 750 }} columns={[{ title: "外部编号", dataIndex: "external_id" }, { title: "名称", dataIndex: "name" }, { title: "上级编号", dataIndex: "parent_external_id" }, { title: "分类", dataIndex: "classification" }, { title: "处理", dataIndex: "decision" }, { title: "操作", render: (_, row: Schema["DepartmentPreview"]) => editable && row.decision !== "KEEP" ? <Button onClick={() => setReview({ kind: "department", row })}>处理</Button> : batch.mode === "DIFF" && row.classification !== "MAPPED" ? <Button onClick={() => navigate(row.organization_id ? `/organization?department=${row.organization_id}` : "/organization")}>维护部门</Button> : null }]} /> },
+          { key: "people", label: `人员预览 (${batch.items.length})`, children: <Table rowKey="open_id" dataSource={batch.items} pagination={{ current: Math.min(peoplePage, Math.max(1, Math.ceil(batch.items.length / peoplePageSize))), pageSize: peoplePageSize, showSizeChanger: true, pageSizeOptions: [20, 50], onChange: (page, size) => { setPeoplePage(page); setPeoplePageSize(size); } }} scroll={{ x: 1050 }} columns={[{ title: "员工编号", dataIndex: "employee_no" }, { title: "姓名", dataIndex: "name" }, { title: "职位", dataIndex: "job_title" }, { title: "部门编号", dataIndex: "department_ids", render: (ids: string[]) => ids.join("、") }, { title: "分类", dataIndex: "classification" }, { title: "处理", dataIndex: "decision" }, { title: "操作", render: (_, row: Schema["UserPreview"]) => editable && row.decision !== "KEEP" ? <Button onClick={() => setReview({ kind: "item", row })}>处理</Button> : batch.mode === "DIFF" && row.classification !== "MATCH" ? <Button onClick={() => navigate(row.employee_no ? `/people?search=${encodeURIComponent(row.employee_no)}` : "/people")}>维护人员</Button> : null }]} /> },
+        ]} />
+        {editable && <Space><Button type="primary" disabled={batch.departments.some((row) => row.decision === "REVIEW") || batch.items.some((row) => row.decision === "REVIEW")} loading={mutation.pending} onClick={() => run(() => api.confirmDirectoryBatch(batch.id))}>确认首次导入</Button><Button onClick={refresh}>刷新状态</Button></Space>}
+      </>}
+    </Modal>}
+    {review && batch && <Modal open title={review.kind === "department" ? `处理部门：${review.row.name}` : `处理人员：${review.row.name}`} footer={null} onCancel={() => setReview(undefined)} destroyOnHidden>
+      <Form form={form} layout="vertical" preserve={false} onFinish={(values) => {
+        if (review.kind === "department") run(() => api.resolveDirectoryDepartment(batch.id, review.row.external_id, values as Schema["DepartmentResolution"]));
+        else run(() => api.resolveDirectoryItem(batch.id, review.row.open_id, values as Schema["ItemResolution"]));
+      }}>
+        <Form.Item name="action" label="处理方式" rules={[{ required: true }]}><Select options={review.kind === "department" ? [{ value: "CREATE", label: "创建部门" }, { value: "USE", label: "映射到已有部门" }] : [{ value: "IMPORT", label: "导入" }, { value: "SKIP", label: "跳过" }]} /></Form.Item>
+        {review.kind === "department" ? <Form.Item noStyle shouldUpdate={(previous, current) => previous.action !== current.action}>{({ getFieldValue }) => getFieldValue("action") === "USE" && <Form.Item name="organization_id" label="已有部门" rules={[{ required: true }]}><Select options={(departments.data ?? []).filter((item) => item.status === "ACTIVE").map((item) => ({ value: item.organization_id, label: item.organization_name }))} /></Form.Item>}</Form.Item> :
+          <Form.Item noStyle shouldUpdate={(previous, current) => previous.action !== current.action}>{({ getFieldValue }) => getFieldValue("action") === "IMPORT" && <>
+            <Form.Item name="department_id" label="导入部门" rules={[{ required: true }]}><Select onChange={() => form.setFieldValue("position_id", undefined)} options={batch.departments.map((item) => ({ value: item.external_id, label: item.name }))} /></Form.Item>
+            <Form.Item name="position_id" label="已有职位"><Select allowClear disabled={!mappedDepartmentId} options={(positions.data ?? []).filter((item) => item.status === "ACTIVE" && item.organization_id === mappedDepartmentId).map((item) => ({ value: item.position_id, label: item.position_name }))} /></Form.Item>
+            <Form.Item name="position_name" label="新职位名称"><Input maxLength={128} placeholder="无已有职位时填写" /></Form.Item>
+          </>}</Form.Item>}
+        <Space><Button type="primary" htmlType="submit" loading={mutation.pending}>保存处理</Button><Button onClick={() => setReview(undefined)}>取消</Button></Space>
+      </Form>
+    </Modal>}
+  </EntityListPage>;
+}

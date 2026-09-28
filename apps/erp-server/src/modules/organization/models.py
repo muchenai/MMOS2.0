@@ -15,6 +15,7 @@ class Organization(models.Model):
 
     class Meta:
         db_table = "organization"
+        permissions = [("manage_structure", "维护组织和职位结构")]
 
     def __str__(self):
         return f"{self.organization_code} {self.organization_name}"
@@ -34,3 +35,26 @@ class Position(models.Model):
 
     def __str__(self):
         return f"{self.position_code} {self.position_name}"
+
+
+class FeishuDepartmentMapping(models.Model):
+    mapping_id = models.BigAutoField(primary_key=True)
+    tenant_key = models.CharField(max_length=128)
+    external_id = models.CharField(max_length=128)
+    organization = models.ForeignKey(
+        Organization, on_delete=models.PROTECT, related_name="feishu_department_mappings"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenant_key", "external_id"], name="organization_feishu_external_unique"
+            ),
+            models.UniqueConstraint(
+                fields=["tenant_key", "organization"], name="organization_feishu_org_unique"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.tenant_key} {self.external_id}"

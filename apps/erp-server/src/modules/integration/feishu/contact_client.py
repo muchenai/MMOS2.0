@@ -239,3 +239,122 @@ class FeishuContactClient:
                     raise FeishuError("upstream_invalid")
                 self._merge_users(merged, data["items"])
             return [merged[key] for key in sorted(merged)]
+
+    @sensitive_variables()
+    def organization_snapshot(self) -> dict:
+        """Read a complete app-visible snapshot using open department IDs consistently."""
+        visible_users = self.list_directory_users()
+        with httpx.Client(timeout=20, follow_redirects=False, transport=self.transport) as client:
+            token = self._json(
+                client,
+                "POST",
+                TENANT_TOKEN_URL,
+                json={
+                    "app_id": settings.FEISHU_CLIENT_ID,
+                    "app_secret": settings.FEISHU_CLIENT_SECRET,
+                },
+            )
+            headers = {"Authorization": f"Bearer {identifier(token, 'tenant_access_token', 4096)}"}
+            scope_departments, scope_users = self._scope_ids(client, headers)
+            visible_department_ids = set()
+            for scope_id in scope_departments:
+                if scope_id != "0":
+                    data = self._json(
+                        client,
+                        "GET",
+                        DEPARTMENTS_URL + quote(scope_id, safe=""),
+                        headers=headers,
+                        params={"department_id_type": "department_id"},
+                    ).get("data")
+                    department = data.get("department") if isinstance(data, dict) else None
+                    if not isinstance(department, dict):
+                        raise FeishuError("snapshot_incomplete")
+                    visible_department_ids.add(identifier(department, "open_department_id"))
+                for page in self._paged_items(
+                    client,
+                    headers,
+                    DEPARTMENTS_URL + quote(scope_id, safe="") + "/children",
+                    {"department_id_type": "department_id", "fetch_child": "true"},
+                ):
+                    for child in page:
+                        if not isinstance(child, dict):
+                            raise FeishuError("upstream_invalid")
+                        visible_department_ids.add(identifier(child, "open_department_id"))
+            users = []
+            for offset in range(0, len(visible_users), 50):
+                open_ids = [row["open_id"] for row in visible_users[offset : offset + 50]]
+                data = self._json(
+                    client,
+                    "GET",
+                    BATCH_USERS_URL,
+                    headers=headers,
+                    params={
+                        "user_id_type": "open_id",
+                        "department_id_type": "open_department_id",
+                        "user_ids": open_ids,
+                    },
+                ).get("data")
+                if not isinstance(data, dict) or not isinstance(data.get("items"), list):
+                    raise FeishuError("snapshot_incomplete")
+                for item in data["items"]:
+                    identity = _directory_user(item)
+                    department_ids = _id_list(item.get("department_ids", []))
+                    title = item.get("job_title", "")
+                    if not isinstance(title, str) or len(title) > 128:
+                        raise FeishuError("upstream_invalid")
+                    users.append(
+                        {
+                            **identity,
+                            "department_ids": _unique(department_ids),
+                            "job_title": title.strip(),
+                        }
+                    )
+            by_id = {row["open_id"]: row for row in users}
+            if len(by_id) != len(visible_users) or set(by_id) != {
+                row["open_id"] for row in visible_users
+            }:
+                raise FeishuError("snapshot_incomplete")
+            departments = {}
+            pending = visible_department_ids | {
+                department_id for user in users for department_id in user["department_ids"]
+            }
+            while pending:
+                department_id = pending.pop()
+                if department_id in departments or department_id == "0":
+                    continue
+                data = self._json(
+                    client,
+                    "GET",
+                    DEPARTMENTS_URL + quote(department_id, safe=""),
+                    headers=headers,
+                    params={"department_id_type": "open_department_id"},
+                ).get("data")
+                department = data.get("department") if isinstance(data, dict) else None
+                if not isinstance(department, dict):
+                    raise FeishuError("snapshot_incomplete")
+                external_id = identifier(department, "open_department_id")
+                name = department.get("name")
+                parent_id = department.get("parent_department_id")
+                if (
+                    external_id != department_id
+                    or not isinstance(name, str)
+                    or not name.strip()
+                    or (not isinstance(parent_id, str) or not parent_id.strip())
+                ):
+                    raise FeishuError("upstream_invalid")
+                departments[external_id] = {
+                    "external_id": external_id,
+                    "name": name.strip(),
+                    "parent_external_id": parent_id,
+                }
+                if parent_id != "0" and parent_id not in departments:
+                    pending.add(parent_id)
+            return {
+                "scope": {
+                    "department_ids": scope_departments,
+                    "user_ids": scope_users,
+                    "complete": True,
+                },
+                "departments": [departments[key] for key in sorted(departments)],
+                "users": [by_id[key] for key in sorted(by_id)],
+            }

@@ -1,5 +1,6 @@
 """所属模块数据；历史 JSON 骨架仅保留存量结构，不代表业务实现完成。"""
 
+from django.conf import settings
 from django.db import models
 
 
@@ -65,6 +66,24 @@ class IntegrationInboxEvent(models.Model):
 class IntegrationSyncBatch(models.Model):
     id = models.BigAutoField(primary_key=True)
     status = models.CharField(max_length=32, default="ACTIVE")
+    mode = models.CharField(max_length=16, default="INITIAL")
+    tenant_key = models.CharField(max_length=128, blank=True, default="")
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="requested_directory_syncs",
+    )
+    confirmed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="confirmed_directory_syncs",
+    )
+    confirmed_at = models.DateTimeField(null=True, blank=True)
+    error_code = models.CharField(max_length=64, blank=True, default="")
     details = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
