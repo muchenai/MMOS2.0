@@ -40,18 +40,11 @@ Vite 本地开发入口则改为 `http://localhost:5173/api/v1/iam/feishu/callba
 
 应用可用范围必须覆盖被查询员工。只按工号匹配 `Person`，禁止姓名或邮箱兜底。
 
-登录失败时仍然不能改成拉取全员通讯录。需要把组织人员写入本地人员主库时，单独执行：
-
-```bash
-docker compose -f deploy/compose/compose.yaml exec erp-server python manage.py sync_feishu_directory
-```
-
-直接运行 Django 时使用同一组环境变量执行 `python manage.py sync_feishu_directory`。
-命令用应用身份读取当前应用可见的部门树（含子部门）、根部门成员，以及通讯录范围里单独授权的用户，
-再按员工编号写入 `Person`。没有工号或姓名的成员只计数跳过，不编造员工编号。
-相同员工编号只更新姓名和在职状态；快照里没有的本地人员保持原状，不能解释为离职。
-命令不创建登录授权。用户组读取权限未开通时不会从用户组补人。
-重复执行是安全的。配置了多个允许租户时命令拒绝写入。
+登录失败时仍然不能改成拉取全员通讯录。原 `sync_feishu_directory` 直写命令已停用，
+避免绕过人事管理员的预览和确认。组织与任职首次导入须在管理端生成飞书快照，
+核对应用可见范围并处理冲突后确认；再次读取只显示差异，详见
+[组织与任职维护手册](organization-assignment-v1.md)。导入不会创建登录授权，
+快照未出现的本地人员也不会被视作离职。
 
 Compose 自动读取根目录 `.env` 并注入变量；直接运行 Django 不自动加载该文件，
 应在终端/IDE 设置相同环境变量。不要把线上密钥放进命令历史。

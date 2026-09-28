@@ -9,6 +9,11 @@ from .use_cases.trial_resource_processing import RetryableInboxProcessingError
 
 
 @shared_task(bind=True, autoretry_for=(Exception,), retry_backoff=True, max_retries=3)
+def build_directory_preview_task(self, batch_id: int):
+    return services.build_directory_preview(batch_id).pk
+
+
+@shared_task(bind=True, autoretry_for=(Exception,), retry_backoff=True, max_retries=3)
 def sync_feishu_approval_event(self, event_id: int) -> None:
     """异步审批同步占位入口；详情查询和业务分发在后续批次实现。"""
     services.mark_approval_event_processing(event_id)

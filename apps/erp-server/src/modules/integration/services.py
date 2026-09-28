@@ -6,6 +6,15 @@ from .use_cases.approval_instances import (
     apply_feishu_approval_instance,
     normalize_approval_instance,
 )
+from .use_cases.directory_review import (
+    build_directory_preview,
+    confirm_directory_batch,
+    directory_batch,
+    recent_directory_batches,
+    request_directory_sync,
+    resolve_directory_department,
+    resolve_directory_item,
+)
 from .use_cases.events import ingest_feishu_approval_event, mark_approval_event_processing
 from .use_cases.trial_resource_dispatch import (
     dispatch_trial_resource_request,
@@ -21,6 +30,13 @@ from .use_cases.trial_resource_processing import (
 )
 
 __all__ = [
+    "build_directory_preview",
+    "confirm_directory_batch",
+    "directory_batch",
+    "recent_directory_batches",
+    "request_directory_sync",
+    "resolve_directory_department",
+    "resolve_directory_item",
     "AUTHORIZE_URL",
     "FeishuError",
     "FeishuOAuthClient",

@@ -18,6 +18,7 @@ from modules.audit.services import record_security_event
 from modules.integration.services import AUTHORIZE_URL, FeishuError, FeishuOAuthClient
 
 from .models import FeishuIdentity, LoginGrant, OAuthAttempt, User
+from .use_cases.hr_roles import initialize_hr_roles  # noqa: F401
 from .use_cases.person_links import active_person_id, link_person, user_options  # noqa: F401
 from .use_cases.project_roles import initialize_project_roles  # noqa: F401
 

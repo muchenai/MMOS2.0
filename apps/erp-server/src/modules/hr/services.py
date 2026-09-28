@@ -1,6 +1,10 @@
 """HR 公开用例入口；事务由内部用例持有。"""
 
-from .use_cases.assignment import apply_assignment_approval
+from .use_cases.assignment import (
+    apply_assignment_approval,
+    assignment_history,
+    change_primary_assignment,
+)
 from .use_cases.lifecycle import apply_lifecycle_approval
 from .use_cases.people import import_directory_people, people_page, save_person
 from .use_cases.probation import apply_probation_approval
@@ -20,6 +24,8 @@ from .use_cases.trial_recruitment_external import (
 
 __all__ = [
     "apply_assignment_approval",
+    "assignment_history",
+    "change_primary_assignment",
     "apply_lifecycle_approval",
     "apply_probation_approval",
     "import_directory_people",

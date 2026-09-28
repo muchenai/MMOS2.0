@@ -10,6 +10,7 @@ export function RemoteSelect({
   id,
   initialLabel,
   disabled,
+  excludeId,
 }: {
   kind: OptionKind;
   value?: number;
@@ -17,6 +18,7 @@ export function RemoteSelect({
   id?: string;
   initialLabel?: string;
   disabled?: boolean;
+  excludeId?: number;
 }) {
   const [search, setSearch] = useState("");
   const [offset, setOffset] = useState(0);
@@ -27,15 +29,15 @@ export function RemoteSelect({
   );
   const state = useResource(loader);
   const rows = state.data?.items ?? [];
-  const choices = rows.map((row) => ({ value: row.id, label: row.label }));
-  if (value && !choices.some((row) => row.value === value))
+  const choices = rows.filter((row) => row.id !== excludeId).map((row) => ({ value: row.id, label: row.label }));
+  if (value && value !== excludeId && !choices.some((row) => row.value === value))
     choices.unshift({ value, label: initialLabel ?? `已选 #${value}` });
   return (
     <Space orientation="vertical" style={{ width: "100%" }}>
       <Select
         id={id}
-        value={value}
-        onChange={onChange}
+        value={value === excludeId ? undefined : value}
+        onChange={(next) => { if (next !== excludeId) onChange?.(next); }}
         disabled={disabled}
         style={{ width: "100%" }}
         allowClear

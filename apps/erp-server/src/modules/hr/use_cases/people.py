@@ -8,7 +8,7 @@ from erp_server.business import validated
 from modules.audit.services import record_business_operation
 from modules.iam.models import UserPersonLink
 
-from ..models import Person
+from ..models import EmploymentAssignment, Person
 from ..schemas import PersonInput
 
 
@@ -42,6 +42,15 @@ def save_person(actor, data, *, person_id=None):
         and UserPersonLink.objects.filter(person=person).exists()
     ):
         raise HttpError(409, "已关联人员的员工编号不可修改")
+    if (
+        person
+        and person.status == "ACTIVE"
+        and data["status"] == "INACTIVE"
+        and EmploymentAssignment.objects.filter(
+            person=person, is_primary=True, status="ACTIVE", effective_to__isnull=True
+        ).exists()
+    ):
+        raise HttpError(409, "存在当前任职，不能在人员编辑页直接停用")
     try:
         with transaction.atomic():
             if person:

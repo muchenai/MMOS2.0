@@ -15,6 +15,7 @@ SECURITY_ACTIONS = {
 # Explicit business fields only; credentials, raw JSON, profiles and payroll are excluded.
 BUSINESS_FIELDS = {
     "person": {"employee_no", "name", "status"},
+    "assignment": {"organization_id", "position_id", "manager_id"},
     "person_link": {"user_id", "person_id"},
     "customer": {"customer_code", "customer_name", "project_prefix", "status"},
     "requirement": {
@@ -116,6 +117,7 @@ BUSINESS_FIELDS = {
 BUSINESS_ACTIONS = {
     "person.created",
     "person.updated",
+    "assignment.changed",
     "person_link.created",
     "customer.created",
     "customer.updated",

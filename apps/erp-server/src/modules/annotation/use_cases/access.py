@@ -33,6 +33,16 @@ def capabilities(actor):
         "manage_all_projects": pmo,
         "manage_customers": actor.has_perm("annotation.manage_customers"),
         "manage_people": actor.has_perm("hr.manage_people"),
+        "manage_organization": actor.has_perm("organization.manage_structure"),
+        "manage_assignments": actor.has_perm("hr.manage_assignment"),
+        "manage_directory_sync": all(
+            actor.has_perm(permission)
+            for permission in (
+                "hr.manage_people",
+                "hr.manage_assignment",
+                "organization.manage_structure",
+            )
+        ),
         "manage_person_links": actor.has_perm("iam.manage_person_links"),
         "person_id": person_id,
     }

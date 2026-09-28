@@ -41,6 +41,8 @@ export function buildNavigation({
   if (capabilities.manage_people) {
     baseDataItems.push({ key: "/people", label: "人员维护" });
   }
+  if (capabilities.manage_organization) baseDataItems.push({ key: "/organization", label: "组织与职位维护" });
+  if (capabilities.manage_directory_sync) baseDataItems.push({ key: "/directory-sync", label: "飞书通讯录导入" });
   if (capabilities.manage_person_links) {
     baseDataItems.push({ key: "/person-links", label: "身份关联" });
   }

@@ -6,6 +6,27 @@ import { MasterDataPage } from "./MasterDataPage";
 const { get, post, patch } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PATCH: patch } }));
 
+it("opens personnel creation in a dialog", async () => {
+  get.mockResolvedValue({ data: { count: 0, items: [] }, response: new Response() });
+  render(<AppProviders><MasterDataPage kind="people" /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "新建人员" }));
+  expect(screen.getByRole("dialog", { name: "新建人员" })).toBeInTheDocument();
+});
+
+it("filters personnel from a difference link by employee number", async () => {
+  window.history.replaceState(null, "", "/people?search=E%201");
+  try {
+    get.mockResolvedValue({ data: { count: 0, items: [] }, response: new Response() });
+    render(<AppProviders><MasterDataPage kind="people" /></AppProviders>);
+    await waitFor(() => expect(get).toHaveBeenCalledWith(
+      "/api/v1/hr/people",
+      expect.objectContaining({ params: { query: { search: "E 1", offset: 0, limit: 20 } } }),
+    ));
+  } finally {
+    window.history.replaceState(null, "", "/");
+  }
+});
+
 it("creates a customer in a dialog without asking for generated identifiers", async () => {
   get.mockResolvedValue({ data: { count: 0, items: [] }, response: new Response() });
   post.mockResolvedValue({
