@@ -6,6 +6,8 @@ from ninja.errors import HttpError
 
 from erp_server.business import validated
 from modules.audit.services import record_business_operation
+from modules.iam.services import project_has_permission
+from modules.organization.services import lock_structure_mutation
 
 from ..models import (
     ProjectStatusHistory,
@@ -93,6 +95,10 @@ def _locked_trial_for_actor(actor, trial_id):
         ProjectTrial.objects.only("id", "project_id"), pk=trial_id, project__isnull=False
     )
     project = project_for_actor(actor, pointer.project_id, lock=True)
+    if not project_has_permission(
+        actor, "annotation.change_project", owner_person_id=project.pm_id
+    ):
+        raise PermissionDenied
     trial = get_object_or_404(
         ProjectTrial.objects.select_for_update(), pk=pointer.pk, project=project
     )
@@ -100,7 +106,7 @@ def _locked_trial_for_actor(actor, trial_id):
 
 
 def _require_result_editor(actor):
-    if not manages_projects(actor) and not actor.has_perm("annotation.change_project"):
+    if not project_has_permission(actor, "annotation.change_project"):
         raise PermissionDenied
 
 
@@ -194,6 +200,7 @@ def _audit_trial(actor, trial, *, action, before, reason=""):
 
 @transaction.atomic
 def record_trial_result(actor, trial_id, data):
+    lock_structure_mutation()
     _require_result_editor(actor)
     payload = validated(TrialResultInput, data)
     project, trial = _locked_trial_for_actor(actor, trial_id)
@@ -242,6 +249,7 @@ def record_trial_result(actor, trial_id, data):
 
 @transaction.atomic
 def complete_trial_retrospective(actor, trial_id, data):
+    lock_structure_mutation()
     if not manages_projects(actor):
         raise PermissionDenied
     payload = validated(TrialRetrospectiveComplete, data)
@@ -267,6 +275,7 @@ def complete_trial_retrospective(actor, trial_id, data):
 
 @transaction.atomic
 def correct_trial_result(actor, trial_id, data):
+    lock_structure_mutation()
     if not manages_projects(actor):
         raise PermissionDenied
     payload = validated(TrialCorrection, data)

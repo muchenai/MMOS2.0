@@ -160,7 +160,7 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
       (await pm1.context.request.get(`${base}options/people`)).status(),
     ).toBe(403);
     const scoped = await (
-      await pm1.context.request.get(`${base}projects`)
+      await pm1.context.request.get(`${base}projects?search=${encodeURIComponent("合成子项目")}`)
     ).json();
     expect(scoped.count).toBe(1);
     expect(

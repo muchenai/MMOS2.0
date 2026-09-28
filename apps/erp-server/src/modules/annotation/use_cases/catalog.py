@@ -7,7 +7,8 @@ from ninja.errors import HttpError
 from erp_server.business import validated
 from modules.audit.services import record_business_operation
 from modules.hr.models import Person
-from modules.iam.services import active_person_id
+from modules.iam.services import active_person_id, project_has_permission
+from modules.organization.services import lock_structure_mutation
 
 from ..models import Customer, CustomerNumberSequence, ProjectRequirement
 from ..project_status import TERMINAL_PROJECT_STATUSES
@@ -29,7 +30,7 @@ from .access import (
 
 
 def require_customer_admin(actor):
-    if not actor.is_active or not actor.has_perm("annotation.manage_customers"):
+    if not actor.is_active or not project_has_permission(actor, "annotation.manage_customers"):
         raise PermissionDenied
 
 
@@ -46,6 +47,7 @@ def customers(actor, *, search="", offset=0, limit=50):
 
 @transaction.atomic
 def save_customer(actor, data, *, customer_id=None):
+    lock_structure_mutation()
     require_customer_admin(actor)
     data = validated(CustomerInput if customer_id is not None else CustomerCreate, data)
     row = (
@@ -93,9 +95,10 @@ def save_customer(actor, data, *, customer_id=None):
 
 
 def requirements(actor, *, search="", offset=0, limit=50, status=None):
-    is_pmo = actor.has_perm("annotation.manage_all_projects")
+    is_pmo = project_has_permission(actor, "annotation.manage_all_projects")
     if not actor.is_active or not (
-        is_pmo or (actor.has_perm("annotation.view_project") and active_person_id(actor))
+        is_pmo
+        or (project_has_permission(actor, "annotation.view_project") and active_person_id(actor))
     ):
         raise PermissionDenied
     rows = ProjectRequirement.objects.filter(is_legacy=False, name__icontains=search)
@@ -111,7 +114,7 @@ def requirements(actor, *, search="", offset=0, limit=50, status=None):
 def available_requirements(actor, *, search="", offset=0, limit=50):
     if (
         not actor.is_active
-        or not (actor.has_perm("annotation.view_project") or manages_projects(actor))
+        or not (project_has_permission(actor, "annotation.view_project") or manages_projects(actor))
         or not active_person_id(actor)
     ):
         raise PermissionDenied
@@ -132,7 +135,7 @@ def requirement_detail(actor, requirement_id):
         return get_object_or_404(ProjectRequirement, pk=requirement_id, is_legacy=False)
     if (
         not actor.is_active
-        or not actor.has_perm("annotation.view_project")
+        or not project_has_permission(actor, "annotation.view_project")
         or not active_person_id(actor)
     ):
         raise PermissionDenied
@@ -149,6 +152,7 @@ def requirement_detail(actor, requirement_id):
 
 @transaction.atomic
 def submit_requirement(actor, requirement_id, data):
+    lock_structure_mutation()
     require_pmo(actor)
     row = get_object_or_404(
         ProjectRequirement.objects.select_for_update(), pk=requirement_id, is_legacy=False
@@ -178,6 +182,7 @@ def submit_requirement(actor, requirement_id, data):
 
 @transaction.atomic
 def save_requirement(actor, data, *, requirement_id=None):
+    lock_structure_mutation()
     require_pmo(actor)
     data = validated(RequirementUpdate if requirement_id else RequirementInput, data)
     check_dates(data["resource_start_date"], data["resource_end_date"])
@@ -225,8 +230,10 @@ def save_requirement(actor, data, *, requirement_id=None):
 def options(actor, kind, *, search="", offset=0, limit=50):
     if kind == "customers":
         if not actor.is_active or not (
-            actor.has_perm("annotation.manage_all_projects")
-            or (active_person_id(actor) and actor.has_perm("annotation.view_project"))
+            project_has_permission(actor, "annotation.manage_all_projects")
+            or (
+                active_person_id(actor) and project_has_permission(actor, "annotation.view_project")
+            )
         ):
             raise PermissionDenied
     else:

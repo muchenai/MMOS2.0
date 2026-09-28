@@ -66,6 +66,7 @@ const trial = {
   ],
 };
 const capabilities: Capabilities = {
+  can_direct_create_project: false,
   can_view_projects: true,
   can_edit_projects: false,
   manage_all_projects: false,

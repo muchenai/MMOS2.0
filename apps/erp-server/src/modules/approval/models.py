@@ -47,11 +47,37 @@ class ApprovalTask(models.Model):
     id = models.BigAutoField(primary_key=True)
     status = models.CharField(max_length=32, default="ACTIVE")
     details = models.JSONField(default=dict, blank=True)
+    instance = models.ForeignKey(
+        ApprovalInstance, null=True, blank=True, on_delete=models.PROTECT, related_name="tasks"
+    )
+    initiator = models.ForeignKey(
+        "iam.User",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="initiated_approval_tasks",
+    )
+    handled_by = models.ForeignKey(
+        "iam.User",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="handled_approval_tasks",
+    )
+    round = models.PositiveIntegerField(default=0)
+    handled_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         db_table = "approval_task"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["instance", "round"],
+                condition=models.Q(instance__isnull=False),
+                name="approval_task_instance_round_uq",
+            )
+        ]
 
     def __str__(self):
         return f"ApprovalTask:{self.pk}"

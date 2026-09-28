@@ -1,7 +1,8 @@
 import { Suspense, useEffect, useState } from "react";
-import { Alert } from "antd";
+import { Alert, Badge, Button } from "antd";
 import { AppShell, PageState } from "@enterprise-erp/ui";
 import type { useAuthSession } from "../features/auth/useAuthSession";
+import { todoApi, TODO_CHANGED } from "../features/todos/api";
 import { api } from "../features/projects/api";
 import { useResource } from "../features/projects/useResource";
 import { buildNavigation, findNavigationLabel } from "./navigation";
@@ -14,6 +15,15 @@ export function AuthenticatedApp({
   auth: ReturnType<typeof useAuthSession>;
 }) {
   const capabilities = useResource(api.capabilities);
+  const todos = useResource(todoApi.count);
+  useEffect(() => {
+    window.addEventListener(TODO_CHANGED, todos.reload);
+    window.addEventListener("focus", todos.reload);
+    return () => {
+      window.removeEventListener(TODO_CHANGED, todos.reload);
+      window.removeEventListener("focus", todos.reload);
+    };
+  }, [todos.reload]);
   const [path, setPath] = useState(() => normalizePath(window.location.pathname));
   const user = auth.session?.user;
 
@@ -35,6 +45,7 @@ export function AuthenticatedApp({
   const canReadAudit = user.permissions.includes("audit.view_auditevent");
   const items = buildNavigation({
     capabilities: capabilities.data ?? {
+      can_direct_create_project: false,
       can_view_projects: false,
       can_edit_projects: false,
       manage_all_projects: false,
@@ -49,7 +60,8 @@ export function AuthenticatedApp({
   return (
     <AppShell
       title="Enterprise ERP"
-      currentLabel={findNavigationLabel(items, path)}
+      currentLabel={path.startsWith("/todos") ? "待办中心" : findNavigationLabel(items, path)}
+      headerActions={<Badge count={todos.data?.count ?? 0}><Button onClick={() => { todos.reload(); navigate("/todos"); }} aria-label={`待办${todos.data ? `，${todos.data.count} 项待处理` : ""}`}>待办</Button></Badge>}
       displayName={user.display_name}
       items={items}
       activeKey={activeNavigationKey(path)}

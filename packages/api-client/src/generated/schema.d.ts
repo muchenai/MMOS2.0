@@ -56,6 +56,23 @@ export interface paths {
         patch: operations["modules_annotation_api_update_application"];
         trace?: never;
     };
+    "/api/v1/annotation-projects/applications/{application_id}/direct-initiate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Direct Initiate Application */
+        post: operations["modules_annotation_api_direct_initiate_application"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/applications/{application_id}/force-withdraw": {
         parameters: {
             query?: never;
@@ -480,6 +497,74 @@ export interface paths {
         put?: never;
         /** Complete Trial Retrospective */
         post: operations["modules_annotation_api_complete_trial_retrospective"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/approvals/todos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Todos */
+        get: operations["modules_approval_api_todos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/approvals/todos/count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Todo Count */
+        get: operations["modules_approval_api_todo_count"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/approvals/todos/{task_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Todo Detail */
+        get: operations["modules_approval_api_todo_detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/approvals/todos/{task_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Review Todo */
+        post: operations["modules_approval_api_review_todo"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1144,6 +1229,67 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** ApprovalApplicationOut */
+        ApprovalApplicationOut: {
+            /** Can Convert To Direct */
+            can_convert_to_direct: boolean;
+            /** Can Direct Initiate */
+            can_direct_initiate: boolean;
+            /** Can Edit */
+            can_edit: boolean;
+            /** Can Review */
+            can_review: boolean;
+            /** Can Submit */
+            can_submit: boolean;
+            /** Can Withdraw */
+            can_withdraw: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: number;
+            /** Initiation */
+            initiation: {
+                [key: string]: unknown;
+            } | null;
+            /** Initiation Method */
+            initiation_method: string | null;
+            /** Project Code */
+            project_code: string | null;
+            /** Project Id */
+            project_id: number | null;
+            /** Project Status */
+            project_status: string | null;
+            /** Requirement Id */
+            requirement_id: number;
+            /** Responsible Pm Id */
+            responsible_pm_id: number;
+            /** Review */
+            review: {
+                [key: string]: unknown;
+            } | null;
+            /** Review History */
+            review_history: {
+                [key: string]: unknown;
+            }[];
+            /** Snapshot */
+            snapshot: {
+                [key: string]: unknown;
+            };
+            /** Status */
+            status: string;
+            /** Todo Id */
+            todo_id: number | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+        };
         /** AssignmentHistoryEntry */
         AssignmentHistoryEntry: {
             /** Assignment Id */
@@ -1626,6 +1772,11 @@ export interface components {
         };
         /** Capabilities */
         Capabilities: {
+            /**
+             * Can Direct Create Project
+             * @default false
+             */
+            can_direct_create_project: boolean;
             /** Can Edit Projects */
             can_edit_projects: boolean;
             /** Can View Projects */
@@ -1797,6 +1948,18 @@ export interface components {
         };
         /** InitiationApplicationOut */
         InitiationApplicationOut: {
+            /** Can Convert To Direct */
+            can_convert_to_direct: boolean;
+            /** Can Direct Initiate */
+            can_direct_initiate: boolean;
+            /** Can Edit */
+            can_edit: boolean;
+            /** Can Review */
+            can_review: boolean;
+            /** Can Submit */
+            can_submit: boolean;
+            /** Can Withdraw */
+            can_withdraw: boolean;
             /**
              * Created At
              * Format: date-time
@@ -1804,6 +1967,12 @@ export interface components {
             created_at: string;
             /** Id */
             id: number;
+            /** Initiation */
+            initiation: {
+                [key: string]: unknown;
+            } | null;
+            /** Initiation Method */
+            initiation_method: string | null;
             /** Project Code */
             project_code: string | null;
             /** Project Id */
@@ -1818,12 +1987,18 @@ export interface components {
             review: {
                 [key: string]: unknown;
             } | null;
+            /** Review History */
+            review_history: {
+                [key: string]: unknown;
+            }[];
             /** Snapshot */
             snapshot: {
                 [key: string]: unknown;
             };
             /** Status */
             status: string;
+            /** Todo Id */
+            todo_id: number | null;
             /**
              * Updated At
              * Format: date-time
@@ -2625,6 +2800,102 @@ export interface components {
             reason: string;
             to_status: components["schemas"]["ProjectStatus"];
         };
+        /** TodoCount */
+        TodoCount: {
+            /** Count */
+            count: number;
+        };
+        /** TodoDetail */
+        TodoDetail: {
+            application: components["schemas"]["ApprovalApplicationOut"];
+            /** Application Id */
+            application_id: number;
+            /** Can Review */
+            can_review: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Customer Name */
+            customer_name: string;
+            /** Handled At */
+            handled_at: string | null;
+            /** Id */
+            id: number;
+            /** Initiator Department Name */
+            initiator_department_name: string;
+            /** Initiator Id */
+            initiator_id: number;
+            /** Initiator Name */
+            initiator_name: string;
+            /** Round */
+            round: number;
+            /** Status */
+            status: string;
+            /** Submitted Snapshot */
+            submitted_snapshot: {
+                [key: string]: unknown;
+            };
+            /** Title */
+            title: string;
+            /** Type */
+            type: string;
+        };
+        /** TodoOut */
+        TodoOut: {
+            /** Application Id */
+            application_id: number;
+            /** Can Review */
+            can_review: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Customer Name */
+            customer_name: string;
+            /** Handled At */
+            handled_at: string | null;
+            /** Id */
+            id: number;
+            /** Initiator Department Name */
+            initiator_department_name: string;
+            /** Initiator Id */
+            initiator_id: number;
+            /** Initiator Name */
+            initiator_name: string;
+            /** Round */
+            round: number;
+            /** Status */
+            status: string;
+            /** Title */
+            title: string;
+            /** Type */
+            type: string;
+        };
+        /** TodoPage */
+        TodoPage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["TodoOut"][];
+        };
+        /** TodoReview */
+        TodoReview: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "APPROVE" | "RETURN";
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /** Version */
+            version: number;
+        };
         /** TrialCorrection */
         TrialCorrection: {
             /**
@@ -3049,6 +3320,77 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ApplicationUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InitiationApplicationOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_api_direct_initiate_application: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplicationAction"];
             };
         };
         responses: {
@@ -5145,6 +5487,278 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TrialOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_approval_api_todos: {
+        parameters: {
+            query?: {
+                tab?: "PENDING" | "HANDLED" | "INITIATED";
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodoPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_approval_api_todo_count: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodoCount"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_approval_api_todo_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodoDetail"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_approval_api_review_todo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TodoReview"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalApplicationOut"];
                 };
             };
             /** @description Unauthorized */

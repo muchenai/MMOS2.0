@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Button, Table, Tag } from "antd";
+import { Button, Space, Table, Tag } from "antd";
 import { api, type ApplicationStage, type Schema } from "./api";
 import { ResourceState } from "./ResourceState";
 import { useResource } from "./useResource";
@@ -65,7 +65,7 @@ export function ApplicationStageTable({
           title: "操作",
           key: "action",
           render: (_, row) => (
-            <Button
+            <Space><Button
               type="link"
               onClick={() => navigate(
                 stage === "APPROVED" && row.project_id
@@ -74,7 +74,7 @@ export function ApplicationStageTable({
               )}
             >
               {stage === "ACTIONABLE" ? "继续填写" : stage === "APPROVED" ? "查看项目" : "查看申请"}
-            </Button>
+            </Button>{row.can_review && row.todo_id && <Button type="link" onClick={() => navigate(`/todos/${row.todo_id}`)}>前往待办处理</Button>}</Space>
           ),
         },
       ]}

@@ -12,6 +12,7 @@ from tests.architecture.ownership_manifest import BASELINE, OWNERSHIP
 # V1 authorizes these additive fields only. Every frozen original field and
 # migration still must match; unrelated additions/removals remain a failure.
 V1_ADDITIONS = {
+    "ApprovalTask": {"instance", "initiator", "handled_by", "round", "handled_at"},
     "Customer": {"project_prefix"},
     "Project": {
         "requirement",

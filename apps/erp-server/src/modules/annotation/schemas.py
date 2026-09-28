@@ -13,6 +13,7 @@ Limit = Annotated[int, Field(ge=1, le=100)]
 
 
 class Capabilities(Schema):
+    can_direct_create_project: bool = False
     can_view_projects: bool
     can_edit_projects: bool
     manage_all_projects: bool
@@ -113,6 +114,16 @@ class RequirementClaim(StrictSchema):
 
 
 class InitiationApplicationOut(Schema):
+    can_edit: bool
+    can_withdraw: bool
+    can_review: bool
+    can_submit: bool
+    can_direct_initiate: bool
+    can_convert_to_direct: bool
+    todo_id: int | None
+    initiation_method: str | None
+    initiation: dict | None
+    review_history: list[dict]
     id: int
     requirement_id: int
     responsible_pm_id: int

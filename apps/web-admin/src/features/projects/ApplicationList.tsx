@@ -61,7 +61,7 @@ export function ApplicationList({
             label: "待审核",
             children: (
               <div className="application-stage-content">
-                <p className="application-stage-description">已提交，等待 PMO 审核的申请。</p>
+                <p className="application-stage-description">已提交且待审核的申请；审核操作请前往头像旁的待办中心。</p>
                 <ApplicationStageTable
                   key={`pending-${search}`}
                   stage="PENDING"
@@ -76,7 +76,7 @@ export function ApplicationList({
             label: "申请通过项目",
             children: (
               <div className="application-stage-content">
-                <p className="application-stage-description">审核通过并已创建的项目。</p>
+                <p className="application-stage-description">已完成立项并已创建的项目。</p>
                 <ApplicationStageTable
                   key={`approved-${search}`}
                   stage="APPROVED"

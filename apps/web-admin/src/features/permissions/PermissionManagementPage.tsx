@@ -18,8 +18,8 @@ export function OperationTable({ rows, data }: { rows: Operation[]; data: State 
   </div>) : "无";
   return <Table size="small" rowKey="permission_code" pagination={false} scroll={{ x: 750 }} dataSource={rows} columns={[
     { title: "操作", dataIndex: "permission_code", render: (code: string) => data.catalog.find((row) => row.code === code)?.name ?? code },
-    { title: "最终拟生效范围", render: (_, row) => ({ none: "无（拒绝）", self: "本人 / 本人负责", all: "全部", all_except_self: "全部扣除本人 / 本人负责" })[row.effective_scope] ?? "待计算" },
-    { title: "拟授予范围与来源", render: (_, row) => source(row.allows) },
+    { title: "最终范围", render: (_, row) => ({ none: "无（拒绝）", self: "本人 / 本人负责", all: "全部", all_except_self: "全部扣除本人 / 本人负责" })[row.effective_scope] ?? "待计算" },
+    { title: "授予范围与来源", render: (_, row) => source(row.allows) },
     { title: "明确禁止范围与来源", render: (_, row) => source(row.denies) },
     { title: "配置计算规则", render: (_, row) => row.denies.length ? "授予范围并集扣除禁止范围" : row.allows.length ? "授予范围并集" : "默认拒绝" },
   ]} />;
@@ -36,7 +36,7 @@ function PersonQuery({ data }: { data: State }) {
       { key: "status", label: "人员状态", children: ({ ready: "主任职有效", assignment_invalid: "主任职数据待修正", inactive: "人员已停用" } as Record<string, string>)[state.data.status] ?? state.data.status },
       { key: "login", label: "登录关联", children: state.data.login_ready ? "已关联" : "已配置，尚未生效：未完成有效登录关联" },
       { key: "superuser", label: "特殊主体", children: state.data.is_superuser ? "超级管理员不参与普通禁止规则" : "普通主体" },
-    ]} /><OperationTable rows={state.data.operations} data={data} /></> : !personId && <Empty description="选择人员查看拟生效权限与各授权来源" />}
+    ]} /><OperationTable rows={state.data.operations} data={data} /></> : !personId && <Empty description="选择人员查看权限与各授权来源" />}
     <Collapse items={[{ key: "legacy", label: "历史授权（当前实际授权，只读盘点）", children: <AuthorizationHistory kind="legacy" /> }]} />
   </Space>;
 }
@@ -53,7 +53,6 @@ export function PermissionManagementPage({ canManage }: { canManage: boolean }) 
   const editRole = (row: State["roles"][number], copy = false) => setEditor({ ...roleDraft(row), id: copy ? null : row.id, name: copy ? `${row.name}（副本）` : row.name });
   const target = (row: Change) => [data?.departments.find((item) => item.id === row.department_id)?.name, data?.positions.find((item) => item.id === row.position_id)?.name, data?.people.find((item) => item.id === row.person_id)?.name].filter(Boolean).join(" / ") || `#${row.person_id ?? row.department_id ?? row.position_id}`;
   return <EntityListPage title="权限管理">
-    <Alert type="warning" showIcon title="所有业务模块待接入：以下为拟生效权限配置，当前业务仍使用历史授权。" description="保存配置不会开通登录，也不会改变当前业务数据范围。禁止优先仅用于配置计算，业务接入另行验收。" style={{ marginBottom: 16 }} />
     {data?.notice && <Alert type="info" title={data.notice} style={{ marginBottom: 16 }} />}
     {!data ? <ResourceState error={state.error} reload={state.reload} /> : <Tabs items={[
       { key: "roles", label: "角色管理", children: <>

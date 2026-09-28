@@ -130,6 +130,7 @@ describe("App", () => {
     expect(get.mock.calls.map(([requestPath]) => requestPath)).toEqual([
       "/api/v1/iam/session",
       "/api/v1/annotation-projects/capabilities",
+      "/api/v1/approvals/todos/count",
     ]);
   });
 

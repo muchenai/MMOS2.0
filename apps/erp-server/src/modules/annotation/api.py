@@ -246,3 +246,11 @@ def customer_options(request, search: str = "", offset: Offset = 0, limit: Limit
 @router.get("options/parents", response={200: Options, **ERRORS})
 def parent_options(request, search: str = "", offset: Offset = 0, limit: Limit = 50):
     return services.options(request.auth, "parents", search=search, offset=offset, limit=limit)
+
+
+@router.post(
+    "applications/{application_id}/direct-initiate",
+    response={200: InitiationApplicationOut, **ERRORS},
+)
+def direct_initiate_application(request, application_id: int, payload: ApplicationAction):
+    return services.direct_initiate_application(request.auth, application_id, payload.model_dump())

@@ -62,6 +62,44 @@ def admin():
 
 @pytest.fixture
 def setup_project(admin):
+    # Legacy creation still requires a real current PMO assignment; superuser
+    # status alone deliberately does not bypass the direct-initiation rule.
+    from django.contrib.auth.models import Group
+
+    from modules.hr.services import change_primary_assignment
+    from modules.iam.models import RoleProfile, User
+    from modules.iam.services import initialize_pmo_policy, link_person
+    from modules.organization.services import save_organization, save_position
+
+    administrator = User.objects.get(pk=admin.session["_auth_user_id"])
+    administrator_person = Person.objects.create(employee_no="ADMIN", name="PMO管理员")
+    link_person(administrator, user_id=administrator.pk, person_id=administrator_person.pk)
+    department = save_organization(
+        administrator,
+        {
+            "organization_name": "测试PMO",
+            "parent_id": None,
+            "status": "ACTIVE",
+        },
+    )
+    position = save_position(
+        administrator,
+        {
+            "position_name": "治理",
+            "organization_id": department.pk,
+            "status": "ACTIVE",
+        },
+    )
+    change_primary_assignment(
+        administrator,
+        administrator_person.pk,
+        department.pk,
+        position.pk,
+        None,
+        "测试任职",
+    )
+    role = RoleProfile.objects.create(group=Group.objects.create(name="测试PMO角色"))
+    initialize_pmo_policy(department_id=department.pk, role_id=role.pk, actor=administrator)
     pm, user = actor("PM1", permissions=("annotation.view_project", "annotation.change_project"))
     person = Person.objects.create(employee_no="PM1", name="项目经理")
     result = post(admin, "/api/v1/iam/person-links", {"user_id": user.pk, "person_id": person.pk})
@@ -511,10 +549,29 @@ def test_role_initialization_and_non_superuser_pmo(admin, setup_project):
     user.groups.add(Group.objects.get(name="ERP Project PMO"))
     assert pmo.get(BASE + "capabilities").json()["manage_all_projects"] is True
     assert pmo.get(BASE + "capabilities").json()["manage_people"] is False
-    assert post(pmo, BASE + "projects", {**payload, "idempotency_key": "pmo"}).status_code == 200
+    # A legacy PMO group grants project access, but cannot bypass department qualification.
+    assert post(pmo, BASE + "projects", {**payload, "idempotency_key": "pmo"}).status_code == 403
     assert (
         post(pmo, "/api/v1/hr/people", {"employee_no": "DENY", "name": "员工"}).status_code == 403
     )
+
+
+def test_other_projects_typed_trial_does_not_block_void(admin, setup_project):
+    from modules.annotation.models import ProjectTrial
+
+    _, _, _, payload = setup_project
+    first = post(admin, BASE + "projects", payload).json()
+    other = post(admin, BASE + "projects", {**payload, "idempotency_key": "other-trial"}).json()
+    ProjectTrial.objects.create(project_id=other["project_id"])
+    response = post(
+        admin,
+        BASE + f"projects/{first['project_id']}/void",
+        {
+            "version": first["version"],
+            "reason": "无关项目试标不阻塞作废",
+        },
+    )
+    assert response.status_code == 200, response.content
 
 
 def test_child_pm_history_masks_parent_id(admin, setup_project):
@@ -539,8 +596,8 @@ def test_inactive_person_loses_scope_without_breaking_sso(admin, setup_project):
         {"employee_no": "PM1", "name": "项目经理", "status": "INACTIVE"},
     )
     assert response.status_code == 200
-    assert pm.get(BASE + f"projects/{project['project_id']}").status_code == 404
-    assert pm.get(BASE + "projects").json()["count"] == 0
+    assert pm.get(BASE + f"projects/{project['project_id']}").status_code == 403
+    assert pm.get(BASE + "projects").status_code == 403
     assert pm.get("/api/v1/iam/session").json()["authenticated"] is True
 
 

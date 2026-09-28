@@ -2,6 +2,7 @@ import hashlib
 import json
 from zoneinfo import ZoneInfo
 
+from django.core.exceptions import PermissionDenied
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import connection, transaction
 from django.shortcuts import get_object_or_404
@@ -11,6 +12,8 @@ from ninja.errors import HttpError
 from erp_server.business import validated
 from modules.audit.services import record_business_operation
 from modules.hr.models import Person
+from modules.iam.services import project_direct_eligibility, project_reviewer_eligible
+from modules.organization.services import lock_structure_mutation
 
 from ..models import (
     Customer,
@@ -49,9 +52,13 @@ def next_code(prefix):
     return code
 
 
-def create_project_from_application(actor, application, *, trial_started_at):
+def create_project_from_application(actor, application, *, trial_started_at, direct=False):
     """Create the project represented by a locked, approved application."""
-    require_pmo(actor)
+    if direct:
+        if application.actor_id != actor.pk or not project_direct_eligibility(actor):
+            raise PermissionDenied
+    elif not project_reviewer_eligible(actor) or application.actor_id == actor.pk:
+        raise PermissionDenied
     if application.project_id:
         raise HttpError(409, "申请已经创建项目")
     if application.status != "SUBMITTED":
@@ -88,7 +95,7 @@ def create_project_from_application(actor, application, *, trial_started_at):
         project=project,
         to_status=ProjectStatus.TRIAL,
         changed_by_id=actor.pk,
-        reason="PMO审核通过并进入试标",
+        reason="PMO直接立项并进入试标" if direct else "PMO审核通过并进入试标",
     )
     ProjectTrial.objects.create(
         project=project,
@@ -107,7 +114,11 @@ def create_project_from_application(actor, application, *, trial_started_at):
 
 @transaction.atomic
 def create_project(actor, data):
+    lock_structure_mutation()
     require_pmo(actor)
+    basis = project_direct_eligibility(actor)
+    if not basis:
+        raise PermissionDenied
     data = validated(ProjectCreate, data)
     check_dates(data["started_on"], data["ended_on"])
     check_url(data["management_document_url"])
@@ -191,6 +202,15 @@ def create_project(actor, data):
         actor=actor,
         idempotency_key=data["idempotency_key"],
         request_hash=fingerprint,
+        details={
+            "initiation": {
+                "method": "DIRECT",
+                "actor_id": actor.pk,
+                "basis": basis,
+                "snapshot": request_snapshot,
+                "at": timezone.now().isoformat(),
+            }
+        },
         snapshot=request_snapshot,
         status="CREATED",
     )

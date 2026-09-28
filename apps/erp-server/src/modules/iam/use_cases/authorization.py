@@ -1,4 +1,4 @@
-"""Configuration only: never installed as a Django authentication backend."""
+"""Project permissions are integrated; other modules remain configuration only."""
 
 import hashlib
 import json
@@ -33,8 +33,9 @@ from ..models import (
     UserPersonLink,
 )
 
-NOTICE = "第一阶段拟生效配置；业务尚未切换，现有授权仍决定业务访问。"
+NOTICE = "项目权限已接入运行时；其他模块仍为拟生效配置。"
 CATALOG = {
+    "annotation.direct_create_project": ("直接立项", ["all"]),
     "annotation.view_project": ("查看本人项目", ["self", "all"]),
     "annotation.change_project": ("编辑本人项目", ["self", "all"]),
     "annotation.manage_all_projects": ("管理全部项目与立项", ["all"]),
@@ -160,7 +161,7 @@ def authorization_state(actor):
                 name=v[0],
                 module=k.split(".")[0],
                 supported_scopes=v[1],
-                integration_status="pending",
+                integration_status="integrated" if k.startswith("annotation.") else "pending",
             )
             for k, v in CATALOG.items()
         ],
@@ -204,10 +205,15 @@ def authorization_state(actor):
     )
 
 
-def evaluation_context(now):
+def evaluation_context(now, person_id=None):
+    person_filter = {"person_id": person_id} if person_id is not None else {}
+    user_filter = {"user__userpersonlink__person_id": person_id} if person_id is not None else {}
     assignments = {}
     for row in EmploymentAssignment.objects.filter(
-        is_primary=True, status="ACTIVE", effective_from__lte=timezone.localdate(now)
+        **person_filter,
+        is_primary=True,
+        status="ACTIVE",
+        effective_from__lte=timezone.localdate(now),
     ).filter(Q(effective_to=None) | Q(effective_to__gt=timezone.localdate(now))):
         assignments.setdefault(row.person_id, []).append(row)
     return dict(
@@ -215,12 +221,15 @@ def evaluation_context(now):
         positions={p.pk: p for p in Position.objects.all()},
         assignments=assignments,
         links={
-            link.person_id: link for link in UserPersonLink.objects.select_related("user").all()
+            link.person_id: link
+            for link in UserPersonLink.objects.select_related("user").filter(**person_filter)
         },
-        grants={g.user_id: g for g in LoginGrant.objects.all()},
+        grants={g.user_id: g for g in LoginGrant.objects.filter(**user_filter)},
         identities={
             (i.user_id, i.tenant_key, i.employee_no)
-            for i in FeishuIdentity.objects.filter(is_active=True, app_id=settings.FEISHU_CLIENT_ID)
+            for i in FeishuIdentity.objects.filter(
+                is_active=True, app_id=settings.FEISHU_CLIENT_ID, **user_filter
+            )
         },
         bindings=list(
             AuthorizationBinding.objects.select_related("role", "role__group").prefetch_related(
@@ -231,7 +240,7 @@ def evaluation_context(now):
             )
         ),
         exceptions=list(
-            PermissionScope.objects.filter(binding=None)
+            PermissionScope.objects.filter(binding=None, **person_filter)
             .select_related("permission__content_type")
             .prefetch_related("departments", "people")
         ),
@@ -325,13 +334,14 @@ def explanation(person, now, context=None):
                 scopes.extend(
                     (s, f"{binding.target_type} → {binding.role.group.name}", binding.valid_until)
                     for s in binding.scopes.all()
-                    if s.permission_id in allowed
+                    if s.permission_id in allowed and active(s, now)
                 )
-        scopes.extend(
-            (s, "人员明确禁止" if s.effect == "deny" else "人员额外授予", s.valid_until)
-            for s in context["exceptions"]
-            if s.person_id == person.pk and active(s, now)
-        )
+    # Ineligibility removes grants, never explicit restrictions on legacy grants.
+    scopes.extend(
+        (s, "人员明确禁止" if s.effect == "deny" else "人员额外授予", s.valid_until)
+        for s in context["exceptions"]
+        if s.person_id == person.pk and active(s, now) and (eligible or s.effect == "deny")
+    )
     for scope, source, until in scopes:
         key = code(scope.permission)
         item = operations.setdefault(key, dict(permission_code=key, allows=[], denies=[]))
@@ -339,7 +349,31 @@ def explanation(person, now, context=None):
         data.pop("permission_code")
         data.update(source=source, valid_until=until)
         item["denies" if scope.effect == "deny" else "allows"].append(data)
-    if eligible and link and link.user.is_superuser:
+    if eligible and link and link.user.is_active:
+        legacy = {
+            code(p)
+            for p in Permission.objects.filter(
+                Q(user=link.user) | Q(group__user=link.user)
+            ).select_related("content_type")
+        }
+        if "annotation.manage_all_projects" in legacy:
+            legacy.update(["annotation.view_project", "annotation.change_project"])
+        for key in legacy.intersection(CATALOG):
+            item = operations.setdefault(key, dict(permission_code=key, allows=[], denies=[]))
+            own = (
+                key in {"annotation.view_project", "annotation.change_project"}
+                and "annotation.manage_all_projects" not in legacy
+            )
+            item["allows"].append(
+                dict(
+                    scope="self" if own else "all",
+                    department_ids=[],
+                    person_ids=[],
+                    source="现有Django授权",
+                    valid_until=None,
+                )
+            )
+    if link and link.user.is_active and link.user.is_superuser:
         operations = {
             key: dict(
                 permission_code=key,

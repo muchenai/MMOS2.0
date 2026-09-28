@@ -5,6 +5,8 @@ from pydantic import ValidationError
 
 from erp_server.business import validated
 from modules.audit.services import business_operations_for_object, record_business_operation
+from modules.iam.services import project_has_permission
+from modules.organization.services import lock_structure_mutation
 
 from ..project_status import ProjectStatus
 from ..schemas import ProjectUpdate, ReassignInput, VoidInput
@@ -71,8 +73,11 @@ def project_history(actor, project_id):
 
 @transaction.atomic
 def update_project(actor, project_id, data):
+    lock_structure_mutation()
     project = project_for_actor(actor, project_id, lock=True)
-    if not manages_projects(actor) and not actor.has_perm("annotation.change_project"):
+    if not project_has_permission(
+        actor, "annotation.change_project", owner_person_id=project.pm_id
+    ):
         raise PermissionDenied
     try:
         data = ProjectUpdate.model_validate(data).model_dump(exclude_unset=True)
@@ -108,10 +113,15 @@ def update_project(actor, project_id, data):
 
 @transaction.atomic
 def reassign_project(actor, project_id, data):
+    lock_structure_mutation()
     require_pmo(actor)
     data = validated(ReassignInput, data)
     pm = valid_pm(data["pm_id"])
     project = project_for_actor(actor, project_id, lock=True)
+    if not project_has_permission(
+        actor, "annotation.change_project", owner_person_id=project.pm_id
+    ):
+        raise PermissionDenied
     check_version(project, data["version"])
     if project.pm_id == pm.pk:
         raise HttpError(422, "新 PM 与当前 PM 相同")
@@ -133,9 +143,14 @@ def reassign_project(actor, project_id, data):
 
 @transaction.atomic
 def void_project(actor, project_id, data):
+    lock_structure_mutation()
     require_pmo(actor)
     data = validated(VoidInput, data)
     project = project_for_actor(actor, project_id, lock=True)
+    if not project_has_permission(
+        actor, "annotation.change_project", owner_person_id=project.pm_id
+    ):
+        raise PermissionDenied
     check_version(project, data["version"])
     if project.status != ProjectStatus.WAITING_TRIAL:
         raise HttpError(409, "仅待试标项目可以作废")

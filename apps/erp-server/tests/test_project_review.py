@@ -396,5 +396,184 @@ def test_trial_creation_failure_rolls_back_review_project_and_history():
     assert Project.objects.count() == 0
     assert ProjectTrial.objects.count() == 0
     assert ProjectStatusHistory.objects.count() == 0
-    assert ApprovalInstance.objects.count() == 0
+    assert ApprovalInstance.objects.get().status == "PENDING"
     assert ApprovalAction.objects.count() == 0
+
+
+def test_shared_todo_return_resubmit_and_withdraw():
+    from modules.approval.models import ApprovalTask
+
+    pmo, pm, application_id, submitted = _submitted_application()
+    listed = pmo.get("/api/v1/approvals/todos").json()
+    assert listed["count"] == 1
+    task = listed["items"][0]
+    assert task["initiator_name"] == "审核 PM"
+    assert pm.get("/api/v1/approvals/todos/count").json()["count"] == 0
+    assert pm.get("/api/v1/approvals/todos", {"tab": "INITIATED"}).json()["count"] == 1
+    returned = pmo.post(
+        f"/api/v1/approvals/todos/{task['id']}/review",
+        {"version": submitted["version"], "decision": "RETURN", "reason": "补充资料"},
+        content_type="application/json",
+    )
+    assert returned.status_code == 200, returned.content
+    resubmitted = pm.post(
+        f"/api/v1/annotation-projects/applications/{application_id}/submit",
+        {"version": returned.json()["version"]},
+        content_type="application/json",
+    )
+    assert resubmitted.status_code == 200
+    assert ApprovalTask.objects.filter(status="PENDING", round=2).count() == 1
+    old_review = pmo.post(
+        f"/api/v1/approvals/todos/{task['id']}/review",
+        {"version": resubmitted.json()["version"], "decision": "APPROVE"},
+        content_type="application/json",
+    )
+    assert old_review.status_code == 403
+    withdrawn = pm.post(
+        f"/api/v1/annotation-projects/applications/{application_id}/withdraw",
+        {"version": resubmitted.json()["version"], "reason": "取消"},
+        content_type="application/json",
+    )
+    assert withdrawn.status_code == 200
+    assert not ApprovalTask.objects.filter(status="PENDING").exists()
+
+
+def test_superuser_without_department_cannot_direct_initiate():
+    pmo, _, application_id, submitted = _submitted_application()
+    response = pmo.post(
+        f"/api/v1/annotation-projects/applications/{application_id}/direct-initiate",
+        {"version": submitted["version"]},
+        content_type="application/json",
+    )
+    assert response.status_code == 403
+    assert Project.objects.count() == 0
+
+
+def test_resubmission_requires_available_reviewer():
+    from modules.iam.models import User
+
+    pmo, pm, application_id, submitted = _submitted_application()
+    returned = pmo.post(
+        f"/api/v1/annotation-projects/applications/{application_id}/review",
+        {"version": submitted["version"], "decision": "RETURN", "reason": "补充"},
+        content_type="application/json",
+    ).json()
+    User.objects.filter(pk=pmo.session["_auth_user_id"]).update(is_active=False)
+    response = pm.post(
+        f"/api/v1/annotation-projects/applications/{application_id}/submit",
+        {"version": returned["version"]},
+        content_type="application/json",
+    )
+    assert response.status_code == 409
+    assert ProjectInitiationRequest.objects.get(pk=application_id).status == "RETURNED"
+
+
+def _qualify_pm_for_direct(pmo, pm, *, department_member=True):
+    from django.contrib.auth.models import Group
+    from django.utils import timezone
+
+    from modules.hr.models import EmploymentAssignment
+    from modules.iam.models import AuthorizationBinding, PermissionScope, RoleProfile, User
+    from modules.iam.services import initialize_pmo_policy
+    from modules.organization.models import Organization
+
+    admin = User.objects.get(pk=pmo.session["_auth_user_id"])
+    user = User.objects.get(pk=pm.session["_auth_user_id"])
+    person = Person.objects.get(employee_no="REVIEW-PM")
+    department = Organization.objects.create(
+        organization_code="direct-pmo", organization_name="PMO"
+    )
+    role = RoleProfile.objects.create(group=Group.objects.create(name="direct-PMO"))
+    initialize_pmo_policy(department_id=department.pk, role_id=role.pk, actor=admin)
+    if department_member:
+        person.organization = department
+        person.save(update_fields=["organization"])
+        EmploymentAssignment.objects.create(
+            person=person, organization=department, effective_from=timezone.localdate()
+        )
+    else:
+        binding = AuthorizationBinding.objects.create(
+            role=role, target_type="person", person=person, reason="跨部门审核"
+        )
+        for permission in role.permissions.all():
+            PermissionScope.objects.create(binding=binding, permission=permission, scope="all")
+    return user
+
+
+def test_direct_conversion_creates_once_without_fake_review():
+    from modules.approval.models import ApprovalAction, ApprovalTask
+
+    pmo, pm, application_id, submitted = _submitted_application()
+    _qualify_pm_for_direct(pmo, pm)
+    url = f"/api/v1/annotation-projects/applications/{application_id}/direct-initiate"
+    response = pm.post(url, {"version": submitted["version"]}, content_type="application/json")
+    assert response.status_code == 200, response.content
+    assert response.json()["initiation_method"] == "DIRECT"
+    assert response.json()["review"] is None
+    assert response.json()["initiation"]["basis"]["department_id"]
+    assert ApprovalTask.objects.get().status == "CANCELLED"
+    assert not ApprovalAction.objects.exists()
+    assert Project.objects.count() == ProjectTrial.objects.count() == 1
+    assert (
+        pm.post(url, {"version": submitted["version"]}, content_type="application/json").status_code
+        == 409
+    )
+    assert Project.objects.count() == 1
+
+
+def test_other_department_pmo_can_review_but_cannot_direct():
+    from modules.iam.services import project_reviewer_eligible
+
+    pmo, pm, application_id, submitted = _submitted_application()
+    user = _qualify_pm_for_direct(pmo, pm, department_member=False)
+    assert project_reviewer_eligible(user)
+    response = pm.post(
+        f"/api/v1/annotation-projects/applications/{application_id}/direct-initiate",
+        {"version": submitted["version"]},
+        content_type="application/json",
+    )
+    assert response.status_code == 403
+    assert not Project.objects.exists()
+
+
+def test_self_view_denial_hides_initiated_todo_metadata():
+    from django.contrib.auth.models import Permission
+
+    from modules.iam.models import PermissionScope
+
+    pmo, pm, _, _ = _submitted_application()
+    _qualify_pm_for_direct(pmo, pm)
+    PermissionScope.objects.create(
+        person=Person.objects.get(employee_no="REVIEW-PM"),
+        permission=Permission.objects.get(codename="view_project"),
+        effect="deny",
+        scope="self",
+    )
+    response = pm.get("/api/v1/approvals/todos", {"tab": "INITIATED"})
+    assert response.status_code == 200
+    assert response.json() == {"count": 0, "items": []}
+
+
+def test_backfill_preserves_submitted_application_and_is_repeatable():
+    from importlib import import_module
+
+    from django.apps import apps
+
+    from modules.approval.models import ApprovalInstance, ApprovalTask
+
+    _, _, application_id, submitted = _submitted_application()
+    ApprovalTask.objects.all().delete()
+    ApprovalInstance.objects.all().delete()
+    migrate = import_module("modules.approval.migrations.0004_backfill_project_tasks").backfill
+    migrate(apps, None)
+    migrate(apps, None)
+    application = ProjectInitiationRequest.objects.get(pk=application_id)
+    assert application.status == "SUBMITTED"
+    assert application.version == submitted["version"]
+    assert application.project_id is None
+    assert not Project.objects.exists()
+    assert ApprovalTask.objects.count() == 1
+    task = ApprovalTask.objects.get()
+    assert task.status == "PENDING"
+    assert task.instance.object_id == application_id
+    assert task.details["snapshot"]["project_name"] == submitted["snapshot"]["project_name"]

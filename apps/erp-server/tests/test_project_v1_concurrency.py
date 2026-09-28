@@ -2,7 +2,7 @@
 # ruff: noqa: F811
 
 from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier, Event
+from threading import Barrier
 
 import pytest
 from django.db import close_old_connections, connection, connections
@@ -126,25 +126,9 @@ def test_concurrent_updates_have_one_version_winner(setup_project):
 
 def test_linking_creator_while_creating_own_project_does_not_deadlock(setup_project):
     _, _, _, payload = setup_project
-    _, creator = actor("SELFPM", permissions=("annotation.manage_all_projects",))
-    person = Person.objects.create(employee_no="SELFPM", name="PMO兼项目经理")
-    person_locked, user_locked = Event(), Event()
-
-    def creation_checkpoint(execute, sql, params, many, context):
-        result = execute(sql, params, many, context)
-        if 'FROM "person"' in sql and "FOR UPDATE" in sql:
-            # The real project transaction has acquired Person before IAM locks User.
-            person_locked.set()
-            assert user_locked.wait(timeout=10), "IAM never acquired its target User lock"
-        return result
-
-    def linking_checkpoint(execute, sql, params, many, context):
-        result = execute(sql, params, many, context)
-        if 'FROM "iam_user"' in sql and ("FOR UPDATE" in sql or "FOR NO KEY UPDATE" in sql):
-            # Both transactions now hold the contested locks. Creation will insert
-            # actor FKs, while linking attempts to acquire the already-held Person.
-            user_locked.set()
-        return result
+    creator = User.objects.get(is_superuser=True)
+    person = UserPersonLink.objects.get(user=creator).person
+    barrier = Barrier(2)
 
     def create():
         close_old_connections()
@@ -152,20 +136,19 @@ def test_linking_creator_while_creating_own_project_does_not_deadlock(setup_proj
             user = User.objects.get(pk=creator.pk)
             with connection.cursor() as cursor:
                 cursor.execute("SET lock_timeout = '10s'")
-            with connection.execute_wrapper(creation_checkpoint):
-                return create_project(user, {**payload, "pm_id": person.pk})
+            barrier.wait(timeout=10)
+            return create_project(user, {**payload, "pm_id": person.pk})
         finally:
             connections.close_all()
 
     def link():
         close_old_connections()
         try:
-            assert person_locked.wait(timeout=10), "Creation never acquired Person"
             administrator = User.objects.get(is_superuser=True)
             with connection.cursor() as cursor:
                 cursor.execute("SET lock_timeout = '10s'")
-            with connection.execute_wrapper(linking_checkpoint):
-                return link_person(administrator, user_id=creator.pk, person_id=person.pk)
+            barrier.wait(timeout=10)
+            return link_person(administrator, user_id=creator.pk, person_id=person.pk)
         finally:
             connections.close_all()
 

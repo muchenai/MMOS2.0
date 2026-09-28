@@ -1,0 +1,147 @@
+from datetime import timedelta
+
+import pytest
+from django.contrib.auth.models import Group, Permission
+from django.utils import timezone
+
+from modules.hr.models import EmploymentAssignment, Person
+from modules.iam.models import (
+    AuthorizationBinding,
+    FeishuIdentity,
+    LoginGrant,
+    PermissionScope,
+    RoleProfile,
+    User,
+    UserPersonLink,
+)
+from modules.iam.services import (
+    initialize_pmo_policy,
+    project_direct_eligibility,
+    project_has_permission,
+    project_permission_scope,
+    project_reviewer_eligible,
+)
+from modules.organization.models import Organization
+
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture
+def runtime(settings):
+    settings.FEISHU_CLIENT_ID = "runtime"
+    settings.FEISHU_ALLOWED_TENANT_KEYS = ["tenant"]
+    admin = User.objects.create(username="root", is_superuser=True)
+    user = User.objects.create(username="pmo")
+    dep = Organization.objects.create(
+        organization_code="pmo", organization_name="PMO经营治理办公室"
+    )
+    person = Person.objects.create(employee_no="pmo", name="PMO", organization=dep)
+    assignment = EmploymentAssignment.objects.create(
+        person=person, organization=dep, effective_from=timezone.localdate()
+    )
+    LoginGrant.objects.create(user=user, tenant_key="tenant", employee_no="pmo", display_name="PMO")
+    FeishuIdentity.objects.create(
+        user=user, app_id="runtime", tenant_key="tenant", employee_no="pmo", open_id="pmo"
+    )
+    UserPersonLink.objects.create(user=user, person=person, created_by=admin)
+    role = RoleProfile.objects.create(group=Group.objects.create(name="PMO"))
+    initialize_pmo_policy(department_id=dep.pk, role_id=role.pk, actor=admin)
+    return admin, user, person, dep, role, assignment
+
+
+def test_new_pmo_binding_grants_real_access_without_django_group(runtime):
+    admin, user, person, dep, role, assignment = runtime
+    assert not user.has_perm("annotation.manage_all_projects")
+    assert project_has_permission(user, "annotation.manage_all_projects")
+    assert project_permission_scope(user, "annotation.view_project") == "all"
+    assert project_reviewer_eligible(user)
+    assert project_direct_eligibility(user)["department_id"] == dep.pk
+    assert not user.has_perm("iam.view_permission_management")
+    role.is_active = False
+    role.save()
+    assert not project_has_permission(user, "annotation.manage_all_projects")
+    assert not project_reviewer_eligible(user)
+    assert not project_direct_eligibility(user)
+
+
+def test_explicit_denial_subtracts_legacy_and_new_permissions(runtime):
+    _, user, person, _, _, _ = runtime
+    user.user_permissions.add(Permission.objects.get(codename="manage_all_projects"))
+    user.get_all_permissions()
+    PermissionScope.objects.create(
+        person=person,
+        permission=Permission.objects.get(codename="view_project"),
+        effect="deny",
+        scope="self",
+    )
+    assert project_permission_scope(user, "annotation.view_project") == "all_except_self"
+    assert not project_has_permission(user, "annotation.view_project", owner_person_id=person.pk)
+    assert project_has_permission(user, "annotation.view_project", owner_person_id=person.pk + 1)
+    PermissionScope.objects.create(
+        person=person,
+        permission=Permission.objects.get(codename="change_project"),
+        effect="deny",
+        scope="all",
+    )
+    assert not project_has_permission(user, "annotation.change_project")
+
+
+def test_direct_requires_exact_current_department_even_superuser(runtime):
+    admin, user, person, dep, role, assignment = runtime
+    assert not project_direct_eligibility(admin)
+    child = Organization.objects.create(
+        organization_code="child", organization_name="下级", parent=dep
+    )
+    person.organization = child
+    person.save()
+    assignment.organization = child
+    assignment.save()
+    assert not project_direct_eligibility(user)
+    assert not project_reviewer_eligible(user)
+    binding = AuthorizationBinding.objects.create(
+        role=role, target_type="person", person=person, reason="授予外部部门PMO"
+    )
+    PermissionScope.objects.create(
+        binding=binding,
+        permission=Permission.objects.get(codename="manage_all_projects"),
+        scope="all",
+    )
+    assert project_reviewer_eligible(user)
+    assert not project_direct_eligibility(user)
+    assignment.effective_to = timezone.localdate()
+    assignment.save()
+    assert project_reviewer_eligible(user)
+    binding.is_active = False
+    binding.save()
+    assert not project_reviewer_eligible(user)
+
+
+def test_identity_and_binding_revocation_are_immediate(runtime):
+    _, user, _, _, role, _ = runtime
+    identity = FeishuIdentity.objects.get(user=user)
+    identity.is_active = False
+    identity.save()
+    assert not project_has_permission(user, "annotation.manage_all_projects")
+    identity.is_active = True
+    identity.save()
+    binding = AuthorizationBinding.objects.get(role=role)
+    binding.valid_until = timezone.now() - timedelta(seconds=1)
+    binding.save()
+    assert not project_reviewer_eligible(user)
+    assert not project_direct_eligibility(user)
+
+
+@pytest.mark.parametrize("denied_scope", ["all", "self"])
+def test_ineligible_person_never_drops_explicit_denial_of_legacy_grant(runtime, denied_scope):
+    _, user, person, _, _, _ = runtime
+    user.user_permissions.add(Permission.objects.get(codename="manage_all_projects"))
+    PermissionScope.objects.create(
+        person=person,
+        permission=Permission.objects.get(codename="view_project"),
+        effect="deny",
+        scope=denied_scope,
+    )
+    assert not project_has_permission(user, "annotation.view_project", owner_person_id=person.pk)
+    person.status = "RESIGNED"
+    person.save(update_fields=["status"])
+    assert project_permission_scope(user, "annotation.view_project") == "none"

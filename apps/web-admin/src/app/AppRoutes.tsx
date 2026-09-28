@@ -9,6 +9,7 @@ const SecurityEventsPage = lazy(() =>
     default: module.SecurityEventsPage,
   })),
 );
+const TodoPage = lazy(() => import("../features/todos/TodoPage"));
 const BusinessPages = lazy(() => import("../features/projects/BusinessPages"));
 const PermissionManagementPage = lazy(() => import("../features/permissions/PermissionManagementPage").then((module) => ({ default: module.PermissionManagementPage })));
 const WorkspacePage = lazy(() =>
@@ -34,6 +35,7 @@ export function AppRoutes({
   canReadAudit,
   navigate,
 }: AppRoutesProps): ReactNode {
+  if (/^\/todos(?:\/|$)/.test(path)) return <TodoPage path={path} navigate={navigate} />;
   if (path === "/") return <WorkspacePage />;
   if (path === "/account") return <AccountPage user={user} />;
   if (path === "/system") return <SystemPage />;

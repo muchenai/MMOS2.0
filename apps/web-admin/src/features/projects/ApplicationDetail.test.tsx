@@ -11,6 +11,7 @@ const application = {
   responsible_pm_id: 4,
   status: "EDITING",
   version: 1,
+  can_edit: true, can_submit: true, can_withdraw: true, can_direct_initiate: false, can_convert_to_direct: false, can_review: false, todo_id: null,
   project_id: null,
   project_code: null,
   review: null,
@@ -41,7 +42,7 @@ it("shows copied fields and saves an incomplete draft without changing system fi
   expect(await screen.findByDisplayValue("来源需求")).toBeInTheDocument();
   expect(screen.getByDisplayValue("标注")).toBeInTheDocument();
   expect(screen.getByText("张 PM")).toBeInTheDocument();
-  expect(screen.getAllByText("审核通过后自动生成")).toHaveLength(2);
+  expect(screen.getAllByText("立项后自动生成")).toHaveLength(2);
 
   fireEvent.change(screen.getByRole("textbox", { name: "项目名称" }), { target: { value: "申请项目" } });
   fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
@@ -108,4 +109,26 @@ it("submits when risk level, purpose and security level are left blank", async (
     "/api/v1/annotation-projects/applications/{application_id}/submit",
     expect.objectContaining({ body: { version: 2 } }),
   ));
+});
+
+it("requires confirmation before direct initiation and uses the saved version", async () => {
+  get.mockImplementation((path: string) => Promise.resolve({ data: path.includes("/options/") ? { count: 1, items: [{ id: 5, label: "来源客户" }] } : { ...application, can_direct_initiate: true, snapshot: { ...application.snapshot, start_date: "2026-10-01" } }, response: new Response() }));
+  post.mockResolvedValue({ data: { ...application, status: "APPROVED", version: 3 }, response: new Response() });
+  render(<ApplicationDetail id={9} navigate={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "确认立项" }));
+  expect(await screen.findByText("确认直接立项？")).toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.click(screen.getAllByRole("button", { name: "确认立项" })[1]);
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/annotation-projects/applications/{application_id}/direct-initiate", expect.objectContaining({ body: { version: 2 } })));
+});
+
+it("shows only the eligible submitted conversion and todo link without inline review", async () => {
+  get.mockResolvedValue({ data: { ...application, status: "SUBMITTED", can_edit: false, can_submit: false, can_convert_to_direct: true, can_review: true, todo_id: 7 }, response: new Response() });
+  const navigate = vi.fn();
+  render(<ApplicationDetail id={9} navigate={navigate} />);
+  expect(await screen.findByRole("button", { name: "转为直接立项" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "保存草稿" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "通过并立项" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "前往待办处理" }));
+  expect(navigate).toHaveBeenCalledWith("/todos/7");
 });

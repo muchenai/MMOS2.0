@@ -11,7 +11,15 @@ from erp_server.business import validated
 from modules.approval import services as approval_services
 from modules.audit.services import record_business_operation
 from modules.hr.models import Person
-from modules.iam.services import active_person_id
+from modules.iam.models import User
+from modules.iam.services import (
+    active_person_id,
+    project_direct_eligibility,
+    project_has_permission,
+    project_permission_scope,
+    project_reviewer_eligible,
+)
+from modules.organization.services import lock_structure_mutation
 
 from ..models import Customer, ProjectInitiationRequest, ProjectRequirement
 from ..schemas import (
@@ -21,19 +29,36 @@ from ..schemas import (
     ApplicationWithdraw,
     RequirementClaim,
 )
-from .access import manages_projects
 from .creation import create_project_from_application
 
 
 def _pm_person(actor):
     person_id = active_person_id(actor)
-    if not person_id or not (actor.has_perm("annotation.view_project") or manages_projects(actor)):
+    if not person_id or not project_has_permission(
+        actor, "annotation.view_project", owner_person_id=person_id
+    ):
         raise PermissionDenied
     return get_object_or_404(Person, pk=person_id, status="ACTIVE", person_type="INTERNAL")
 
 
-def _application_result(application):
+def _application_result(application, actor):
+    own = application.actor_id == actor.pk
+    editable = own and application.status in {"EDITING", "RETURNED"}
+    direct = own and bool(project_direct_eligibility(actor))
+    task = approval_services.current_project_task(application.pk)
     return {
+        "can_edit": editable,
+        "can_withdraw": own and application.status in {"EDITING", "RETURNED", "SUBMITTED"},
+        "can_submit": editable,
+        "can_review": application.status == "SUBMITTED"
+        and not own
+        and project_reviewer_eligible(actor),
+        "can_direct_initiate": direct and editable,
+        "can_convert_to_direct": direct and application.status == "SUBMITTED",
+        "todo_id": task.pk if task else None,
+        "initiation_method": application.details.get("initiation", {}).get("method"),
+        "initiation": application.details.get("initiation"),
+        "review_history": application.details.get("review_history", []),
         "id": application.pk,
         "requirement_id": application.requirement_id,
         "responsible_pm_id": application.responsible_pm_id,
@@ -51,6 +76,7 @@ def _application_result(application):
 
 @transaction.atomic
 def claim_requirement(actor, requirement_id, data):
+    lock_structure_mutation()
     person = _pm_person(actor)
     payload = validated(RequirementClaim, data)
     existing = ProjectInitiationRequest.objects.filter(
@@ -59,7 +85,7 @@ def claim_requirement(actor, requirement_id, data):
     if existing:
         if existing.requirement_id != requirement_id:
             raise HttpError(409, "幂等键已用于其他承接申请")
-        return _application_result(existing)
+        return _application_result(existing, actor)
 
     requirement = get_object_or_404(
         ProjectRequirement.objects.select_for_update(), pk=requirement_id, is_legacy=False
@@ -131,16 +157,21 @@ def claim_requirement(actor, requirement_id, data):
         object_id=requirement.pk,
         after={"application_id": application.pk, "responsible_pm_id": person.pk},
     )
-    return _application_result(application)
+    return _application_result(application, actor)
 
 
 @transaction.atomic
-def review_application(actor, application_id, data):
-    if not actor.is_active or not actor.has_perm("annotation.manage_all_projects"):
+def review_application(actor, application_id, data, *, task_id=None):
+    lock_structure_mutation()
+    if not project_reviewer_eligible(actor):
         raise PermissionDenied
     application = get_object_or_404(
         ProjectInitiationRequest.objects.select_for_update(), pk=application_id
     )
+    if task_id is not None:
+        current_task = approval_services.current_project_task(application.pk)
+        if not current_task or current_task.pk != task_id or current_task.status != "PENDING":
+            raise HttpError(409, "待办已更新，请刷新后重试")
     if application.actor_id == actor.pk:
         raise PermissionDenied
     payload = validated(ApplicationReview, data)
@@ -171,6 +202,9 @@ def review_application(actor, application_id, data):
         round=round_number,
         decided_at=decided_at,
     )
+    approval_services.finish_project_task(
+        application_id=application.pk, actor_id=actor.pk, status=decision, at=decided_at
+    )
     application.details = {
         **application.details,
         "last_review": review,
@@ -188,8 +222,14 @@ def review_application(actor, application_id, data):
             after=review,
             reason=review["reason"],
         )
-        return _application_result(application)
+        return _application_result(application, actor)
     application.save(update_fields=["details", "updated_at"])
+    application.details["initiation"] = {
+        "method": "REVIEW",
+        "actor_id": actor.pk,
+        "at": decided_at.isoformat(),
+        "snapshot": application.snapshot.copy(),
+    }
     project = create_project_from_application(actor, application, trial_started_at=decided_at)
     review["project_id"] = project.pk
     application.details["last_review"] = review
@@ -201,7 +241,7 @@ def review_application(actor, application_id, data):
         object_id=application.pk,
         after=review,
     )
-    return _application_result(application)
+    return _application_result(application, actor)
 
 
 def _application_for_actor(actor, application_id, *, lock=False):
@@ -211,24 +251,29 @@ def _application_for_actor(actor, application_id, *, lock=False):
     if lock:
         query = query.select_for_update()
     application = get_object_or_404(query, pk=application_id)
-    if not actor.has_perm("annotation.manage_all_projects") and application.actor_id != actor.pk:
+    if not project_has_permission(
+        actor, "annotation.view_project", owner_person_id=application.responsible_pm_id
+    ):
         raise PermissionDenied
     return application
 
 
 def application_detail(actor, application_id):
-    return _application_result(_application_for_actor(actor, application_id))
+    return _application_result(_application_for_actor(actor, application_id), actor)
 
 
 def applications(actor, *, offset=0, limit=50, search="", stage=None):
     query = ProjectInitiationRequest.objects.filter(
         requirement__isnull=False, responsible_pm__isnull=False
     ).select_related("project")
-    if not actor.has_perm("annotation.manage_all_projects"):
-        person_id = active_person_id(actor)
-        if not person_id or not actor.has_perm("annotation.view_project"):
-            raise PermissionDenied
-        query = query.filter(responsible_pm_id=person_id)
+    scope = project_permission_scope(actor, "annotation.view_project")
+    person_id = active_person_id(actor)
+    if scope == "none":
+        raise PermissionDenied
+    if scope == "self":
+        query = query.filter(responsible_pm_id=person_id) if person_id else query.none()
+    elif scope == "all_except_self" and person_id:
+        query = query.exclude(responsible_pm_id=person_id)
     if stage == "ACTIONABLE":
         query = query.filter(actor=actor, status__in=("EDITING", "RETURNED"))
     elif stage == "PENDING":
@@ -246,16 +291,19 @@ def applications(actor, *, offset=0, limit=50, search="", stage=None):
     query = query.order_by("-id")
     return {
         "count": query.count(),
-        "items": [_application_result(row) for row in query[offset : offset + limit]],
+        "items": [_application_result(row, actor) for row in query[offset : offset + limit]],
     }
 
 
 @transaction.atomic
 def save_application(actor, application_id, data):
+    lock_structure_mutation()
     application = _application_for_actor(actor, application_id, lock=True)
     if application.status not in {"EDITING", "RETURNED"}:
         raise HttpError(409, "当前申请不可编辑")
     provided = set(data) - {"version"}
+    if application.actor_id != actor.pk:
+        raise PermissionDenied
     payload = validated(ApplicationUpdate, data)
     if application.version != payload["version"]:
         raise HttpError(409, "申请已更新，请刷新后重试")
@@ -272,12 +320,17 @@ def save_application(actor, application_id, data):
     application.snapshot = {**application.snapshot, **changes}
     application.version += 1
     application.save(update_fields=["snapshot", "version", "updated_at"])
-    return _application_result(application)
+    return _application_result(application, actor)
 
 
 @transaction.atomic
 def submit_application(actor, application_id, data):
+    lock_structure_mutation()
+    if project_direct_eligibility(actor):
+        return direct_initiate_application(actor, application_id, data)
     application = _application_for_actor(actor, application_id, lock=True)
+    if application.actor_id != actor.pk:
+        raise PermissionDenied
     payload = validated(ApplicationAction, data)
     if application.status not in {"EDITING", "RETURNED"}:
         raise HttpError(409, "当前申请不可提交")
@@ -303,6 +356,11 @@ def submit_application(actor, application_id, data):
             "请补充必填字段："
             + "、".join([*missing, *(["PM"] if not application.responsible_pm_id else [])]),
         )
+    if not any(
+        project_reviewer_eligible(user)
+        for user in User.objects.filter(is_active=True).exclude(pk=actor.pk)
+    ):
+        raise HttpError(409, "没有可用的 PMO 审核人")
     submissions = application.details.get("submissions", [])
     round_number = len(submissions) + 1
     application.details = {
@@ -320,6 +378,12 @@ def submit_application(actor, application_id, data):
     application.status = "SUBMITTED"
     application.version += 1
     application.save(update_fields=["details", "status", "version", "updated_at"])
+    approval_services.open_project_task(
+        application_id=application.pk,
+        initiator_id=actor.pk,
+        round=round_number,
+        snapshot=application.snapshot,
+    )
     record_business_operation(
         actor=actor,
         action="application.submitted",
@@ -331,18 +395,22 @@ def submit_application(actor, application_id, data):
             "round": round_number,
         },
     )
-    return _application_result(application)
+    return _application_result(application, actor)
 
 
 @transaction.atomic
 def withdraw_application(actor, application_id, data):
+    lock_structure_mutation()
     application = _application_for_actor(actor, application_id, lock=True)
+    if application.actor_id != actor.pk:
+        raise PermissionDenied
     return _withdraw_locked(actor, application, data)
 
 
 @transaction.atomic
 def force_withdraw_application(actor, application_id, data):
-    if not actor.has_perm("annotation.manage_all_projects"):
+    lock_structure_mutation()
+    if not project_has_permission(actor, "annotation.manage_all_projects"):
         raise PermissionDenied
     application = _application_for_actor(actor, application_id, lock=True)
     return _withdraw_locked(actor, application, data)
@@ -354,6 +422,9 @@ def _withdraw_locked(actor, application, data):
         raise HttpError(409, "当前申请不可撤回")
     if application.version != payload["version"]:
         raise HttpError(409, "申请已更新，请刷新后重试")
+    approval_services.finish_project_task(
+        application_id=application.pk, actor_id=actor.pk, status="CANCELLED", at=timezone.now()
+    )
     requirement = ProjectRequirement.objects.select_for_update().get(pk=application.requirement_id)
     application.status = "WITHDRAWN"
     application.version += 1
@@ -371,4 +442,54 @@ def _withdraw_locked(actor, application, data):
         after={"status": requirement.status, "application_id": application.pk},
         reason=payload["reason"],
     )
-    return _application_result(application)
+    return _application_result(application, actor)
+
+
+@transaction.atomic
+def direct_initiate_application(actor, application_id, data):
+    lock_structure_mutation()
+    application = _application_for_actor(actor, application_id, lock=True)
+    basis = project_direct_eligibility(actor)
+    if application.actor_id != actor.pk or not basis:
+        raise PermissionDenied
+    payload = validated(ApplicationAction, data)
+    if application.version != payload["version"] or application.status not in {
+        "EDITING",
+        "RETURNED",
+        "SUBMITTED",
+    }:
+        raise HttpError(409, "申请已更新或当前不可直接立项")
+    if any(
+        (not application.snapshot.get(field) or not str(application.snapshot.get(field)).strip())
+        for field in ("project_name", "customer_id", "task_type", "start_date")
+    ):
+        raise HttpError(422, "请补充项目名称、客户、任务类型和起始日期")
+    at = timezone.now()
+    approval_services.finish_project_task(
+        application_id=application.pk, actor_id=actor.pk, status="CANCELLED", at=at
+    )
+    application.details = {
+        **application.details,
+        "initiation": {
+            "method": "DIRECT",
+            "actor_id": actor.pk,
+            "basis": basis,
+            "snapshot": application.snapshot.copy(),
+            "at": at.isoformat(),
+        },
+    }
+    application.status = "SUBMITTED"
+    application.save(update_fields=["status", "details", "updated_at"])
+    create_project_from_application(actor, application, trial_started_at=at, direct=True)
+    record_business_operation(
+        actor=actor,
+        action="application.direct_initiated",
+        object_type="project_initiation_request",
+        object_id=application.pk,
+        after={
+            key: value
+            for key, value in application.details["initiation"].items()
+            if key != "snapshot"
+        },
+    )
+    return _application_result(application, actor)

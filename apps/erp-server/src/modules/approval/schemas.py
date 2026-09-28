@@ -1,0 +1,41 @@
+from datetime import datetime
+from typing import Annotated, Literal
+
+from ninja import Schema
+from pydantic import Field
+
+from erp_server.business import PositiveId, StrictSchema
+
+Offset = Annotated[int, Field(ge=0)]
+Limit = Annotated[int, Field(ge=1, le=100)]
+
+
+class TodoReview(StrictSchema):
+    version: PositiveId
+    decision: Literal["APPROVE", "RETURN"]
+    reason: str = Field(default="", max_length=1000)
+
+
+class ApprovalApplicationOut(Schema):
+    can_edit: bool
+    can_withdraw: bool
+    can_review: bool
+    can_submit: bool
+    can_direct_initiate: bool
+    can_convert_to_direct: bool
+    todo_id: int | None
+    initiation_method: str | None
+    initiation: dict | None
+    review_history: list[dict]
+    id: int
+    requirement_id: int
+    responsible_pm_id: int
+    status: str
+    version: int
+    snapshot: dict
+    project_id: int | None
+    project_code: str | None
+    project_status: str | None
+    review: dict | None
+    created_at: datetime
+    updated_at: datetime

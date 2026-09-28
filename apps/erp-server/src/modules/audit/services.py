@@ -66,6 +66,10 @@ BUSINESS_FIELDS = {
         "version",
     },
     "project_initiation_request": {
+        "method",
+        "actor_id",
+        "basis",
+        "at",
         "decision",
         "reason",
         "reviewer_id",
@@ -116,6 +120,8 @@ BUSINESS_FIELDS = {
     },
 }
 BUSINESS_ACTIONS = {
+    "authorization.pmo_initialized",
+    "application.direct_initiated",
     "authorization.changed",
     "person.created",
     "person.updated",

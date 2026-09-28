@@ -4,14 +4,19 @@ from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from ninja.errors import HttpError
 
-from modules.iam.services import active_person_id
+from modules.iam.services import (
+    active_person_id,
+    project_direct_eligibility,
+    project_has_permission,
+    project_permission_scope,
+)
 
 from ..models import Project
 from ..project_status import TERMINAL_PROJECT_STATUSES, ProjectStatus
 
 
 def manages_projects(actor):
-    return actor.is_active and actor.has_perm("annotation.manage_all_projects")
+    return actor.is_active and project_has_permission(actor, "annotation.manage_all_projects")
 
 
 def require_pmo(actor):
@@ -23,15 +28,14 @@ def capabilities(actor):
     person_id = active_person_id(actor)
     pmo = manages_projects(actor)
     return {
-        "can_view_projects": pmo or bool(person_id and actor.has_perm("annotation.view_project")),
-        "can_edit_projects": pmo
-        or bool(
-            person_id
-            and actor.has_perm("annotation.change_project")
-            and actor.has_perm("annotation.view_project")
+        "can_direct_create_project": bool(project_direct_eligibility(actor)),
+        "can_view_projects": project_has_permission(actor, "annotation.view_project"),
+        "can_edit_projects": bool(
+            project_has_permission(actor, "annotation.change_project")
+            and project_has_permission(actor, "annotation.view_project")
         ),
         "manage_all_projects": pmo,
-        "manage_customers": actor.has_perm("annotation.manage_customers"),
+        "manage_customers": project_has_permission(actor, "annotation.manage_customers"),
         "manage_people": actor.has_perm("hr.manage_people"),
         "manage_organization": actor.has_perm("organization.manage_structure"),
         "manage_assignments": actor.has_perm("hr.manage_assignment"),
@@ -55,15 +59,22 @@ def visible_projects(actor):
     if not actor.is_active:
         raise PermissionDenied
     rows = Project.objects.filter(is_legacy=False)
-    if manages_projects(actor):
-        return rows
-    if not actor.has_perm("annotation.view_project"):
+    scope = project_permission_scope(actor, "annotation.view_project")
+    if scope == "none":
         raise PermissionDenied
     person_id = active_person_id(actor)
+    if scope == "all":
+        return rows
+    if scope == "all_except_self":
+        return rows.exclude(pm_id=person_id) if person_id else rows
     return rows.filter(pm_id=person_id) if person_id else rows.none()
 
 
 def project_for_actor(actor, project_id, *, lock=False):
+    if lock:
+        from modules.organization.services import lock_structure_mutation
+
+        lock_structure_mutation()
     rows = visible_projects(actor)
     if lock:
         rows = rows.select_for_update()
@@ -122,6 +133,9 @@ def project_result(actor, project):
     result.pop("parent_id")
     mutable = project.status not in TERMINAL_PROJECT_STATUSES and not project.is_legacy
     pmo = manages_projects(actor)
+    can_edit = mutable and project_has_permission(
+        actor, "annotation.change_project", owner_person_id=project.pm_id
+    )
     result.update(
         project_id=project.pk,
         requirement_name=project.requirement.name,
@@ -135,8 +149,11 @@ def project_result(actor, project):
         else None,
         created_at=project.created_at,
         updated_at=project.updated_at,
-        can_edit=mutable and (pmo or actor.has_perm("annotation.change_project")),
-        can_reassign=mutable and pmo,
-        can_void=mutable and pmo and project.status == ProjectStatus.WAITING_TRIAL,
+        can_edit=mutable
+        and project_has_permission(
+            actor, "annotation.change_project", owner_person_id=project.pm_id
+        ),
+        can_reassign=can_edit and pmo,
+        can_void=can_edit and pmo and project.status == ProjectStatus.WAITING_TRIAL,
     )
     return result

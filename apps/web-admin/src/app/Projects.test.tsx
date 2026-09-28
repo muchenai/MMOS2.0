@@ -182,7 +182,7 @@ it("requirements exposes all confirmed optional field groups", async () => {
   const base = get.getMockImplementation()!;
   get.mockImplementation((path: string, ...args: unknown[]) =>
     path.endsWith("capabilities")
-      ? Promise.resolve(ok({ ...capabilities, manage_all_projects: true }))
+      ? Promise.resolve(ok({ ...capabilities, manage_all_projects: true, can_direct_create_project: true }))
       : base(path, ...args),
   );
   mount();
@@ -259,7 +259,7 @@ it("create retries identical content with the same idempotency key", async () =>
   get.mockImplementation((path: string, ...args: unknown[]) => {
     if (path.endsWith("capabilities"))
       return Promise.resolve(
-        ok({ ...capabilities, manage_all_projects: true }),
+        ok({ ...capabilities, manage_all_projects: true, can_direct_create_project: true }),
       );
     if (path.endsWith("/requirements"))
       return Promise.resolve(
@@ -333,7 +333,7 @@ it("reassign reloads the detail and clears access if the refreshed request is de
   get.mockImplementation((path: string, ...args: unknown[]) => {
     if (path.endsWith("capabilities"))
       return Promise.resolve(
-        ok({ ...capabilities, manage_all_projects: true }),
+        ok({ ...capabilities, manage_all_projects: true, can_direct_create_project: true }),
       );
     if (path.endsWith("{project_id}"))
       return Promise.resolve(

@@ -3,6 +3,7 @@ import type { Capabilities } from "../features/projects/api";
 import { buildNavigation, findNavigationLabel } from "./navigation";
 
 const base: Capabilities = {
+  can_direct_create_project: false,
   can_view_projects: true,
   can_edit_projects: true,
   manage_all_projects: false,
@@ -27,6 +28,7 @@ describe("buildNavigation", () => {
     const items = buildNavigation({
       capabilities: {
         ...base,
+        can_direct_create_project: false,
         can_view_projects: false,
         manage_people: true,
         manage_person_links: true,
@@ -77,7 +79,8 @@ describe("buildNavigation", () => {
 
   it("hides project stages without project viewing permission", () => {
     const items = buildNavigation({
-      capabilities: { ...base, can_view_projects: false, manage_all_projects: true },
+      capabilities: { ...base, can_direct_create_project: false,
+      can_view_projects: false, manage_all_projects: true },
       canReadAudit: false,
     });
     const center = items.find((item) => item.key === "project-center");

@@ -30,6 +30,13 @@ from .use_cases.authorization import (  # noqa: F401
 )
 from .use_cases.hr_roles import initialize_hr_roles  # noqa: F401
 from .use_cases.person_links import active_person_id, link_person, user_options  # noqa: F401
+from .use_cases.project_authorization import (  # noqa: F401
+    initialize_pmo_policy,
+    project_direct_eligibility,
+    project_has_permission,
+    project_permission_scope,
+    project_reviewer_eligible,
+)
 from .use_cases.project_roles import initialize_project_roles  # noqa: F401
 
 

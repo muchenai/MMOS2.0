@@ -6,13 +6,15 @@ from django.db import connection
 from django.shortcuts import get_object_or_404
 from ninja.errors import HttpError
 
+from modules.iam.services import project_has_permission
+
 from ..models import ProjectTrial, TrialStatus
 from ..project_status import ProjectStatus
-from .access import manages_projects, project_for_actor
+from .access import project_for_actor
 
 
 def require_trial_resource_editor(actor):
-    if not manages_projects(actor) and not actor.has_perm("annotation.change_project"):
+    if not project_has_permission(actor, "annotation.change_project"):
         raise PermissionDenied
 
 
@@ -23,6 +25,10 @@ def lock_active_trial(actor, trial_id):
         project__isnull=False,
     )
     project = project_for_actor(actor, pointer.project_id, lock=True)
+    if not project_has_permission(
+        actor, "annotation.change_project", owner_person_id=project.pm_id
+    ):
+        raise PermissionDenied
     trial = get_object_or_404(
         ProjectTrial.objects.select_for_update(),
         pk=pointer.pk,

@@ -109,6 +109,7 @@ it("allows a PM to open the requirement detail route", async () => {
       path="/requirements/2"
       navigate={vi.fn()}
       capabilities={{
+        can_direct_create_project: false,
         can_view_projects: true,
         can_edit_projects: false,
         manage_all_projects: false,
@@ -134,6 +135,7 @@ it("lets a linked administrator start an application from the editable requireme
       path="/requirements/2"
       navigate={navigate}
       capabilities={{
+        can_direct_create_project: false,
         can_view_projects: true,
         can_edit_projects: true,
         manage_all_projects: true,
@@ -163,6 +165,7 @@ it("shows why an administrator without an internal person link cannot start an a
       path="/requirements/2"
       navigate={vi.fn()}
       capabilities={{
+        can_direct_create_project: false,
         can_view_projects: true,
         can_edit_projects: true,
         manage_all_projects: true,

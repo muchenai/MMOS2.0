@@ -1,0 +1,12 @@
+import { erpApi } from "../../shared/api/client";
+import { result } from "../projects/api";
+
+export const TODO_CHANGED = "erp:todos-changed";
+export const refreshTodos = () => window.dispatchEvent(new Event(TODO_CHANGED));
+export type TodoTab = "PENDING" | "HANDLED" | "INITIATED";
+export const todoApi = {
+  count: (signal: AbortSignal) => result(erpApi.GET("/api/v1/approvals/todos/count", { signal })),
+  list: (tab: TodoTab, offset: number, signal: AbortSignal) => result(erpApi.GET("/api/v1/approvals/todos", { params: { query: { tab, offset, limit: 20 } }, signal })),
+  detail: (task_id: number, signal: AbortSignal) => result(erpApi.GET("/api/v1/approvals/todos/{task_id}", { params: { path: { task_id } }, signal })),
+  review: (task_id: number, version: number, decision: "APPROVE" | "RETURN", reason: string) => result(erpApi.POST("/api/v1/approvals/todos/{task_id}/review", { params: { path: { task_id } }, body: { version, decision, reason } })),
+};

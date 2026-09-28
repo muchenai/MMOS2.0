@@ -1,0 +1,194 @@
+"""Uncached project authorization: union of grants, then explicit person denies."""
+
+from django.contrib.auth.models import Permission
+from django.core.exceptions import PermissionDenied
+from django.db import transaction
+from django.db.models import Q
+from django.utils import timezone
+
+from modules.audit.services import record_business_operation
+from modules.hr.models import Person
+from modules.organization.models import Organization
+from modules.organization.services import lock_structure_mutation
+
+from ..models import (
+    AuthorizationBinding,
+    PermissionScope,
+    ProjectAuthorizationPolicy,
+    RoleProfile,
+    User,
+    UserPersonLink,
+)
+from .authorization import active, current_assignment, evaluation_context, explanation, matches
+
+PROJECT_PERMISSIONS = (
+    "annotation.view_project",
+    "annotation.change_project",
+    "annotation.manage_all_projects",
+    "annotation.manage_customers",
+    "annotation.direct_create_project",
+)
+
+
+def runtime_context(actor):
+    user = User.objects.filter(pk=actor.pk, is_active=True).first() if actor else None
+    now = timezone.now()
+    link = UserPersonLink.objects.filter(user=user).first() if user else None
+    context = evaluation_context(now, person_id=link.person_id if link else -1)
+    person = Person.objects.filter(pk=link.person_id).first() if link else None
+    info = explanation(person, now, context) if person else None
+    assignment = current_assignment(person, context) if person else None
+    return user, person, assignment, info, context, now
+
+
+def project_permission_scope(actor, permission_code):
+    if permission_code not in PROJECT_PERMISSIONS:
+        return "none"
+    user, person, assignment, info, context, now = runtime_context(actor)
+    if not user:
+        return "none"
+    if user.is_superuser:
+        return "all"
+    if person and (person.status != "ACTIVE" or person.person_type != "INTERNAL"):
+        return "none"
+    legacy = set(
+        Permission.objects.filter(Q(user=user) | Q(group__user=user)).values_list(
+            "content_type__app_label", "codename"
+        )
+    )
+    legacy = {f"{app}.{name}" for app, name in legacy}
+    allows, denies = set(), set()
+    if permission_code in legacy:
+        allows.add("self" if permission_code in PROJECT_PERMISSIONS[:2] else "all")
+    if permission_code in PROJECT_PERMISSIONS[:2] and "annotation.manage_all_projects" in legacy:
+        allows.add("all")
+    if info:
+        for item in info["operations"]:
+            if item["permission_code"] == permission_code:
+                denies.update(s["scope"] for s in item["denies"])
+                if info["login_ready"]:
+                    allows.update(s["scope"] for s in item["allows"])
+            if (
+                item["permission_code"] == "annotation.manage_all_projects"
+                and permission_code in PROJECT_PERMISSIONS[:2]
+                and info["login_ready"]
+                and item["effective_scope"] == "all"
+            ):
+                allows.add("all")
+    if "all" in denies or not allows:
+        return "none"
+    if "all" in allows:
+        return "all_except_self" if "self" in denies else "all"
+    return "none" if "self" in denies else "self"
+
+
+def project_has_permission(actor, permission_code, *, owner_person_id=None):
+    scope = project_permission_scope(actor, permission_code)
+    if owner_person_id is None:
+        return scope != "none"
+    from .person_links import active_person_id
+
+    own = active_person_id(actor) == owner_person_id
+    return scope == "all" or scope == "self" and own or scope == "all_except_self" and not own
+
+
+def project_reviewer_eligible(actor):
+    user, person, assignment, info, context, now = runtime_context(actor)
+    if not user:
+        return False
+    if user.is_superuser:
+        return True
+    policy = ProjectAuthorizationPolicy.objects.filter(pk=1).first()
+    return bool(
+        policy
+        and info
+        and info["login_ready"]
+        and any(
+            binding.role_id == policy.role_id
+            and binding.role.is_active
+            and active(binding, now)
+            and matches(binding, person, assignment, context)
+            for binding in context["bindings"]
+        )
+        and project_has_permission(actor, "annotation.manage_all_projects")
+        and project_permission_scope(actor, "annotation.view_project") == "all"
+    )
+
+
+def project_direct_eligibility(actor):
+    user, person, assignment, info, context, now = runtime_context(actor)
+    policy = ProjectAuthorizationPolicy.objects.filter(pk=1).first()
+    if not (
+        user
+        and policy
+        and info
+        and info["login_ready"]
+        and assignment
+        and assignment.organization_id == policy.department_id
+        and project_has_permission(actor, "annotation.direct_create_project")
+    ):
+        return None
+    return dict(
+        department_id=policy.department_id,
+        role_id=policy.role_id,
+        assignment_id=assignment.pk,
+        person_id=person.pk,
+    )
+
+
+@transaction.atomic
+def initialize_pmo_policy(*, department_id, role_id, actor):
+    lock_structure_mutation()
+    if not User.objects.filter(pk=actor.pk, is_active=True, is_superuser=True).exists():
+        raise PermissionDenied
+    department = Organization.objects.get(pk=department_id, status="ACTIVE")
+    role = RoleProfile.objects.get(pk=role_id, is_active=True)
+    policy = ProjectAuthorizationPolicy.objects.filter(pk=1).first()
+    if policy and (policy.department_id != department_id or policy.role_id != role_id):
+        raise ValueError("PMO policy already configured with different IDs")
+    permissions = [
+        Permission.objects.get(content_type__app_label="annotation", codename=k.split(".")[1])
+        for k in PROJECT_PERMISSIONS
+        if k != "annotation.manage_customers"
+    ]
+    role.permissions.set(permissions)
+    binding, _ = AuthorizationBinding.objects.get_or_create(
+        role=role,
+        target_type="department",
+        department=department,
+        position=None,
+        person=None,
+        include_descendants=False,
+        defaults={"reason": "明确初始化PMO直属部门授权"},
+    )
+    binding.is_active = True
+    binding.valid_from = binding.valid_until = None
+    binding.save()
+    for permission in permissions:
+        PermissionScope.objects.update_or_create(
+            binding=binding,
+            permission=permission,
+            defaults={
+                "scope": "all",
+                "effect": "allow",
+                "is_active": True,
+                "valid_from": None,
+                "valid_until": None,
+            },
+        )
+    policy, _ = ProjectAuthorizationPolicy.objects.get_or_create(
+        pk=1, defaults={"department": department, "role": role}
+    )
+    from ..models import AuthorizationRevision
+
+    revision, _ = AuthorizationRevision.objects.get_or_create(pk=1)
+    revision.version += 1
+    revision.save(update_fields=["version"])
+    record_business_operation(
+        actor=actor,
+        action="authorization.pmo_initialized",
+        object_type="authorization",
+        object_id=1,
+        after={"configuration": {"department_id": department_id, "role_id": role_id}},
+    )
+    return policy

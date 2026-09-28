@@ -230,7 +230,9 @@ def test_expired_disable_and_deny_only(admin, employee):
     assert operations[0]["denies"] and not operations[0]["allows"]
     person.status = "LEFT"
     person.save()
-    assert not services.authorization_explain(admin, person.pk)["operations"]
+    operations = services.authorization_explain(admin, person.pk)["operations"]
+    assert operations[0]["effective_scope"] == "none"
+    assert operations[0]["denies"] and not operations[0]["allows"]
 
 
 def test_read_does_not_create_revision(admin):

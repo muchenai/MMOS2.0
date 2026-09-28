@@ -188,6 +188,10 @@ export const api = {
         body: { version },
       }),
     ),
+  directInitiate: (application_id: number, version: number) =>
+    result(erpApi.POST("/api/v1/annotation-projects/applications/{application_id}/direct-initiate", {
+      params: { path: { application_id } }, body: { version },
+    })),
   withdrawApplication: (application_id: number, version: number, reason: string) =>
     result(
       erpApi.POST("/api/v1/annotation-projects/applications/{application_id}/withdraw", {

@@ -17,7 +17,7 @@ async function write(context: BrowserContext, path: string, data: unknown) {
   return context.request.post(`${base}/${path}`, { data, headers: { "X-CSRFToken": csrf.value, Origin: "http://127.0.0.1:4175" } });
 }
 
-test("permission configuration previews and saves without granting legacy business access", async ({ browser }, info) => {
+test("project role configuration grants access and an explicit deny revokes it", async ({ browser }, info) => {
   test.setTimeout(120_000);
   const admin = await session(browser, "permission_admin");
   const outsider = await session(browser, "outsider");
@@ -48,8 +48,8 @@ test("permission configuration previews and saves without granting legacy busine
     expect((await outsider.request.get(`${base}/state`)).status()).toBe(403);
     expect((await write(outsider, "preview", binding)).status()).toBe(403);
     const capabilities = await (await outsider.request.get("/api/v1/annotation-projects/capabilities")).json();
-    expect(capabilities.can_view_projects).toBe(false);
-    expect((await outsider.request.get("/api/v1/annotation-projects/projects")).status()).toBe(403);
+    expect(capabilities.can_view_projects).toBe(true);
+    expect((await outsider.request.get("/api/v1/annotation-projects/projects")).status()).toBe(200);
     const after = await (await admin.request.get(`${base}/state`)).json();
     expect(after.events.length).toBeGreaterThanOrEqual(2);
     const explanationPath = `${base}/people/${identities.outsider.person_id}`;
@@ -60,6 +60,8 @@ test("permission configuration previews and saves without granting legacy busine
     expect((await write(admin, "save", { ...deny, preview_token: denyPreview.preview_token })).status()).toBe(200);
     const afterDeny = await (await admin.request.get(explanationPath)).json();
     expect(afterDeny.operations.find((row: { permission_code: string }) => row.permission_code === permission.code).effective_scope).toBe("none");
+    expect((await (await outsider.request.get("/api/v1/annotation-projects/capabilities")).json()).can_view_projects).toBe(false);
+    expect((await outsider.request.get("/api/v1/annotation-projects/projects")).status()).toBe(403);
     const bindingId = (await saved.json()).id;
     const revoked = { ...binding, id: bindingId, is_active: false, reason: "合成撤权验证" };
     const revokePreview = await (await write(admin, "preview", revoked)).json();

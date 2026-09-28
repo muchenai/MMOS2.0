@@ -34,8 +34,10 @@ def seed(fixtures):
     from django.contrib.auth.models import Group
     from django.test import Client
     from modules.hr.models import Person
-    from modules.iam.models import FeishuIdentity
-    from modules.iam.services import link_person, provision_access
+    from modules.iam.models import FeishuIdentity, RoleProfile, User
+    from modules.iam.services import initialize_pmo_policy, link_person, provision_access
+    from modules.hr.services import change_primary_assignment
+    from modules.organization.services import save_organization, save_position
 
     roles = {
         "admin": ("合成管理员", "ERP Project Administrator"),
@@ -93,8 +95,37 @@ def seed(fixtures):
                     }
                 ],
                 "origins": [],
-            }
+            },
         }
+    policy_admin = User.objects.get(pk=output["permission_admin"]["user_id"])
+    department = save_organization(
+        policy_admin,
+        {
+            "organization_name": "合成PMO经营治理办公室",
+            "parent_id": None,
+            "status": "ACTIVE",
+        },
+    )
+    position = save_position(
+        policy_admin,
+        {
+            "position_name": "合成治理专员",
+            "organization_id": department.pk,
+            "status": "ACTIVE",
+        },
+    )
+    change_primary_assignment(
+        policy_admin,
+        output["pmo"]["person_id"],
+        department.pk,
+        position.pk,
+        None,
+        "隔离验收数据库中的PMO任职",
+    )
+    pmo_role = RoleProfile.objects.create(group=Group.objects.create(name="合成PMO角色"))
+    initialize_pmo_policy(department_id=department.pk, role_id=pmo_role.pk, actor=policy_admin)
+    output["pmo"]["role_id"] = pmo_role.pk
+    output["pmo"]["department_id"] = department.pk
     # Credentials stay only in ignored temporary files, never stdout or test traces.
     write_private_json(fixtures, output)
 

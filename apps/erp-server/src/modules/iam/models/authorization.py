@@ -136,3 +136,16 @@ class PermissionScope(models.Model):
 
     def __str__(self):
         return f"PermissionScope:{self.pk}"
+
+
+class ProjectAuthorizationPolicy(models.Model):
+    department = models.ForeignKey("organization.Organization", on_delete=models.PROTECT)
+    role = models.ForeignKey(RoleProfile, on_delete=models.PROTECT)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(id=1), name="iam_project_policy_singleton")
+        ]
+
+    def __str__(self):
+        return f"ProjectAuthorizationPolicy:{self.pk}"

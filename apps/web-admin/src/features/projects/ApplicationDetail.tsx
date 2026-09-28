@@ -1,7 +1,8 @@
 import { useCallback } from "react";
-import { Alert, Button, Descriptions, Form, Input, Select, Space, Tag, Typography } from "antd";
+import { Alert, Button, Descriptions, Form, Input, Popconfirm, Select, Space, Tag, Typography } from "antd";
 import { ObjectDetailPage } from "@enterprise-erp/ui";
 import { api, type Schema } from "./api";
+import { refreshTodos } from "../todos/api";
 import { RemoteSelect } from "./RemoteSelect";
 import { useMutation, useResource } from "./useResource";
 import { ResourceState } from "./ResourceState";
@@ -29,7 +30,8 @@ export function ApplicationDetail({ id, navigate }: { id: number; navigate: (pat
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   const application = state.data;
   const snapshot = application.snapshot as Record<string, unknown>;
-  const editable = application.status === "EDITING" || application.status === "RETURNED";
+  const editable = application.can_edit;
+  const changed = () => { refreshTodos(); state.reload(); };
   const initialValues = Object.fromEntries(
     ["project_name", "main_project_name", "customer_id", "customer_manager", "task_type",
       "start_date", "terminal", "security_level", "pa", "qa_lead", "deputy_pm", "mentor_pm",
@@ -44,17 +46,17 @@ export function ApplicationDetail({ id, navigate }: { id: number; navigate: (pat
       start_date: values.start_date || null,
       version: application.version,
     });
-  const submit = () => {
+  const submit = (direct = false) => {
     void form.validateFields().then((values) =>
       mutation.run(async () => {
         const saved = await save(values);
         try {
-          return await api.submitApplication(id, saved.version);
+          return direct ? await api.directInitiate(id, saved.version) : await api.submitApplication(id, saved.version);
         } catch (error) {
           state.reload();
           throw error;
         }
-      }, state.reload),
+      }, changed),
     ).catch(() => undefined);
   };
   return (
@@ -64,18 +66,22 @@ export function ApplicationDetail({ id, navigate }: { id: number; navigate: (pat
       actions={<Space wrap>
         <Button onClick={() => navigate("/applications")}>返回立项申请</Button>
         <Button onClick={state.reload}>刷新申请</Button>
-        {editable && <Button type="primary" loading={mutation.pending} onClick={submit}>提交审核</Button>}
-        {editable && <Button danger loading={mutation.pending} onClick={() => void mutation.run(
-          () => api.withdrawApplication(id, application.version, "PM 撤回申请"), state.reload,
+        {editable && application.can_direct_initiate && <Popconfirm title="确认直接立项？" description="将保存当前申请并创建项目，记录本次直接立项依据。" onConfirm={() => submit(true)} okText="确认立项" cancelText="取消"><Button type="primary" loading={mutation.pending}>确认立项</Button></Popconfirm>}
+        {editable && application.can_submit && !application.can_direct_initiate && <Button type="primary" loading={mutation.pending} onClick={() => submit()}>提交审核</Button>}
+        {application.can_convert_to_direct && <Popconfirm title="转为直接立项？" description="将取消当前审核待办，并按已提交资料直接创建项目。" onConfirm={() => mutation.run(() => api.directInitiate(id, application.version), changed)} okText="确认转换" cancelText="取消"><Button type="primary" loading={mutation.pending}>转为直接立项</Button></Popconfirm>}
+        {application.can_review && application.todo_id && <Button onClick={() => navigate(`/todos/${application.todo_id}`)}>前往待办处理</Button>}
+        {application.can_withdraw && <Button danger loading={mutation.pending} onClick={() => void mutation.run(
+          () => api.withdrawApplication(id, application.version, "PM 撤回申请"), changed,
         )}>撤回申请</Button>}
       </Space>}
     >
       <Descriptions bordered size="small" items={[
         { key: "status", label: "申请状态", children: <Tag>{application.status}</Tag> },
+        { key: "method", label: "立项方式", children: application.initiation_method === "DIRECT" ? "直接立项" : application.initiation_method === "REVIEW" ? "审核立项" : "—" },
         { key: "application", label: "立项申请编号", children: application.id },
         { key: "requirement", label: "来源需求编号", children: application.requirement_id },
-        { key: "project", label: "项目编号", children: application.project_code ?? "审核通过后自动生成" },
-        { key: "project-id", label: "项目 ID", children: application.project_id ?? "审核通过后自动生成" },
+        { key: "project", label: "项目编号", children: application.project_code ?? "立项后自动生成" },
+        { key: "project-id", label: "项目 ID", children: application.project_id ?? "立项后自动生成" },
         { key: "pm", label: "PM", children: String(snapshot.pm_name ?? `#${application.responsible_pm_id}`) },
         { key: "project-status", label: "项目状态", children: application.project_status ?? "立项申请中" },
       ]} />
@@ -83,7 +89,7 @@ export function ApplicationDetail({ id, navigate }: { id: number; navigate: (pat
         <Alert type="info" title={`审核意见：${application.review.reason}`} />}
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
       <Typography.Paragraph type="secondary" style={{ marginTop: 20 }}>
-        从需求带入的字段可在申请中调整；调整不会修改原需求。带 * 的字段在提交审核时必填。
+        从需求带入的字段可在申请中调整；调整不会修改原需求。带 * 的字段在提交时必填。
       </Typography.Paragraph>
       <Form<ApplicationFields>
         key={`${application.id}-${application.version}`}

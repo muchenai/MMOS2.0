@@ -74,11 +74,11 @@ export default function BusinessPages({
   if (path === "/projects" && capabilities.can_view_projects)
     return (
       <ProjectList
-        manageAll={capabilities.manage_all_projects}
+        manageAll={Boolean(capabilities.can_direct_create_project)}
         navigate={navigate}
       />
     );
-  if (path === "/projects/new" && capabilities.manage_all_projects)
+  if (path === "/projects/new" && capabilities.can_direct_create_project)
     return (
       <ObjectDetailPage
         title="创建项目"

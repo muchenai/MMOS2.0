@@ -52,7 +52,10 @@ class Project(models.Model):
 
     class Meta:
         db_table = "project"
-        permissions = [("manage_all_projects", "PMO 全量管理项目和需求")]
+        permissions = [
+            ("manage_all_projects", "PMO 全量管理项目和需求"),
+            ("direct_create_project", "直接立项"),
+        ]
         constraints = [
             models.CheckConstraint(
                 condition=~models.Q(parent=models.F("project_id")),

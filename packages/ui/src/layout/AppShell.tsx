@@ -27,6 +27,7 @@ interface Props {
   onNavigate: (key: string) => void;
   onLogout: () => void;
   logoutLoading?: boolean;
+  headerActions?: ReactNode;
   children: ReactNode;
 }
 
@@ -40,6 +41,7 @@ export function AppShell({
   onNavigate,
   onLogout,
   logoutLoading,
+  headerActions,
   children,
 }: Props) {
   const [collapsed, setCollapsed] = useState(false);
@@ -124,6 +126,7 @@ export function AppShell({
               </div>
             </Space>
             <Space>
+              {headerActions}
               <Avatar aria-hidden>{displayName.slice(0, 1)}</Avatar>
               <Typography.Text className="erp-user-name">
                 {displayName}

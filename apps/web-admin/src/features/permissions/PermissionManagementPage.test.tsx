@@ -50,7 +50,7 @@ it("requires preview and invalidates it after the draft changes", async () => {
 it("shows the pending integration boundary and hides write controls for readers", async () => {
   render(<AppProviders><PermissionManagementPage canManage={false} /></AppProviders>);
   expect(await screen.findByRole("tab", { name: "角色管理" })).toBeInTheDocument();
-  expect(screen.getByText(/所有业务模块待接入/)).toBeInTheDocument();
+  expect(screen.queryByText(/所有业务模块待接入/)).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "新建角色" })).not.toBeInTheDocument();
 });
 it("pages and searches historical authorizations on the server", async () => {
