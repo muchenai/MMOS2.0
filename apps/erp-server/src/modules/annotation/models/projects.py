@@ -60,7 +60,7 @@ class Project(models.Model):
             ),
             models.CheckConstraint(
                 condition=models.Q(is_legacy=True)
-                | (models.Q(requirement__isnull=False, pm__isnull=False) & ~models.Q(purpose="")),
+                | models.Q(requirement__isnull=False, pm__isnull=False),
                 name="project_v1_required_links",
             ),
             models.CheckConstraint(

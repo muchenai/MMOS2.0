@@ -8,6 +8,8 @@ export type Query = { search: string; offset: number; limit: number };
 export type RequirementQuery = Query & {
   status?: "DRAFT" | "INCOMPLETE" | "AVAILABLE" | "CLAIMED";
 };
+export type ApplicationStage = "ACTIONABLE" | "PENDING" | "APPROVED";
+export type ApplicationQuery = Query & { stage?: ApplicationStage };
 export class ApiError extends Error {
   status: number;
   constructor(status: number, detail: unknown) {
@@ -148,7 +150,7 @@ export const api = {
         body: { version, idempotency_key },
       }),
     ),
-  applications: (query: { offset: number; limit: number }, signal: AbortSignal) =>
+  applications: (query: ApplicationQuery, signal: AbortSignal) =>
     result(erpApi.GET("/api/v1/annotation-projects/applications", { params: { query }, signal })),
   trials: (query: { offset: number; limit: number }, signal: AbortSignal) =>
     result(erpApi.GET("/api/v1/annotation-projects/trials", { params: { query }, signal })),

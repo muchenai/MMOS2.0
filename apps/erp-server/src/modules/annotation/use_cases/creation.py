@@ -69,7 +69,7 @@ def create_project_from_application(actor, application, *, trial_started_at):
     pm = valid_pm(application.responsible_pm_id)
     project = Project.objects.create(
         project_name=snapshot.get("project_name", snapshot.get("name", "")),
-        purpose=snapshot.get("purpose", ""),
+        purpose=snapshot.get("purpose") or "",
         requirement=requirement,
         customer=customer,
         pm=pm,
@@ -77,7 +77,7 @@ def create_project_from_application(actor, application, *, trial_started_at):
         status=ProjectStatus.TRIAL,
         is_legacy=False,
         business_type=snapshot.get("task_type", requirement.business_type),
-        confidentiality_level=snapshot.get("security_level", requirement.confidentiality_level),
+        confidentiality_level=snapshot.get("security_level") or "",
         started_on=snapshot.get("start_date"),
     )
     application.project = project

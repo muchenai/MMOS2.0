@@ -1,7 +1,7 @@
 import pytest
 from django.test import Client
 
-from modules.annotation.models import Customer, ProjectRequirement
+from modules.annotation.models import Customer, ProjectInitiationRequest, ProjectRequirement
 from modules.audit.models import BusinessOperation
 from modules.hr.models import Person
 from modules.iam.models import FeishuIdentity
@@ -419,7 +419,9 @@ def test_pm_claims_available_requirement_into_private_application_without_mutati
     )
     assert incomplete.status_code == 422
     assert "起始日期" in incomplete.json()["detail"]
-    assert "风险等级" in incomplete.json()["detail"]
+    assert "风险等级" not in incomplete.json()["detail"]
+    assert "创建用途" not in incomplete.json()["detail"]
+    assert "密级" not in incomplete.json()["detail"]
 
     source = pmo.get(f"/api/v1/annotation-projects/requirements/{requirement['id']}").json()
     assert source["name"] == "可承接需求"
@@ -470,6 +472,7 @@ def test_application_list_is_scoped_to_pm_and_pmo_can_see_all():
         {"customer_code": "CL", "customer_name": "列表客户", "project_prefix": "CL"},
         content_type="application/json",
     ).json()
+    application_ids = []
     for index, client in enumerate((pm_one, pm_two), start=1):
         requirement = pmo.post(
             "/api/v1/annotation-projects/requirements",
@@ -499,12 +502,83 @@ def test_application_list_is_scoped_to_pm_and_pmo_can_see_all():
             content_type="application/json",
         )
         assert claimed.status_code == 200
+        application_ids.append(claimed.json()["id"])
 
     one = pm_one.get("/api/v1/annotation-projects/applications").json()
     assert one["count"] == 1
     assert one["items"][0]["responsible_pm_id"] == person_one.pk
     all_rows = pmo.get("/api/v1/annotation-projects/applications").json()
     assert all_rows["count"] == 2
+
+    own_drafts = pm_one.get(
+        "/api/v1/annotation-projects/applications", {"stage": "ACTIONABLE"}
+    ).json()
+    assert [item["id"] for item in own_drafts["items"]] == [application_ids[0]]
+    assert (
+        pmo.get("/api/v1/annotation-projects/applications", {"stage": "ACTIONABLE"}).json()["count"]
+        == 0
+    )
+
+    ProjectInitiationRequest.objects.filter(pk=application_ids[0]).update(status="SUBMITTED")
+    ProjectInitiationRequest.objects.filter(pk=application_ids[1]).update(status="APPROVED")
+    pending = pmo.get("/api/v1/annotation-projects/applications", {"stage": "PENDING"}).json()
+    assert [item["id"] for item in pending["items"]] == [application_ids[0]]
+    assert (
+        pm_two.get("/api/v1/annotation-projects/applications", {"stage": "PENDING"}).json()["count"]
+        == 0
+    )
+    approved = pmo.get("/api/v1/annotation-projects/applications", {"stage": "APPROVED"}).json()
+    assert [item["id"] for item in approved["items"]] == [application_ids[1]]
+    assert (
+        pmo.get(
+            "/api/v1/annotation-projects/applications",
+            {"stage": "PENDING", "search": "列表需求2"},
+        ).json()["count"]
+        == 0
+    )
+
+
+def test_linked_pmo_can_list_claimable_requirements_without_separate_view_permission():
+    admin = _actor("ADMIN-AVAILABLE", admin=True)
+    pmo = _actor("PMO-AVAILABLE", permissions=("annotation.manage_all_projects",))
+    person = Person.objects.create(employee_no="PMO-AVAILABLE", name="统筹人员")
+    customer = admin.post(
+        "/api/v1/annotation-projects/customers",
+        {"customer_name": "可申请客户"},
+        content_type="application/json",
+    ).json()
+    requirement = admin.post(
+        "/api/v1/annotation-projects/requirements",
+        {
+            "name": "可申请项目",
+            "customer_id": customer["customer_id"],
+            "business_type": "标注",
+            "pricing_method": "按量",
+        },
+        content_type="application/json",
+    ).json()
+    admin.post(
+        f"/api/v1/annotation-projects/requirements/{requirement['id']}/submit",
+        {"version": requirement["version"]},
+        content_type="application/json",
+    )
+    assert (
+        admin.post(
+            "/api/v1/iam/person-links",
+            {"user_id": pmo.session.get("_auth_user_id"), "person_id": person.pk},
+            content_type="application/json",
+        ).status_code
+        == 200
+    )
+
+    available = pmo.get("/api/v1/annotation-projects/requirements/available")
+
+    assert available.status_code == 200
+    assert [item["id"] for item in available.json()["items"]] == [requirement["id"]]
+    by_customer = pmo.get(
+        "/api/v1/annotation-projects/requirements/available", {"search": "可申请客户"}
+    )
+    assert [item["id"] for item in by_customer.json()["items"]] == [requirement["id"]]
 
 
 def test_claim_is_idempotent_for_same_pm_and_conflicts_for_different_requirement():

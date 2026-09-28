@@ -14,7 +14,7 @@ const textFields: { name: keyof ApplicationFields; label: string; required?: boo
   { name: "customer_manager", label: "客户经理" },
   { name: "task_type", label: "任务类型", required: true },
   { name: "terminal", label: "终端" },
-  { name: "security_level", label: "密级", required: true },
+  { name: "security_level", label: "密级" },
   { name: "pa", label: "PA" },
   { name: "qa_lead", label: "QA 负责人" },
   { name: "deputy_pm", label: "代理 PM" },
@@ -62,7 +62,7 @@ export function ApplicationDetail({ id, navigate }: { id: number; navigate: (pat
       title={String(snapshot.project_name ?? snapshot.name ?? "立项申请")}
       description={`申请 #${application.id} · 来源需求 #${application.requirement_id}`}
       actions={<Space wrap>
-        <Button onClick={() => navigate("/requirements")}>返回需求池</Button>
+        <Button onClick={() => navigate("/applications")}>返回立项申请</Button>
         <Button onClick={state.reload}>刷新申请</Button>
         {editable && <Button type="primary" loading={mutation.pending} onClick={submit}>提交审核</Button>}
         {editable && <Button danger loading={mutation.pending} onClick={() => void mutation.run(
@@ -109,12 +109,12 @@ export function ApplicationDetail({ id, navigate }: { id: number; navigate: (pat
           {textFields.slice(6, 10).map(({ name, label }) => (
             <Form.Item key={name} name={name} label={label}><Input /></Form.Item>
           ))}
-          <Form.Item name="risk_level" label="风险等级" rules={[{ required: true }]}>
-            <Select options={["低", "中", "高"].map((value) => ({ label: value, value }))} placeholder="选择风险等级" />
+          <Form.Item name="risk_level" label="风险等级">
+            <Select allowClear options={["低", "中", "高"].map((value) => ({ label: value, value }))} placeholder="选择风险等级" />
           </Form.Item>
           <Form.Item name="project_tag" label="项目标记"><Input /></Form.Item>
         </div>
-        <Form.Item name="purpose" label="创建用途" rules={[{ required: true, whitespace: true }]}>
+        <Form.Item name="purpose" label="创建用途">
           <Input.TextArea rows={3} maxLength={1000} />
         </Form.Item>
         {editable && <Button loading={mutation.pending} onClick={() => void mutation.run(

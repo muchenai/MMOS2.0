@@ -1,0 +1,83 @@
+import { useCallback, useState } from "react";
+import { Button, Table, Tag } from "antd";
+import { api, type ApplicationStage, type Schema } from "./api";
+import { ResourceState } from "./ResourceState";
+import { useResource } from "./useResource";
+
+type Application = Schema["InitiationApplicationOut"];
+
+const statusLabels: Record<string, string> = {
+  EDITING: "草稿",
+  RETURNED: "已退回",
+  SUBMITTED: "待审核",
+  APPROVED: "申请通过",
+};
+
+export function ApplicationStageTable({
+  stage,
+  search,
+  navigate,
+}: {
+  stage: ApplicationStage;
+  search: string;
+  navigate: (path: string) => void;
+}) {
+  const [page, setPage] = useState(1);
+  const loader = useCallback(
+    (signal: AbortSignal) =>
+      api.applications({ stage, search, offset: (page - 1) * 20, limit: 20 }, signal),
+    [stage, search, page],
+  );
+  const state = useResource(loader);
+
+  if (!state.data)
+    return <ResourceState error={state.error} reload={state.reload} />;
+
+  return (
+    <Table<Application>
+      rowKey="id"
+      dataSource={state.data.items}
+      locale={{ emptyText: stage === "ACTIONABLE" ? "暂无待完善申请" : "暂无申请" }}
+      scroll={{ x: 900 }}
+      pagination={{
+        current: page,
+        pageSize: 20,
+        total: state.data.count,
+        showSizeChanger: false,
+        onChange: (value) => {
+          setPage(value);
+          state.reload();
+        },
+      }}
+      columns={[
+        { title: "项目编号", key: "project_code", render: (_, row) => row.project_code ?? "—" },
+        {
+          title: "项目名称",
+          key: "project_name",
+          render: (_, row) => String(row.snapshot.project_name ?? row.snapshot.name ?? "—"),
+        },
+        { title: "客户", key: "customer", render: (_, row) => String(row.snapshot.customer_name ?? "—") },
+        { title: "PM", key: "pm", render: (_, row) => String(row.snapshot.pm_name ?? `#${row.responsible_pm_id}`) },
+        { title: "任务类型", key: "task_type", render: (_, row) => String(row.snapshot.task_type ?? "—") },
+        { title: "申请状态", dataIndex: "status", render: (value: string) => <Tag>{statusLabels[value] ?? value}</Tag> },
+        { title: "更新时间", dataIndex: "updated_at", render: (value: string) => new Date(value).toLocaleString() },
+        {
+          title: "操作",
+          key: "action",
+          render: (_, row) => (
+            <Button
+              type="link"
+              onClick={() => navigate(
+                stage === "APPROVED" && row.project_id
+                  ? `/projects/${row.project_id}`
+                  : `/applications/${row.id}`,
+              )}
+            >
+              {stage === "ACTIONABLE" ? "继续填写" : stage === "APPROVED" ? "查看项目" : "查看申请"}
+            </Button>
+          ),
+        },
+      ]}
+    />
+  );
+}

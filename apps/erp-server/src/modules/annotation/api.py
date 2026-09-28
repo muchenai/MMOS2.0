@@ -119,8 +119,16 @@ def application_detail(request, application_id: int):
 
 
 @router.get("applications", response={200: InitiationApplicationPage, **ERRORS})
-def applications(request, offset: Offset = 0, limit: Limit = 50):
-    return services.applications(request.auth, offset=offset, limit=limit)
+def applications(
+    request,
+    offset: Offset = 0,
+    limit: Limit = 50,
+    search: str = "",
+    stage: Literal["ACTIONABLE", "PENDING", "APPROVED"] | None = None,
+):
+    return services.applications(
+        request.auth, offset=offset, limit=limit, search=search, stage=stage
+    )
 
 
 @router.patch("applications/{application_id}", response={200: InitiationApplicationOut, **ERRORS})

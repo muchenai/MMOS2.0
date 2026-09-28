@@ -54,6 +54,15 @@ it("shows copied fields and saves an incomplete draft without changing system fi
   expect(post).not.toHaveBeenCalled();
 });
 
+it("returns from the application detail to the three-stage application page", async () => {
+  const navigate = vi.fn();
+  render(<ApplicationDetail id={9} navigate={navigate} />);
+
+  fireEvent.click(await screen.findByRole("button", { name: "返回立项申请" }));
+
+  expect(navigate).toHaveBeenCalledWith("/applications");
+});
+
 it("saves the current form before submitting its new version", async () => {
   get.mockImplementation((path: string) => Promise.resolve({
     data: path.includes("/options/")
@@ -80,4 +89,23 @@ it("saves the current form before submitting its new version", async () => {
     "/api/v1/annotation-projects/applications/{application_id}",
     expect.objectContaining({ body: expect.objectContaining({ project_name: "最终项目", version: 1 }) }),
   );
+});
+
+it("submits when risk level, purpose and security level are left blank", async () => {
+  get.mockImplementation((path: string) => Promise.resolve({
+    data: path.includes("/options/")
+      ? { count: 1, items: [{ id: 5, label: "C5 · 来源客户" }] }
+      : { ...application, snapshot: { ...application.snapshot, security_level: "", start_date: "2026-10-01" } },
+    response: new Response(),
+  }));
+  post.mockResolvedValue({ data: { ...application, status: "SUBMITTED", version: 3 }, response: new Response() });
+
+  render(<ApplicationDetail id={9} navigate={vi.fn()} />);
+  await screen.findByDisplayValue("来源需求");
+  fireEvent.click(screen.getByRole("button", { name: "提交审核" }));
+
+  await waitFor(() => expect(post).toHaveBeenCalledWith(
+    "/api/v1/annotation-projects/applications/{application_id}/submit",
+    expect.objectContaining({ body: { version: 2 } }),
+  ));
 });

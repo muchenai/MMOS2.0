@@ -1,62 +1,93 @@
-import { useCallback, useState } from "react";
-import { Button, Table, Tag } from "antd";
+import { useState } from "react";
+import { Input, Tabs } from "antd";
 import { EntityListPage } from "@enterprise-erp/ui";
-import { api, type Schema } from "./api";
-import { ResourceState } from "./ResourceState";
-import { useResource } from "./useResource";
+import { ApplicationStageTable } from "./ApplicationStageTable";
+import { AvailableRequirementsTable } from "./AvailableRequirementsTable";
 
-type Application = Schema["InitiationApplicationOut"];
-
-export function ApplicationList({ navigate }: { navigate: (path: string) => void }) {
-  const [page, setPage] = useState(1);
-  const loader = useCallback(
-    (signal: AbortSignal) => api.applications({ offset: (page - 1) * 20, limit: 20 }, signal),
-    [page],
-  );
-  const state = useResource(loader);
+export function ApplicationList({
+  navigate,
+  canClaim = true,
+}: {
+  navigate: (path: string) => void;
+  canClaim?: boolean;
+}) {
+  const [activeStage, setActiveStage] = useState("available");
+  const [search, setSearch] = useState("");
 
   return (
-    <EntityListPage title="立项申请" description="查看权限范围内的立项申请。">
-      {!state.data ? (
-        <ResourceState error={state.error} reload={state.reload} />
-      ) : (
-        <Table<Application>
-          rowKey="id"
-          dataSource={state.data.items}
-          locale={{ emptyText: "暂无立项申请" }}
-          scroll={{ x: 760 }}
-          pagination={{
-            current: page,
-            pageSize: 20,
-            total: state.data.count,
-            showSizeChanger: false,
-            onChange: (value) => {
-              setPage(value);
-              state.reload();
-            },
-          }}
-          columns={[
-            { title: "申请编号", dataIndex: "id" },
-            { title: "来源需求", dataIndex: "requirement_id" },
-            {
-              title: "项目名称",
-              key: "project_name",
-              render: (_, row) => (
-                <Button type="link" onClick={() => navigate(`/applications/${row.id}`)}>
-                  {String(row.snapshot.project_name ?? row.snapshot.name ?? "")}
-                </Button>
-              ),
-            },
-            { title: "责任 PM", dataIndex: "responsible_pm_id" },
-            { title: "状态", dataIndex: "status", render: (value: string) => <Tag>{value}</Tag> },
-            {
-              title: "更新时间",
-              dataIndex: "updated_at",
-              render: (value: string) => new Date(value).toLocaleString(),
-            },
-          ]}
+    <EntityListPage
+      title="立项申请"
+      description="从可承接需求发起申请，跟踪待审核及已通过项目。"
+    >
+      <div className="application-list-search">
+        <Input.Search
+          aria-label="搜索立项申请"
+          placeholder="搜索项目名称、客户、PM 或项目编号"
+          allowClear
+          onSearch={(value) => setSearch(value.trim())}
         />
-      )}
+      </div>
+      <Tabs
+        activeKey={activeStage}
+        onChange={setActiveStage}
+        items={[
+          {
+            key: "available",
+            label: "可申请的项目",
+            children: (
+              <div className="application-stage-content">
+                <p className="application-stage-description">
+                  可承接需求尚未生成项目。草稿和退回申请可从此继续填写。
+                </p>
+                <h2>待完善的申请</h2>
+                <ApplicationStageTable
+                  key={`actionable-${search}`}
+                  stage="ACTIONABLE"
+                  search={search}
+                  navigate={navigate}
+                />
+                <h2>可承接需求</h2>
+                <AvailableRequirementsTable
+                  key={`requirements-${search}`}
+                  canClaim={canClaim}
+                  search={search}
+                  navigate={navigate}
+                />
+              </div>
+            ),
+          },
+          {
+            key: "pending",
+            label: "待审核",
+            children: (
+              <div className="application-stage-content">
+                <p className="application-stage-description">已提交，等待 PMO 审核的申请。</p>
+                <ApplicationStageTable
+                  key={`pending-${search}`}
+                  stage="PENDING"
+                  search={search}
+                  navigate={navigate}
+                />
+              </div>
+            ),
+          },
+          {
+            key: "approved",
+            label: "申请通过项目",
+            children: (
+              <div className="application-stage-content">
+                <p className="application-stage-description">审核通过并已创建的项目。</p>
+                <ApplicationStageTable
+                  key={`approved-${search}`}
+                  stage="APPROVED"
+                  search={search}
+                  navigate={navigate}
+                />
+              </div>
+            ),
+          },
+        ]}
+      />
     </EntityListPage>
   );
 }

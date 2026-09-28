@@ -2,6 +2,7 @@ import json
 
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from ninja.errors import HttpError
@@ -219,15 +220,29 @@ def application_detail(actor, application_id):
     return _application_result(_application_for_actor(actor, application_id))
 
 
-def applications(actor, *, offset=0, limit=50):
+def applications(actor, *, offset=0, limit=50, search="", stage=None):
     query = ProjectInitiationRequest.objects.filter(
         requirement__isnull=False, responsible_pm__isnull=False
-    )
+    ).select_related("project")
     if not actor.has_perm("annotation.manage_all_projects"):
         person_id = active_person_id(actor)
         if not person_id or not actor.has_perm("annotation.view_project"):
             raise PermissionDenied
         query = query.filter(responsible_pm_id=person_id)
+    if stage == "ACTIONABLE":
+        query = query.filter(actor=actor, status__in=("EDITING", "RETURNED"))
+    elif stage == "PENDING":
+        query = query.filter(status="SUBMITTED")
+    elif stage == "APPROVED":
+        query = query.filter(status="APPROVED")
+    if search:
+        query = query.filter(
+            Q(snapshot__project_name__icontains=search)
+            | Q(requirement__name__icontains=search)
+            | Q(snapshot__customer_name__icontains=search)
+            | Q(snapshot__pm_name__icontains=search)
+            | Q(project__project_code__icontains=search)
+        )
     query = query.order_by("-id")
     return {
         "count": query.count(),
@@ -273,9 +288,6 @@ def submit_application(actor, application_id, data):
         "customer_id": "客户",
         "task_type": "任务类型",
         "start_date": "起始日期",
-        "security_level": "密级",
-        "risk_level": "风险等级",
-        "purpose": "创建用途",
     }
     missing = [
         label

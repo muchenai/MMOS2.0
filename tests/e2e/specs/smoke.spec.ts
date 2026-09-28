@@ -25,6 +25,29 @@ test("real anonymous API denies protected access", async ({ request }) => {
   );
 });
 
+test("development proxy preserves the browser origin for CSRF-protected writes", async ({ request }) => {
+  const origin = process.env.E2E_BASE_URL ?? "http://127.0.0.1:4173";
+  const session = await request.get("/api/v1/iam/session");
+  expect(session.status()).toBe(200);
+  const csrf = (await request.storageState()).cookies.find(
+    (cookie) => cookie.name === "erp_csrftoken",
+  );
+  expect(csrf).toBeDefined();
+
+  const rejected = await request.post("/api/v1/annotation-projects/requirements", {
+    data: {},
+    headers: { Origin: origin },
+  });
+  expect(rejected.status()).toBe(403);
+
+  const acceptedByCsrf = await request.post("/api/v1/annotation-projects/requirements", {
+    data: {},
+    headers: { Origin: origin, "X-CSRFToken": csrf!.value },
+  });
+  // This anonymous request must reach authentication, without creating a requirement.
+  expect(acceptedByCsrf.status()).toBe(401);
+});
+
 // 页面交互使用明确的合成会话；不把此测试当作真实飞书授权成功。
 test("authorized layout navigates and logs out", async ({ page }, testInfo) => {
   await page.route("**/api/v1/iam/session", (route) =>

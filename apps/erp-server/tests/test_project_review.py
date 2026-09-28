@@ -56,7 +56,7 @@ def settings_override(settings):
     settings.SESSION_COOKIE_SECURE = False
 
 
-def _submitted_application(*, change_customer=False):
+def _submitted_application(*, change_customer=False, include_optional=True, clear_optional=False):
     pmo = _actor("REVIEW-PMO", admin=True)
     pm = _actor("REVIEW-PM", permissions=("annotation.view_project",))
     person = Person.objects.create(employee_no="REVIEW-PM", name="审核 PM")
@@ -108,10 +108,16 @@ def _submitted_application(*, change_customer=False):
         {
             "version": application["version"],
             "project_name": "审核项目",
-            "purpose": "审核用途",
             "start_date": "2026-10-01",
-            "security_level": "L2",
-            "risk_level": "低",
+            **(
+                {"purpose": None, "security_level": None, "risk_level": None}
+                if clear_optional
+                else (
+                    {"purpose": "审核用途", "security_level": "L2", "risk_level": "低"}
+                    if include_optional
+                    else {}
+                )
+            ),
             **(
                 {"customer_id": alternate_customer["customer_id"], "task_type": "质检"}
                 if alternate_customer
@@ -128,6 +134,36 @@ def _submitted_application(*, change_customer=False):
     )
     assert submitted.status_code == 200, submitted.content
     return pmo, pm, application["id"], submitted.json()
+
+
+def test_approval_creates_project_when_risk_purpose_and_security_level_are_blank():
+    pmo, _, application_id, submitted = _submitted_application(include_optional=False)
+
+    approved = pmo.post(
+        f"/api/v1/annotation-projects/applications/{application_id}/review",
+        {"version": submitted["version"], "decision": "APPROVE"},
+        content_type="application/json",
+    )
+
+    assert approved.status_code == 200, approved.content
+    project = Project.objects.get(pk=approved.json()["project_id"])
+    assert project.purpose == ""
+    assert project.confidentiality_level == ""
+
+
+def test_approval_creates_project_when_optional_fields_are_explicitly_cleared():
+    pmo, _, application_id, submitted = _submitted_application(clear_optional=True)
+
+    approved = pmo.post(
+        f"/api/v1/annotation-projects/applications/{application_id}/review",
+        {"version": submitted["version"], "decision": "APPROVE"},
+        content_type="application/json",
+    )
+
+    assert approved.status_code == 200, approved.content
+    project = Project.objects.get(pk=approved.json()["project_id"])
+    assert project.purpose == ""
+    assert project.confidentiality_level == ""
 
 
 def test_non_pmo_cannot_review_project_application():

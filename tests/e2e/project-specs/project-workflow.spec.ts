@@ -79,7 +79,14 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
     await pmo.page.getByRole("button", { name: "提交校验" }).click();
     await expect(pmo.page.getByRole("button", { name: "提交校验" })).toHaveCount(0);
 
-    await pm1.page.goto(`/requirements/${applicationRequirementId}`);
+    await pm1.page.goto("/applications");
+    await expect(pm1.page.getByRole("tab", { name: "可申请的项目" })).toBeVisible();
+    await expect(pm1.page.getByRole("tab", { name: "待审核" })).toBeVisible();
+    await expect(pm1.page.getByRole("tab", { name: "申请通过项目" })).toBeVisible();
+    await expect(pm1.page.getByRole("row", { name: /合成立项申请需求/ })).toBeVisible();
+    await pm1.page.getByRole("row", { name: /合成立项申请需求/ })
+      .getByRole("button", { name: "查看并申请" }).click();
+    await expect(pm1.page).toHaveURL(new RegExp(`/requirements/${applicationRequirementId}$`));
     await expect(pm1.page.getByRole("button", { name: "发起立项申请" })).toBeVisible();
     await expect(pm1.page.getByText(applicationSource, { exact: true })).toHaveCount(0);
     await pm1.page.getByRole("button", { name: "发起立项申请" }).click();
@@ -102,6 +109,9 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
     expect(submittedApplication.snapshot.project_name).toBe("合成申请调整项目");
     const sourceAfterApplication = await (await pmo.context.request.get(`${base}requirements/${applicationRequirementId}`)).json();
     expect(sourceAfterApplication.name).toBe("合成立项申请需求");
+    await pm1.page.goto("/applications");
+    await pm1.page.getByRole("tab", { name: "待审核" }).click();
+    await expect(pm1.page.getByRole("row", { name: /合成申请调整项目/ })).toBeVisible();
 
     async function createProject(name: string, pm: string, parent?: string) {
       await pmo.page.goto("/projects/new");

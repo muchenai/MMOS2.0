@@ -1951,6 +1951,8 @@ export interface operations {
             query?: {
                 offset?: number;
                 limit?: number;
+                search?: string;
+                stage?: ("ACTIONABLE" | "PENDING" | "APPROVED") | null;
             };
             header?: never;
             path?: never;

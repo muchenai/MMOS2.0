@@ -111,16 +111,19 @@ def requirements(actor, *, search="", offset=0, limit=50, status=None):
 def available_requirements(actor, *, search="", offset=0, limit=50):
     if (
         not actor.is_active
-        or not actor.has_perm("annotation.view_project")
+        or not (actor.has_perm("annotation.view_project") or manages_projects(actor))
         or not active_person_id(actor)
     ):
         raise PermissionDenied
-    rows = ProjectRequirement.objects.filter(
-        is_legacy=False,
-        status="AVAILABLE",
-        name__icontains=search,
-        customer__status="ACTIVE",
-    ).select_related("customer")
+    rows = (
+        ProjectRequirement.objects.filter(
+            is_legacy=False,
+            status="AVAILABLE",
+            customer__status="ACTIVE",
+        )
+        .filter(Q(name__icontains=search) | Q(customer__customer_name__icontains=search))
+        .select_related("customer")
+    )
     return {"count": rows.count(), "items": list(rows.order_by("id")[offset : offset + limit])}
 
 

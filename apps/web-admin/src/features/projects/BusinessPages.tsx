@@ -40,7 +40,7 @@ export default function BusinessPages({
       />
     );
   if (path === "/applications" && capabilities.can_view_projects)
-    return <ApplicationList navigate={navigate} />;
+    return <ApplicationList navigate={navigate} canClaim={Boolean(capabilities.person_id)} />;
   if (path === "/trials" && capabilities.can_view_projects)
     return <TrialsList navigate={navigate} />;
   if (capabilities.can_view_projects) {
