@@ -37,10 +37,33 @@ describe("buildNavigation", () => {
     });
     const serialized = JSON.stringify(items);
 
-    expect(serialized).toContain("人员维护");
+    expect(serialized).toContain("人员主库");
     expect(serialized).toContain("身份关联");
     expect(serialized).toContain("安全审计");
     expect(serialized).not.toContain("项目主库");
+  });
+
+  it("groups customers, people, and organization under their own sections", () => {
+    const items = buildNavigation({
+      capabilities: {
+        ...base,
+        can_view_projects: false,
+        manage_customers: true,
+        manage_people: true,
+        manage_directory_sync: true,
+        manage_person_links: true,
+        manage_organization: true,
+      },
+      canReadAudit: false,
+    });
+    expect(items.find((item) => item.key === "project-center")?.children?.map((item) => item.key)).toEqual(["/customers"]);
+    expect(items.find((item) => item.key === "hr-management")?.label).toBe("人事管理");
+    expect(items.find((item) => item.key === "hr-management")?.children?.map((item) => item.key)).toEqual([
+      "/people", "/directory-sync", "/person-links",
+    ]);
+    expect(items.find((item) => item.key === "organization-management")?.label).toBe("组织管理");
+    expect(items.find((item) => item.key === "organization-management")?.children?.map((item) => item.key)).toEqual(["/organization"]);
+    expect(items.some((item) => item.key === "base-data")).toBe(false);
   });
 
   it("shows organization and directory administration only with their permissions", () => {

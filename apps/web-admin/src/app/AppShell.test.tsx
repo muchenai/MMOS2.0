@@ -79,7 +79,7 @@ describe("AppShell", () => {
           children: [{ key: "/trials", label: "试标管理" }],
         }],
       },
-      { key: "base-data", label: "基础数据", children: [{ key: "/people", label: "人员维护" }] },
+      { key: "hr-management", label: "人事管理", children: [{ key: "/people", label: "人员主库" }] },
     ];
     const props = {
       title: "ERP",
@@ -94,11 +94,11 @@ describe("AppShell", () => {
     expect(within(desktop).getByText("项目中心").closest("li")).toHaveClass("ant-menu-submenu-open");
     expect(within(desktop).getByText("项目管理").closest("li")).toHaveClass("ant-menu-submenu-open");
 
-    fireEvent.click(within(desktop).getByText("基础数据"));
-    expect(within(desktop).getByText("基础数据").closest("li")).toHaveClass("ant-menu-submenu-open");
+    fireEvent.click(within(desktop).getByText("人事管理"));
+    expect(within(desktop).getByText("人事管理").closest("li")).toHaveClass("ant-menu-submenu-open");
     rerender(<AppShell {...props} items={items} activeKey="/people">内容</AppShell>);
     rerender(<AppShell {...props} items={items} activeKey="/trials">内容</AppShell>);
-    expect(within(desktop).getByText("基础数据").closest("li")).toHaveClass("ant-menu-submenu-open");
+    expect(within(desktop).getByText("人事管理").closest("li")).toHaveClass("ant-menu-submenu-open");
     expect(within(desktop).getByText("项目管理").closest("li")).toHaveClass("ant-menu-submenu-open");
   });
 
@@ -134,7 +134,7 @@ describe("AppShell", () => {
 
     fireEvent.click(within(desktop).getByText("项目管理"));
     expect(within(desktop).getByText("项目管理").closest("li")).not.toHaveClass("ant-menu-submenu-open");
-    rerender(<AppShell {...props} items={[...projectItems, { key: "/people", label: "人员维护" }]} activeKey="/trials">内容</AppShell>);
+    rerender(<AppShell {...props} items={[...projectItems, { key: "/people", label: "人员主库" }]} activeKey="/trials">内容</AppShell>);
     expect(within(desktop).getByText("项目管理").closest("li")).toHaveClass("ant-menu-submenu-open");
   });
 
