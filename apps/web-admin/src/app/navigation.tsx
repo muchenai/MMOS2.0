@@ -50,6 +50,9 @@ export function buildNavigation({
   if (canReadAudit) {
     systemItems.push({ key: "/audit", label: "安全审计" });
   }
+  if (capabilities.view_permission_management) {
+    systemItems.push({ key: "/permissions", label: "权限管理" });
+  }
   systemItems.push({ key: "/system", label: "系统说明" });
 
   return [

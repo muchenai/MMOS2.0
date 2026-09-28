@@ -164,3 +164,7 @@ Compose 读取根 `.env`，直接运行 Django 则需要在终端/IDE 注入环�
 `pnpm test:e2e:project` 是独立的本地业务验收：连接本机 PostgreSQL 18 的维护库 `postgres`，创建随机命名的 `erp_e2e_<UUID>` 空库，完整迁移并离线构造合成 SSO 身份、数据库 Session 和角色；启动 Django:18082 与 Vite:4175，通过真实页面表单读写 ERP。不会迁移 `POSTGRES_DB` 指向的原库，也不调用真实飞书/TOS。需要数据库账号具备建库/删库权限；连接参数取 `POSTGRES_USER/PASSWORD/HOST/PORT`，默认与本地开发配置一致。
 
 专项命令拒绝 `E2E_BASE_URL` 和非本机数据库地址；现网 Smoke 与本地业务验收应分别运行。会话只存放在忽略的 `.tmp/erp_e2e_<UUID>/sessions.json`，不记录 trace；结束后清理本次创建的精确数据库和会话文件。强制结束后的核查、截图位置与清理方法见[操作手册](docs/runbooks/project-management-v1.md#真实浏览器验收)。合成身份验收不代表真实 OAuth 授权或原库已部署。
+
+## 权限管理基础功能
+
+组织和主任职维护完成后，权限管理第一阶段提供角色、组织/职位/人员绑定、人员例外、影响预览与查询解释。新配置与当前业务鉴权分开，业务模块接入状态明确展示；本阶段不切换旧权限或自动开通登录。详见[权限管理操作说明](docs/runbooks/permission-management-v1.md)。

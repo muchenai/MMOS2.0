@@ -43,6 +43,7 @@ def seed(fixtures):
         "pm1": ("合成PM一", "ERP Project PM"),
         "pm2": ("合成PM二", "ERP Project PM"),
         "outsider": ("合成非项目人员", None),
+        "permission_admin": ("合成权限管理员", None),
     }
     output = {}
     administrator = None
@@ -54,6 +55,10 @@ def seed(fixtures):
         if group:
             grant.user.groups.add(Group.objects.get(name=group))
         assert not grant.user.is_superuser
+        # Only this runner's disposable database receives a synthetic superuser.
+        if role == "permission_admin":
+            grant.user.is_superuser = True
+            grant.user.save(update_fields=["is_superuser"])
         if role == "admin":
             administrator = grant.user
         identity = FeishuIdentity.objects.create(
@@ -72,6 +77,8 @@ def seed(fixtures):
         session["iam_auth_version"] = grant.user.auth_version
         session.save()
         output[role] = {
+            "person_id": person.pk,
+            "user_id": grant.user.pk,
             "storage": {
                 "cookies": [
                     {

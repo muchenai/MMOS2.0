@@ -73,6 +73,8 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
     const applicationSource = "项目名称：合成立项申请需求\n客户：合成验收客户\n业务类型：文本标注\n计价方式：按量";
     await pmo.page.getByLabel("原始需求文字", { exact: true }).fill(applicationSource);
     await pmo.page.getByRole("button", { name: "识别并填充" }).click();
+    await expect(pmo.page.getByLabel("需求名称", { exact: true })).toHaveValue("合成立项申请需求");
+    await expect(pmo.page.getByText(`${customer.customer_code} · 合成验收客户`, { exact: true })).toBeVisible();
     await pmo.page.getByRole("button", { name: "创建需求", exact: true }).click();
     await expect(pmo.page).toHaveURL(/\/requirements\/\d+$/);
     const applicationRequirementId = Number(new URL(pmo.page.url()).pathname.split("/").pop());

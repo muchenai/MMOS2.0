@@ -16,8 +16,7 @@ def apply_lifecycle_approval(payload: dict):
     instance_code = str(payload.get("instance_code", "")).strip()
     if not approval_type or not employee_no or not instance_code:
         raise ValueError("approval_type, employee_no and instance_code are required")
-    if approval_type == "RESIGNATION":
-        lock_structure_mutation()
+    lock_structure_mutation()
     person = Person.objects.select_for_update().get(employee_no=employee_no)
     existing = PersonnelChange.objects.filter(details__instance_code=instance_code).first()
     if existing:

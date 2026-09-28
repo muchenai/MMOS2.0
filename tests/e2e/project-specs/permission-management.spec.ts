@@ -1,0 +1,79 @@
+import { readFileSync } from "node:fs";
+import { expect, test, type Browser, type BrowserContext } from "@playwright/test";
+
+const identities = JSON.parse(readFileSync(process.env.PROJECT_E2E_FIXTURES!, "utf8"));
+const base = "/api/v1/iam/authorization";
+
+async function session(browser: Browser, role: string) {
+  const context = await browser.newContext({ storageState: identities[role].storage });
+  await context.route("**/*", (route) => new URL(route.request().url()).hostname === "127.0.0.1" ? route.continue() : route.abort());
+  await context.request.get("/api/v1/iam/session");
+  return context;
+}
+
+async function write(context: BrowserContext, path: string, data: unknown) {
+  const cookies = await context.cookies();
+  const csrf = cookies.find((cookie) => cookie.name === "erp_csrftoken")!;
+  return context.request.post(`${base}/${path}`, { data, headers: { "X-CSRFToken": csrf.value, Origin: "http://127.0.0.1:4175" } });
+}
+
+test("permission configuration previews and saves without granting legacy business access", async ({ browser }, info) => {
+  test.setTimeout(120_000);
+  const admin = await session(browser, "permission_admin");
+  const outsider = await session(browser, "outsider");
+  try {
+    const page = await admin.newPage();
+    await page.goto("/permissions");
+    await expect(page.getByRole("heading", { name: "权限管理", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "新建角色", exact: true }).click();
+    await page.getByLabel("角色名称", { exact: true }).fill("合成权限验收角色");
+    await page.getByLabel("变更原因", { exact: true }).fill("合成浏览器验收");
+    // Select an existing registered permission, using its public catalog label.
+    const initial = await (await admin.request.get(`${base}/state`)).json();
+    const permission = initial.catalog.find((row: { code: string }) => row.code === "annotation.view_project");
+    await page.getByRole("checkbox", { name: permission.name, exact: true }).check();
+    await page.getByRole("button", { name: "预览影响", exact: true }).click();
+    await expect(page.getByRole("button", { name: "确认保存配置", exact: true })).toBeEnabled();
+    await page.getByRole("button", { name: "确认保存配置", exact: true }).click();
+    await expect(page.getByRole("cell", { name: "合成权限验收角色", exact: true })).toBeVisible();
+    const state = await (await admin.request.get(`${base}/state`)).json();
+    const role = state.roles.find((row: { name: string }) => row.name === "合成权限验收角色");
+    const binding = { kind: "binding", role_id: role.id, target_type: "person", person_id: identities.outsider.person_id, scopes: [{ permission_code: permission.code, scope: "self" }], reason: "合成授权验证" };
+    const previewResponse = await write(admin, "preview", binding);
+    expect(previewResponse.status()).toBe(200);
+    const preview = await previewResponse.json();
+    const saved = await write(admin, "save", { ...binding, preview_token: preview.preview_token });
+    expect(saved.status()).toBe(200);
+    expect((await write(admin, "save", { ...binding, preview_token: preview.preview_token })).status()).toBe(409);
+    expect((await outsider.request.get(`${base}/state`)).status()).toBe(403);
+    expect((await write(outsider, "preview", binding)).status()).toBe(403);
+    const capabilities = await (await outsider.request.get("/api/v1/annotation-projects/capabilities")).json();
+    expect(capabilities.can_view_projects).toBe(false);
+    expect((await outsider.request.get("/api/v1/annotation-projects/projects")).status()).toBe(403);
+    const after = await (await admin.request.get(`${base}/state`)).json();
+    expect(after.events.length).toBeGreaterThanOrEqual(2);
+    const explanationPath = `${base}/people/${identities.outsider.person_id}`;
+    const beforeDeny = await (await admin.request.get(explanationPath)).json();
+    expect(beforeDeny.operations.find((row: { permission_code: string }) => row.permission_code === permission.code).effective_scope).toBe("self");
+    const deny = { kind: "exception", person_id: identities.outsider.person_id, effect: "deny", scopes: [{ permission_code: permission.code, scope: "self" }], reason: "合成禁止验证" };
+    const denyPreview = await (await write(admin, "preview", deny)).json();
+    expect((await write(admin, "save", { ...deny, preview_token: denyPreview.preview_token })).status()).toBe(200);
+    const afterDeny = await (await admin.request.get(explanationPath)).json();
+    expect(afterDeny.operations.find((row: { permission_code: string }) => row.permission_code === permission.code).effective_scope).toBe("none");
+    const bindingId = (await saved.json()).id;
+    const revoked = { ...binding, id: bindingId, is_active: false, reason: "合成撤权验证" };
+    const revokePreview = await (await write(admin, "preview", revoked)).json();
+    expect((await write(admin, "save", { ...revoked, preview_token: revokePreview.preview_token })).status()).toBe(200);
+    const final = await (await admin.request.get(explanationPath)).json();
+    const operation = final.operations.find((row: { permission_code: string }) => row.permission_code === permission.code);
+    expect(operation.allows).toHaveLength(0);
+    expect(operation.denies).toHaveLength(1);
+    expect(operation.effective_scope).toBe("none");
+    await page.getByRole("tab", { name: "变更记录", exact: true }).click();
+    await expect(page.getByRole("cell", { name: "合成撤权验证", exact: true })).toBeVisible();
+    await page.screenshot({ path: info.outputPath("permission-management.png"), fullPage: true });
+  } finally {
+    await admin.close();
+    await outsider.close();
+  }
+});

@@ -1,0 +1,159 @@
+from datetime import datetime
+from typing import Literal
+
+from ninja import Schema
+from pydantic import Field
+
+from erp_server.business import PositiveId, StrictSchema
+
+ScopeKind = Literal["self", "department", "department_tree", "departments", "people", "all"]
+
+
+class AuthorizationScopeInput(StrictSchema):
+    permission_code: str
+    scope: ScopeKind
+    department_ids: list[PositiveId] = Field(default_factory=list)
+    person_ids: list[PositiveId] = Field(default_factory=list)
+
+
+class AuthorizationChange(StrictSchema):
+    kind: Literal["role", "binding", "exception"]
+    id: PositiveId | None = None
+    name: str = Field(default="", max_length=150)
+    description: str = Field(default="", max_length=1000)
+    is_active: bool = True
+    permission_codes: list[str] = Field(default_factory=list)
+    role_id: PositiveId | None = None
+    target_type: Literal["department", "position", "department_position", "person"] = "person"
+    department_id: PositiveId | None = None
+    position_id: PositiveId | None = None
+    person_id: PositiveId | None = None
+    include_descendants: bool = False
+    scopes: list[AuthorizationScopeInput] = Field(default_factory=list)
+    effect: Literal["allow", "deny"] = "allow"
+    valid_from: datetime | None = None
+    valid_until: datetime | None = None
+    reason: str = Field(min_length=1, max_length=1000)
+
+
+class AuthorizationSave(AuthorizationChange):
+    preview_token: str
+
+
+class AuthorizationCatalogItem(Schema):
+    code: str
+    name: str
+    module: str
+    supported_scopes: list[str]
+    integration_status: str
+
+
+class AuthorizationRole(Schema):
+    id: int
+    name: str
+    description: str
+    is_active: bool
+    permission_codes: list[str]
+    version: int
+
+
+class AuthorizationRecord(AuthorizationChange):
+    pass
+
+
+class AuthorizationOption(Schema):
+    id: int
+    name: str
+    status: str
+    parent_id: int | None = None
+    department_id: int | None = None
+    employee_no: str | None = None
+
+
+class AuthorizationLegacy(Schema):
+    user_id: int
+    username: str
+    is_active: bool
+    is_superuser: bool
+    groups: list[str]
+    permissions: list[str]
+
+
+class AuthorizationEvent(Schema):
+    id: int
+    actor_id: int | None
+    action: str
+    object_id: int
+    before: dict
+    after: dict
+    reason: str
+    created_at: datetime
+
+
+class AuthorizationState(Schema):
+    revision: int
+    notice: str
+    catalog: list[AuthorizationCatalogItem]
+    roles: list[AuthorizationRole]
+    bindings: list[AuthorizationRecord]
+    exceptions: list[AuthorizationRecord]
+    people: list[AuthorizationOption]
+    departments: list[AuthorizationOption]
+    positions: list[AuthorizationOption]
+    legacy: list[AuthorizationLegacy]
+    events: list[AuthorizationEvent]
+
+
+class AuthorizationSource(Schema):
+    scope: str
+    department_ids: list[int]
+    person_ids: list[int]
+    source: str
+    valid_until: datetime | None
+
+
+class AuthorizationOperation(Schema):
+    effective_scope: Literal["none", "self", "all", "all_except_self"]
+    permission_code: str
+    allows: list[AuthorizationSource]
+    denies: list[AuthorizationSource]
+
+
+class AuthorizationExplanation(Schema):
+    person_id: int
+    name: str
+    status: str
+    notice: str
+    login_ready: bool
+    is_superuser: bool
+    operations: list[AuthorizationOperation]
+
+
+class AuthorizationImpact(Schema):
+    person_id: int
+    name: str
+    before: list[AuthorizationOperation]
+    after: list[AuthorizationOperation]
+
+
+class AuthorizationPreview(Schema):
+    preview_token: str
+    revision: int
+    affected_count: int
+    changes: list[AuthorizationImpact]
+    notice: str
+
+
+class AuthorizationSaved(Schema):
+    id: int
+    revision: int
+
+
+class AuthorizationLegacyPage(Schema):
+    count: int
+    items: list[AuthorizationLegacy]
+
+
+class AuthorizationEventPage(Schema):
+    count: int
+    items: list[AuthorizationEvent]

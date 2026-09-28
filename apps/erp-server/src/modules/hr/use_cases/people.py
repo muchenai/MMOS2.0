@@ -7,6 +7,7 @@ from ninja.errors import HttpError
 from erp_server.business import validated
 from modules.audit.services import record_business_operation
 from modules.iam.models import UserPersonLink
+from modules.organization.services import lock_structure_mutation
 
 from ..models import EmploymentAssignment, Person
 from ..schemas import PersonInput
@@ -30,6 +31,7 @@ def people_page(actor, *, search="", offset=0, limit=50):
 def save_person(actor, data, *, person_id=None):
     require_people_admin(actor)
     data = validated(PersonInput, data)
+    lock_structure_mutation()
     person = (
         get_object_or_404(Person.objects.select_for_update(), pk=person_id)
         if person_id is not None
@@ -105,6 +107,7 @@ def import_directory_people(records):
         normalized.append((employee_no, name, status))
     created = updated = unchanged = 0
     with transaction.atomic():
+        lock_structure_mutation()
         existing = (
             {
                 person.employee_no: person

@@ -5,6 +5,7 @@ from datetime import date
 from django.db import transaction
 
 from modules.hr.models import Person, PersonLifecycleHistory, PersonnelChange, ProbationConversion
+from modules.organization.services import lock_structure_mutation
 
 
 @transaction.atomic
@@ -13,7 +14,8 @@ def apply_probation_approval(payload: dict) -> ProbationConversion:
     instance_code = str(payload.get("instance_code", "")).strip()
     if not employee_no or not instance_code:
         raise ValueError("employee_no and instance_code are required")
-    person = Person.objects.get(employee_no=employee_no)
+    lock_structure_mutation()
+    person = Person.objects.select_for_update().get(employee_no=employee_no)
     conversion_date = date.fromisoformat(payload["effective_date"])
     existing = ProbationConversion.objects.filter(details__instance_code=instance_code).first()
     if existing:

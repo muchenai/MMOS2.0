@@ -7,6 +7,7 @@ from ninja.errors import HttpError
 
 from modules.audit.services import record_business_operation
 from modules.hr.models import Person
+from modules.organization.services import lock_structure_mutation
 
 from ..models import FeishuIdentity, LoginGrant, User, UserPersonLink
 
@@ -56,6 +57,7 @@ def user_options(actor, *, search="", offset=0, limit=50):
 @transaction.atomic
 def link_person(actor, *, user_id, person_id):
     require_link_admin(actor)
+    lock_structure_mutation()
     grant = get_object_or_404(LoginGrant.objects.select_for_update(), user_id=user_id)
     # Lock user state without blocking actor FK KEY SHARE locks from project/audit
     # inserts that may already hold this Person. The user's key is never changed here.

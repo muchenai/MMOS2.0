@@ -23,3 +23,7 @@ __all__ = [
     "OAuthAttempt",
     "UserPersonLink",
 ]
+
+from .authorization import AuthorizationBinding, AuthorizationRevision, PermissionScope, RoleProfile
+
+__all__ += ["AuthorizationBinding", "AuthorizationRevision", "PermissionScope", "RoleProfile"]

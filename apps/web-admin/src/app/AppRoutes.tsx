@@ -10,6 +10,7 @@ const SecurityEventsPage = lazy(() =>
   })),
 );
 const BusinessPages = lazy(() => import("../features/projects/BusinessPages"));
+const PermissionManagementPage = lazy(() => import("../features/permissions/PermissionManagementPage").then((module) => ({ default: module.PermissionManagementPage })));
 const WorkspacePage = lazy(() =>
   import("../features/system-overview/WorkspacePage").then((module) => ({
     default: module.WorkspacePage,
@@ -37,6 +38,12 @@ export function AppRoutes({
   if (path === "/account") return <AccountPage user={user} />;
   if (path === "/system") return <SystemPage />;
   if (path === "/audit" && canReadAudit) return <SecurityEventsPage />;
+  if (path === "/permissions") {
+    if (!capabilities) return <PageState state={capabilitiesFailed ? "error" : "loading"} />;
+    return capabilities.view_permission_management
+      ? <PermissionManagementPage canManage={Boolean(capabilities.manage_permission_management)} />
+      : <PageState state="forbidden" />;
+  }
 
   const isBusinessRoute =
     /^\/(projects|requirements|applications|trials|quotations|acceptances|invoices|customers|people|person-links|organization|directory-sync)(\/|$)/.test(

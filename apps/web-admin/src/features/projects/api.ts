@@ -2,7 +2,9 @@ import type { components } from "@enterprise-erp/api-client";
 import { erpApi } from "../../shared/api/client";
 
 export type Schema = components["schemas"];
-export type Capabilities = Omit<Schema["Capabilities"], "manage_organization" | "manage_assignments" | "manage_directory_sync"> & {
+export type Capabilities = Omit<Schema["Capabilities"], "manage_organization" | "manage_assignments" | "manage_directory_sync" | "view_permission_management" | "manage_permission_management"> & {
+  view_permission_management?: boolean;
+  manage_permission_management?: boolean;
   manage_organization?: boolean;
   manage_assignments?: boolean;
   manage_directory_sync?: boolean;

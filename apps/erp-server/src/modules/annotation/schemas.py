@@ -21,6 +21,8 @@ class Capabilities(Schema):
     manage_organization: bool = False
     manage_assignments: bool = False
     manage_directory_sync: bool = False
+    view_permission_management: bool = False
+    manage_permission_management: bool = False
     manage_person_links: bool
     person_id: int | None
 

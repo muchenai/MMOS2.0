@@ -1,10 +1,29 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
+from django.db import transaction
+
+from modules.organization.services import lock_structure_mutation
 
 from .models import FeishuIdentity, LoginGrant, User
 from .services import disable_access
 
-admin.site.register(User, UserAdmin)
+
+@admin.register(User)
+class ErpUserAdmin(UserAdmin):
+    @transaction.atomic
+    def save_model(self, request, obj, form, change):
+        lock_structure_mutation()
+        super().save_model(request, obj, form, change)
+
+    @transaction.atomic
+    def delete_model(self, request, obj):
+        lock_structure_mutation()
+        super().delete_model(request, obj)
+
+    @transaction.atomic
+    def delete_queryset(self, request, queryset):
+        lock_structure_mutation()
+        super().delete_queryset(request, queryset)
 
 
 @admin.register(LoginGrant)

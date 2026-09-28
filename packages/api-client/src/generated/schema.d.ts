@@ -593,6 +593,125 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/iam/authorization/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Authorization Events */
+        get: operations["authorization_events"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/iam/authorization/legacy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Authorization Legacy */
+        get: operations["authorization_legacy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/iam/authorization/people-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Authorization People Options */
+        get: operations["authorization_people_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/iam/authorization/people/{person_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Authorization Explain */
+        get: operations["authorization_explain"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/iam/authorization/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Authorization Preview */
+        post: operations["authorization_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/iam/authorization/save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Authorization Save */
+        post: operations["authorization_save"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/iam/authorization/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Authorization State */
+        get: operations["authorization_state"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/iam/feishu/callback": {
         parameters: {
             query?: never;
@@ -1104,6 +1223,400 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** AuthorizationCatalogItem */
+        AuthorizationCatalogItem: {
+            /** Code */
+            code: string;
+            /** Integration Status */
+            integration_status: string;
+            /** Module */
+            module: string;
+            /** Name */
+            name: string;
+            /** Supported Scopes */
+            supported_scopes: string[];
+        };
+        /** AuthorizationChange */
+        AuthorizationChange: {
+            /** Department Id */
+            department_id?: number | null;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Effect
+             * @default allow
+             * @enum {string}
+             */
+            effect: "allow" | "deny";
+            /** Id */
+            id?: number | null;
+            /**
+             * Include Descendants
+             * @default false
+             */
+            include_descendants: boolean;
+            /**
+             * Is Active
+             * @default true
+             */
+            is_active: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "role" | "binding" | "exception";
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /** Permission Codes */
+            permission_codes?: string[];
+            /** Person Id */
+            person_id?: number | null;
+            /** Position Id */
+            position_id?: number | null;
+            /** Reason */
+            reason: string;
+            /** Role Id */
+            role_id?: number | null;
+            /** Scopes */
+            scopes?: components["schemas"]["AuthorizationScopeInput"][];
+            /**
+             * Target Type
+             * @default person
+             * @enum {string}
+             */
+            target_type: "department" | "position" | "department_position" | "person";
+            /** Valid From */
+            valid_from?: string | null;
+            /** Valid Until */
+            valid_until?: string | null;
+        };
+        /** AuthorizationEvent */
+        AuthorizationEvent: {
+            /** Action */
+            action: string;
+            /** Actor Id */
+            actor_id: number | null;
+            /** After */
+            after: {
+                [key: string]: unknown;
+            };
+            /** Before */
+            before: {
+                [key: string]: unknown;
+            };
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: number;
+            /** Object Id */
+            object_id: number;
+            /** Reason */
+            reason: string;
+        };
+        /** AuthorizationEventPage */
+        AuthorizationEventPage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["AuthorizationEvent"][];
+        };
+        /** AuthorizationExplanation */
+        AuthorizationExplanation: {
+            /** Is Superuser */
+            is_superuser: boolean;
+            /** Login Ready */
+            login_ready: boolean;
+            /** Name */
+            name: string;
+            /** Notice */
+            notice: string;
+            /** Operations */
+            operations: components["schemas"]["AuthorizationOperation"][];
+            /** Person Id */
+            person_id: number;
+            /** Status */
+            status: string;
+        };
+        /** AuthorizationImpact */
+        AuthorizationImpact: {
+            /** After */
+            after: components["schemas"]["AuthorizationOperation"][];
+            /** Before */
+            before: components["schemas"]["AuthorizationOperation"][];
+            /** Name */
+            name: string;
+            /** Person Id */
+            person_id: number;
+        };
+        /** AuthorizationLegacy */
+        AuthorizationLegacy: {
+            /** Groups */
+            groups: string[];
+            /** Is Active */
+            is_active: boolean;
+            /** Is Superuser */
+            is_superuser: boolean;
+            /** Permissions */
+            permissions: string[];
+            /** User Id */
+            user_id: number;
+            /** Username */
+            username: string;
+        };
+        /** AuthorizationLegacyPage */
+        AuthorizationLegacyPage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["AuthorizationLegacy"][];
+        };
+        /** AuthorizationOperation */
+        AuthorizationOperation: {
+            /** Allows */
+            allows: components["schemas"]["AuthorizationSource"][];
+            /** Denies */
+            denies: components["schemas"]["AuthorizationSource"][];
+            /**
+             * Effective Scope
+             * @enum {string}
+             */
+            effective_scope: "none" | "self" | "all" | "all_except_self";
+            /** Permission Code */
+            permission_code: string;
+        };
+        /** AuthorizationOption */
+        AuthorizationOption: {
+            /** Department Id */
+            department_id?: number | null;
+            /** Employee No */
+            employee_no?: string | null;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Parent Id */
+            parent_id?: number | null;
+            /** Status */
+            status: string;
+        };
+        /** AuthorizationPreview */
+        AuthorizationPreview: {
+            /** Affected Count */
+            affected_count: number;
+            /** Changes */
+            changes: components["schemas"]["AuthorizationImpact"][];
+            /** Notice */
+            notice: string;
+            /** Preview Token */
+            preview_token: string;
+            /** Revision */
+            revision: number;
+        };
+        /** AuthorizationRecord */
+        AuthorizationRecord: {
+            /** Department Id */
+            department_id?: number | null;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Effect
+             * @default allow
+             * @enum {string}
+             */
+            effect: "allow" | "deny";
+            /** Id */
+            id?: number | null;
+            /**
+             * Include Descendants
+             * @default false
+             */
+            include_descendants: boolean;
+            /**
+             * Is Active
+             * @default true
+             */
+            is_active: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "role" | "binding" | "exception";
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /** Permission Codes */
+            permission_codes?: string[];
+            /** Person Id */
+            person_id?: number | null;
+            /** Position Id */
+            position_id?: number | null;
+            /** Reason */
+            reason: string;
+            /** Role Id */
+            role_id?: number | null;
+            /** Scopes */
+            scopes?: components["schemas"]["AuthorizationScopeInput"][];
+            /**
+             * Target Type
+             * @default person
+             * @enum {string}
+             */
+            target_type: "department" | "position" | "department_position" | "person";
+            /** Valid From */
+            valid_from?: string | null;
+            /** Valid Until */
+            valid_until?: string | null;
+        };
+        /** AuthorizationRole */
+        AuthorizationRole: {
+            /** Description */
+            description: string;
+            /** Id */
+            id: number;
+            /** Is Active */
+            is_active: boolean;
+            /** Name */
+            name: string;
+            /** Permission Codes */
+            permission_codes: string[];
+            /** Version */
+            version: number;
+        };
+        /** AuthorizationSave */
+        AuthorizationSave: {
+            /** Department Id */
+            department_id?: number | null;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Effect
+             * @default allow
+             * @enum {string}
+             */
+            effect: "allow" | "deny";
+            /** Id */
+            id?: number | null;
+            /**
+             * Include Descendants
+             * @default false
+             */
+            include_descendants: boolean;
+            /**
+             * Is Active
+             * @default true
+             */
+            is_active: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "role" | "binding" | "exception";
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /** Permission Codes */
+            permission_codes?: string[];
+            /** Person Id */
+            person_id?: number | null;
+            /** Position Id */
+            position_id?: number | null;
+            /** Preview Token */
+            preview_token: string;
+            /** Reason */
+            reason: string;
+            /** Role Id */
+            role_id?: number | null;
+            /** Scopes */
+            scopes?: components["schemas"]["AuthorizationScopeInput"][];
+            /**
+             * Target Type
+             * @default person
+             * @enum {string}
+             */
+            target_type: "department" | "position" | "department_position" | "person";
+            /** Valid From */
+            valid_from?: string | null;
+            /** Valid Until */
+            valid_until?: string | null;
+        };
+        /** AuthorizationSaved */
+        AuthorizationSaved: {
+            /** Id */
+            id: number;
+            /** Revision */
+            revision: number;
+        };
+        /** AuthorizationScopeInput */
+        AuthorizationScopeInput: {
+            /** Department Ids */
+            department_ids?: number[];
+            /** Permission Code */
+            permission_code: string;
+            /** Person Ids */
+            person_ids?: number[];
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "self" | "department" | "department_tree" | "departments" | "people" | "all";
+        };
+        /** AuthorizationSource */
+        AuthorizationSource: {
+            /** Department Ids */
+            department_ids: number[];
+            /** Person Ids */
+            person_ids: number[];
+            /** Scope */
+            scope: string;
+            /** Source */
+            source: string;
+            /** Valid Until */
+            valid_until: string | null;
+        };
+        /** AuthorizationState */
+        AuthorizationState: {
+            /** Bindings */
+            bindings: components["schemas"]["AuthorizationRecord"][];
+            /** Catalog */
+            catalog: components["schemas"]["AuthorizationCatalogItem"][];
+            /** Departments */
+            departments: components["schemas"]["AuthorizationOption"][];
+            /** Events */
+            events: components["schemas"]["AuthorizationEvent"][];
+            /** Exceptions */
+            exceptions: components["schemas"]["AuthorizationRecord"][];
+            /** Legacy */
+            legacy: components["schemas"]["AuthorizationLegacy"][];
+            /** Notice */
+            notice: string;
+            /** People */
+            people: components["schemas"]["AuthorizationOption"][];
+            /** Positions */
+            positions: components["schemas"]["AuthorizationOption"][];
+            /** Revision */
+            revision: number;
+            /** Roles */
+            roles: components["schemas"]["AuthorizationRole"][];
+        };
         /** CallbackUnavailable */
         CallbackUnavailable: {
             /** Code */
@@ -1138,10 +1651,20 @@ export interface components {
             manage_organization: boolean;
             /** Manage People */
             manage_people: boolean;
+            /**
+             * Manage Permission Management
+             * @default false
+             */
+            manage_permission_management: boolean;
             /** Manage Person Links */
             manage_person_links: boolean;
             /** Person Id */
             person_id: number | null;
+            /**
+             * View Permission Management
+             * @default false
+             */
+            view_permission_management: boolean;
         };
         /** CustomerCreate */
         CustomerCreate: {
@@ -5031,6 +5554,483 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AssignmentOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    authorization_events: {
+        parameters: {
+            query?: {
+                search?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthorizationEventPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    authorization_legacy: {
+        parameters: {
+            query?: {
+                search?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthorizationLegacyPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    authorization_people_options: {
+        parameters: {
+            query?: {
+                search?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthorizationOption"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    authorization_explain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthorizationExplanation"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    authorization_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AuthorizationChange"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthorizationPreview"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    authorization_save: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AuthorizationSave"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthorizationSaved"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    authorization_state: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthorizationState"];
                 };
             };
             /** @description Unauthorized */

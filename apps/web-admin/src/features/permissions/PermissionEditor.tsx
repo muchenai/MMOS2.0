@@ -1,0 +1,76 @@
+import { useRef, useState } from "react";
+import dayjs from "dayjs";
+import { Alert, Button, Checkbox, DatePicker, Form, Input, Modal, Radio, Select, Space, Switch, Table, TreeSelect, Typography } from "antd";
+import type { Schema } from "../projects/api";
+import { useMutation } from "../projects/useResource";
+import { type Change, type Scope, type State, permissionApi, scopeLabels } from "./api";
+import { OperationTable } from "./PermissionManagementPage";
+import { PersonSelect } from "./PersonSelect";
+
+function departmentTree(rows: State["departments"], parent: number | null = null): { value: number; title: string; children: ReturnType<typeof departmentTree>; disabled: boolean }[] {
+  return rows.filter((row) => (row.parent_id ?? null) === parent).map((row) => ({ value: row.id, title: row.name, disabled: row.status !== "ACTIVE", children: departmentTree(rows, row.id) }));
+}
+
+export function PermissionEditor({ initial, data, onClose, onSaved, onDenied }: { initial: Change; data: State; onClose: () => void; onSaved: () => void; onDenied: (error: Error) => void }) {
+  const [draft, setDraft] = useState<Change>(initial);
+  const [preview, setPreview] = useState<Schema["AuthorizationPreview"]>();
+  const [validation, setValidation] = useState("");
+  const generation = useRef(0);
+  const mutation = useMutation(onDenied);
+  const update = (patch: Partial<Change>) => { generation.current++; setDraft((value) => ({ ...value, ...patch })); setPreview(undefined); setValidation(""); };
+  const role = data.roles.find((item) => item.id === draft.role_id);
+  const permissions = draft.kind === "binding" ? data.catalog.filter((item) => role?.permission_codes.includes(item.code)) : data.catalog;
+  const setScope = (code: string, patch?: Partial<Scope>) => {
+    const rest = draft.kind === "exception" ? [] : draft.scopes?.filter((item) => item.permission_code !== code) ?? [];
+    const current = draft.scopes?.find((item) => item.permission_code === code);
+    update({ scopes: patch ? [...rest, { permission_code: code, scope: "self", department_ids: [], person_ids: [], ...current, ...patch }] : rest });
+  };
+  const previewDraft = () => {
+    if (!draft.reason.trim() || (draft.kind === "role" && !draft.name?.trim())) { setValidation("请填写名称（角色）和变更原因。"); return; }
+    const version = generation.current;
+    void mutation.run(() => permissionApi.preview(draft), (value) => { if (version === generation.current) setPreview(value); });
+  };
+  return <Modal open title={draft.kind === "role" ? "角色配置" : draft.kind === "binding" ? "授权配置" : "人员例外配置"} width={1000} footer={null} onCancel={onClose} destroyOnHidden>
+    <Form layout="vertical">
+      <Space orientation="vertical" style={{ width: "100%" }}>
+        <Alert type="info" title="保存前必须预览影响；编辑任意字段后需要重新预览。" />
+        {draft.kind === "role" ? <>
+          <Form.Item label="角色名称" required><Input aria-label="角色名称" maxLength={150} value={draft.name ?? ""} onChange={(e) => update({ name: e.target.value })} /></Form.Item>
+          <Form.Item label="说明"><Input.TextArea aria-label="说明" maxLength={1000} value={draft.description ?? ""} onChange={(e) => update({ description: e.target.value })} /></Form.Item>
+          <Table rowKey="code" size="small" pagination={false} dataSource={permissions} columns={[
+            { title: "模块", dataIndex: "module" },
+            { title: "操作权限", render: (_, row) => <Checkbox checked={draft.permission_codes?.includes(row.code)} onChange={(e) => update({ permission_codes: e.target.checked ? [...(draft.permission_codes ?? []), row.code] : draft.permission_codes?.filter((code) => code !== row.code) })}>{row.name}</Checkbox> },
+            { title: "业务接入", render: () => "待接入" },
+          ]} />
+        </> : <>
+          {draft.kind === "binding" && <>
+            <Form.Item label="授权对象类型"><Select aria-label="授权对象类型" value={draft.target_type} onChange={(value) => update({ target_type: value, department_id: null, position_id: null, person_id: null, include_descendants: false })} options={[{ value: "department", label: "部门" }, { value: "position", label: "职位（按 ID）" }, { value: "department_position", label: "部门 + 职位" }, { value: "person", label: "人员" }]} /></Form.Item>
+            {(draft.target_type === "department" || draft.target_type === "department_position") && <Form.Item label="授权部门"><TreeSelect aria-label="授权部门" value={draft.department_id} treeData={departmentTree(data.departments)} onChange={(value) => update({ department_id: value, position_id: null })} treeDefaultExpandAll /></Form.Item>}
+            {(draft.target_type === "position" || draft.target_type === "department_position") && <Form.Item label="授权职位"><Select aria-label="授权职位" value={draft.position_id} onChange={(value) => update({ position_id: value })} options={data.positions.filter((row) => draft.target_type !== "department_position" || row.department_id === draft.department_id).map((row) => ({ value: row.id, label: `${data.departments.find((item) => item.id === row.department_id)?.name ?? ""} / ${row.name} (#${row.id})`, disabled: row.status !== "ACTIVE" }))} /></Form.Item>}
+            {draft.target_type === "department" && <Checkbox checked={draft.include_descendants} onChange={(e) => update({ include_descendants: e.target.checked })}>授权对象包含下级部门成员（独立于数据范围）</Checkbox>}
+            <Form.Item label="角色"><Select aria-label="角色" value={draft.role_id} onChange={(value) => update({ role_id: value, scopes: [] })} options={data.roles.map((row) => ({ value: row.id, label: row.name, disabled: !row.is_active }))} /></Form.Item>
+          </>}
+          {(draft.kind === "exception" || draft.target_type === "person") && <Form.Item label="授权人员"><PersonSelect label="授权人员" value={draft.person_id} onChange={(value) => update({ person_id: value as number })} known={data.people} /></Form.Item>}
+          {draft.kind === "exception" && <Form.Item label="例外类型"><Select aria-label="例外类型" value={draft.effect} onChange={(value) => update({ effect: value })} options={[{ value: "allow", label: "额外授予" }, { value: "deny", label: "明确禁止（优先扣除）" }]} /></Form.Item>}
+          <Alert type="info" title="本部门指接收授权人员的当前有效主任职部门；不支持的数据范围不能启用。" />
+          <Table rowKey="code" pagination={false} size="small" scroll={{ x: 650 }} dataSource={permissions} columns={[
+            { title: "操作", render: (_, row) => draft.kind === "exception" ? <Radio checked={draft.scopes?.some((item) => item.permission_code === row.code)} onChange={() => setScope(row.code, { scope: row.supported_scopes[0] as Scope["scope"] })}>{row.name}</Radio> : <Checkbox checked={draft.scopes?.some((item) => item.permission_code === row.code)} onChange={(e) => setScope(row.code, e.target.checked ? { scope: row.supported_scopes[0] as Scope["scope"] } : undefined)}>{row.name}</Checkbox> },
+            { title: "数据范围", render: (_, row) => { const value = draft.scopes?.find((item) => item.permission_code === row.code); return <Select aria-label={`${row.name}数据范围`} style={{ minWidth: 190 }} disabled={!value} value={value?.scope} options={Object.entries(scopeLabels).map(([scope, label]) => ({ value: scope, label: row.supported_scopes.includes(scope) ? label : `${label}（业务不支持）`, disabled: !row.supported_scopes.includes(scope) }))} onChange={(scope: Scope["scope"]) => setScope(row.code, { scope, department_ids: [], person_ids: [] })} />; } },
+            { title: "指定目标", render: (_, row) => { const value = draft.scopes?.find((item) => item.permission_code === row.code); return value?.scope === "departments" ? <TreeSelect aria-label={`${row.name}指定部门`} style={{ minWidth: 200 }} multiple treeData={departmentTree(data.departments)} value={value.department_ids} onChange={(department_ids: number[]) => setScope(row.code, { department_ids })} /> : value?.scope === "people" ? <PersonSelect label={`${row.name}指定人员`} multiple known={data.people} value={value.person_ids} onChange={(person_ids) => setScope(row.code, { person_ids: person_ids as number[] })} /> : "无需指定"; } },
+          ]} />
+          <Space wrap><Form.Item label="生效时间"><DatePicker aria-label="生效时间" showTime value={draft.valid_from ? dayjs(draft.valid_from) : null} placeholder="立即" onChange={(value) => update({ valid_from: value?.toISOString() ?? null })} /></Form.Item><Form.Item label="失效时间"><DatePicker aria-label="失效时间" showTime value={draft.valid_until ? dayjs(draft.valid_until) : null} placeholder="长期" onChange={(value) => update({ valid_until: value?.toISOString() ?? null })} /></Form.Item></Space>
+        </>}
+        <Form.Item label="启用配置"><Switch aria-label="启用配置" checked={draft.is_active} onChange={(value) => update({ is_active: value })} /></Form.Item>
+        <Form.Item label="变更原因" required><Input.TextArea aria-label="变更原因" value={draft.reason} maxLength={1000} onChange={(e) => update({ reason: e.target.value })} /></Form.Item>
+        {(validation || mutation.error) && <Alert type="error" title={validation || mutation.error?.message} />}
+        {preview && <><Typography.Title level={5}>影响预览：{preview.affected_count} 人 · 配置版本 {preview.revision}</Typography.Title><Alert type="warning" title={preview.notice} /><Table rowKey="person_id" dataSource={preview.changes} columns={[{ title: "受影响人员", dataIndex: "name" }]} expandable={{ expandedRowRender: (row) => <><Typography.Text strong>变更前</Typography.Text><OperationTable rows={row.before} data={data} /><Typography.Text strong>变更后</Typography.Text><OperationTable rows={row.after} data={data} /></> }} /></>}
+        <Space><Button onClick={previewDraft} loading={mutation.pending}>预览影响</Button><Button type="primary" disabled={!preview || mutation.pending} onClick={() => {
+          if (!preview) return;
+          const token = preview.preview_token;
+          setPreview(undefined);
+          void mutation.run(() => permissionApi.save({ ...draft, preview_token: token }), onSaved);
+        }}>确认保存配置</Button><Button onClick={onClose}>取消</Button></Space>
+      </Space>
+    </Form>
+  </Modal>;
+}

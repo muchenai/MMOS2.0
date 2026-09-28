@@ -16,8 +16,18 @@ from django.views.decorators.debug import sensitive_variables
 
 from modules.audit.services import record_security_event
 from modules.integration.services import AUTHORIZE_URL, FeishuError, FeishuOAuthClient
+from modules.organization.services import lock_structure_mutation
 
 from .models import FeishuIdentity, LoginGrant, OAuthAttempt, User
+from .use_cases.authorization import (  # noqa: F401
+    authorization_events,
+    authorization_explain,
+    authorization_legacy,
+    authorization_people_options,  # noqa: F401
+    authorization_preview,
+    authorization_save,
+    authorization_state,
+)
 from .use_cases.hr_roles import initialize_hr_roles  # noqa: F401
 from .use_cases.person_links import active_person_id, link_person, user_options  # noqa: F401
 from .use_cases.project_roles import initialize_project_roles  # noqa: F401
@@ -139,6 +149,7 @@ def consume_attempt(request, state):
 
 @transaction.atomic
 def resolve_identity(profile):
+    lock_structure_mutation()
     if profile.tenant_key not in settings.FEISHU_ALLOWED_TENANT_KEYS:
         raise LoginRejected("tenant_denied")
     grant = (
@@ -264,6 +275,7 @@ def provision_access(*, tenant_key, employee_no, display_name, administrator=Fal
         raise ValueError("Tenant, employee number and display name are required")
     if len(tenant_key) > 128 or len(employee_no) > 64 or len(display_name) > 128:
         raise ValueError("Identity field exceeds maximum length")
+    lock_structure_mutation()
     # 不自动更新既有授权或抢占已使用的工号。
     user = User(
         username=f"feishu_{uuid4().hex}", is_staff=administrator, is_superuser=administrator
@@ -285,6 +297,7 @@ def provision_access(*, tenant_key, employee_no, display_name, administrator=Fal
 def disable_access(*, user_id, actor):
     if not actor.is_active or not actor.is_superuser:
         raise PermissionDenied
+    lock_structure_mutation()
     # 与登录一致：先锁授权记录，再锁用户，避免反向加锁死锁。
     grant = LoginGrant.objects.select_for_update().get(user_id=user_id)
     user = User.objects.select_for_update().get(pk=user_id)

@@ -20,7 +20,7 @@ it("creates a department through the generated organization route", async () => 
   await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/organization/departments", { body: { organization_name: "财务部", parent_id: null, status: "ACTIVE" } }));
 });
 
-it("opens a linked department with only its positions and preselects it for a new position", async () => {
+it("shows all positions independently of the department tab and supports explicit department filtering", async () => {
   window.history.replaceState(null, "", "/organization?department=9");
   try {
     get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/departments") ? [
@@ -33,7 +33,13 @@ it("opens a linked department with only its positions and preselects it for a ne
     render(<AppProviders><OrganizationPage /></AppProviders>);
     fireEvent.click(await screen.findByRole("tab", { name: "职位" }));
     expect(screen.getByText("工程师")).toBeInTheDocument();
-    expect(screen.queryByText("销售")).not.toBeInTheDocument();
+    expect(screen.getByText("销售")).toBeInTheDocument();
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "筛选所属部门" }));
+    fireEvent.click(document.querySelector('.ant-select-item-option[title="研发部"]')!);
+    await waitFor(() => expect(screen.queryByText("销售")).not.toBeInTheDocument());
+    expect(screen.getByText("工程师")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^重\s*置$/ }));
+    expect(screen.getByText("销售")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "新建职位" }));
     expect(screen.getByRole("combobox", { name: "所属部门" }).closest(".ant-select")).toHaveTextContent("研发部");
   } finally {

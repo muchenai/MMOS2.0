@@ -8,6 +8,17 @@ from pydantic import Field
 from erp_server.business import ERRORS, PositiveId, StrictSchema
 
 from . import services
+from .authorization_schemas import (
+    AuthorizationChange,
+    AuthorizationEventPage,
+    AuthorizationExplanation,
+    AuthorizationLegacyPage,
+    AuthorizationOption,
+    AuthorizationPreview,
+    AuthorizationSave,
+    AuthorizationSaved,
+    AuthorizationState,
+)
 from .services import (
     LOGIN_FAILURES,
     LoginRejected,
@@ -100,3 +111,81 @@ def feishu_callback(request, state: str = "", code: str = "", error: str = ""):
 def logout_view(request):
     end_session(request)
     return {"ok": True}
+
+
+@router.get(
+    "authorization/state",
+    response={200: AuthorizationState, **ERRORS},
+    operation_id="authorization_state",
+)
+def authorization_state(request):
+    return services.authorization_state(request.auth)
+
+
+@router.post(
+    "authorization/preview",
+    response={200: AuthorizationPreview, **ERRORS},
+    operation_id="authorization_preview",
+)
+def authorization_preview(request, payload: AuthorizationChange):
+    return services.authorization_preview(request.auth, payload.model_dump())
+
+
+@router.post(
+    "authorization/save",
+    response={200: AuthorizationSaved, **ERRORS},
+    operation_id="authorization_save",
+)
+def authorization_save(request, payload: AuthorizationSave):
+    return services.authorization_save(request.auth, payload.model_dump())
+
+
+@router.get(
+    "authorization/people/{person_id}",
+    response={200: AuthorizationExplanation, **ERRORS},
+    operation_id="authorization_explain",
+)
+def authorization_explain(request, person_id: int):
+    return services.authorization_explain(request.auth, person_id)
+
+
+@router.get(
+    "authorization/people-options",
+    response={200: list[AuthorizationOption], **ERRORS},
+    operation_id="authorization_people_options",
+)
+def authorization_people_options(
+    request,
+    search: str = "",
+    offset: Annotated[int, Field(ge=0)] = 0,
+    limit: Annotated[int, Field(ge=1, le=100)] = 50,
+):
+    return services.authorization_people_options(request.auth, search, offset, limit)
+
+
+@router.get(
+    "authorization/legacy",
+    response={200: AuthorizationLegacyPage, **ERRORS},
+    operation_id="authorization_legacy",
+)
+def authorization_legacy(
+    request,
+    search: str = "",
+    offset: Annotated[int, Field(ge=0)] = 0,
+    limit: Annotated[int, Field(ge=1, le=100)] = 50,
+):
+    return services.authorization_legacy(request.auth, search, offset, limit)
+
+
+@router.get(
+    "authorization/events",
+    response={200: AuthorizationEventPage, **ERRORS},
+    operation_id="authorization_events",
+)
+def authorization_events(
+    request,
+    search: str = "",
+    offset: Annotated[int, Field(ge=0)] = 0,
+    limit: Annotated[int, Field(ge=1, le=100)] = 50,
+):
+    return services.authorization_events(request.auth, search, offset, limit)

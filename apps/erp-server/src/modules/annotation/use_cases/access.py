@@ -44,6 +44,9 @@ def capabilities(actor):
             )
         ),
         "manage_person_links": actor.has_perm("iam.manage_person_links"),
+        "view_permission_management": actor.is_active
+        and (actor.is_superuser or actor.has_perm("iam.view_permission_management")),
+        "manage_permission_management": actor.is_active and actor.is_superuser,
         "person_id": person_id,
     }
 

@@ -338,6 +338,7 @@ def confirm_directory_batch(actor, batch_id):
     from modules.hr import services as hr_services
 
     _require_hr_admin(actor)
+    organization_services.lock_structure_mutation()
     batch = get_object_or_404(
         IntegrationSyncBatch.objects.select_for_update(), pk=batch_id, tenant_key=_tenant_key()
     )
