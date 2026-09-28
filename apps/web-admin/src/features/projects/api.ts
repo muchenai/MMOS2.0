@@ -167,6 +167,18 @@ export const api = {
         signal,
       }),
     ),
+  recordTrialResult: (trial_id: number, body: Schema["TrialResultInput"]) =>
+    result(erpApi.POST("/api/v1/annotation-projects/trials/{trial_id}/result", {
+      params: { path: { trial_id } }, body,
+    })),
+  startTrialRetrospective: (trial_id: number, version: number) =>
+    result(erpApi.POST("/api/v1/annotation-projects/trials/{trial_id}/retrospective/start", {
+      params: { path: { trial_id } }, body: { version },
+    })),
+  completeTrialRetrospective: (trial_id: number, version: number) =>
+    result(erpApi.POST("/api/v1/annotation-projects/trials/{trial_id}/retrospective/complete", {
+      params: { path: { trial_id } }, body: { version },
+    })),
   application: (application_id: number, signal: AbortSignal) =>
     result(
       erpApi.GET("/api/v1/annotation-projects/applications/{application_id}", {

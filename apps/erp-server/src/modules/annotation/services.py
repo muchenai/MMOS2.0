@@ -52,6 +52,7 @@ from .use_cases.trials import (
     complete_trial_retrospective,
     correct_trial_result,
     record_trial_result,
+    start_trial_retrospective,
     trial_detail,
     trials,
 )
@@ -85,6 +86,7 @@ __all__ = [
     "trial_detail",
     "trials",
     "record_trial_result",
+    "start_trial_retrospective",
     "complete_trial_retrospective",
     "correct_trial_result",
     "create_recommendation_request",

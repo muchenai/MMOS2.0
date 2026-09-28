@@ -210,6 +210,10 @@ class TrialResultRevisionOut(Schema):
 class TrialOut(Schema):
     trial_id: int
     project_id: int
+    project_status: str
+    can_record_result: bool
+    can_start_retrospective: bool
+    can_complete_retrospective: bool
     status: str
     result: str
     started_at: datetime | None
@@ -226,6 +230,7 @@ class TrialOut(Schema):
 class TrialListItem(Schema):
     trial_id: int
     project_id: int
+    project_status: str
     project_code: str
     project_name: str
     status: str

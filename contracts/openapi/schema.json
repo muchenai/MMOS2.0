@@ -3428,6 +3428,7 @@
           "TRIAL_SUCCEEDED",
           "RETROSPECTIVE",
           "TRIAL_FAILED",
+          "ENDED",
           "QUOTING",
           "ESTABLISHED",
           "OPERATING",
@@ -5057,6 +5058,10 @@
             "title": "Project Name",
             "type": "string"
           },
+          "project_status": {
+            "title": "Project Status",
+            "type": "string"
+          },
           "result": {
             "title": "Result",
             "type": "string"
@@ -5090,6 +5095,7 @@
         "required": [
           "trial_id",
           "project_id",
+          "project_status",
           "project_code",
           "project_name",
           "status",
@@ -5102,6 +5108,18 @@
       },
       "TrialOut": {
         "properties": {
+          "can_complete_retrospective": {
+            "title": "Can Complete Retrospective",
+            "type": "boolean"
+          },
+          "can_record_result": {
+            "title": "Can Record Result",
+            "type": "boolean"
+          },
+          "can_start_retrospective": {
+            "title": "Can Start Retrospective",
+            "type": "boolean"
+          },
           "failure_reason": {
             "title": "Failure Reason",
             "type": "string"
@@ -5133,6 +5151,10 @@
           "project_id": {
             "title": "Project Id",
             "type": "integer"
+          },
+          "project_status": {
+            "title": "Project Status",
+            "type": "string"
           },
           "result": {
             "title": "Result",
@@ -5185,6 +5207,10 @@
         "required": [
           "trial_id",
           "project_id",
+          "project_status",
+          "can_record_result",
+          "can_start_retrospective",
+          "can_complete_retrospective",
           "status",
           "result",
           "started_at",
@@ -9009,6 +9035,103 @@
           }
         ],
         "summary": "Complete Trial Retrospective",
+        "tags": [
+          "annotation-projects"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/trials/{trial_id}/retrospective/start": {
+      "post": {
+        "operationId": "modules_annotation_api_start_trial_retrospective",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trial_id",
+            "required": true,
+            "schema": {
+              "title": "Trial Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrialRetrospectiveComplete"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrialOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Start Trial Retrospective",
         "tags": [
           "annotation-projects"
         ]

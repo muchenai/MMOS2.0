@@ -2,6 +2,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from django.db import DatabaseError, connection, transaction
+from django.utils import timezone
 from tests.test_project_review import _actor, _submitted_application
 
 from modules.annotation.models import Project, ProjectStatusHistory, ProjectTrial
@@ -188,27 +189,69 @@ def test_failure_requires_complete_retrospective_material_and_pmo_completion():
     assert failed.status_code == 200, failed.content
     failed_body = failed.json()
     assert failed_body["status"] == "RETROSPECTIVE"
+    assert failed_body["project_status"] == "TRIAL_FAILED"
     first_result_at = failed_body["first_result_at"]
     project.refresh_from_db()
+    assert project.status == "TRIAL_FAILED"
+
+    denied_start = pm.post(
+        f"/api/v1/annotation-projects/trials/{trial.pk}/retrospective/start",
+        {"version": failed_body["version"]},
+        content_type="application/json",
+    )
+    assert denied_start.status_code == 403
+
+    premature = pmo.post(
+        f"/api/v1/annotation-projects/trials/{trial.pk}/retrospective/complete",
+        {"version": failed_body["version"]},
+        content_type="application/json",
+    )
+    assert premature.status_code == 409
+
+    started = pmo.post(
+        f"/api/v1/annotation-projects/trials/{trial.pk}/retrospective/start",
+        {"version": failed_body["version"]},
+        content_type="application/json",
+    )
+    assert started.status_code == 200, started.content
+    assert started.json()["project_status"] == "RETROSPECTIVE"
+    assert started.json()["can_complete_retrospective"] is True
+    project.refresh_from_db()
     assert project.status == "RETROSPECTIVE"
+    repeated_start = pmo.post(
+        f"/api/v1/annotation-projects/trials/{trial.pk}/retrospective/start",
+        {"version": started.json()["version"]},
+        content_type="application/json",
+    )
+    assert repeated_start.status_code == 409
 
     denied = pm.post(
         f"/api/v1/annotation-projects/trials/{trial.pk}/retrospective/complete",
-        {"version": failed_body["version"]},
+        {"version": started.json()["version"]},
         content_type="application/json",
     )
     assert denied.status_code == 403
     completed = pmo.post(
         f"/api/v1/annotation-projects/trials/{trial.pk}/retrospective/complete",
-        {"version": failed_body["version"]},
+        {"version": started.json()["version"]},
         content_type="application/json",
     )
     assert completed.status_code == 200, completed.content
     assert completed.json()["status"] == "FAILED"
     assert completed.json()["first_result_at"] == first_result_at
     assert completed.json()["retrospective_completed_at"] is not None
+    assert completed.json()["project_status"] == "ENDED"
+    assert completed.json()["can_complete_retrospective"] is False
     project.refresh_from_db()
-    assert project.status == "TRIAL_FAILED"
+    assert project.status == "ENDED"
+    assert project.ended_on == timezone.localdate(
+        datetime.fromisoformat(completed.json()["retrospective_completed_at"])
+    )
+    assert list(
+        ProjectStatusHistory.objects.filter(project=project)
+        .order_by("history_id")
+        .values_list("to_status", flat=True)
+    ) == ["TRIAL", "TRIAL_FAILED", "RETROSPECTIVE", "ENDED"]
 
 
 def test_result_can_only_be_recorded_once_by_pm():
@@ -223,6 +266,27 @@ def test_result_can_only_be_recorded_once_by_pm():
     )
 
     assert duplicate.status_code == 409
+
+
+def test_pmo_can_correct_failure_to_success_before_review_finishes():
+    pmo, pm, project, trial = _approved_trial()
+    failed = _record_result(
+        pm,
+        trial,
+        result="FAILURE",
+        failure_reason="失败原因",
+        lessons_learned="经验总结",
+        improvement_actions="改进措施",
+    ).json()
+    corrected = pmo.post(
+        f"/api/v1/annotation-projects/trials/{trial.pk}/correction",
+        {"version": failed["version"], "result": "SUCCESS", "reason": "结果复核纠正"},
+        content_type="application/json",
+    )
+    assert corrected.status_code == 200, corrected.content
+    assert corrected.json()["project_status"] == "TRIAL_SUCCEEDED"
+    project.refresh_from_db()
+    assert project.status == "TRIAL_SUCCEEDED"
 
 
 def test_pmo_can_correct_result_before_completion_without_overwriting_first_time():
@@ -247,7 +311,7 @@ def test_pmo_can_correct_result_before_completion_without_overwriting_first_time
     assert corrected.json()["status"] == "RETROSPECTIVE"
     assert corrected.json()["first_result_at"] == first_result_at
     project.refresh_from_db()
-    assert project.status == "RETROSPECTIVE"
+    assert project.status == "TRIAL_FAILED"
     from modules.annotation.models import ProjectTrialResultRevision
 
     revisions = list(ProjectTrialResultRevision.objects.filter(trial=trial).order_by("revision"))
@@ -268,9 +332,14 @@ def test_completed_failure_cannot_be_reopened_by_correction():
         lessons_learned="经验总结",
         improvement_actions="改进措施",
     ).json()
+    started = pmo.post(
+        f"/api/v1/annotation-projects/trials/{trial.pk}/retrospective/start",
+        {"version": failed["version"]},
+        content_type="application/json",
+    ).json()
     completed = pmo.post(
         f"/api/v1/annotation-projects/trials/{trial.pk}/retrospective/complete",
-        {"version": failed["version"]},
+        {"version": started["version"]},
         content_type="application/json",
     ).json()
 
@@ -286,7 +355,7 @@ def test_completed_failure_cannot_be_reopened_by_correction():
 
     assert response.status_code == 409
     project.refresh_from_db()
-    assert project.status == "TRIAL_FAILED"
+    assert project.status == "ENDED"
 
 
 def test_trial_result_revisions_are_immutable_in_orm_and_database():

@@ -5,8 +5,9 @@ class ProjectStatus(models.TextChoices):
     WAITING_TRIAL = "WAITING_TRIAL", "待试标"
     TRIAL = "TRIAL", "试标中"
     TRIAL_SUCCEEDED = "TRIAL_SUCCEEDED", "试标成功"
-    RETROSPECTIVE = "RETROSPECTIVE", "复盘中"
+    RETROSPECTIVE = "RETROSPECTIVE", "项目复盘"
     TRIAL_FAILED = "TRIAL_FAILED", "试标失败"
+    ENDED = "ENDED", "项目结束"
     QUOTING = "QUOTING", "报价中"
     ESTABLISHED = "ESTABLISHED", "已立项"
     OPERATING = "OPERATING", "执行中"
@@ -22,7 +23,7 @@ PROJECT_STATUS_LABELS = dict(ProjectStatus.choices)
 TERMINAL_PROJECT_STATUSES = frozenset(
     {
         ProjectStatus.CLOSED,
-        ProjectStatus.TRIAL_FAILED,
+        ProjectStatus.ENDED,
         ProjectStatus.VOIDED,
         ProjectStatus.CANCELLED,
     }
@@ -32,15 +33,15 @@ PROJECT_STATUS_TRANSITIONS = {
     ProjectStatus.TRIAL: frozenset(
         {
             ProjectStatus.TRIAL_SUCCEEDED,
-            ProjectStatus.RETROSPECTIVE,
+            ProjectStatus.TRIAL_FAILED,
             ProjectStatus.CANCELLED,
         }
     ),
-    ProjectStatus.TRIAL_SUCCEEDED: frozenset({ProjectStatus.RETROSPECTIVE}),
-    ProjectStatus.RETROSPECTIVE: frozenset(
-        {ProjectStatus.TRIAL_SUCCEEDED, ProjectStatus.TRIAL_FAILED}
+    ProjectStatus.TRIAL_SUCCEEDED: frozenset({ProjectStatus.TRIAL_FAILED}),
+    ProjectStatus.RETROSPECTIVE: frozenset({ProjectStatus.TRIAL_SUCCEEDED, ProjectStatus.ENDED}),
+    ProjectStatus.TRIAL_FAILED: frozenset(
+        {ProjectStatus.RETROSPECTIVE, ProjectStatus.TRIAL_SUCCEEDED}
     ),
-    ProjectStatus.TRIAL_FAILED: frozenset(),
     ProjectStatus.QUOTING: frozenset({ProjectStatus.ESTABLISHED, ProjectStatus.CANCELLED}),
     ProjectStatus.ESTABLISHED: frozenset({ProjectStatus.OPERATING, ProjectStatus.CANCELLED}),
     ProjectStatus.OPERATING: frozenset({ProjectStatus.ACCEPTING, ProjectStatus.CANCELLED}),
@@ -53,6 +54,7 @@ PROJECT_STATUS_TRANSITIONS = {
     ),
     ProjectStatus.SETTLING: frozenset({ProjectStatus.CLOSED}),
     ProjectStatus.CLOSED: frozenset(),
+    ProjectStatus.ENDED: frozenset(),
     ProjectStatus.VOIDED: frozenset(),
     ProjectStatus.CANCELLED: frozenset(),
 }

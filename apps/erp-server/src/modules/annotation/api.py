@@ -186,6 +186,14 @@ def record_trial_result(request, trial_id: int, payload: TrialResultInput):
 
 
 @router.post(
+    "trials/{trial_id}/retrospective/start",
+    response={200: TrialOut, **ERRORS},
+)
+def start_trial_retrospective(request, trial_id: int, payload: TrialRetrospectiveComplete):
+    return services.start_trial_retrospective(request.auth, trial_id, payload.model_dump())
+
+
+@router.post(
     "trials/{trial_id}/retrospective/complete",
     response={200: TrialOut, **ERRORS},
 )

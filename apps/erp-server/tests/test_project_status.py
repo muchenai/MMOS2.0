@@ -14,22 +14,26 @@ def test_project_status_matrix_contains_only_frozen_states():
         ProjectStatus.TRIAL_SUCCEEDED,
         ProjectStatus.RETROSPECTIVE,
         ProjectStatus.TRIAL_FAILED,
+        ProjectStatus.ENDED,
         ProjectStatus.QUOTING,
         ProjectStatus.ESTABLISHED,
         ProjectStatus.OPERATING,
         ProjectStatus.ACCEPTING,
         ProjectStatus.SETTLING,
         ProjectStatus.CLOSED,
-        ProjectStatus.TRIAL_FAILED,
         ProjectStatus.VOIDED,
         ProjectStatus.CANCELLED,
     }
     assert PROJECT_STATUS_TRANSITIONS[ProjectStatus.SETTLING] == frozenset({ProjectStatus.CLOSED})
+    assert PROJECT_STATUS_TRANSITIONS[ProjectStatus.TRIAL] >= {ProjectStatus.TRIAL_FAILED}
+    assert PROJECT_STATUS_TRANSITIONS[ProjectStatus.TRIAL_FAILED] >= {ProjectStatus.RETROSPECTIVE}
+    assert PROJECT_STATUS_TRANSITIONS[ProjectStatus.RETROSPECTIVE] >= {ProjectStatus.ENDED}
 
 
 def test_terminal_states_have_no_outgoing_transitions():
     for status in (
         ProjectStatus.CLOSED,
+        ProjectStatus.ENDED,
         ProjectStatus.VOIDED,
         ProjectStatus.CANCELLED,
     ):

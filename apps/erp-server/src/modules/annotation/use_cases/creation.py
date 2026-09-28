@@ -169,6 +169,7 @@ def create_project(actor, data):
             ProjectStatus.VOIDED,
             ProjectStatus.CANCELLED,
             ProjectStatus.CLOSED,
+            ProjectStatus.ENDED,
         }:
             raise HttpError(409, "父项目无效")
         if parent.parent_id:

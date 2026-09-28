@@ -503,6 +503,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/trials/{trial_id}/retrospective/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start Trial Retrospective */
+        post: operations["modules_annotation_api_start_trial_retrospective"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/approvals/todos": {
         parameters: {
             query?: never;
@@ -2321,7 +2338,7 @@ export interface components {
          * ProjectStatus
          * @enum {string}
          */
-        ProjectStatus: "WAITING_TRIAL" | "TRIAL" | "TRIAL_SUCCEEDED" | "RETROSPECTIVE" | "TRIAL_FAILED" | "QUOTING" | "ESTABLISHED" | "OPERATING" | "ACCEPTING" | "SETTLING" | "CLOSED" | "VOIDED" | "CANCELLED";
+        ProjectStatus: "WAITING_TRIAL" | "TRIAL" | "TRIAL_SUCCEEDED" | "RETROSPECTIVE" | "TRIAL_FAILED" | "ENDED" | "QUOTING" | "ESTABLISHED" | "OPERATING" | "ACCEPTING" | "SETTLING" | "CLOSED" | "VOIDED" | "CANCELLED";
         /** ProjectUpdate */
         ProjectUpdate: {
             /** Business Type */
@@ -2959,6 +2976,8 @@ export interface components {
             project_id: number;
             /** Project Name */
             project_name: string;
+            /** Project Status */
+            project_status: string;
             /** Result */
             result: string;
             /** Started At */
@@ -2975,6 +2994,12 @@ export interface components {
         };
         /** TrialOut */
         TrialOut: {
+            /** Can Complete Retrospective */
+            can_complete_retrospective: boolean;
+            /** Can Record Result */
+            can_record_result: boolean;
+            /** Can Start Retrospective */
+            can_start_retrospective: boolean;
             /** Failure Reason */
             failure_reason: string;
             /** First Result At */
@@ -2987,6 +3012,8 @@ export interface components {
             material_url: string;
             /** Project Id */
             project_id: number;
+            /** Project Status */
+            project_status: string;
             /** Result */
             result: string;
             /** Retrospective Completed At */
@@ -5489,6 +5516,77 @@ export interface operations {
         };
     };
     modules_annotation_api_complete_trial_retrospective: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trial_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrialRetrospectiveComplete"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrialOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_api_start_trial_retrospective: {
         parameters: {
             query?: never;
             header?: never;

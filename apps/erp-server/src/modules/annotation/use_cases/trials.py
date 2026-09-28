@@ -42,10 +42,28 @@ def _revision_result(revision):
     }
 
 
-def _trial_result(trial):
+def _trial_result(trial, actor=None):
+    project = trial.project
+    can_change = bool(
+        actor
+        and project_has_permission(
+            actor, "annotation.change_project", owner_person_id=project.pm_id
+        )
+    )
+    is_pmo = bool(actor and manages_projects(actor) and can_change)
     return {
         "trial_id": trial.pk,
         "project_id": trial.project_id,
+        "project_status": project.status,
+        "can_record_result": can_change
+        and project.status == ProjectStatus.TRIAL
+        and trial.status == TrialStatus.IN_PROGRESS,
+        "can_start_retrospective": is_pmo
+        and project.status == ProjectStatus.TRIAL_FAILED
+        and trial.status == TrialStatus.RETROSPECTIVE,
+        "can_complete_retrospective": is_pmo
+        and project.status == ProjectStatus.RETROSPECTIVE
+        and trial.status == TrialStatus.RETROSPECTIVE,
         "status": trial.status,
         "result": trial.result,
         "started_at": trial.started_at,
@@ -75,6 +93,7 @@ def trials(actor, *, offset=0, limit=50):
                 "project_code": row.project.project_code,
                 "project_name": row.project.project_name,
                 "status": row.status,
+                "project_status": row.project.status,
                 "result": row.result,
                 "started_at": row.started_at,
                 "updated_at": row.updated_at,
@@ -87,7 +106,7 @@ def trials(actor, *, offset=0, limit=50):
 def trial_detail(actor, project_id):
     project = project_for_actor(actor, project_id)
     trial = get_object_or_404(ProjectTrial, project=project)
-    return _trial_result(trial)
+    return _trial_result(trial, actor)
 
 
 def _locked_trial_for_actor(actor, trial_id):
@@ -136,14 +155,16 @@ def _result_material(payload):
     }
 
 
-def _transition_project(actor, project, to_status, *, reason, action):
+def _transition_project(actor, project, to_status, *, reason, action, ended_at=None):
     if not can_transition_project_status(project.status, to_status):
         raise HttpError(409, "当前项目状态不允许此试标操作")
     before = project_snapshot(project)
     from_status = project.status
     project.status = to_status
+    if ended_at is not None:
+        project.ended_on = timezone.localdate(ended_at)
     project.version += 1
-    project.save(update_fields=["status", "version", "updated_at"])
+    project.save(update_fields=["status", "ended_on", "version", "updated_at"])
     ProjectStatusHistory.objects.create(
         project=project,
         from_status=from_status,
@@ -234,7 +255,7 @@ def record_trial_result(actor, trial_id, data):
     target = (
         ProjectStatus.TRIAL_SUCCEEDED
         if payload["result"] == TrialResult.SUCCESS
-        else ProjectStatus.RETROSPECTIVE
+        else ProjectStatus.TRIAL_FAILED
     )
     _transition_project(
         actor,
@@ -244,7 +265,33 @@ def record_trial_result(actor, trial_id, data):
         action="project.trial_result_recorded",
     )
     _audit_trial(actor, trial, action="trial.result_recorded", before=before)
-    return _trial_result(trial)
+    return _trial_result(trial, actor)
+
+
+@transaction.atomic
+def start_trial_retrospective(actor, trial_id, data):
+    lock_structure_mutation()
+    if not manages_projects(actor):
+        raise PermissionDenied
+    payload = validated(TrialRetrospectiveComplete, data)
+    project, trial = _locked_trial_for_actor(actor, trial_id)
+    _check_trial_version(trial, payload["version"])
+    if project.status != ProjectStatus.TRIAL_FAILED or (
+        trial.status != TrialStatus.RETROSPECTIVE or trial.result != TrialResult.FAILURE
+    ):
+        raise HttpError(409, "只有试标失败项目可以进入复盘")
+    before = {"status": trial.status, "result": trial.result, "version": trial.version}
+    trial.version += 1
+    trial.save(update_fields=["version", "updated_at"])
+    _transition_project(
+        actor,
+        project,
+        ProjectStatus.RETROSPECTIVE,
+        reason="PMO开始失败复盘",
+        action="project.trial_retrospective_started",
+    )
+    _audit_trial(actor, trial, action="trial.retrospective_started", before=before)
+    return _trial_result(trial, actor)
 
 
 @transaction.atomic
@@ -257,20 +304,24 @@ def complete_trial_retrospective(actor, trial_id, data):
     _check_trial_version(trial, payload["version"])
     if trial.status != TrialStatus.RETROSPECTIVE or trial.result != TrialResult.FAILURE:
         raise HttpError(409, "当前试标没有待确认的失败复盘")
+    if project.status != ProjectStatus.RETROSPECTIVE:
+        raise HttpError(409, "项目尚未进入复盘")
     before = {"status": trial.status, "result": trial.result, "version": trial.version}
     trial.status = TrialStatus.FAILED
-    trial.retrospective_completed_at = timezone.now()
+    completed_at = timezone.now()
+    trial.retrospective_completed_at = completed_at
     trial.version += 1
     trial.save(update_fields=["status", "retrospective_completed_at", "version", "updated_at"])
     _transition_project(
         actor,
         project,
-        ProjectStatus.TRIAL_FAILED,
+        ProjectStatus.ENDED,
         reason="PMO确认失败复盘完成",
         action="project.trial_retrospective_completed",
+        ended_at=completed_at,
     )
     _audit_trial(actor, trial, action="trial.retrospective_completed", before=before)
-    return _trial_result(trial)
+    return _trial_result(trial, actor)
 
 
 @transaction.atomic
@@ -309,7 +360,7 @@ def correct_trial_result(actor, trial_id, data):
     target = (
         ProjectStatus.TRIAL_SUCCEEDED
         if payload["result"] == TrialResult.SUCCESS
-        else ProjectStatus.RETROSPECTIVE
+        else ProjectStatus.TRIAL_FAILED
     )
     _transition_project(
         actor,
@@ -325,4 +376,4 @@ def correct_trial_result(actor, trial_id, data):
         before=before,
         reason=payload["reason"],
     )
-    return _trial_result(trial)
+    return _trial_result(trial, actor)
