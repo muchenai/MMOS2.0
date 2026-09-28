@@ -13,6 +13,15 @@ it("opens personnel creation in a dialog", async () => {
   expect(screen.getByRole("dialog", { name: "新建人员" })).toBeInTheDocument();
 });
 
+it("shows the current position in the personnel master", async () => {
+  get.mockResolvedValue({ data: { count: 1, items: [{ person_id: 8, employee_no: "E8", name: "张三", status: "ACTIVE", position_id: 2, position_name: "项目经理" }] }, response: new Response() });
+  render(<AppProviders><MasterDataPage kind="people" /></AppProviders>);
+  expect(await screen.findByText("项目经理")).toBeInTheDocument();
+  expect(screen.getByText("人员主库")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "编辑人员" }));
+  expect(screen.getByRole("textbox", { name: "当前职位" })).toHaveValue("项目经理");
+});
+
 it("filters personnel from a difference link by employee number", async () => {
   window.history.replaceState(null, "", "/people?search=E%201");
   try {

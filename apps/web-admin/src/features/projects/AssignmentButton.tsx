@@ -5,12 +5,12 @@ import { ResourceState } from "./ResourceState";
 import { useMutation, useResource } from "./useResource";
 import { RemoteSelect } from "./RemoteSelect";
 
-export function AssignmentButton({ person }: { person: { id: number; name: string } }) {
+export function AssignmentButton({ person, onChanged }: { person: { id: number; name: string }; onChanged?: () => void }) {
   const [open, setOpen] = useState(false);
-  return <><Button onClick={() => setOpen(true)}>任职管理</Button>{open && <AssignmentDialog person={person} onClose={() => setOpen(false)} />}</>;
+  return <><Button onClick={() => setOpen(true)}>任职管理</Button>{open && <AssignmentDialog person={person} onChanged={onChanged} onClose={() => setOpen(false)} />}</>;
 }
 
-function AssignmentDialog({ person, onClose }: { person: { id: number; name: string }; onClose: () => void }) {
+function AssignmentDialog({ person, onChanged, onClose }: { person: { id: number; name: string }; onChanged?: () => void; onClose: () => void }) {
   const [form] = Form.useForm<Schema["AssignmentInput"]>();
   const loader = useCallback(async (signal: AbortSignal) => {
     const [history, departments, positions] = await Promise.all([
@@ -24,7 +24,7 @@ function AssignmentDialog({ person, onClose }: { person: { id: number; name: str
   return <Modal title={`${person.name} · 任职管理`} open footer={null} width={760} onCancel={onClose} destroyOnHidden>
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <>
       <Form form={form} layout="vertical" initialValues={{ organization_id: undefined, position_id: null, manager_id: null, reason: "" }}
-        onFinish={(values) => void mutation.run(() => api.changeAssignment(person.id, values), () => { form.resetFields(); state.reload(); })}>
+        onFinish={(values) => void mutation.run(() => api.changeAssignment(person.id, values), () => { form.resetFields(); state.reload(); onChanged?.(); })}>
         <Form.Item name="organization_id" label="部门" rules={[{ required: true, message: "请选择部门" }]}>
           <Select options={state.data.departments.filter((item) => item.status === "ACTIVE").map((item) => ({ value: item.organization_id, label: item.organization_name }))}
             onChange={(value: number) => { setDepartmentId(value); form.setFieldValue("position_id", null); }} />

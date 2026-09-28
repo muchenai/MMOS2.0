@@ -24,6 +24,7 @@ type Row = {
   code: string;
   name: string;
   status: string;
+  positionName?: string | null;
   prefix?: string | null;
 };
 
@@ -90,6 +91,7 @@ function MasterForm({
           </Form.Item>
         </>
       )}
+      {people && row && <Form.Item label="当前职位"><Input aria-label="当前职位" value={row.positionName ?? "未分配"} disabled /></Form.Item>}
       <FieldInputs fields={people ? personFields : customerFields} />
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
       <Space>
@@ -139,6 +141,7 @@ export function MasterDataPage({ kind, manageAssignments = false, manageDirector
             code: row.employee_no ?? "—",
             name: row.name,
             status: row.status,
+            positionName: row.position_name,
           })),
         };
       }
@@ -163,7 +166,7 @@ export function MasterDataPage({ kind, manageAssignments = false, manageDirector
   const state = useResource<{ count: number; items: Row[] }>(loader);
   if (!state.data)
     return (
-      <EntityListPage title={kind === "people" ? "人员维护" : "客户管理"}>
+      <EntityListPage title={kind === "people" ? "人员主库" : "客户管理"}>
         <ResourceState error={state.error} reload={state.reload} />
       </EntityListPage>
     );
@@ -217,7 +220,7 @@ function LoadedMasterDataPage({
   const title = kind === "people" ? "人员" : "客户";
   return (
     <EntityListPage
-      title={kind === "people" ? "人员维护" : "客户管理"}
+      title={kind === "people" ? "人员主库" : "客户管理"}
       actions={<Space>
         <Button type="primary" onClick={() => setEdit(null)}>
           新建{title}
@@ -279,6 +282,9 @@ function LoadedMasterDataPage({
             title: kind === "people" ? "姓名" : "客户名称",
             dataIndex: "name",
           },
+          ...(kind === "people"
+            ? [{ title: "职位", dataIndex: "positionName", render: (value: string | null | undefined) => value ?? "未分配" }]
+            : []),
           ...(kind === "customers"
             ? [{ title: "项目编号前缀", dataIndex: "prefix" }]
             : []),
@@ -287,7 +293,7 @@ function LoadedMasterDataPage({
             title: "操作",
             render: (_, row) => (
               <Space><Button onClick={() => setEdit(row)}>{kind === "customers" ? "管理客户" : "编辑人员"}</Button>
-                {kind === "people" && manageAssignments && <AssignmentButton person={row} />}
+                {kind === "people" && manageAssignments && <AssignmentButton person={row} onChanged={state.reload} />}
               </Space>
             ),
           },
