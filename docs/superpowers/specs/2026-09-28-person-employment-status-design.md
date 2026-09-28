@@ -12,7 +12,7 @@
 
 - 在 `hr.Person` 增加可空字段 `employment_status`，允许值为 `EMPLOYED`（在职）、`LEAVING`（离职中）、`LEFT`（已离职）。`NULL` 表示未核实，不作为第四个业务状态。
 - Django Migration 仅加可空列，不批量更新存量记录。新建人员本期同样保持 `NULL`；不得由 `Person.status` 的 `ACTIVE/INACTIVE/RESIGNED` 自动映射。
-- 人员列表与详情的响应增加 `employment_status: ... | null`。现有人员创建、编辑请求不接受该字段；HR 保存人员、目录导入、主任职维护及生命周期服务本期不写此列。
+- 人员列表及创建、编辑的响应增加 `employment_status: ... | null`。现有人员创建、编辑请求不接受该字段；HR 保存人员、目录导入、主任职维护及生命周期服务本期不写此列。
 - 字段值必须限定在上述三种枚举或空值。未来开放写入时另设受权限保护的 HR 服务与审计事件，不复用通用人员编辑入口。
 
 ## 页面
