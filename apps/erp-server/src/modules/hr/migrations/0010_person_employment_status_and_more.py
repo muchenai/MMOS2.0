@@ -4,7 +4,6 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
         ("hr", "0009_alter_employmentassignment_options_and_more"),
         ("organization", "0002_alter_organization_options_feishudepartmentmapping"),
