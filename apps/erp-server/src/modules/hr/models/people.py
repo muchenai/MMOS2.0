@@ -4,6 +4,11 @@ from django.db.models import Q
 
 
 class Person(models.Model):
+    class EmploymentStatus(models.TextChoices):
+        EMPLOYED = "EMPLOYED", "在职"
+        LEAVING = "LEAVING", "离职中"
+        LEFT = "LEFT", "已离职"
+
     person_id = models.BigAutoField(primary_key=True)
     employee_no = models.CharField(max_length=64, unique=True, null=True, blank=True)
     name = models.CharField(max_length=128)
@@ -29,6 +34,9 @@ class Person(models.Model):
     job_level = models.CharField(max_length=32, blank=True, default="")
     hire_date = models.DateField(null=True, blank=True)
     status = models.CharField(max_length=32, default="ACTIVE")
+    employment_status = models.CharField(
+        max_length=16, choices=EmploymentStatus.choices, null=True, blank=True, default=None
+    )
     work_location = models.CharField(max_length=128, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -36,6 +44,15 @@ class Person(models.Model):
     class Meta:
         db_table = "person"
         permissions = [("manage_people", "维护最小人员资料")]
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    Q(employment_status__in=["EMPLOYED", "LEAVING", "LEFT"])
+                    | Q(employment_status__isnull=True)
+                ),
+                name="person_employment_status_allowed",
+            ),
+        ]
 
     def __str__(self):
         return f"{self.employee_no or 'NO-EMPLOYEE-NO'} {self.name}"
