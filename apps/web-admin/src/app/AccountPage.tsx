@@ -1,5 +1,5 @@
 import { Descriptions } from "antd";
-import { ObjectDetailPage } from "@enterprise-erp/ui";
+import { ObjectDetailPage } from "@mmos/ui";
 import type { Schema } from "../features/projects/api";
 
 export function AccountPage({ user }: { user: Schema["SessionUser"] }) {

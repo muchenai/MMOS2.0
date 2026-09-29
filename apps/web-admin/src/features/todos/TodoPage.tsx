@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { Alert, Button, Descriptions, Form, Input, Space, Table, Tabs, Typography } from "antd";
-import { EntityListPage, ObjectDetailPage, PageState, ValueTag } from "@enterprise-erp/ui";
+import { EntityListPage, ObjectDetailPage, PageState, ValueTag } from "@mmos/ui";
 import { ResourceState } from "../projects/ResourceState";
 import { useMutation, useResource } from "../projects/useResource";
 import { todoApi, refreshTodos, type TodoTab } from "./api";

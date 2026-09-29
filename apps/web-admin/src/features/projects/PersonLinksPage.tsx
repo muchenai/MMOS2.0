@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Alert, Button, Form, InputNumber } from "antd";
-import { ObjectDetailPage } from "@enterprise-erp/ui";
+import { ObjectDetailPage } from "@mmos/ui";
 import { api, type Capabilities, type Schema } from "./api";
 import { RemoteSelect } from "./RemoteSelect";
 import { useMutation } from "./useResource";

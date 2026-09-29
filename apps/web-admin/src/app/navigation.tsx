@@ -1,4 +1,4 @@
-import type { NavigationItem } from "@enterprise-erp/ui";
+import type { NavigationItem } from "@mmos/ui";
 import type { Capabilities } from "../features/projects/api";
 import { activeNavigationKey } from "./router";
 

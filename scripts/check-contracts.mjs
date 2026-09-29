@@ -28,7 +28,7 @@ function run(command, args, cwd) {
   }
 }
 
-const tempDirectory = await mkdtemp(join(tmpdir(), 'enterprise-erp-contracts-'));
+const tempDirectory = await mkdtemp(join(tmpdir(), 'mmos-contracts-'));
 const tempSchema = join(tempDirectory, 'schema.json');
 const tempClient = join(tempDirectory, 'schema.d.ts');
 
@@ -43,7 +43,7 @@ try {
     [
       process.env.npm_execpath,
       '--filter',
-      '@enterprise-erp/api-client',
+      '@mmos/api-client',
       'exec',
       'openapi-typescript',
       tempSchema,

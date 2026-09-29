@@ -89,7 +89,7 @@ jobs:
       - name: Verify generated contracts
         run: |
           pnpm contracts:check
-          pnpm --filter @enterprise-erp/api-client typecheck
+          pnpm --filter @mmos/api-client typecheck
 
       - name: Validate and build deployment images
         run: |
@@ -97,7 +97,7 @@ jobs:
           docker compose -f deploy/compose/compose.yaml build erp-server nginx
 
       - name: Install Playwright browser
-        run: pnpm --filter @enterprise-erp/e2e exec playwright install --with-deps chromium
+        run: pnpm --filter @mmos/e2e exec playwright install --with-deps chromium
 
       - name: Run Playwright smoke test
         run: pnpm test:e2e

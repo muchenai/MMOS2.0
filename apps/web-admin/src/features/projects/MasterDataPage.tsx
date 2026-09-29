@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { Alert, Button, Form, Input, Modal, Space, Table } from "antd";
-import { EntityListPage, FilterPanel } from "@enterprise-erp/ui";
+import { EntityListPage, FilterPanel } from "@mmos/ui";
 import { api, type Schema } from "./api";
 import { FieldInputs } from "./Fields";
 import { type Field } from "./fieldDefinitions";

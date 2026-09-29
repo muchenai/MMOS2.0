@@ -5,7 +5,7 @@ tasks:
     desc: Install locked JavaScript and Django dependencies
     cmds:
       - pnpm install --frozen-lockfile
-      - pnpm --filter @enterprise-erp/e2e exec playwright install chromium
+      - pnpm --filter @mmos/e2e exec playwright install chromium
       - cd apps/erp-server && uv sync --locked --dev
 
   up:

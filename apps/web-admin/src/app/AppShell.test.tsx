@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { AppShell } from "@enterprise-erp/ui";
+import { AppShell } from "@mmos/ui";
 
 describe("AppShell", () => {
   it("keeps the supplied title when the no-logo sidebar is collapsed", () => {

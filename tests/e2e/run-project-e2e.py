@@ -200,7 +200,7 @@ def main():
             [
                 pnpm,
                 "--filter",
-                "@enterprise-erp/e2e",
+                "@mmos/e2e",
                 "exec",
                 "playwright",
                 "test",

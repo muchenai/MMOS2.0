@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { components } from "@enterprise-erp/api-client";
+import type { components } from "@mmos/api-client";
 import { AUTH_EXPIRED_EVENT, erpApi } from "../../shared/api/client";
 
 export type Session = components["schemas"]["SessionInfo"];

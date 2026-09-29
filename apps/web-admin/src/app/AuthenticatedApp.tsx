@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useState } from "react";
 import { Alert, Badge, Button } from "antd";
 import { SettingOutlined, UserOutlined } from "@ant-design/icons";
-import { AppShell, PageState } from "@enterprise-erp/ui";
+import { AppShell, PageState } from "@mmos/ui";
 import { PRODUCT_NAME } from "../shared/brand";
 import type { useAuthSession } from "../features/auth/useAuthSession";
 import { todoApi, TODO_CHANGED } from "../features/todos/api";

@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { Alert, Button, Table } from "antd";
-import { ValueTag } from "@enterprise-erp/ui";
+import { ValueTag } from "@mmos/ui";
 import { CodeValue } from "../../shared/presentation/DataValue";
 import { api, type Schema } from "./api";
 import { ResourceState } from "./ResourceState";
