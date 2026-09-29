@@ -427,6 +427,108 @@ def test_scope_limited_fields_and_version_conflict(admin, setup_project):
     assert patch(admin, path, {"version": 2, "customer_id": 1}).status_code == 422
 
 
+def test_project_master_filters_before_count_and_pagination(admin, setup_project):
+    from datetime import date
+
+    from modules.annotation.models import Project
+
+    pm, _, person, payload = setup_project
+    first = post(admin, BASE + "projects", payload).json()
+    other_person = Person.objects.create(employee_no="PM-OTHER", name="另一位经理")
+    second = post(
+        admin,
+        BASE + "projects",
+        {**payload, "pm_id": other_person.pk, "idempotency_key": "filter-second"},
+    ).json()
+    Project.objects.filter(pk=first["project_id"]).update(
+        project_name="甲项目",
+        status="TRIAL",
+        risk_level="高",
+        confidentiality_level="L4",
+        started_on=date(2026, 9, 1),
+        ended_on=None,
+    )
+    Project.objects.filter(pk=second["project_id"]).update(
+        project_name="乙项目",
+        status="QUOTING",
+        risk_level="低",
+        confidentiality_level="L2",
+        started_on=date(2026, 8, 1),
+        ended_on=date(2026, 8, 31),
+    )
+
+    query = (
+        f"?status=TRIAL&pm_id={person.pk}&customer_id={first['customer_id']}"
+        "&risk_level=高&confidentiality_level=L4"
+        "&date_from=2026-09-10&date_to=2026-09-20&limit=1"
+    )
+    result = admin.get(BASE + "projects" + query)
+    assert result.status_code == 200, result.content
+    assert result.json()["count"] == 1
+    assert [row["project_id"] for row in result.json()["items"]] == [first["project_id"]]
+    assert admin.get(BASE + "projects?date_from=2026-09-10&date_to=2026-08-01").status_code == 422
+    assert admin.get(BASE + "projects?status=NOT_A_STATUS").status_code == 422
+    assert pm.get(BASE + "projects?risk_level=低").json() == {"count": 0, "items": []}
+    assert pm.get(BASE + "projects?limit=1&offset=1").json() == {"count": 1, "items": []}
+    searched = admin.get(BASE + "projects?search=另一位经理").json()["items"]
+    assert [row["project_id"] for row in searched] == [second["project_id"]]
+    assert admin.get(BASE + f"projects?search={'9' * 50}").json()["count"] == 0
+
+
+def test_project_master_filter_options_only_include_visible_projects(admin, setup_project):
+    from modules.annotation.models import Project
+
+    pm, _, _, payload = setup_project
+    first = post(admin, BASE + "projects", payload).json()
+    other_person = Person.objects.create(employee_no="PM-OTHER", name="另一位经理")
+    other_customer = post(
+        admin,
+        BASE + "customers",
+        {
+            "customer_name": "隔离客户",
+            "project_prefix": "BC",
+        },
+    ).json()
+    other_requirement = post(
+        admin,
+        BASE + "requirements",
+        {
+            "name": "隔离需求",
+            "customer_id": other_customer["customer_id"],
+            "business_type": "文本",
+            "confidentiality_level": "L2",
+        },
+    ).json()
+    second = post(
+        admin,
+        BASE + "projects",
+        {
+            **payload,
+            "requirement_id": other_requirement["id"],
+            "pm_id": other_person.pk,
+            "idempotency_key": "options-second",
+        },
+    ).json()
+    Project.objects.filter(pk=first["project_id"]).update(risk_level="高")
+    Project.objects.filter(pk=second["project_id"]).update(risk_level="低")
+
+    own = pm.get(BASE + "projects/filter-options/risk")
+    assert own.status_code == 200, own.content
+    assert own.json() == {"count": 1, "items": [{"value": "高", "label": "高"}]}
+    assert admin.get(BASE + "projects/filter-options/risk?search=低").json() == {
+        "count": 1,
+        "items": [{"value": "低", "label": "低"}],
+    }
+    pm_choices = pm.get(BASE + "projects/filter-options/pm").json()
+    assert pm_choices["count"] == 1
+    assert all(item["value"] != str(other_person.pk) for item in pm_choices["items"])
+    customers = pm.get(BASE + "projects/filter-options/customer").json()
+    assert customers["count"] == 1
+    assert customers["items"][0]["value"] == str(first["customer_id"])
+    assert admin.get(BASE + "projects/filter-options/customer").json()["count"] == 2
+    assert pm.get(BASE + "projects/filter-options/unknown").status_code == 422
+
+
 def test_reassignment_immediately_revokes_old_pm_and_preserves_history(admin, setup_project):
     pm, _, _, payload = setup_project
     new_pm, new_user = actor(

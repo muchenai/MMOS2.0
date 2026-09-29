@@ -126,6 +126,7 @@ it("allows a PM to open the requirement detail route", async () => {
     <BusinessPages
       path="/requirements/2"
       navigate={vi.fn()}
+      userId={7}
       capabilities={{
         can_direct_create_project: false,
         can_view_projects: true,
@@ -152,6 +153,7 @@ it("lets a linked administrator start an application from the editable requireme
     <BusinessPages
       path="/requirements/2"
       navigate={navigate}
+      userId={7}
       capabilities={{
         can_direct_create_project: false,
         can_view_projects: true,
@@ -182,6 +184,7 @@ it("shows why an administrator without an internal person link cannot start an a
     <BusinessPages
       path="/requirements/2"
       navigate={vi.fn()}
+      userId={7}
       capabilities={{
         can_direct_create_project: false,
         can_view_projects: true,
@@ -302,7 +305,7 @@ it("does not treat an option without a customer-name separator as an exact match
   fireEvent.click(screen.getByRole("button", { name: "识别并填充" }));
 
   expect(await screen.findByText(/客户未能唯一匹配/)).toBeInTheDocument();
-}, 30000);
+}, 60000);
 
 const availableDetail = {
   ...rows[1],

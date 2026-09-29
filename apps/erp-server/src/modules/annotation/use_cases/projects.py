@@ -1,5 +1,6 @@
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
+from django.db.models import Q
 from ninja.errors import HttpError
 from pydantic import ValidationError
 
@@ -19,7 +20,6 @@ from .access import (
     project_result,
     project_snapshot,
     require_pmo,
-    search_projects,
     visible_projects,
 )
 from .creation import valid_pm
@@ -27,16 +27,83 @@ from .preflight import downstream_blockers
 from .status import transition_project_status
 
 
-def projects(actor, *, search="", status=None, offset=0, limit=50):
-    rows = search_projects(visible_projects(actor), search).select_related(
-        "customer", "requirement", "pm", "parent"
-    )
+def projects(
+    actor,
+    *,
+    search="",
+    status=None,
+    customer_id=None,
+    pm_id=None,
+    risk_level=None,
+    confidentiality_level=None,
+    date_from=None,
+    date_to=None,
+    offset=0,
+    limit=50,
+):
+    if date_from and date_to and date_from > date_to:
+        raise HttpError(422, "日期区间的开始日期不能晚于结束日期")
+    rows = visible_projects(actor)
+    term = search.strip()
+    if term:
+        matching = (
+            Q(project_name__icontains=term)
+            | Q(project_code__icontains=term)
+            | Q(customer__customer_name__icontains=term)
+            | Q(pm__name__icontains=term)
+            | Q(parent__project_name__icontains=term)
+            | Q(requirement__name__icontains=term)
+        )
+        if term.isdecimal() and len(term) < 19:
+            matching |= Q(requirement_id=int(term))
+        rows = rows.filter(matching)
     if status is not None:
         rows = rows.filter(status=status)
+    if customer_id is not None:
+        rows = rows.filter(customer_id=customer_id)
+    if pm_id is not None:
+        rows = rows.filter(pm_id=pm_id)
+    if risk_level:
+        rows = rows.filter(risk_level=risk_level)
+    if confidentiality_level:
+        rows = rows.filter(confidentiality_level=confidentiality_level)
+    if date_from or date_to:
+        rows = rows.exclude(started_on__isnull=True)
+        if date_to:
+            rows = rows.filter(started_on__lte=date_to)
+        if date_from:
+            rows = rows.filter(Q(ended_on__gte=date_from) | Q(ended_on__isnull=True))
+    rows = rows.select_related("customer", "requirement", "pm", "parent")
     return {
         "count": rows.count(),
         "items": [
             project_result(actor, p) for p in rows.order_by("-project_id")[offset : offset + limit]
+        ],
+    }
+
+
+def project_filter_options(actor, kind, *, search="", offset=0, limit=50):
+    rows = visible_projects(actor)
+    if kind == "customer":
+        field, label_field = "customer_id", "customer__customer_name"
+    elif kind == "pm":
+        field, label_field = "pm_id", "pm__name"
+        rows = rows.exclude(pm_id__isnull=True)
+    elif kind == "risk":
+        field = label_field = "risk_level"
+        rows = rows.exclude(risk_level__isnull=True).exclude(risk_level="")
+    else:
+        field = label_field = "confidentiality_level"
+        rows = rows.exclude(confidentiality_level="")
+    term = search.strip()
+    if term:
+        rows = rows.filter(**{f"{label_field}__icontains": term})
+    choices = rows.order_by().values(field, label_field).distinct().order_by(label_field, field)
+    return {
+        "count": choices.count(),
+        "items": [
+            {"value": str(row[field]), "label": row[label_field]}
+            for row in choices[offset : offset + limit]
         ],
     }
 

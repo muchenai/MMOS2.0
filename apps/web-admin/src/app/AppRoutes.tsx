@@ -60,6 +60,7 @@ export function AppRoutes({
         path={path}
         capabilities={capabilities}
         navigate={navigate}
+        userId={user.id}
       />
     );
   }

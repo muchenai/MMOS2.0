@@ -65,6 +65,10 @@
 .application-stage-content { min-width: 0; }
 .application-stage-content h2 { margin: 20px 0 12px; font-size: 16px; font-weight: 650; }
 .application-stage-description { margin: 4px 0 16px; color: #64748b; line-height: 1.5; }
+.project-filter-choice { display: inline-flex; align-items: center; min-width: 150px; }
+.project-filter-choice .ant-select { width: 100%; }
+.project-list-count { display: block; margin: 0 0 12px; }
+.project-column-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; margin-bottom: 16px; }
 @media (max-width: 980px) {
   .erp-workspace .requirement-create-form { grid-template-columns: 1fr; }
 }

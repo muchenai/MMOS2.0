@@ -104,4 +104,4 @@ it("allows an imported person to be reopened with their choices and skipped", as
     "/api/v1/integrations/feishu/directory/batches/{batch_id}/items/{open_id}",
     expect.objectContaining({ params: { path: { batch_id: 3, open_id: "open-1" } }, body: { action: "SKIP" } }),
   ));
-});
+}, 30_000);

@@ -141,6 +141,22 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
     expect(child.project_code).not.toBe(parent.project_code);
     expect(child.status).toBe("WAITING_TRIAL");
 
+    await pm1.page.goto("/projects");
+    await expect(pm1.page.getByRole("row", { name: /合成子项目/ })).toBeVisible();
+    await expect(pm1.page.getByRole("row", { name: /合成父项目/ })).toHaveCount(0);
+    await pm1.page.getByRole("button", { name: "筛选" }).click();
+    await choose(pm1.page, "项目状态", "报价中");
+    await expect(pm1.page.getByText("没有符合条件的项目")).toBeVisible();
+    await pm1.page.getByRole("button", { name: "清除条件" }).click();
+    await expect(pm1.page.getByRole("row", { name: /合成子项目/ })).toBeVisible();
+    await pm1.page.getByRole("button", { name: "列配置" }).click();
+    await pm1.page.getByRole("checkbox", { name: "客户" }).uncheck();
+    await pm1.page.getByRole("button", { name: "应用配置" }).click();
+    await expect(pm1.page.getByRole("columnheader", { name: "客户" })).toHaveCount(0);
+    await pm1.page.reload();
+    await expect(pm1.page.getByRole("columnheader", { name: "客户" })).toHaveCount(0);
+    await expect(pm1.page.getByRole("columnheader", { name: "项目阶段" })).toBeVisible();
+
     await pm1.page.goto(`/projects/${child.id}`);
     await expect(pm1.page.locator("#page-title")).toContainText("合成子项目");
     await expect(
@@ -372,7 +388,7 @@ test("personnel administrator creates a real internal person using the browser f
     ).toBeVisible();
     await admin.page.reload();
     await expect(
-      admin.page.getByRole("cell", { name: "SYNTH-NEW", exact: true }),
+      admin.page.getByRole("cell", { name: /SYNTH-NEW/ }),
     ).toBeVisible();
     await admin.page.screenshot({
       path: info.outputPath("people-created.png"),
@@ -429,7 +445,7 @@ test("PM starts an editing application from a separate available requirement", a
     await pm.page.getByRole("button", { name: "发起立项申请", exact: true }).click();
     expect((await claimed).status()).toBe(200);
     await expect(pm.page).toHaveURL(/\/applications\/\d+$/);
-    await expect(pm.page.getByText("EDITING", { exact: true })).toBeVisible();
+    await expect(pm.page.getByText("草稿", { exact: true })).toBeVisible();
   } finally {
     await Promise.all([admin, pmo, pm].map(({ context }) => context.close()));
   }

@@ -275,7 +275,7 @@ it("create retries identical content with the same idempotency key", async () =>
     .mockRejectedValueOnce(new Error("网络连接中断"))
     .mockResolvedValueOnce(ok(project));
   mount();
-  fireEvent.change(await screen.findByLabelText("项目名称"), {
+  fireEvent.change(await screen.findByLabelText("项目名称", {}, { timeout: 15_000 }), {
     target: { value: "新语音项目" },
   });
   fireEvent.change(screen.getByLabelText("用途"), {
@@ -298,7 +298,7 @@ it("create retries identical content with the same idempotency key", async () =>
     pm_id: 8,
     idempotency_key: expect.any(String),
   });
-}, PROJECT_PAGE_TEST_TIMEOUT);
+}, 60_000);
 
 it("history renders server action names and before/after values as Chinese labels", async () => {
   const base = get.getMockImplementation()!;

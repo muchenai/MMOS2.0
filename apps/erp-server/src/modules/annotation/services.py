@@ -26,6 +26,7 @@ from .use_cases.creation import create_project
 from .use_cases.preflight import project_v1_preflight
 from .use_cases.projects import (
     project_detail,
+    project_filter_options,
     project_history,
     projects,
     reassign_project,
@@ -78,6 +79,7 @@ __all__ = [
     "force_withdraw_application",
     "review_application",
     "project_detail",
+    "project_filter_options",
     "project_history",
     "projects",
     "reassign_project",

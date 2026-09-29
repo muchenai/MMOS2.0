@@ -1,11 +1,11 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { ProjectList } from "./ProjectList";
 
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get } }));
 
-beforeEach(() => { get.mockReset(); });
+beforeEach(() => { get.mockReset(); localStorage.clear(); });
 
 it("shows the requested project master columns, current phase and sticky identifiers", async () => {
   get.mockResolvedValue({
@@ -43,7 +43,7 @@ it("shows the requested project master columns, current phase and sticky identif
     response: new Response(),
   });
 
-  render(<ProjectList manageAll navigate={vi.fn()} />);
+  render(<ProjectList manageAll navigate={vi.fn()} userId={7} />);
   await screen.findByText("语音项目");
 
   expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
@@ -64,10 +64,49 @@ it("shows the requested project master columns, current phase and sticky identif
 
 it("keeps the separate quotation list focused on its existing columns", async () => {
   get.mockResolvedValue({ data: { count: 0, items: [] }, response: new Response() });
-  render(<ProjectList manageAll={false} navigate={vi.fn()} quoting />);
+  render(<ProjectList manageAll={false} navigate={vi.fn()} quoting userId={7} />);
   await screen.findByText("暂无项目");
 
   expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
     "项目编号", "项目名称", "客户", "PM", "业务类型", "密级标记", "状态",
   ]);
 });
+
+it("applies a status filter to the server result and clears all conditions", async () => {
+  get.mockImplementation(async (url: string, options?: { params?: { query?: { status?: string } } }) => {
+    if (url.includes("filter-options")) return { data: { count: 0, items: [] }, response: new Response() };
+    const filtered = options?.params?.query?.status === "TRIAL";
+    return { data: { count: filtered ? 1 : 2, items: filtered ? [{ project_id: 1, project_code: "P-1", project_name: "试标项目", status: "TRIAL" }] : [
+      { project_id: 1, project_code: "P-1", project_name: "试标项目", status: "TRIAL" },
+      { project_id: 2, project_code: "P-2", project_name: "报价项目", status: "QUOTING" },
+    ] }, response: new Response() };
+  });
+  render(<ProjectList manageAll navigate={vi.fn()} userId={7} />);
+  await screen.findByText("报价项目");
+  fireEvent.click(screen.getByRole("button", { name: "筛选" }));
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "项目状态" }));
+  fireEvent.click(screen.getAllByText("试标中").find((item) => item.classList.contains("ant-select-item-option-content"))!);
+  await waitFor(() => expect(screen.queryByText("报价项目")).not.toBeInTheDocument());
+  expect(screen.getByText(/共 1 个项目/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "清除条件" }));
+  await screen.findByText("报价项目");
+});
+
+it("applies column visibility only on save and restores it for the same browser user", async () => {
+  get.mockResolvedValue({ data: { count: 0, items: [] }, response: new Response() });
+  const page = render(<ProjectList manageAll navigate={vi.fn()} userId={7} />);
+  await screen.findByText("暂无项目");
+  fireEvent.click(screen.getByRole("button", { name: "列配置" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "客户" }));
+  fireEvent.click(screen.getByRole("button", { name: "取消" }));
+  expect(screen.getByRole("columnheader", { name: "客户" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "列配置" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "客户" }));
+  fireEvent.click(screen.getByRole("button", { name: "应用配置" }));
+  expect(screen.queryByRole("columnheader", { name: "客户" })).not.toBeInTheDocument();
+  expect(screen.getByRole("columnheader", { name: "项目阶段" })).toBeInTheDocument();
+  page.unmount();
+  render(<ProjectList manageAll navigate={vi.fn()} userId={7} />);
+  await screen.findByText("暂无项目");
+  expect(screen.queryByRole("columnheader", { name: "客户" })).not.toBeInTheDocument();
+}, 30000);

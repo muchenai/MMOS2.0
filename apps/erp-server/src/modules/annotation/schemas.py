@@ -342,6 +342,16 @@ class ProjectPage(Schema):
     items: list[ProjectOut]
 
 
+class ProjectFilterChoice(Schema):
+    value: str
+    label: str
+
+
+class ProjectFilterOptions(Schema):
+    count: int
+    items: list[ProjectFilterChoice]
+
+
 class Option(Schema):
     id: int
     label: str

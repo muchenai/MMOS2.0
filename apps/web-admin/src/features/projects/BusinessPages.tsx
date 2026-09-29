@@ -22,10 +22,12 @@ export default function BusinessPages({
   path,
   capabilities,
   navigate,
+  userId,
 }: {
   path: string;
   capabilities: Capabilities;
   navigate: (path: string) => void;
+  userId: number;
 }) {
   if (path === "/people" && capabilities.manage_people)
     return <MasterDataPage key="people" kind="people" manageAssignments={capabilities.manage_assignments} manageDirectorySync={capabilities.manage_directory_sync} />;
@@ -48,7 +50,7 @@ export default function BusinessPages({
   if (path === "/trials" && capabilities.can_view_projects)
     return <TrialsList navigate={navigate} />;
   if (capabilities.can_view_projects) {
-    if (path === "/quotations") return <ProjectList manageAll={false} quoting navigate={navigate} />;
+    if (path === "/quotations") return <ProjectList manageAll={false} quoting navigate={navigate} userId={userId} />;
     if (path === "/acceptances") return <ReservedStagePage title="验收管理" />;
     if (path === "/invoices") return <ReservedStagePage title="开票管理" />;
   }
@@ -76,6 +78,7 @@ export default function BusinessPages({
       <ProjectList
         manageAll={Boolean(capabilities.can_direct_create_project)}
         navigate={navigate}
+        userId={userId}
       />
     );
   if (path === "/projects/new" && capabilities.can_direct_create_project)

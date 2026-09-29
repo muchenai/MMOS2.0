@@ -11,7 +11,16 @@ export type Capabilities = Omit<Schema["Capabilities"], "manage_organization" | 
 };
 export type Project = Schema["ProjectOut"];
 export type Query = { search: string; offset: number; limit: number };
-export type ProjectQuery = Query & { status?: "QUOTING" };
+export type ProjectQuery = Query & {
+  status?: Schema["ProjectStatus"];
+  customer_id?: number;
+  pm_id?: number;
+  risk_level?: string;
+  confidentiality_level?: string;
+  date_from?: string;
+  date_to?: string;
+};
+export type ProjectFilterKind = "customer" | "pm" | "risk" | "security";
 export type RequirementQuery = Query & {
   status?: "DRAFT" | "INCOMPLETE" | "AVAILABLE" | "CLAIMED";
 };
@@ -168,6 +177,10 @@ export const api = {
         signal,
       }),
     ),
+  projectFilterOptions: (kind: ProjectFilterKind, search: string, signal: AbortSignal) =>
+    result(erpApi.GET("/api/v1/annotation-projects/projects/filter-options/{kind}", {
+      params: { path: { kind }, query: { search, offset: 0, limit: 100 } }, signal,
+    })),
   recordTrialResult: (trial_id: number, body: Schema["TrialResultInput"]) =>
     result(erpApi.POST("/api/v1/annotation-projects/trials/{trial_id}/result", {
       params: { path: { trial_id } }, body,

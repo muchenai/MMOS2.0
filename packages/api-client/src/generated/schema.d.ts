@@ -262,6 +262,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/projects/filter-options/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project Filter Options */
+        get: operations["modules_annotation_api_project_filter_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/projects/{project_id}": {
         parameters: {
             query?: never;
@@ -2263,6 +2280,20 @@ export interface components {
             requirement_id: number;
             /** Started On */
             started_on?: string | null;
+        };
+        /** ProjectFilterChoice */
+        ProjectFilterChoice: {
+            /** Label */
+            label: string;
+            /** Value */
+            value: string;
+        };
+        /** ProjectFilterOptions */
+        ProjectFilterOptions: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["ProjectFilterChoice"][];
         };
         /** ProjectHistory */
         ProjectHistory: {
@@ -4303,7 +4334,13 @@ export interface operations {
                 search?: string;
                 offset?: number;
                 limit?: number;
-                status?: "QUOTING" | null;
+                status?: components["schemas"]["ProjectStatus"] | null;
+                customer_id?: number | null;
+                pm_id?: number | null;
+                risk_level?: string | null;
+                confidentiality_level?: string | null;
+                date_from?: string | null;
+                date_to?: string | null;
             };
             header?: never;
             path?: never;
@@ -4387,6 +4424,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_api_project_filter_options: {
+        parameters: {
+            query?: {
+                search?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                kind: "customer" | "pm" | "risk" | "security";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectFilterOptions"];
                 };
             };
             /** @description Unauthorized */

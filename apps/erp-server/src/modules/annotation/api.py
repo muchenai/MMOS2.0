@@ -1,10 +1,12 @@
+from datetime import date
 from typing import Literal
 
 from ninja import Router
 
-from erp_server.business import ERRORS
+from erp_server.business import ERRORS, PositiveId
 
 from . import services
+from .project_status import ProjectStatus
 from .schemas import (
     ApplicationAction,
     ApplicationReview,
@@ -21,6 +23,7 @@ from .schemas import (
     Offset,
     Options,
     ProjectCreate,
+    ProjectFilterOptions,
     ProjectHistory,
     ProjectOut,
     ProjectPage,
@@ -213,9 +216,44 @@ def projects(
     search: str = "",
     offset: Offset = 0,
     limit: Limit = 50,
-    status: Literal["QUOTING"] | None = None,
+    status: ProjectStatus | None = None,
+    customer_id: PositiveId | None = None,
+    pm_id: PositiveId | None = None,
+    risk_level: str | None = None,
+    confidentiality_level: str | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
 ):
-    return services.projects(request.auth, search=search, status=status, offset=offset, limit=limit)
+    return services.projects(
+        request.auth,
+        search=search,
+        status=status,
+        customer_id=customer_id,
+        pm_id=pm_id,
+        risk_level=risk_level,
+        confidentiality_level=confidentiality_level,
+        date_from=date_from,
+        date_to=date_to,
+        offset=offset,
+        limit=limit,
+    )
+
+
+@router.get("projects/filter-options/{kind}", response={200: ProjectFilterOptions, **ERRORS})
+def project_filter_options(
+    request,
+    kind: Literal["customer", "pm", "risk", "security"],
+    search: str = "",
+    offset: Offset = 0,
+    limit: Limit = 50,
+):
+    return services.project_filter_options(
+        request.auth,
+        kind,
+        search=search,
+        offset=offset,
+        limit=limit,
+    )
 
 
 @router.post("projects", response={200: ProjectOut, **ERRORS})
