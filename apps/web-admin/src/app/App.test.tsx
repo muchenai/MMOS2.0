@@ -138,7 +138,7 @@ describe("App", () => {
 
   it.each([
     ["/acceptances", "验收管理"],
-    ["/invoices", "开票管理"],
+    ["/invoices", "开票台账"],
   ])("shows only an empty reserved stage at %s", async (path, title) => {
     window.history.replaceState(null, "", path);
     get.mockImplementation((requestPath: string) => Promise.resolve({
@@ -189,9 +189,9 @@ describe("App", () => {
 
     window.history.pushState(null, "", "/invoices");
     fireEvent.popState(window);
-    expect(await screen.findByRole("heading", { name: "开票管理" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "开票台账" })).toBeInTheDocument();
     const desktop = screen.getByRole("navigation", { name: "主要导航" });
-    expect(within(desktop).getByRole("menuitem", { name: "开票管理" })).toHaveClass("ant-menu-item-selected");
+    expect(within(desktop).getByRole("menuitem", { name: "开票台账" })).toHaveClass("ant-menu-item-selected");
 
     window.history.replaceState(null, "", "/quotations");
     fireEvent.popState(window);

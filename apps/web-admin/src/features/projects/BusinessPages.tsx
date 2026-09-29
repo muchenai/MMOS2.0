@@ -52,7 +52,7 @@ export default function BusinessPages({
   if (capabilities.can_view_projects) {
     if (path === "/quotations") return <ProjectList manageAll={false} quoting navigate={navigate} userId={userId} />;
     if (path === "/acceptances") return <ReservedStagePage title="验收管理" />;
-    if (path === "/invoices") return <ReservedStagePage title="开票管理" />;
+    if (path === "/invoices") return <ReservedStagePage title="开票台账" />;
   }
   const trial = /^\/trials\/(\d+)$/.exec(path);
   if (trial && capabilities.can_view_projects)

@@ -84,7 +84,7 @@ describe("buildNavigation", () => {
     expect(findNavigationLabel(items, "/projects/18")).toBe("项目主库");
   });
 
-  it("lists the five project stages in order for a project viewer", () => {
+  it("places the invoice ledger under finance for a project viewer", () => {
     const items = buildNavigation({ capabilities: base, canReadAudit: false });
     const center = items.find((item) => item.key === "project-center");
     const stages = center?.children?.find((item) => item.key === "project-management");
@@ -95,8 +95,13 @@ describe("buildNavigation", () => {
       ["/trials", "试标管理"],
       ["/quotations", "报价管理"],
       ["/acceptances", "验收管理"],
-      ["/invoices", "开票管理"],
     ]);
+    const finance = items.find((item) => item.key === "finance-management");
+    expect(finance?.label).toBe("财务");
+    expect(finance?.children?.map((item) => [item.key, item.label])).toEqual([
+      ["/invoices", "开票台账"],
+    ]);
+    expect(findNavigationLabel(items, "/invoices")).toBe("开票台账");
     expect(findNavigationLabel(items, "/trials/3")).toBe("试标管理");
   });
 
@@ -109,5 +114,6 @@ describe("buildNavigation", () => {
     const center = items.find((item) => item.key === "project-center");
 
     expect(center?.children?.some((item) => item.key === "project-management")).toBe(false);
+    expect(items.some((item) => item.key === "finance-management")).toBe(false);
   });
 });

@@ -12,6 +12,7 @@ export function buildNavigation({
   canReadAudit,
 }: NavigationContext): NavigationItem[] {
   const projectItems: NavigationItem[] = [];
+  const financeItems: NavigationItem[] = [];
   const hrItems: NavigationItem[] = [];
   const organizationItems: NavigationItem[] = [];
   const systemItems: NavigationItem[] = [
@@ -31,9 +32,9 @@ export function buildNavigation({
         { key: "/trials", label: "试标管理" },
         { key: "/quotations", label: "报价管理" },
         { key: "/acceptances", label: "验收管理" },
-        { key: "/invoices", label: "开票管理" },
       ],
     });
+    financeItems.push({ key: "/invoices", label: "开票台账" });
   }
 
   if (capabilities.manage_customers) {
@@ -60,6 +61,9 @@ export function buildNavigation({
     { key: "/", label: "工作台" },
     ...(projectItems.length
       ? [{ key: "project-center", label: "项目中心", children: projectItems }]
+      : []),
+    ...(financeItems.length
+      ? [{ key: "finance-management", label: "财务", children: financeItems }]
       : []),
     ...(hrItems.length
       ? [{ key: "hr-management", label: "人事管理", children: hrItems }]
