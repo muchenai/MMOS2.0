@@ -1,8 +1,69 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { createEvent, fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { AppShell } from "@enterprise-erp/ui";
 
 describe("AppShell", () => {
+  it("renders semantic breadcrumb links and navigates on an ordinary click", () => {
+    const navigate = vi.fn();
+
+    render(
+      <AppShell
+        title="MMOS 2.0"
+        breadcrumbs={[
+          { label: "Enterprise ERP", href: "/" },
+          { label: "需求列表", href: "/requirements" },
+          { label: "创建需求" },
+        ]}
+        displayName="测试员工"
+        items={[{ key: "/requirements", label: "需求列表" }]}
+        activeKey="/requirements"
+        onNavigate={navigate}
+        onLogout={vi.fn()}
+      >
+        <p>内容</p>
+      </AppShell>,
+    );
+
+    const breadcrumb = screen.getByRole("navigation", { name: "当前位置" });
+    expect(within(breadcrumb).getByRole("link", { name: "Enterprise ERP" })).toHaveAttribute("href", "/");
+    const requirementsLink = within(breadcrumb).getByRole("link", { name: "需求列表" });
+    expect(requirementsLink).toHaveAttribute("href", "/requirements");
+    expect(within(breadcrumb).queryByRole("link", { name: "创建需求" })).not.toBeInTheDocument();
+    expect(within(breadcrumb).getByText("创建需求")).toHaveAttribute("aria-current", "page");
+
+    fireEvent.click(requirementsLink);
+    expect(navigate).toHaveBeenCalledExactlyOnceWith("/requirements");
+  });
+
+  it("leaves a modified breadcrumb click to the browser", () => {
+    const navigate = vi.fn();
+
+    render(
+      <AppShell
+        title="MMOS 2.0"
+        breadcrumbs={[
+          { label: "Enterprise ERP", href: "/" },
+          { label: "需求列表", href: "/requirements" },
+          { label: "创建需求" },
+        ]}
+        displayName="测试员工"
+        items={[]}
+        activeKey="/requirements"
+        onNavigate={navigate}
+        onLogout={vi.fn()}
+      >
+        <p>内容</p>
+      </AppShell>,
+    );
+
+    const breadcrumb = screen.getByRole("navigation", { name: "当前位置" });
+    const requirementsLink = within(breadcrumb).getByRole("link", { name: "需求列表" });
+    const clickEvent = createEvent.click(requirementsLink, { ctrlKey: true });
+    fireEvent(requirementsLink, clickEvent);
+    expect(clickEvent.defaultPrevented).toBe(false);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
   it("renders grouped navigation and reports the selected child path", () => {
     const navigate = vi.fn();
 

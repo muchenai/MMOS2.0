@@ -56,9 +56,31 @@ body {
 .erp-breadcrumbs {
   display: flex;
   align-items: center;
-  gap: 8px;
   min-width: 0;
   white-space: nowrap;
+}
+.erp-breadcrumb-entry {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.erp-breadcrumb-entry + .erp-breadcrumb-entry {
+  margin-left: 8px;
+}
+.erp-breadcrumbs a {
+  color: #315fa8;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.erp-breadcrumbs a:hover {
+  color: #174582;
+  text-decoration: underline;
+}
+.erp-breadcrumbs a:focus-visible {
+  outline: 2px solid #315fa8;
+  outline-offset: 2px;
+  border-radius: 2px;
 }
 .erp-breadcrumbs .ant-typography {
   overflow: hidden;

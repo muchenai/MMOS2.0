@@ -20,6 +20,7 @@ export interface NavigationItem {
 interface Props {
   title: string;
   currentLabel?: string;
+  breadcrumbs?: Array<{ label: string; href?: string }>;
   displayName: string;
   items: NavigationItem[];
   activeKey: string;
@@ -34,6 +35,7 @@ interface Props {
 export function AppShell({
   title,
   currentLabel,
+  breadcrumbs,
   displayName,
   items,
   activeKey,
@@ -46,6 +48,10 @@ export function AppShell({
 }: Props) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const breadcrumbEntries = breadcrumbs ?? [
+    { label: title },
+    ...(currentLabel ? [{ label: currentLabel }] : []),
+  ];
   const requiredOpenKeys = findAncestors(items, activeKey) ?? [];
   const menuContext = JSON.stringify([routePath ?? activeKey, activeKey, navigationKeys(items)]);
   const [menuState, setMenuState] = useState(() => ({
@@ -115,15 +121,29 @@ export function AppShell({
               >
                 打开导航
               </Button>
-              <div className="erp-breadcrumbs" aria-label="当前位置">
-                <Typography.Text type="secondary">{title}</Typography.Text>
-                {currentLabel && (
-                  <>
-                    <span aria-hidden>/</span>
-                    <Typography.Text strong>{currentLabel}</Typography.Text>
-                  </>
-                )}
-              </div>
+              <nav className="erp-breadcrumbs" aria-label="当前位置">
+                {breadcrumbEntries.map((entry, index) => (
+                  <span className="erp-breadcrumb-entry" key={`${index}-${entry.label}`}>
+                    {index > 0 && <span aria-hidden>/</span>}
+                    {index === breadcrumbEntries.length - 1 ? (
+                      <strong aria-current="page">{entry.label}</strong>
+                    ) : entry.href ? (
+                      <a
+                        href={entry.href}
+                        onClick={(event) => {
+                          if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                          event.preventDefault();
+                          onNavigate(entry.href!);
+                        }}
+                      >
+                        {entry.label}
+                      </a>
+                    ) : (
+                      <Typography.Text type="secondary">{entry.label}</Typography.Text>
+                    )}
+                  </span>
+                ))}
+              </nav>
             </Space>
             <Space>
               {headerActions}
