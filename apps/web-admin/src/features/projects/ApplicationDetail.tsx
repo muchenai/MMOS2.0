@@ -1,11 +1,13 @@
 import { useCallback } from "react";
-import { Alert, Button, Descriptions, Form, Input, Popconfirm, Select, Space, Tag, Typography } from "antd";
+import { Alert, Button, Descriptions, Form, Input, Popconfirm, Select, Space, Typography } from "antd";
 import { ObjectDetailPage } from "@enterprise-erp/ui";
 import { api, type Schema } from "./api";
 import { refreshTodos } from "../todos/api";
 import { RemoteSelect } from "./RemoteSelect";
 import { useMutation, useResource } from "./useResource";
 import { ResourceState } from "./ResourceState";
+import { EnumTag } from "../../shared/presentation/EnumTag";
+import { CodeValue } from "../../shared/presentation/DataValue";
 
 type ApplicationFields = Omit<Schema["ApplicationUpdate"], "version">;
 
@@ -76,14 +78,14 @@ export function ApplicationDetail({ id, navigate }: { id: number; navigate: (pat
       </Space>}
     >
       <Descriptions bordered size="small" items={[
-        { key: "status", label: "申请状态", children: <Tag>{application.status}</Tag> },
-        { key: "method", label: "立项方式", children: application.initiation_method === "DIRECT" ? "直接立项" : application.initiation_method === "REVIEW" ? "审核立项" : "—" },
+        { key: "status", label: "申请状态", children: <EnumTag domain="application" value={application.status} /> },
+        { key: "method", label: "立项方式", children: <EnumTag domain="initiationMethod" value={application.initiation_method} /> },
         { key: "application", label: "立项申请编号", children: application.id },
         { key: "requirement", label: "来源需求编号", children: application.requirement_id },
-        { key: "project", label: "项目编号", children: application.project_code ?? "立项后自动生成" },
+        { key: "project", label: "项目编号", children: application.project_code ? <CodeValue value={application.project_code} /> : "立项后自动生成" },
         { key: "project-id", label: "项目 ID", children: application.project_id ?? "立项后自动生成" },
         { key: "pm", label: "PM", children: String(snapshot.pm_name ?? `#${application.responsible_pm_id}`) },
-        { key: "project-status", label: "项目状态", children: application.project_status ?? "立项申请中" },
+        { key: "project-status", label: "项目状态", children: application.project_status ? <EnumTag domain="project" value={application.project_status} /> : <Typography.Text type="secondary">立项申请中</Typography.Text> },
       ]} />
       {typeof application.review?.reason === "string" && application.review.reason &&
         <Alert type="info" title={`审核意见：${application.review.reason}`} />}

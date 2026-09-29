@@ -173,6 +173,7 @@ it("shows only the project trial GET detail and its revision history", async () 
   expect(await screen.findByText("复核后更正")).toBeInTheDocument();
   expect(screen.getAllByText("扩充训练样本")).toHaveLength(2);
   expect(screen.getByText("试标失败")).toBeInTheDocument();
+  expect(screen.getByText("试标失败").closest(".erp-value-tag")).not.toBeNull();
   expect(get).toHaveBeenCalledTimes(1);
   expect(get).toHaveBeenCalledWith(
     "/api/v1/annotation-projects/projects/{project_id}/trial",

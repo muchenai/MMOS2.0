@@ -16,6 +16,7 @@ beforeEach(() => {
 it("shows later directory batches as read-only differences", async () => {
   render(<AppProviders><DirectorySyncPage navigate={vi.fn()} /></AppProviders>);
   fireEvent.click(await screen.findByRole("button", { name: "查看预览" }));
+  expect((await screen.findAllByText("待确认"))[0].closest(".erp-value-tag")).not.toBeNull();
   expect(await screen.findByText(/差异仅供查看/)).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "确认首次导入" })).not.toBeInTheDocument();
 });
@@ -93,9 +94,9 @@ it("allows an imported person to be reopened with their choices and skipped", as
   fireEvent.click(await screen.findByRole("button", { name: "查看预览" }));
   fireEvent.click(await screen.findByRole("tab", { name: "人员预览 (1)" }));
   fireEvent.click(await screen.findByRole("button", { name: /^处\s*理$/ }));
-  expect(await screen.findByText("导入")).toBeInTheDocument();
+  expect(screen.getByRole("combobox", { name: "处理方式" }).closest(".ant-select")).toHaveTextContent("导入");
   expect(screen.getByRole("combobox", { name: "导入部门" }).closest(".ant-select")).toHaveTextContent("运营部");
-  expect(screen.getByRole("combobox", { name: "已有职位" }).closest(".ant-select")).toHaveTextContent("工程师");
+  await waitFor(() => expect(screen.getByRole("combobox", { name: "已有职位" }).closest(".ant-select")).toHaveTextContent("工程师"));
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "处理方式" }));
   fireEvent.click(await screen.findByText("跳过"));
   fireEvent.click(screen.getByRole("button", { name: "保存处理" }));

@@ -1,4 +1,5 @@
 import { Descriptions, Form, Input, InputNumber, Select } from "antd";
+import { ValueTag } from "@enterprise-erp/ui";
 import { display, safeLink, type Field } from "./fieldDefinitions";
 
 export function FieldInputs({ fields, compact = false }: { fields: Field[]; compact?: boolean }) {
@@ -73,7 +74,12 @@ export function FieldDetails({
           key: field.name,
           label: field.label,
           children:
-            field.kind === "url" &&
+            (field.name === "business_type" || field.name === "confidentiality_level") ? (
+              <ValueTag
+                label={String(display(value))}
+                detail={field.name === "confidentiality_level" ? "密级仅作标记，不控制访问权限" : typeof value === "string" ? value : undefined}
+              />
+            ) : field.kind === "url" &&
             typeof value === "string" &&
             safeLink(value) ? (
               <a href={value} target="_blank" rel="noopener noreferrer">

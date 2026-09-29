@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import { Button, Table, Tag } from "antd";
+import { Button, Table } from "antd";
 import { EntityListPage, PageState } from "@enterprise-erp/ui";
 import type { components } from "@enterprise-erp/api-client";
 import { erpApi } from "../../shared/api/client";
+import { EnumTag } from "../../shared/presentation/EnumTag";
+import { CodeValue } from "../../shared/presentation/DataValue";
+import { formatDateTime } from "../../shared/presentation/dateTime";
 
 type Event = components["schemas"]["SecurityEvent"];
 const labels: Record<string, string> = {
@@ -83,8 +86,7 @@ export function SecurityEventsPage() {
             {
               title: "时间",
               dataIndex: "created_at",
-              render: (value: string) =>
-                new Date(value).toLocaleString("zh-CN"),
+              render: formatDateTime,
             },
             {
               title: "操作人 ID",
@@ -104,11 +106,9 @@ export function SecurityEventsPage() {
             {
               title: "结果",
               dataIndex: "outcome",
-              render: (value: string) => (
-                <Tag>{value === "ok" ? "成功" : "未完成"}</Tag>
-              ),
+              render: (value: string) => <EnumTag domain="auditOutcome" value={value} />,
             },
-            { title: "追踪编号", dataIndex: "request_id", ellipsis: true },
+            { title: "追踪编号", dataIndex: "request_id", ellipsis: true, render: (value: string) => <CodeValue value={value} /> },
           ]}
         />
       )}

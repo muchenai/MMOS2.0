@@ -1,4 +1,5 @@
 :root { font-family: Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; color: #0f172a; font-synthesis: none; text-rendering: optimizeLegibility; }
+.erp-code-value { font-variant-numeric: tabular-nums; font-weight: 600; }
 .login-page { display: grid; place-items: center; min-height: 100vh; padding: 24px; background: #f6f8fb; }
 .login-card { width: min(100%, 440px); box-shadow: 0 12px 32px rgb(15 23 42 / 8%); }
 .login-brand { display: grid; place-items: center; width: 56px; height: 56px; color: white; background: #2563eb; border-radius: 12px; font-weight: 700; }

@@ -40,6 +40,7 @@ beforeEach(() => {
 it("shows copied fields and saves an incomplete draft without changing system fields", async () => {
   render(<ApplicationDetail id={9} navigate={vi.fn()} />);
   expect(await screen.findByDisplayValue("来源需求")).toBeInTheDocument();
+  expect(screen.getByText("草稿").closest(".erp-value-tag")).not.toBeNull();
   expect(screen.getByDisplayValue("标注")).toBeInTheDocument();
   expect(screen.getByText("张 PM")).toBeInTheDocument();
   expect(screen.getAllByText("立项后自动生成")).toHaveLength(2);

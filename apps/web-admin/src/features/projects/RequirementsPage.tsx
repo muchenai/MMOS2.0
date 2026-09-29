@@ -8,12 +8,12 @@ import {
   Select,
   Space,
   Table,
-  Tag,
 } from "antd";
 import {
   EntityListPage,
   FilterPanel,
   ObjectDetailPage,
+  ValueTag,
 } from "@enterprise-erp/ui";
 import { api, options, type Schema } from "./api";
 import { FieldDetails, FieldInputs } from "./Fields";
@@ -22,6 +22,9 @@ import { recognizeRequirement } from "./recognizeRequirement";
 import { RemoteSelect } from "./RemoteSelect";
 import { ResourceState } from "./ResourceState";
 import { useMutation, useResource } from "./useResource";
+import { EnumTag } from "../../shared/presentation/EnumTag";
+import { enumLabel } from "../../shared/presentation/enumPresentation";
+import { CodeValue } from "../../shared/presentation/DataValue";
 
 function RequirementForm({
   current,
@@ -368,10 +371,10 @@ export function RequirementsList({
           }}
           options={[
             { value: "ALL", label: "全部状态" },
-            { value: "DRAFT", label: "草稿" },
-            { value: "INCOMPLETE", label: "待补充" },
-            { value: "AVAILABLE", label: "可承接" },
-            { value: "CLAIMED", label: "已承接" },
+            { value: "DRAFT", label: enumLabel("requirement", "DRAFT") },
+            { value: "INCOMPLETE", label: enumLabel("requirement", "INCOMPLETE") },
+            { value: "AVAILABLE", label: enumLabel("requirement", "AVAILABLE") },
+            { value: "CLAIMED", label: enumLabel("requirement", "CLAIMED") },
           ]}
         />}
         <Input.Search
@@ -416,23 +419,13 @@ export function RequirementsList({
                 </Button>
               ),
             },
-            { title: "客户编号", dataIndex: "customer_id" },
-            { title: "业务类型", dataIndex: "business_type" },
-            { title: "密级标记", dataIndex: "confidentiality_level" },
+            { title: "客户编号", dataIndex: "customer_id", render: (value: number | null) => <CodeValue value={value} /> },
+            { title: "业务类型", dataIndex: "business_type", render: (value: string) => <ValueTag label={value || "—"} detail={value || undefined} /> },
+            { title: "密级标记", dataIndex: "confidentiality_level", render: (value: string) => <ValueTag label={value || "—"} detail={value ? "密级仅作标记，不控制访问权限" : undefined} /> },
             {
               title: "状态",
               dataIndex: "status",
-              render: (value: string | undefined) => (
-                <Tag>
-                  {{
-                    DRAFT: "草稿",
-                    ACTIVE: "草稿",
-                    INCOMPLETE: "待补充",
-                    AVAILABLE: "可承接",
-                    CLAIMED: "已承接",
-                  }[value ?? "DRAFT"] ?? value ?? "草稿"}
-                </Tag>
-              ),
+              render: (value: string | undefined) => <EnumTag domain="requirement" value={value ?? "DRAFT"} />,
             },
             { title: "版本", dataIndex: "version" },
             ...(readOnly

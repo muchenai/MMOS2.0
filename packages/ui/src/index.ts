@@ -9,3 +9,5 @@ export {
   ObjectDetailPage,
 } from "./pages/PageTemplates";
 export { enterpriseTheme } from "./theme/tokens";
+export { ValueTag } from "./data/ValueTag";
+export type { ValueTone } from "./data/ValueTag";

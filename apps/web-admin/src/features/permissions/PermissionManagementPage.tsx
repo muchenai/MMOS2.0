@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Alert, Button, Collapse, Descriptions, Empty, Input, Modal, Select, Space, Table, Tabs, Tag, Typography } from "antd";
+import { Alert, Button, Collapse, Descriptions, Empty, Input, Modal, Select, Space, Table, Tabs, Typography } from "antd";
 import { EntityListPage } from "@enterprise-erp/ui";
 import { ResourceState } from "../projects/ResourceState";
 import { useResource } from "../projects/useResource";
@@ -8,17 +8,19 @@ import { permissionApi, scopeLabels, type Change, type Operation, type State } f
 import { PermissionEditor } from "./PermissionEditor";
 import { PersonSelect } from "./PersonSelect";
 import { AuthorizationHistory } from "./AuthorizationHistory";
+import { EnumTag } from "../../shared/presentation/EnumTag";
+import { formatDateTime } from "../../shared/presentation/dateTime";
 
 export function OperationTable({ rows, data }: { rows: Operation[]; data: State }) {
   const source = (items: Schema["AuthorizationSource"][]) => items.length ? items.map((item, index) => <div key={index}>
     <strong>{item.source}</strong> · {scopeLabels[item.scope] ?? item.scope}
     {item.department_ids.map((id) => ` · ${data.departments.find((row) => row.id === id)?.name ?? `部门 #${id}`}`)}
     {item.person_ids.map((id) => ` · ${data.people.find((row) => row.id === id)?.name ?? `人员 #${id}`}`)}
-    {item.valid_until ? ` · 截止 ${new Date(item.valid_until).toLocaleString()}` : " · 长期"}
+    {item.valid_until ? ` · 截止 ${formatDateTime(item.valid_until)}` : " · 长期"}
   </div>) : "无";
   return <Table size="small" rowKey="permission_code" pagination={false} scroll={{ x: 750 }} dataSource={rows} columns={[
     { title: "操作", dataIndex: "permission_code", render: (code: string) => data.catalog.find((row) => row.code === code)?.name ?? code },
-    { title: "最终范围", render: (_, row) => ({ none: "无（拒绝）", self: "本人 / 本人负责", all: "全部", all_except_self: "全部扣除本人 / 本人负责" })[row.effective_scope] ?? "待计算" },
+    { title: "最终范围", render: (_, row) => <EnumTag domain="permissionScope" value={row.effective_scope} /> },
     { title: "授予范围与来源", render: (_, row) => source(row.allows) },
     { title: "明确禁止范围与来源", render: (_, row) => source(row.denies) },
     { title: "配置计算规则", render: (_, row) => row.denies.length ? "授予范围并集扣除禁止范围" : row.allows.length ? "授予范围并集" : "默认拒绝" },
@@ -33,7 +35,7 @@ function PersonQuery({ data }: { data: State }) {
     <PersonSelect label="查询人员" value={personId} onChange={(value) => setPersonId(value as number)} known={data.people} />
     {state.error && <ResourceState error={state.error} reload={state.reload} />}
     {state.data && state.data.person_id === personId ? <><Alert type="info" title={state.data.notice} /><Descriptions items={[
-      { key: "status", label: "人员状态", children: ({ ready: "主任职有效", assignment_invalid: "主任职数据待修正", inactive: "人员已停用" } as Record<string, string>)[state.data.status] ?? state.data.status },
+      { key: "status", label: "人员状态", children: <EnumTag domain="permissionPerson" value={state.data.status} /> },
       { key: "login", label: "登录关联", children: state.data.login_ready ? "已关联" : "已配置，尚未生效：未完成有效登录关联" },
       { key: "superuser", label: "特殊主体", children: state.data.is_superuser ? "超级管理员不参与普通禁止规则" : "普通主体" },
     ]} /><OperationTable rows={state.data.operations} data={data} /></> : !personId && <Empty description="选择人员查看权限与各授权来源" />}
@@ -59,7 +61,7 @@ export function PermissionManagementPage({ canManage }: { canManage: boolean }) 
         {canManage && <Button type="primary" onClick={() => setEditor(create("role"))}>新建角色</Button>}
         <Table rowKey="id" dataSource={data.roles} columns={[
           { title: "名称", dataIndex: "name" }, { title: "说明", dataIndex: "description" },
-          { title: "状态", render: (_, row) => <Tag>{row.is_active ? "启用配置" : "停用配置"}</Tag> },
+          { title: "状态", render: (_, row) => <EnumTag domain="permissionConfig" value={row.is_active ? "ACTIVE" : "INACTIVE"} /> },
           { title: "操作权限", render: (_, row) => row.permission_codes.map((code) => data.catalog.find((item) => item.code === code)?.name ?? code).join("、") || "无" },
           { title: "版本", dataIndex: "version" },
           ...(canManage ? [{ title: "管理", render: (_: unknown, row: State["roles"][number]) => <Space><Button onClick={() => editRole(row)}>编辑</Button><Button onClick={() => editRole(row, true)}>复制</Button><Button onClick={() => setEditor({ ...roleDraft(row), is_active: !row.is_active })}>{row.is_active ? "停用" : "启用"}</Button></Space> }] : []),
@@ -70,11 +72,11 @@ export function PermissionManagementPage({ canManage }: { canManage: boolean }) 
         <Space wrap style={{ marginBlock: 16 }}><Input.Search aria-label="搜索授权对象或角色" placeholder="搜索部门、职位、人员或角色" value={search} onChange={(e) => setSearch(e.target.value)} /><Select aria-label="筛选授权状态" placeholder="全部状态" allowClear style={{ width: 150 }} value={activeFilter} onChange={setActiveFilter} options={[{ value: true, label: "启用配置" }, { value: false, label: "停用配置" }]} /></Space>
         <Table rowKey={(row) => `${row.kind}-${row.id}`} dataSource={[...data.bindings, ...data.exceptions].filter((row) => (activeFilter === undefined || row.is_active === activeFilter) && `${target(row)} ${data.roles.find((role) => role.id === row.role_id)?.name ?? ""}`.includes(search))} scroll={{ x: 950 }} columns={[
           { title: "授权对象", render: (_, row) => target(row) },
-          { title: "来源", render: (_, row) => row.kind === "exception" ? row.effect === "deny" ? "人员明确禁止" : "人员额外授予" : data.roles.find((role) => role.id === row.role_id)?.name },
+          { title: "来源", render: (_, row) => row.kind === "exception" ? <EnumTag domain="permissionEffect" value={row.effect} /> : data.roles.find((role) => role.id === row.role_id)?.name },
           { title: "包含下级成员", render: (_, row) => row.include_descendants ? "是" : "否" },
           { title: "逐操作范围", render: (_, row) => row.scopes?.map((scope) => <div key={scope.permission_code}>{data.catalog.find((item) => item.code === scope.permission_code)?.name ?? scope.permission_code}：{scopeLabels[scope.scope]}</div>) },
-          { title: "有效期", render: (_, row) => `${row.valid_from ? new Date(row.valid_from).toLocaleString() : "立即"} — ${row.valid_until ? new Date(row.valid_until).toLocaleString() : "长期"}` },
-          { title: "状态", render: (_, row) => row.is_active ? "启用配置" : "停用配置" },
+          { title: "有效期", render: (_, row) => `${row.valid_from ? formatDateTime(row.valid_from) : "立即"} — ${row.valid_until ? formatDateTime(row.valid_until) : "长期"}` },
+          { title: "状态", render: (_, row) => <EnumTag domain="permissionConfig" value={row.is_active ? "ACTIVE" : "INACTIVE"} /> },
           ...(canManage ? [{ title: "操作", render: (_: unknown, row: Change) => <Button onClick={() => setEditor(row)}>管理授权</Button> }] : []),
         ]} />
       </> },

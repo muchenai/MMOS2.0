@@ -1,0 +1,42 @@
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { EnumTag } from "./EnumTag";
+import { enumPresentation } from "./enumPresentation";
+
+describe("business value presentation", () => {
+  it("keeps project history and current trial outcomes distinct", () => {
+    expect(enumPresentation("project", "TRIAL_SUCCEEDED")).toMatchObject({ label: "试标成功", tone: "success" });
+    expect(enumPresentation("project", "TRIAL_FAILED")).toMatchObject({ label: "试标失败", tone: "error" });
+    expect(enumPresentation("project", "RETROSPECTIVE")).toMatchObject({ label: "复盘中", tone: "attention" });
+    expect(enumPresentation("project", "ENDED")).toMatchObject({ label: "项目结束", tone: "neutral" });
+    expect(enumPresentation("trialResult", "FAILURE")).toMatchObject({ label: "失败", tone: "error" });
+  });
+
+  it("does not imply a permission configuration is already enforced", () => {
+    expect(enumPresentation("permissionConfig", "ACTIVE")).toMatchObject({ label: "启用配置", tone: "processing" });
+    expect(enumPresentation("person", "ACTIVE")).toMatchObject({ label: "启用", tone: "success" });
+  });
+
+  it("labels historical personnel states and actual review decisions", () => {
+    expect(enumPresentation("person", "PROBATION")).toMatchObject({ label: "试用期", tone: "attention" });
+    expect(enumPresentation("person", "RESIGNED")).toMatchObject({ label: "已离职", tone: "neutral" });
+    expect(enumPresentation("todo", "APPROVED")).toMatchObject({ label: "已通过", tone: "success" });
+    expect(enumPresentation("todo", "RETURNED")).toMatchObject({ label: "已退回", tone: "attention" });
+  });
+
+  it("translates workflow types and preserves unknown values for diagnosis", () => {
+    expect(enumPresentation("initiationMethod", "DIRECT")).toMatchObject({ label: "直接立项", tone: "neutral" });
+    expect(enumPresentation("directoryClassification", "CONFLICT")).toMatchObject({ label: "冲突", tone: "error" });
+    expect(enumPresentation("directoryBatch", "SOMETHING_NEW")).toEqual({
+      label: "未知状态", tone: "neutral", rawValue: "SOMETHING_NEW",
+    });
+    expect(enumPresentation("project", null)).toEqual({ label: "—", tone: "neutral" });
+  });
+
+  it("renders labelled tags and a quiet empty value", () => {
+    render(<><EnumTag domain="application" value="SUBMITTED" /><EnumTag domain="trial" value={null} /></>);
+    expect(screen.getByText("待审核")).toBeInTheDocument();
+    expect(screen.getByText("待审核").closest(".ant-tag")).not.toBeNull();
+    expect(screen.getByText("—").closest(".ant-tag")).toBeNull();
+  });
+});

@@ -1,13 +1,11 @@
 import { useCallback, useState } from "react";
-import { Alert, Button, Descriptions, Divider, Space, Tag } from "antd";
+import { Alert, Button, Descriptions, Divider, Space } from "antd";
 import { ObjectDetailPage } from "@enterprise-erp/ui";
 import { api } from "./api";
 import { FieldDetails } from "./Fields";
-import {
-  progressFields,
-  projectFields,
-  projectStatusLabel,
-} from "./fieldDefinitions";
+import { progressFields, projectFields } from "./fieldDefinitions";
+import { EnumTag } from "../../shared/presentation/EnumTag";
+import { CodeValue } from "../../shared/presentation/DataValue";
 import { ProjectHistory } from "./ProjectHistory";
 import { ProjectAction, ProjectEdit } from "./ProjectForms";
 import { ResourceState } from "./ResourceState";
@@ -67,11 +65,11 @@ export function ProjectDetail({
         bordered
         column={{ xs: 1, sm: 2 }}
         items={[
-          { key: "code", label: "项目编号", children: project.project_code },
+          { key: "code", label: "项目编号", children: <CodeValue value={project.project_code} /> },
           {
             key: "status",
             label: "状态",
-            children: <Tag>{projectStatusLabel(project.status)}</Tag>,
+            children: <EnumTag domain="project" value={project.status} />,
           },
           { key: "customer", label: "客户", children: project.customer_name },
           {

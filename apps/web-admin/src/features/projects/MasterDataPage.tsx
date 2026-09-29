@@ -3,7 +3,10 @@ import { Alert, Button, Form, Input, Modal, Space, Table } from "antd";
 import { EntityListPage, FilterPanel } from "@enterprise-erp/ui";
 import { api, type Schema } from "./api";
 import { FieldInputs } from "./Fields";
-import { masterDataStatusLabel, type Field } from "./fieldDefinitions";
+import { type Field } from "./fieldDefinitions";
+import { EnumTag } from "../../shared/presentation/EnumTag";
+import { enumLabel } from "../../shared/presentation/enumPresentation";
+import { CodeValue } from "../../shared/presentation/DataValue";
 import { ResourceState } from "./ResourceState";
 import { useMutation, useResource } from "./useResource";
 import { AssignmentButton } from "./AssignmentButton";
@@ -30,7 +33,7 @@ type Row = {
 };
 
 const employmentStatusLabel = (value: Row["employmentStatus"]) =>
-  value === "EMPLOYED" ? "在职" : value === "LEAVING" ? "离职中" : value === "LEFT" ? "已离职" : "待确认";
+  value ? enumLabel("employment", value) : "待确认";
 
 function MasterForm({
   kind,
@@ -283,7 +286,7 @@ function LoadedMasterDataPage({
             title: kind === "people" ? "人员 ID" : "客户 ID",
             dataIndex: "id",
           },
-          { title: "编号", dataIndex: "code" },
+          { title: "编号", dataIndex: "code", render: (value: string) => <CodeValue value={value} /> },
           {
             title: kind === "people" ? "姓名" : "客户名称",
             dataIndex: "name",
@@ -291,13 +294,13 @@ function LoadedMasterDataPage({
           ...(kind === "people"
             ? [
                 { title: "职位", dataIndex: "positionName", render: (value: string | null | undefined) => value ?? "未分配" },
-                { title: "在职状态", dataIndex: "employmentStatus", render: employmentStatusLabel },
+                { title: "在职状态", dataIndex: "employmentStatus", render: (value: Row["employmentStatus"]) => value ? <EnumTag domain="employment" value={value} /> : "待确认" },
               ]
             : []),
           ...(kind === "customers"
-            ? [{ title: "项目编号前缀", dataIndex: "prefix" }]
+            ? [{ title: "项目编号前缀", dataIndex: "prefix", render: (value: string | null) => <CodeValue value={value} /> }]
             : []),
-          { title: "状态", dataIndex: "status", render: masterDataStatusLabel },
+          { title: "状态", dataIndex: "status", render: (value: string) => <EnumTag domain={kind === "people" ? "person" : "customer"} value={value} /> },
           {
             title: "操作",
             render: (_, row) => (

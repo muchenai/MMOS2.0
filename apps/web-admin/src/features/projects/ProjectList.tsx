@@ -1,8 +1,9 @@
 import { useCallback, useState } from "react";
-import { Button, Input, Table, Tag } from "antd";
-import { EntityListPage, FilterPanel } from "@enterprise-erp/ui";
+import { Button, Input, Table } from "antd";
+import { EntityListPage, FilterPanel, ValueTag } from "@enterprise-erp/ui";
 import { api } from "./api";
-import { projectStatusLabel } from "./fieldDefinitions";
+import { EnumTag } from "../../shared/presentation/EnumTag";
+import { CodeValue } from "../../shared/presentation/DataValue";
 import { ResourceState } from "./ResourceState";
 import { useResource } from "./useResource";
 
@@ -68,7 +69,7 @@ export function ProjectList({
             },
           }}
           columns={[
-            { title: "项目编号", dataIndex: "project_code" },
+            { title: "项目编号", dataIndex: "project_code", render: (value: string) => <CodeValue value={value} /> },
             {
               title: "项目名称",
               dataIndex: "project_name",
@@ -83,12 +84,12 @@ export function ProjectList({
             },
             { title: "客户", dataIndex: "customer_name" },
             { title: "PM", dataIndex: "pm_name" },
-            { title: "业务类型", dataIndex: "business_type" },
-            { title: "密级标记", dataIndex: "confidentiality_level" },
+            { title: "业务类型", dataIndex: "business_type", render: (value: string) => <ValueTag label={value || "—"} detail={value || undefined} /> },
+            { title: "密级标记", dataIndex: "confidentiality_level", render: (value: string) => <ValueTag label={value || "—"} detail={value ? "密级仅作标记，不控制访问权限" : undefined} /> },
             {
               title: "状态",
               dataIndex: "status",
-              render: (value: string) => <Tag>{projectStatusLabel(value)}</Tag>,
+              render: (value: string) => <EnumTag domain="project" value={value} />,
             },
           ]}
         />

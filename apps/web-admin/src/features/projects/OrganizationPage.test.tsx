@@ -31,6 +31,7 @@ it("shows all positions independently of the department tab and supports explici
       { position_id: 2, position_code: "P2", position_name: "销售", organization_id: 10, status: "ACTIVE" },
     ])));
     render(<AppProviders><OrganizationPage /></AppProviders>);
+    expect((await screen.findAllByText("启用"))[0].closest(".erp-value-tag")).not.toBeNull();
     fireEvent.click(await screen.findByRole("tab", { name: "职位" }));
     expect(screen.getByText("工程师")).toBeInTheDocument();
     expect(screen.getByText("销售")).toBeInTheDocument();

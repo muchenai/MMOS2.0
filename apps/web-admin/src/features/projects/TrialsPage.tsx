@@ -1,27 +1,18 @@
 import { useCallback, useState } from "react";
-import { Button, Descriptions, Divider, Space, Table, Tag } from "antd";
+import { Button, Descriptions, Divider, Space, Table } from "antd";
 import { EntityListPage, ObjectDetailPage } from "@enterprise-erp/ui";
 import { api, type Schema } from "./api";
 import { ResourceState } from "./ResourceState";
 import { useResource } from "./useResource";
-import { projectStatusLabel } from "./fieldDefinitions";
+import { EnumTag } from "../../shared/presentation/EnumTag";
+import { CodeValue } from "../../shared/presentation/DataValue";
+import { formatDateTime } from "../../shared/presentation/dateTime";
 import { TrialActions } from "./TrialActions";
 
 type TrialListItem = Schema["TrialListItem"];
 
-const statusLabels: Record<string, string> = {
-  IN_PROGRESS: "试标中",
-  RETROSPECTIVE: "复盘中",
-  SUCCEEDED: "试标成功",
-  FAILED: "试标失败",
-};
-const resultLabels: Record<string, string> = {
-  SUCCESS: "成功",
-  FAILURE: "失败",
-};
 const shown = (value: string | null) => value || "—";
-const shownDate = (value: string | null) =>
-  value ? new Date(value).toLocaleString() : "—";
+const shownDate = formatDateTime;
 
 export function TrialsList({ navigate }: { navigate: (path: string) => void }) {
   const [page, setPage] = useState(1);
@@ -53,7 +44,7 @@ export function TrialsList({ navigate }: { navigate: (path: string) => void }) {
             },
           }}
           columns={[
-            { title: "项目编号", dataIndex: "project_code" },
+            { title: "项目编号", dataIndex: "project_code", render: (value: string) => <CodeValue value={value} /> },
             { title: "项目 ID", dataIndex: "project_id" },
             {
               title: "项目名称",
@@ -67,17 +58,17 @@ export function TrialsList({ navigate }: { navigate: (path: string) => void }) {
             {
               title: "试标状态",
               dataIndex: "status",
-              render: (value: string) => <Tag>{statusLabels[value] ?? value}</Tag>,
+              render: (value: string) => <EnumTag domain="trial" value={value} />,
             },
             {
               title: "项目状态",
               dataIndex: "project_status",
-              render: (value: string) => <Tag>{projectStatusLabel(value)}</Tag>,
+              render: (value: string) => <EnumTag domain="project" value={value} />,
             },
             {
               title: "结果",
               dataIndex: "result",
-              render: (value: string) => shown(resultLabels[value] ?? value),
+              render: (value: string) => <EnumTag domain="trialResult" value={value} />,
             },
             { title: "开始时间", dataIndex: "started_at", render: shownDate },
             { title: "更新时间", dataIndex: "updated_at", render: shownDate },
@@ -122,10 +113,10 @@ export function TrialDetail({
       <Descriptions bordered column={{ xs: 1, sm: 2 }} items={[
         {
           key: "project-status", label: "项目状态",
-          children: <Tag>{projectStatusLabel(trial.project_status)}</Tag>,
+          children: <EnumTag domain="project" value={trial.project_status} />,
         },
-        { key: "status", label: "试标状态", children: <Tag>{statusLabels[trial.status] ?? trial.status}</Tag> },
-        { key: "result", label: "当前结果", children: shown(resultLabels[trial.result] ?? trial.result) },
+        { key: "status", label: "试标状态", children: <EnumTag domain="trial" value={trial.status} /> },
+        { key: "result", label: "当前结果", children: <EnumTag domain="trialResult" value={trial.result} /> },
         { key: "started", label: "开始时间", children: shownDate(trial.started_at) },
         { key: "first-result", label: "首次登记时间", children: shownDate(trial.first_result_at) },
         { key: "retrospective", label: "复盘完成时间", children: shownDate(trial.retrospective_completed_at) },
@@ -146,7 +137,7 @@ export function TrialDetail({
             column={{ xs: 1, sm: 2 }}
             title={`第 ${revision.revision} 版${revision.is_correction ? " · 更正" : " · 首次登记"}`}
             items={[
-              { key: "result", label: "结果", children: shown(resultLabels[revision.result] ?? revision.result) },
+              { key: "result", label: "结果", children: <EnumTag domain="trialResult" value={revision.result} /> },
               { key: "reason", label: "登记原因", children: shown(revision.reason) },
               { key: "actor", label: "登记人 ID", children: revision.recorded_by_id },
               { key: "recorded", label: "登记时间", children: shownDate(revision.recorded_at) },

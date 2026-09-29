@@ -1,6 +1,16 @@
 * {
   box-sizing: border-box;
 }
+.erp-value-tag.ant-tag {
+  margin-inline-end: 0;
+  border-radius: 6px;
+  font-weight: 600;
+  white-space: nowrap;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
 body {
   margin: 0;
   min-width: 320px;

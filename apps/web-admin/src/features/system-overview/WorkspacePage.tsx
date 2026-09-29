@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Input, Table, Tag } from "antd";
-import { EntityListPage, FilterPanel } from "@enterprise-erp/ui";
+import { Input, Table } from "antd";
+import { EntityListPage, FilterPanel, ValueTag } from "@enterprise-erp/ui";
 
 const modules = [
   {
@@ -61,7 +61,7 @@ export function WorkspacePage() {
             title: "建设状态",
             dataIndex: "status",
             width: 150,
-            render: (value: string) => <Tag>{value}</Tag>,
+            render: (value: string) => <ValueTag label={value} />,
           },
         ]}
       />

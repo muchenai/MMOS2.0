@@ -1,0 +1,99 @@
+import type { ValueTone } from "@enterprise-erp/ui";
+
+type Entry = { label: string; tone: ValueTone };
+const neutral = (label: string): Entry => ({ label, tone: "neutral" });
+const processing = (label: string): Entry => ({ label, tone: "processing" });
+const attention = (label: string): Entry => ({ label, tone: "attention" });
+const success = (label: string): Entry => ({ label, tone: "success" });
+const error = (label: string): Entry => ({ label, tone: "error" });
+
+const catalog = {
+  requirement: {
+    ACTIVE: neutral("草稿"), DRAFT: neutral("草稿"), INCOMPLETE: attention("待补充"),
+    AVAILABLE: processing("可承接"), CLAIMED: processing("已承接"),
+  },
+  project: {
+    WAITING_TRIAL: attention("待试标"), TRIAL: processing("试标中"),
+    TRIAL_SUCCEEDED: success("试标成功"), TRIAL_FAILED: error("试标失败"),
+    RETROSPECTIVE: attention("复盘中"), ENDED: neutral("项目结束"),
+    QUOTING: processing("报价中"), ESTABLISHED: success("已立项"),
+    OPERATING: processing("执行中"), ACCEPTING: attention("验收中"),
+    SETTLING: processing("结算中"), CLOSED: success("已结项"),
+    VOIDED: error("已作废"), CANCELLED: neutral("已取消"),
+  },
+  trial: {
+    IN_PROGRESS: processing("试标中"), RETROSPECTIVE: attention("复盘中"),
+    SUCCEEDED: success("试标成功"), FAILED: error("试标失败"),
+  },
+  trialResult: { SUCCESS: success("成功"), FAILURE: error("失败") },
+  application: {
+    EDITING: neutral("草稿"), RETURNED: attention("已退回"),
+    SUBMITTED: attention("待审核"), APPROVED: success("申请通过"),
+    WITHDRAWN: neutral("已撤回"),
+  },
+  initiationMethod: { DIRECT: neutral("直接立项"), REVIEW: neutral("审核立项") },
+  todo: {
+    PENDING: attention("待处理"), APPROVED: success("已通过"),
+    RETURNED: attention("已退回"), CANCELLED: neutral("已取消"),
+  },
+  person: {
+    ACTIVE: success("启用"), INACTIVE: neutral("停用"),
+    PROBATION: attention("试用期"), TRIAL: attention("试用期"),
+    RESIGNED: neutral("已离职"),
+  },
+  account: { ACTIVE: success("启用"), INACTIVE: neutral("停用") },
+  customer: { ACTIVE: success("启用"), INACTIVE: neutral("停用") },
+  organization: { ACTIVE: success("启用"), INACTIVE: neutral("停用") },
+  employment: {
+    EMPLOYED: success("在职"), LEAVING: attention("离职中"),
+    LEFT: neutral("已离职"),
+  },
+  directoryBatch: {
+    PENDING: neutral("待读取"), RUNNING: processing("读取中"),
+    PREVIEW: attention("待确认"), CONFIRMED: success("已确认"),
+    FAILED: error("读取失败"),
+  },
+  directoryMode: { INITIAL: neutral("首次导入"), DIFF: neutral("差异快照") },
+  directoryClassification: {
+    MAPPED: success("已映射"), MATCH: success("一致"), NEW: processing("新增"),
+    UNASSIGNED: attention("未任职"), DIFF: attention("有差异"),
+    INACTIVE: neutral("已停用"), MISSING: attention("资料缺失"),
+    CONFLICT: error("冲突"),
+  },
+  directoryDecision: {
+    KEEP: neutral("保留"), REVIEW: attention("待人工确认"),
+    CREATE: processing("创建部门"), USE: processing("映射已有部门"),
+    IMPORT: processing("导入"), SKIP: neutral("跳过"),
+  },
+  permissionConfig: { ACTIVE: processing("启用配置"), INACTIVE: neutral("停用配置") },
+  permissionPerson: {
+    ready: success("主任职有效"), assignment_invalid: attention("主任职数据待修正"),
+    inactive: neutral("人员已停用"),
+  },
+  permissionEffect: { allow: neutral("人员额外授予"), deny: error("人员明确禁止") },
+  permissionScope: {
+    none: error("无（拒绝）"), self: neutral("本人 / 本人负责"),
+    all: neutral("全部"), all_except_self: attention("全部扣除本人 / 本人负责"),
+  },
+  auditOutcome: { ok: success("成功") },
+} as const satisfies Record<string, Record<string, Entry>>;
+
+export type EnumDomain = keyof typeof catalog;
+export type EnumPresentation = Entry & { rawValue?: string };
+
+export function enumPresentation(domain: EnumDomain, value: string | null | undefined): EnumPresentation {
+  if (value == null || value === "") return neutral("—");
+  const known = (catalog[domain] as Record<string, Entry>)[value];
+  if (known) return known;
+  if (domain === "auditOutcome") return { ...error("未完成"), rawValue: value };
+  const unknownLabel = domain === "initiationMethod" || domain === "directoryMode"
+    ? "未知类型"
+    : domain === "trialResult" || domain === "directoryDecision"
+      ? "未知结果"
+      : "未知状态";
+  return { ...neutral(unknownLabel), rawValue: value };
+}
+
+export function enumLabel(domain: EnumDomain, value: string | null | undefined): string {
+  return enumPresentation(domain, value).label;
+}

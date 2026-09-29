@@ -1,3 +1,5 @@
+import { enumLabel } from "../../shared/presentation/enumPresentation";
+
 export type Field = {
   name: string;
   label: string;
@@ -5,26 +7,8 @@ export type Field = {
   max?: number;
   kind?: "text" | "long" | "url" | "date" | "number" | "bool" | "status";
 };
-export const projectStatusLabel = (value: string) =>
-  ({
-    WAITING_TRIAL: "待试标",
-    TRIAL: "试标中",
-    TRIAL_SUCCEEDED: "试标成功",
-    TRIAL_FAILED: "试标失败",
-    RETROSPECTIVE: "复盘中",
-    ENDED: "项目结束",
-    QUOTING: "报价中",
-    ESTABLISHED: "已立项",
-    OPERATING: "执行中",
-    ACCEPTING: "验收中",
-    SETTLING: "结算中",
-    CLOSED: "已结项",
-    VOIDED: "已作废",
-    CANCELLED: "已取消",
-  })[value] ?? (value || "—");
-
-export const masterDataStatusLabel = (value: string) =>
-  ({ ACTIVE: "启用", INACTIVE: "停用" })[value] ?? (value || "—");
+export const projectStatusLabel = (value: string) => enumLabel("project", value);
+export const masterDataStatusLabel = (value: string) => enumLabel("person", value);
 export const progressFields: Field[] = [
   { name: "remarks", label: "备注", max: 4000, kind: "long" },
   {

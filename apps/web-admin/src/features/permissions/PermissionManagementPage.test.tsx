@@ -17,6 +17,7 @@ beforeEach(() => {
 it("saves an edited role with its preview token and only writable fields", async () => {
   get.mockResolvedValue(ok({ ...base, roles: [{ id: 3, name: "旧角色", description: "说明", is_active: true, permission_codes: [], version: 8 }] }));
   render(<AppProviders><PermissionManagementPage canManage /></AppProviders>);
+  expect((await screen.findByText("启用配置")).closest(".erp-value-tag")).not.toBeNull();
   fireEvent.click(await screen.findByRole("button", { name: /^编\s*辑$/ }));
   fireEvent.change(screen.getByRole("textbox", { name: "变更原因" }), { target: { value: "修订" } });
   fireEvent.click(screen.getByRole("button", { name: "预览影响" }));

@@ -5,10 +5,11 @@ import {
   display,
   progressFields,
   projectFields,
-  projectStatusLabel,
   requirementGroups,
 } from "./fieldDefinitions";
 import { parseRequirementSnapshot } from "./model/snapshot";
+import { EnumTag } from "../../shared/presentation/EnumTag";
+import { formatDateTime } from "../../shared/presentation/dateTime";
 
 const labels: Record<string, string> = {
   project_name: "项目名称",
@@ -49,11 +50,11 @@ function Changes({
         <div key={key}>
           {labels[key]}：
           {key === "status"
-            ? projectStatusLabel(String(before[key] ?? "")) || "—"
+            ? <EnumTag domain="project" value={String(before[key] ?? "")} />
             : display(before[key])}{" "}
           →{" "}
           {key === "status"
-            ? projectStatusLabel(String(after[key] ?? "")) || "—"
+            ? <EnumTag domain="project" value={String(after[key] ?? "")} />
             : display(after[key])}
         </div>
       ))}
@@ -78,7 +79,7 @@ export function ProjectHistory({
           {
             key: "time",
             label: "创建时间",
-            children: new Date(application.created_at).toLocaleString("zh-CN"),
+            children: formatDateTime(application.created_at),
           },
           {
             key: "actor",
@@ -130,10 +131,10 @@ export function ProjectHistory({
           {
             title: "时间",
             dataIndex: "changed_at",
-            render: (value: string) => new Date(value).toLocaleString("zh-CN"),
+            render: formatDateTime,
           },
-          { title: "原状态", dataIndex: "from_status", render: projectStatusLabel },
-          { title: "新状态", dataIndex: "to_status", render: projectStatusLabel },
+          { title: "原状态", dataIndex: "from_status", render: (value: string) => <EnumTag domain="project" value={value} /> },
+          { title: "新状态", dataIndex: "to_status", render: (value: string) => <EnumTag domain="project" value={value} /> },
           { title: "操作人用户编号", dataIndex: "changed_by_id" },
           { title: "原因", dataIndex: "reason" },
         ]}
@@ -148,7 +149,7 @@ export function ProjectHistory({
           {
             title: "时间",
             dataIndex: "created_at",
-            render: (value: string) => new Date(value).toLocaleString("zh-CN"),
+            render: formatDateTime,
           },
           {
             title: "操作",

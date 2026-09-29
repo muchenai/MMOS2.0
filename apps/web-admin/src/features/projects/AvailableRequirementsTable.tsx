@@ -1,5 +1,7 @@
 import { useCallback, useState } from "react";
 import { Alert, Button, Table } from "antd";
+import { ValueTag } from "@enterprise-erp/ui";
+import { CodeValue } from "../../shared/presentation/DataValue";
 import { api, type Schema } from "./api";
 import { ResourceState } from "./ResourceState";
 import { useResource } from "./useResource";
@@ -41,10 +43,10 @@ function ClaimableRequirements({
         },
       }}
       columns={[
-        { title: "需求编号", dataIndex: "id" },
+        { title: "需求编号", dataIndex: "id", render: (value: number) => <CodeValue value={value} /> },
         { title: "项目名称", dataIndex: "name" },
-        { title: "客户编号", dataIndex: "customer_id" },
-        { title: "任务类型", dataIndex: "business_type" },
+        { title: "客户编号", dataIndex: "customer_id", render: (value: number | null) => <CodeValue value={value} /> },
+        { title: "任务类型", dataIndex: "business_type", render: (value: string) => <ValueTag label={value || "—"} detail={value || undefined} /> },
         {
           title: "操作",
           key: "action",
