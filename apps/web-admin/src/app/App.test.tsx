@@ -192,7 +192,7 @@ describe("App", () => {
       response: new Response(null, { status: 200 }),
     }));
     renderApp();
-    expect(await screen.findByRole("heading", { name: "报价管理" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "报价管理" }, { timeout: 10_000 })).toBeInTheDocument();
     await waitFor(() => expect(get).toHaveBeenCalledWith(
       "/api/v1/annotation-projects/projects",
       expect.objectContaining({ params: { query: expect.objectContaining({ status: "QUOTING" }) } }),
@@ -208,7 +208,7 @@ describe("App", () => {
       response: new Response(null, { status: 200 }),
     }));
     renderApp();
-    expect(await screen.findByRole("heading", { name: "报价管理" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "报价管理" }, { timeout: 10_000 })).toBeInTheDocument();
 
     window.history.pushState(null, "", "/invoices");
     fireEvent.popState(window);

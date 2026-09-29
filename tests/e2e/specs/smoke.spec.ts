@@ -141,6 +141,9 @@ test("authorized layout navigates and logs out", async ({ page }, testInfo) => {
 
 test("mobile shell and unauthorized audit route", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("**/api/v1/approvals/todos/count", (route) =>
+    route.fulfill({ json: { count: 0 } }),
+  );
   await page.route("**/api/v1/iam/session", (route) =>
     route.fulfill({
       json: {
