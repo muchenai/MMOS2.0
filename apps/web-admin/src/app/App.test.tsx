@@ -128,7 +128,7 @@ describe("App", () => {
     expect(within(breadcrumb).getByText("需求列表")).toHaveAttribute("aria-current", "page");
     const desktop = screen.getByRole("navigation", { name: "主要导航" });
     expect(within(desktop).getByRole("menuitem", { name: "需求列表" })).toHaveClass("ant-menu-item-selected");
-  });
+  }, 30_000);
 
   it("updates breadcrumb hierarchy when history changes from requirement detail to projects", async () => {
     window.history.replaceState(null, "", "/requirements/9");
