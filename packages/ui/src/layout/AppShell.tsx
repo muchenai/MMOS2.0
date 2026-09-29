@@ -20,6 +20,7 @@ export interface NavigationItem {
 
 interface Props {
   title: string;
+  logoSrc?: string;
   currentLabel?: string;
   displayName: string;
   items: NavigationItem[];
@@ -35,6 +36,7 @@ interface Props {
 
 export function AppShell({
   title,
+  logoSrc,
   currentLabel,
   displayName,
   items,
@@ -89,7 +91,14 @@ export function AppShell({
           collapsed={collapsed}
           trigger={null}
         >
-          <div className="erp-brand">{collapsed ? "ERP" : title}</div>
+          <div className="erp-brand">
+            {logoSrc ? (
+              <>
+                <img className="erp-brand-logo" src={logoSrc} alt={collapsed ? title : ""} />
+                {!collapsed && <span>{title}</span>}
+              </>
+            ) : collapsed ? "ERP" : title}
+          </div>
           <nav aria-label="主要导航">{renderNavigation()}</nav>
           <Button
             className="erp-collapse"
@@ -101,7 +110,12 @@ export function AppShell({
           </Button>
         </Layout.Sider>
         <Drawer
-          title={title}
+          title={logoSrc ? (
+            <Space>
+              <img className="erp-brand-logo" src={logoSrc} alt="" />
+              <span>{title}</span>
+            </Space>
+          ) : title}
           className="erp-mobile-navigation"
           placement="left"
           open={mobileOpen}

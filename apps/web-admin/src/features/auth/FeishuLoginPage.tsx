@@ -24,7 +24,7 @@ export function FeishuLoginPage({
     <main className="login-page">
       <Card className="login-card">
         <Space orientation="vertical" size={24} style={{ width: "100%" }}>
-          <div className="login-brand">ERP</div>
+          <img className="login-brand" src="/logo.svg" alt="Enterprise ERP 标志" />
           <div>
             <Typography.Title level={1}>Enterprise ERP</Typography.Title>
             <Typography.Paragraph type="secondary">

@@ -41,6 +41,19 @@ body {
   color: #fff;
   font-weight: 700;
   white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.erp-brand-logo {
+  display: block;
+  width: 28px;
+  height: 28px;
+  flex: none;
+}
+.ant-layout-sider-collapsed .erp-brand {
+  justify-content: center;
+  padding-inline: 0;
 }
 .erp-collapse.ant-btn {
   margin: 16px 12px;

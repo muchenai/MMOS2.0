@@ -61,6 +61,7 @@ export function AuthenticatedApp({
   return (
     <AppShell
       title="Enterprise ERP"
+      logoSrc="/logo.svg"
       currentLabel={path.startsWith("/todos") ? "待办中心" : findNavigationLabel(items, path)}
       headerActions={<Badge count={todos.data?.count ?? 0}><Button onClick={() => { todos.reload(); navigate("/todos"); }} aria-label={`待办${todos.data ? `，${todos.data.count} 项待处理` : ""}`}>待办</Button></Badge>}
       displayName={user.display_name}
