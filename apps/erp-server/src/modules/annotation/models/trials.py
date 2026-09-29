@@ -5,7 +5,7 @@ from django.db import models
 
 class TrialStatus(models.TextChoices):
     IN_PROGRESS = "IN_PROGRESS", "试标中"
-    RETROSPECTIVE = "RETROSPECTIVE", "待复盘确认"
+    RETROSPECTIVE = "RETROSPECTIVE", "复盘中"
     SUCCEEDED = "SUCCEEDED", "试标成功"
     FAILED = "FAILED", "试标失败"
 
@@ -40,6 +40,7 @@ class ProjectTrial(models.Model):
     first_result_at = models.DateTimeField(null=True, blank=True)
     retrospective_completed_at = models.DateTimeField(null=True, blank=True)
     failure_reason = models.TextField(blank=True)
+    retrospective_content = models.TextField(blank=True)
     lessons_learned = models.TextField(blank=True)
     improvement_actions = models.TextField(blank=True)
     material_url = models.URLField(max_length=2000, blank=True)

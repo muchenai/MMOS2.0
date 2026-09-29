@@ -11,6 +11,7 @@ export type Capabilities = Omit<Schema["Capabilities"], "manage_organization" | 
 };
 export type Project = Schema["ProjectOut"];
 export type Query = { search: string; offset: number; limit: number };
+export type ProjectQuery = Query & { status?: "QUOTING" };
 export type RequirementQuery = Query & {
   status?: "DRAFT" | "INCOMPLETE" | "AVAILABLE" | "CLAIMED";
 };
@@ -60,7 +61,7 @@ export async function result<T>(
 export const api = {
   capabilities: (signal: AbortSignal) =>
     result(erpApi.GET("/api/v1/annotation-projects/capabilities", { signal })),
-  projects: (query: Query, signal: AbortSignal) =>
+  projects: (query: ProjectQuery, signal: AbortSignal) =>
     result(
       erpApi.GET("/api/v1/annotation-projects/projects", {
         params: { query },
@@ -175,9 +176,9 @@ export const api = {
     result(erpApi.POST("/api/v1/annotation-projects/trials/{trial_id}/retrospective/start", {
       params: { path: { trial_id } }, body: { version },
     })),
-  completeTrialRetrospective: (trial_id: number, version: number) =>
+  completeTrialRetrospective: (trial_id: number, body: Schema["TrialRetrospectiveComplete"]) =>
     result(erpApi.POST("/api/v1/annotation-projects/trials/{trial_id}/retrospective/complete", {
-      params: { path: { trial_id } }, body: { version },
+      params: { path: { trial_id } }, body,
     })),
   application: (application_id: number, signal: AbortSignal) =>
     result(

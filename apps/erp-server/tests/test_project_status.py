@@ -25,7 +25,10 @@ def test_project_status_matrix_contains_only_frozen_states():
         ProjectStatus.CANCELLED,
     }
     assert PROJECT_STATUS_TRANSITIONS[ProjectStatus.SETTLING] == frozenset({ProjectStatus.CLOSED})
-    assert PROJECT_STATUS_TRANSITIONS[ProjectStatus.TRIAL] >= {ProjectStatus.TRIAL_FAILED}
+    assert PROJECT_STATUS_TRANSITIONS[ProjectStatus.TRIAL] >= {
+        ProjectStatus.QUOTING,
+        ProjectStatus.RETROSPECTIVE,
+    }
     assert PROJECT_STATUS_TRANSITIONS[ProjectStatus.TRIAL_FAILED] >= {ProjectStatus.RETROSPECTIVE}
     assert PROJECT_STATUS_TRANSITIONS[ProjectStatus.RETROSPECTIVE] >= {ProjectStatus.ENDED}
 

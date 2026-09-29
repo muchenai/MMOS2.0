@@ -188,6 +188,13 @@ class TrialResultInput(StrictSchema):
 
 class TrialRetrospectiveComplete(StrictSchema):
     version: PositiveId
+    failure_reason: NonEmpty = Field(max_length=4000)
+    retrospective_content: NonEmpty = Field(max_length=9000)
+    material_url: str = Field(default="", max_length=2000)
+
+
+class TrialRetrospectiveStart(StrictSchema):
+    version: PositiveId
 
 
 class TrialCorrection(TrialResultInput):
@@ -220,6 +227,7 @@ class TrialOut(Schema):
     first_result_at: datetime | None
     retrospective_completed_at: datetime | None
     failure_reason: str
+    retrospective_content: str
     lessons_learned: str
     improvement_actions: str
     material_url: str
@@ -237,6 +245,12 @@ class TrialListItem(Schema):
     result: str
     started_at: datetime | None
     updated_at: datetime
+    version: int
+    can_record_result: bool
+    can_complete_retrospective: bool
+    failure_reason: str
+    retrospective_content: str
+    material_url: str
 
 
 class TrialPage(Schema):

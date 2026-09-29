@@ -55,3 +55,53 @@ def test_completed_old_failure_becomes_ended_with_history_once():
     assert project.ended_on is None
     assert project.version == original_version
     assert ProjectStatusHistory.objects.filter(project=project).count() == before
+
+
+def test_old_success_and_pending_failure_move_to_new_stages_and_reverse():
+    migration = import_module(
+        "modules.annotation.migrations.0032_trial_outcome_and_retrospective_flow"
+    )
+    editor = SimpleNamespace(connection=connection)
+    _pmo, _pm, project, trial = _approved_trial()
+    original_version = project.version
+    trial.status = "SUCCEEDED"
+    trial.result = "SUCCESS"
+    trial.save(update_fields=["status", "result"])
+    project.status = "TRIAL_SUCCEEDED"
+    project.save(update_fields=["status"])
+
+    migration.upgrade_trial_flow(apps, editor)
+    project.refresh_from_db()
+    assert project.status == "QUOTING"
+    assert project.version == original_version + 1
+    migration.restore_trial_flow(apps, editor)
+    project.refresh_from_db()
+    assert project.status == "TRIAL_SUCCEEDED"
+    assert project.version == original_version
+
+    trial.status = "RETROSPECTIVE"
+    trial.result = "FAILURE"
+    trial.failure_reason = "样本不足"
+    trial.lessons_learned = "预检不足"
+    trial.improvement_actions = "增加预检"
+    trial.save(
+        update_fields=[
+            "status",
+            "result",
+            "failure_reason",
+            "lessons_learned",
+            "improvement_actions",
+        ]
+    )
+    project.status = "TRIAL_FAILED"
+    project.save(update_fields=["status"])
+    migration.upgrade_trial_flow(apps, editor)
+    project.refresh_from_db()
+    trial.refresh_from_db()
+    assert project.status == "RETROSPECTIVE"
+    assert trial.retrospective_content == "经验总结：预检不足\n改进措施：增加预检"
+    migration.restore_trial_flow(apps, editor)
+    project.refresh_from_db()
+    trial.refresh_from_db()
+    assert project.status == "TRIAL_FAILED"
+    assert trial.retrospective_content == ""

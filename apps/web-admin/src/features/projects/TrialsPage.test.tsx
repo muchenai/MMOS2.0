@@ -25,6 +25,9 @@ const trialItem = {
   result: "",
   started_at: "2026-09-24T08:00:00Z",
   updated_at: "2026-09-24T09:00:00Z",
+  version: 1,
+  can_record_result: true,
+  can_complete_retrospective: false,
 };
 const trial = {
   trial_id: 8,
@@ -39,6 +42,7 @@ const trial = {
   first_result_at: "2026-09-24T09:00:00Z",
   retrospective_completed_at: "2026-09-24T10:00:00Z",
   failure_reason: "准确率不足",
+  retrospective_content: "增加样本预检",
   lessons_learned: "先核对样本难度",
   improvement_actions: "扩充训练样本",
   material_url: "https://example.com/trial-report",
@@ -180,57 +184,50 @@ it("shows only the project trial GET detail and its revision history", async () 
   expect(patch).not.toHaveBeenCalled();
 });
 
-it("lets PMO start the retrospective and then finish the failed project", async () => {
-  const failed = { ...trial, status: "RETROSPECTIVE", project_status: "TRIAL_FAILED",
-    retrospective_completed_at: null, can_start_retrospective: true, version: 2 };
-  const reviewing = { ...failed, project_status: "RETROSPECTIVE",
-    can_start_retrospective: false, can_complete_retrospective: true, version: 3 };
-  get.mockResolvedValueOnce(ok(failed)).mockResolvedValueOnce(ok(reviewing)).mockResolvedValue(ok(trial));
-  post.mockResolvedValue(ok(reviewing));
-  render(<TrialDetail id={12} navigate={vi.fn()} />);
+it("shows direct outcome actions and a retrospective form in the trial list", async () => {
+  get.mockResolvedValue(ok({ count: 1, items: [{ ...trialItem, status: "RETROSPECTIVE",
+    project_status: "RETROSPECTIVE", result: "FAILURE", can_record_result: false,
+    can_complete_retrospective: true }] }));
+  render(<TrialsList navigate={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "提交失败复盘" }));
+  expect(screen.getByRole("dialog", { name: "提交失败复盘" })).toBeInTheDocument();
+  expect(screen.getByRole("textbox", { name: "试标失败原因" })).toBeInTheDocument();
+  expect(screen.getByRole("textbox", { name: "失败复盘内容" })).toBeInTheDocument();
+  expect(screen.getByRole("textbox", { name: "复盘资料链接" })).toBeInTheDocument();
+});
 
-  fireEvent.click(await screen.findByRole("button", { name: "进入复盘" }));
-  await waitFor(() => expect(post).toHaveBeenCalledWith(
-    "/api/v1/annotation-projects/trials/{trial_id}/retrospective/start",
-    expect.objectContaining({ params: { path: { trial_id: 8 } }, body: { version: 2 } }),
-  ));
-  fireEvent.click(await screen.findByRole("button", { name: "确认复盘完成并结束项目" }));
-  fireEvent.click(await screen.findByRole("button", { name: "确认结束" }));
+it("submits a failed retrospective from the trial detail", async () => {
+  const reviewing = { ...trial, status: "RETROSPECTIVE", project_status: "RETROSPECTIVE",
+    retrospective_completed_at: null, can_complete_retrospective: true, version: 3 };
+  get.mockResolvedValue(ok(reviewing));
+  post.mockResolvedValue(ok({ ...trial, project_status: "ENDED" }));
+  render(<TrialDetail id={12} navigate={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "提交失败复盘" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "试标失败原因" }), { target: { value: "样本问题" } });
+  fireEvent.change(screen.getByRole("textbox", { name: "失败复盘内容" }), { target: { value: "增加预检" } });
+  fireEvent.click(screen.getByRole("button", { name: "提交并结束项目" }));
   await waitFor(() => expect(post).toHaveBeenCalledWith(
     "/api/v1/annotation-projects/trials/{trial_id}/retrospective/complete",
-    expect.objectContaining({ params: { path: { trial_id: 8 } }, body: { version: 3 } }),
+    expect.objectContaining({ params: { path: { trial_id: 8 } }, body: expect.objectContaining({
+      version: 3, failure_reason: "样本问题", retrospective_content: "增加预检",
+    }) }),
   ));
 });
 
-it("records a failure only after PM fills the retrospective material", async () => {
+it("records a failure from the trial detail before retrospective material", async () => {
   const active = { ...trial, status: "IN_PROGRESS", result: "", project_status: "TRIAL",
     first_result_at: null, retrospective_completed_at: null, can_record_result: true, version: 1 };
   get.mockResolvedValue(ok(active));
-  post.mockResolvedValue(ok({ ...active, project_status: "TRIAL_FAILED" }));
+  post.mockResolvedValue(ok({ ...active, project_status: "RETROSPECTIVE" }));
   render(<TrialDetail id={12} navigate={vi.fn()} />);
 
-  fireEvent.click(await screen.findByRole("button", { name: "登记试标结果" }));
-  expect(screen.getByRole("dialog", { name: "登记试标结果" })).toBeInTheDocument();
-  fireEvent.mouseDown(screen.getByRole("combobox", { name: "试标结果" }));
-  fireEvent.click(await screen.findByText("试标失败", { selector: ".ant-select-item-option-content" }));
-  fireEvent.click(screen.getByRole("button", { name: "确认登记" }));
+  fireEvent.click(await screen.findByRole("button", { name: "试标失败" }));
   expect(post).not.toHaveBeenCalled();
-
-  fireEvent.change(screen.getByRole("textbox", { name: "失败原因" }), {
-    target: { value: "样本不符合要求" },
-  });
-  fireEvent.change(screen.getByRole("textbox", { name: "经验总结" }), {
-    target: { value: "先做样本预检" },
-  });
-  fireEvent.change(screen.getByRole("textbox", { name: "改进措施" }), {
-    target: { value: "增加预检清单" },
-  });
-  fireEvent.click(screen.getByRole("button", { name: "确认登记" }));
+  fireEvent.click(screen.getByRole("button", { name: "确认失败" }));
   await waitFor(() => expect(post).toHaveBeenCalledWith(
     "/api/v1/annotation-projects/trials/{trial_id}/result",
     expect.objectContaining({ params: { path: { trial_id: 8 } }, body: expect.objectContaining({
-      version: 1, result: "FAILURE", failure_reason: "样本不符合要求",
-      lessons_learned: "先做样本预检", improvement_actions: "增加预检清单",
+      version: 1, result: "FAILURE", failure_reason: "",
     }) }),
   ));
 });

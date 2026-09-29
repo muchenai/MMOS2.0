@@ -9,24 +9,27 @@ import { useResource } from "./useResource";
 export function ProjectList({
   manageAll,
   navigate,
+  quoting = false,
 }: {
   manageAll: boolean;
   navigate: (path: string) => void;
+  quoting?: boolean;
 }) {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const loader = useCallback(
     (signal: AbortSignal) =>
-      api.projects({ search, offset: (page - 1) * 20, limit: 20 }, signal),
-    [search, page],
+      api.projects({ search, offset: (page - 1) * 20, limit: 20,
+        ...(quoting ? { status: "QUOTING" as const } : {}) }, signal),
+    [search, page, quoting],
   );
   const state = useResource(loader);
   return (
     <EntityListPage
-      title="项目管理"
-      description="查看权限范围内的项目；每个项目保留独立编号与历史。"
+      title={quoting ? "报价管理" : "项目管理"}
+      description={quoting ? "查看已通过试标、进入报价阶段的项目。" : "查看权限范围内的项目；每个项目保留独立编号与历史。"}
       actions={
-        manageAll && (
+        manageAll && !quoting && (
           <Button type="primary" onClick={() => navigate("/projects/new")}>
             创建项目
           </Button>

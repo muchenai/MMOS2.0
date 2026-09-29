@@ -37,6 +37,7 @@ from .schemas import (
     TrialPage,
     TrialResultInput,
     TrialRetrospectiveComplete,
+    TrialRetrospectiveStart,
     VoidInput,
 )
 from .trial_resources_api import router as trial_resources_router
@@ -189,7 +190,7 @@ def record_trial_result(request, trial_id: int, payload: TrialResultInput):
     "trials/{trial_id}/retrospective/start",
     response={200: TrialOut, **ERRORS},
 )
-def start_trial_retrospective(request, trial_id: int, payload: TrialRetrospectiveComplete):
+def start_trial_retrospective(request, trial_id: int, payload: TrialRetrospectiveStart):
     return services.start_trial_retrospective(request.auth, trial_id, payload.model_dump())
 
 
@@ -207,8 +208,14 @@ def correct_trial_result(request, trial_id: int, payload: TrialCorrection):
 
 
 @router.get("projects", response={200: ProjectPage, **ERRORS})
-def projects(request, search: str = "", offset: Offset = 0, limit: Limit = 50):
-    return services.projects(request.auth, search=search, offset=offset, limit=limit)
+def projects(
+    request,
+    search: str = "",
+    offset: Offset = 0,
+    limit: Limit = 50,
+    status: Literal["QUOTING"] | None = None,
+):
+    return services.projects(request.auth, search=search, status=status, offset=offset, limit=limit)
 
 
 @router.post("projects", response={200: ProjectOut, **ERRORS})

@@ -11,7 +11,7 @@ export const projectStatusLabel = (value: string) =>
     TRIAL: "试标中",
     TRIAL_SUCCEEDED: "试标成功",
     TRIAL_FAILED: "试标失败",
-    RETROSPECTIVE: "项目复盘",
+    RETROSPECTIVE: "复盘中",
     ENDED: "项目结束",
     QUOTING: "报价中",
     ESTABLISHED: "已立项",

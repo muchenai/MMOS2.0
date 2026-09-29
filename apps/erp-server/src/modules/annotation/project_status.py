@@ -32,17 +32,19 @@ PROJECT_STATUS_TRANSITIONS = {
     ProjectStatus.WAITING_TRIAL: frozenset({ProjectStatus.TRIAL, ProjectStatus.VOIDED}),
     ProjectStatus.TRIAL: frozenset(
         {
-            ProjectStatus.TRIAL_SUCCEEDED,
-            ProjectStatus.TRIAL_FAILED,
+            ProjectStatus.QUOTING,
+            ProjectStatus.RETROSPECTIVE,
             ProjectStatus.CANCELLED,
         }
     ),
-    ProjectStatus.TRIAL_SUCCEEDED: frozenset({ProjectStatus.TRIAL_FAILED}),
-    ProjectStatus.RETROSPECTIVE: frozenset({ProjectStatus.TRIAL_SUCCEEDED, ProjectStatus.ENDED}),
-    ProjectStatus.TRIAL_FAILED: frozenset(
-        {ProjectStatus.RETROSPECTIVE, ProjectStatus.TRIAL_SUCCEEDED}
+    ProjectStatus.TRIAL_SUCCEEDED: frozenset(
+        {ProjectStatus.TRIAL_FAILED, ProjectStatus.RETROSPECTIVE, ProjectStatus.QUOTING}
     ),
-    ProjectStatus.QUOTING: frozenset({ProjectStatus.ESTABLISHED, ProjectStatus.CANCELLED}),
+    ProjectStatus.RETROSPECTIVE: frozenset({ProjectStatus.QUOTING, ProjectStatus.ENDED}),
+    ProjectStatus.TRIAL_FAILED: frozenset({ProjectStatus.RETROSPECTIVE, ProjectStatus.QUOTING}),
+    ProjectStatus.QUOTING: frozenset(
+        {ProjectStatus.RETROSPECTIVE, ProjectStatus.ESTABLISHED, ProjectStatus.CANCELLED}
+    ),
     ProjectStatus.ESTABLISHED: frozenset({ProjectStatus.OPERATING, ProjectStatus.CANCELLED}),
     ProjectStatus.OPERATING: frozenset({ProjectStatus.ACCEPTING, ProjectStatus.CANCELLED}),
     ProjectStatus.ACCEPTING: frozenset(

@@ -5046,6 +5046,22 @@
       },
       "TrialListItem": {
         "properties": {
+          "can_complete_retrospective": {
+            "title": "Can Complete Retrospective",
+            "type": "boolean"
+          },
+          "can_record_result": {
+            "title": "Can Record Result",
+            "type": "boolean"
+          },
+          "failure_reason": {
+            "title": "Failure Reason",
+            "type": "string"
+          },
+          "material_url": {
+            "title": "Material Url",
+            "type": "string"
+          },
           "project_code": {
             "title": "Project Code",
             "type": "string"
@@ -5064,6 +5080,10 @@
           },
           "result": {
             "title": "Result",
+            "type": "string"
+          },
+          "retrospective_content": {
+            "title": "Retrospective Content",
             "type": "string"
           },
           "started_at": {
@@ -5090,6 +5110,10 @@
             "format": "date-time",
             "title": "Updated At",
             "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
           }
         },
         "required": [
@@ -5101,7 +5125,13 @@
           "status",
           "result",
           "started_at",
-          "updated_at"
+          "updated_at",
+          "version",
+          "can_record_result",
+          "can_complete_retrospective",
+          "failure_reason",
+          "retrospective_content",
+          "material_url"
         ],
         "title": "TrialListItem",
         "type": "object"
@@ -5172,6 +5202,10 @@
             ],
             "title": "Retrospective Completed At"
           },
+          "retrospective_content": {
+            "title": "Retrospective Content",
+            "type": "string"
+          },
           "revisions": {
             "items": {
               "$ref": "#/components/schemas/TrialResultRevisionOut"
@@ -5217,6 +5251,7 @@
           "first_result_at",
           "retrospective_completed_at",
           "failure_reason",
+          "retrospective_content",
           "lessons_learned",
           "improvement_actions",
           "material_url",
@@ -5467,6 +5502,41 @@
       "TrialRetrospectiveComplete": {
         "additionalProperties": false,
         "properties": {
+          "failure_reason": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Failure Reason",
+            "type": "string"
+          },
+          "material_url": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Material Url",
+            "type": "string"
+          },
+          "retrospective_content": {
+            "maxLength": 9000,
+            "minLength": 1,
+            "title": "Retrospective Content",
+            "type": "string"
+          },
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "failure_reason",
+          "retrospective_content"
+        ],
+        "title": "TrialRetrospectiveComplete",
+        "type": "object"
+      },
+      "TrialRetrospectiveStart": {
+        "additionalProperties": false,
+        "properties": {
           "version": {
             "exclusiveMinimum": 0,
             "title": "Version",
@@ -5476,7 +5546,7 @@
         "required": [
           "version"
         ],
-        "title": "TrialRetrospectiveComplete",
+        "title": "TrialRetrospectiveStart",
         "type": "object"
       },
       "UserOption": {
@@ -7232,6 +7302,23 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "const": "QUOTING",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
             }
           }
         ],
@@ -9058,7 +9145,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/TrialRetrospectiveComplete"
+                "$ref": "#/components/schemas/TrialRetrospectiveStart"
               }
             }
           },

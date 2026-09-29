@@ -110,7 +110,6 @@ describe("App", () => {
   });
 
   it.each([
-    ["/quotations", "报价管理"],
     ["/acceptances", "验收管理"],
     ["/invoices", "开票管理"],
   ])("shows only an empty reserved stage at %s", async (path, title) => {
@@ -134,10 +133,28 @@ describe("App", () => {
     ]);
   });
 
+  it("loads quoting projects in the quotation stage", async () => {
+    window.history.replaceState(null, "", "/quotations");
+    get.mockImplementation((requestPath: string) => Promise.resolve({
+      data: requestPath === "/api/v1/iam/session" ? authorized
+        : requestPath === "/api/v1/annotation-projects/projects" ? { count: 0, items: [] }
+          : pmCapabilities,
+      response: new Response(null, { status: 200 }),
+    }));
+    renderApp();
+    expect(await screen.findByRole("heading", { name: "报价管理" })).toBeInTheDocument();
+    await waitFor(() => expect(get).toHaveBeenCalledWith(
+      "/api/v1/annotation-projects/projects",
+      expect.objectContaining({ params: { query: expect.objectContaining({ status: "QUOTING" }) } }),
+    ));
+  });
+
   it("updates the reserved page and selected stage when browser history changes", async () => {
     window.history.replaceState(null, "", "/quotations");
     get.mockImplementation((requestPath: string) => Promise.resolve({
-      data: requestPath === "/api/v1/iam/session" ? authorized : pmCapabilities,
+      data: requestPath === "/api/v1/iam/session" ? authorized
+        : requestPath === "/api/v1/annotation-projects/projects" ? { count: 0, items: [] }
+          : pmCapabilities,
       response: new Response(null, { status: 200 }),
     }));
     renderApp();

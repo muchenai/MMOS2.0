@@ -99,10 +99,9 @@ PA、QA 负责人仍为可后补字段，但单人/多人及具体授权规则�
 
 - 当前负责 PM 必须具备项目查看、修改权限和有效人员关联，才能登记自己项目的首次试标结果；PMO 可管理全部项目并代为登记。
 - 结果与时间由后端控制。客户端不能填写结束时间；首次结果时间在后续纠正时保持不变。
-- 成功结果使项目进入 `TRIAL_SUCCEEDED`，只表示试标成功；本期不会自动进入报价。
-- 失败结果必须同时填写失败原因、经验总结和改进措施，材料链接可选。登记后项目进入 `TRIAL_FAILED`。
-- PM 负责填写失败复盘材料；PMO 点击“进入复盘”后项目进入 `RETROSPECTIVE`，确认完成后进入不可重开的 `ENDED`，系统写入结束日期。
-- PMO 可在失败复盘完成前纠正成功/失败结论，必须填写更正原因；成功更正为失败时仍须提供完整失败材料。每次结果都追加保存不可变版本，不覆盖首次结果事实；ORM 与 PostgreSQL 触发器共同拒绝版本记录的更新和删除。
+- 试标通过后项目进入 `QUOTING`，显示在报价管理列表；报价填报和审批尚未开放。
+- 试标失败后项目直接进入 `RETROSPECTIVE`，继续显示在试标管理列表。当前 PM 或 PMO 提交必填的试标失败原因、失败复盘内容及可选的复盘资料链接后，项目进入不可重开的 `ENDED`，系统写入结束日期。
+- PMO 可在失败复盘提交前纠正成功/失败结论，必须填写更正原因。每次结果都追加保存不可变版本，不覆盖首次结果事实；ORM 与 PostgreSQL 触发器共同拒绝版本记录的更新和删除。
 - 接口使用乐观版本校验和数据库行锁；重复或并发登记只有一个成功。项目状态、试标当前态、结果版本、状态历史和业务审计在同一事务内提交。
 
 当前后端接口：
@@ -113,7 +112,10 @@ POST /api/v1/annotation-projects/trials/{trial_id}/result
 POST /api/v1/annotation-projects/trials/{trial_id}/correction
 POST /api/v1/annotation-projects/trials/{trial_id}/retrospective/start
 POST /api/v1/annotation-projects/trials/{trial_id}/retrospective/complete
+GET  /api/v1/annotation-projects/projects?status=QUOTING
 ```
+
+`retrospective/start` 仅保留给未迁移的旧 `TRIAL_FAILED` 记录兼容使用；新流程无需此步骤。
 
 ### 试标资源 P6a 本地派发与安全收件箱
 

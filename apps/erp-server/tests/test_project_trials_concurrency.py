@@ -51,7 +51,7 @@ def test_concurrent_result_registration_has_one_winner():
     trial.refresh_from_db()
     project.refresh_from_db()
     assert trial.status == "SUCCEEDED"
-    assert project.status == "TRIAL_SUCCEEDED"
+    assert project.status == "QUOTING"
     assert ProjectTrialResultRevision.objects.filter(trial=trial).count() == 1
     assert ProjectStatusHistory.objects.filter(project=project).count() == 2
 

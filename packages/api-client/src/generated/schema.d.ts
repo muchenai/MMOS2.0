@@ -2970,6 +2970,14 @@ export interface components {
         };
         /** TrialListItem */
         TrialListItem: {
+            /** Can Complete Retrospective */
+            can_complete_retrospective: boolean;
+            /** Can Record Result */
+            can_record_result: boolean;
+            /** Failure Reason */
+            failure_reason: string;
+            /** Material Url */
+            material_url: string;
             /** Project Code */
             project_code: string;
             /** Project Id */
@@ -2980,6 +2988,8 @@ export interface components {
             project_status: string;
             /** Result */
             result: string;
+            /** Retrospective Content */
+            retrospective_content: string;
             /** Started At */
             started_at: string | null;
             /** Status */
@@ -2991,6 +3001,8 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /** Version */
+            version: number;
         };
         /** TrialOut */
         TrialOut: {
@@ -3018,6 +3030,8 @@ export interface components {
             result: string;
             /** Retrospective Completed At */
             retrospective_completed_at: string | null;
+            /** Retrospective Content */
+            retrospective_content: string;
             /** Revisions */
             revisions: components["schemas"]["TrialResultRevisionOut"][];
             /** Started At */
@@ -3137,6 +3151,20 @@ export interface components {
         };
         /** TrialRetrospectiveComplete */
         TrialRetrospectiveComplete: {
+            /** Failure Reason */
+            failure_reason: string;
+            /**
+             * Material Url
+             * @default
+             */
+            material_url: string;
+            /** Retrospective Content */
+            retrospective_content: string;
+            /** Version */
+            version: number;
+        };
+        /** TrialRetrospectiveStart */
+        TrialRetrospectiveStart: {
             /** Version */
             version: number;
         };
@@ -4271,6 +4299,7 @@ export interface operations {
                 search?: string;
                 offset?: number;
                 limit?: number;
+                status?: "QUOTING" | null;
             };
             header?: never;
             path?: never;
@@ -5597,7 +5626,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["TrialRetrospectiveComplete"];
+                "application/json": components["schemas"]["TrialRetrospectiveStart"];
             };
         };
         responses: {

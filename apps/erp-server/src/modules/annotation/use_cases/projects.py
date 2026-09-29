@@ -27,10 +27,12 @@ from .preflight import downstream_blockers
 from .status import transition_project_status
 
 
-def projects(actor, *, search="", offset=0, limit=50):
+def projects(actor, *, search="", status=None, offset=0, limit=50):
     rows = search_projects(visible_projects(actor), search).select_related(
         "customer", "requirement", "pm", "parent"
     )
+    if status is not None:
+        rows = rows.filter(status=status)
     return {
         "count": rows.count(),
         "items": [

@@ -1,20 +1,17 @@
 import { useCallback, useState } from "react";
-import {
-  Alert, Button, Descriptions, Divider, Form, Input, Modal, Popconfirm,
-  Select, Space, Table, Tag,
-} from "antd";
+import { Button, Descriptions, Divider, Space, Table, Tag } from "antd";
 import { EntityListPage, ObjectDetailPage } from "@enterprise-erp/ui";
 import { api, type Schema } from "./api";
 import { ResourceState } from "./ResourceState";
-import { useMutation, useResource } from "./useResource";
+import { useResource } from "./useResource";
 import { projectStatusLabel } from "./fieldDefinitions";
+import { TrialActions } from "./TrialActions";
 
 type TrialListItem = Schema["TrialListItem"];
-type TrialResultFields = Omit<Schema["TrialResultInput"], "version">;
 
 const statusLabels: Record<string, string> = {
   IN_PROGRESS: "试标中",
-  RETROSPECTIVE: "待复盘确认",
+  RETROSPECTIVE: "复盘中",
   SUCCEEDED: "试标成功",
   FAILED: "试标失败",
 };
@@ -44,7 +41,7 @@ export function TrialsList({ navigate }: { navigate: (path: string) => void }) {
           rowKey="trial_id"
           dataSource={state.data.items}
           locale={{ emptyText: "暂无试标" }}
-          scroll={{ x: 760 }}
+          scroll={{ x: 980 }}
           pagination={{
             current: page,
             pageSize: 20,
@@ -84,6 +81,11 @@ export function TrialsList({ navigate }: { navigate: (path: string) => void }) {
             },
             { title: "开始时间", dataIndex: "started_at", render: shownDate },
             { title: "更新时间", dataIndex: "updated_at", render: shownDate },
+            {
+              title: "操作",
+              key: "actions",
+              render: (_, row) => <TrialActions trial={row} onChanged={state.reload} onDenied={state.deny} />,
+            },
           ]}
         />
       )}
@@ -101,32 +103,9 @@ export function TrialDetail({
   const state = useResource(
     useCallback((signal: AbortSignal) => api.trial(id, signal), [id]),
   );
-  const mutation = useMutation(state.deny);
-  const [resultOpen, setResultOpen] = useState(false);
-  const [form] = Form.useForm<TrialResultFields>();
   if (!state.data)
     return <ResourceState error={state.error} reload={state.reload} />;
   const trial = state.data;
-  const refresh = () => {
-    setResultOpen(false);
-    form.resetFields();
-    state.reload();
-  };
-  const recordResult = () => {
-    void form.validateFields().then((values) =>
-      mutation.run(
-        () => api.recordTrialResult(trial.trial_id, {
-          version: trial.version,
-          result: values.result,
-          failure_reason: values.failure_reason ?? "",
-          lessons_learned: values.lessons_learned ?? "",
-          improvement_actions: values.improvement_actions ?? "",
-          material_url: values.material_url ?? "",
-        }),
-        refresh,
-      ),
-    ).catch(() => undefined);
-  };
 
   return (
     <ObjectDetailPage
@@ -135,28 +114,8 @@ export function TrialDetail({
       actions={
         <Space wrap>
           <Button onClick={() => navigate("/trials")}>返回试标列表</Button>
-          <Button onClick={refresh}>刷新试标</Button>
-          {trial.can_record_result && (
-            <Button type="primary" onClick={() => setResultOpen(true)}>登记试标结果</Button>
-          )}
-          {trial.can_start_retrospective && (
-            <Button loading={mutation.pending} onClick={() => void mutation.run(
-              () => api.startTrialRetrospective(trial.trial_id, trial.version), refresh,
-            )}>进入复盘</Button>
-          )}
-          {trial.can_complete_retrospective && (
-            <Popconfirm
-              title="确认复盘已完成？"
-              description="确认后项目进入“项目结束”，不能再次发起试标。"
-              okText="确认结束"
-              cancelText="取消"
-              onConfirm={() => void mutation.run(
-                () => api.completeTrialRetrospective(trial.trial_id, trial.version), refresh,
-              )}
-            >
-              <Button type="primary" loading={mutation.pending}>确认复盘完成并结束项目</Button>
-            </Popconfirm>
-          )}
+          <Button onClick={state.reload}>刷新试标</Button>
+          <TrialActions trial={trial} onChanged={state.reload} onDenied={state.deny} />
         </Space>
       }
     >
@@ -171,47 +130,11 @@ export function TrialDetail({
         { key: "first-result", label: "首次登记时间", children: shownDate(trial.first_result_at) },
         { key: "retrospective", label: "复盘完成时间", children: shownDate(trial.retrospective_completed_at) },
         { key: "failure", label: "失败原因", children: shown(trial.failure_reason) },
+        { key: "content", label: "失败复盘内容", children: shown(trial.retrospective_content) },
         { key: "lessons", label: "经验教训", children: shown(trial.lessons_learned) },
         { key: "actions", label: "改进措施", children: shown(trial.improvement_actions) },
         { key: "material", label: "材料链接", children: shown(trial.material_url) },
       ]} />
-      {mutation.error && !resultOpen && (
-        <Alert type="error" title={mutation.error.message} style={{ marginTop: 16 }} />
-      )}
-      <Modal
-        title="登记试标结果"
-        open={resultOpen}
-        onCancel={() => { setResultOpen(false); form.resetFields(); }}
-        onOk={recordResult}
-        okText="确认登记"
-        okButtonProps={{ loading: mutation.pending }}
-        destroyOnHidden
-      >
-        {mutation.error && <Alert type="error" title={mutation.error.message} style={{ marginBottom: 16 }} />}
-        <Form<TrialResultFields> form={form} layout="vertical">
-          <Form.Item name="result" label="试标结果" rules={[{ required: true, message: "请选择试标结果" }]}>
-            <Select options={[{ value: "SUCCESS", label: "试标成功" }, { value: "FAILURE", label: "试标失败" }]} />
-          </Form.Item>
-          <Form.Item noStyle shouldUpdate={(previous, current) => previous.result !== current.result}>
-            {({ getFieldValue }) => getFieldValue("result") === "FAILURE" && (
-              <>
-                <Form.Item name="failure_reason" label="失败原因" rules={[{ required: true, whitespace: true }]}>
-                  <Input.TextArea rows={2} maxLength={4000} />
-                </Form.Item>
-                <Form.Item name="lessons_learned" label="经验总结" rules={[{ required: true, whitespace: true }]}>
-                  <Input.TextArea rows={2} maxLength={4000} />
-                </Form.Item>
-                <Form.Item name="improvement_actions" label="改进措施" rules={[{ required: true, whitespace: true }]}>
-                  <Input.TextArea rows={2} maxLength={4000} />
-                </Form.Item>
-                <Form.Item name="material_url" label="复盘材料链接" rules={[{ type: "url", message: "请输入有效链接" }]}>
-                  <Input maxLength={2000} />
-                </Form.Item>
-              </>
-            )}
-          </Form.Item>
-        </Form>
-      </Modal>
       <Divider titlePlacement="left">结果修订历史</Divider>
       {trial.revisions.length === 0 ? (
         <p>暂无结果修订记录</p>

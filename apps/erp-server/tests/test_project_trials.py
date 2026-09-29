@@ -47,6 +47,80 @@ def _record_result(client, trial, **overrides):
     )
 
 
+def test_new_trial_outcomes_and_pm_retrospective_submission():
+    _pmo, pm, project, trial = _approved_trial()
+    failed = _record_result(pm, trial, result="FAILURE")
+    assert failed.status_code == 200, failed.content
+    assert failed.json()["project_status"] == "RETROSPECTIVE"
+    assert failed.json()["can_complete_retrospective"] is True
+
+    listed = pm.get("/api/v1/annotation-projects/trials").json()["items"][0]
+    assert listed["project_status"] == "RETROSPECTIVE"
+    assert listed["version"] == failed.json()["version"]
+    assert listed["can_complete_retrospective"] is True
+
+    invalid = pm.post(
+        f"/api/v1/annotation-projects/trials/{trial.pk}/retrospective/complete",
+        {
+            "version": failed.json()["version"],
+            "failure_reason": " ",
+            "retrospective_content": "复盘",
+        },
+        content_type="application/json",
+    )
+    assert invalid.status_code == 422
+    bad_url = pm.post(
+        f"/api/v1/annotation-projects/trials/{trial.pk}/retrospective/complete",
+        {
+            "version": failed.json()["version"],
+            "failure_reason": "样本问题",
+            "retrospective_content": "增加预检",
+            "material_url": "file:///private/report",
+        },
+        content_type="application/json",
+    )
+    assert bad_url.status_code == 422
+    project.refresh_from_db()
+    assert project.status == "RETROSPECTIVE"
+    completed = pm.post(
+        f"/api/v1/annotation-projects/trials/{trial.pk}/retrospective/complete",
+        {
+            "version": failed.json()["version"],
+            "failure_reason": "样本问题",
+            "retrospective_content": "增加试标样本预检",
+            "material_url": "https://example.test/review",
+        },
+        content_type="application/json",
+    )
+    assert completed.status_code == 200, completed.content
+    assert completed.json()["project_status"] == "ENDED"
+    assert completed.json()["retrospective_content"] == "增加试标样本预检"
+    project.refresh_from_db()
+    assert project.status == "ENDED"
+    assert project.ended_on is not None
+    assert pm.get("/api/v1/annotation-projects/trials").json()["count"] == 1
+    repeated = pm.post(
+        f"/api/v1/annotation-projects/trials/{trial.pk}/retrospective/complete",
+        {
+            "version": failed.json()["version"],
+            "failure_reason": "样本问题",
+            "retrospective_content": "增加预检",
+        },
+        content_type="application/json",
+    )
+    assert repeated.status_code == 409
+
+
+def test_trial_success_enters_quoting_list():
+    _pmo, pm, project, trial = _approved_trial()
+    succeeded = _record_result(pm, trial)
+    assert succeeded.status_code == 200, succeeded.content
+    assert succeeded.json()["project_status"] == "QUOTING"
+    quoting = pm.get("/api/v1/annotation-projects/projects?status=QUOTING")
+    assert quoting.status_code == 200
+    assert [row["project_id"] for row in quoting.json()["items"]] == [project.pk]
+
+
 def test_trial_list_excludes_orphans_and_obeys_project_scope():
     pmo, pm, project, trial = _approved_trial()
     ProjectTrial.objects.create(project=None)
@@ -131,7 +205,7 @@ def test_trial_detail_obeys_project_scope_and_exposes_no_manual_time_actions():
     )
 
 
-def test_success_result_uses_server_time_and_stops_before_quoting():
+def test_success_result_uses_server_time_and_enters_quoting():
     _pmo, pm, project, trial = _approved_trial()
     rejected = _record_result(
         pm,
@@ -151,7 +225,7 @@ def test_success_result_uses_server_time_and_stops_before_quoting():
     result_at = datetime.fromisoformat(body["first_result_at"])
     assert before <= result_at <= after
     project.refresh_from_db()
-    assert project.status == "TRIAL_SUCCEEDED"
+    assert project.status == "QUOTING"
     assert ProjectStatusHistory.objects.filter(project=project).count() == 2
     from modules.annotation.models import ProjectTrialResultRevision
 
@@ -162,78 +236,23 @@ def test_success_result_uses_server_time_and_stops_before_quoting():
     assert revision.recorded_at == trial.first_result_at
 
 
-def test_failure_requires_complete_retrospective_material_and_pmo_completion():
-    pmo, pm, project, trial = _approved_trial()
-    incomplete = _record_result(
-        pm,
-        trial,
-        result="FAILURE",
-        failure_reason="样本不符合预期",
-        improvement_actions="调整规则后再评估",
-    )
-    assert incomplete.status_code == 422
-    trial.refresh_from_db()
-    project.refresh_from_db()
-    assert trial.status == "IN_PROGRESS"
-    assert project.status == "TRIAL"
-
-    failed = _record_result(
-        pm,
-        trial,
-        result="FAILURE",
-        failure_reason="样本不符合预期",
-        lessons_learned="前置样本检查不足",
-        improvement_actions="增加样本预检清单",
-        material_url="https://example.test/retrospective",
-    )
+def test_failure_stays_in_trial_list_until_pm_submits_retrospective():
+    _pmo, pm, project, trial = _approved_trial()
+    failed = _record_result(pm, trial, result="FAILURE")
     assert failed.status_code == 200, failed.content
     failed_body = failed.json()
     assert failed_body["status"] == "RETROSPECTIVE"
-    assert failed_body["project_status"] == "TRIAL_FAILED"
+    assert failed_body["project_status"] == "RETROSPECTIVE"
     first_result_at = failed_body["first_result_at"]
     project.refresh_from_db()
-    assert project.status == "TRIAL_FAILED"
-
-    denied_start = pm.post(
-        f"/api/v1/annotation-projects/trials/{trial.pk}/retrospective/start",
-        {"version": failed_body["version"]},
-        content_type="application/json",
-    )
-    assert denied_start.status_code == 403
-
-    premature = pmo.post(
-        f"/api/v1/annotation-projects/trials/{trial.pk}/retrospective/complete",
-        {"version": failed_body["version"]},
-        content_type="application/json",
-    )
-    assert premature.status_code == 409
-
-    started = pmo.post(
-        f"/api/v1/annotation-projects/trials/{trial.pk}/retrospective/start",
-        {"version": failed_body["version"]},
-        content_type="application/json",
-    )
-    assert started.status_code == 200, started.content
-    assert started.json()["project_status"] == "RETROSPECTIVE"
-    assert started.json()["can_complete_retrospective"] is True
-    project.refresh_from_db()
     assert project.status == "RETROSPECTIVE"
-    repeated_start = pmo.post(
-        f"/api/v1/annotation-projects/trials/{trial.pk}/retrospective/start",
-        {"version": started.json()["version"]},
-        content_type="application/json",
-    )
-    assert repeated_start.status_code == 409
-
-    denied = pm.post(
+    completed = pm.post(
         f"/api/v1/annotation-projects/trials/{trial.pk}/retrospective/complete",
-        {"version": started.json()["version"]},
-        content_type="application/json",
-    )
-    assert denied.status_code == 403
-    completed = pmo.post(
-        f"/api/v1/annotation-projects/trials/{trial.pk}/retrospective/complete",
-        {"version": started.json()["version"]},
+        {
+            "version": failed_body["version"],
+            "failure_reason": "样本不符",
+            "retrospective_content": "增加预检",
+        },
         content_type="application/json",
     )
     assert completed.status_code == 200, completed.content
@@ -251,7 +270,7 @@ def test_failure_requires_complete_retrospective_material_and_pmo_completion():
         ProjectStatusHistory.objects.filter(project=project)
         .order_by("history_id")
         .values_list("to_status", flat=True)
-    ) == ["TRIAL", "TRIAL_FAILED", "RETROSPECTIVE", "ENDED"]
+    ) == ["TRIAL", "RETROSPECTIVE", "ENDED"]
 
 
 def test_result_can_only_be_recorded_once_by_pm():
@@ -278,15 +297,16 @@ def test_pmo_can_correct_failure_to_success_before_review_finishes():
         lessons_learned="经验总结",
         improvement_actions="改进措施",
     ).json()
+    assert failed["retrospective_content"] == "经验总结：经验总结\n改进措施：改进措施"
     corrected = pmo.post(
         f"/api/v1/annotation-projects/trials/{trial.pk}/correction",
         {"version": failed["version"], "result": "SUCCESS", "reason": "结果复核纠正"},
         content_type="application/json",
     )
     assert corrected.status_code == 200, corrected.content
-    assert corrected.json()["project_status"] == "TRIAL_SUCCEEDED"
+    assert corrected.json()["project_status"] == "QUOTING"
     project.refresh_from_db()
-    assert project.status == "TRIAL_SUCCEEDED"
+    assert project.status == "QUOTING"
 
 
 def test_pmo_can_correct_result_before_completion_without_overwriting_first_time():
@@ -311,7 +331,7 @@ def test_pmo_can_correct_result_before_completion_without_overwriting_first_time
     assert corrected.json()["status"] == "RETROSPECTIVE"
     assert corrected.json()["first_result_at"] == first_result_at
     project.refresh_from_db()
-    assert project.status == "TRIAL_FAILED"
+    assert project.status == "RETROSPECTIVE"
     from modules.annotation.models import ProjectTrialResultRevision
 
     revisions = list(ProjectTrialResultRevision.objects.filter(trial=trial).order_by("revision"))
@@ -332,14 +352,13 @@ def test_completed_failure_cannot_be_reopened_by_correction():
         lessons_learned="经验总结",
         improvement_actions="改进措施",
     ).json()
-    started = pmo.post(
-        f"/api/v1/annotation-projects/trials/{trial.pk}/retrospective/start",
-        {"version": failed["version"]},
-        content_type="application/json",
-    ).json()
     completed = pmo.post(
         f"/api/v1/annotation-projects/trials/{trial.pk}/retrospective/complete",
-        {"version": started["version"]},
+        {
+            "version": failed["version"],
+            "failure_reason": "失败原因",
+            "retrospective_content": "复盘内容",
+        },
         content_type="application/json",
     ).json()
 

@@ -8,11 +8,11 @@
 历史 V1 兼容创建 → WAITING_TRIAL（待试标）→ VOIDED（已作废）
 
 新需求池 → 承接申请 → PMO 审核通过 → TRIAL（试标中）
-TRIAL → TRIAL_SUCCEEDED（试标成功，本期停止推进）
-TRIAL → TRIAL_FAILED（试标失败）→ RETROSPECTIVE（项目复盘）→ ENDED（项目结束）
+TRIAL → QUOTING（试标通过，报价中）
+TRIAL → RETROSPECTIVE（试标失败，复盘中）→ ENDED（提交失败复盘，项目结束）
 ```
 
-新流程项目必须经过需求承接和 ERP 内部固定 PMO 审核，不得通过旧创建接口绕过。审核通过后以同一服务端时间创建项目、试标和审核事实。试标成功不会自动进入报价；失败必须先由 PM 填写完整复盘材料，再由 PMO 确认结束。历史兼容项目仍保留原有待试标与受限作废能力。
+新流程项目必须经过需求承接和 ERP 内部固定 PMO 审核，不得通过旧创建接口绕过。审核通过后以同一服务端时间创建项目、试标和审核事实。当前 PM 或 PMO 登记试标通过后项目进入报价中；登记失败后进入复盘中，提交失败复盘即结束项目。历史兼容项目仍保留原有待试标与受限作废能力。
 
 ## 状态字典
 
@@ -20,11 +20,11 @@ TRIAL → TRIAL_FAILED（试标失败）→ RETROSPECTIVE（项目复盘）→ E
 | --- | --- | --- | --- |
 | `WAITING_TRIAL` | 待试标 | 项目已建档，尚未进入试标作业 | V1 已开放 |
 | `TRIAL` | 试标中 | PMO 审核通过，试标作业已开始 | P3/P4 已开放 |
-| `TRIAL_SUCCEEDED` | 试标成功 | 结果已登记成功；后续报价尚未开放 | P4 已开放停止点 |
-| `TRIAL_FAILED` | 试标失败 | 失败结果及三项复盘材料已登记，等待进入复盘 | P4 已开放 |
-| `RETROSPECTIVE` | 项目复盘 | PMO 已开始复盘，尚未确认完成 | P4 已开放 |
+| `TRIAL_SUCCEEDED` | 试标成功 | 历史中间态，新记录不进入 | 兼容历史 |
+| `TRIAL_FAILED` | 试标失败 | 历史中间态，新记录不进入 | 兼容历史 |
+| `RETROSPECTIVE` | 复盘中 | 失败结果已登记，等待填写失败复盘 | 已开放 |
 | `ENDED` | 项目结束 | 失败复盘已完成，不允许重新试标 | P4 已开放终态 |
-| `QUOTING` | 报价中 | 试标评审通过，进入报价过程 | 预留，未开放 |
+| `QUOTING` | 报价中 | 试标通过，出现在报价管理列表；报价填报尚未开放 | 已开放列表 |
 | `ESTABLISHED` | 已立项 | 报价内审与客户确认均完成 | 预留，未开放 |
 | `OPERATING` | 执行中 | 进入交付执行跟踪 | 预留，未开放 |
 | `ACCEPTING` | 验收中 | 已提交交付结果，等待验收 | 预留，未开放 |
@@ -45,13 +45,11 @@ TRIAL → TRIAL_FAILED（试标失败）→ RETROSPECTIVE（项目复盘）→ E
 | 无 | `TRIAL` | 新申请经 PMO 审核通过；项目、试标、审核动作和历史原子写入 | 开放 |
 | `WAITING_TRIAL` | `VOIDED` | PMO 作废；原因、版本、子项目和下游阻断检查通过 | 开放 |
 | `WAITING_TRIAL` | `TRIAL` | 旧项目进入试标的命令尚未提供 | 预留 |
-| `TRIAL` | `TRIAL_SUCCEEDED` | 当前 PM 或 PMO 首次登记成功；系统记录时间和不可变版本 | 开放 |
-| `TRIAL` | `TRIAL_FAILED` | 当前 PM 或 PMO 登记失败，三项复盘材料完整 | 开放 |
-| `TRIAL_SUCCEEDED` | `TRIAL_FAILED` | PMO 更正为失败，原因和失败材料完整 | 开放 |
-| `TRIAL_FAILED` | `RETROSPECTIVE` | PMO 开始失败复盘；结果及材料完整 | 开放 |
-| `TRIAL_FAILED` | `TRIAL_SUCCEEDED` | PMO 在复盘完成前纠正错误结果，保留版本历史 | 开放 |
-| `RETROSPECTIVE` | `TRIAL_SUCCEEDED` | PMO 在复盘完成前更正为成功，保留首个结果时间和版本历史 | 开放 |
-| `RETROSPECTIVE` | `ENDED` | PMO 确认失败复盘完成，系统写入结束日期 | 开放 |
+| `TRIAL` | `QUOTING` | 当前 PM 或 PMO 登记通过，系统记录时间和不可变结果版本 | 开放 |
+| `TRIAL` | `RETROSPECTIVE` | 当前 PM 或 PMO 登记失败，等待提交复盘 | 开放 |
+| `QUOTING` | `RETROSPECTIVE` | PMO 在复盘完成前更正为失败，保留结果版本 | 开放 |
+| `RETROSPECTIVE` | `QUOTING` | PMO 在复盘完成前更正为成功，保留结果版本 | 开放 |
+| `RETROSPECTIVE` | `ENDED` | 当前 PM 或 PMO 提交失败原因和复盘内容，系统写入结束日期 | 开放 |
 | `TRIAL` | `CANCELLED` | 试标阶段确认经营取消并留存原因 | 预留 |
 | `QUOTING` | `ESTABLISHED` | 报价内审和客户确认完成，满足 G4 | 预留 |
 | `QUOTING` | `CANCELLED` | 报价阶段经营取消并留存原因 | 预留 |
@@ -64,19 +62,19 @@ TRIAL → TRIAL_FAILED（试标失败）→ RETROSPECTIVE（项目复盘）→ E
 | `ACCEPTING` | `CANCELLED` | 验收阶段终止经营并完成影响处理 | 预留 |
 | `SETTLING` | `CLOSED` | G6 经营结清条件全部完成 | 预留 |
 
-`ENDED`、`VOIDED`、`CANCELLED`、`CLOSED` 是终态，不允许编辑、改派或恢复。`TRIAL_SUCCEEDED` 是本期交付停止点，但不是最终经营终态；后续报价能力开放前不得自动推进。状态不能通过普通资料 PATCH 直接写入；当前试标转移只能调用登记结果、进入复盘、完成复盘或纠正结果命令，并校验数据范围、角色、版本和业务材料，追加状态历史与审计。
+`ENDED`、`VOIDED`、`CANCELLED`、`CLOSED` 是终态，不允许编辑、改派或恢复。报价管理目前只展示报价中项目，不提供报价填报或审批。状态不能通过普通资料 PATCH 直接写入；试标转移由登记结果、提交复盘或纠正结果命令触发，并校验数据范围、角色、版本和业务材料，追加状态历史与审计。
 
 ## 阶段门
 
 阶段门是推进状态所需的证据和决策，不是状态本身，也不与状态一对一映射：
 
 - 新流程的 PMO 审核通过直接创建 `TRIAL` 项目，不另建通用 G2 接口。
-- P4 的成功结果停止在 `TRIAL_SUCCEEDED`，G3 与 `QUOTING` 尚未开放。
+- 试标通过直接进入 `QUOTING`；报价管理当前只提供项目列表。
 - G4 支持 `QUOTING → ESTABLISHED`。
 - G5 覆盖验收决策，支持 `ACCEPTING → SETTLING`。
 - G6 支持 `SETTLING → CLOSED`。
 
-当前不实现阶段门表、报价、验收、结算或关闭入口。试标结果由 `ProjectTrial` 保存当前态，由 `ProjectTrialResultRevision` 追加保存首次结果和每次 PMO 更正；项目状态历史只记录生命周期变化，不能代替试标结果版本。
+当前不实现阶段门表、报价填报、验收、结算或关闭入口。试标结果由 `ProjectTrial` 保存当前态，由 `ProjectTrialResultRevision` 追加保存首次结果和每次 PMO 更正；失败复盘内容保存在当前试标记录并保留审计，项目状态历史只记录生命周期变化，不能代替试标结果版本。
 
 ## 错误与历史规则
 
@@ -85,9 +83,9 @@ TRIAL → TRIAL_FAILED（试标失败）→ RETROSPECTIVE（项目复盘）→ E
 - 当前状态、版本、子项目、下游关联或阶段证据不满足：409。
 - 失败转移不修改项目、不增加状态历史，不写半条审计。
 - 首次结果时间由服务器生成且永久保留；客户端提交时间字段会被拒绝。
-- 失败结果必须同时填写失败原因、经验总结和改进措施；材料链接可选且仅接受 HTTP(S)。
-- 当前 PM 只能首次登记，不能更正、开始或完成复盘；PMO 可代登记、在复盘完成前更正，并负责开始和确认复盘。
+- 登记失败结果可先不填写复盘；提交复盘必须填写试标失败原因和失败复盘内容，资料链接可选且仅接受 HTTP(S)。
+- 当前 PM 和 PMO 均可登记结果、提交复盘；仅 PMO 可在项目结束前更正结果。
 - 并发登记使用数据库行锁和版本校验，只允许一个请求成功；项目、试标、结果版本、状态历史和审计处于同一事务。
 - 状态历史追加保存；创建的原状态为空值，前端显示为 `—`。
 - legacy 数据不自动回填、不伪造项目状态；预检只报告问题类型、数量和记录 ID。
-- 已完成失败复盘的旧 `TRIAL_FAILED` 记录通过新迁移转为 `ENDED`，追加系统迁移状态历史；旧 `RETROSPECTIVE` 待确认记录保持原状态，可直接完成复盘。
+- 已完成失败复盘的旧 `TRIAL_FAILED` 记录保持先前迁移后的 `ENDED`。旧 `TRIAL_SUCCEEDED` 迁入 `QUOTING`，未完成的 `TRIAL_FAILED` 迁入 `RETROSPECTIVE`；旧复盘字段合并预填到新内容字段，保留原结果版本。

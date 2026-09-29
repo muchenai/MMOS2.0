@@ -70,6 +70,7 @@ V1_ADDITIONS = {
         "first_result_at",
         "retrospective_completed_at",
         "failure_reason",
+        "retrospective_content",
         "lessons_learned",
         "improvement_actions",
         "material_url",

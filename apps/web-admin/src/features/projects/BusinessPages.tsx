@@ -48,7 +48,7 @@ export default function BusinessPages({
   if (path === "/trials" && capabilities.can_view_projects)
     return <TrialsList navigate={navigate} />;
   if (capabilities.can_view_projects) {
-    if (path === "/quotations") return <ReservedStagePage title="报价管理" />;
+    if (path === "/quotations") return <ProjectList manageAll={false} quoting navigate={navigate} />;
     if (path === "/acceptances") return <ReservedStagePage title="验收管理" />;
     if (path === "/invoices") return <ReservedStagePage title="开票管理" />;
   }
