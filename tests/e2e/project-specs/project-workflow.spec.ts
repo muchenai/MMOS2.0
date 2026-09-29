@@ -27,6 +27,20 @@ async function choose(page: Page, label: string, text: string) {
     .click();
 }
 
+test("requirement create breadcrumb returns to the requirement list", async ({ browser }) => {
+  const pmo = await asRole(browser, "pmo");
+  try {
+    await pmo.page.goto("/requirements/new");
+    const breadcrumb = pmo.page.getByRole("navigation", { name: "当前位置" });
+    await expect(breadcrumb.getByText("创建需求", { exact: true })).toBeVisible();
+    await breadcrumb.getByRole("link", { name: "需求列表" }).click();
+    await expect(pmo.page).toHaveURL(/\/requirements$/);
+    await expect(pmo.page.getByRole("heading", { name: "需求列表" })).toBeVisible();
+  } finally {
+    await pmo.context.close();
+  }
+});
+
 test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history", async ({
   browser,
 }, info) => {
