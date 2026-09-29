@@ -3,6 +3,24 @@ import { describe, expect, it, vi } from "vitest";
 import { AppShell } from "@enterprise-erp/ui";
 
 describe("AppShell", () => {
+  it("keeps the supplied title when the no-logo sidebar is collapsed", () => {
+    render(
+      <AppShell
+        title="MMOS"
+        displayName="测试员工"
+        items={[]}
+        activeKey="/"
+        onNavigate={vi.fn()}
+        onLogout={vi.fn()}
+      >
+        内容
+      </AppShell>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "折叠侧栏" }));
+    expect(document.querySelector(".erp-brand")?.textContent).toBe("MMOS");
+  });
+
   it("renders grouped navigation and reports the selected child path", () => {
     const navigate = vi.fn();
 
