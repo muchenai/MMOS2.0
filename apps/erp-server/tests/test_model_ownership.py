@@ -29,6 +29,7 @@ V1_ADDITIONS = {
         "is_legacy",
     },
     "ProjectRequirement": {
+        "requirement_code",
         "name",
         "source_text",
         "customer",

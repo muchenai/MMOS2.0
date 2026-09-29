@@ -129,6 +129,9 @@ function RequirementForm({
           ),
           customer_id: current?.customer_id ?? values.customer_id,
           source_text: current?.source_text ?? values.source_text ?? "",
+          ...(!current
+            ? { requirement_code: String(values.requirement_code ?? "").trim() || null }
+            : {}),
         } as Schema["RequirementInput"];
         void mutation.run(() => api.saveRequirement(body, current), onSaved);
       }}
@@ -160,8 +163,28 @@ function RequirementForm({
       <div className="requirement-fields-panel">
         <Alert
           type="info"
-          title="客户在创建后不可修改。密级仅作为资料标记；效率、准确率与工时按业务描述填写。"
+          title="客户与需求 ID 在创建后不可修改。密级仅作为资料标记；效率、准确率与工时按业务描述填写。"
         />
+        {current ? (
+          <Form.Item label="需求 ID">
+            <Input value={current.requirement_code ?? String(current.id)} disabled />
+          </Form.Item>
+        ) : (
+          <Form.Item
+            name="requirement_code"
+            label="需求 ID"
+            extra="可从原文识别；留空由系统生成。创建后不可修改。"
+            rules={[
+              { max: 64, message: "需求 ID 最多 64 个字符" },
+              {
+                pattern: /^[A-Za-z0-9][A-Za-z0-9-]*$/,
+                message: "需求 ID 只能包含字母、数字和连字符，且须以字母或数字开头",
+              },
+            ]}
+          >
+            <Input maxLength={64} placeholder="例如 REQ-2026-001" />
+          </Form.Item>
+        )}
         {current ? (
           <p>客户编号：{current.customer_id}（不可修改）</p>
         ) : (
@@ -187,6 +210,7 @@ function RequirementForm({
           htmlType="submit"
           loading={mutation.pending}
           disabled={
+            !!current &&
             !!mutation.error &&
             "status" in mutation.error &&
             mutation.error.status === 409
@@ -249,7 +273,7 @@ export function RequirementDetail({
   return (
     <ObjectDetailPage
       title={row.name}
-      description={`需求版本 ${row.version} · 客户编号 ${row.customer_id}`}
+      description={`需求 ID ${row.requirement_code ?? row.id} · 需求版本 ${row.version} · 客户编号 ${row.customer_id}`}
       actions={
         <Space>
           <Button onClick={() => navigate("/requirements")}>
@@ -379,7 +403,7 @@ export function RequirementsList({
         />}
         <Input.Search
           aria-label="搜索需求"
-          placeholder="搜索需求名称"
+          placeholder="搜索需求名称或需求 ID"
           onSearch={(value) => {
             setSearch(value);
             setPage(1);
@@ -407,6 +431,7 @@ export function RequirementsList({
             },
           }}
           columns={[
+            { title: "需求 ID", dataIndex: "requirement_code", render: (value: string | null, row) => <CodeValue value={value ?? row.id} /> },
             {
               title: "需求名称",
               dataIndex: "name",

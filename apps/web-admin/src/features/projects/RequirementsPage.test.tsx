@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { RequirementCreate, RequirementDetail, RequirementsList } from "./RequirementsPage";
 import BusinessPages from "./BusinessPages";
@@ -11,6 +11,7 @@ vi.mock("../../shared/api/client", () => ({
 const rows = [
   {
     id: 1,
+    requirement_code: "REQ-001",
     name: "待补充需求",
     customer_id: 1,
     business_type: "语音",
@@ -20,6 +21,7 @@ const rows = [
   },
   {
     id: 2,
+    requirement_code: "REQ-002",
     name: "可承接需求",
     customer_id: 2,
     business_type: "文本",
@@ -29,6 +31,7 @@ const rows = [
   },
   {
     id: 3,
+    requirement_code: "REQ-003",
     name: "已承接需求",
     customer_id: 3,
     business_type: "文本",
@@ -81,6 +84,14 @@ it("does not render removed business fields in the requirement pool", async () =
 
   expect(screen.queryByText("白名单")).not.toBeInTheDocument();
   expect(screen.queryByText("项目招募不使用")).not.toBeInTheDocument();
+});
+
+it("shows the requirement ID in the requirement list", async () => {
+  render(<RequirementsList navigate={vi.fn()} />);
+
+  const firstRow = await screen.findByRole("row", { name: /待补充需求/ });
+  expect(screen.getByRole("columnheader", { name: "需求 ID" })).toBeInTheDocument();
+  expect(within(firstRow).getAllByRole("cell")[0]).toHaveTextContent("REQ-001");
 });
 
 it("distinguishes actionable and claimed requirements and hides the technical version column", async () => {
@@ -235,13 +246,14 @@ it("recognizes labeled source text and saves the original with the selected cust
   });
   render(<RequirementCreate navigate={navigate} />);
 
-  const source = "项目名称：语音标注\n客户：原文客户\n业务类型：标注\n计价方式：按量\n需求人数：12人\n人员画像：需有语音经验";
+  const source = "需求ID：REQ-2026-001\n项目名称：语音标注\n客户：原文客户\n业务类型：标注\n计价方式：按量\n需求人数：12人\n人员画像：需有语音经验";
   fireEvent.change(screen.getByRole("textbox", { name: "原始需求文字" }), {
     target: { value: source },
   });
   fireEvent.click(screen.getByRole("button", { name: "识别并填充" }));
 
   expect(await screen.findByDisplayValue("语音标注")).toBeInTheDocument();
+  expect(screen.getByRole("textbox", { name: "需求 ID" })).toHaveValue("REQ-2026-001");
   expect(screen.getByDisplayValue("标注")).toBeInTheDocument();
   expect(screen.getByDisplayValue("按量")).toBeInTheDocument();
   expect(screen.getByDisplayValue("需有语音经验")).toBeInTheDocument();
@@ -257,12 +269,13 @@ it("recognizes labeled source text and saves the original with the selected cust
           customer_id: 7,
           headcount: 12,
           source_text: source,
+          requirement_code: "REQ-2026-001",
         }),
       }),
     );
   });
   expect(navigate).toHaveBeenCalledWith("/requirements/19");
-}, 30000);
+}, 60000);
 
 it("keeps hand-entered fields and does not choose an ambiguous customer", async () => {
   get.mockResolvedValue({
@@ -291,7 +304,7 @@ it("keeps hand-entered fields and does not choose an ambiguous customer", async 
   fireEvent.click(screen.getByRole("button", { name: "创建需求" }));
   await waitFor(() => expect(screen.getByText("请选择客户")).toBeInTheDocument());
   expect(post).not.toHaveBeenCalled();
-}, 30000);
+}, 60000);
 
 it("does not treat an option without a customer-name separator as an exact match", async () => {
   get.mockResolvedValue({

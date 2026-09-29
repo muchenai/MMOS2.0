@@ -101,7 +101,9 @@ def requirements(actor, *, search="", offset=0, limit=50, status=None):
         or (project_has_permission(actor, "annotation.view_project") and active_person_id(actor))
     ):
         raise PermissionDenied
-    rows = ProjectRequirement.objects.filter(is_legacy=False, name__icontains=search)
+    rows = ProjectRequirement.objects.filter(is_legacy=False).filter(
+        Q(name__icontains=search) | Q(requirement_code__icontains=search)
+    )
     if not is_pmo:
         rows = rows.filter(status="AVAILABLE", customer__status="ACTIVE")
     if status == "DRAFT":
@@ -124,7 +126,11 @@ def available_requirements(actor, *, search="", offset=0, limit=50):
             status="AVAILABLE",
             customer__status="ACTIVE",
         )
-        .filter(Q(name__icontains=search) | Q(customer__customer_name__icontains=search))
+        .filter(
+            Q(name__icontains=search)
+            | Q(requirement_code__icontains=search)
+            | Q(customer__customer_name__icontains=search)
+        )
         .select_related("customer")
     )
     return {"count": rows.count(), "items": list(rows.order_by("id")[offset : offset + limit])}
@@ -200,6 +206,9 @@ def save_requirement(actor, data, *, requirement_id=None):
             raise HttpError(409, "需求已更新，请刷新后重试")
         if row.customer_id != data["customer_id"]:
             raise HttpError(422, "需求客户创建后不可修改")
+        proposed_code = data.pop("requirement_code")
+        if proposed_code is not None and proposed_code != row.requirement_code:
+            raise HttpError(422, "需求 ID 创建后不可修改")
         source_text = data.pop("source_text")
         if source_text is not None and source_text != row.source_text:
             raise HttpError(422, "原始需求文字创建后不可修改")
@@ -210,11 +219,33 @@ def save_requirement(actor, data, *, requirement_id=None):
         row.version += 1
         row.save()
     else:
+        supplied_code = data.pop("requirement_code")
         # ACTIVE remains the compatibility state for the existing requirement
         # endpoint.  The explicit submit action owns the new intake transition
         # to INCOMPLETE or AVAILABLE; this avoids silently changing the legacy
         # project-creation contract while the UI migrates to the staged flow.
-        row = ProjectRequirement.objects.create(**data, status="ACTIVE", is_legacy=False)
+        try:
+            with transaction.atomic():
+                row = ProjectRequirement.objects.create(
+                    **data,
+                    requirement_code=supplied_code,
+                    status="ACTIVE",
+                    is_legacy=False,
+                )
+                if supplied_code is None:
+                    generated_code = f"REQ-{row.pk:08d}"
+                    suffix = 2
+                    while (
+                        ProjectRequirement.objects.filter(requirement_code=generated_code)
+                        .exclude(pk=row.pk)
+                        .exists()
+                    ):
+                        generated_code = f"REQ-{row.pk:08d}-{suffix}"
+                        suffix += 1
+                    row.requirement_code = generated_code
+                    row.save(update_fields=["requirement_code"])
+        except IntegrityError:
+            raise HttpError(409, "需求 ID 已存在") from None
     record_business_operation(
         actor=actor,
         action="requirement.updated" if before else "requirement.created",
@@ -222,7 +253,8 @@ def save_requirement(actor, data, *, requirement_id=None):
         object_id=row.pk,
         before=before,
         after={key: value for key, value in data.items() if key != "source_text"}
-        | {"version": row.version},
+        | {"version": row.version}
+        | ({"requirement_code": row.requirement_code} if not requirement_id else {}),
     )
     return row
 

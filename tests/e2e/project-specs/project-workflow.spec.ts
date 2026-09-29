@@ -58,9 +58,10 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
 
     await pmo.page.goto("/requirements/new");
     const sourceText =
-      "项目名称：合成语料需求\n客户：合成验收客户\n业务类型：文本标注\n计价方式：按量\n密级标记：内部合成数据\n需求人数：3人";
+      "需求ID：REQ-SYNTH-001\n项目名称：合成语料需求\n客户：合成验收客户\n业务类型：文本标注\n计价方式：按量\n密级标记：内部合成数据\n需求人数：3人";
     await pmo.page.getByLabel("原始需求文字", { exact: true }).fill(sourceText);
     await pmo.page.getByRole("button", { name: "识别并填充" }).click();
+    await expect(pmo.page.getByLabel("需求 ID", { exact: true })).toHaveValue("REQ-SYNTH-001");
     await expect(pmo.page.getByLabel("需求名称", { exact: true })).toHaveValue("合成语料需求");
     await expect(pmo.page.getByText(`${customer.customer_code} · 合成验收客户`, { exact: true })).toBeVisible();
     await pmo.page
@@ -68,6 +69,9 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
       .click();
     await expect(pmo.page).toHaveURL(/\/requirements\/\d+$/);
     await expect(pmo.page.getByText(sourceText, { exact: true })).toBeVisible();
+    await expect(pmo.page.getByText(/需求 ID REQ-SYNTH-001/)).toBeVisible();
+    await pmo.page.goto("/requirements");
+    await expect(pmo.page.getByRole("row", { name: /合成语料需求/ })).toContainText("REQ-SYNTH-001");
 
     await pmo.page.goto("/requirements/new");
     const applicationSource = "项目名称：合成立项申请需求\n客户：合成验收客户\n业务类型：文本标注\n计价方式：按量";
@@ -78,6 +82,8 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
     await pmo.page.getByRole("button", { name: "创建需求", exact: true }).click();
     await expect(pmo.page).toHaveURL(/\/requirements\/\d+$/);
     const applicationRequirementId = Number(new URL(pmo.page.url()).pathname.split("/").pop());
+    const generatedRequirement = await (await pmo.context.request.get(`${base}requirements/${applicationRequirementId}`)).json();
+    expect(generatedRequirement.requirement_code).toMatch(/^REQ-\d+$/);
     await pmo.page.getByRole("button", { name: "提交校验" }).click();
     await expect(pmo.page.getByRole("button", { name: "提交校验" })).toHaveCount(0);
 

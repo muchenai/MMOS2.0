@@ -43,7 +43,7 @@ function ClaimableRequirements({
         },
       }}
       columns={[
-        { title: "需求编号", dataIndex: "id", render: (value: number) => <CodeValue value={value} /> },
+        { title: "需求 ID", dataIndex: "requirement_code", render: (value: string | null, row) => <CodeValue value={value ?? row.id} /> },
         { title: "项目名称", dataIndex: "name" },
         { title: "客户编号", dataIndex: "customer_id", render: (value: number | null) => <CodeValue value={value} /> },
         { title: "任务类型", dataIndex: "business_type", render: (value: string) => <ValueTag label={value || "—"} detail={value || undefined} /> },

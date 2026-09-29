@@ -48,6 +48,71 @@ def settings_override(settings):
     settings.SESSION_COOKIE_SECURE = False
 
 
+def test_requirement_code_can_be_supplied_or_generated_and_is_unique():
+    pmo = _actor("PMO-REQUIREMENT-CODE", admin=True)
+    customer = pmo.post(
+        "/api/v1/annotation-projects/customers",
+        {"customer_name": "需求编号客户"},
+        content_type="application/json",
+    ).json()
+    body = {
+        "name": "可识别编号的需求",
+        "customer_id": customer["customer_id"],
+        "business_type": "标注",
+    }
+
+    supplied = pmo.post(
+        "/api/v1/annotation-projects/requirements",
+        {**body, "requirement_code": "REQ-2026-001"},
+        content_type="application/json",
+    )
+    assert supplied.status_code == 200, supplied.content
+    assert supplied.json()["requirement_code"] == "REQ-2026-001"
+
+    generated = pmo.post(
+        "/api/v1/annotation-projects/requirements",
+        body,
+        content_type="application/json",
+    )
+    assert generated.status_code == 200, generated.content
+    assert generated.json()["requirement_code"].startswith("REQ")
+    assert generated.json()["requirement_code"] != "REQ-2026-001"
+
+    listing = pmo.get("/api/v1/annotation-projects/requirements")
+    assert {row["requirement_code"] for row in listing.json()["items"]} == {
+        "REQ-2026-001",
+        generated.json()["requirement_code"],
+    }
+    assert (
+        pmo.get("/api/v1/annotation-projects/requirements", {"search": "REQ-2026-001"}).json()[
+            "count"
+        ]
+        == 1
+    )
+
+    duplicate = pmo.post(
+        "/api/v1/annotation-projects/requirements",
+        {**body, "requirement_code": "REQ-2026-001"},
+        content_type="application/json",
+    )
+    assert duplicate.status_code == 409
+
+    blank = pmo.post(
+        "/api/v1/annotation-projects/requirements",
+        {**body, "requirement_code": "  "},
+        content_type="application/json",
+    )
+    assert blank.status_code == 200, blank.content
+    assert blank.json()["requirement_code"].startswith("REQ")
+
+    renamed = pmo.patch(
+        f"/api/v1/annotation-projects/requirements/{supplied.json()['id']}",
+        {**body, "version": supplied.json()["version"], "requirement_code": "OTHER"},
+        content_type="application/json",
+    )
+    assert renamed.status_code == 422
+
+
 def test_requirement_source_text_is_preserved_without_leaking_to_lists_or_audit():
     pmo = _actor("PMO-SOURCE", admin=True)
     customer = pmo.post(

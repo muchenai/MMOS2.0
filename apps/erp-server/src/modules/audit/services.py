@@ -34,6 +34,7 @@ BUSINESS_FIELDS = {
     "person_link": {"user_id", "person_id"},
     "customer": {"customer_code", "customer_name", "project_prefix", "status"},
     "requirement": {
+        "requirement_code",
         "name",
         "customer_id",
         "business_type",

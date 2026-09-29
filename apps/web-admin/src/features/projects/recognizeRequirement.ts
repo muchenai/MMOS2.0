@@ -8,6 +8,11 @@ export type RecognizedRequirement = {
 };
 
 const aliases: Record<string, string> = {
+  需求ID: "requirement_code",
+  需求id: "requirement_code",
+  "需求 ID": "requirement_code",
+  需求编号: "requirement_code",
+  "Requirement ID": "requirement_code",
   项目名称: "name",
   项目名: "name",
   需求名称: "name",
@@ -48,6 +53,11 @@ function dateValue(value: string): string | undefined {
 function typedValue(key: string, raw: string): RecognitionValue | undefined {
   const value = raw.trim();
   if (!value) return undefined;
+  if (key === "requirement_code") {
+    return value.length <= 64 && /^[A-Za-z0-9][A-Za-z0-9-]*$/.test(value)
+      ? value
+      : undefined;
+  }
   const field = requirementGroups.flatMap((group) => group.fields).find((item) => item.name === key);
   if (!field) return undefined;
   if (field.max && value.length > field.max) return undefined;

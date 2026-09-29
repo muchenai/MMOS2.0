@@ -3947,6 +3947,19 @@
             "title": "Pricing Method",
             "type": "string"
           },
+          "requirement_code": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requirement Code"
+          },
           "resource_end_date": {
             "anyOf": [
               {
@@ -4039,6 +4052,17 @@
             "title": "Name",
             "type": "string"
           },
+          "requirement_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requirement Code"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -4050,6 +4074,7 @@
         },
         "required": [
           "id",
+          "requirement_code",
           "name",
           "customer_id",
           "business_type",
@@ -4174,6 +4199,17 @@
             "title": "Pricing Method",
             "type": "string"
           },
+          "requirement_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requirement Code"
+          },
           "resource_end_date": {
             "anyOf": [
               {
@@ -4242,6 +4278,7 @@
           "customer_id",
           "business_type",
           "id",
+          "requirement_code",
           "version",
           "status"
         ],
@@ -4393,6 +4430,19 @@
             "maxLength": 200,
             "title": "Pricing Method",
             "type": "string"
+          },
+          "requirement_code": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requirement Code"
           },
           "resource_end_date": {
             "anyOf": [

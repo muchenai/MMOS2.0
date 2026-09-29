@@ -2,7 +2,7 @@ from datetime import date, datetime
 from typing import Annotated, Literal
 
 from ninja import Schema
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 
 from erp_server.business import NonEmpty, PositiveId, StrictSchema
 
@@ -53,7 +53,7 @@ class CustomerPage(Schema):
     items: list[CustomerOut]
 
 
-class RequirementInput(StrictSchema):
+class RequirementFields(StrictSchema):
     name: NonEmpty = Field(max_length=200)
     source_text: str = Field(default="", max_length=20000)
     customer_id: PositiveId
@@ -78,19 +78,32 @@ class RequirementInput(StrictSchema):
     daily_hours: str = Field(default="", max_length=1000)
 
 
+class RequirementInput(RequirementFields):
+    requirement_code: str | None = Field(
+        default=None, max_length=64, pattern=r"^[A-Za-z0-9][A-Za-z0-9-]*$"
+    )
+
+    @field_validator("requirement_code", mode="before")
+    @classmethod
+    def empty_code_uses_generated_value(cls, value):
+        return None if isinstance(value, str) and not value.strip() else value
+
+
 class RequirementUpdate(RequirementInput):
     version: PositiveId
     source_text: str | None = Field(default=None, max_length=20000)
 
 
-class RequirementOut(RequirementInput):
+class RequirementOut(RequirementFields):
     id: int
+    requirement_code: str | None
     version: int
     status: str
 
 
 class RequirementListItem(Schema):
     id: int
+    requirement_code: str | None
     name: str
     customer_id: int | None
     business_type: str

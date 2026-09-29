@@ -16,3 +16,10 @@ it("separates comma-delimited labels without truncating commas inside a value", 
     },
   });
 });
+
+it("recognizes a requirement ID from source text", () => {
+  expect(recognizeRequirement("需求ID：REQ-2026-001\n需求名称：语音标注").fields).toMatchObject({
+    requirement_code: "REQ-2026-001",
+    name: "语音标注",
+  });
+});

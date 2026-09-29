@@ -2527,6 +2527,8 @@ export interface components {
              * @default
              */
             pricing_method: string;
+            /** Requirement Code */
+            requirement_code?: string | null;
             /** Resource End Date */
             resource_end_date?: string | null;
             /** Resource Start Date */
@@ -2569,6 +2571,8 @@ export interface components {
             id: number;
             /** Name */
             name: string;
+            /** Requirement Code */
+            requirement_code: string | null;
             /** Status */
             status: string;
             /** Version */
@@ -2635,6 +2639,8 @@ export interface components {
              * @default
              */
             pricing_method: string;
+            /** Requirement Code */
+            requirement_code: string | null;
             /** Resource End Date */
             resource_end_date?: string | null;
             /** Resource Start Date */
@@ -2740,6 +2746,8 @@ export interface components {
              * @default
              */
             pricing_method: string;
+            /** Requirement Code */
+            requirement_code?: string | null;
             /** Resource End Date */
             resource_end_date?: string | null;
             /** Resource Start Date */

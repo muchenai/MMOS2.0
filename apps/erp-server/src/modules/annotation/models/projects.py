@@ -96,6 +96,7 @@ class ProjectStatusHistory(models.Model):
 
 class ProjectRequirement(models.Model):
     id = models.BigAutoField(primary_key=True)
+    requirement_code = models.CharField(max_length=64, unique=True, null=True, blank=True)
     status = models.CharField(max_length=32, default="ACTIVE")
     details = models.JSONField(default=dict, blank=True)
     source_text = models.TextField(blank=True)
