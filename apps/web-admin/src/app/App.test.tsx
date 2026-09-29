@@ -109,6 +109,52 @@ describe("App", () => {
     ).toBeInTheDocument();
   });
 
+  it("navigates from the create requirement breadcrumb to its parent list", async () => {
+    window.history.replaceState(null, "", "/requirements/new");
+    get.mockImplementation((requestPath: string) => Promise.resolve({
+      data: requestPath === "/api/v1/iam/session" ? authorized
+        : requestPath === "/api/v1/annotation-projects/capabilities"
+          ? { ...pmCapabilities, manage_all_projects: true }
+          : { count: 0, items: [] },
+      response: new Response(null, { status: 200 }),
+    }));
+    renderApp();
+
+    const breadcrumb = await screen.findByRole("navigation", { name: "当前位置" });
+    expect(await within(breadcrumb).findByText("创建需求")).toHaveAttribute("aria-current", "page");
+    fireEvent.click(within(breadcrumb).getByRole("link", { name: "需求列表" }));
+    expect(window.location.pathname).toBe("/requirements");
+    expect(await screen.findByRole("heading", { name: "需求列表" })).toBeInTheDocument();
+    expect(within(breadcrumb).getByText("需求列表")).toHaveAttribute("aria-current", "page");
+    const desktop = screen.getByRole("navigation", { name: "主要导航" });
+    expect(within(desktop).getByRole("menuitem", { name: "需求列表" })).toHaveClass("ant-menu-item-selected");
+  });
+
+  it("updates breadcrumb hierarchy when history changes from requirement detail to projects", async () => {
+    window.history.replaceState(null, "", "/requirements/9");
+    get.mockImplementation((requestPath: string) => Promise.resolve({
+      data: requestPath === "/api/v1/iam/session" ? authorized
+        : requestPath === "/api/v1/annotation-projects/capabilities" ? pmCapabilities
+          : requestPath === "/api/v1/annotation-projects/requirements/9"
+            ? { id: 9, name: "测试需求", version: 1, customer_id: 1, status: "DRAFT" }
+            : { count: 0, items: [] },
+      response: new Response(null, { status: 200 }),
+    }));
+    renderApp();
+
+    const breadcrumb = await screen.findByRole("navigation", { name: "当前位置" });
+    expect(await within(breadcrumb).findByRole("link", { name: "需求列表" })).toHaveAttribute("href", "/requirements");
+    expect(within(breadcrumb).getByText("需求详情")).toHaveAttribute("aria-current", "page");
+
+    window.history.pushState(null, "", "/projects");
+    fireEvent.popState(window);
+    expect(await within(breadcrumb).findByText("项目主库")).toHaveAttribute("aria-current", "page");
+    expect(within(breadcrumb).queryByRole("link", { name: "需求列表" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "项目主库" })).toBeInTheDocument();
+    const desktop = screen.getByRole("navigation", { name: "主要导航" });
+    expect(within(desktop).getByRole("menuitem", { name: "项目主库" })).toHaveClass("ant-menu-item-selected");
+  });
+
   it.each([
     ["/acceptances", "验收管理"],
     ["/invoices", "开票管理"],

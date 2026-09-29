@@ -5,8 +5,9 @@ import type { useAuthSession } from "../features/auth/useAuthSession";
 import { todoApi, TODO_CHANGED } from "../features/todos/api";
 import { api } from "../features/projects/api";
 import { useResource } from "../features/projects/useResource";
-import { buildNavigation, findNavigationLabel } from "./navigation";
+import { buildNavigation } from "./navigation";
 import { AppRoutes } from "./AppRoutes";
+import { buildBreadcrumbs } from "./breadcrumbs";
 import { activeNavigationKey, normalizePath } from "./router";
 
 export function AuthenticatedApp({
@@ -60,7 +61,10 @@ export function AuthenticatedApp({
   return (
     <AppShell
       title="Enterprise ERP"
-      currentLabel={path.startsWith("/todos") ? "待办中心" : findNavigationLabel(items, path)}
+      breadcrumbs={buildBreadcrumbs(path, items, {
+        canCreateRequirement: Boolean(capabilities.data?.manage_all_projects),
+        canCreateProject: Boolean(capabilities.data?.can_direct_create_project),
+      })}
       headerActions={<Badge count={todos.data?.count ?? 0}><Button onClick={() => { todos.reload(); navigate("/todos"); }} aria-label={`待办${todos.data ? `，${todos.data.count} 项待处理` : ""}`}>待办</Button></Badge>}
       displayName={user.display_name}
       items={items}
