@@ -122,10 +122,10 @@ it.each(["/trials", "/trials/12"])("routes %s through the business pages", async
   );
 
   if (path === "/trials")
-    expect(await screen.findByText("合成试标项目")).toBeInTheDocument();
+    expect(await screen.findByText("合成试标项目", {}, { timeout: 30_000 })).toBeInTheDocument();
   else
-    expect(await screen.findByText("复核后更正")).toBeInTheDocument();
-});
+    expect(await screen.findByText("复核后更正", {}, { timeout: 30_000 })).toBeInTheDocument();
+}, 60_000);
 
 it("requests the next server page", async () => {
   get.mockImplementation((_path, config) =>

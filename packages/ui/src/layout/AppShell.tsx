@@ -3,6 +3,7 @@ import {
   Avatar,
   Button,
   Drawer,
+  Dropdown,
   Layout,
   Menu,
   Space,
@@ -28,6 +29,7 @@ interface Props {
   onLogout: () => void;
   logoutLoading?: boolean;
   headerActions?: ReactNode;
+  userMenuItems?: NavigationItem[];
   children: ReactNode;
 }
 
@@ -42,10 +44,12 @@ export function AppShell({
   onLogout,
   logoutLoading,
   headerActions,
+  userMenuItems = [],
   children,
 }: Props) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
   const requiredOpenKeys = findAncestors(items, activeKey) ?? [];
   const menuContext = JSON.stringify([routePath ?? activeKey, activeKey, navigationKeys(items)]);
   const [menuState, setMenuState] = useState(() => ({
@@ -127,13 +131,44 @@ export function AppShell({
             </Space>
             <Space>
               {headerActions}
-              <Avatar aria-hidden>{displayName.slice(0, 1)}</Avatar>
-              <Typography.Text className="erp-user-name">
-                {displayName}
-              </Typography.Text>
-              <Button onClick={onLogout} loading={logoutLoading}>
-                退出登录
-              </Button>
+              <Dropdown
+                autoFocus
+                trigger={["hover", "click"]}
+                placement="bottomRight"
+                open={userMenuOpen}
+                onOpenChange={setUserMenuOpen}
+                menu={{
+                  items: [
+                    ...userMenuItems.map(toMenuItem),
+                    { type: "divider" },
+                    { key: "erp:logout", label: logoutLoading ? "退出中…" : "退出登录", disabled: logoutLoading },
+                  ],
+                  onClick: ({ key }) => {
+                    setUserMenuOpen(false);
+                    if (key === "erp:logout") onLogout();
+                    else onNavigate(key);
+                  },
+                }}
+              >
+                <Button
+                  type="text"
+                  className="erp-user-menu-trigger"
+                  aria-label={`${displayName}的个人菜单`}
+                  aria-haspopup="menu"
+                  aria-expanded={userMenuOpen}
+                  onKeyDownCapture={(event) => {
+                    if (event.key === "ArrowDown") {
+                      event.preventDefault();
+                      setUserMenuOpen(true);
+                    } else if (event.key === "Escape") {
+                      setUserMenuOpen(false);
+                    }
+                  }}
+                >
+                  <Avatar aria-hidden>{displayName.slice(0, 1)}</Avatar>
+                  <span className="erp-user-name">{displayName}</span>
+                </Button>
+              </Dropdown>
             </Space>
           </Layout.Header>
           <Layout.Content

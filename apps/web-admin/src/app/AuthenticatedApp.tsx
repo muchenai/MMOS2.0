@@ -1,5 +1,6 @@
 import { Suspense, useEffect, useState } from "react";
 import { Alert, Badge, Button } from "antd";
+import { SettingOutlined, UserOutlined } from "@ant-design/icons";
 import { AppShell, PageState } from "@enterprise-erp/ui";
 import type { useAuthSession } from "../features/auth/useAuthSession";
 import { todoApi, TODO_CHANGED } from "../features/todos/api";
@@ -63,6 +64,10 @@ export function AuthenticatedApp({
       currentLabel={path.startsWith("/todos") ? "待办中心" : findNavigationLabel(items, path)}
       headerActions={<Badge count={todos.data?.count ?? 0}><Button onClick={() => { todos.reload(); navigate("/todos"); }} aria-label={`待办${todos.data ? `，${todos.data.count} 项待处理` : ""}`}>待办</Button></Badge>}
       displayName={user.display_name}
+      userMenuItems={[
+        { key: "/account", label: "个人中心", icon: <UserOutlined aria-hidden /> },
+        { key: "/settings", label: "我的设置", icon: <SettingOutlined aria-hidden /> },
+      ]}
       items={items}
       activeKey={activeNavigationKey(path)}
       routePath={path}

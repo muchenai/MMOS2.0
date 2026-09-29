@@ -75,6 +75,7 @@ export function findNavigationLabel(
   items: NavigationItem[],
   path: string,
 ): string {
+  if (path === "/settings") return "我的设置";
   const activeKey = activeNavigationKey(path);
   for (const item of items) {
     if (item.key === activeKey) return item.label;

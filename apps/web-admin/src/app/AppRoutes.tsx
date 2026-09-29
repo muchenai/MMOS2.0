@@ -3,6 +3,7 @@ import { PageState } from "@enterprise-erp/ui";
 import type { Capabilities, Schema } from "../features/projects/api";
 import { AccountPage } from "./AccountPage";
 import { SystemPage } from "./SystemPage";
+import { PersonalSettingsPage } from "./PersonalSettingsPage";
 
 const SecurityEventsPage = lazy(() =>
   import("../features/audit/SecurityEventsPage").then((module) => ({
@@ -38,6 +39,7 @@ export function AppRoutes({
   if (/^\/todos(?:\/|$)/.test(path)) return <TodoPage path={path} navigate={navigate} />;
   if (path === "/") return <WorkspacePage />;
   if (path === "/account") return <AccountPage user={user} />;
+  if (path === "/settings") return <PersonalSettingsPage />;
   if (path === "/system") return <SystemPage />;
   if (path === "/audit" && canReadAudit) return <SecurityEventsPage />;
   if (path === "/permissions") {

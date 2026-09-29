@@ -1,0 +1,20 @@
+# From the repository root, always load the root .env explicitly.
+# docker compose --env-file .env -f deploy/compose/compose.yaml -f deploy/compose/compose.dev.yaml up -d erp-server celery-worker celery-beat
+services:
+  erp-server:
+    environment:
+      DJANGO_SETTINGS_MODULE: erp_server.settings.local
+    command: ["python", "manage.py", "runserver", "0.0.0.0:8080"]
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ../../apps/erp-server/src:/app/src:ro
+
+  # Celery loads local source at startup; restart these services after task changes.
+  celery-worker:
+    volumes:
+      - ../../apps/erp-server/src:/app/src:ro
+
+  celery-beat:
+    volumes:
+      - ../../apps/erp-server/src:/app/src:ro

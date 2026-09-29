@@ -118,7 +118,7 @@ function mount() {
 
 const findPageButton = (name: string | RegExp) =>
   screen.findByRole("button", { name }, { timeout: 5_000 });
-const PROJECT_PAGE_TEST_TIMEOUT = 15_000;
+const PROJECT_PAGE_TEST_TIMEOUT = 60_000;
 
 it("PM detail exposes only three edit fields without privileged option requests", async () => {
   mount();

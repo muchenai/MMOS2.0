@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import { FilterOutlined, SlidersOutlined } from "@ant-design/icons";
 import { Button, Checkbox, DatePicker, Input, Modal, Select, Table, Typography, type TableProps } from "antd";
 import type { Dayjs } from "dayjs";
 import { EntityListPage, FilterPanel, ValueTag } from "@enterprise-erp/ui";
@@ -120,8 +121,8 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId }: {
         onSearch={(value) => { setSearch(value.trim()); setPage(1); }}
       />
       {!quoting && <>
-        <Button aria-label="筛选" aria-expanded={showFilters} onClick={() => setShowFilters((current) => !current)}>筛选</Button>
-        <Button onClick={() => { setDraftKeys(visibleKeys); setColumnsOpen(true); }}>列配置</Button>
+        <Button icon={<FilterOutlined aria-hidden />} aria-label="筛选" aria-expanded={showFilters} onClick={() => setShowFilters((current) => !current)}>筛选</Button>
+        <Button icon={<SlidersOutlined rotate={90} aria-hidden />} onClick={() => { setDraftKeys(visibleKeys); setColumnsOpen(true); }}>列配置</Button>
       </>}
       <Button onClick={state.reload}>刷新列表</Button>
     </FilterPanel>

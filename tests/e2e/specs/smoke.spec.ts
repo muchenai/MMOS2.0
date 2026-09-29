@@ -50,6 +50,9 @@ test("development proxy preserves the browser origin for CSRF-protected writes",
 
 // 页面交互使用明确的合成会话；不把此测试当作真实飞书授权成功。
 test("authorized layout navigates and logs out", async ({ page }, testInfo) => {
+  await page.route("**/api/v1/approvals/todos/count", (route) =>
+    route.fulfill({ json: { count: 0 } }),
+  );
   await page.route("**/api/v1/iam/session", (route) =>
     route.fulfill({
       json: {
@@ -101,14 +104,33 @@ test("authorized layout navigates and logs out", async ({ page }, testInfo) => {
     path: testInfo.outputPath("workspace.png"),
     fullPage: true,
   });
-  await page.getByText("账号与系统").click();
+  const personalMenu = page.getByRole("button", { name: "测试员工的个人菜单" });
+  await personalMenu.hover();
+  await expect(page.getByRole("menuitem", { name: "个人中心" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "我的设置" })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("personal-menu.png") });
+  await page.getByRole("menuitem", { name: "个人中心" }).click();
+  await expect(page.getByRole("heading", { name: "我的账号" })).toBeVisible();
+  await expect(page.getByText("E001")).toBeVisible();
+  await personalMenu.hover();
+  await page.getByRole("menuitem", { name: "我的设置" }).click();
+  await expect(page.getByRole("heading", { name: "我的设置" })).toBeVisible();
+  await expect(page.getByText("暂无可配置的个人设置")).toBeVisible();
+  await personalMenu.focus();
+  await personalMenu.press("ArrowDown");
+  await expect(page.getByRole("menuitem", { name: "个人中心" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  if (!(await page.getByRole("menuitem", { name: "我的账号" }).isVisible())) {
+    await page.getByText("账号与系统").click();
+  }
   await page.getByRole("menuitem", { name: "我的账号" }).click();
   await expect(page.getByText("E001")).toBeVisible();
   await page.getByRole("menuitem", { name: "系统说明" }).click();
   await expect(
     page.getByText("为单人开发收敛的企业经营管理 ERP"),
   ).toBeVisible();
-  await page.getByRole("button", { name: /退出/ }).click();
+  await personalMenu.hover();
+  await page.getByRole("menuitem", { name: "退出登录" }).click();
   await expect(
     page.getByRole("button", { name: "使用飞书登录" }),
   ).toBeVisible();

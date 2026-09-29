@@ -23,6 +23,12 @@ body {
 .erp-content {
   min-width: 0;
 }
+.erp-user-menu-trigger.ant-btn {
+  height: 44px;
+  padding-inline: 8px;
+  border-radius: 8px;
+  gap: 8px;
+}
 .erp-sidebar {
   position: sticky !important;
   top: 0;

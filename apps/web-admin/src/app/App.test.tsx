@@ -48,6 +48,33 @@ beforeEach(() => {
 });
 
 describe("App", () => {
+  it.each(["hover", "click"])("opens the personal menu with %s and navigates to both pages", async (trigger) => {
+    renderApp();
+    const button = await screen.findByRole("button", { name: "测试员工的个人菜单" });
+    if (trigger === "hover") fireEvent.mouseEnter(button);
+    else fireEvent.click(button);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "个人中心" }));
+    expect(await screen.findByRole("heading", { name: "我的账号" })).toBeInTheDocument();
+    expect(screen.getByText("E001")).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/account");
+    await waitFor(() => expect(button).toHaveAttribute("aria-expanded", "false"));
+
+    fireEvent.click(button);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "我的设置" }));
+    expect(await screen.findByRole("heading", { name: "我的设置" })).toBeInTheDocument();
+    expect(screen.getByText("暂无可配置的个人设置")).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/settings");
+  });
+
+  it("opens the personal menu using the keyboard", async () => {
+    renderApp();
+    const button = await screen.findByRole("button", { name: "测试员工的个人菜单" });
+    button.focus();
+    fireEvent.keyDown(button, { key: "ArrowDown" });
+    expect(await screen.findByRole("menuitem", { name: "个人中心" })).toBeInTheDocument();
+    expect(button).toHaveAttribute("aria-expanded", "true");
+  });
+
   it("keeps the signed-in shell on refresh while session revalidates", () => {
     sessionStorage.setItem("erp.session", JSON.stringify(authorized));
     get.mockReturnValue(new Promise(() => {}));
@@ -210,7 +237,8 @@ describe("App", () => {
   it("keeps the shell when server logout fails", async () => {
     post.mockRejectedValue(new Error("network"));
     renderApp();
-    fireEvent.click(await screen.findByRole("button", { name: /退出/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "测试员工的个人菜单" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "退出登录" }));
     expect(await screen.findByText("退出未完成，请重试。")).toBeInTheDocument();
     expect(screen.getByText("测试员工")).toBeInTheDocument();
   });
@@ -218,7 +246,8 @@ describe("App", () => {
   it("clears identity only after successful logout", async () => {
     post.mockResolvedValue({ response: new Response() });
     renderApp();
-    fireEvent.click(await screen.findByRole("button", { name: /退出/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "测试员工的个人菜单" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "退出登录" }));
     await waitFor(() =>
       expect(screen.queryByText("测试员工")).not.toBeInTheDocument(),
     );
