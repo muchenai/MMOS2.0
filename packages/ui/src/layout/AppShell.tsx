@@ -125,7 +125,7 @@ export function AppShell({
                 {breadcrumbEntries.map((entry, index) => (
                   <span className="erp-breadcrumb-entry" key={`${index}-${entry.label}`}>
                     {index > 0 && <span aria-hidden>/</span>}
-                    {index === breadcrumbEntries.length - 1 ? (
+                    {index === breadcrumbEntries.length - 1 && (breadcrumbEntries.length > 1 || !entry.href) ? (
                       <strong aria-current="page">{entry.label}</strong>
                     ) : entry.href ? (
                       <a

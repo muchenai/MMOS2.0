@@ -3,6 +3,32 @@ import { describe, expect, it, vi } from "vitest";
 import { AppShell } from "@enterprise-erp/ui";
 
 describe("AppShell", () => {
+  it("keeps a brand-only breadcrumb navigable for an unknown route", () => {
+    const navigate = vi.fn();
+
+    render(
+      <AppShell
+        title="MMOS 2.0"
+        breadcrumbs={[{ label: "Enterprise ERP", href: "/" }]}
+        displayName="测试员工"
+        items={[]}
+        activeKey="/unknown"
+        onNavigate={navigate}
+        onLogout={vi.fn()}
+      >
+        <p>内容</p>
+      </AppShell>,
+    );
+
+    const breadcrumb = screen.getByRole("navigation", { name: "当前位置" });
+    const homeLink = within(breadcrumb).getByRole("link", { name: "Enterprise ERP" });
+    expect(homeLink).toHaveAttribute("href", "/");
+    expect(within(breadcrumb).queryByText("Enterprise ERP", { selector: "[aria-current='page']" })).not.toBeInTheDocument();
+
+    fireEvent.click(homeLink);
+    expect(navigate).toHaveBeenCalledExactlyOnceWith("/");
+  });
+
   it("renders semantic breadcrumb links and navigates on an ordinary click", () => {
     const navigate = vi.fn();
 
