@@ -323,51 +323,6 @@ wheels = [
 ]
 
 [[package]]
-name = "enterprise-erp-server"
-version = "0.1.0"
-source = { editable = "." }
-dependencies = [
-    { name = "authlib" },
-    { name = "celery", extra = ["redis"] },
-    { name = "django" },
-    { name = "django-ninja" },
-    { name = "django-redis" },
-    { name = "gunicorn" },
-    { name = "httpx" },
-    { name = "psycopg", extra = ["binary", "pool"] },
-    { name = "tos" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "pytest" },
-    { name = "pytest-django" },
-    { name = "pytest-mock" },
-    { name = "ruff" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "authlib", specifier = ">=1.6,<2" },
-    { name = "celery", extras = ["redis"], specifier = ">=5.5,<6" },
-    { name = "django", specifier = ">=5.2,<5.3" },
-    { name = "django-ninja", specifier = ">=1.4,<2" },
-    { name = "django-redis", specifier = ">=6,<7" },
-    { name = "gunicorn", specifier = ">=23,<24" },
-    { name = "httpx", specifier = ">=0.28,<1" },
-    { name = "psycopg", extras = ["binary", "pool"], specifier = ">=3.2,<4" },
-    { name = "tos", specifier = ">=2.9.2,<3" },
-]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "pytest", specifier = ">=8.4,<9" },
-    { name = "pytest-django", specifier = ">=4.11,<5" },
-    { name = "pytest-mock", specifier = ">=3.14,<4" },
-    { name = "ruff", specifier = ">=0.12,<1" },
-]
-
-[[package]]
 name = "gunicorn"
 version = "23.0.0"
 source = { registry = "https://pypi.org/simple" }
@@ -464,6 +419,51 @@ wheels = [
 [package.optional-dependencies]
 redis = [
     { name = "redis" },
+]
+
+[[package]]
+name = "mmos-server"
+version = "0.1.0"
+source = { editable = "." }
+dependencies = [
+    { name = "authlib" },
+    { name = "celery", extra = ["redis"] },
+    { name = "django" },
+    { name = "django-ninja" },
+    { name = "django-redis" },
+    { name = "gunicorn" },
+    { name = "httpx" },
+    { name = "psycopg", extra = ["binary", "pool"] },
+    { name = "tos" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "pytest" },
+    { name = "pytest-django" },
+    { name = "pytest-mock" },
+    { name = "ruff" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "authlib", specifier = ">=1.6,<2" },
+    { name = "celery", extras = ["redis"], specifier = ">=5.5,<6" },
+    { name = "django", specifier = ">=5.2,<5.3" },
+    { name = "django-ninja", specifier = ">=1.4,<2" },
+    { name = "django-redis", specifier = ">=6,<7" },
+    { name = "gunicorn", specifier = ">=23,<24" },
+    { name = "httpx", specifier = ">=0.28,<1" },
+    { name = "psycopg", extras = ["binary", "pool"], specifier = ">=3.2,<4" },
+    { name = "tos", specifier = ">=2.9.2,<3" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "pytest", specifier = ">=8.4,<9" },
+    { name = "pytest-django", specifier = ">=4.11,<5" },
+    { name = "pytest-mock", specifier = ">=3.14,<4" },
+    { name = "ruff", specifier = ">=0.12,<1" },
 ]
 
 [[package]]
