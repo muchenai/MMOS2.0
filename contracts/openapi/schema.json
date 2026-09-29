@@ -2967,6 +2967,22 @@
             ],
             "title": "Employee No"
           },
+          "employment_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "EMPLOYED",
+                  "LEAVING",
+                  "LEFT"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employment Status"
+          },
           "manager_id": {
             "anyOf": [
               {

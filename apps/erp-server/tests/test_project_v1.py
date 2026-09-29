@@ -153,6 +153,24 @@ def test_person_maintenance_requires_admin_and_unique_number(admin):
     assert post(admin, "/api/v1/hr/people", {**data, "name": "  "}).status_code == 422
 
 
+def test_employment_status_is_read_only_in_person_api(admin):
+    data = {"employee_no": "STATUS-1", "name": "测试人员", "status": "ACTIVE"}
+    created = post(admin, "/api/v1/hr/people", data)
+    assert created.status_code == 200
+    assert created.json()["employment_status"] is None
+    person_id = created.json()["person_id"]
+    person = Person.objects.get(pk=person_id)
+    person.employment_status = "LEAVING"
+    person.save(update_fields=["employment_status"])
+    assert admin.get("/api/v1/hr/people").json()["items"][0]["employment_status"] == "LEAVING"
+    updated = patch(admin, f"/api/v1/hr/people/{person_id}", {**data, "name": "新姓名"})
+    assert updated.json()["employment_status"] == "LEAVING"
+    rejected = patch(admin, f"/api/v1/hr/people/{person_id}", {**data, "employment_status": "LEFT"})
+    assert rejected.status_code == 422
+    person.refresh_from_db()
+    assert person.employment_status == "LEAVING"
+
+
 def test_person_zero_patch_never_creates_and_valid_create_update_still_work(admin):
     data = {"employee_no": "ZERO-PERSON", "name": "零号人员", "status": "ACTIVE"}
 

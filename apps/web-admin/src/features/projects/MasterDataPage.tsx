@@ -25,8 +25,12 @@ type Row = {
   name: string;
   status: string;
   positionName?: string | null;
+  employmentStatus?: Schema["PersonOut"]["employment_status"];
   prefix?: string | null;
 };
+
+const employmentStatusLabel = (value: Row["employmentStatus"]) =>
+  value === "EMPLOYED" ? "在职" : value === "LEAVING" ? "离职中" : value === "LEFT" ? "已离职" : "待确认";
 
 function MasterForm({
   kind,
@@ -92,6 +96,7 @@ function MasterForm({
         </>
       )}
       {people && row && <Form.Item label="当前职位"><Input aria-label="当前职位" value={row.positionName ?? "未分配"} disabled /></Form.Item>}
+      {people && row && <Form.Item label="在职状态"><Input aria-label="在职状态" value={employmentStatusLabel(row.employmentStatus)} disabled /></Form.Item>}
       <FieldInputs fields={people ? personFields : customerFields} />
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
       <Space>
@@ -142,6 +147,7 @@ export function MasterDataPage({ kind, manageAssignments = false, manageDirector
             name: row.name,
             status: row.status,
             positionName: row.position_name,
+            employmentStatus: row.employment_status,
           })),
         };
       }
@@ -283,7 +289,10 @@ function LoadedMasterDataPage({
             dataIndex: "name",
           },
           ...(kind === "people"
-            ? [{ title: "职位", dataIndex: "positionName", render: (value: string | null | undefined) => value ?? "未分配" }]
+            ? [
+                { title: "职位", dataIndex: "positionName", render: (value: string | null | undefined) => value ?? "未分配" },
+                { title: "在职状态", dataIndex: "employmentStatus", render: employmentStatusLabel },
+              ]
             : []),
           ...(kind === "customers"
             ? [{ title: "项目编号前缀", dataIndex: "prefix" }]

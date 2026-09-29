@@ -22,6 +22,23 @@ it("shows the current position in the personnel master", async () => {
   expect(screen.getByRole("textbox", { name: "当前职位" })).toHaveValue("项目经理");
 });
 
+it.each([[null, "待确认"], ["LEAVING", "离职中"]] as const)(
+  "shows read-only employment status %s",
+  async (employment_status, label) => {
+    get.mockResolvedValue({
+      data: { count: 1, items: [{ person_id: 8, employee_no: "E8", name: "张三", status: "ACTIVE", position_name: "项目经理", employment_status }] },
+      response: new Response(),
+    });
+    render(<AppProviders><MasterDataPage kind="people" /></AppProviders>);
+    expect(await screen.findByText(label)).toBeInTheDocument();
+    const headers = screen.getAllByRole("columnheader").map((node) => node.textContent);
+    expect(headers.slice(-4)).toEqual(["职位", "在职状态", "状态", "操作"]);
+    fireEvent.click(screen.getByRole("button", { name: "编辑人员" }));
+    expect(screen.getByRole("textbox", { name: "在职状态" })).toHaveValue(label);
+    expect(screen.getByRole("textbox", { name: "在职状态" })).toBeDisabled();
+  },
+);
+
 it("filters personnel from a difference link by employee number", async () => {
   window.history.replaceState(null, "", "/people?search=E%201");
   try {
