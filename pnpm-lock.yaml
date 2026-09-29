@@ -13,10 +13,10 @@ importers:
       '@ant-design/icons':
         specifier: ^6.0.0
         version: 6.3.4(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
-      '@enterprise-erp/api-client':
+      '@mmos/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
-      '@enterprise-erp/ui':
+      '@mmos/ui':
         specifier: workspace:*
         version: link:../../packages/ui
       antd:

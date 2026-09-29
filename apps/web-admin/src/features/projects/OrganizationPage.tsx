@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { Alert, Button, Form, Input, Modal, Select, Space, Table, Tabs, Tree } from "antd";
-import { EntityListPage } from "@enterprise-erp/ui";
+import { EntityListPage } from "@mmos/ui";
 import { api, type Schema } from "./api";
 import { ResourceState } from "./ResourceState";
 import { useMutation, useResource } from "./useResource";

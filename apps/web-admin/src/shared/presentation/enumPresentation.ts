@@ -1,4 +1,4 @@
-import type { ValueTone } from "@enterprise-erp/ui";
+import type { ValueTone } from "@mmos/ui";
 
 type Entry = { label: string; tone: ValueTone };
 const neutral = (label: string): Entry => ({ label, tone: "neutral" });

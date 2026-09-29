@@ -1,5 +1,5 @@
 import { Alert, Button } from "antd";
-import { PageState } from "@enterprise-erp/ui";
+import { PageState } from "@mmos/ui";
 import { ApiError } from "./api";
 
 export function ResourceState({

@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import { FilterOutlined, SlidersOutlined } from "@ant-design/icons";
 import { Button, Checkbox, DatePicker, Input, Modal, Select, Table, Typography, type TableProps } from "antd";
 import type { Dayjs } from "dayjs";
-import { EntityListPage, FilterPanel, ValueTag } from "@enterprise-erp/ui";
+import { EntityListPage, FilterPanel, ValueTag } from "@mmos/ui";
 import { api, type Project } from "./api";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import { enumLabel } from "../../shared/presentation/enumPresentation";

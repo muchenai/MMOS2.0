@@ -1,7 +1,8 @@
 import { Suspense, useEffect, useState } from "react";
 import { Alert, Badge, Button } from "antd";
 import { SettingOutlined, UserOutlined } from "@ant-design/icons";
-import { AppShell, PageState } from "@enterprise-erp/ui";
+import { AppShell, PageState } from "@mmos/ui";
+import { PRODUCT_NAME } from "../shared/brand";
 import type { useAuthSession } from "../features/auth/useAuthSession";
 import { todoApi, TODO_CHANGED } from "../features/todos/api";
 import { api } from "../features/projects/api";
@@ -60,7 +61,7 @@ export function AuthenticatedApp({
 
   return (
     <AppShell
-      title="Enterprise ERP"
+      title={PRODUCT_NAME}
       logoSrc="/logo.svg"
       currentLabel={path.startsWith("/todos") ? "待办中心" : findNavigationLabel(items, path)}
       headerActions={<Badge count={todos.data?.count ?? 0}><Button onClick={() => { todos.reload(); navigate("/todos"); }} aria-label={`待办${todos.data ? `，${todos.data.count} 项待处理` : ""}`}>待办</Button></Badge>}

@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { Alert, Button, Descriptions, Divider, Space } from "antd";
-import { ObjectDetailPage } from "@enterprise-erp/ui";
+import { ObjectDetailPage } from "@mmos/ui";
 import { api } from "./api";
 import { FieldDetails } from "./Fields";
 import { progressFields, projectFields } from "./fieldDefinitions";

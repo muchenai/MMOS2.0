@@ -1,5 +1,5 @@
 import { Empty } from "antd";
-import { ObjectDetailPage } from "@enterprise-erp/ui";
+import { ObjectDetailPage } from "@mmos/ui";
 
 export function PersonalSettingsPage() {
   return (

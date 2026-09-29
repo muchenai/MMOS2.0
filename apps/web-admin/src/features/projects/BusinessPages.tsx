@@ -1,4 +1,4 @@
-import { ObjectDetailPage, PageState } from "@enterprise-erp/ui";
+import { ObjectDetailPage, PageState } from "@mmos/ui";
 import { Button } from "antd";
 import type { Capabilities } from "./api";
 import { ProjectList } from "./ProjectList";

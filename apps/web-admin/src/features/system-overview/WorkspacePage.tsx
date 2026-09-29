@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Input, Table } from "antd";
-import { EntityListPage, FilterPanel, ValueTag } from "@enterprise-erp/ui";
+import { EntityListPage, FilterPanel, ValueTag } from "@mmos/ui";
 
 const modules = [
   {

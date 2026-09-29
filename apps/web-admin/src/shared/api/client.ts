@@ -1,4 +1,4 @@
-import { createErpApiClient } from "@enterprise-erp/api-client";
+import { createErpApiClient } from "@mmos/api-client";
 
 export const AUTH_EXPIRED_EVENT = "erp:auth-expired";
 

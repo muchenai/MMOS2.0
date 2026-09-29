@@ -48,6 +48,29 @@ beforeEach(() => {
 });
 
 describe("App", () => {
+  it("shows the MMOS brand on the configured login page", async () => {
+    get.mockResolvedValue({
+      data: {
+        authenticated: false,
+        sso_enabled: true,
+        configured: true,
+        user: null,
+      },
+      response: new Response(null, { status: 200 }),
+    });
+    renderApp();
+
+    expect(await screen.findByRole("heading", { name: "MMOS" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "MMOS 标志" })).toBeInTheDocument();
+  });
+
+  it("shows the MMOS brand in the authenticated shell", async () => {
+    renderApp();
+
+    await screen.findByRole("button", { name: "测试员工的个人菜单" });
+    expect(document.querySelector(".erp-brand")?.textContent).toBe("MMOS");
+  });
+
   it.each(["hover", "click"])("opens the personal menu with %s and navigates to both pages", async (trigger) => {
     renderApp();
     const button = await screen.findByRole("button", { name: "测试员工的个人菜单" });

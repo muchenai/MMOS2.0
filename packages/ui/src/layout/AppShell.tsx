@@ -97,7 +97,7 @@ export function AppShell({
                 <img className="erp-brand-logo" src={logoSrc} alt={collapsed ? title : ""} />
                 {!collapsed && <span>{title}</span>}
               </>
-            ) : collapsed ? "ERP" : title}
+            ) : title}
           </div>
           <nav aria-label="主要导航">{renderNavigation()}</nav>
           <Button

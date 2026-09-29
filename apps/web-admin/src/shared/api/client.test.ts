@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createErpApiClient } from "@enterprise-erp/api-client";
+import { createErpApiClient } from "@mmos/api-client";
 
 import { erpApi } from "./client";
 

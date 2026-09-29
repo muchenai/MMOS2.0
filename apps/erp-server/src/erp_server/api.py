@@ -26,7 +26,7 @@ class HealthSchema(Schema):
 
 
 api = NinjaAPI(
-    title="Enterprise ERP API",
+    title="MMOS API",
     version="1.0.0",
     auth=erp_session,
 )

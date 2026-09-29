@@ -191,7 +191,7 @@ pnpm verify:backend
 从仓库根目录运行，先确认本机 PostgreSQL 18 可用、开发依赖及 Chromium 已安装：
 
 ```powershell
-pnpm --filter @enterprise-erp/e2e exec playwright install chromium
+pnpm --filter @mmos/e2e exec playwright install chromium
 pnpm test:e2e
 uv run --project apps/erp-server python tests/e2e/test_runner_safety.py
 pnpm test:e2e:project

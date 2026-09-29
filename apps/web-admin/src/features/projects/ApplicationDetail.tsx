@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import { Alert, Button, Descriptions, Form, Input, Popconfirm, Select, Space, Typography } from "antd";
-import { ObjectDetailPage } from "@enterprise-erp/ui";
+import { ObjectDetailPage } from "@mmos/ui";
 import { api, type Schema } from "./api";
 import { refreshTodos } from "../todos/api";
 import { RemoteSelect } from "./RemoteSelect";
