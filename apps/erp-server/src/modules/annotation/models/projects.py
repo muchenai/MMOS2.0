@@ -47,6 +47,7 @@ class Project(models.Model):
     key_progress = models.CharField(max_length=4000, blank=True)
     business_type = models.CharField(max_length=100, blank=True)
     confidentiality_level = models.CharField(max_length=100, blank=True)
+    risk_level = models.CharField(max_length=100, null=True, blank=True)
     version = models.PositiveIntegerField(default=1)
     is_legacy = models.BooleanField(default=True)
 

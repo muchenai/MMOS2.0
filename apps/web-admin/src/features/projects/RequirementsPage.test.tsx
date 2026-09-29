@@ -27,6 +27,15 @@ const rows = [
     status: "AVAILABLE",
     version: 1,
   },
+  {
+    id: 3,
+    name: "已承接需求",
+    customer_id: 3,
+    business_type: "文本",
+    confidentiality_level: "内部",
+    status: "CLAIMED",
+    version: 2,
+  },
 ];
 
 beforeEach(() => {
@@ -72,6 +81,15 @@ it("does not render removed business fields in the requirement pool", async () =
 
   expect(screen.queryByText("白名单")).not.toBeInTheDocument();
   expect(screen.queryByText("项目招募不使用")).not.toBeInTheDocument();
+});
+
+it("distinguishes actionable and claimed requirements and hides the technical version column", async () => {
+  render(<RequirementsList navigate={vi.fn()} />);
+  await screen.findByText("已承接需求");
+
+  expect(screen.getByText("可承接", { selector: ".ant-tag" })).toHaveClass("ant-tag-processing");
+  expect(screen.getByText("已承接", { selector: ".ant-tag" })).toHaveClass("ant-tag-default");
+  expect(screen.queryByRole("columnheader", { name: "版本" })).not.toBeInTheDocument();
 });
 
 it("starts an application from an available PM requirement detail", async () => {

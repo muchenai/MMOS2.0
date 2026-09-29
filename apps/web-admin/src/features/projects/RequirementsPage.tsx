@@ -427,7 +427,6 @@ export function RequirementsList({
               dataIndex: "status",
               render: (value: string | undefined) => <EnumTag domain="requirement" value={value ?? "DRAFT"} />,
             },
-            { title: "版本", dataIndex: "version" },
             ...(readOnly
               ? [
                   {

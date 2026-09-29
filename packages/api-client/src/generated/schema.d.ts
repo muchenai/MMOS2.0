@@ -2318,6 +2318,8 @@ export interface components {
             requirement_id: number;
             /** Requirement Name */
             requirement_name: string;
+            /** Risk Level */
+            risk_level: string | null;
             /** Started On */
             started_on: string | null;
             status: components["schemas"]["ProjectStatus"];

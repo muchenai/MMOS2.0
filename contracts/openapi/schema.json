@@ -3361,6 +3361,17 @@
             "title": "Requirement Name",
             "type": "string"
           },
+          "risk_level": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk Level"
+          },
           "started_on": {
             "anyOf": [
               {
@@ -3403,6 +3414,7 @@
           "key_progress",
           "business_type",
           "confidentiality_level",
+          "risk_level",
           "started_on",
           "ended_on",
           "status",

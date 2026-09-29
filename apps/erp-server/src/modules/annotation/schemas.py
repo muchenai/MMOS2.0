@@ -325,6 +325,7 @@ class ProjectOut(Schema):
     key_progress: str
     business_type: str
     confidentiality_level: str
+    risk_level: str | None
     started_on: date | None
     ended_on: date | None
     status: ProjectStatus

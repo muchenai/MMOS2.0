@@ -24,6 +24,7 @@ V1_ADDITIONS = {
         "key_progress",
         "business_type",
         "confidentiality_level",
+        "risk_level",
         "version",
         "is_legacy",
     },

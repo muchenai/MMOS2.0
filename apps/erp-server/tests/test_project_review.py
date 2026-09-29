@@ -149,6 +149,7 @@ def test_approval_creates_project_when_risk_purpose_and_security_level_are_blank
     project = Project.objects.get(pk=approved.json()["project_id"])
     assert project.purpose == ""
     assert project.confidentiality_level == ""
+    assert project.risk_level is None
 
 
 def test_approval_creates_project_when_optional_fields_are_explicitly_cleared():
@@ -164,6 +165,7 @@ def test_approval_creates_project_when_optional_fields_are_explicitly_cleared():
     project = Project.objects.get(pk=approved.json()["project_id"])
     assert project.purpose == ""
     assert project.confidentiality_level == ""
+    assert project.risk_level is None
 
 
 def test_non_pmo_cannot_review_project_application():
@@ -318,6 +320,10 @@ def test_pmo_approval_creates_project_once_and_records_status_history():
     assert project.status == "TRIAL"
     assert str(project.started_on) == "2026-10-01"
     assert project.confidentiality_level == "L2"
+    assert project.risk_level == "低"
+    listed = pmo.get("/api/v1/annotation-projects/projects")
+    assert listed.status_code == 200, listed.content
+    assert listed.json()["items"][0]["risk_level"] == "低"
     assert ProjectInitiationRequest.objects.get(pk=application_id).project_id == body["project_id"]
     assert ProjectStatusHistory.objects.filter(project_id=body["project_id"]).count() == 1
     trial = ProjectTrial.objects.get(project_id=body["project_id"])

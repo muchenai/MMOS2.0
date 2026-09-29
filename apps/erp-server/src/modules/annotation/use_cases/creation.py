@@ -85,6 +85,7 @@ def create_project_from_application(actor, application, *, trial_started_at, dir
         is_legacy=False,
         business_type=snapshot.get("task_type", requirement.business_type),
         confidentiality_level=snapshot.get("security_level") or "",
+        risk_level=snapshot.get("risk_level") or None,
         started_on=snapshot.get("start_date"),
     )
     application.project = project

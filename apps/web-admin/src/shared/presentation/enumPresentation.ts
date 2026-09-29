@@ -10,7 +10,7 @@ const error = (label: string): Entry => ({ label, tone: "error" });
 const catalog = {
   requirement: {
     ACTIVE: neutral("草稿"), DRAFT: neutral("草稿"), INCOMPLETE: attention("待补充"),
-    AVAILABLE: processing("可承接"), CLAIMED: processing("已承接"),
+    AVAILABLE: processing("可承接"), CLAIMED: neutral("已承接"),
   },
   project: {
     WAITING_TRIAL: attention("待试标"), TRIAL: processing("试标中"),

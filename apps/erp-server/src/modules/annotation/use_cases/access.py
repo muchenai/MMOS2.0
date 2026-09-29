@@ -120,6 +120,7 @@ def project_snapshot(project):
         "key_progress",
         "business_type",
         "confidentiality_level",
+        "risk_level",
         "started_on",
         "ended_on",
         "status",
