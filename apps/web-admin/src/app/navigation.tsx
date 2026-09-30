@@ -28,7 +28,6 @@ export function buildNavigation({
       key: "project-management",
       label: "项目管理",
       children: [
-        { key: "/project-overview", label: "项目总览" },
         { key: "/applications", label: "立项申请" },
         { key: "/trials", label: "试标管理" },
         { key: "/quotations", label: "报价管理" },

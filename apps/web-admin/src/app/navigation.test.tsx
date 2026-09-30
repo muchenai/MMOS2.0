@@ -91,7 +91,6 @@ describe("buildNavigation", () => {
 
     expect(stages?.label).toBe("项目管理");
     expect(stages?.children?.map((item) => [item.key, item.label])).toEqual([
-      ["/project-overview", "项目总览"],
       ["/applications", "立项申请"],
       ["/trials", "试标管理"],
       ["/quotations", "报价管理"],
