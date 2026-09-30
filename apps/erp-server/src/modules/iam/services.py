@@ -30,6 +30,7 @@ from .use_cases.authorization import (  # noqa: F401
 )
 from .use_cases.business_authorization import (  # noqa: F401
     business_has_permission,
+    business_permission_catalog,
     business_permission_scope,
     business_permissions_enabled,
     require_business_permission,

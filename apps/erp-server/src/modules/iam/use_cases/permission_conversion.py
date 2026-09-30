@@ -208,7 +208,9 @@ def mapped_operations(key, scope, effect):
 
 
 def build_report(now):
-    candidates, pending, blocked = [], [], []
+    from modules.annotation.services import permission_conversion_blockers
+
+    candidates, pending, blocked = [], [], permission_conversion_blockers()
     context = evaluation_context(now)
     scopes = list(
         PermissionScope.objects.select_related("permission__content_type", "binding__role")
@@ -408,7 +410,7 @@ def build_report(now):
         invariants=[
             "source_target_role_and_windows_preserved",
             "owner_and_view_intersections_required",
-            "review_requires_policy_role_and_all_view",
+            "review_requires_current_policy_role_and_application_action_view_intersection",
             "direct_requires_policy_department",
         ],
     )
@@ -438,13 +440,46 @@ def _scope(owners):
     )
 
 
-def _domain_projection(scopes, *, review_qualified):
+def _domain_projection(scopes, *, review_qualified, legacy=False):
     """Compare synthetic self/other objects, independent of existing row counts.
 
     These are the approved domain intersections, not additional runtime grants.
     Business services must enforce them when their integration flag is enabled.
     """
     result = dict(scopes)
+    if not legacy:
+        for operation, definition in BUSINESS_CATALOG.items():
+            allowed = _owners(scopes.get(operation, "none"))
+            reads = []
+            if definition.object == "project" and operation != VIEW:
+                reads = [VIEW]
+            elif definition.object == "application" and operation != "annotation.view_application":
+                reads = ["annotation.view_application"]
+            elif definition.object == "trial":
+                reads = [VIEW]
+                if operation != "annotation.view_trial":
+                    reads.append("annotation.view_trial")
+            elif operation in {"annotation.edit_requirement", "annotation.submit_requirement"}:
+                reads = ["annotation.view_all_requirements"]
+            for read in reads:
+                allowed &= _owners(scopes.get(read, "none"))
+            if (
+                operation in {"annotation.approve_application", "annotation.return_application"}
+                and not review_qualified
+            ):
+                allowed.clear()
+            if operation == "annotation.claim_requirement":
+                allowed &= _owners(scopes.get("annotation.view_application", "none")) & {"self"}
+                if not any(
+                    scopes.get(code, "none") != "none"
+                    for code in (
+                        "annotation.view_available_requirements",
+                        "annotation.view_all_requirements",
+                    )
+                ):
+                    allowed.clear()
+            result[operation] = _scope(allowed)
+        return result
     for operation in (*CHANGE_ACTIONS, *CHANGE_DEPENDENT):
         result[operation] = _scope(
             _owners(scopes.get(operation, "none")) & _owners(scopes.get(VIEW, "none"))
@@ -461,7 +496,11 @@ def _domain_projection(scopes, *, review_qualified):
 
 
 def compare_candidates(candidates, now):
-    from .project_authorization import project_permission_scope, project_reviewer_eligible
+    from .project_authorization import (
+        project_permission_scope,
+        project_reviewer_eligible,
+        reviewer_qualified,
+    )
 
     users = list(User.objects.filter(is_active=True, is_superuser=False))
     before, review = {}, {}
@@ -487,7 +526,7 @@ def compare_candidates(candidates, now):
             if user.has_perm(key):
                 scopes.update({operation: "all" for operation in operations})
         review[user.pk] = project_reviewer_eligible(user)
-        before[user.pk] = _domain_projection(scopes, review_qualified=review[user.pk])
+        before[user.pk] = _domain_projection(scopes, review_qualified=review[user.pk], legacy=True)
     comparisons, differences = [], []
     with transaction.atomic():
         materialize(candidates)
@@ -502,7 +541,9 @@ def compare_candidates(candidates, now):
                 if info and info["login_ready"]
                 else {}
             )
-            after = _domain_projection(scopes, review_qualified=review[user.pk])
+            after = _domain_projection(
+                scopes, review_qualified=reviewer_qualified(user, granular=True)
+            )
             if any(value != "none" for value in before[user.pk].values()) or any(
                 value != "none" for value in after.values()
             ):

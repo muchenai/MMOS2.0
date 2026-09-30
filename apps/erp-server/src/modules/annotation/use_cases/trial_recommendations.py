@@ -26,12 +26,12 @@ from ..models import (
     TrialStatus,
 )
 from ..project_status import ProjectStatus
-from .access import project_for_actor
 from .trial_resource_access import (
     acquire_idempotency_lock,
     lock_active_trial,
     payload_fingerprint,
     require_trial_resource_editor,
+    require_trial_resource_operation,
 )
 
 
@@ -66,7 +66,7 @@ def _result(row):
 
 @transaction.atomic
 def create_recommendation_request(actor, trial_id, data):
-    require_trial_resource_editor(actor)
+    require_trial_resource_editor(actor, "request_trial_recommendation")
     payload = validated(RecommendationRequestInput, data)
     fingerprint = payload_fingerprint({"trial_id": trial_id, "pool": payload["pool"]})
     acquire_idempotency_lock("trial-recommendation", actor.pk, payload["idempotency_key"])
@@ -77,10 +77,12 @@ def create_recommendation_request(actor, trial_id, data):
     if previous:
         if previous.request_hash != fingerprint:
             raise HttpError(409, "幂等键已用于其他推荐请求")
-        project_for_actor(actor, previous.trial.project_id)
+        require_trial_resource_operation(
+            actor, previous.trial.project_id, "request_trial_recommendation"
+        )
         return _result(previous)
 
-    _project, trial = lock_active_trial(actor, trial_id)
+    _project, trial = lock_active_trial(actor, trial_id, "request_trial_recommendation")
     if payload["pool"] == RecommendationPool.OTHER_PROJECT:
         latest_idle = (
             TrialRecommendationRequest.objects.filter(

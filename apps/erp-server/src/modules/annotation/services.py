@@ -25,7 +25,7 @@ from .use_cases.catalog import (
 )
 from .use_cases.creation import create_project
 from .use_cases.overview import project_overview, project_overview_summary
-from .use_cases.preflight import project_v1_preflight
+from .use_cases.preflight import permission_conversion_blockers, project_v1_preflight
 from .use_cases.projects import (
     project_detail,
     project_filter_options,
@@ -61,6 +61,7 @@ from .use_cases.trials import (
 )
 
 __all__ = [
+    "permission_conversion_blockers",
     "capabilities",
     "customers",
     "options",

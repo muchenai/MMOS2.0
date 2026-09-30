@@ -6,7 +6,11 @@ from ninja.errors import HttpError
 
 from erp_server.business import validated
 from modules.audit.services import record_business_operation
-from modules.iam.services import project_has_permission
+from modules.iam.services import (
+    business_has_permission,
+    business_permissions_enabled,
+    project_has_permission,
+)
 from modules.organization.services import lock_structure_mutation
 
 from ..models import (
@@ -28,8 +32,30 @@ from .access import (
     manages_projects,
     project_for_actor,
     project_snapshot,
+    scoped_rows,
     visible_projects,
 )
+
+
+def trial_operation(actor, project, operation):
+    if business_permissions_enabled():
+        return all(
+            business_has_permission(actor, "annotation." + code, owner_person_id=project.pm_id)
+            for code in ("view_project", "view_trial", operation)
+        )
+    return project_has_permission(
+        actor, "annotation.change_project", owner_person_id=project.pm_id
+    ) and (
+        operation not in {"start_trial_retrospective", "correct_trial_result"}
+        or manages_projects(actor)
+    )
+
+
+def require_trial_view(actor, project):
+    if business_permissions_enabled() and not business_has_permission(
+        actor, "annotation.view_trial", owner_person_id=project.pm_id
+    ):
+        raise PermissionDenied
 
 
 def _revision_result(revision):
@@ -56,7 +82,7 @@ def _trial_result(trial, actor=None):
         )
     )
     is_pmo = bool(actor and manages_projects(actor) and can_change)
-    return {
+    result = {
         "trial_id": trial.pk,
         "project_id": trial.project_id,
         "project_status": project.status,
@@ -82,6 +108,27 @@ def _trial_result(trial, actor=None):
         "version": trial.version,
         "revisions": [_revision_result(row) for row in trial.result_revisions.order_by("revision")],
     }
+    if actor:
+        result.update(
+            can_record_result=trial.status == TrialStatus.IN_PROGRESS
+            and project.status == ProjectStatus.TRIAL
+            and trial_operation(actor, project, "record_trial_result"),
+            can_start_retrospective=trial.status == TrialStatus.RETROSPECTIVE
+            and project.status == ProjectStatus.TRIAL_FAILED
+            and trial_operation(actor, project, "start_trial_retrospective"),
+            can_complete_retrospective=trial.status == TrialStatus.RETROSPECTIVE
+            and project.status == ProjectStatus.RETROSPECTIVE
+            and trial_operation(actor, project, "complete_trial_retrospective"),
+            can_correct_result=trial.status in {TrialStatus.SUCCEEDED, TrialStatus.RETROSPECTIVE}
+            and trial_operation(actor, project, "correct_trial_result"),
+        )
+        for action in ("recommendation", "secondment", "recruitment"):
+            result["can_request_" + action] = (
+                project.status == ProjectStatus.TRIAL
+                and trial.status == TrialStatus.IN_PROGRESS
+                and trial_operation(actor, project, "request_trial_" + action)
+            )
+    return result
 
 
 def trials(actor, *, offset=0, limit=50):
@@ -90,6 +137,8 @@ def trials(actor, *, offset=0, limit=50):
         .select_related("project")
         .order_by("-id")
     )
+    if business_permissions_enabled():
+        rows = scoped_rows(actor, rows, "annotation.view_trial", "project__pm_id")
     return {
         "count": rows.count(),
         "items": [
@@ -107,16 +156,12 @@ def trials(actor, *, offset=0, limit=50):
                 "can_record_result": bool(
                     row.project.status == ProjectStatus.TRIAL
                     and row.status == TrialStatus.IN_PROGRESS
-                    and project_has_permission(
-                        actor, "annotation.change_project", owner_person_id=row.project.pm_id
-                    )
+                    and trial_operation(actor, row.project, "record_trial_result")
                 ),
                 "can_complete_retrospective": bool(
                     row.project.status == ProjectStatus.RETROSPECTIVE
                     and row.status == TrialStatus.RETROSPECTIVE
-                    and project_has_permission(
-                        actor, "annotation.change_project", owner_person_id=row.project.pm_id
-                    )
+                    and trial_operation(actor, row.project, "complete_trial_retrospective")
                 ),
                 "failure_reason": row.failure_reason,
                 "retrospective_content": row.retrospective_content,
@@ -129,18 +174,17 @@ def trials(actor, *, offset=0, limit=50):
 
 def trial_detail(actor, project_id):
     project = project_for_actor(actor, project_id)
+    require_trial_view(actor, project)
     trial = get_object_or_404(ProjectTrial, project=project)
     return _trial_result(trial, actor)
 
 
-def _locked_trial_for_actor(actor, trial_id):
+def _locked_trial_for_actor(actor, trial_id, operation):
     pointer = get_object_or_404(
         ProjectTrial.objects.only("id", "project_id"), pk=trial_id, project__isnull=False
     )
     project = project_for_actor(actor, pointer.project_id, lock=True)
-    if not project_has_permission(
-        actor, "annotation.change_project", owner_person_id=project.pm_id
-    ):
+    if not trial_operation(actor, project, operation):
         raise PermissionDenied
     trial = get_object_or_404(
         ProjectTrial.objects.select_for_update(), pk=pointer.pk, project=project
@@ -149,7 +193,9 @@ def _locked_trial_for_actor(actor, trial_id):
 
 
 def _require_result_editor(actor):
-    if not project_has_permission(actor, "annotation.change_project"):
+    if not business_permissions_enabled() and not project_has_permission(
+        actor, "annotation.change_project"
+    ):
         raise PermissionDenied
 
 
@@ -256,7 +302,7 @@ def record_trial_result(actor, trial_id, data):
     lock_structure_mutation()
     _require_result_editor(actor)
     payload = validated(TrialResultInput, data)
-    project, trial = _locked_trial_for_actor(actor, trial_id)
+    project, trial = _locked_trial_for_actor(actor, trial_id, "record_trial_result")
     _check_trial_version(trial, payload["version"])
     if trial.status != TrialStatus.IN_PROGRESS or trial.result:
         raise HttpError(409, "试标结果已经登记")
@@ -304,10 +350,10 @@ def record_trial_result(actor, trial_id, data):
 @transaction.atomic
 def start_trial_retrospective(actor, trial_id, data):
     lock_structure_mutation()
-    if not manages_projects(actor):
+    if not business_permissions_enabled() and not manages_projects(actor):
         raise PermissionDenied
     payload = validated(TrialRetrospectiveStart, data)
-    project, trial = _locked_trial_for_actor(actor, trial_id)
+    project, trial = _locked_trial_for_actor(actor, trial_id, "start_trial_retrospective")
     _check_trial_version(trial, payload["version"])
     if project.status != ProjectStatus.TRIAL_FAILED or (
         trial.status != TrialStatus.RETROSPECTIVE or trial.result != TrialResult.FAILURE
@@ -331,7 +377,7 @@ def start_trial_retrospective(actor, trial_id, data):
 def complete_trial_retrospective(actor, trial_id, data):
     lock_structure_mutation()
     payload = validated(TrialRetrospectiveComplete, data)
-    project, trial = _locked_trial_for_actor(actor, trial_id)
+    project, trial = _locked_trial_for_actor(actor, trial_id, "complete_trial_retrospective")
     _check_trial_version(trial, payload["version"])
     if trial.status != TrialStatus.RETROSPECTIVE or trial.result != TrialResult.FAILURE:
         raise HttpError(409, "当前试标没有待确认的失败复盘")
@@ -372,10 +418,10 @@ def complete_trial_retrospective(actor, trial_id, data):
 @transaction.atomic
 def correct_trial_result(actor, trial_id, data):
     lock_structure_mutation()
-    if not manages_projects(actor):
+    if not business_permissions_enabled() and not manages_projects(actor):
         raise PermissionDenied
     payload = validated(TrialCorrection, data)
-    project, trial = _locked_trial_for_actor(actor, trial_id)
+    project, trial = _locked_trial_for_actor(actor, trial_id, "correct_trial_result")
     _check_trial_version(trial, payload["version"])
     if trial.status not in {TrialStatus.SUCCEEDED, TrialStatus.RETROSPECTIVE}:
         raise HttpError(409, "当前试标结果不可更正")

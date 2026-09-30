@@ -1962,6 +1962,16 @@ export interface components {
             manage_permission_management: boolean;
             /** Manage Person Links */
             manage_person_links: boolean;
+            /** Operations */
+            operations?: {
+                [key: string]: boolean;
+            };
+            /**
+             * Permissions Mode
+             * @default LEGACY
+             * @enum {string}
+             */
+            permissions_mode: "LEGACY" | "GRANULAR";
             /** Person Id */
             person_id: number | null;
             /**
@@ -2105,12 +2115,27 @@ export interface components {
         };
         /** InitiationApplicationOut */
         InitiationApplicationOut: {
+            /**
+             * Can Approve
+             * @default false
+             */
+            can_approve: boolean;
             /** Can Convert To Direct */
             can_convert_to_direct: boolean;
             /** Can Direct Initiate */
             can_direct_initiate: boolean;
             /** Can Edit */
             can_edit: boolean;
+            /**
+             * Can Force Withdraw
+             * @default false
+             */
+            can_force_withdraw: boolean;
+            /**
+             * Can Return
+             * @default false
+             */
+            can_return: boolean;
             /** Can Review */
             can_review: boolean;
             /** Can Submit */
@@ -2404,7 +2429,7 @@ export interface components {
         };
         /** ProjectHistory */
         ProjectHistory: {
-            application: components["schemas"]["ApplicationOut"];
+            application: components["schemas"]["ApplicationOut"] | null;
             /** Operations */
             operations: components["schemas"]["OperationEntry"][];
             /** Statuses */
@@ -2416,8 +2441,28 @@ export interface components {
             business_type: string;
             /** Can Edit */
             can_edit: boolean;
+            /**
+             * Can Edit Basics
+             * @default false
+             */
+            can_edit_basics: boolean;
             /** Can Reassign */
             can_reassign: boolean;
+            /**
+             * Can Update Progress
+             * @default false
+             */
+            can_update_progress: boolean;
+            /**
+             * Can View History
+             * @default false
+             */
+            can_view_history: boolean;
+            /**
+             * Can View Trial
+             * @default false
+             */
+            can_view_trial: boolean;
             /** Can Void */
             can_void: boolean;
             /** Confidentiality Level */
@@ -2719,6 +2764,21 @@ export interface components {
         RequirementListItem: {
             /** Business Type */
             business_type: string;
+            /**
+             * Can Claim
+             * @default false
+             */
+            can_claim: boolean;
+            /**
+             * Can Edit
+             * @default false
+             */
+            can_edit: boolean;
+            /**
+             * Can Submit
+             * @default false
+             */
+            can_submit: boolean;
             /** Confidentiality Level */
             confidentiality_level: string;
             /** Customer Id */
@@ -2745,6 +2805,21 @@ export interface components {
             business_tags: string;
             /** Business Type */
             business_type: string;
+            /**
+             * Can Claim
+             * @default false
+             */
+            can_claim: boolean;
+            /**
+             * Can Edit
+             * @default false
+             */
+            can_edit: boolean;
+            /**
+             * Can Submit
+             * @default false
+             */
+            can_submit: boolean;
             /** Claim Deadline */
             claim_deadline?: string | null;
             /**
@@ -3207,8 +3282,28 @@ export interface components {
         TrialOut: {
             /** Can Complete Retrospective */
             can_complete_retrospective: boolean;
+            /**
+             * Can Correct Result
+             * @default false
+             */
+            can_correct_result: boolean;
             /** Can Record Result */
             can_record_result: boolean;
+            /**
+             * Can Request Recommendation
+             * @default false
+             */
+            can_request_recommendation: boolean;
+            /**
+             * Can Request Recruitment
+             * @default false
+             */
+            can_request_recruitment: boolean;
+            /**
+             * Can Request Secondment
+             * @default false
+             */
+            can_request_secondment: boolean;
             /** Can Start Retrospective */
             can_start_retrospective: boolean;
             /** Failure Reason */

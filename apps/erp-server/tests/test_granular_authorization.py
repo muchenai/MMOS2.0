@@ -317,7 +317,7 @@ def test_catalogue_exposes_actual_status_and_operation_metadata():
     item = catalog["annotation.update_project_progress"]
     assert item["object"] == "project" and item["action"] == "update_progress"
     assert item["supported_scopes"] == ["self", "all"]
-    assert item["integration_status"] == "pending"
+    assert item["integration_status"] == "integrated"
     assert not item["deprecated"]
     assert catalog["annotation.change_project"]["deprecated"]
     assert catalog["annotation.manage_customers"]["integration_status"] == "integrated"

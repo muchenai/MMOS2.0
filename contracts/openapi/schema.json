@@ -2148,6 +2148,22 @@
             "title": "Manage Person Links",
             "type": "boolean"
           },
+          "operations": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "title": "Operations",
+            "type": "object"
+          },
+          "permissions_mode": {
+            "default": "LEGACY",
+            "enum": [
+              "LEGACY",
+              "GRANULAR"
+            ],
+            "title": "Permissions Mode",
+            "type": "string"
+          },
           "person_id": {
             "anyOf": [
               {
@@ -2565,6 +2581,11 @@
       },
       "InitiationApplicationOut": {
         "properties": {
+          "can_approve": {
+            "default": false,
+            "title": "Can Approve",
+            "type": "boolean"
+          },
           "can_convert_to_direct": {
             "title": "Can Convert To Direct",
             "type": "boolean"
@@ -2575,6 +2596,16 @@
           },
           "can_edit": {
             "title": "Can Edit",
+            "type": "boolean"
+          },
+          "can_force_withdraw": {
+            "default": false,
+            "title": "Can Force Withdraw",
+            "type": "boolean"
+          },
+          "can_return": {
+            "default": false,
+            "title": "Can Return",
             "type": "boolean"
           },
           "can_review": {
@@ -3424,7 +3455,14 @@
       "ProjectHistory": {
         "properties": {
           "application": {
-            "$ref": "#/components/schemas/ApplicationOut"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApplicationOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "operations": {
             "items": {
@@ -3459,8 +3497,28 @@
             "title": "Can Edit",
             "type": "boolean"
           },
+          "can_edit_basics": {
+            "default": false,
+            "title": "Can Edit Basics",
+            "type": "boolean"
+          },
           "can_reassign": {
             "title": "Can Reassign",
+            "type": "boolean"
+          },
+          "can_update_progress": {
+            "default": false,
+            "title": "Can Update Progress",
+            "type": "boolean"
+          },
+          "can_view_history": {
+            "default": false,
+            "title": "Can View History",
+            "type": "boolean"
+          },
+          "can_view_trial": {
+            "default": false,
+            "title": "Can View Trial",
             "type": "boolean"
           },
           "can_void": {
@@ -4332,6 +4390,21 @@
             "title": "Business Type",
             "type": "string"
           },
+          "can_claim": {
+            "default": false,
+            "title": "Can Claim",
+            "type": "boolean"
+          },
+          "can_edit": {
+            "default": false,
+            "title": "Can Edit",
+            "type": "boolean"
+          },
+          "can_submit": {
+            "default": false,
+            "title": "Can Submit",
+            "type": "boolean"
+          },
           "confidentiality_level": {
             "title": "Confidentiality Level",
             "type": "string"
@@ -4413,6 +4486,21 @@
             "minLength": 1,
             "title": "Business Type",
             "type": "string"
+          },
+          "can_claim": {
+            "default": false,
+            "title": "Can Claim",
+            "type": "boolean"
+          },
+          "can_edit": {
+            "default": false,
+            "title": "Can Edit",
+            "type": "boolean"
+          },
+          "can_submit": {
+            "default": false,
+            "title": "Can Submit",
+            "type": "boolean"
           },
           "claim_deadline": {
             "anyOf": [
@@ -5569,8 +5657,28 @@
             "title": "Can Complete Retrospective",
             "type": "boolean"
           },
+          "can_correct_result": {
+            "default": false,
+            "title": "Can Correct Result",
+            "type": "boolean"
+          },
           "can_record_result": {
             "title": "Can Record Result",
+            "type": "boolean"
+          },
+          "can_request_recommendation": {
+            "default": false,
+            "title": "Can Request Recommendation",
+            "type": "boolean"
+          },
+          "can_request_recruitment": {
+            "default": false,
+            "title": "Can Request Recruitment",
+            "type": "boolean"
+          },
+          "can_request_secondment": {
+            "default": false,
+            "title": "Can Request Secondment",
             "type": "boolean"
           },
           "can_start_retrospective": {

@@ -93,6 +93,13 @@ def project_has_permission(actor, permission_code, *, owner_person_id=None):
 
 
 def project_reviewer_eligible(actor):
+    from .business_authorization import business_permissions_enabled
+
+    return reviewer_qualified(actor, granular=business_permissions_enabled())
+
+
+def reviewer_qualified(actor, *, granular):
+    """Policy qualification for runtime and transactional conversion simulation."""
     user, person, assignment, info, context, now = runtime_context(actor)
     if not user:
         return False
@@ -105,17 +112,25 @@ def project_reviewer_eligible(actor):
         and info["login_ready"]
         and any(
             binding.role_id == policy.role_id
+            and (not granular or not binding.is_legacy_source)
             and binding.role.is_active
             and active(binding, now)
             and matches(binding, person, assignment, context)
             for binding in context["bindings"]
         )
-        and project_has_permission(actor, "annotation.manage_all_projects")
-        and project_permission_scope(actor, "annotation.view_project") == "all"
+        and (
+            granular
+            or (
+                project_has_permission(actor, "annotation.manage_all_projects")
+                and project_permission_scope(actor, "annotation.view_project") == "all"
+            )
+        )
     )
 
 
 def project_direct_eligibility(actor):
+    from .business_authorization import business_has_permission, business_permissions_enabled
+
     user, person, assignment, info, context, now = runtime_context(actor)
     policy = ProjectAuthorizationPolicy.objects.filter(pk=1).first()
     if not (
@@ -125,7 +140,9 @@ def project_direct_eligibility(actor):
         and info["login_ready"]
         and assignment
         and assignment.organization_id == policy.department_id
-        and project_has_permission(actor, "annotation.direct_create_project")
+        and (business_has_permission if business_permissions_enabled() else project_has_permission)(
+            actor, "annotation.direct_create_project"
+        )
     ):
         return None
     return dict(

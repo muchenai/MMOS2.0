@@ -10,6 +10,11 @@ from ..permission_catalog import BUSINESS_CATALOG
 from .authorization import active, code, current_assignment, evaluation_context, matches, scope_data
 
 
+def business_permission_catalog():
+    """Registered business metadata for owning-module capability projections."""
+    return dict(BUSINESS_CATALOG)
+
+
 def business_permissions_enabled() -> bool:
     return BusinessPermissionCutover.objects.filter(pk=1, mode="GRANULAR").exists()
 

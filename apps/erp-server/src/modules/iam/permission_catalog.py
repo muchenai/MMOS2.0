@@ -1,6 +1,6 @@
 """Registered configuration and granular operations; no implicit role expansion."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 
 @dataclass(frozen=True)
@@ -143,6 +143,47 @@ BUSINESS_CATALOG = {
     "organization.set_position_status": PermissionDefinition(
         "启停职位", "position", "set_status", ("all",)
     ),
+}
+
+# These 28 operations are enforced by annotation/approval services in GRANULAR mode.
+# New catalogue entries remain pending until their callers are explicitly integrated.
+INTEGRATED_ANNOTATION_OPERATIONS = frozenset(
+    {
+        "annotation.view_available_requirements",
+        "annotation.view_all_requirements",
+        "annotation.create_requirement",
+        "annotation.edit_requirement",
+        "annotation.submit_requirement",
+        "annotation.claim_requirement",
+        "annotation.view_application",
+        "annotation.edit_application",
+        "annotation.submit_application",
+        "annotation.withdraw_application",
+        "annotation.force_withdraw_application",
+        "annotation.approve_application",
+        "annotation.return_application",
+        "annotation.direct_create_project",
+        "annotation.view_project",
+        "annotation.view_project_history",
+        "annotation.edit_project_basics",
+        "annotation.update_project_progress",
+        "annotation.reassign_project",
+        "annotation.void_project",
+        "annotation.view_trial",
+        "annotation.record_trial_result",
+        "annotation.start_trial_retrospective",
+        "annotation.complete_trial_retrospective",
+        "annotation.correct_trial_result",
+        "annotation.request_trial_recommendation",
+        "annotation.request_trial_secondment",
+        "annotation.request_trial_recruitment",
+    }
+)
+BUSINESS_CATALOG = {
+    code: replace(definition, integration_status="integrated")
+    if code in INTEGRATED_ANNOTATION_OPERATIONS
+    else definition
+    for code, definition in BUSINESS_CATALOG.items()
 }
 
 PERMISSION_CATALOG = {
