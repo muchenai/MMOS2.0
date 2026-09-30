@@ -1,5 +1,6 @@
 export { AppShell } from "./layout/AppShell";
 export type { NavigationItem } from "./layout/AppShell";
+export type { AppBreadcrumbItem } from "./layout/AppBreadcrumbs";
 export { PageState } from "./feedback/PageState";
 export type { PageStateKind } from "./feedback/PageState";
 export {
@@ -11,3 +12,5 @@ export {
 export { enterpriseTheme } from "./theme/tokens";
 export { ValueTag } from "./data/ValueTag";
 export type { ValueTone } from "./data/ValueTag";
+export { StageProgress, StageProgressLegend } from "./data/StageProgress";
+export type { StageProgressItem, StageTone } from "./data/StageProgress";

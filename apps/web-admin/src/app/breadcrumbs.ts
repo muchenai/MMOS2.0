@@ -1,0 +1,43 @@
+import type { AppBreadcrumbItem, NavigationItem } from "@mmos/ui";
+import { projectStages } from "../features/projects/projectStages";
+import { normalizePath } from "./router";
+
+const detailLabels: Record<string, string> = {
+  projects: "项目详情", requirements: "需求详情", applications: "立项申请详情",
+  trials: "试标详情", todos: "待办详情",
+};
+
+/** Canonical page ancestry, independent of visit history and menu-only groups. */
+export function buildBreadcrumbs(path: string, title: string, navigation: NavigationItem[]): AppBreadcrumbItem[] {
+  const root: AppBreadcrumbItem = { label: title, href: "/" };
+  const labels = new Map<string, string>([
+    ["/", "工作台"], ["/account", "我的账号"], ["/settings", "我的设置"], ["/todos", "待办中心"],
+  ]);
+  const collect = (items: NavigationItem[]) => {
+    for (const item of items) {
+      if (item.key.startsWith("/") && !item.children) labels.set(item.key, item.label);
+      if (item.children) collect(item.children);
+    }
+  };
+  collect(navigation);
+  const currentPath = normalizePath(path);
+  const currentLabel = labels.get(currentPath);
+  if (currentLabel) return [root, { label: currentLabel }];
+
+  const creation = /^\/(projects|requirements)\/new$/.exec(currentPath);
+  if (creation && labels.has(`/${creation[1]}`)) {
+    return [root, { label: labels.get(`/${creation[1]}`)!, href: `/${creation[1]}` },
+      { label: creation[1] === "projects" ? "创建项目" : "创建需求" }];
+  }
+  const detail = /^\/(projects|requirements|applications|trials|todos)\/(\d+)$/.exec(currentPath);
+  if (detail && labels.has(`/${detail[1]}`)) {
+    return [root, { label: labels.get(`/${detail[1]}`)!, href: `/${detail[1]}` }, { label: detailLabels[detail[1]] }];
+  }
+  const stage = /^\/projects\/(\d+)\/stages\/([a-z]+)$/.exec(currentPath);
+  const stageDefinition = projectStages.find((item) => item.key === stage?.[2]);
+  if (stage && stageDefinition && labels.has("/projects")) {
+    return [root, { label: labels.get("/projects")!, href: "/projects" },
+      { label: "项目详情", href: `/projects/${stage[1]}` }, { label: stageDefinition.label }];
+  }
+  return [root, { label: "页面不存在或无权访问" }];
+}

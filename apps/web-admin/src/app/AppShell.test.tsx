@@ -3,6 +3,26 @@ import { describe, expect, it, vi } from "vitest";
 import { AppShell } from "@mmos/ui";
 
 describe("AppShell", () => {
+  it("renders real ancestor links and leaves the current breadcrumb non-interactive", () => {
+    const navigate = vi.fn();
+    render(<AppShell title="MMOS" displayName="测试员工" items={[]} activeKey="/projects"
+      breadcrumbs={[
+        { label: "MMOS", href: "/" },
+        { label: "项目主库", href: "/projects" },
+        { label: "项目详情", href: "/projects/12" },
+        { label: "验收" },
+      ]}
+      onNavigate={navigate} onLogout={vi.fn()}>内容</AppShell>);
+    const crumb = screen.getByRole("navigation", { name: "当前位置" });
+    expect(within(crumb).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/", "/projects", "/projects/12"]);
+    expect(within(crumb).queryByRole("link", { name: "验收" })).not.toBeInTheDocument();
+    expect(within(crumb).getByText("验收")).toHaveAttribute("aria-current", "page");
+    fireEvent.click(within(crumb).getByRole("link", { name: "项目详情" }));
+    expect(navigate).toHaveBeenLastCalledWith("/projects/12");
+    navigate.mockClear();
+    fireEvent.click(within(crumb).getByRole("link", { name: "项目主库" }), { ctrlKey: true });
+    expect(navigate).not.toHaveBeenCalled();
+  });
   it("keeps the supplied title when the no-logo sidebar is collapsed", () => {
     render(
       <AppShell

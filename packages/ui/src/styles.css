@@ -1,3 +1,5 @@
+@import "./data/StageProgress.css";
+
 * {
   box-sizing: border-box;
 }
@@ -73,16 +75,24 @@ body {
   background: #f6f8fb;
 }
 .erp-breadcrumbs {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  display: block;
   min-width: 0;
+  overflow-x: auto;
   white-space: nowrap;
+  scrollbar-width: thin;
 }
-.erp-breadcrumbs .ant-typography {
-  overflow: hidden;
-  text-overflow: ellipsis;
+.erp-breadcrumbs ol {
+  width: max-content;
+  flex-wrap: nowrap;
+  align-items: center;
+  min-height: 32px;
+  padding-inline: 3px;
 }
+.erp-breadcrumbs a { display: inline-flex; align-items: center; min-height: 28px; }
+.erp-breadcrumbs strong { color: #0f172a; font-weight: 600; }
+.erp-topbar > .ant-space:first-child { flex: 1 1 auto; min-width: 0; overflow: hidden; }
+.erp-topbar > .ant-space:first-child > .ant-space-item:last-child { min-width: 0; overflow: hidden; }
+.erp-topbar > .ant-space:last-child { flex: 0 0 auto; }
 .erp-workspace {
   display: grid;
   gap: 20px;

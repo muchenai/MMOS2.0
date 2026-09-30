@@ -7,7 +7,8 @@ import type { useAuthSession } from "../features/auth/useAuthSession";
 import { todoApi, TODO_CHANGED } from "../features/todos/api";
 import { api } from "../features/projects/api";
 import { useResource } from "../features/projects/useResource";
-import { buildNavigation, findNavigationLabel } from "./navigation";
+import { buildNavigation } from "./navigation";
+import { buildBreadcrumbs } from "./breadcrumbs";
 import { AppRoutes } from "./AppRoutes";
 import { activeNavigationKey, normalizePath } from "./router";
 
@@ -63,7 +64,7 @@ export function AuthenticatedApp({
     <AppShell
       title={PRODUCT_NAME}
       logoSrc="/logo.svg"
-      currentLabel={path.startsWith("/todos") ? "待办中心" : findNavigationLabel(items, path)}
+      breadcrumbs={buildBreadcrumbs(path, PRODUCT_NAME, items)}
       headerActions={<Badge count={todos.data?.count ?? 0}><Button onClick={() => { todos.reload(); navigate("/todos"); }} aria-label={`待办${todos.data ? `，${todos.data.count} 项待处理` : ""}`}>待办</Button></Badge>}
       displayName={user.display_name}
       userMenuItems={[

@@ -18,6 +18,8 @@ import { AcceptancePage } from "../settlement/AcceptancePage";
 import { InvoiceLedger, ReceiptLedger } from "../settlement/FinanceLedgers";
 import { OrganizationPage } from "./OrganizationPage";
 import { DirectorySyncPage } from "./DirectorySyncPage";
+import { ProjectStagePage } from "./ProjectStagePage";
+import { projectStages } from "./projectStages";
 
 export default function BusinessPages({
   path,
@@ -97,6 +99,10 @@ export default function BusinessPages({
         />
       </ObjectDetailPage>
     );
+  const stageMatch = /^\/projects\/(\d+)\/stages\/([a-z]+)$/.exec(path);
+  const stage = projectStages.find((item) => item.key === stageMatch?.[2]);
+  if (stageMatch && stage && capabilities.can_view_projects)
+    return <ProjectStagePage key={path} id={Number(stageMatch[1])} stageKey={stage.key} navigate={navigate} />;
   const match = /^\/projects\/(\d+)$/.exec(path);
   if (match && capabilities.can_view_projects)
     return (

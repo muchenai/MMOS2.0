@@ -43,7 +43,8 @@ it("shows the requested project master columns, current phase and sticky identif
     response: new Response(),
   });
 
-  render(<ProjectList manageAll navigate={vi.fn()} userId={7} />);
+  const navigate = vi.fn();
+  render(<ProjectList manageAll navigate={navigate} userId={7} />);
   await screen.findByText("语音项目");
 
   expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
@@ -55,10 +56,16 @@ it("shows the requested project master columns, current phase and sticky identif
 
   const trialRow = screen.getByRole("row", { name: /PRJ-001/ });
   expect(within(trialRow).getByText("高")).toBeInTheDocument();
-  expect(within(trialRow).getByText("试标阶段")).toBeInTheDocument();
+  const trialLink = within(trialRow).getByRole("link", { name: "试标：进行中" });
+  expect(trialLink).toHaveAttribute("href", "/trials/1");
+  expect(within(trialRow).getAllByRole("link")).toHaveLength(7);
+  fireEvent.click(trialLink);
+  expect(navigate).toHaveBeenLastCalledWith("/trials/1");
+  fireEvent.click(within(trialRow).getByRole("link", { name: /验收/ }));
+  expect(navigate).toHaveBeenLastCalledWith("/projects/1/stages/acceptance");
   expect(within(trialRow).getByText("2026-09-01")).toBeInTheDocument();
   const quotingRow = screen.getByRole("row", { name: /PRJ-002/ });
-  expect(within(quotingRow).getByText("报价阶段")).toBeInTheDocument();
+  expect(within(quotingRow).getByRole("link", { name: "报价：进行中" })).toHaveAttribute("href", "/projects/2/stages/quotation");
   expect(within(quotingRow).getAllByText("—").length).toBeGreaterThan(0);
 });
 
