@@ -82,11 +82,13 @@ def allowed(actor):
     return {c for c in BUSINESS_CATALOG if services.business_has_permission(actor, c)}
 
 
-def test_pm_mapping_preserves_exact_operations_and_self_scope(admin, ready, integrated):
+def test_pm_mapping_preserves_exact_operations_and_self_scope(admin, ready):
     actor, person = ready
     role_source(person, {"annotation.view_project": "self", "annotation.change_project": "self"})
     report = preview(admin)
     assert report["blocked_reasons"] == []
+    # Release acceptance consumes real integrated metadata, without the task-2 simulation.
+    assert report["pending_integrations"] == []
     apply(admin, report)
     assert allowed(actor) == {
         "annotation.view_project",
@@ -595,6 +597,11 @@ def test_conversion_migration_graph_preserves_historical_sources(start):
                     assert cursor.fetchone() == ("LEGACY", None)
                     cursor.execute("SELECT app, name FROM django_migrations")
                     assert set(leaves).issubset(set(cursor.fetchall()))
+                    cursor.execute(
+                        "SELECT ct.app_label || '.' || p.codename FROM auth_permission p "
+                        "JOIN django_content_type ct ON ct.id = p.content_type_id"
+                    )
+                    assert set(BUSINESS_CATALOG).issubset({row[0] for row in cursor.fetchall()})
                 print(f"Fresh database {database}: full forward graph verified; mode LEGACY")
             finally:
                 # Only this exact, randomly named database was created by this test.

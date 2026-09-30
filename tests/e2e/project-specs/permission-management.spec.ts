@@ -14,7 +14,7 @@ async function session(browser: Browser, role: string) {
 async function write(context: BrowserContext, path: string, data: unknown) {
   const cookies = await context.cookies();
   const csrf = cookies.find((cookie) => cookie.name === "erp_csrftoken")!;
-  return context.request.post(`${base}/${path}`, { data, headers: { "X-CSRFToken": csrf.value, Origin: "http://127.0.0.1:4175" } });
+  return context.request.post(`${base}/${path}`, { data, headers: { "X-CSRFToken": csrf.value, Origin: `http://127.0.0.1:${process.env.PROJECT_E2E_FRONTEND_PORT}` } });
 }
 
 test("project role configuration grants access and an explicit deny revokes it", async ({ browser }, info) => {
@@ -48,6 +48,8 @@ test("project role configuration grants access and an explicit deny revokes it",
     expect((await outsider.request.get(`${base}/state`)).status()).toBe(403);
     expect((await write(outsider, "preview", binding)).status()).toBe(403);
     const capabilities = await (await outsider.request.get("/api/v1/annotation-projects/capabilities")).json();
+    expect(capabilities.permissions_mode).toBe("GRANULAR");
+    expect(capabilities.operations["annotation.view_project"]).toBe(true);
     expect(capabilities.can_view_projects).toBe(true);
     expect((await outsider.request.get("/api/v1/annotation-projects/projects")).status()).toBe(200);
     const after = await (await admin.request.get(`${base}/state`)).json();
@@ -60,7 +62,9 @@ test("project role configuration grants access and an explicit deny revokes it",
     expect((await write(admin, "save", { ...deny, preview_token: denyPreview.preview_token })).status()).toBe(200);
     const afterDeny = await (await admin.request.get(explanationPath)).json();
     expect(afterDeny.operations.find((row: { permission_code: string }) => row.permission_code === permission.code).effective_scope).toBe("none");
-    expect((await (await outsider.request.get("/api/v1/annotation-projects/capabilities")).json()).can_view_projects).toBe(false);
+    const denied = await (await outsider.request.get("/api/v1/annotation-projects/capabilities")).json();
+    expect(denied.can_view_projects).toBe(false);
+    expect(denied.operations["annotation.view_project"]).toBe(false);
     expect((await outsider.request.get("/api/v1/annotation-projects/projects")).status()).toBe(403);
     const bindingId = (await saved.json()).id;
     const revoked = { ...binding, id: bindingId, is_active: false, reason: "合成撤权验证" };

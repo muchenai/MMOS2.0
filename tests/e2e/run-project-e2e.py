@@ -5,8 +5,10 @@ No production login endpoint is introduced. Only offline synthetic sessions are 
 
 import json
 import os
+import re
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import uuid
@@ -19,6 +21,17 @@ ROOT = Path(__file__).resolve().parents[2]
 BACKEND = ROOT / "apps" / "erp-server"
 
 
+def local_ports():
+    # Keep both reservations open until distinct free ports have been selected.
+    with socket.socket() as frontend, socket.socket() as backend:
+        frontend.bind(("127.0.0.1", 0))
+        backend.bind(("127.0.0.1", 0))
+        ports = frontend.getsockname()[1], backend.getsockname()[1]
+        if 4175 in ports:
+            raise RuntimeError("Refusing the user's frontend port")
+        return ports
+
+
 def create_private_directory(directory):
     directory.mkdir(mode=0o700, parents=True, exist_ok=False)
 
@@ -29,14 +42,18 @@ def write_private_json(path, payload):
         json.dump(payload, stream)
 
 
+def interrupted(signum, frame):
+    raise KeyboardInterrupt
+
+
 def seed(fixtures):
     from django.conf import settings
-    from django.contrib.auth.models import Group
+    from django.contrib.auth.models import Group, Permission
     from django.test import Client
     from modules.hr.models import Person
+    from modules.hr.services import change_primary_assignment
     from modules.iam.models import FeishuIdentity, RoleProfile, User
     from modules.iam.services import initialize_pmo_policy, link_person, provision_access
-    from modules.hr.services import change_primary_assignment
     from modules.organization.services import save_organization, save_position
 
     roles = {
@@ -46,6 +63,9 @@ def seed(fixtures):
         "pm2": ("合成PM二", "ERP Project PM"),
         "outsider": ("合成非项目人员", None),
         "permission_admin": ("合成权限管理员", None),
+        "recipient": ("合成细权接收人", None),
+        "assignment_only": ("合成任职维护员", None),
+        "organization_only": ("合成组织维护员", None),
     }
     output = {}
     administrator = None
@@ -56,6 +76,13 @@ def seed(fixtures):
         )
         if group:
             grant.user.groups.add(Group.objects.get(name=group))
+        for app, codename in {
+            "assignment_only": [("hr", "manage_assignment")],
+            "organization_only": [("organization", "manage_structure")],
+        }.get(role, []):
+            grant.user.user_permissions.add(
+                Permission.objects.get(content_type__app_label=app, codename=codename)
+            )
         assert not grant.user.is_superuser
         # Only this runner's disposable database receives a synthetic superuser.
         if role == "permission_admin":
@@ -126,11 +153,25 @@ def seed(fixtures):
     initialize_pmo_policy(department_id=department.pk, role_id=pmo_role.pk, actor=policy_admin)
     output["pmo"]["role_id"] = pmo_role.pk
     output["pmo"]["department_id"] = department.pk
+    if os.environ["PROJECT_E2E_MODE"] == "GRANULAR":
+        from modules.iam.services import apply_permission_conversion, preview_permission_conversion
+
+        database = settings.DATABASES["default"]["NAME"]
+        if not re.fullmatch(r"erp_e2e_[0-9a-f]{32}", database) or fixtures.parent.name != database:
+            raise RuntimeError("Conversion requires this runner's exact owned database")
+        preview = preview_permission_conversion(policy_admin)
+        assert not preview["blocked_reasons"], preview["blocked_reasons"]
+        assert not preview["pending_integrations"]
+        converted = apply_permission_conversion(
+            policy_admin, preview_token=preview["preview_token"], reason="隔离合成验收切换"
+        )
+        assert converted["mode"] == "GRANULAR"
+        print("Signed public conversion completed on owned synthetic database", flush=True)
     # Credentials stay only in ignored temporary files, never stdout or test traces.
     write_private_json(fixtures, output)
 
 
-def main():
+def main(mode, arguments):
     if os.environ.get("E2E_BASE_URL"):
         raise SystemExit(
             "Project E2E is local-only; unset E2E_BASE_URL. Use test:e2e for deployed smoke."
@@ -141,11 +182,11 @@ def main():
     if not pnpm:
         raise SystemExit("pnpm is required")
 
-    def interrupted(signum, frame):
-        raise KeyboardInterrupt
-
     signal.signal(signal.SIGTERM, interrupted)
+    if os.name == "nt":
+        signal.signal(signal.SIGBREAK, interrupted)
     dbname = "erp_e2e_" + uuid.uuid4().hex
+    frontend_port, backend_port = local_ports()
     parameters = {
         "dbname": "postgres",
         "user": os.environ.get("POSTGRES_USER", "enterprise_erp"),
@@ -158,7 +199,13 @@ def main():
     create_private_directory(directory)
     fixtures = directory / "sessions.json"
     marker = directory / "owner.json"
-    marker.write_text(json.dumps({"database": dbname, "runner_pid": os.getpid()}), encoding="utf-8")
+    ownership = {
+        "database": dbname,
+        "runner_pid": os.getpid(),
+        "frontend_port": frontend_port,
+        "backend_port": backend_port,
+    }
+    marker.write_text(json.dumps(ownership), encoding="utf-8")
     owned = False
     child = None
     try:
@@ -178,6 +225,9 @@ def main():
                 "DJANGO_SECRET_KEY": uuid.uuid4().hex + uuid.uuid4().hex,
                 "TOS_ENABLED": "false",
                 "PROJECT_E2E_FIXTURES": str(fixtures),
+                "PROJECT_E2E_FRONTEND_PORT": str(frontend_port),
+                "PROJECT_E2E_BACKEND_PORT": str(backend_port),
+                "PROJECT_E2E_MODE": mode,
                 "PYTHONPATH": os.pathsep.join(
                     [str(ROOT / "tests" / "e2e" / "project-settings"), str(BACKEND / "src")]
                 ),
@@ -192,6 +242,8 @@ def main():
         from django.db import connections
 
         call_command("migrate", interactive=False, verbosity=0)
+        call_command("check")
+        call_command("makemigrations", check=True, dry_run=True, verbosity=1)
         call_command("initialize_project_roles", verbosity=0)
         sys.stdout.flush()
         seed(fixtures)
@@ -206,13 +258,13 @@ def main():
                 "test",
                 "--config",
                 "playwright.project.config.ts",
-                *sys.argv[1:],
+                *arguments,
             ],
             cwd=ROOT,
             start_new_session=os.name != "nt",
         )
         marker.write_text(
-            json.dumps({"database": dbname, "runner_pid": os.getpid(), "child_pid": child.pid}),
+            json.dumps({**ownership, "child_pid": child.pid}),
             encoding="utf-8",
         )
         return child.wait()
@@ -236,6 +288,13 @@ def main():
             connections.close_all()
         if owned:
             with psycopg.connect(**parameters, autocommit=True) as connection:
+                assert re.fullmatch(r"erp_e2e_[0-9a-f]{32}", dbname)
+                assert directory.name == dbname
+                assert connection.execute(
+                    "SELECT pg_get_userbyid(datdba) = current_user "
+                    "FROM pg_database WHERE datname = %s",
+                    [dbname],
+                ).fetchone() == (True,)
                 connection.execute(
                     sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(dbname))
                 )
@@ -247,5 +306,32 @@ def main():
         directory.rmdir()
 
 
+def run_modes(arguments):
+    signal.signal(signal.SIGTERM, interrupted)
+    results = []
+    for mode in ("LEGACY", "GRANULAR"):
+        child = subprocess.Popen(
+            [sys.executable, __file__, "--mode", mode, *arguments],
+            creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0,
+        )
+        try:
+            results.append(child.wait())
+        finally:
+            if child.poll() is None:
+                # Ask this exact child runner to enter its credential/database finally block.
+                child.send_signal(signal.CTRL_BREAK_EVENT if os.name == "nt" else signal.SIGTERM)
+                child.wait(timeout=30)
+    return next((result for result in results if result), 0)
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    arguments = sys.argv[1:]
+    if "--mode" in arguments:
+        index = arguments.index("--mode")
+        mode = arguments[index + 1].upper()
+        if mode not in {"LEGACY", "GRANULAR"}:
+            raise SystemExit("--mode must be LEGACY or GRANULAR")
+        del arguments[index : index + 2]
+        sys.exit(main(mode, arguments))
+    # Separate processes preserve independent Django settings and full migration graphs.
+    sys.exit(run_modes(arguments))

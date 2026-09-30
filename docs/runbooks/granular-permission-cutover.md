@@ -1,11 +1,18 @@
-# Explicit business permission cutover
+# Granular business permission cutover
+
+2026-09-30 release: all 43 business actions are integrated in code. This does not
+mean a business environment has been converted. Read `permissions_mode` from the
+capabilities API or permission page. Development acceptance applies only to owned,
+random local test databases. No business cutover was performed by this task.
+The complete action catalog and per-action constraints are in the approved
+[business permission specification](../superpowers/specs/2026-09-30-granular-business-permissions-design.md#权限目录).
 
 The permission migrations only register definitions and conversion state. They do
 not grant granular actions or change the LEGACY mode. The conversion command is a
 separate deployment action; do not execute it against a business database as part
 of development or test setup.
 
-Before deployment, complete the owning services and frontend in the same release.
+Deploy the owning services, generated contract/client and frontend in one matching release.
 Every entry of `iam.permission_catalog.BUSINESS_CATALOG` must have
 `integration_status="integrated"` because the caller actually enforces it. Do not
 change this metadata merely to bypass a blocked conversion. A pending entry makes
@@ -16,7 +23,7 @@ complete migration graph before serving requests. Use an active superuser ID and
 store preview reports outside **every** Git checkout:
 
 ```powershell
-python manage.py permission_cutover --actor-id ID --preview --output ABSOLUTE_EXTERNAL_PATH
+uv run python manage.py permission_cutover --actor-id ID --preview --output ABSOLUTE_EXTERNAL_PATH
 ```
 
 Review `candidate_sources`, `source_snapshot`, `comparisons`, `differences`,
@@ -30,7 +37,7 @@ Only after reviewing an unblocked, current preview, apply it as an explicit rele
 step in a stopped/controlled deployment window:
 
 ```powershell
-python manage.py permission_cutover --actor-id ID --apply --preview-token TOKEN --reason REASON
+uv run python manage.py permission_cutover --actor-id ID --apply --preview-token TOKEN --reason REASON
 ```
 
 Unapplied tokens expire after five minutes. Changed configuration, permissions,
@@ -59,7 +66,10 @@ changing a live mixed group's membership neither grants nor revokes granular
 operations. Manage granular grants through the IAM editor after conversion.
 
 Pending HR/organization RoleProfile configurations and previously unused granular
-configurations stay pending and cannot become effective automatically. Dormant
+configurations stay pending and cannot become effective automatically. A stopped
+configuration (`is_active=false`) is different from pending integration: stopped
+sources retain their state; pending old definitions never gain new runtime effects
+merely because the catalog status changes. Dormant
 automatic CRUD permissions are not candidates. Unlinked or not login-ready
 legacy grant holders block conversion. Unsupported ranges, manage-all denials,
 self-only project-view denials, and project-view denials combined with a
@@ -68,13 +78,53 @@ across the source graph, so it can require manual resolution even for currently
 disjoint people. No temporal or departmental source becomes a permanent person
 snapshot to evade these blocks.
 
+Nonhistorical ACTIVE requirements block conversion: the historical arbitrary-PM
+`POST /projects` flow is incompatible with the supported own-application flow.
+GRANULAR returns 409 for that old creation endpoint. Inventory integrations before
+cutover; separately authorize data remediation or integration migration. Never
+change requirement state simply to make a preview pass.
+
 Comparisons cover synthetic own/other records and the required view intersections;
 they do not rely on the number of current projects. Business callers must retain
-owner-only application writes, policy-role reviewer qualification, full-view
-review requirements, and the direct-create department condition. Conversion is
+owner-only application writes, policy-role/superuser reviewer qualification,
+application-view/action intersections (no extra full-project-view requirement),
+no self-review, and the direct-create department condition. Conversion is
 not authorization to skip those domain checks.
 
 Do not roll back by re-enabling old code against a database with newly revoked
 granular grants. Stop service and restore a verified matching code/database backup
 only after assessing business writes made since cutover. This command provides no
 automatic reverse cutover.
+
+## Release rulings and operator limits
+
+1. Immutable conversion source snapshots are the historical authority for mixed
+   Django sources; live Group membership remains editable for customer/IAM/audit.
+2. Qualified application-only reviewers need the application view/action
+   intersection, with no self-review. Project view does not grant application review.
+3. GRANULAR rejects historical arbitrary-PM creation. Incompatible existing states
+   block conversion rather than being silently rewritten.
+4. Recommendation, secondment and recruitment have independent API actions only;
+   this release adds no resource workbench or external provider integration.
+5. Existing mixed roles may preserve exactly their deprecated-code set while
+   editing current actions. New roles cannot select deprecated codes; historical
+   bindings/scopes remain read-only. Old codes never bypass granular denials.
+
+The isolated browser command executes two separate owned databases: historical
+project workflows under LEGACY, and supported application/approval/trial flows plus
+granular authorization acceptance under GRANULAR. This proves both supported modes,
+not compatibility of the intentionally removed creation flow with GRANULAR.
+
+Use [release verification](granular-permission-verification.md) for exact evidence.
+Review backup access controls, stopped writers/workers, release SHA, the full graph,
+preview blockers and the post-cutover browser/API checks before resuming service.
+Preview is an authorization comparison, not proof that every external integration
+has migrated. Unknown identities, nonrepresentable temporal combinations and
+unexplained differences require resolution, never a force flag or mode-table edit.
+Do not print Session, OAuth/CSRF tokens, preview credentials, salaries, identity
+documents or complete personnel/requirement bodies in logs. Keep the preview file
+outside checkouts under operator-only filesystem access; the CLI does not set ACLs.
+The apply CLI accepts a token argument: avoid shell transcripts/history and process
+argument collection, or call the public service from a protected Python operator
+session reading the reviewed file without printing its token. No credentials belong
+in screenshots or release evidence.
