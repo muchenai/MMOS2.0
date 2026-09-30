@@ -18,6 +18,7 @@ from modules.hr.models import Person
 from modules.iam import services as iam
 from modules.iam.models import (
     AuthorizationBinding,
+    BusinessPermissionCutover,
     FeishuIdentity,
     LoginGrant,
     PermissionScope,
@@ -500,3 +501,48 @@ def test_granular_directory_confirmation_rechecks_after_preview_and_keeps_import
         hr.assignment_history(ctx.actor, imported.pk)[0]["organization_id"]
         == imported.organization_id
     )
+
+
+@pytest.mark.parametrize("mode", ["LEGACY", "GRANULAR"])
+@pytest.mark.parametrize("entity", ["department", "position"])
+@pytest.mark.parametrize("supply_unchanged_relation", [False, True])
+def test_activation_under_inactive_department_rejects_without_mutation_or_audit(
+    ctx, mode, entity, supply_unchanged_relation
+):
+    if mode == "LEGACY":
+        BusinessPermissionCutover.objects.filter(pk=1).update(mode="LEGACY")
+        ctx.actor.user_permissions.add(Permission.objects.get(codename="manage_structure"))
+    else:
+        # Deliberately no edit or reparent capability: unchanged relationships
+        # must be validated without being authorized as relationship changes.
+        grant(
+            ctx,
+            "organization.view_departments",
+            "organization.set_department_status",
+            "organization.view_positions",
+            "organization.set_position_status",
+        )
+    org.save_position(ctx.actor, {"status": "INACTIVE"}, ctx.position.pk)
+    org.save_organization(ctx.actor, {"status": "INACTIVE"}, ctx.department.pk)
+    org.save_organization(ctx.actor, {"status": "INACTIVE"}, ctx.parent.pk)
+    target, save, relation, related_id = (
+        (ctx.department, org.save_organization, "parent_id", ctx.parent.pk)
+        if entity == "department"
+        else (ctx.position, org.save_position, "organization_id", ctx.department.pk)
+    )
+    payload = {"status": "ACTIVE"}
+    if supply_unchanged_relation:
+        payload[relation] = related_id
+    before = BusinessOperation.objects.count()
+    with pytest.raises(HttpError) as error:
+        save(ctx.actor, payload, target.pk)
+    assert error.value.status_code == 409
+    target.refresh_from_db()
+    assert target.status == "INACTIVE"
+    assert getattr(target, relation) == related_id
+    assert BusinessOperation.objects.count() == before
+
+    org.save_organization(ctx.actor, {"status": "ACTIVE"}, ctx.parent.pk)
+    if entity == "position":
+        org.save_organization(ctx.actor, {"status": "ACTIVE"}, ctx.department.pk)
+    assert save(ctx.actor, payload, target.pk).status == "ACTIVE"

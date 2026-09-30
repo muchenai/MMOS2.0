@@ -144,7 +144,11 @@ def save_organization(actor, data, organization_id=None):
     before = {key: getattr(organization, key) for key in data} if organization else {}
     parent_id = data.get("parent_id", organization.parent_id if organization else None)
     parent = get_object_or_404(Organization, pk=parent_id) if parent_id is not None else None
-    if "parent_id" in data and parent and parent.status != "ACTIVE":
+    if (
+        ("parent_id" in data or data.get("status") == "ACTIVE")
+        and parent
+        and parent.status != "ACTIVE"
+    ):
         raise HttpError(409, "上级部门已停用")
     if organization and "parent_id" in data and parent:
         ancestor = parent
@@ -214,7 +218,9 @@ def save_position(actor, data, position_id=None):
     before = {key: getattr(position, key) for key in data} if position else {}
     organization_id = data.get("organization_id", position.organization_id if position else None)
     organization = get_object_or_404(Organization, pk=organization_id)
-    if "organization_id" in data and organization.status != "ACTIVE":
+    if (
+        "organization_id" in data or data.get("status") == "ACTIVE"
+    ) and organization.status != "ACTIVE":
         raise HttpError(409, "不能选择已停用部门")
     in_use = position and (
         Person.objects.filter(position=position, status="ACTIVE").exists()

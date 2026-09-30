@@ -99,3 +99,24 @@ Reviewed domain/service changes, mode branches, changed-category authorization, 
 No correctness concerns identified. Deployment still requires Task 5 frontend/permission DTO integration and the later coordinated reviewed cutover. Backend catalog readiness alone is not a production cutover authorization or completed frontend rollout.
 
 Shared context was reused read-only from `D:/work/agent_knowledge/output/context-20260930-131256.md`, with the vault rules/index and relevant [migration/permission lesson](D:/work/agent_knowledge/wiki/experiences/2026-09-29-已应用数据迁移的安全替代与权限核验.md) and [runtime boundary lesson](D:/work/agent_knowledge/wiki/concepts/机器人运行时迁移完成需做四层边界审计.md). No independent wiki mutation was performed.
+
+## Review fix round 1 — validate unchanged relationships on activation
+
+Base: `a40798ec296da19259e93a130f212a277fcfa75d`. The review found one domain-state regression: changed-field filtering removed omitted or unchanged relation IDs, so a disabled department or position could be activated under an inactive related department. This supersedes the original self-review's no-concerns statement for that case.
+
+The two related-state checks in `organization/services.py` now run when the relation changes **or** the actual requested status change is ACTIVE. The resulting parent/owning department is validated before any mutation or audit. Permission classification is unchanged: unchanged parent/department IDs do not require reparent/edit permission; status-only callers still need the existing view and status gates. No unrelated restructuring, DTO, API or contract changes were made.
+
+Added eight real-service regressions in `test_granular_hr_organization.py`: department/position × LEGACY/GRANULAR × status-only/unchanged relation explicitly supplied. Fixtures disable the child position, child department and parent through the public services in valid domain order. Every attempted activation under the inactive relation asserts HTTP-domain 409, no status/relation mutation and no new audit. The same actor then successfully activates the record after restoring the related department, with no granular edit/reparent permission.
+
+Commands from `apps/erp-server`, each Pytest using its own protected derived test database:
+
+- RED: `$env:POSTGRES_DB='mmos_granular_task4_fix1_red'; ./.venv/Scripts/python.exe -m pytest tests/test_granular_hr_organization.py -k activation_under_inactive_department --tb=short` → **8 failed, 44 deselected in 7.71s**. All eight failures were expected **DID NOT RAISE HttpError** from the existing activation bypass, not fixture/state errors.
+- GREEN: `$env:POSTGRES_DB='mmos_granular_task4_fix1_green'; ./.venv/Scripts/python.exe -m pytest tests/test_granular_hr_organization.py -k activation_under_inactive_department --tb=short` → **8 passed, 44 deselected in 6.85s**.
+- Focused domain/import/architecture regression: `$env:POSTGRES_DB='mmos_granular_task4_fix1_focused'; ./.venv/Scripts/python.exe -m pytest tests/test_granular_hr_organization.py tests/test_organization_assignment_api.py tests/test_directory_accounts.py src/modules/organization/tests src/modules/hr/tests/test_assignment_maintenance.py src/modules/hr/tests/test_assignment_service.py src/modules/integration/tests/test_directory_review.py tests/test_service_boundaries.py --tb=short` → **103 passed in 41.49s**.
+- `./.venv/Scripts/python.exe -m ruff check .` → **All checks passed!**
+- `./.venv/Scripts/python.exe -m ruff format --check .` → **326 files already formatted**.
+- `./.venv/Scripts/python.exe manage.py check` → **System check identified no issues (0 silenced).**
+- `./.venv/Scripts/python.exe manage.py makemigrations --check --dry-run` → **No changes detected**.
+- From repo root, `git diff --check` → exit 0; `pnpm contracts:check` → **OpenAPI snapshot and TypeScript client are up to date.** The contracts required no regeneration because neither API nor DTO changed.
+
+Proportionate verification for this two-condition fix is the 103-test focused run plus complete lint/check/drift/contracts. The earlier **655-test full backend result** applies to the original Task 4 commit; a new full backend run was not performed for this fix. Self-review confirms both relation-ID cases and both modes, successful activation without extra action grants, and transactional denial before audit. No remaining concerns identified. Only organization services, the covering test file and this appended report are included in the fix commit.
