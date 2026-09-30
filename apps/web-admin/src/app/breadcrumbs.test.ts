@@ -1,0 +1,38 @@
+import { expect, it } from "vitest";
+import { buildBreadcrumbs } from "./breadcrumbs";
+const items = [{ key: "project-center", label: "项目中心", children: [
+  { key: "/projects", label: "项目主库" }, { key: "/requirements", label: "需求列表" },
+  { key: "/trials", label: "试标管理" }, { key: "/applications", label: "立项申请" },
+] }];
+
+it("derives a four-level stage trail from a directly opened URL", () => {
+  expect(buildBreadcrumbs("/projects/12/stages/acceptance/", "MMOS", items)).toEqual([
+    { label: "MMOS", href: "/" }, { label: "项目主库", href: "/projects" },
+    { label: "项目详情", href: "/projects/12" }, { label: "验收" },
+  ]);
+});
+it.each([
+  ["/projects/new", "/projects", "创建项目"],
+  ["/projects/12", "/projects", "项目详情"],
+  ["/requirements/new", "/requirements", "创建需求"],
+  ["/requirements/3", "/requirements", "需求详情"],
+  ["/applications/4", "/applications", "立项申请详情"],
+  ["/trials/5", "/trials", "试标详情"],
+  ["/todos/6", "/todos", "待办详情"],
+])("gives %s its actual parent route", (path, parent, label) => {
+  const crumbs = buildBreadcrumbs(path, "MMOS", items);
+  expect(crumbs.at(-2)?.href).toBe(parent);
+  expect(crumbs.at(-1)).toEqual({ label });
+});
+it.each(["/projects/12/stages/missing", "/projects/12/garbage", "/trials/new", "/unknown"])("does not invent parents for unsupported URL %s", (path) => {
+  expect(buildBreadcrumbs(path, "MMOS", items)).toEqual([
+    { label: "MMOS", href: "/" }, { label: "页面不存在或无权访问" },
+  ]);
+});
+it("does not expose unavailable business parents", () => {
+  expect(buildBreadcrumbs("/projects/12/stages/trial", "MMOS", []).filter((item) => item.href)).toEqual([{ label: "MMOS", href: "/" }]);
+});
+it("supports home and personal pages without business capabilities", () => {
+  expect(buildBreadcrumbs("/", "MMOS", []).at(-1)).toEqual({ label: "工作台" });
+  expect(buildBreadcrumbs("/settings", "MMOS", []).at(-1)).toEqual({ label: "我的设置" });
+});

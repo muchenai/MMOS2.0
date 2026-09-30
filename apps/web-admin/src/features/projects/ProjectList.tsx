@@ -2,7 +2,8 @@ import { useCallback, useState } from "react";
 import { FilterOutlined, SlidersOutlined } from "@ant-design/icons";
 import { Button, Checkbox, DatePicker, Input, Modal, Select, Table, Typography, type TableProps } from "antd";
 import type { Dayjs } from "dayjs";
-import { EntityListPage, FilterPanel, ValueTag } from "@mmos/ui";
+import { EntityListPage, FilterPanel, StageProgress, StageProgressLegend, ValueTag } from "@mmos/ui";
+import { projectStageItems } from "./projectStages";
 import { api, type Project } from "./api";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import { enumLabel } from "../../shared/presentation/enumPresentation";
@@ -93,7 +94,7 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId }: {
     { key: "risk_level", title: "风险等级", dataIndex: "risk_level", render: (value: string | null) => <ValueTag label={value || "—"} detail={value || undefined} /> },
     { key: "started_on", title: "起始日期", dataIndex: "started_on", render: (value: string | null) => value || "—" },
     { key: "ended_on", title: "结束日期", dataIndex: "ended_on", render: (value: string | null) => value || "—" },
-    { key: "phase", title: "项目阶段", render: (_: unknown, row: Project) => <ValueTag label={projectPhases[row.status] ?? "—"} /> },
+    { key: "phase", title: "项目阶段", width: 200, render: (_: unknown, row: Project) => <StageProgress items={projectStageItems(row)} onNavigate={navigate} label={`${row.project_name}的项目阶段`} /> },
   ];
   const quoteColumns: NonNullable<TableProps<Project>["columns"]> = [
     { key: "project_code", title: "项目编号", dataIndex: "project_code", render: (value: string) => <CodeValue value={value} /> },
@@ -135,8 +136,15 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId }: {
       <ProjectFilterSelect kind="security" label="密级" value={filters.security} onChange={(value) => updateFilter("security", value)} />
     </FilterPanel>}
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <>
-      {!quoting && <Typography.Text className="project-list-count" type="secondary">共 {state.data.count} 个项目</Typography.Text>}
+      {!quoting && <div className="project-list-summary">
+        <Typography.Text type="secondary">共 {state.data.count} 个项目</Typography.Text>
+        <StageProgressLegend items={[
+          { tone: "complete", label: "已完成" }, { tone: "active", label: "进行中" },
+          { tone: "pending", label: "未开始 / 待确认" }, { tone: "error", label: "试标失败" },
+        ]} />
+      </div>}
       <Table<Project>
+        className="project-master-table"
         rowKey="project_id"
         dataSource={state.data.items}
         locale={{ emptyText: activeFilter && !quoting ? "没有符合条件的项目" : "暂无项目" }}

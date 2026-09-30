@@ -7,9 +7,9 @@ import {
   Layout,
   Menu,
   Space,
-  Typography,
   type MenuProps,
 } from "antd";
+import { AppBreadcrumbs, type AppBreadcrumbItem } from "./AppBreadcrumbs";
 
 export interface NavigationItem {
   key: string;
@@ -22,6 +22,7 @@ interface Props {
   title: string;
   logoSrc?: string;
   currentLabel?: string;
+  breadcrumbs?: AppBreadcrumbItem[];
   displayName: string;
   items: NavigationItem[];
   activeKey: string;
@@ -38,6 +39,7 @@ export function AppShell({
   title,
   logoSrc,
   currentLabel,
+  breadcrumbs,
   displayName,
   items,
   activeKey,
@@ -133,15 +135,10 @@ export function AppShell({
               >
                 打开导航
               </Button>
-              <div className="erp-breadcrumbs" aria-label="当前位置">
-                <Typography.Text type="secondary">{title}</Typography.Text>
-                {currentLabel && (
-                  <>
-                    <span aria-hidden>/</span>
-                    <Typography.Text strong>{currentLabel}</Typography.Text>
-                  </>
-                )}
-              </div>
+              <AppBreadcrumbs
+                items={breadcrumbs ?? [{ label: title, href: "/" }, ...(currentLabel ? [{ label: currentLabel }] : [])]}
+                onNavigate={onNavigate}
+              />
             </Space>
             <Space>
               {headerActions}

@@ -68,6 +68,13 @@
 .project-filter-choice { display: inline-flex; align-items: center; min-width: 150px; }
 .project-filter-choice .ant-select { width: 100%; }
 .project-list-count { display: block; margin: 0 0 12px; }
+.project-list-summary { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
+.project-stage-navigation { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; margin-bottom: 20px; color: #64748b; }
+.project-stage-page > .erp-workspace { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 767px) {
+  .project-master-table.ant-table-wrapper .ant-table-cell.ant-table-cell-fix { position: static; }
+  .project-master-table .ant-table-cell-fix::after { display: none; }
+}
 .project-column-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; margin-bottom: 16px; }
 @media (max-width: 980px) {
   .erp-workspace .requirement-create-form { grid-template-columns: 1fr; }
