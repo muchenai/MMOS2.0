@@ -137,6 +137,7 @@ BUSINESS_FIELDS = {
     },
 }
 BUSINESS_ACTIONS = {
+    "authorization.permissions_converted",
     "directory_accounts.synced",
     "authorization.pmo_initialized",
     "application.direct_initiated",

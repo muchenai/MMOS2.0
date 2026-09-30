@@ -146,6 +146,12 @@ def initialize_pmo_policy(*, department_id, role_id, actor):
     policy = ProjectAuthorizationPolicy.objects.filter(pk=1).first()
     if policy and (policy.department_id != department_id or policy.role_id != role_id):
         raise ValueError("PMO policy already configured with different IDs")
+    from .business_authorization import business_permissions_enabled
+
+    if business_permissions_enabled():
+        if not policy:
+            raise ValueError("Configure policy explicitly before permission cutover")
+        return policy
     permissions = [
         Permission.objects.get(content_type__app_label="annotation", codename=k.split(".")[1])
         for k in PROJECT_PERMISSIONS

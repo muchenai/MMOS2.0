@@ -409,6 +409,26 @@ def authorization_explain(actor, person_id):
 
 def validate_change(data):
     data = validated(AuthorizationChange, data)
+    from ..permission_catalog import PERMISSION_CATALOG
+    from .business_authorization import business_permissions_enabled
+
+    if business_permissions_enabled():
+        owner_model = {"binding": AuthorizationBinding, "exception": PermissionScope}.get(
+            data["kind"]
+        )
+        if (
+            owner_model
+            and data["id"]
+            and owner_model.objects.filter(pk=data["id"], is_legacy_source=True).exists()
+        ):
+            raise HttpError(422, "迁移历史来源只读，请修改新授权")
+        selected = (
+            data["permission_codes"]
+            if data["kind"] == "role"
+            else [s["permission_code"] for s in data["scopes"]]
+        )
+        if any(PERMISSION_CATALOG.get(c) and PERMISSION_CATALOG[c].deprecated for c in selected):
+            raise HttpError(422, "历史权限只读，不能新增授权")
     if (
         data["valid_from"]
         and timezone.is_naive(data["valid_from"])
@@ -505,7 +525,9 @@ def mutate(data):
         obj.save()
         selected = [permission(c) for c in data["permission_codes"]]
         obj.permissions.set(selected)
-        PermissionScope.objects.filter(binding__role=obj).exclude(permission__in=selected).delete()
+        PermissionScope.objects.filter(binding__role=obj, is_legacy_source=False).exclude(
+            permission__in=selected
+        ).delete()
         after = role_data(obj)
         after["bindings"] = [binding_data(b) for b in AuthorizationBinding.objects.filter(role=obj)]
         return obj.pk, before, after

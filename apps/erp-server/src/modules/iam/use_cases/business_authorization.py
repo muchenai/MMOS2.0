@@ -68,6 +68,7 @@ def business_explanation(person, now=None, context=None):
         for binding in context["bindings"]:
             if not (
                 binding.role.is_active
+                and not binding.is_legacy_source
                 and active(binding, now)
                 and matches(binding, person, assignment, context)
             ):
@@ -76,12 +77,17 @@ def business_explanation(person, now=None, context=None):
             rows.extend(
                 (scope, f"{binding.target_type} → {binding.role.group.name}", binding.valid_until)
                 for scope in binding.scopes.all()
-                if scope.permission_id in allowed and active(scope, now)
+                if not scope.is_legacy_source
+                and scope.permission_id in allowed
+                and active(scope, now)
             )
     rows.extend(
         (scope, "人员明确禁止" if scope.effect == "deny" else "人员额外授予", scope.valid_until)
         for scope in context["exceptions"]
-        if scope.person_id == person.pk and active(scope, now) and (ready or scope.effect == "deny")
+        if not scope.is_legacy_source
+        and scope.person_id == person.pk
+        and active(scope, now)
+        and (ready or scope.effect == "deny")
     )
     operations = {}
     for scope, source, binding_until in rows:
