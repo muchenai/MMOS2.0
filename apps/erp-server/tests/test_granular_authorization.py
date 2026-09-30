@@ -1,5 +1,7 @@
+import runpy
 from datetime import timedelta
 from importlib import import_module
+from pathlib import Path
 
 import pytest
 from django.apps import apps
@@ -272,6 +274,39 @@ def test_test_activation_refuses_non_pytest_context(monkeypatch):
     monkeypatch.delenv("PYTEST_CURRENT_TEST")
     with pytest.raises(RuntimeError, match="disposable Pytest"):
         activate_granular_permissions()
+
+
+def test_test_activation_refuses_business_database_before_queries(
+    monkeypatch, django_assert_num_queries
+):
+    models.BusinessPermissionCutover.objects.filter(pk=1).update(mode="LEGACY")
+    with monkeypatch.context() as guard_context:
+        guard_context.setenv("PYTEST_CURRENT_TEST", "test_business_database_guard (call)")
+        guard_context.setitem(connection.settings_dict, "NAME", "enterprise_erp")
+        with django_assert_num_queries(0), pytest.raises(RuntimeError, match="disposable Pytest"):
+            activate_granular_permissions()
+    assert models.BusinessPermissionCutover.objects.get(pk=1).mode == "LEGACY"
+
+
+def test_test_settings_protect_database_and_preserve_per_run_isolation(monkeypatch):
+    from erp_server.settings import base
+
+    settings_path = Path(__file__).resolve().parents[1] / "src/erp_server/settings/test.py"
+    names = []
+    for base_name in ("enterprise_erp", "mmos_granular_task1_ci_a", "mmos_granular_task1_ci_b"):
+        with monkeypatch.context() as config_context:
+            config_context.setattr(base, "DATABASES", {"default": {"NAME": base_name}})
+            result = runpy.run_path(
+                str(settings_path), run_name="erp_server.settings._test_configuration"
+            )
+        database = result["DATABASES"]["default"]
+        assert database["NAME"] == base_name
+        name = database["TEST"]["NAME"]
+        assert name.startswith("test_mmos_granular_")
+        assert name != base_name
+        assert len(name.encode()) <= 63
+        names.append(name)
+    assert len(set(names)) == 3
 
 
 def test_catalogue_exposes_actual_status_and_operation_metadata():
