@@ -7,7 +7,7 @@ test("project stage dots navigate by mouse and keyboard, preserve context and su
     business_type: "评测", confidentiality_level: "L4", risk_level: "中", started_on: "2026-09-10", ended_on: null,
     purpose: "智能客服评测", key_progress: "试标通过，正在准备报价", management_document_url: "", remarks: "",
     requirement_id: 1, requirement_name: "客服评测需求", parent: null, can_edit: false, can_reassign: false, can_void: false,
-    created_at: "2026-09-10T00:00:00Z", updated_at: "2026-09-30T00:00:00Z", version: 1,
+    created_at: "2026-09-10T00:00:00Z", updated_at: "2026-09-30T00:00:00Z", version: 1, invoice_status: "UNINVOICED", receipt_status: "UNPAID",
   };
   await page.route("**/api/v1/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
@@ -20,6 +20,7 @@ test("project stage dots navigate by mouse and keyboard, preserve context and su
       { ...project, project_id: 14, project_code: "ZJ20260912006", project_name: "语音质检专项", status: "RETROSPECTIVE" },
       { ...project, project_id: 15, project_code: "ZJ20260913041", project_name: "数字 OCR 试标项目", status: "WAITING_TRIAL" },
     ] };
+    else if (path.endsWith("/projects/12/settlement-summary")) json = { batches: [], lifecycle_actions: [], can_create_acceptance: false, can_view_finance: true };
     else if (path.endsWith("/projects/12/history")) json = { application: { actor_id: 1, created_at: project.created_at, snapshot: {}, reviews: [] }, statuses: [], operations: [] };
     else if (path.endsWith("/projects/12/trial")) json = { project_id: 12, trial_id: 1, version: 1, project_status: "QUOTING", status: "SUCCEEDED", result: "SUCCESS", revisions: [], can_record_result: false, can_correct_result: false, can_start_retrospective: false, can_complete_retrospective: false };
     else if (path.endsWith("/projects/12")) json = project;
@@ -41,26 +42,27 @@ test("project stage dots navigate by mouse and keyboard, preserve context and su
   await row.getByRole("link", { name: "报价：进行中" }).hover();
   await expect(page.getByRole("tooltip")).toContainText("报价：进行中");
   await row.getByRole("link", { name: /验收/ }).click();
-  await expect(page).toHaveURL(/\/projects\/12\/stages\/acceptance$/);
-  await expect(page.getByRole("heading", { name: "星河智能客服项目 · 验收" })).toBeVisible();
-  await expect(page.getByText("验收业务功能尚未开放")).toBeVisible();
+  await expect(page).toHaveURL(/\/projects\/12\/acceptances$/);
+  await expect(page.getByRole("heading", { name: "星河智能客服项目" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "分期验收" })).toHaveAttribute("aria-selected", "true");
   await page.reload();
-  await expect(page.getByText(project.key_progress)).toBeVisible();
-  await page.getByRole("button", { name: "返回项目主库" }).click();
+  await expect(page.getByRole("tab", { name: "分期验收" })).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("button", { name: "返回项目列表" }).click();
   const trial = row.getByRole("link", { name: "试标：已完成" });
   await trial.focus();
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/trials\/12$/);
-  await expect(page.getByRole("heading", { name: "试标详情 · 项目 12" })).toBeVisible();
+  await expect(page).toHaveURL(/\/projects\/12\/stages\/trial$/);
+  await expect(page.getByRole("heading", { name: "星河智能客服项目" })).toBeVisible();
   await page.goBack();
   await page.setViewportSize({ width: 390, height: 844 });
   await row.getByRole("link", { name: /结算/ }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: testInfo.outputPath("project-stages-mobile.png"), fullPage: true });
   await row.getByRole("link", { name: /结算/ }).click();
-  await expect(page.getByRole("heading", { name: "星河智能客服项目 · 结算" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "开票与回款" })).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("tab", { name: "阶段资料" }).click();
   for (const label of ["立项", "报价", "执行", "结项"]) {
-    await page.getByRole("navigation", { name: "项目阶段", exact: true }).getByRole("link", { name: new RegExp(`^${label}：`) }).click();
-    await expect(page.getByRole("heading", { name: `星河智能客服项目 · ${label}` })).toBeVisible();
+    await page.getByRole("button", { name: new RegExp(`^${label[0]}\\s*${label[1]}$`) }).click();
+    await expect(page.getByRole("heading", { name: "星河智能客服项目" })).toBeVisible();
   }
   await page.screenshot({ path: testInfo.outputPath("project-stage-detail-mobile.png"), fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);

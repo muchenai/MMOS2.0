@@ -139,7 +139,7 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
         .click();
       await expect(pmo.page).toHaveURL(/\/projects\/\d+$/);
       await expect(
-        pmo.page.getByText("创建申请快照", { exact: true }),
+        pmo.page.getByRole("tab", { name: "变更记录", exact: true }),
       ).toBeVisible();
       const id = Number(new URL(pmo.page.url()).pathname.split("/").pop());
       const response = await pmo.context.request.get(`${base}projects/${id}`);
@@ -220,7 +220,7 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
       ).status(),
     ).toBe(403);
     await pm1.page
-      .getByRole("button", { name: "编辑项目", exact: true })
+      .getByRole("button", { name: "编辑资料", exact: true })
       .click();
     await expect(pm1.page.getByLabel("项目名称", { exact: true })).toHaveCount(
       0,
@@ -271,8 +271,9 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
     ).toBe(403);
 
     await pmo.page.reload();
+    await pmo.page.getByRole("button", { name: "更多操作" }).click();
     await pmo.page
-      .getByRole("button", { name: "改派 PM", exact: true })
+      .getByRole("menuitem", { name: "改派 PM", exact: true })
       .click();
     await choose(pmo.page, "新 PM", "合成PM二");
     await pmo.page.getByLabel("改派原因", { exact: true }).fill("合成轮岗验收");
@@ -288,6 +289,7 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
     await expect(pmo.page.getByLabel("改派原因", { exact: true })).toHaveCount(
       0,
     );
+    await pmo.page.getByRole("tab", { name: "变更记录" }).click();
     await expect(
       pmo.page.getByText("合成轮岗验收", { exact: true }).first(),
     ).toBeVisible();
@@ -317,8 +319,9 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
       ).status(),
     ).toBe(200);
 
+    await pmo.page.getByRole("button", { name: "更多操作" }).click();
     await pmo.page
-      .getByRole("button", { name: "作废项目", exact: true })
+      .getByRole("menuitem", { name: "作废项目", exact: true })
       .click();
     await pmo.page.getByLabel("作废原因", { exact: true }).fill("合成验收完成");
     const voided = pmo.page.waitForResponse(
@@ -340,7 +343,7 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
       pmo.page.getByText("创建申请快照", { exact: true }),
     ).toBeVisible();
     await expect(
-      pmo.page.getByRole("button", { name: "编辑项目", exact: true }),
+      pmo.page.getByRole("button", { name: "编辑资料", exact: true }),
     ).toHaveCount(0);
     const history = await (
       await pmo.context.request.get(`${base}projects/${child.id}/history`)

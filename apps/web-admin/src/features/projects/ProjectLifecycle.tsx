@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Alert, App, Button, Checkbox, Form, Input, Modal, Space } from "antd";
 import { erpApi } from "../../shared/api/client";
 import { ApiError, result, type Schema } from "./api";
@@ -11,9 +11,12 @@ const labels: Record<Command, string> = {
 };
 const urlRules = [{ required: true, message: "请填写资料链接" }, { type: "url" as const, message: "请填写有效的 HTTP(S) 链接" }];
 
-export function ProjectLifecycle({ projectId, onChanged, onDenied }: { projectId: number; onChanged: () => void; onDenied: (error: Error) => void }) {
+export function ProjectLifecycle({ projectId, onChanged, onDenied, actions }: { actions?: readonly Command[]; projectId: number; onChanged: () => void; onDenied: (error: Error) => void }) {
   const loader = useCallback((signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/projects/{project_id}/settlement-summary", { params: { path: { project_id: projectId } }, signal })), [projectId]);
   const state = useResource(loader);
+  useEffect(() => {
+    if (state.error instanceof ApiError && [401, 403, 404].includes(state.error.status)) onDenied(state.error);
+  }, [state.error, onDenied]);
   const [command, setCommand] = useState<Command | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -35,7 +38,7 @@ export function ProjectLifecycle({ projectId, onChanged, onDenied }: { projectId
   };
   if (!state.data) return state.error ? <Alert type="error" title="项目流转信息加载失败" action={<Button onClick={state.reload}>重试</Button>} /> : null;
   return <>
-    <Space wrap>{state.data.lifecycle_actions.map((value) => {
+    <Space wrap>{state.data.lifecycle_actions.filter((value) => !actions || actions.includes(value as Command)).map((value) => {
       const action = value as Command;
       return labels[action] ? <Button key={action} onClick={() => { form.resetFields(); setError(""); setCommand(action); }}>{labels[action]}</Button> : null;
     })}</Space>

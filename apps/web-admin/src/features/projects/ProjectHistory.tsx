@@ -1,4 +1,4 @@
-import { Alert, Descriptions, Divider, Table, Typography } from "antd";
+import { Alert, Collapse, Descriptions, Divider, Table, Typography } from "antd";
 import type { Schema } from "./api";
 import { FieldDetails } from "./Fields";
 import {
@@ -33,6 +33,14 @@ const actions: Record<string, string> = {
   "project.updated": "修改项目",
   "project.reassigned": "改派 PM",
   "project.voided": "作废项目",
+  "project.delivery": "项目阶段流转",
+  "project.trial_result_recorded": "登记试标结果",
+  "project.trial_result_corrected": "更正试标结果",
+  "settlement.invoice_created": "登记发票",
+  "settlement.receipt_created": "登记回款",
+  "settlement.receipt_allocated": "分配回款",
+  "settlement.record_reversed": "冲销单据",
+  "settlement.allocation_reversed": "冲销回款分配",
 };
 function Changes({
   before,
@@ -63,13 +71,16 @@ function Changes({
 }
 export function ProjectHistory({
   history,
+  snapshotOnly = false,
+  collapseSnapshot = false,
 }: {
   history: Schema["ProjectHistory"];
+  snapshotOnly?: boolean;
+  collapseSnapshot?: boolean;
 }) {
   const application = history.application;
   const requirement = parseRequirementSnapshot(application.snapshot);
-  return (
-    <>
+  const snapshot = (<>
       <Divider titlePlacement="left">创建申请快照</Divider>
       <Typography.Paragraph type="secondary">
         以下资料保留创建时的原始内容，与当前项目资料独立。
@@ -121,10 +132,14 @@ export function ProjectHistory({
           description="项目与操作历史仍可查看，请联系管理员检查历史数据。"
         />
       )}
+    </>);
+  if (snapshotOnly) return snapshot;
+  return (<>
+      {!collapseSnapshot && snapshot}
       <Divider titlePlacement="left">状态流转</Divider>
       <Table
         rowKey="history_id"
-        dataSource={history.statuses}
+        dataSource={[...history.statuses].sort((a, b) => b.changed_at.localeCompare(a.changed_at))}
         pagination={false}
         scroll={{ x: 650 }}
         columns={[
@@ -142,7 +157,7 @@ export function ProjectHistory({
       <Divider titlePlacement="left">操作记录</Divider>
       <Table
         rowKey="id"
-        dataSource={history.operations}
+        dataSource={[...history.operations].sort((a, b) => b.created_at.localeCompare(a.created_at))}
         pagination={false}
         scroll={{ x: 650 }}
         columns={[
@@ -166,6 +181,7 @@ export function ProjectHistory({
           { title: "原因", dataIndex: "reason" },
         ]}
       />
+      {collapseSnapshot && <Collapse items={[{ key: "snapshot", label: "创建申请快照", children: snapshot }]} />}
     </>
   );
 }

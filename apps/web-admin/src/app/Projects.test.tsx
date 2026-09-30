@@ -126,7 +126,7 @@ it("PM detail exposes only three edit fields without privileged option requests"
   expect(
     await screen.findByText("AC202609170001", {}, { timeout: 5_000 }),
   ).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "编辑项目" }));
+  fireEvent.click(screen.getByRole("button", { name: "编辑资料" }));
   expect(screen.getByLabelText("备注")).toBeInTheDocument();
   expect(screen.getByLabelText("管理文档")).toBeInTheDocument();
   expect(screen.getByLabelText("关键进展")).toBeInTheDocument();
@@ -142,7 +142,7 @@ it("409 preserves current edits and requires explicit refresh without automatic 
     response: new Response(null, { status: 409 }),
   });
   mount();
-  fireEvent.click(await findPageButton("编辑项目"));
+  fireEvent.click(await findPageButton("编辑资料"));
   fireEvent.change(screen.getByLabelText("备注"), {
     target: { value: "我的新备注" },
   });
@@ -168,7 +168,7 @@ it.each([403, 404])(
       response: new Response(null, { status }),
     });
     mount();
-    fireEvent.click(await findPageButton("编辑项目"));
+    fireEvent.click(await findPageButton("编辑资料"));
     fireEvent.click(screen.getByRole("button", { name: "保存项目" }));
     await waitFor(() =>
       expect(screen.queryByText("AC202609170001")).not.toBeInTheDocument(),
@@ -302,6 +302,7 @@ it("create retries identical content with the same idempotency key", async () =>
 }, 60_000);
 
 it("history renders server action names and before/after values as Chinese labels", async () => {
+  window.history.replaceState(null, "", "/projects/1/history");
   const base = get.getMockImplementation()!;
   get.mockImplementation((path: string, ...args: unknown[]) =>
     path.endsWith("/history")
@@ -356,7 +357,8 @@ it("reassign reloads the detail and clears access if the refreshed request is de
     return ok({ ...project, pm_id: 8, pm_name: "李四", version: 2 });
   });
   mount();
-  fireEvent.click(await findPageButton("改派 PM"));
+  fireEvent.click(await findPageButton("更多操作"));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "改派 PM" }));
   fireEvent.mouseDown(screen.getByLabelText("新 PM"));
   fireEvent.click(await screen.findByText("新PM选项"));
   fireEvent.change(screen.getByLabelText("改派原因"), {
@@ -398,6 +400,7 @@ it("a delayed project response cannot restore data after navigation", async () =
 }, PROJECT_PAGE_TEST_TIMEOUT);
 
 it("lifecycle permission loss clears the entire parent project detail", async () => {
+  window.history.replaceState(null, "", "/projects/1/stages/execution");
   const base = get.getMockImplementation()!;
   get.mockImplementation(async (path: string, ...args: unknown[]) => {
     const response = await base(path, ...args);
@@ -413,4 +416,25 @@ it("lifecycle permission loss clears the entire parent project detail", async ()
   expect(screen.queryByText("内部备注")).not.toBeInTheDocument();
   expect(screen.queryByText("开始执行")).not.toBeInTheDocument();
   expect(post).toHaveBeenCalledWith(expect.stringContaining("/delivery-action"), expect.objectContaining({ body: { action: "START", version: 7, reason: "客户确认完毕" } }));
+}, PROJECT_PAGE_TEST_TIMEOUT);
+
+it("overview is concise and loads only project data until a section is selected", async () => {
+  mount();
+  await screen.findByText("AC202609170001");
+  expect(get.mock.calls.some(([path]) => String(path).endsWith("/history") || String(path).endsWith("/settlement-summary"))).toBe(false);
+  expect(screen.queryByText("创建申请快照")).not.toBeInTheDocument();
+  expect(screen.queryByRole("tab", { name: "开票与回款" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("tab", { name: "变更记录" }));
+  await waitFor(() => expect(get.mock.calls.some(([path]) => String(path).endsWith("/history"))).toBe(true));
+  expect(window.location.pathname).toBe("/projects/1/history");
+  expect(await screen.findByText("创建申请快照")).toBeInTheDocument();
+  expect(screen.queryByText("原 PM 人员编号")).not.toBeInTheDocument();
+}, PROJECT_PAGE_TEST_TIMEOUT);
+
+it("a direct finance URL without object financial permission never loads financial records", async () => {
+  window.history.replaceState(null, "", "/projects/1/finance");
+  mount();
+  await screen.findByText("AC202609170001");
+  expect(screen.queryByRole("tab", { name: "开票与回款" })).not.toBeInTheDocument();
+  expect(get.mock.calls.some(([path]) => String(path).includes("/settlement"))).toBe(false);
 }, PROJECT_PAGE_TEST_TIMEOUT);

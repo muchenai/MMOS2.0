@@ -44,3 +44,19 @@
 新增 `annotation.0035_staged_acceptance_settlement` Migration 建立类型化批次及财务表；旧 JSON 骨架保留，不推断或迁移不存在的历史单据。升级需先备份数据库，再应用完整迁移后启动服务；有正式数据后不得直接回退建表迁移。
 
 执行仓库 `pnpm verify:frontend`、`pnpm verify:backend`、`pnpm contracts:check`。真实接口浏览器用例：`pnpm test:e2e:project -- staged-settlement.spec.ts`（也可直接调用 `uv run --project apps/erp-server python tests/e2e/run-project-e2e.py staged-settlement.spec.ts`）。测试使用隔离数据库，不写本地业务库。
+
+## 项目详情栏目
+
+项目详情顶部仅保留名称、编号、客户、PM 与主状态。分类入口都有独立地址：
+
+| 栏目 | 地址 | 内容 |
+| --- | --- | --- |
+| 概况 | `/projects/:id` | 用途、类型、密级、关联资料、日期、进展、备注、管理文档和轻量验收/财务进度 |
+| 阶段资料 | `/projects/:id/stages` 或 `/projects/:id/stages/:stage` | 当前阶段默认选择，立项/试标/报价/执行/验收/结算/结项资料及获授权的推进操作 |
+| 分期验收 | `/projects/:id/acceptances` | 当前项目的批次列表；材料、客户确认与修订在抽屉内展示 |
+| 开票与回款 | `/projects/:id/finance` | 财务汇总、分批进度及按需加载的发票/应收/回款；操作表单锁定当前项目 |
+| 变更记录 | `/projects/:id/history` | 状态及操作记录按新到旧展示；创建快照默认折叠 |
+
+编辑资料使用弹窗，改派与作废位于“更多操作”。项目整体状态不禁用并行业务栏目，实际按钮继续遵循服务端权限与状态。财务栏目根据当前项目的财务可见性决定是否展示；直接访问财务地址仍做权限校验。旧阶段地址保留，主库验收/结算节点分别进入分期验收/财务栏目。
+
+概况仅调用项目接口；历史、验收、财务资料在进入所属栏目后读取。财务子栏目切换按需加载，汇总刷新保留当前子栏目。权限失效清除父页面与弹窗，网络失败保留所属栏目重试。

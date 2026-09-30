@@ -6,10 +6,10 @@ import { ProjectSelect } from "./ProjectSelect";
 import { SourceSelect } from "./SourceSelect";
 import { moneyRules, moneyTotal, newRequestKey } from "./validation";
 type Fields = { project_id: number; amount: string; invoice_no: string; issued_on: string; reference: string; received_on: string; evidence_url: string; allocations: { batch_id: number; receivable_id: number; amount: string; due_date: string }[] };
-export function FinanceEditor({ kind, receipt, onChanged, onDenied }: { kind: "invoice" | "receipt"; receipt?: Receipt; onChanged: () => void; onDenied: (error: Error) => void }) {
+export function FinanceEditor({ kind, receipt, projectId: fixedProjectId, onChanged, onDenied }: { projectId?: number; kind: "invoice" | "receipt"; receipt?: Receipt; onChanged: () => void; onDenied: (error: Error) => void }) {
   const [open, setOpen] = useState(false); const [form] = Form.useForm<Fields>(); const [validation, setValidation] = useState("");
   const attempt = useRef<{ content: string; key: string } | null>(null);
-  const mutation = useMutation(onDenied); const watchedProjectId = Form.useWatch("project_id", form); const projectId = receipt?.project_id ?? watchedProjectId; const isReceipt = kind === "receipt";
+  const mutation = useMutation(onDenied); const watchedProjectId = Form.useWatch("project_id", form); const projectId = fixedProjectId ?? receipt?.project_id ?? watchedProjectId; const isReceipt = kind === "receipt";
   const title = receipt ? "分配预收款" : isReceipt ? "登记收款" : "登记发票";
   const save = (values: Fields) => {
     const allocations = values.allocations ?? [];
@@ -19,13 +19,13 @@ export function FinanceEditor({ kind, receipt, onChanged, onDenied }: { kind: "i
     if (isReceipt && BigInt(moneyTotal(allocations.map((row) => row.amount)).replace(".", "")) > BigInt(moneyTotal([receipt?.unallocated_amount ?? values.amount]).replace(".", ""))) { setValidation("分配合计不能超过可用收款金额"); return; }
     const content = JSON.stringify(values); if (!attempt.current || attempt.current.content !== content) attempt.current = { content, key: newRequestKey() };
     const key = attempt.current.key;
-    void mutation.run<unknown>(() => receipt ? settlementApi.allocate(receipt.id, { version: receipt.version, allocations: allocations.map((row) => ({ receivable_id: row.receivable_id, amount: row.amount })) }) : isReceipt ? settlementApi.createReceipt({ project_id: values.project_id, amount: values.amount, received_on: values.received_on, reference: values.reference, evidence_url: values.evidence_url, idempotency_key: key, allocations: allocations.map((row) => ({ receivable_id: row.receivable_id, amount: row.amount })) }) : settlementApi.createInvoice({ project_id: values.project_id, amount: values.amount, issued_on: values.issued_on, invoice_no: values.invoice_no, evidence_url: values.evidence_url, idempotency_key: key, allocations: allocations.map((row) => ({ batch_id: row.batch_id, amount: row.amount, due_date: row.due_date })) }), () => { setOpen(false); attempt.current = null; onChanged(); });
+    void mutation.run<unknown>(() => receipt ? settlementApi.allocate(receipt.id, { version: receipt.version, allocations: allocations.map((row) => ({ receivable_id: row.receivable_id, amount: row.amount })) }) : isReceipt ? settlementApi.createReceipt({ project_id: fixedProjectId ?? values.project_id, amount: values.amount, received_on: values.received_on, reference: values.reference, evidence_url: values.evidence_url, idempotency_key: key, allocations: allocations.map((row) => ({ receivable_id: row.receivable_id, amount: row.amount })) }) : settlementApi.createInvoice({ project_id: fixedProjectId ?? values.project_id, amount: values.amount, issued_on: values.issued_on, invoice_no: values.invoice_no, evidence_url: values.evidence_url, idempotency_key: key, allocations: allocations.map((row) => ({ batch_id: row.batch_id, amount: row.amount, due_date: row.due_date })) }), () => { setOpen(false); attempt.current = null; onChanged(); });
   };
-  return <><Button onClick={() => { form.resetFields(); form.setFieldsValue({ project_id: receipt?.project_id, allocations: [] }); setValidation(""); setOpen(true); }}>{title}</Button>
+  return <><Button onClick={() => { form.resetFields(); form.setFieldsValue({ project_id: fixedProjectId ?? receipt?.project_id, allocations: [] }); setValidation(""); setOpen(true); }}>{title}</Button>
     <Modal width={780} title={title} open={open} destroyOnHidden confirmLoading={mutation.pending} okText="保存" cancelText="取消" onCancel={() => setOpen(false)} onOk={() => form.submit()}>
       {(mutation.error || validation) && <Alert type="error" title={validation || mutation.error?.message} />}
       <Form form={form} layout="vertical" onFinish={save}>
-        {!receipt && <><Form.Item name="project_id" label="项目" rules={[{ required: true }]}><ProjectSelect onChange={() => form.setFieldValue("allocations", [])} /></Form.Item>
+        {!receipt && <><Form.Item name="project_id" label="项目" rules={[{ required: true }]}>{fixedProjectId === undefined ? <ProjectSelect onChange={() => form.setFieldValue("allocations", [])} /> : <Input readOnly />}</Form.Item>
           <Space align="start"><Form.Item name={isReceipt ? "reference" : "invoice_no"} label={isReceipt ? "收款流水号" : "发票号码"} rules={[{ required: true, whitespace: true }]}><Input maxLength={128} /></Form.Item>
           <Form.Item name={isReceipt ? "received_on" : "issued_on"} label={isReceipt ? "收款日期" : "开票日期"} rules={[{ required: true }]}><Input type="date" /></Form.Item></Space>
           <Form.Item name="amount" label={isReceipt ? "收款金额（CNY）" : "发票金额（CNY）"} rules={moneyRules}><Input inputMode="decimal" /></Form.Item>
@@ -34,7 +34,7 @@ export function FinanceEditor({ kind, receipt, onChanged, onDenied }: { kind: "i
         <Typography.Paragraph>{isReceipt ? "可暂不分配，保存为预收款；每笔核销填写本次金额。" : "可在客户验收前开票；同一张发票可分配至本项目多个批次。请逐行填写到期日。"}</Typography.Paragraph>
         <Form.List name="allocations" rules={[{ validator: async (_, rows) => { if ((!isReceipt || receipt) && !rows?.length) throw new Error("请至少添加一条分配"); } }]}>{(fields, { add, remove }, { errors }) => <>
           {fields.map((field) => <div key={field.key} style={{ border: "1px solid #d9d9d9", padding: 12, marginBottom: 12 }}>
-            <Form.Item name={[field.name, isReceipt ? "receivable_id" : "batch_id"]} label={isReceipt ? "应收款" : "验收批次"} rules={[{ required: true }]}>{projectId ? <SourceSelect key={projectId} projectId={projectId} receipt={isReceipt} /> : <Input disabled placeholder="先选择项目" />}</Form.Item>
+            <Form.Item name={[field.name, isReceipt ? "receivable_id" : "batch_id"]} label={isReceipt ? "应收款" : "验收批次"} rules={[{ required: true }]}>{projectId ? <SourceSelect onDenied={onDenied} key={projectId} projectId={projectId} receipt={isReceipt} /> : <Input disabled placeholder="先选择项目" />}</Form.Item>
             <Space align="start"><Form.Item name={[field.name, "amount"]} label="本次分配金额（CNY）" rules={moneyRules}><Input inputMode="decimal" /></Form.Item>
             {!isReceipt && <Form.Item name={[field.name, "due_date"]} label="到期日" rules={[{ required: true }]}><Input type="date" /></Form.Item>}<Button onClick={() => remove(field.name)}>移除</Button></Space>
           </div>)}<Form.ErrorList errors={errors} /><Button disabled={!projectId || fields.length >= 100} onClick={() => add()}>添加分配</Button>

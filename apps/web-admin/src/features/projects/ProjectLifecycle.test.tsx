@@ -35,3 +35,9 @@ it("requires archive evidence before closing", async () => {
   fireEvent.click(screen.getByRole("button", { name: "确 定" }));
   await screen.findByText("请填写资料链接"); expect(post).not.toHaveBeenCalled();
 });
+it("filters backend actions to the active stage without granting missing actions", async () => {
+  render(<AppProviders><ProjectLifecycle projectId={12} actions={["START", "CLOSE"]} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  expect(await screen.findByRole("button", { name: "确认结项" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "登记报价确认" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "开始执行" })).not.toBeInTheDocument();
+});

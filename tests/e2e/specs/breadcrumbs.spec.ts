@@ -8,6 +8,7 @@ test("breadcrumbs return through real parent routes after deep links, refresh an
     if (path.endsWith("/iam/session")) json = { authenticated: true, configured: true, sso_enabled: true, user: { id: 1, display_name: "测试 PM", employee_no: "E001", permissions: [] } };
     else if (path.endsWith("/capabilities")) json = { can_view_projects: true, can_edit_projects: false, manage_all_projects: false, can_direct_create_project: false, manage_customers: false, manage_people: false, manage_person_links: false, person_id: 7 };
     else if (path.endsWith("/todos/count")) json = { count: 0 };
+    else if (path.endsWith("/projects/12/settlement-summary")) json = { batches: [], lifecycle_actions: [], can_create_acceptance: false, can_view_finance: false };
     else if (path.endsWith("/projects/12/history")) json = { application: { actor_id: 1, created_at: "2026-09-30T00:00:00Z", snapshot: {}, reviews: [] }, statuses: [], operations: [] };
     else if (path.endsWith("/projects/12")) json = project;
     else if (path.endsWith("/projects") || path.endsWith("/requirements")) json = { count: 0, items: [] };
@@ -21,7 +22,7 @@ test("breadcrumbs return through real parent routes after deep links, refresh an
   await expect(crumbs.locator('[aria-current="page"]')).toHaveText("验收");
   await page.reload();
   await expect(crumbs.getByRole("link", { name: "项目详情" })).toHaveAttribute("href", "/projects/12");
-  await expect(page.getByRole("heading", { name: "客服评测项目 · 验收" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "客服评测项目" })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("breadcrumbs-desktop.png"), fullPage: true });
   await crumbs.getByRole("link", { name: "项目详情" }).click();
   await expect(page).toHaveURL(/\/projects\/12$/);
@@ -38,7 +39,7 @@ test("breadcrumbs return through real parent routes after deep links, refresh an
   await expect(crumbs.locator('[aria-current="page"]')).toHaveText("项目详情");
   await page.goto("/projects/12/stages/acceptance");
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.getByRole("heading", { name: "客服评测项目 · 验收" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "客服评测项目" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await crumbs.getByRole("link", { name: "项目详情" }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: testInfo.outputPath("breadcrumbs-mobile.png"), fullPage: true });
