@@ -179,9 +179,28 @@ INTEGRATED_ANNOTATION_OPERATIONS = frozenset(
         "annotation.request_trial_recruitment",
     }
 )
+INTEGRATED_HR_ORGANIZATION_OPERATIONS = frozenset(
+    {
+        "hr.view_people",
+        "hr.create_person",
+        "hr.edit_person",
+        "hr.set_person_status",
+        "hr.view_assignment_history",
+        "hr.change_primary_assignment",
+        "organization.view_departments",
+        "organization.create_department",
+        "organization.edit_department",
+        "organization.reparent_department",
+        "organization.set_department_status",
+        "organization.view_positions",
+        "organization.create_position",
+        "organization.edit_position",
+        "organization.set_position_status",
+    }
+)
 BUSINESS_CATALOG = {
     code: replace(definition, integration_status="integrated")
-    if code in INTEGRATED_ANNOTATION_OPERATIONS
+    if code in INTEGRATED_ANNOTATION_OPERATIONS | INTEGRATED_HR_ORGANIZATION_OPERATIONS
     else definition
     for code, definition in BUSINESS_CATALOG.items()
 }

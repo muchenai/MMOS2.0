@@ -823,6 +823,39 @@
         "title": "AssignmentInput",
         "type": "object"
       },
+      "AssignmentOptions": {
+        "additionalProperties": false,
+        "properties": {
+          "departments": {
+            "items": {
+              "$ref": "#/components/schemas/MinimalOption"
+            },
+            "title": "Departments",
+            "type": "array"
+          },
+          "managers": {
+            "items": {
+              "$ref": "#/components/schemas/MinimalOption"
+            },
+            "title": "Managers",
+            "type": "array"
+          },
+          "positions": {
+            "items": {
+              "$ref": "#/components/schemas/MinimalOption"
+            },
+            "title": "Positions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "departments",
+          "positions",
+          "managers"
+        ],
+        "title": "AssignmentOptions",
+        "type": "object"
+      },
       "AssignmentOut": {
         "additionalProperties": false,
         "properties": {
@@ -2329,6 +2362,25 @@
         "title": "CustomerPage",
         "type": "object"
       },
+      "DepartmentOption": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "DepartmentOption",
+        "type": "object"
+      },
       "DepartmentPreview": {
         "additionalProperties": false,
         "properties": {
@@ -2857,6 +2909,25 @@
         "title": "LoggedOut",
         "type": "object"
       },
+      "MinimalOption": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "MinimalOption",
+        "type": "object"
+      },
       "OperationEntry": {
         "properties": {
           "action": {
@@ -3029,6 +3100,39 @@
           "organization_type"
         ],
         "title": "OrganizationOut",
+        "type": "object"
+      },
+      "OrganizationUpdateInput": {
+        "additionalProperties": false,
+        "properties": {
+          "organization_name": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Organization Name",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "INACTIVE"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "title": "OrganizationUpdateInput",
         "type": "object"
       },
       "ParentSummary": {
@@ -3230,6 +3334,33 @@
         "title": "PersonOut",
         "type": "object"
       },
+      "PersonUpdateInput": {
+        "additionalProperties": false,
+        "properties": {
+          "employee_no": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Employee No",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "INACTIVE"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "title": "PersonUpdateInput",
+        "type": "object"
+      },
       "PositionInput": {
         "additionalProperties": false,
         "properties": {
@@ -3305,6 +3436,32 @@
           "position_type"
         ],
         "title": "PositionOut",
+        "type": "object"
+      },
+      "PositionUpdateInput": {
+        "additionalProperties": false,
+        "properties": {
+          "organization_id": {
+            "exclusiveMinimum": 0,
+            "title": "Organization Id",
+            "type": "integer"
+          },
+          "position_name": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Position Name",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "INACTIVE"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "title": "PositionUpdateInput",
         "type": "object"
       },
       "PricingMethod": {
@@ -10887,6 +11044,100 @@
         ]
       }
     },
+    "/api/v1/hr/assignment-options": {
+      "get": {
+        "operationId": "modules_hr_api_assignment_options",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "organization_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Organization Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssignmentOptions"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Assignment Options",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
     "/api/v1/hr/people": {
       "get": {
         "operationId": "modules_hr_api_people",
@@ -11101,7 +11352,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PersonInput"
+                "$ref": "#/components/schemas/PersonUpdateInput"
               }
             }
           },
@@ -13007,6 +13258,87 @@
         ]
       }
     },
+    "/api/v1/organization/department-options": {
+      "get": {
+        "operationId": "modules_organization_api_department_options",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DepartmentOption"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Department Options",
+        "tags": [
+          "organization"
+        ]
+      }
+    },
     "/api/v1/organization/departments": {
       "get": {
         "operationId": "modules_organization_api_departments",
@@ -13191,7 +13523,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/OrganizationInput"
+                "$ref": "#/components/schemas/OrganizationUpdateInput"
               }
             }
           },
@@ -13471,7 +13803,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PositionInput"
+                "$ref": "#/components/schemas/PositionUpdateInput"
               }
             }
           },

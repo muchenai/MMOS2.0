@@ -161,9 +161,13 @@ def test_pending_hr_and_dormant_crud_are_not_activated(admin, ready, integrated)
     assert allowed(actor) == set()
 
 
-def test_release_readiness_blocks_real_cutover(admin):
+def test_release_readiness_blocks_real_cutover(admin, monkeypatch):
+    definition = BUSINESS_CATALOG["hr.view_people"]
+    monkeypatch.setitem(
+        BUSINESS_CATALOG, "hr.view_people", replace(definition, integration_status="pending")
+    )
     report = preview(admin)
-    assert report["pending_integrations"]
+    assert report["pending_integrations"] == ["hr.view_people"]
     with pytest.raises(HttpError):
         apply(admin, report)
     assert not services.business_permissions_enabled()
@@ -396,7 +400,7 @@ def test_cli_preview_writes_outside_repository_and_apply_requires_token(admin, t
     call_command("permission_cutover", actor_id=admin.pk, preview=True, output=str(output))
     report = json.loads(output.read_text(encoding="utf-8"))
     assert report["fingerprint"]
-    assert report["pending_integrations"]
+    assert not report["pending_integrations"]
     with pytest.raises(CommandError):
         call_command("permission_cutover", actor_id=admin.pk, apply=True, reason="test")
 

@@ -3,6 +3,7 @@
 from .use_cases.assignment import (
     apply_assignment_approval,
     assignment_history,
+    assignment_options,
     change_primary_assignment,
 )
 from .use_cases.lifecycle import apply_lifecycle_approval
@@ -25,6 +26,7 @@ from .use_cases.trial_recruitment_external import (
 __all__ = [
     "apply_assignment_approval",
     "assignment_history",
+    "assignment_options",
     "change_primary_assignment",
     "apply_lifecycle_approval",
     "apply_probation_approval",

@@ -10,6 +10,7 @@ from modules.iam.services import (
     business_permission_catalog,
     business_permission_scope,
     business_permissions_enabled,
+    directory_sync_eligible,
     project_direct_eligibility,
     project_has_permission,
     project_permission_scope,
@@ -77,6 +78,29 @@ def operation_capabilities(actor):
         )
         manager = manages_projects(actor)
         operations = {code: False for code in catalog}
+        people = actor.is_active and actor.has_perm("hr.manage_people")
+        assignment = actor.is_active and actor.has_perm("hr.manage_assignment")
+        organization = actor.is_active and actor.has_perm("organization.manage_structure")
+        for code in ("view_people", "create_person", "edit_person", "set_person_status"):
+            operations["hr." + code] = people
+        for code in ("view_assignment_history", "change_primary_assignment"):
+            operations["hr." + code] = assignment
+        for code in (
+            "view_departments",
+            "create_department",
+            "edit_department",
+            "reparent_department",
+            "set_department_status",
+            "view_positions",
+            "create_position",
+            "edit_position",
+            "set_position_status",
+        ):
+            operations["organization." + code] = (
+                organization or assignment
+                if code in {"view_departments", "view_positions"}
+                else organization
+            )
         for code in ("view_project", "view_project_history", "view_application", "view_trial"):
             operations["annotation." + code] = view
         operations["annotation.view_available_requirements"] = (
@@ -139,6 +163,16 @@ def operation_capabilities(actor):
                 dependencies.append("annotation.view_trial")
         elif code in {"annotation.edit_requirement", "annotation.submit_requirement"}:
             dependencies = ["annotation.view_all_requirements"]
+        elif code in {"hr.edit_person", "hr.set_person_status"}:
+            dependencies = ["hr.view_people"]
+        elif code in {
+            "organization.edit_department",
+            "organization.reparent_department",
+            "organization.set_department_status",
+        }:
+            dependencies = ["organization.view_departments"]
+        elif code in {"organization.edit_position", "organization.set_position_status"}:
+            dependencies = ["organization.view_positions"]
         for dependency in dependencies:
             allowed &= owners[scopes[dependency]]
         operations[code] = bool(allowed)
@@ -158,6 +192,7 @@ def operation_capabilities(actor):
 
 
 def capabilities(actor):
+    granular = business_permissions_enabled()
     person_id = active_person_id(actor)
     pmo = manages_projects(actor)
     result = {
@@ -169,24 +204,18 @@ def capabilities(actor):
         ),
         "manage_all_projects": pmo,
         "manage_customers": project_has_permission(actor, "annotation.manage_customers"),
-        "manage_people": actor.has_perm("hr.manage_people"),
-        "manage_organization": actor.has_perm("organization.manage_structure"),
-        "manage_assignments": actor.has_perm("hr.manage_assignment"),
-        "manage_directory_sync": all(
-            actor.has_perm(permission)
-            for permission in (
-                "hr.manage_people",
-                "hr.manage_assignment",
-                "organization.manage_structure",
-            )
-        ),
+        "manage_people": actor.has_perm("hr.manage_people") if not granular else False,
+        "manage_organization": actor.has_perm("organization.manage_structure")
+        if not granular
+        else False,
+        "manage_assignments": actor.has_perm("hr.manage_assignment") if not granular else False,
+        "manage_directory_sync": directory_sync_eligible(actor),
         "manage_person_links": actor.has_perm("iam.manage_person_links"),
         "view_permission_management": actor.is_active
         and (actor.is_superuser or actor.has_perm("iam.view_permission_management")),
         "manage_permission_management": actor.is_active and actor.is_superuser,
         "person_id": person_id,
     }
-    granular = business_permissions_enabled()
     result["permissions_mode"] = "GRANULAR" if granular else "LEGACY"
     result["operations"] = operation_capabilities(actor)
     if granular:

@@ -35,7 +35,10 @@ from .use_cases.business_authorization import (  # noqa: F401
     business_permissions_enabled,
     require_business_permission,
 )
-from .use_cases.directory_accounts import sync_directory_accounts  # noqa: F401
+from .use_cases.directory_accounts import (  # noqa: F401
+    directory_sync_eligible,
+    sync_directory_accounts,
+)
 from .use_cases.hr_roles import initialize_hr_roles  # noqa: F401
 from .use_cases.permission_conversion import (  # noqa: F401
     apply_permission_conversion,

@@ -599,7 +599,7 @@ def test_successful_approval_needs_no_project_view_and_forbids_self_review(ctx):
     assert result["project_status"] == "TRIAL"
 
 
-def test_granular_annotation_catalog_is_integrated_while_other_modules_are_pending(ctx):
+def test_granular_business_catalog_is_integrated_after_hr_organization_callers(ctx):
     from modules.iam.models import BusinessPermissionCutover
     from modules.iam.permission_catalog import BUSINESS_CATALOG
     from modules.iam.services import preview_permission_conversion
@@ -611,7 +611,7 @@ def test_granular_annotation_catalog_is_integrated_while_other_modules_are_pendi
     report = preview_permission_conversion(ctx.actor)
     assert all(not code.startswith("annotation.") for code in report["pending_integrations"])
     assert len([code for code in BUSINESS_CATALOG if code.startswith("annotation.")]) == 28
-    assert len(report["pending_integrations"]) == 15
+    assert report["pending_integrations"] == []
 
 
 def test_conversion_reports_active_requirements_supported_by_legacy_create(ctx, monkeypatch):

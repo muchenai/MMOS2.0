@@ -9,10 +9,12 @@ from . import services
 from .schemas import (
     AssignmentHistoryPage,
     AssignmentInput,
+    AssignmentOptions,
     AssignmentOut,
     PeoplePage,
     PersonInput,
     PersonOut,
+    PersonUpdateInput,
 )
 
 router = Router(tags=["hr"])
@@ -34,8 +36,15 @@ def create_person(request, payload: PersonInput):
 
 
 @router.patch("people/{person_id}", response={200: PersonOut, **ERRORS})
-def update_person(request, person_id: int, payload: PersonInput):
-    return services.save_person(request.auth, payload.model_dump(), person_id=person_id)
+def update_person(request, person_id: int, payload: PersonUpdateInput):
+    return services.save_person(
+        request.auth, payload.model_dump(exclude_unset=True), person_id=person_id
+    )
+
+
+@router.get("assignment-options", response={200: AssignmentOptions, **ERRORS})
+def assignment_options(request, organization_id: int | None = None):
+    return services.assignment_options(request.auth, organization_id=organization_id)
 
 
 @router.post("people/{person_id}/assignments", response={200: AssignmentOut, **ERRORS})

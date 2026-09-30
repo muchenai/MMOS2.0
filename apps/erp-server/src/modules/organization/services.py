@@ -4,14 +4,17 @@ from uuid import uuid4
 
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, connection, transaction
+from django.db.models import F
 from django.shortcuts import get_object_or_404
 from ninja.errors import HttpError
+from pydantic import ValidationError
 
 from erp_server.business import validated
+from modules.audit.services import record_business_operation
 from modules.hr.models import EmploymentAssignment, Person
 
 from .models import FeishuDepartmentMapping, Organization, Position
-from .schemas import OrganizationInput, PositionInput
+from .schemas import OrganizationInput, OrganizationUpdateInput, PositionInput, PositionUpdateInput
 
 _STRUCTURE_LOCK_ID = 815174221
 
@@ -27,7 +30,21 @@ def _require_manage(actor):
         raise PermissionDenied
 
 
-def _require_read(actor):
+def _require_operation(actor, operation):
+    from modules.iam.services import business_permissions_enabled, require_business_permission
+
+    if business_permissions_enabled():
+        require_business_permission(actor, "organization." + operation)
+    else:
+        _require_manage(actor)
+
+
+def _require_read(actor, operation):
+    from modules.iam.services import business_permissions_enabled, require_business_permission
+
+    if business_permissions_enabled():
+        require_business_permission(actor, "organization." + operation)
+        return
     if (
         not actor
         or not actor.is_active
@@ -40,16 +57,48 @@ def _require_read(actor):
 
 
 def list_organizations(actor):
-    _require_read(actor)
+    _require_read(actor, "view_departments")
     return list(Organization.objects.order_by("organization_id"))
 
 
 def list_positions(actor, organization_id=None):
-    _require_read(actor)
+    _require_read(actor, "view_positions")
     rows = Position.objects.order_by("position_id")
     if organization_id is not None:
         rows = rows.filter(organization_id=organization_id)
     return list(rows)
+
+
+def department_options(actor):
+    """Minimal inputs for authorized organization creation/reparenting or assignment."""
+    from modules.iam.services import business_has_permission, business_permissions_enabled
+
+    if business_permissions_enabled():
+        if not any(
+            business_has_permission(actor, code)
+            for code in (
+                "organization.create_department",
+                "organization.reparent_department",
+                "organization.create_position",
+                "organization.edit_position",
+                "hr.change_primary_assignment",
+            )
+        ):
+            raise PermissionDenied
+    else:
+        _require_read(actor, "view_departments")
+    return list(
+        Organization.objects.filter(status="ACTIVE")
+        .order_by("organization_id")
+        .values(id=F("organization_id"), name=F("organization_name"))
+    )
+
+
+def _validated_update(schema, data):
+    try:
+        return schema.model_validate(data).model_dump(exclude_unset=True)
+    except ValidationError:
+        raise HttpError(422, "字段值不合法") from None
 
 
 def _check_organization_deactivation(organization):
@@ -65,55 +114,107 @@ def _check_organization_deactivation(organization):
 
 @transaction.atomic
 def save_organization(actor, data, organization_id=None):
-    _require_manage(actor)
-    data = validated(OrganizationInput, data)
     lock_structure_mutation()
+    _require_operation(
+        actor, "view_departments" if organization_id is not None else "create_department"
+    )
+    data = (
+        _validated_update(OrganizationUpdateInput, data)
+        if organization_id is not None
+        else validated(OrganizationInput, data)
+    )
     organization = (
         get_object_or_404(Organization.objects.select_for_update(), pk=organization_id)
         if organization_id is not None
         else None
     )
-    parent = (
-        get_object_or_404(Organization, pk=data["parent_id"])
-        if data["parent_id"] is not None
-        else None
-    )
-    if parent and parent.status != "ACTIVE":
+    if organization:
+        data = {key: value for key, value in data.items() if getattr(organization, key) != value}
+        for field, operation in (
+            ("organization_name", "edit_department"),
+            ("parent_id", "reparent_department"),
+            ("status", "set_department_status"),
+        ):
+            if field in data:
+                _require_operation(actor, operation)
+        if not data:
+            return organization
+    elif data["status"] == "INACTIVE":
+        _require_operation(actor, "set_department_status")
+    before = {key: getattr(organization, key) for key in data} if organization else {}
+    parent_id = data.get("parent_id", organization.parent_id if organization else None)
+    parent = get_object_or_404(Organization, pk=parent_id) if parent_id is not None else None
+    if "parent_id" in data and parent and parent.status != "ACTIVE":
         raise HttpError(409, "上级部门已停用")
-    if organization and parent:
+    if organization and "parent_id" in data and parent:
         ancestor = parent
         while ancestor is not None:
             if ancestor.pk == organization.pk:
                 raise HttpError(409, "部门不能移至自身或下级部门")
             ancestor = ancestor.parent
-    if organization and organization.status == "ACTIVE" and data["status"] == "INACTIVE":
+    if organization and organization.status == "ACTIVE" and data.get("status") == "INACTIVE":
         _check_organization_deactivation(organization)
     if organization is None:
-        return Organization.objects.create(
+        organization = Organization.objects.create(
             organization_code=f"ORG-{uuid4().hex[:16].upper()}",
             organization_name=data["organization_name"],
             parent=parent,
             status=data["status"],
         )
-    organization.organization_name = data["organization_name"]
-    organization.parent = parent
-    organization.status = data["status"]
-    organization.save(update_fields=["organization_name", "parent", "status", "updated_at"])
+        action = "department.created"
+    else:
+        for key, value in data.items():
+            setattr(organization, key, value)
+        organization.save(update_fields=[*data, "updated_at"])
+        action = "department.updated"
+    if before and "parent_id" in data:
+        record_business_operation(
+            actor=actor,
+            action="department.reparented",
+            object_type="department",
+            object_id=organization.pk,
+            before={"parent_id": before["parent_id"]},
+            after={"parent_id": data["parent_id"]},
+        )
+    record_business_operation(
+        actor=actor,
+        action=action,
+        object_type="department",
+        object_id=organization.pk,
+        before=before,
+        after=data,
+    )
     return organization
 
 
 @transaction.atomic
 def save_position(actor, data, position_id=None):
-    _require_manage(actor)
-    data = validated(PositionInput, data)
     lock_structure_mutation()
+    _require_operation(actor, "view_positions" if position_id is not None else "create_position")
+    data = (
+        _validated_update(PositionUpdateInput, data)
+        if position_id is not None
+        else validated(PositionInput, data)
+    )
     position = (
         get_object_or_404(Position.objects.select_for_update(), pk=position_id)
         if position_id is not None
         else None
     )
-    organization = get_object_or_404(Organization, pk=data["organization_id"])
-    if organization.status != "ACTIVE":
+    if position:
+        data = {key: value for key, value in data.items() if getattr(position, key) != value}
+        if set(data) - {"status"}:
+            _require_operation(actor, "edit_position")
+        if "status" in data:
+            _require_operation(actor, "set_position_status")
+        if not data:
+            return position
+    elif data["status"] == "INACTIVE":
+        _require_operation(actor, "set_position_status")
+    before = {key: getattr(position, key) for key in data} if position else {}
+    organization_id = data.get("organization_id", position.organization_id if position else None)
+    organization = get_object_or_404(Organization, pk=organization_id)
+    if "organization_id" in data and organization.status != "ACTIVE":
         raise HttpError(409, "不能选择已停用部门")
     in_use = position and (
         Person.objects.filter(position=position, status="ACTIVE").exists()
@@ -121,19 +222,29 @@ def save_position(actor, data, position_id=None):
     )
     if in_use and position.organization_id != organization.pk:
         raise HttpError(409, "在用职位不能移动部门")
-    if in_use and position.status == "ACTIVE" and data["status"] == "INACTIVE":
+    if in_use and position.status == "ACTIVE" and data.get("status") == "INACTIVE":
         raise HttpError(409, "职位仍有在岗人员")
     if position is None:
-        return Position.objects.create(
+        position = Position.objects.create(
             position_code=f"POS-{uuid4().hex[:16].upper()}",
             position_name=data["position_name"],
             organization=organization,
             status=data["status"],
         )
-    position.position_name = data["position_name"]
-    position.organization = organization
-    position.status = data["status"]
-    position.save(update_fields=["position_name", "organization", "status", "updated_at"])
+        action = "position.created"
+    else:
+        for key, value in data.items():
+            setattr(position, key, value)
+        position.save(update_fields=[*data, "updated_at"])
+        action = "position.updated"
+    record_business_operation(
+        actor=actor,
+        action=action,
+        object_type="position",
+        object_id=position.pk,
+        before=before,
+        after=data,
+    )
     return position
 
 
