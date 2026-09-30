@@ -66,10 +66,36 @@ def application_fields_complete(application):
     )
 
 
-def has_approver(application):
+def eligible_approvers():
+    """One fresh reviewer snapshot, reused only within the calling service request."""
+    granular = business_permissions_enabled()
+    candidates = []
+    for user in User.objects.filter(is_active=True):
+        if not project_reviewer_eligible(user):
+            continue
+        if not granular:
+            candidates.append((user.pk, None, "all", "all"))
+            continue
+        view = business_permission_scope(user, "annotation.view_application")
+        approve = business_permission_scope(user, "annotation.approve_application")
+        if view != "none" and approve != "none":
+            candidates.append((user.pk, active_person_id(user), view, approve))
+    return candidates
+
+
+def has_approver(application, *, candidates=None):
+    if candidates is None:
+        candidates = eligible_approvers()
+
+    def in_scope(scope, person_id):
+        own = person_id is not None and person_id == application.responsible_pm_id
+        return scope == "all" or scope == "self" and own or scope == "all_except_self" and not own
+
     return any(
-        application_review_allowed(user, application, "approve_application")
-        for user in User.objects.filter(is_active=True).exclude(pk=application.actor_id)
+        user_id != application.actor_id
+        and in_scope(view, person_id)
+        and in_scope(approve, person_id)
+        for user_id, person_id, view, approve in candidates
     )
 
 
@@ -92,7 +118,7 @@ def _pm_person(actor):
     return get_object_or_404(Person, pk=person_id, status="ACTIVE", person_type="INTERNAL")
 
 
-def _application_result(application, actor):
+def _application_result(application, actor, *, approvers=None):
     own = application.actor_id == actor.pk
     editable = own and application.status in {"EDITING", "RETURNED"}
     direct = own and bool(project_direct_eligibility(actor))
@@ -114,7 +140,7 @@ def _application_result(application, actor):
         editable and application_operation(actor, application, "submit_application") and complete
     )
     if granular and can_submit:
-        can_submit = has_approver(application)
+        can_submit = has_approver(application, candidates=approvers)
     return {
         "can_edit": editable and application_operation(actor, application, "edit_application"),
         "can_withdraw": own
@@ -403,9 +429,20 @@ def visible_applications(actor, *, search="", stage=None, pm_id=None):
 
 def applications(actor, *, offset=0, limit=50, search="", stage=None, pm_id=None):
     query = visible_applications(actor, search=search, stage=stage, pm_id=pm_id).order_by("-id")
+    count = query.count()
+    page = list(query[offset : offset + limit])
+    approvers = ()
+    if business_permissions_enabled() and any(
+        row.actor_id == actor.pk
+        and row.status in {"EDITING", "RETURNED"}
+        and application_fields_complete(row)
+        and application_operation(actor, row, "submit_application")
+        for row in page
+    ):
+        approvers = eligible_approvers()
     return {
-        "count": query.count(),
-        "items": [_application_result(row, actor) for row in query[offset : offset + limit]],
+        "count": count,
+        "items": [_application_result(row, actor, approvers=approvers) for row in page],
     }
 
 

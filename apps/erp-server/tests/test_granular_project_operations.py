@@ -579,6 +579,19 @@ def test_project_scope_applies_before_filters_and_trial_pagination(ctx):
 def test_successful_approval_needs_no_project_view_and_forbids_self_review(ctx):
     reviewer(ctx, "approve_application")
     submitted(ctx)
+    grant(ctx, "view_application", "approve_application")
+    AuthorizationBinding.objects.create(
+        role=ProjectAuthorizationPolicy.objects.get(pk=1).role,
+        person=ctx.person,
+        target_type="person",
+        reason="eligible initiator must still not self-review",
+    )
+    with pytest.raises(PermissionDenied):
+        services.review_application(
+            ctx.actor, ctx.application.pk, {"version": 1, "decision": "APPROVE", "reason": ""}
+        )
+    ctx.application.refresh_from_db()
+    assert ctx.application.status == "SUBMITTED"
     result = services.review_application(
         ctx.other, ctx.application.pk, {"version": 1, "decision": "APPROVE", "reason": ""}
     )
@@ -679,3 +692,82 @@ def test_conversion_legacy_reviewer_does_not_gain_review_from_new_policy_alone(c
     assert comparison["after"]["annotation.approve_application"] == "none"
     assert comparison["before"]["annotation.view_application"] == "self"
     assert comparison["after"]["annotation.view_application"] == "self"
+
+
+def test_draft_page_reviewer_query_growth_is_not_users_times_drafts(ctx, settings):
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    grant(ctx, "view_application", "submit_application")
+    for index in range(3):
+        requirement = ProjectRequirement.objects.create(
+            name=f"draft requirement {index}",
+            customer=ctx.customer,
+            is_legacy=False,
+            status="CLAIMED",
+            business_type="文本",
+        )
+        ProjectInitiationRequest.objects.create(
+            actor=ctx.actor,
+            responsible_pm=ctx.person,
+            requirement=requirement,
+            idempotency_key=f"draft-{index}",
+            snapshot=ctx.application.snapshot,
+            status="EDITING",
+        )
+
+    def measured(limit):
+        with CaptureQueriesContext(connection) as queries:
+            result = services.applications(ctx.actor, limit=limit)
+        assert len(result["items"]) == limit
+        assert all(row["can_submit"] is False for row in result["items"])
+        return len(queries)
+
+    single_before, page_before = measured(1), measured(4)
+    for index in range(4):
+        create_ready_actor(settings, suffix=f"not-reviewer-{index}")
+    single_after, page_after = measured(1), measured(4)
+    user_growth_single = single_after - single_before
+    user_growth_page = page_after - page_before
+    print(f"Reviewer query growth: one draft={user_growth_single}, four drafts={user_growth_page}")
+    assert user_growth_page <= user_growth_single + 2, (
+        f"Adding users costs {user_growth_single} queries for one draft but "
+        f"{user_growth_page} for four drafts; reviewer authorization must be request-local."
+    )
+
+
+def test_draft_list_reviewer_snapshot_is_fresh_for_next_request_and_submit(ctx):
+    grant(ctx, "view_application", "submit_application")
+    reviewer(ctx, "approve_application")
+    assert services.applications(ctx.actor)["items"][0]["can_submit"] is True
+    grant_operation(ctx.other_person, "annotation.approve_application", "all", effect="deny")
+    assert services.applications(ctx.actor)["items"][0]["can_submit"] is False
+    with pytest.raises(HttpError) as error:
+        services.submit_application(ctx.actor, ctx.application.pk, {"version": 1})
+    assert error.value.status_code == 409
+    ctx.application.refresh_from_db()
+    assert ctx.application.status == "EDITING"
+
+
+def test_batched_approvers_keep_each_applications_owner_intersection(ctx):
+    grant(ctx, "view_application", "submit_application")
+    reviewer(ctx, "approve_application")
+    grant_operation(ctx.other_person, "annotation.approve_application", "self", effect="deny")
+    requirement = ProjectRequirement.objects.create(
+        name="different owner",
+        customer=ctx.customer,
+        is_legacy=False,
+        status="CLAIMED",
+        business_type="文本",
+    )
+    same_owner_as_reviewer = ProjectInitiationRequest.objects.create(
+        actor=ctx.actor,
+        responsible_pm=ctx.other_person,
+        requirement=requirement,
+        idempotency_key="different-owner",
+        snapshot=ctx.application.snapshot,
+        status="EDITING",
+    )
+    result = services.applications(ctx.actor)
+    flags = {row["id"]: row["can_submit"] for row in result["items"]}
+    assert flags == {ctx.application.pk: True, same_owner_as_reviewer.pk: False}
