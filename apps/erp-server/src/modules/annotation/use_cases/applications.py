@@ -262,7 +262,7 @@ def application_detail(actor, application_id):
     return _application_result(_application_for_actor(actor, application_id), actor)
 
 
-def applications(actor, *, offset=0, limit=50, search="", stage=None, pm_id=None):
+def visible_applications(actor, *, search="", stage=None, pm_id=None):
     query = ProjectInitiationRequest.objects.filter(
         requirement__isnull=False, responsible_pm__isnull=False
     ).select_related("project")
@@ -282,6 +282,7 @@ def applications(actor, *, offset=0, limit=50, search="", stage=None, pm_id=None
         query = query.filter(status="SUBMITTED")
     elif stage == "APPROVED":
         query = query.filter(status="APPROVED")
+    search = search.strip()
     if search:
         query = query.filter(
             Q(snapshot__project_name__icontains=search)
@@ -290,7 +291,11 @@ def applications(actor, *, offset=0, limit=50, search="", stage=None, pm_id=None
             | Q(snapshot__pm_name__icontains=search)
             | Q(project__project_code__icontains=search)
         )
-    query = query.order_by("-id")
+    return query
+
+
+def applications(actor, *, offset=0, limit=50, search="", stage=None, pm_id=None):
+    query = visible_applications(actor, search=search, stage=stage, pm_id=pm_id).order_by("-id")
     return {
         "count": query.count(),
         "items": [_application_result(row, actor) for row in query[offset : offset + limit]],

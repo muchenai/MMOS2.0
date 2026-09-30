@@ -364,6 +364,23 @@ class ProjectOverviewSummary(Schema):
     accepting: int
 
 
+class ProjectOverviewEntry(Schema):
+    row_key: str
+    kind: Literal["PROJECT", "APPLICATION"]
+    project_id: int | None
+    application_id: int | None
+    project_code: str | None
+    project_name: str
+    customer_name: str
+    pm_name: str
+    status: ProjectStatus | Literal["SUBMITTED"]
+
+
+class ProjectOverviewPage(Schema):
+    count: int
+    items: list[ProjectOverviewEntry]
+
+
 class ProjectFilterChoice(Schema):
     value: str
     label: str

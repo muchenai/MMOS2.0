@@ -23,7 +23,7 @@ from .use_cases.catalog import (
     submit_requirement,
 )
 from .use_cases.creation import create_project
-from .use_cases.overview import project_overview_summary
+from .use_cases.overview import project_overview, project_overview_summary
 from .use_cases.preflight import project_v1_preflight
 from .use_cases.projects import (
     project_detail,
@@ -84,6 +84,7 @@ __all__ = [
     "project_history",
     "projects",
     "project_overview_summary",
+    "project_overview",
     "reassign_project",
     "update_project",
     "void_project",

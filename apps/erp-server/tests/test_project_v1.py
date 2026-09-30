@@ -337,6 +337,134 @@ def test_project_overview_counts_visible_stages_and_mine(admin, setup_project):
     assert pm.get(BASE + "projects/overview-summary").json()["quotations"] == 1
 
 
+def test_overview_unifies_projects_and_pending_with_global_pagination(admin, setup_project):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from modules.annotation.models import Project, ProjectInitiationRequest
+
+    pm, user, person, payload = setup_project
+    project = post(admin, BASE + "projects", payload).json()
+    project_id = project["project_id"]
+    pending = ProjectInitiationRequest.objects.create(
+        requirement_id=payload["requirement_id"],
+        responsible_pm=person,
+        actor=user,
+        status="SUBMITTED",
+        snapshot={
+            "project_name": "待审项目",
+            "customer_name": "客户",
+            "pm_name": "项目经理",
+            "source_text": "不可泄露的原文",
+        },
+    )
+    Project.objects.filter(pk=project_id).update(updated_at=timezone.now() - timedelta(days=1))
+    ProjectInitiationRequest.objects.create(
+        requirement_id=payload["requirement_id"],
+        responsible_pm=person,
+        actor=user,
+        status="EDITING",
+        snapshot={"project_name": "草稿不展示"},
+    )
+    page = pm.get(BASE + "projects/overview", {"limit": 1})
+    assert page.status_code == 200, page.content
+    assert page.json()["count"] == 2
+    assert page.json()["items"][0]["application_id"] == pending.pk
+    assert page.json()["items"][0]["kind"] == "APPLICATION"
+    assert page.json()["items"][0]["project_code"] is None
+    assert "不可泄露" not in page.content.decode()
+    second = pm.get(BASE + "projects/overview", {"offset": 1, "limit": 1}).json()
+    assert second["count"] == 2
+    assert second["items"][0]["project_id"] == project_id
+    assert second["items"][0]["kind"] == "PROJECT"
+    assert pm.get(BASE + "projects/overview", {"offset": 2, "limit": 1}).json()["items"] == []
+    assert pm.get(BASE + "projects/overview", {"stage": "applications"}).json()["count"] == 1
+    assert pm.get(BASE + "projects/overview", {"stage": "TRIAL"}).json()["count"] == 1
+    assert pm.get(BASE + "projects/overview", {"search": "  待审项目  "}).json()["count"] == 1
+    summary = pm.get(BASE + "projects/overview-summary", {"search": "  待审项目  "}).json()
+    assert summary["projects"] + summary["applications"] == 1
+    assert admin.get(BASE + "projects/overview", {"mine": "true"}).json()["count"] == 0
+    other, _ = actor("OTHER-OVERVIEW", permissions=("annotation.view_project",))
+    assert other.get(BASE + "projects/overview").json()["count"] == 0
+    denied, _ = actor("NO-OVERVIEW")
+    assert denied.get(BASE + "projects/overview").status_code == 403
+    assert Client().get(BASE + "projects/overview").status_code == 401
+    assert pm.get(BASE + "projects/overview", {"offset": -1}).status_code == 422
+
+    # An application associated with a project must never add a second row,
+    # even if an old imported record retains the submitted state.
+    ProjectInitiationRequest.objects.filter(project_id=project_id).update(status="SUBMITTED")
+    assert pm.get(BASE + "projects/overview").json()["count"] == 2
+    assert pm.get(BASE + "projects/overview-summary").json()["applications"] == 1
+    pending.status = "WITHDRAWN"
+    pending.save(update_fields=["status"])
+    assert pm.get(BASE + "projects/overview").json()["count"] == 1
+
+
+def test_overview_status_filters_preserve_scope_counts_and_pagination(admin, setup_project):
+    from modules.annotation.models import Project, ProjectInitiationRequest
+
+    pm, user, person, payload = setup_project
+    created = post(admin, BASE + "projects", payload).json()
+    other, other_user = actor("OVERVIEW-PM2", permissions=("annotation.view_project",))
+    other_person = Person.objects.create(employee_no="OVERVIEW-PM2", name="其他经理")
+    assert (
+        post(
+            admin,
+            "/api/v1/iam/person-links",
+            {
+                "user_id": other_user.pk,
+                "person_id": other_person.pk,
+            },
+        ).status_code
+        == 200
+    )
+    owned = Project.objects.get(pk=created["project_id"])
+    owned.pk = None
+    owned.project_code = "OVERVIEW-OTHER"
+    owned.pm = other_person
+    owned.status = "TRIAL"
+    owned.save()
+    pending = ProjectInitiationRequest.objects.create(
+        requirement_id=payload["requirement_id"],
+        responsible_pm=person,
+        actor=user,
+        status="SUBMITTED",
+        snapshot={"project_name": "待审筛选项目"},
+    )
+    assert pm.get(BASE + "projects/overview", {"status": "TRIAL"}).json()["count"] == 0
+    assert other.get(BASE + "projects/overview", {"status": "WAITING_TRIAL"}).json()["count"] == 0
+    response = admin.get(
+        BASE + "projects/overview", {"stage": "TRIAL", "status": "TRIAL", "limit": 1}
+    )
+    assert response.status_code == 200, response.content
+    assert response.json()["count"] == 1
+    assert response.json()["items"][0]["project_id"] == owned.pk
+    assert (
+        admin.get(BASE + "projects/overview", {"status": "TRIAL", "offset": 1}).json()["items"]
+        == []
+    )
+    summary = admin.get(BASE + "projects/overview-summary", {"status": "TRIAL"}).json()
+    assert summary["projects"] == summary["trials"] == 1
+    assert summary["applications"] == 0
+    result = pm.get(BASE + "projects/overview", {"status": "SUBMITTED"}).json()
+    assert result["count"] == 1 and result["items"][0]["application_id"] == pending.pk
+    assert (
+        pm.get(BASE + "projects/overview-summary", {"status": "SUBMITTED"}).json()["projects"] == 0
+    )
+    assert (
+        pm.get(BASE + "projects/overview", {"stage": "TRIAL", "status": "SUBMITTED"}).json()[
+            "count"
+        ]
+        == 0
+    )
+    Project.objects.filter(pk=created["project_id"]).update(status="SETTLING")
+    assert pm.get(BASE + "projects/overview", {"stage": "SETTLING"}).json()["count"] == 1
+    assert pm.get(BASE + "projects/overview", {"status": "INVALID"}).status_code == 422
+    assert pm.get(BASE + "projects/overview-summary", {"status": "INVALID"}).status_code == 422
+
+
 def test_old_create_rejects_staged_requirement_on_idempotent_replay(admin, setup_project):
     """An idempotent replay must still respect the current requirement state."""
     from django.db.models import F

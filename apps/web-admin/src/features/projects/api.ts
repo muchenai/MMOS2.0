@@ -1,4 +1,4 @@
-import type { components } from "@mmos/api-client";
+import type { components, paths } from "@mmos/api-client";
 import { erpApi } from "../../shared/api/client";
 
 export type Schema = components["schemas"];
@@ -178,10 +178,16 @@ export const api = {
         signal,
       }),
     ),
-  projectOverviewSummary: (mine: boolean, search: string, signal: AbortSignal) =>
+  projectOverviewSummary: (search: string, status: Schema["ProjectOverviewEntry"]["status"] | undefined, signal: AbortSignal) =>
     result(erpApi.GET("/api/v1/annotation-projects/projects/overview-summary", {
-      params: { query: { mine, search } }, signal,
+      params: { query: { search, status } }, signal,
     })),
+  projectOverview: (
+    query: NonNullable<paths["/api/v1/annotation-projects/projects/overview"]["get"]["parameters"]["query"]>,
+    signal: AbortSignal,
+  ) => result(erpApi.GET("/api/v1/annotation-projects/projects/overview", {
+    params: { query }, signal,
+  })),
   projectFilterOptions: (kind: ProjectFilterKind, search: string, signal: AbortSignal) =>
     result(erpApi.GET("/api/v1/annotation-projects/projects/filter-options/{kind}", {
       params: { path: { kind }, query: { search, offset: 0, limit: 100 } }, signal,

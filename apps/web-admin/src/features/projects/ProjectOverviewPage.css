@@ -25,8 +25,10 @@
 .project-overview-card.is-active { border-color: #4b67e8; box-shadow: 0 0 0 2px #4b67e817; }
 .project-overview-card:focus-visible { outline: 2px solid #4b67e8; outline-offset: 2px; }
 .project-overview-panel { overflow: hidden; border: 1px solid #e3e7f0; border-radius: 9px; background: #fff; }
-.project-overview-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px 8px; }
+.project-overview-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px 16px 8px; }
 .project-overview-toolbar .ant-input-search { max-width: 360px; }
+.project-overview-stage-filter { width: 200px; }
+.project-overview-status-filter { width: 170px; }
 .project-overview-tabs .ant-tabs-nav { margin: 0; padding: 0 16px; }
 .project-overview-tabs .ant-tabs-tab { padding: 13px 2px; }
 .project-overview-name { display: flex; flex-direction: column; align-items: flex-start; }
@@ -34,8 +36,6 @@
 .project-overview-name .ant-typography { font-size: 12px; }
 .project-overview-unavailable { padding: 48px 20px; color: #667085; text-align: center; }
 .project-overview-section { padding: 8px 16px 0; }
-.project-overview-section + .project-overview-section { border-top: 1px solid #edf0f5; }
-.project-overview-section .ant-typography { margin-top: 6px; }
 
 @media (max-width: 1100px) {
   .project-overview-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -45,4 +45,5 @@
   .project-overview-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .project-overview-toolbar { align-items: stretch; flex-direction: column; }
   .project-overview-toolbar .ant-input-search { max-width: none; }
+  .project-overview-toolbar .ant-select { width: 100%; }
 }

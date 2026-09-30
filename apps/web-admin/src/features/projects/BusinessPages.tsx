@@ -56,7 +56,7 @@ export default function BusinessPages({
     return <TrialsList navigate={navigate} />;
   if (path === "/project-overview" && capabilities.can_view_projects)
     return <Suspense fallback={<PageState state="loading" />}>
-      <ProjectOverviewPage navigate={navigate} personId={capabilities.person_id} />
+      <ProjectOverviewPage navigate={navigate} />
     </Suspense>;
   if (capabilities.can_view_projects) {
     if (path === "/quotations") return <ProjectList manageAll={false} quoting navigate={navigate} userId={userId} />;

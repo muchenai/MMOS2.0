@@ -1,17 +1,28 @@
 import { useCallback, useState } from "react";
 import { SearchOutlined } from "@ant-design/icons";
-import { Alert, Button, Input, Table, Tabs, Typography, type TableProps } from "antd";
+import { Alert, Button, Input, Select, Table, Tabs, Typography, type TableProps } from "antd";
 import { EntityListPage } from "@mmos/ui";
 import { CodeValue } from "../../shared/presentation/DataValue";
 import { EnumTag } from "../../shared/presentation/EnumTag";
-import { api, type Project, type Schema } from "./api";
-import { ApplicationStageTable } from "./ApplicationStageTable";
+import { enumLabel } from "../../shared/presentation/enumPresentation";
+import { api, type Schema } from "./api";
 import { ResourceState } from "./ResourceState";
 import { useResource } from "./useResource";
 import "./ProjectOverviewPage.css";
 
 type Summary = Schema["ProjectOverviewSummary"];
-type Stage = "all" | "applications" | "TRIAL" | "QUOTING" | "OPERATING" | "ACCEPTING" | "invoices";
+type OverviewEntry = Schema["ProjectOverviewEntry"];
+type Stage = "all" | "applications" | "TRIAL" | "QUOTING" | "OPERATING" | "ACCEPTING"
+  | "SETTLING" | "CLOSED" | "ENDED" | "VOIDED" | "CANCELLED" | "invoices";
+type Status = OverviewEntry["status"];
+
+const stageStatuses: Record<Exclude<Stage, "all" | "invoices">, Status[]> = {
+  applications: ["SUBMITTED"],
+  TRIAL: ["WAITING_TRIAL", "TRIAL", "TRIAL_SUCCEEDED", "RETROSPECTIVE", "TRIAL_FAILED"],
+  QUOTING: ["QUOTING"], OPERATING: ["ESTABLISHED", "OPERATING"],
+  ACCEPTING: ["ACCEPTING"], SETTLING: ["SETTLING"], CLOSED: ["CLOSED"],
+  ENDED: ["ENDED"], VOIDED: ["VOIDED"], CANCELLED: ["CANCELLED"],
+};
 
 const stageCards: { key: Stage; label: string; field?: keyof Summary }[] = [
   { key: "applications", label: "立项申请（待审核）", field: "applications" },
@@ -22,7 +33,8 @@ const stageCards: { key: Stage; label: string; field?: keyof Summary }[] = [
   { key: "invoices", label: "开票" },
 ];
 
-const phaseLabels: Partial<Record<Project["status"], string>> = {
+const phaseLabels: Partial<Record<OverviewEntry["status"], string>> = {
+  SUBMITTED: "立项申请",
   WAITING_TRIAL: "试标", TRIAL: "试标", TRIAL_SUCCEEDED: "试标",
   RETROSPECTIVE: "试标", TRIAL_FAILED: "试标", QUOTING: "报价",
   ESTABLISHED: "项目执行", OPERATING: "项目执行", ACCEPTING: "验收",
@@ -30,54 +42,70 @@ const phaseLabels: Partial<Record<Project["status"], string>> = {
   VOIDED: "已作废", CANCELLED: "已取消",
 };
 
-export function ProjectOverviewPage({ navigate, personId }: {
+export function ProjectOverviewPage({ navigate }: {
   navigate: (path: string) => void;
-  personId: number | null | undefined;
 }) {
   const [stage, setStage] = useState<Stage>("all");
   const [typedSearch, setTypedSearch] = useState("");
   const [search, setSearch] = useState("");
-  const [mine, setMine] = useState(false);
+  const [status, setStatus] = useState<Status>();
   const [page, setPage] = useState(1);
 
   const summaryLoader = useCallback(
-    (signal: AbortSignal) => api.projectOverviewSummary(mine, search, signal),
-    [mine, search],
+    (signal: AbortSignal) => api.projectOverviewSummary(search, status, signal),
+    [search, status],
   );
   const summary = useResource(summaryLoader);
   const projectsLoader = useCallback(
-    (signal: AbortSignal) => stage === "applications" || stage === "invoices"
-      ? Promise.resolve({ count: 0, items: [] as Project[] })
-      : api.projects({
+    (signal: AbortSignal) => stage === "invoices"
+      ? Promise.resolve({ count: 0, items: [] as OverviewEntry[] })
+      : api.projectOverview({
       search,
       offset: (page - 1) * 20,
       limit: 20,
       stage: stage === "all" ? undefined : stage,
-      pm_id: mine && personId ? personId : undefined,
+      status,
       }, signal),
-    [search, page, stage, mine, personId],
+    [search, page, stage, status],
   );
   const projects = useResource(projectsLoader);
+  const changeStage = (next: Stage) => { setStage(next); setStatus(undefined); setPage(1); };
+  const stageOptions = [
+    { value: "all", label: "全部阶段" },
+    ...stageCards.map(({ key, label }) => ({ value: key, label })),
+    { value: "SETTLING", label: "结算" }, { value: "CLOSED", label: "已结项" },
+    { value: "ENDED", label: "已结束" }, { value: "VOIDED", label: "已作废" },
+    { value: "CANCELLED", label: "已取消" },
+  ];
+  const statusOptions = (stage === "all" ? Object.values(stageStatuses).flat()
+    : stage === "invoices" ? [] : stageStatuses[stage]).map((value) => ({
+    value, label: enumLabel(value === "SUBMITTED" ? "application" : "project", value),
+  }));
 
-  const columns: NonNullable<TableProps<Project>["columns"]> = [
+  const openDetail = (row: OverviewEntry) => navigate(row.kind === "APPLICATION"
+    ? `/applications/${row.application_id}` : `/projects/${row.project_id}`);
+
+  const columns: NonNullable<TableProps<OverviewEntry>["columns"]> = [
     { title: "项目编号", dataIndex: "project_code", key: "code", width: 170,
-      render: (value: string) => <CodeValue value={value} /> },
+      render: (value: string | null) => <CodeValue value={value} /> },
     { title: "项目名称", key: "name", width: 280,
-      render: (_: unknown, row: Project) => <div className="project-overview-name">
-        <Button type="link" onClick={() => navigate(`/projects/${row.project_id}`)}>{row.project_name}</Button>
+      render: (_: unknown, row: OverviewEntry) => <div className="project-overview-name">
+        <Button type="link" onClick={() => openDetail(row)}>{row.project_name}</Button>
         <Typography.Text type="secondary">{row.customer_name} · {row.pm_name}</Typography.Text>
       </div> },
     { title: "阶段", key: "phase", width: 120,
-      render: (_: unknown, row: Project) => phaseLabels[row.status] ?? "—" },
+      render: (_: unknown, row: OverviewEntry) => phaseLabels[row.status] ?? "—" },
     { title: "项目状态", dataIndex: "status", key: "status", width: 130,
-      render: (value: string) => <EnumTag domain="project" value={value} /> },
+      render: (value: string, row: OverviewEntry) => <EnumTag
+        domain={row.kind === "APPLICATION" ? "application" : "project"} value={value}
+      /> },
     { title: "开票状态", key: "invoice", width: 130,
       render: () => <Typography.Text type="secondary">暂未接入</Typography.Text> },
     { title: "到账状态", key: "receivable", width: 130,
       render: () => <Typography.Text type="secondary">暂未接入</Typography.Text> },
     { title: "提醒", key: "notice", width: 90, render: () => "—" },
     { title: "操作", key: "action", width: 90,
-      render: (_: unknown, row: Project) => <Button type="link" onClick={() => navigate(`/projects/${row.project_id}`)}>详情</Button> },
+      render: (_: unknown, row: OverviewEntry) => <Button type="link" onClick={() => openDetail(row)}>详情</Button> },
   ];
 
   const tabItems = [
@@ -98,7 +126,7 @@ export function ProjectOverviewPage({ navigate, personId }: {
         key={key}
         type="button"
         aria-pressed={stage === key}
-        onClick={() => { setStage(key); setPage(1); }}
+        onClick={() => changeStage(key)}
       >
         <span>{label}</span>
         <strong>{field ? (summary.data ? summary.data[field] : "—") : "暂未接入"}</strong>
@@ -116,42 +144,31 @@ export function ProjectOverviewPage({ navigate, personId }: {
           onChange={(event) => setTypedSearch(event.target.value)}
           onSearch={(value) => { setSearch(value.trim()); setPage(1); }}
         />
-        {personId && <Button
-          type={mine ? "primary" : "default"}
-          aria-pressed={mine}
-          onClick={() => { setMine((current) => !current); setPage(1); }}
-        >我承接的项目</Button>}
+        <Select<Stage>
+          aria-label="项目阶段" value={stage} options={stageOptions}
+          onChange={changeStage} className="project-overview-stage-filter"
+        />
+        <Select<Status>
+          aria-label="项目状态" placeholder="全部状态" allowClear
+          value={status} options={statusOptions} disabled={stage === "invoices"}
+          onChange={(value) => { setStatus(value); setPage(1); }}
+          className="project-overview-status-filter"
+        />
       </div>
       <Tabs
         activeKey={stage}
-        onChange={(key) => { setStage(key as Stage); setPage(1); }}
-        items={tabItems}
+        onChange={(key) => changeStage(key as Stage)}
+        items={tabItems.some(({ key }) => key === stage) ? tabItems : [
+          ...tabItems, { key: stage, label: stageOptions.find(({ value }) => value === stage)?.label },
+        ]}
         className="project-overview-tabs"
       />
-      {stage === "invoices" ? <div className="project-overview-unavailable">开票数据暂未接入，当前无法统计或筛选。</div>
-        : stage === "applications" ? <ApplicationStageTable
-          key={`${search}-${mine ? personId : "all"}`}
-          stage="PENDING"
-          search={search}
-          pmId={mine ? personId ?? undefined : undefined}
-          navigate={navigate}
-        />
-          : <>
-            {stage === "all" && <div className="project-overview-section">
-              <Typography.Title level={5}>待审核立项申请</Typography.Title>
-              <ApplicationStageTable
-                key={`${search}-${mine ? personId : "all"}`}
-                stage="PENDING"
-                search={search}
-                pmId={mine ? personId ?? undefined : undefined}
-                navigate={navigate}
-              />
-            </div>}
-            <div className="project-overview-section">
-              {stage === "all" && <Typography.Title level={5}>已创建项目</Typography.Title>}
-              {!projects.data ? <ResourceState error={projects.error} reload={projects.reload} />
-                : <Table<Project>
-              rowKey="project_id"
+      {stage === "invoices"
+        ? <div className="project-overview-unavailable">开票数据暂未接入，当前无法统计或筛选。</div>
+        : <div className="project-overview-section">
+          {!projects.data ? <ResourceState error={projects.error} reload={projects.reload} />
+            : <Table<OverviewEntry>
+              rowKey="row_key"
               dataSource={projects.data.items}
               columns={columns}
               scroll={{ x: 1170 }}
@@ -160,9 +177,8 @@ export function ProjectOverviewPage({ navigate, personId }: {
                 current: page, pageSize: 20, total: projects.data.count,
                 showSizeChanger: false, onChange: setPage,
               }}
-                />}
-            </div>
-          </>}
+            />}
+        </div>}
     </section>
   </EntityListPage>;
 }

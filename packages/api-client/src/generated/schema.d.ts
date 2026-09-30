@@ -279,6 +279,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/projects/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project Overview */
+        get: operations["modules_annotation_api_project_overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/projects/overview-summary": {
         parameters: {
             query?: never;
@@ -2378,6 +2395,37 @@ export interface components {
             updated_at: string;
             /** Version */
             version: number;
+        };
+        /** ProjectOverviewEntry */
+        ProjectOverviewEntry: {
+            /** Application Id */
+            application_id: number | null;
+            /** Customer Name */
+            customer_name: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "PROJECT" | "APPLICATION";
+            /** Pm Name */
+            pm_name: string;
+            /** Project Code */
+            project_code: string | null;
+            /** Project Id */
+            project_id: number | null;
+            /** Project Name */
+            project_name: string;
+            /** Row Key */
+            row_key: string;
+            /** Status */
+            status: components["schemas"]["ProjectStatus"] | "SUBMITTED";
+        };
+        /** ProjectOverviewPage */
+        ProjectOverviewPage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["ProjectOverviewEntry"][];
         };
         /** ProjectOverviewSummary */
         ProjectOverviewSummary: {
@@ -4589,11 +4637,84 @@ export interface operations {
             };
         };
     };
+    modules_annotation_api_project_overview: {
+        parameters: {
+            query?: {
+                mine?: boolean;
+                search?: string;
+                stage?: ("applications" | "TRIAL" | "QUOTING" | "OPERATING" | "ACCEPTING" | "SETTLING" | "CLOSED" | "ENDED" | "VOIDED" | "CANCELLED") | null;
+                status?: components["schemas"]["ProjectStatus"] | "SUBMITTED" | null;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectOverviewPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_annotation_api_project_overview_summary: {
         parameters: {
             query?: {
                 mine?: boolean;
                 search?: string;
+                status?: components["schemas"]["ProjectStatus"] | "SUBMITTED" | null;
             };
             header?: never;
             path?: never;

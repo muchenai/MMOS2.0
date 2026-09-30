@@ -18,6 +18,72 @@ async function write(context: BrowserContext, path: string, data: unknown, metho
   return response.json();
 }
 
+test("overview is one real API table and approval replaces the pending row", async ({ browser }) => {
+  test.setTimeout(90_000);
+  const admin = await session(browser, "permission_admin");
+  const pmo = await session(browser, "pmo");
+  const pm = await session(browser, "pm1");
+  try {
+    const customer = await write(admin, `${base}customers`, { customer_name: "总览合成客户" });
+    async function prepare(context: BrowserContext, name: string) {
+      const requirement = await write(pmo, `${base}requirements`, {
+        name, customer_id: customer.customer_id, business_type: "文本", pricing_method: "按量",
+      });
+      const available = await write(pmo, `${base}requirements/${requirement.id}/submit`, { version: requirement.version });
+      const draft = await write(context, `${base}requirements/${requirement.id}/claim`, {
+        version: available.version, idempotency_key: `overview-${requirement.id}`,
+      });
+      return write(context, `${base}applications/${draft.id}`, {
+        version: draft.version, start_date: "2026-10-01",
+      }, "PATCH");
+    }
+    const direct = await prepare(pmo, "总览已创建项目");
+    await write(pmo, `${base}applications/${direct.id}/direct-initiate`, { version: direct.version });
+    const draft = await prepare(pm, "总览待审项目");
+    const pending = await write(pm, `${base}applications/${draft.id}/submit`, { version: draft.version });
+    const page = await pmo.newPage();
+    await page.goto("/project-overview");
+    await page.getByRole("searchbox", { name: "搜索项目" }).fill("总览");
+    await page.getByRole("searchbox", { name: "搜索项目" }).press("Enter");
+    await expect(page.getByRole("row", { name: /总览待审项目/ })).toBeVisible();
+    await expect(page.getByRole("row", { name: /总览已创建项目/ })).toBeVisible();
+    await expect(page.getByRole("table")).toHaveCount(1);
+    await expect(page.getByRole("tab", { name: "全部 2", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "已创建项目" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "我承接的项目" })).toHaveCount(0);
+    const pmPage = await pm.newPage();
+    await pmPage.goto("/project-overview");
+    await pmPage.getByRole("searchbox", { name: "搜索项目" }).fill("总览");
+    await pmPage.getByRole("searchbox", { name: "搜索项目" }).press("Enter");
+    await expect(pmPage.getByRole("tab", { name: "全部 1", exact: true })).toBeVisible();
+    await expect(pmPage.getByRole("row", { name: /总览待审项目/ })).toBeVisible();
+    await expect(pmPage.getByRole("row", { name: /总览已创建项目/ })).toHaveCount(0);
+    await page.getByRole("combobox", { name: "项目阶段" }).click();
+    await page.getByTitle("立项申请（待审核）", { exact: true }).click();
+    await expect(page.getByRole("row", { name: /总览已创建项目/ })).toHaveCount(0);
+    await page.getByRole("combobox", { name: "项目状态" }).click();
+    await page.getByTitle("待审核", { exact: true }).click();
+    await expect(page.getByRole("row", { name: /总览待审项目/ })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "全部 1", exact: true })).toBeVisible();
+    await page.getByRole("row", { name: /总览待审项目/ }).getByRole("button", { name: "详情", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/applications/${draft.id}$`));
+    const approved = await write(pmo, `${base}applications/${draft.id}/review`, {
+      version: pending.version, decision: "APPROVE", reason: "总览去重验收",
+    });
+    await page.goto("/project-overview");
+    await page.getByRole("searchbox", { name: "搜索项目" }).fill("总览");
+    await page.getByRole("searchbox", { name: "搜索项目" }).press("Enter");
+    await expect(page.getByRole("tab", { name: "全部 2", exact: true })).toBeVisible();
+    const row = page.getByRole("row", { name: /总览待审项目/ });
+    await expect(row).toHaveCount(1);
+    await expect(row).toContainText(approved.project_code);
+    await row.getByRole("button", { name: "详情", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/projects/${approved.project_id}$`));
+  } finally {
+    await admin.close(); await pmo.close(); await pm.close();
+  }
+});
+
 test("PM review, failed trial retrospective, and PMO direct initiation", async ({ browser }) => {
   test.setTimeout(120_000);
   const admin = await session(browser, "permission_admin");

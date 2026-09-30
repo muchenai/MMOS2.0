@@ -26,6 +26,7 @@ from .schemas import (
     ProjectFilterOptions,
     ProjectHistory,
     ProjectOut,
+    ProjectOverviewPage,
     ProjectOverviewSummary,
     ProjectPage,
     ProjectUpdate,
@@ -244,8 +245,46 @@ def projects(
 
 
 @router.get("projects/overview-summary", response={200: ProjectOverviewSummary, **ERRORS})
-def project_overview_summary(request, mine: bool = False, search: str = ""):
-    return services.project_overview_summary(request.auth, mine=mine, search=search)
+def project_overview_summary(
+    request,
+    mine: bool = False,
+    search: str = "",
+    status: ProjectStatus | Literal["SUBMITTED"] | None = None,
+):
+    return services.project_overview_summary(request.auth, mine=mine, search=search, status=status)
+
+
+@router.get("projects/overview", response={200: ProjectOverviewPage, **ERRORS})
+def project_overview(
+    request,
+    mine: bool = False,
+    search: str = "",
+    stage: Literal[
+        "applications",
+        "TRIAL",
+        "QUOTING",
+        "OPERATING",
+        "ACCEPTING",
+        "SETTLING",
+        "CLOSED",
+        "ENDED",
+        "VOIDED",
+        "CANCELLED",
+    ]
+    | None = None,
+    status: ProjectStatus | Literal["SUBMITTED"] | None = None,
+    offset: Offset = 0,
+    limit: Limit = 50,
+):
+    return services.project_overview(
+        request.auth,
+        mine=mine,
+        search=search,
+        stage=stage,
+        status=status,
+        offset=offset,
+        limit=limit,
+    )
 
 
 @router.get("projects/filter-options/{kind}", response={200: ProjectFilterOptions, **ERRORS})
