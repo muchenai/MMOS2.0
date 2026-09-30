@@ -10,6 +10,8 @@ class AcceptanceStatus(models.TextChoices):
     NEEDS_CHANGES = "NEEDS_CHANGES", "待修改"
     ACCEPTED = "ACCEPTED", "客户已验收"
     VOIDED = "VOIDED", "已作废"
+    WITHDRAWN = "WITHDRAWN", "已撤回"
+    PROCESSING = "PROCESSING", "待财务交接"
 
 
 class AcceptanceBatch(models.Model):
@@ -34,6 +36,52 @@ class AcceptanceBatch(models.Model):
     )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    workflow_version = models.PositiveSmallIntegerField(default=1)
+    acceptance_no = models.CharField(max_length=10, null=True, blank=True, unique=True)
+    period_start = models.DateField(null=True, blank=True)
+    period_end = models.DateField(null=True, blank=True)
+    quantity_description = models.TextField(blank=True)
+    evidence_file = models.ForeignKey(
+        "integration.FileObject",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="acceptance_evidence",
+    )
+    acceptance_file = models.ForeignKey(
+        "integration.FileObject",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="acceptance_documents",
+    )
+    acceptance_url = models.URLField(max_length=2000, blank=True)
+    remarks = models.TextField(blank=True)
+    submitted_by = models.ForeignKey(
+        "iam.User",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="submitted_acceptances",
+    )
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    approved_by = models.ForeignKey(
+        "iam.User",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="approved_acceptances",
+    )
+    approved_at = models.DateTimeField(null=True, blank=True)
+    effective_at = models.DateTimeField(null=True, blank=True)
+    updated_by = models.ForeignKey(
+        "iam.User",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="updated_acceptances",
+    )
+    billing_error_code = models.CharField(max_length=64, blank=True)
 
     class Meta:
         db_table = "acceptance_batch"
@@ -42,7 +90,13 @@ class AcceptanceBatch(models.Model):
                 fields=["project", "sequence"], name="acceptance_project_sequence_uq"
             ),
             models.CheckConstraint(
-                condition=models.Q(amount__gt=0), name="acceptance_amount_positive"
+                condition=models.Q(workflow_version=1, amount__gt=0)
+                | models.Q(workflow_version=2, amount__gte=0),
+                name="acceptance_amount_positive",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(workflow_version__in=[1, 2]),
+                name="acceptance_workflow_version_valid",
             ),
         ]
 
@@ -55,6 +109,9 @@ class ImmutableAcceptanceEvents(models.QuerySet):
         raise ValueError("Acceptance events are immutable")
 
     def delete(self):
+        raise ValueError("Acceptance events are immutable")
+
+    def bulk_update(self, objs, fields, batch_size=None):
         raise ValueError("Acceptance events are immutable")
 
 
@@ -84,3 +141,23 @@ class AcceptanceEvent(models.Model):
 
     def delete(self, *args, **kwargs):
         raise ValueError("Acceptance events are immutable")
+
+
+class AcceptanceNumberSequence(models.Model):
+    month_key = models.CharField(max_length=6, unique=True)
+    value = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        db_table = "acceptance_number_sequence"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(value__lte=999999), name="acceptance_sequence_six_digits"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(month_key__regex=r"^[0-9]{4}(0[1-9]|1[0-2])$"),
+                name="acceptance_sequence_month_valid",
+            ),
+        ]
+
+    def __str__(self):
+        return f"AcceptanceNumberSequence:{self.pk}"

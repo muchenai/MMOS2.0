@@ -8,8 +8,10 @@ from .dto.directory_review import (
     DirectoryBatchOut,
     ItemResolution,
 )
+from .file_api import router as file_router
 
 router = Router(tags=["integration"])
+router.add_router("files", file_router)
 
 
 @router.get("feishu/directory/batches", response={200: list[DirectoryBatchOut], **ERRORS})

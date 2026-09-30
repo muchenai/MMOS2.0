@@ -1,6 +1,12 @@
 """本模块模型的显式导出。"""
 
-from .acceptance import AcceptanceBatch, AcceptanceEvent, AcceptanceStatus
+from .acceptance import (
+    AcceptanceBatch,
+    AcceptanceEvent,
+    AcceptanceNumberSequence,
+    AcceptanceStatus,
+)
+from .billing_requests import AcceptanceBillingRequest
 from .execution import (
     ExternalWorkSubject,
     ProjectMember,
@@ -33,11 +39,11 @@ from .projects import (
     ProjectDailyOperation,
     ProjectDailyOutputSummary,
     ProjectInitiationRequest,
-    ProjectQuote,
     ProjectRequirement,
     ProjectRiskReview,
     ProjectStatusHistory,
 )
+from .quotations import ProjectQuote, ProjectQuoteEvent
 from .settlement import (
     InvoiceAllocation,
     ReceiptAllocation,
@@ -57,6 +63,9 @@ from .trial_resources import (
 from .trials import ProjectTrial, ProjectTrialResultRevision, TrialResult, TrialStatus
 
 __all__ = [
+    "AcceptanceBillingRequest",
+    "AcceptanceNumberSequence",
+    "ProjectQuoteEvent",
     "SettlementInvoice",
     "InvoiceAllocation",
     "SettlementReceivable",

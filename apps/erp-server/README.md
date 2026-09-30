@@ -9,6 +9,7 @@ Django 5.2 LTS 模块化单体，是 ERP 业务规则、事务和数据的唯一
 - 异步：事务成功后通过 `transaction.on_commit` 投递 Celery；任务必须幂等。
 - 数据库：所有环境统一使用 PostgreSQL 18 和 Django Migration。
 - 文件：`modules.integration.storage.TOSStorage` 使用火山引擎官方 SDK 接入 TOS；模型和服务只依赖 Django `default_storage`。
+- 受控文件：`/api/v1/integrations/files` 上传，按项目权限授权；下载始终经 Session 保护的附件响应，不公开存储 key 或 MEDIA URL。Pillow 解码 PNG/JPEG/WebP（2 MiB）；pypdf 解析 PDF，OOXML 包检查 DOCX/XLSX（20 MiB）。这不是恶意软件扫描，宏和加密文档严格拒绝，普通超链接允许。详见 ADR 0006。
 - 模块之间的写操作调用对方服务层，不直接保存对方模型。
 - Assistant：`modules.assistant`使用真实ERP用户上下文，只编排领域服务，不建立第二套数据访问层。
 

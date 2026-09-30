@@ -9,9 +9,38 @@ class FileObject(models.Model):
     details = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    storage_key = models.CharField(max_length=1000, unique=True, null=True, blank=True)
+    original_name = models.CharField(max_length=255, blank=True)
+    content_type = models.CharField(max_length=100, blank=True)
+    size = models.PositiveBigIntegerField(null=True, blank=True)
+    checksum = models.CharField(max_length=64, blank=True)
+    uploader = models.ForeignKey("iam.User", null=True, blank=True, on_delete=models.PROTECT)
+    project = models.ForeignKey(
+        "annotation.Project", null=True, blank=True, on_delete=models.PROTECT
+    )
+    purpose = models.CharField(max_length=32, blank=True)
 
     class Meta:
         db_table = "file_object"
+        constraints = [
+            models.CheckConstraint(
+                condition=~models.Q(status="READY")
+                | (
+                    models.Q(
+                        storage_key__isnull=False,
+                        uploader__isnull=False,
+                        project__isnull=False,
+                        size__isnull=False,
+                    )
+                    & ~models.Q(storage_key="")
+                    & ~models.Q(original_name="")
+                    & ~models.Q(content_type="")
+                    & ~models.Q(checksum="")
+                    & ~models.Q(purpose="")
+                ),
+                name="file_ready_required_links",
+            )
+        ]
 
     def __str__(self):
         return f"FileObject:{self.pk}"

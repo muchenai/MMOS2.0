@@ -6,6 +6,7 @@ from .use_cases.approval_instances import (
     apply_feishu_approval_instance,
     normalize_approval_instance,
 )
+from .use_cases.controlled_files import download_file, upload_file, validate_file_reference
 from .use_cases.directory_review import (
     build_directory_preview,
     confirm_directory_accounts,
@@ -31,6 +32,9 @@ from .use_cases.trial_resource_processing import (
 )
 
 __all__ = [
+    "download_file",
+    "upload_file",
+    "validate_file_reference",
     "build_directory_preview",
     "confirm_directory_batch",
     "confirm_directory_accounts",

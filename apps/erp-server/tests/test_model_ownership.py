@@ -12,6 +12,36 @@ from tests.architecture.ownership_manifest import BASELINE, OWNERSHIP
 # V1 authorizes these additive fields only. Every frozen original field and
 # migration still must match; unrelated additions/removals remain a failure.
 V1_ADDITIONS = {
+    "ProjectQuote": {
+        "project",
+        "trial_result_revision",
+        "round",
+        "pricing_method",
+        "unit_price",
+        "currency",
+        "project_plan",
+        "theoretical_output",
+        "profit_file",
+        "profit_url",
+        "version",
+        "submitted_at",
+        "submitted_by",
+        "created_by",
+        "updated_by",
+        "idempotency_key",
+        "request_hash",
+        "is_legacy",
+    },
+    "FileObject": {
+        "storage_key",
+        "original_name",
+        "content_type",
+        "size",
+        "checksum",
+        "uploader",
+        "project",
+        "purpose",
+    },
     "ApprovalTask": {"instance", "initiator", "handled_by", "round", "handled_at"},
     "Customer": {"project_prefix"},
     "Project": {

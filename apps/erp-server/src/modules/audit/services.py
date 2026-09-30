@@ -15,6 +15,7 @@ SECURITY_ACTIONS = {
 
 # Explicit business fields only; credentials, raw JSON, profiles and payroll are excluded.
 BUSINESS_FIELDS = {
+    "controlled_file": {"project_id", "purpose", "size", "content_type"},
     "acceptance_batch": {
         "sequence",
         "title",
@@ -153,6 +154,8 @@ BUSINESS_FIELDS = {
     },
 }
 BUSINESS_ACTIONS = {
+    "file.uploaded",
+    "file.downloaded",
     "acceptance.create",
     "acceptance.update",
     "acceptance.submit",

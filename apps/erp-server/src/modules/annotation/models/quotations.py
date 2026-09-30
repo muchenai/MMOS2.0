@@ -1,0 +1,133 @@
+"""Additive quotation structure; historical JSON rows remain explicitly legacy."""
+
+from django.db import models
+
+from ..pricing import PricingMethod
+from .acceptance import ImmutableAcceptanceEvents
+
+
+class ProjectQuote(models.Model):
+    id = models.BigAutoField(primary_key=True)
+    status = models.CharField(max_length=32, default="ACTIVE")
+    details = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    project = models.ForeignKey(
+        "annotation.Project", null=True, blank=True, on_delete=models.PROTECT
+    )
+    trial_result_revision = models.ForeignKey(
+        "annotation.ProjectTrialResultRevision", null=True, blank=True, on_delete=models.PROTECT
+    )
+    round = models.PositiveIntegerField(null=True, blank=True)
+    pricing_method = models.CharField(
+        max_length=200, choices=[(value.value, value.value) for value in PricingMethod], blank=True
+    )
+    unit_price = models.DecimalField(max_digits=18, decimal_places=6, null=True, blank=True)
+    currency = models.CharField(max_length=3, default="CNY")
+    project_plan = models.TextField(blank=True)
+    theoretical_output = models.TextField(blank=True)
+    profit_file = models.ForeignKey(
+        "integration.FileObject", null=True, blank=True, on_delete=models.PROTECT
+    )
+    profit_url = models.URLField(max_length=2000, blank=True)
+    version = models.PositiveIntegerField(default=1)
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    submitted_by = models.ForeignKey(
+        "iam.User", null=True, blank=True, on_delete=models.PROTECT, related_name="submitted_quotes"
+    )
+    created_by = models.ForeignKey(
+        "iam.User", null=True, blank=True, on_delete=models.PROTECT, related_name="created_quotes"
+    )
+    updated_by = models.ForeignKey(
+        "iam.User", null=True, blank=True, on_delete=models.PROTECT, related_name="updated_quotes"
+    )
+    idempotency_key = models.CharField(max_length=128, null=True, blank=True)
+    request_hash = models.CharField(max_length=64, blank=True)
+    is_legacy = models.BooleanField(default=True)
+
+    class Meta:
+        db_table = "project_quote"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(is_legacy=True)
+                | models.Q(
+                    project__isnull=False,
+                    trial_result_revision__isnull=False,
+                    created_by__isnull=False,
+                    round__gte=1,
+                    round__isnull=False,
+                ),
+                name="quote_new_required_links",
+            ),
+            models.UniqueConstraint(fields=["project", "round"], name="quote_project_round_uq"),
+            models.UniqueConstraint(
+                fields=["project"],
+                condition=models.Q(status__in=["DRAFT", "SUBMITTED"], is_legacy=False),
+                name="quote_project_active_uq",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(is_legacy=True)
+                | models.Q(status="DRAFT")
+                | models.Q(unit_price__isnull=False, unit_price__gt=0),
+                name="quote_submitted_price_positive",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(is_legacy=True)
+                | models.Q(status__in=["DRAFT", "SUBMITTED", "RETURNED", "SUCCEEDED"]),
+                name="quote_new_status_valid",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(is_legacy=True) | models.Q(currency="CNY"),
+                name="quote_new_currency_cny",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(is_legacy=True)
+                | models.Q(unit_price__isnull=True)
+                | models.Q(unit_price__gte=0),
+                name="quote_new_price_nonnegative",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(is_legacy=True)
+                | models.Q(status="DRAFT")
+                | models.Q(
+                    submitted_at__isnull=False,
+                    submitted_by__isnull=False,
+                    pricing_method__in=[value.value for value in PricingMethod],
+                ),
+                name="quote_submission_required_fields",
+            ),
+            models.UniqueConstraint(
+                fields=["created_by", "idempotency_key"],
+                condition=models.Q(is_legacy=False),
+                name="quote_creator_idempotency_uq",
+            ),
+        ]
+
+    def __str__(self):
+        return f"ProjectQuote:{self.pk}"
+
+
+class ProjectQuoteEvent(models.Model):
+    quote = models.ForeignKey(ProjectQuote, on_delete=models.PROTECT, related_name="events")
+    action = models.CharField(max_length=32)
+    actor = models.ForeignKey("iam.User", on_delete=models.PROTECT)
+    recorded_at = models.DateTimeField(auto_now_add=True)
+    before = models.JSONField(default=dict)
+    after = models.JSONField(default=dict)
+    reason = models.TextField(blank=True)
+    objects = ImmutableAcceptanceEvents.as_manager()
+
+    class Meta:
+        db_table = "project_quote_event"
+        ordering = ["id"]
+
+    def __str__(self):
+        return f"ProjectQuoteEvent:{self.pk}"
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValueError("Quote events are immutable")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError("Quote events are immutable")

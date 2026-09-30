@@ -15,7 +15,9 @@ class RequestIdMiddleware:
         response = self.get_response(request)
         response["X-Request-ID"] = str(request.request_id)
         if request.path.startswith("/api/"):
-            response["Cache-Control"] = "no-store"
+            from django.utils.cache import patch_cache_control
+
+            patch_cache_control(response, no_store=True)
         return response
 
 

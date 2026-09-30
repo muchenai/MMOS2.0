@@ -192,20 +192,6 @@ class ProjectCodeSequence(models.Model):
         return f"ProjectCodeSequence:{self.pk}"
 
 
-class ProjectQuote(models.Model):
-    id = models.BigAutoField(primary_key=True)
-    status = models.CharField(max_length=32, default="ACTIVE")
-    details = models.JSONField(default=dict, blank=True)
-    created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
-
-    class Meta:
-        db_table = "project_quote"
-
-    def __str__(self):
-        return f"ProjectQuote:{self.pk}"
-
-
 class ProjectAcceptance(models.Model):
     id = models.BigAutoField(primary_key=True)
     status = models.CharField(max_length=32, default="ACTIVE")

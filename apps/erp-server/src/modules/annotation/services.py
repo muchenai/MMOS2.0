@@ -35,6 +35,7 @@ from .use_cases.catalog import (
 )
 from .use_cases.creation import create_project
 from .use_cases.delivery import project_delivery_action, project_settlement_summary
+from .use_cases.file_access import project_file_access
 from .use_cases.overview import project_overview, project_overview_summary
 from .use_cases.preflight import project_v1_preflight
 from .use_cases.projects import (
@@ -83,6 +84,7 @@ from .use_cases.trials import (
 )
 
 __all__ = [
+    "project_file_access",
     "project_settlement_summary",
     "project_delivery_action",
     "settlement_invoices",

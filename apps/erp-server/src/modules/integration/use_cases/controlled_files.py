@@ -1,0 +1,100 @@
+"""Storage operations are separated from the short authorization/DB transaction."""
+
+import hashlib
+import logging
+from pathlib import PurePath
+from uuid import uuid4
+
+from django.core.files.base import ContentFile
+from django.core.files.storage import default_storage
+from django.db import transaction
+from django.http import FileResponse
+from django.shortcuts import get_object_or_404
+from ninja.errors import HttpError
+
+from modules.audit.services import record_business_operation
+
+from ..models import FileObject
+from .file_validation import validate_upload
+
+PURPOSES = {"EVIDENCE", "ACCEPTANCE", "PROFIT"}
+logger = logging.getLogger(__name__)
+
+
+def _project(actor, project_id, *, write=False, lock=False):
+    from modules.annotation.services import project_file_access
+
+    return project_file_access(actor, project_id, write=write, lock=lock)
+
+
+def _audit(actor, row, action):
+    record_business_operation(
+        actor=actor,
+        action=action,
+        object_type="controlled_file",
+        object_id=row.pk,
+        after={
+            "project_id": row.project_id,
+            "purpose": row.purpose,
+            "size": row.size,
+            "content_type": row.content_type,
+        },
+    )
+
+
+def upload_file(actor, project_id, purpose, upload):
+    _project(actor, project_id, write=True)
+    if purpose not in PURPOSES:
+        raise HttpError(422, "文件用途不合法")
+    data, content_type, extension = validate_upload(upload)
+    if purpose == "EVIDENCE" and not content_type.startswith("image/"):
+        raise HttpError(422, "验收截图必须为图片")
+    name = PurePath(upload.name.replace("\\", "/")).name[:255]
+    key = default_storage.save(f"controlled/{uuid4().hex}{extension}", ContentFile(data))
+    try:
+        with transaction.atomic():
+            _project(actor, project_id, write=True, lock=True)
+            row = FileObject.objects.create(
+                status="READY",
+                storage_key=key,
+                original_name=name,
+                content_type=content_type,
+                size=len(data),
+                checksum=hashlib.sha256(data).hexdigest(),
+                uploader=actor,
+                project_id=project_id,
+                purpose=purpose,
+            )
+            _audit(actor, row, "file.uploaded")
+            return row
+    except Exception:
+        try:
+            default_storage.delete(key)
+        except Exception:
+            logger.error("controlled_file_cleanup_failed")
+        raise
+
+
+def validate_file_reference(actor, file_id, *, project_id, purpose=None, write=True):
+    row = get_object_or_404(FileObject, pk=file_id, status="READY")
+    if row.project_id != project_id or (purpose is not None and row.purpose != purpose):
+        raise HttpError(422, "文件与项目或用途不匹配")
+    _project(actor, project_id, write=write)
+    return row
+
+
+def download_file(actor, file_id):
+    row = get_object_or_404(FileObject, pk=file_id, status="READY")
+    _project(actor, row.project_id)
+    stream = default_storage.open(row.storage_key, "rb")
+    try:
+        _audit(actor, row, "file.downloaded")
+        response = FileResponse(
+            stream, as_attachment=True, filename=row.original_name, content_type=row.content_type
+        )
+        response["Cache-Control"] = "private, no-store"
+        response["X-Content-Type-Options"] = "nosniff"
+        return response
+    except Exception:
+        stream.close()
+        raise
