@@ -46,6 +46,9 @@ class AuthorizationCatalogItem(Schema):
     module: str
     supported_scopes: list[str]
     integration_status: str
+    object: str
+    action: str
+    deprecated: bool
 
 
 class AuthorizationRole(Schema):

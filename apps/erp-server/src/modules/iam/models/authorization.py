@@ -23,6 +23,25 @@ class AuthorizationRevision(models.Model):
         return f"AuthorizationRevision:{self.version}"
 
 
+class BusinessPermissionCutover(models.Model):
+    class Mode(models.TextChoices):
+        LEGACY = "LEGACY", "Legacy"
+        GRANULAR = "GRANULAR", "Granular"
+
+    mode = models.CharField(max_length=8, choices=Mode.choices, default=Mode.LEGACY)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(id=1), name="iam_business_cutover_singleton"),
+            models.CheckConstraint(
+                condition=Q(mode__in=["LEGACY", "GRANULAR"]), name="iam_business_cutover_mode"
+            ),
+        ]
+
+    def __str__(self):
+        return f"BusinessPermissionCutover:{self.mode}"
+
+
 class AuthorizationBinding(models.Model):
     role = models.ForeignKey(RoleProfile, on_delete=models.PROTECT)
     target_type = models.CharField(max_length=32)

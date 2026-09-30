@@ -50,6 +50,16 @@ class ProjectTrial(models.Model):
 
     class Meta:
         db_table = "project_trial"
+        permissions = [
+            ("view_trial", "查看试标"),
+            ("record_trial_result", "登记试标结果"),
+            ("start_trial_retrospective", "启动试标复盘"),
+            ("complete_trial_retrospective", "提交失败复盘"),
+            ("correct_trial_result", "更正试标结果"),
+            ("request_trial_recommendation", "申请人员推荐"),
+            ("request_trial_secondment", "申请人员借调"),
+            ("request_trial_recruitment", "申请人员招聘"),
+        ]
 
     def __str__(self):
         return f"ProjectTrial:{self.pk}"

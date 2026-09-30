@@ -1518,14 +1518,20 @@ export interface components {
         };
         /** AuthorizationCatalogItem */
         AuthorizationCatalogItem: {
+            /** Action */
+            action: string;
             /** Code */
             code: string;
+            /** Deprecated */
+            deprecated: boolean;
             /** Integration Status */
             integration_status: string;
             /** Module */
             module: string;
             /** Name */
             name: string;
+            /** Object */
+            object: string;
             /** Supported Scopes */
             supported_scopes: string[];
         };

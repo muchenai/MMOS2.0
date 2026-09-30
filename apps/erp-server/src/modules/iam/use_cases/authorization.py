@@ -32,22 +32,11 @@ from ..models import (
     User,
     UserPersonLink,
 )
+from ..permission_catalog import BUSINESS_CATALOG, CATALOG, LEGACY_CATALOG, catalog_items
 
-NOTICE = "项目权限已接入运行时；其他模块仍为拟生效配置。"
-CATALOG = {
-    "annotation.direct_create_project": ("直接立项", ["all"]),
-    "annotation.view_project": ("查看本人项目", ["self", "all"]),
-    "annotation.change_project": ("编辑本人项目", ["self", "all"]),
-    "annotation.manage_all_projects": ("管理全部项目与立项", ["all"]),
-    "annotation.manage_customers": ("管理客户", ["all"]),
-    "hr.manage_people": ("维护人员", ["all"]),
-    "hr.manage_assignment": ("维护主任职", ["all"]),
-    "organization.manage_structure": ("维护组织职位", ["all"]),
-    "iam.manage_person_links": ("关联人员账号", ["all"]),
-    "iam.view_permission_management": ("查看权限配置", ["all"]),
-    "audit.view_auditevent": ("查看本人安全日志", ["self", "all"]),
-    "audit.view_all_audit_events": ("查看全部安全日志", ["all"]),
-}
+NOTICE = (
+    "细粒度业务权限已登记、业务接入待完成；LEGACY 环境保持原有项目权限。其他旧模块配置仍为拟生效。"
+)
 
 
 def require(actor, write=False):
@@ -155,16 +144,7 @@ def authorization_state(actor):
         .first()
         or 0,
         notice=NOTICE + " 历史授权与变更记录支持分页查询；人员可按姓名或工号搜索。",
-        catalog=[
-            dict(
-                code=k,
-                name=v[0],
-                module=k.split(".")[0],
-                supported_scopes=v[1],
-                integration_status="integrated" if k.startswith("annotation.") else "pending",
-            )
-            for k, v in CATALOG.items()
-        ],
+        catalog=catalog_items(),
         roles=[role_data(r) for r in RoleProfile.objects.select_related("group").all()],
         bindings=[binding_data(b) for b in AuthorizationBinding.objects.all()],
         exceptions=[exception_data(s) for s in PermissionScope.objects.filter(binding=None)],
@@ -301,6 +281,9 @@ def matches(binding, person, assignment, context):
 
 
 def explanation(person, now, context=None):
+    from .business_authorization import business_explanation, business_permissions_enabled
+
+    granular = business_permissions_enabled()
     context = context or evaluation_context(now)
     link = context["links"].get(person.pk)
     grant = context["grants"].get(link.user_id) if link else None
@@ -358,7 +341,7 @@ def explanation(person, now, context=None):
         }
         if "annotation.manage_all_projects" in legacy:
             legacy.update(["annotation.view_project", "annotation.change_project"])
-        for key in legacy.intersection(CATALOG):
+        for key in legacy.intersection(LEGACY_CATALOG):
             item = operations.setdefault(key, dict(permission_code=key, allows=[], denies=[]))
             own = (
                 key in {"annotation.view_project", "annotation.change_project"}
@@ -402,6 +385,12 @@ def explanation(person, now, context=None):
             if "self" in denies
             else "self"
         )
+    if granular:
+        # Explain migrated actions using the same sources as the runtime decision.
+        # Historical and unconverted permissions keep their separate explanation.
+        business = business_explanation(person, now, context)
+        operations = {key: item for key, item in operations.items() if key not in BUSINESS_CATALOG}
+        operations.update({item["permission_code"]: item for item in business["operations"]})
     return dict(
         person_id=person.pk,
         name=person.name,

@@ -164,7 +164,7 @@ def test_audit_failure_rolls_back(admin, monkeypatch):
     with pytest.raises(RuntimeError):
         services.authorization_save(admin, {**data, "preview_token": preview["preview_token"]})
     assert not RoleProfile.objects.exists()
-    assert AuthorizationRevision.objects.get(pk=1).version == 0
+    assert AuthorizationRevision.objects.get(pk=1).version == preview["revision"]
 
 
 def test_role_removal_does_not_revive_scope(admin, employee):

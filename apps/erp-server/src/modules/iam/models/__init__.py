@@ -27,6 +27,7 @@ __all__ = [
 from .authorization import (
     AuthorizationBinding,
     AuthorizationRevision,
+    BusinessPermissionCutover,
     PermissionScope,
     ProjectAuthorizationPolicy,
     RoleProfile,
@@ -36,3 +37,4 @@ __all__ += ["AuthorizationBinding", "AuthorizationRevision", "PermissionScope", 
 
 
 __all__ += ["ProjectAuthorizationPolicy"]
+__all__ += ["BusinessPermissionCutover"]

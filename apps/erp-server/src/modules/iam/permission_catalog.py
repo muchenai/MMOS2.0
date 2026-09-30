@@ -1,0 +1,200 @@
+"""Registered configuration and granular operations; no implicit role expansion."""
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class PermissionDefinition:
+    name: str
+    object: str
+    action: str
+    supported_scopes: tuple[str, ...]
+    integration_status: str = "pending"
+    deprecated: bool = False
+
+
+LEGACY_CATALOG = {
+    "annotation.direct_create_project": ("直接立项", ["all"]),
+    "annotation.view_project": ("查看本人项目", ["self", "all"]),
+    "annotation.change_project": ("编辑本人项目", ["self", "all"]),
+    "annotation.manage_all_projects": ("管理全部项目与立项", ["all"]),
+    "annotation.manage_customers": ("管理客户", ["all"]),
+    "hr.manage_people": ("维护人员", ["all"]),
+    "hr.manage_assignment": ("维护主任职", ["all"]),
+    "organization.manage_structure": ("维护组织职位", ["all"]),
+    "iam.manage_person_links": ("关联人员账号", ["all"]),
+    "iam.view_permission_management": ("查看权限配置", ["all"]),
+    "audit.view_auditevent": ("查看本人安全日志", ["self", "all"]),
+    "audit.view_all_audit_events": ("查看全部安全日志", ["all"]),
+}
+
+# Granular integration remains pending until owning business callers are migrated.
+BUSINESS_CATALOG = {
+    "annotation.view_available_requirements": PermissionDefinition(
+        "查看可承接需求", "requirement", "view_available", ("all",)
+    ),
+    "annotation.view_all_requirements": PermissionDefinition(
+        "查看全部需求", "requirement", "view_all", ("all",)
+    ),
+    "annotation.create_requirement": PermissionDefinition(
+        "新建需求", "requirement", "create", ("all",)
+    ),
+    "annotation.edit_requirement": PermissionDefinition(
+        "编辑需求", "requirement", "edit", ("all",)
+    ),
+    "annotation.submit_requirement": PermissionDefinition(
+        "提交需求", "requirement", "submit", ("all",)
+    ),
+    "annotation.claim_requirement": PermissionDefinition(
+        "承接需求", "requirement", "claim", ("self",)
+    ),
+    "annotation.view_application": PermissionDefinition(
+        "查看申请", "application", "view", ("self", "all")
+    ),
+    "annotation.edit_application": PermissionDefinition(
+        "编辑申请", "application", "edit", ("self", "all")
+    ),
+    "annotation.submit_application": PermissionDefinition(
+        "提交审核", "application", "submit", ("self", "all")
+    ),
+    "annotation.withdraw_application": PermissionDefinition(
+        "撤回本人申请", "application", "withdraw", ("self", "all")
+    ),
+    "annotation.force_withdraw_application": PermissionDefinition(
+        "强制撤回申请", "application", "force_withdraw", ("self", "all")
+    ),
+    "annotation.approve_application": PermissionDefinition(
+        "审核通过", "application", "approve", ("self", "all")
+    ),
+    "annotation.return_application": PermissionDefinition(
+        "审核退回", "application", "return", ("self", "all")
+    ),
+    "annotation.direct_create_project": PermissionDefinition(
+        "直接立项", "application", "direct_create_project", ("all",)
+    ),
+    "annotation.view_project": PermissionDefinition("查看项目", "project", "view", ("self", "all")),
+    "annotation.view_project_history": PermissionDefinition(
+        "查看项目历史", "project", "view_history", ("self", "all")
+    ),
+    "annotation.edit_project_basics": PermissionDefinition(
+        "维护基础资料", "project", "edit_basics", ("self", "all")
+    ),
+    "annotation.update_project_progress": PermissionDefinition(
+        "更新项目进展", "project", "update_progress", ("self", "all")
+    ),
+    "annotation.reassign_project": PermissionDefinition(
+        "改派 PM", "project", "reassign", ("self", "all")
+    ),
+    "annotation.void_project": PermissionDefinition("作废项目", "project", "void", ("self", "all")),
+    "annotation.view_trial": PermissionDefinition("查看试标", "trial", "view", ("self", "all")),
+    "annotation.record_trial_result": PermissionDefinition(
+        "登记试标结果", "trial", "record_result", ("self", "all")
+    ),
+    "annotation.start_trial_retrospective": PermissionDefinition(
+        "启动试标复盘", "trial", "start_retrospective", ("self", "all")
+    ),
+    "annotation.complete_trial_retrospective": PermissionDefinition(
+        "提交失败复盘", "trial", "complete_retrospective", ("self", "all")
+    ),
+    "annotation.correct_trial_result": PermissionDefinition(
+        "更正试标结果", "trial", "correct_result", ("self", "all")
+    ),
+    "annotation.request_trial_recommendation": PermissionDefinition(
+        "申请人员推荐", "trial", "request_recommendation", ("self", "all")
+    ),
+    "annotation.request_trial_secondment": PermissionDefinition(
+        "申请人员借调", "trial", "request_secondment", ("self", "all")
+    ),
+    "annotation.request_trial_recruitment": PermissionDefinition(
+        "申请人员招聘", "trial", "request_recruitment", ("self", "all")
+    ),
+    "hr.view_people": PermissionDefinition("查看人员", "person", "view", ("all",)),
+    "hr.create_person": PermissionDefinition("新增人员", "person", "create", ("all",)),
+    "hr.edit_person": PermissionDefinition("编辑人员资料", "person", "edit", ("all",)),
+    "hr.set_person_status": PermissionDefinition("启停人员", "person", "set_status", ("all",)),
+    "hr.view_assignment_history": PermissionDefinition(
+        "查看任职历史", "assignment", "view_history", ("all",)
+    ),
+    "hr.change_primary_assignment": PermissionDefinition(
+        "变更主任职", "assignment", "change_primary", ("all",)
+    ),
+    "organization.view_departments": PermissionDefinition(
+        "查看部门", "department", "view", ("all",)
+    ),
+    "organization.create_department": PermissionDefinition(
+        "新增部门", "department", "create", ("all",)
+    ),
+    "organization.edit_department": PermissionDefinition(
+        "编辑部门资料", "department", "edit", ("all",)
+    ),
+    "organization.reparent_department": PermissionDefinition(
+        "调整部门层级", "department", "reparent", ("all",)
+    ),
+    "organization.set_department_status": PermissionDefinition(
+        "启停部门", "department", "set_status", ("all",)
+    ),
+    "organization.view_positions": PermissionDefinition("查看职位", "position", "view", ("all",)),
+    "organization.create_position": PermissionDefinition(
+        "新增职位", "position", "create", ("all",)
+    ),
+    "organization.edit_position": PermissionDefinition(
+        "编辑职位资料", "position", "edit", ("all",)
+    ),
+    "organization.set_position_status": PermissionDefinition(
+        "启停职位", "position", "set_status", ("all",)
+    ),
+}
+
+PERMISSION_CATALOG = {
+    "annotation.change_project": PermissionDefinition(
+        "编辑本人项目（历史）", "project", "legacy_change", ("self", "all"), "integrated", True
+    ),
+    "annotation.manage_all_projects": PermissionDefinition(
+        "管理全部项目与立项（历史）", "project", "legacy_manage_all", ("all",), "integrated", True
+    ),
+    "annotation.manage_customers": PermissionDefinition(
+        "管理客户", "customer", "manage", ("all",), "integrated"
+    ),
+    "hr.manage_people": PermissionDefinition(
+        "维护人员（历史）", "person", "legacy_manage", ("all",), deprecated=True
+    ),
+    "hr.manage_assignment": PermissionDefinition(
+        "维护主任职（历史）", "assignment", "legacy_manage", ("all",), deprecated=True
+    ),
+    "organization.manage_structure": PermissionDefinition(
+        "维护组织职位（历史）", "organization", "legacy_manage", ("all",), deprecated=True
+    ),
+    "iam.manage_person_links": PermissionDefinition(
+        "关联人员账号", "person_link", "manage", ("all",)
+    ),
+    "iam.view_permission_management": PermissionDefinition(
+        "查看权限配置", "authorization", "view", ("all",)
+    ),
+    "audit.view_auditevent": PermissionDefinition(
+        "查看本人安全日志", "audit_event", "view", ("self", "all")
+    ),
+    "audit.view_all_audit_events": PermissionDefinition(
+        "查看全部安全日志", "audit_event", "view_all", ("all",)
+    ),
+    **BUSINESS_CATALOG,
+}
+
+CATALOG = {
+    key: (item.name, list(item.supported_scopes)) for key, item in PERMISSION_CATALOG.items()
+}
+
+
+def catalog_items():
+    return [
+        dict(
+            code=key,
+            name=item.name,
+            module=key.split(".")[0],
+            object=item.object,
+            action=item.action,
+            deprecated=item.deprecated,
+            supported_scopes=list(item.supported_scopes),
+            integration_status=item.integration_status,
+        )
+        for key, item in PERMISSION_CATALOG.items()
+    ]

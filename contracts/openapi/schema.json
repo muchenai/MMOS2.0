@@ -932,9 +932,17 @@
       },
       "AuthorizationCatalogItem": {
         "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
           "code": {
             "title": "Code",
             "type": "string"
+          },
+          "deprecated": {
+            "title": "Deprecated",
+            "type": "boolean"
           },
           "integration_status": {
             "title": "Integration Status",
@@ -946,6 +954,10 @@
           },
           "name": {
             "title": "Name",
+            "type": "string"
+          },
+          "object": {
+            "title": "Object",
             "type": "string"
           },
           "supported_scopes": {
@@ -961,7 +973,10 @@
           "name",
           "module",
           "supported_scopes",
-          "integration_status"
+          "integration_status",
+          "object",
+          "action",
+          "deprecated"
         ],
         "title": "AuthorizationCatalogItem",
         "type": "object"
