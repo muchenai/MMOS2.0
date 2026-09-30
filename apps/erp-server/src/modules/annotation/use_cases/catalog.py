@@ -35,6 +35,8 @@ from .access import (
     visible_projects,
 )
 
+REQUIREMENT_SUBMIT_STATES = frozenset({"ACTIVE", "DRAFT", "INCOMPLETE"})
+
 
 def require_customer_admin(actor):
     if not actor.is_active or not project_has_permission(actor, "annotation.manage_customers"):
@@ -142,8 +144,10 @@ def requirement_result(actor, row):
     row.can_edit = full and (
         business_has_permission(actor, "annotation.edit_requirement") if granular else True
     )
-    row.can_submit = full and (
-        business_has_permission(actor, "annotation.submit_requirement") if granular else True
+    row.can_submit = (
+        row.status in REQUIREMENT_SUBMIT_STATES
+        and full
+        and (business_has_permission(actor, "annotation.submit_requirement") if granular else True)
     )
     person_id = active_person_id(actor)
     row.can_claim = (
@@ -248,6 +252,8 @@ def submit_requirement(actor, requirement_id, data):
     payload = validated(RequirementSubmit, data)
     if row.version != payload["version"]:
         raise HttpError(409, "需求已更新，请刷新后重试")
+    if row.status not in REQUIREMENT_SUBMIT_STATES:
+        raise HttpError(409, "当前需求不可提交")
     required = {
         "name": row.name.strip(),
         "business_type": row.business_type.strip(),

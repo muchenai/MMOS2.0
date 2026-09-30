@@ -67,6 +67,48 @@ it("returns from the application detail to the three-stage application page", as
   expect(navigate).toHaveBeenCalledWith("/applications");
 });
 
+it("confirms force-only withdrawal of another initiator's application through the force route", async () => {
+  get.mockResolvedValue({ data: { ...application, can_edit: false, can_submit: false, can_withdraw: false, can_force_withdraw: true, snapshot: { ...application.snapshot, pm_name: "其他发起人" } }, response: new Response() });
+  post.mockResolvedValue({ data: { ...application, status: "WITHDRAWN", version: 2 }, response: new Response() });
+  render(<ApplicationDetail id={9} navigate={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "强制撤回申请" }));
+  expect(screen.getByText("其他发起人")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "撤回申请" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "确认撤回" })).toBeDisabled();
+  fireEvent.change(screen.getByRole("textbox", { name: "强制撤回原因" }), { target: { value: "  需求调整  " } });
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "确认撤回" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(
+    "/api/v1/annotation-projects/applications/{application_id}/force-withdraw",
+    { params: { path: { application_id: 9 } }, body: { version: 1, reason: "需求调整" } },
+  ));
+  expect(post).toHaveBeenCalledTimes(1);
+});
+
+it("keeps ordinary withdrawal on the own-application route", async () => {
+  post.mockResolvedValue({ data: { ...application, status: "WITHDRAWN", version: 2 }, response: new Response() });
+  render(<ApplicationDetail id={9} navigate={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "撤回申请" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(
+    "/api/v1/annotation-projects/applications/{application_id}/withdraw",
+    { params: { path: { application_id: 9 } }, body: { version: 1, reason: "PM 撤回申请" } },
+  ));
+});
+
+it("disables an open force confirmation when refreshed capability is revoked", async () => {
+  const forceOnly = { ...application, can_edit: false, can_submit: false, can_withdraw: false, can_force_withdraw: true };
+  get.mockResolvedValue({ data: forceOnly, response: new Response() });
+  render(<ApplicationDetail id={9} navigate={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "强制撤回申请" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "强制撤回原因" }), { target: { value: "需求调整" } });
+  get.mockResolvedValue({ data: { ...forceOnly, can_force_withdraw: false }, response: new Response() });
+  fireEvent.click(screen.getByRole("button", { name: "刷新申请" }));
+  await screen.findByRole("button", { name: "返回立项申请" });
+  expect(screen.getByRole("button", { name: "确认撤回" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "确认撤回" }));
+  expect(post).not.toHaveBeenCalled();
+});
+
 it("saves the current form before submitting its new version", async () => {
   get.mockImplementation((path: string) => Promise.resolve({
     data: path.includes("/options/")

@@ -110,6 +110,7 @@ test("administrator previews role scopes, recipient writes own progress, then UI
     const employee = await recipient.newPage();
     employee.on("pageerror", (error) => errors.push(error.message));
     await employee.goto(`/projects/${own.project_id}`);
+    await expect(employee.getByRole("heading", { name: "细权限本人项目", exact: true })).toBeVisible();
     await expect(employee.getByRole("button", { name: "维护基础资料" })).toHaveCount(0);
     await expect(employee.getByText("创建申请快照", { exact: true })).toHaveCount(0);
     await employee.getByRole("button", { name: "更新项目进展", exact: true }).click();

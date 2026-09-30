@@ -427,6 +427,120 @@ def test_requirements_create_edit_submit_are_separate(ctx):
         services.customers(ctx.actor)
 
 
+def requirement_submit_actor(ctx, mode):
+    from modules.iam.models import BusinessPermissionCutover
+
+    if mode == "LEGACY":
+        BusinessPermissionCutover.objects.filter(pk=1).update(mode="LEGACY")
+        old_manager(ctx.actor)
+        ctx.other.user_permissions.add(Permission.objects.get(codename="view_project"))
+    else:
+        grant(ctx, "create_requirement", "view_all_requirements", "submit_requirement")
+        grant(
+            ctx,
+            "view_available_requirements",
+            "view_application",
+            person=ctx.other_person,
+        )
+        grant(ctx, "claim_requirement", person=ctx.other_person, scope="self")
+
+
+@pytest.mark.parametrize("mode", ["LEGACY", "GRANULAR"])
+def test_requirement_intake_sources_submit_and_correct_incomplete(ctx, mode):
+    requirement_submit_actor(ctx, mode)
+    grant(ctx, "edit_requirement")
+    data = {"name": "intake", "customer_id": ctx.customer.pk, "business_type": "文本"}
+    row = services.save_requirement(ctx.actor, data)
+    assert row.status == ("ACTIVE" if mode == "LEGACY" else "DRAFT")
+    assert services.requirement_detail(ctx.actor, row.pk).can_submit is True
+    incomplete = services.submit_requirement(ctx.actor, row.pk, {"version": row.version})
+    assert (incomplete.status, incomplete.can_submit) == ("INCOMPLETE", True)
+    edited = services.save_requirement(
+        ctx.actor,
+        {**data, "pricing_method": "计件", "version": incomplete.version},
+        requirement_id=row.pk,
+    )
+    available = services.submit_requirement(ctx.actor, row.pk, {"version": edited.version})
+    assert (available.status, available.can_submit) == ("AVAILABLE", False)
+
+
+@pytest.mark.parametrize("mode", ["LEGACY", "GRANULAR"])
+@pytest.mark.parametrize("status", ["ACTIVE", "DRAFT", "INCOMPLETE", "AVAILABLE", "CLAIMED"])
+def test_requirement_submit_flags_match_intake_states(ctx, mode, status):
+    requirement_submit_actor(ctx, mode)
+    ctx.requirement.status = status
+    ctx.requirement.save(update_fields=["status"])
+    expected = status in {"ACTIVE", "DRAFT", "INCOMPLETE"}
+    assert services.requirement_detail(ctx.actor, ctx.requirement.pk).can_submit is expected
+    assert services.requirements(ctx.actor)["items"][0].can_submit is expected
+
+
+@pytest.mark.parametrize("mode", ["LEGACY", "GRANULAR"])
+@pytest.mark.parametrize("status", ["AVAILABLE", "CLAIMED"])
+def test_requirement_submit_cannot_reopen_published_or_claimed_state(ctx, mode, status):
+    requirement_submit_actor(ctx, mode)
+    ctx.requirement.status = status
+    ctx.requirement.save(update_fields=["status"])
+    before_requirement = ProjectRequirement.objects.filter(pk=ctx.requirement.pk).values().get()
+    before_applications = list(ProjectInitiationRequest.objects.values())
+    before_audits = list(BusinessOperation.objects.values())
+    with pytest.raises(HttpError) as denied:
+        services.submit_requirement(
+            ctx.actor, ctx.requirement.pk, {"version": ctx.requirement.version}
+        )
+    assert denied.value.status_code == 409
+    assert (
+        ProjectRequirement.objects.filter(pk=ctx.requirement.pk).values().get()
+        == before_requirement
+    )
+    assert list(ProjectInitiationRequest.objects.values()) == before_applications
+    assert list(BusinessOperation.objects.values()) == before_audits
+    if status == "CLAIMED":
+        with pytest.raises(HttpError) as competing:
+            services.claim_requirement(
+                ctx.other,
+                ctx.requirement.pk,
+                {
+                    "version": ctx.requirement.version,
+                    "idempotency_key": "competing-after-denied-submit",
+                },
+            )
+        assert competing.value.status_code == 409
+        assert (
+            ProjectRequirement.objects.filter(pk=ctx.requirement.pk).values().get()
+            == before_requirement
+        )
+        assert list(ProjectInitiationRequest.objects.values()) == before_applications
+        assert list(BusinessOperation.objects.values()) == before_audits
+
+
+def test_force_only_actor_can_withdraw_another_initiators_application(ctx, client, settings):
+    from modules.iam.models import FeishuIdentity
+
+    settings.FEISHU_SSO_ENABLED = True
+    settings.SESSION_COOKIE_SECURE = False
+    grant(ctx, "view_application", "force_withdraw_application", person=ctx.other_person)
+    ctx.requirement.status = "CLAIMED"
+    ctx.requirement.save(update_fields=["status"])
+    client.force_login(ctx.other)
+    session = client.session
+    session["iam_identity_id"] = FeishuIdentity.objects.get(user=ctx.other).pk
+    session["iam_auth_version"] = ctx.other.auth_version
+    session.save()
+    path = f"/api/v1/annotation-projects/applications/{ctx.application.pk}"
+    response = client.get(path)
+    assert response.status_code == 200
+    detail = response.json()
+    assert (detail["can_withdraw"], detail["can_force_withdraw"]) == (False, True)
+    body = {"version": 1, "reason": "需求调整"}
+    assert client.post(path + "/withdraw", body, content_type="application/json").status_code == 403
+    response = client.post(path + "/force-withdraw", body, content_type="application/json")
+    assert response.status_code == 200
+    assert response.json()["status"] == "WITHDRAWN"
+    ctx.requirement.refresh_from_db()
+    assert ctx.requirement.status == "AVAILABLE"
+
+
 def test_reassign_and_void_do_not_need_basics_edit(ctx):
     grant(ctx, "view_project", "reassign_project", "void_project")
     result = services.reassign_project(

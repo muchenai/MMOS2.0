@@ -227,6 +227,13 @@ export const api = {
         body: { version, reason },
       }),
     ),
+  forceWithdrawApplication: (application_id: number, version: number, reason: string) =>
+    result(
+      erpApi.POST("/api/v1/annotation-projects/applications/{application_id}/force-withdraw", {
+        params: { path: { application_id } },
+        body: { version, reason },
+      }),
+    ),
   people: (query: Query, signal: AbortSignal) =>
     result(erpApi.GET("/api/v1/hr/people", { params: { query }, signal })),
   savePerson: (body: Schema["PersonInput"], person_id?: number) =>

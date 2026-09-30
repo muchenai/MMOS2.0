@@ -2,6 +2,8 @@
 
 Date: 2026-09-30. Branch: `codex/granular-business-permissions`.
 Task 6 starts at `aaa38e7fb805986c608e82ac3944ac1a97c26af3`.
+The single whole-branch final fix wave starts at
+`ee5fa8448ca79efe0aecaf277e870c015f222cb1`; its amended evidence is recorded below.
 This record covers the matching branch code and isolated tests, not a deployment or
 business database cutover. The historical `project-v1-verification.md` counts are unchanged.
 
@@ -135,5 +137,65 @@ temporal/source combinations, dormant configuration and incompatible ACTIVE
 requirements must be reviewed in that environment. Conversion never rewrites
 business state, PM assignment or login identity. Rollback needs matching code and
 protected database restore with post-cutover business-write impact review.
-The known claim-denial identity wording remains a minor UI limitation; it does not
-grant an action or alter server denial. See controller review for final readiness.
+The final fix replaces the claim-denial identity diagnosis with neutral permission
+and personnel-link guidance. See controller review for final readiness.
+
+## Whole-branch final fix wave
+
+This wave changes runtime code: force withdrawal now uses the independently
+authorized `/force-withdraw` API, and confirmation checks current object capability.
+The ordinary own-application `/withdraw` path is unchanged. Requirement submission
+uses one source-state allowlist for service and `can_submit`: ACTIVE, DRAFT and
+INCOMPLETE. This preserves LEGACY creation, GRANULAR creation and incomplete-data
+correction. AVAILABLE and CLAIMED cannot be reopened by submission; 409 leaves
+requirement/version/application/audit unchanged, and a competing claim is still
+rejected. Existing multiple-project rules are unchanged.
+
+The loaded project heading is now awaited before browser assertions that basics
+and history controls are absent. The earlier Task 6 counts above remain historical
+evidence; they do not cover these runtime fixes. No timeout was raised and no
+warnings were suppressed. Final stable-code commands/results follow.
+
+| Command | Final fix result |
+| --- | --- |
+| Backend focused: `uv run pytest tests/test_granular_project_operations.py tests/test_requirement_intake.py -o addopts='' -q` with test settings and unique `POSTGRES_DB=granular_final_fix_green3_20260930` | 97 passed, 35.45s |
+| Frontend focused: `pnpm --filter @mmos/web-admin test src/features/projects/ApplicationDetail.test.tsx src/features/projects/RequirementsPage.test.tsx` | 28 passed / 2 files, 61.22s |
+| Backend: `uv run ruff check .` and `uv run ruff format --check .` | Exit 0; 328 files formatted |
+| Backend full: test settings, `POSTGRES_DB=granular_final_fix_full_20260930`, `uv run pytest -o addopts='' -q` | Exit 0; 689 passed in 255.07s |
+| `pnpm api-client:generate` and `pnpm contracts:check` | Exit 0; generated contract/client unchanged and up to date |
+| `pnpm verify:frontend` (final standalone rerun) | Exit 0; ESLint + TypeScript, 32 files / 231 tests passed in 231.01s; production build passed in 5.46s |
+| `pnpm test:e2e:project` (final standalone run) | Exit 0; LEGACY 3 passed in 58.3s, GRANULAR 6 passed in 1.7m; amended loaded-heading absence case passes |
+| Both E2E phases: full `migrate`, Django `check`, `makemigrations --check --dry-run` | No issues, no changes; GRANULAR signed public conversion passed on exact owned DB |
+| `./apps/erp-server/.venv/Scripts/python.exe -B tests/e2e/test_runner_safety.py` | Exit 0; 6 passed in 0.081s, including real existing-DB preservation and owned cleanup |
+| `git diff --check` | Exit 0; Git line-ending notices only |
+
+Meaningful frontend RED: expected `/force-withdraw` but received `/withdraw`;
+revoked open confirmation remained enabled; a linked denied actor saw a false
+missing-link explanation (3 failures, ordinary withdrawal control passed).
+Backend RED: both modes allowed repeated submission of AVAILABLE/CLAIMED and
+returned `can_submit=true` (10 state/flag failures). API fixture setup errors
+(disabled SSO) and a competing-claim fixture's unsupported `all` scope were corrected
+to existing synthetic-session conventions and `self`; they are not product RED.
+
+The first full frontend attempt stopped before Vitest because two new Testing
+Library queries mistakenly specified Playwright's `exact` option (TS2769). Removing
+those unsupported test options preserved exact string-name matching; the final
+complete rerun above passes. Backend/runtime code did not change afterward.
+The final frontend log includes CSS-parser and Document-navigation warnings; the
+previously observed textarea-NaN warning remains a recorded environment limitation,
+not reproduced in this full run. The current Vite shared chunk is 530.97 kB /
+169.63 kB gzip; the size warning remains unsuppressed.
+
+Final amended boundary: full backend, full frontend, contracts and all 9 browser
+cases now cover the runtime fixes above. The first frontend attempt only amended
+two test typing options after the full backend pass; no backend or runtime code
+changed after its successful gates. Only evidence documents changed after the
+final browser/safety runs. Known warning residuals and release restrictions remain.
+
+The final browser runner verified both exact databases absent:
+`erp_e2e_6d2668a0f6d4421bb7b25fab30ac49c2` and
+`erp_e2e_a5410e98e6784f36ae1b5d0198781c4e`. Both corresponding `.tmp` session
+directories are absent. A read-only maintenance query also verified the six exact
+hashed Pytest databases from this fix wave absent. PostgreSQL reports 18.6; the
+user's `::1:4175` listener remains PID 31548. No business database/service changes,
+deployment, remote push or merge occurred.

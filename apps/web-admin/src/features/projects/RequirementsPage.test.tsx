@@ -212,9 +212,17 @@ it("shows why an administrator without an internal person link cannot start an a
       }}
     />,
   );
-  expect(await screen.findByText("当前账号尚未关联有效的内部人员，关联后可发起立项申请。")).toBeInTheDocument();
+  expect(await screen.findByText("当前账号不满足发起立项申请的条件，请联系管理员核对权限和人员关联。")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "发起立项申请" })).not.toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
+});
+
+it("does not diagnose a missing identity when a linked actor cannot claim", async () => {
+  get.mockResolvedValue({ data: { ...requirementFixture, ...rows[1], can_claim: false }, response: new Response() });
+  render(<BusinessPages path="/requirements/2" navigate={vi.fn()} userId={7} capabilities={{ ...legacyCapabilities, permissions_mode: "GRANULAR", person_id: 5, operations: { "annotation.view_available_requirements": true } }} />);
+  expect(await screen.findByText("当前账号不满足发起立项申请的条件，请联系管理员核对权限和人员关联。")).toBeInTheDocument();
+  expect(screen.queryByText(/尚未关联有效的内部人员/)).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "发起立项申请" })).not.toBeInTheDocument();
 });
 
 it("reuses its claim key after a failed attempt", async () => {

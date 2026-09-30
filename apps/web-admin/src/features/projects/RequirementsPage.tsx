@@ -322,7 +322,7 @@ export function RequirementDetail({
       }
     >
       {row.status === "AVAILABLE" && !canClaim && (
-        <Alert type="info" title="当前账号尚未关联有效的内部人员，关联后可发起立项申请。" />
+        <Alert type="info" title="当前账号不满足发起立项申请的条件，请联系管理员核对权限和人员关联。" />
       )}
       {claim.error && <Alert type="error" title={claim.error.message} />}
       {submit.error && <Alert type="error" title={submit.error.message} />}

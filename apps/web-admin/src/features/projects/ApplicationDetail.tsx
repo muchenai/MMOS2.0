@@ -80,7 +80,10 @@ export function ApplicationDetail({ id, navigate }: { id: number; navigate: (pat
         {application.can_force_withdraw && <Button danger onClick={() => setWithdrawOpen(true)}>强制撤回申请</Button>}
       </Space>}
     >
-      <Modal open={withdrawOpen} title="强制撤回申请" onCancel={() => setWithdrawOpen(false)} okText="确认撤回" okButtonProps={{ disabled: !withdrawReason.trim(), loading: mutation.pending }} onOk={() => void mutation.run(() => api.withdrawApplication(id, application.version, withdrawReason.trim()), () => { setWithdrawOpen(false); changed(); })}>
+      <Modal open={withdrawOpen} title="强制撤回申请" onCancel={() => setWithdrawOpen(false)} okText="确认撤回" okButtonProps={{ disabled: !application.can_force_withdraw || !withdrawReason.trim(), loading: mutation.pending }} onOk={() => {
+        if (!application.can_force_withdraw || !withdrawReason.trim()) return;
+        void mutation.run(() => api.forceWithdrawApplication(id, application.version, withdrawReason.trim()), () => { setWithdrawOpen(false); changed(); });
+      }}>
         <Input.TextArea aria-label="强制撤回原因" value={withdrawReason} onChange={(event) => setWithdrawReason(event.target.value)} maxLength={1000} />
       </Modal>
       <Descriptions bordered size="small" items={[
