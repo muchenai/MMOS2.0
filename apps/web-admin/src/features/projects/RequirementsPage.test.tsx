@@ -354,7 +354,7 @@ it("keeps historical pricing readable and asks for a standard choice when editin
       body: expect.objectContaining({ pricing_method: "包月", version: 1, customer_id: 2 }),
     }),
   ));
-  expect(await screen.findByRole("cell", { name: "包月" })).toBeInTheDocument();
+  expect(await screen.findByText("包月")).toBeInTheDocument();
 });
 
 it("starts a real application from PM detail without exposing PMO controls or source text", async () => {
@@ -447,6 +447,7 @@ it("preserves PMO editing and submit validation on requirement detail", async ()
   });
   render(<RequirementDetail id={2} navigate={vi.fn()} canClaim />);
 
+  fireEvent.click(await screen.findByRole("button", { name: /原始需求文字/ }));
   expect(await screen.findByText("只给 PMO 的客户原文")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "编辑需求" })).toBeEnabled();
   expect(screen.getByRole("button", { name: "提交校验" })).toBeEnabled();

@@ -404,7 +404,7 @@ it("lifecycle permission loss clears the entire parent project detail", async ()
   const base = get.getMockImplementation()!;
   get.mockImplementation(async (path: string, ...args: unknown[]) => {
     const response = await base(path, ...args);
-    return path.endsWith("/settlement-summary") ? ok({ ...response.data, project_version: 7, lifecycle_actions: ["START"] }) : response;
+    return path.endsWith("/settlement-summary") ? ok({ ...response.data, project_version: 7, lifecycle_actions: ["START"] }) : path.endsWith("{project_id}") ? ok({ ...response.data, status: "ESTABLISHED" }) : response;
   });
   post.mockResolvedValue({ error: { detail: "失去项目权限" }, response: new Response(null, { status: 403 }) });
   mount();
@@ -423,6 +423,7 @@ it("overview is concise and loads only project data until a section is selected"
   await screen.findByText("AC202609170001");
   expect(get.mock.calls.some(([path]) => String(path).endsWith("/history") || String(path).endsWith("/settlement-summary"))).toBe(false);
   expect(screen.queryByText("创建申请快照")).not.toBeInTheDocument();
+  expect(screen.queryByRole("tab", { name: "阶段资料" })).not.toBeInTheDocument();
   expect(screen.queryByRole("tab", { name: "开票与回款" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("tab", { name: "变更记录" }));
   await waitFor(() => expect(get.mock.calls.some(([path]) => String(path).endsWith("/history"))).toBe(true));

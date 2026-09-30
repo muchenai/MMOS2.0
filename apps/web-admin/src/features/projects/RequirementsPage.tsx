@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
   Button,
-  Divider,
+  Collapse,
   Form,
   Input,
   Select,
@@ -16,8 +16,8 @@ import {
   ValueTag,
 } from "@mmos/ui";
 import { api, options, type Schema } from "./api";
-import { FieldDetails, FieldInputs } from "./Fields";
-import { pickFields, pricingMethods, requirementGroups } from "./fieldDefinitions";
+import { FieldInputs } from "./Fields";
+import { display, safeLink, pickFields, pricingMethods, requirementGroups } from "./fieldDefinitions";
 import { recognizeRequirement } from "./recognizeRequirement";
 import { RemoteSelect } from "./RemoteSelect";
 import { ResourceState } from "./ResourceState";
@@ -38,6 +38,7 @@ function RequirementForm({
   const mutation = useMutation(onDenied);
   const [form] = Form.useForm();
   const [recognizing, setRecognizing] = useState(false);
+  const [recognitionWarnings, setRecognitionWarnings] = useState<string[]>([]);
   const [recognitionNotice, setRecognitionNotice] = useState<{
     type: "info" | "warning";
     text: string;
@@ -58,6 +59,7 @@ function RequirementForm({
     }
     const attempt = ++recognitionAttempt.current;
     const recognized = recognizeRequirement(source);
+    setRecognitionWarnings(recognized.warnings ?? []);
     const existing = form.getFieldsValue(true) as Record<string, unknown>;
     const fields = Object.fromEntries(
       Object.entries(recognized.fields).filter(
@@ -119,6 +121,7 @@ function RequirementForm({
     <Form
       form={form}
       layout="vertical"
+      scrollToFirstError={{ behavior: "smooth", block: "center" }}
       className={current ? "requirement-editor-form" : "requirement-create-form"}
       initialValues={current}
       onFinish={(values: Record<string, unknown>) => {
@@ -139,25 +142,30 @@ function RequirementForm({
       {!current && (
         <aside className="requirement-source-panel" aria-label="原文识别">
           <h2>原文识别</h2>
-          <p>粘贴客户原始需求，识别结果会填入右侧空白字段，不会覆盖手工填写的内容。</p>
+          <p>已有客户需求文字？粘贴后识别，自动补充表单中的空白字段。</p>
           <Form.Item
             name="source_text"
             label="原始需求文字"
             rules={[{ max: 20000, message: "原文最多 20000 字" }]}
           >
             <Input.TextArea
-              autoSize={{ minRows: 10, maxRows: 18 }}
+              autoSize={{ minRows: 20, maxRows: 26 }}
               maxLength={20000}
               placeholder="例如：项目名称：语音标注；客户：某客户；业务类型：标注"
             />
           </Form.Item>
-          <Button type="default" onClick={() => void recognize()} loading={recognizing}>
+          <Button block onClick={() => void recognize()} loading={recognizing}>
             识别并填充
           </Button>
           {recognitionNotice && (
             <Alert type={recognitionNotice.type} title={recognitionNotice.text} />
           )}
-          <p className="requirement-source-note">创建后原文只读保留，结构化字段仍需人工核对。</p>
+          {recognitionWarnings.length > 0 && <Alert
+            type="warning"
+            title="以下内容需要核对"
+            description={<ul style={{ paddingLeft: 18, margin: 0 }}>{recognitionWarnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>}
+          />}
+          <p className="requirement-source-note">也可直接填写表单。识别不会覆盖已填内容，请核对后创建；原文创建后只读保留。</p>
         </aside>
       )}
       <div className="requirement-fields-panel">
@@ -171,6 +179,9 @@ function RequirementForm({
             title={`历史计价方式“${current.pricing_method}”不在当前选项中，请重新选择后保存；原记录不会被自动转换。`}
           />
         )}
+        <section className="requirement-fields-section requirement-identity-section">
+        <h2>客户与需求</h2>
+        <div className="requirement-fields-grid">
         {current ? (
           <Form.Item label="需求 ID">
             <Input value={current.requirement_code ?? String(current.id)} disabled />
@@ -202,7 +213,15 @@ function RequirementForm({
             <RemoteSelect kind="customers" />
           </Form.Item>
         )}
-        {requirementGroups.map((group) => (
+        {!current && <FieldInputs fields={requirementGroups[0].fields.filter((field) => field.name === "name")} compact />}
+        </div>
+        </section>
+        {(current ? requirementGroups : [
+          { title: "业务信息", fields: requirementGroups[0].fields.filter((field) => field.name !== "name") },
+          { title: "人员要求", fields: requirementGroups[1].fields.filter((field) => ["personnel_profile", "headcount", "personnel_level", "accepts_part_time"].includes(field.name)) },
+          { title: "资源排期", fields: requirementGroups[1].fields.filter((field) => !["personnel_profile", "headcount", "personnel_level", "accepts_part_time"].includes(field.name)) },
+          { ...requirementGroups[2], title: "交付目标与文档" },
+        ]).map((group) => (
           <section key={group.title} className="requirement-fields-section">
             <h2>{group.title}</h2>
             <div className="requirement-fields-grid">
@@ -211,6 +230,8 @@ function RequirementForm({
           </section>
         ))}
         {mutation.error && <Alert type="error" title={mutation.error.message} />}
+        <div className="requirement-form-actions">
+        {!current && <span>核对客户与需求 ID，创建后不可修改。</span>}
         <Button
           type="primary"
           htmlType="submit"
@@ -224,6 +245,7 @@ function RequirementForm({
         >
           {current ? "保存需求" : "创建需求"}
         </Button>
+        </div>
       </div>
     </Form>
   );
@@ -234,14 +256,17 @@ export function RequirementCreate({
   navigate: (path: string) => void;
 }) {
   return (
+    <div className="requirement-create-page">
     <ObjectDetailPage
       title="创建需求"
+      description="录入客户需求，明确人员安排与交付目标。带 * 的字段为必填项。"
       actions={
         <Button onClick={() => navigate("/requirements")}>返回需求列表</Button>
       }
     >
       <RequirementForm onSaved={(row) => navigate(`/requirements/${row.id}`)} />
     </ObjectDetailPage>
+    </div>
   );
 }
 function claimIdempotencyKey(id: number) {
@@ -276,12 +301,29 @@ export function RequirementDetail({
   if (!state.data)
     return <ResourceState error={state.error} reload={refresh} />;
   const row = state.data;
+  const detailSection = (title: string, names: string[]) => (
+    <section className="requirement-detail-section" aria-label={title}>
+      <h2>{title}</h2>
+      <dl className="requirement-detail-fields">
+        {requirementGroups.flatMap((group) => group.fields).filter((field) => names.includes(field.name)).map((field) => {
+          const value = row[field.name as keyof typeof row];
+          return <div key={field.name} className={field.kind === "long" ? "requirement-detail-field--wide" : undefined}>
+            <dt>{field.label}</dt>
+            <dd>{field.kind === "url" && typeof value === "string" && safeLink(value)
+              ? <a href={value} target="_blank" rel="noopener noreferrer">打开规则文档 ↗</a>
+              : display(value)}</dd>
+          </div>;
+        })}
+      </dl>
+    </section>
+  );
   return (
+    <div className="requirement-detail-page">
     <ObjectDetailPage
       title={row.name}
       description={`需求 ID ${row.requirement_code ?? row.id} · 需求版本 ${row.version} · 客户编号 ${row.customer_id}`}
       actions={
-        <Space>
+        <Space wrap>
           <Button onClick={() => navigate("/requirements")}>
             返回需求列表
           </Button>
@@ -339,21 +381,31 @@ export function RequirementDetail({
         />
       ) : (
         <>
-          {!readOnly && (
-            <section className="requirement-original-detail">
-              <Divider titlePlacement="left">原始需求文字</Divider>
-              <p>{row.source_text || "创建时未提供原始需求文字"}</p>
-            </section>
-          )}
-          {requirementGroups.map((group) => (
-            <section key={group.title}>
-              <Divider titlePlacement="left">{group.title}</Divider>
-              <FieldDetails fields={group.fields} values={row} />
-            </section>
-          ))}
+          <section className="requirement-detail-summary" aria-label="需求概况">
+            <div><span>当前状态</span><EnumTag domain="requirement" value={row.status === "ACTIVE" ? "DRAFT" : row.status} /></div>
+            <div><span>业务类型</span><strong>{display(row.business_type)}</strong></div>
+            <div><span>需求人数</span><strong>{row.headcount == null ? "—" : `${row.headcount} 人`}</strong></div>
+            <div><span>计价方式</span><strong>{display(row.pricing_method)}</strong></div>
+            <div><span>认领截止日期</span><strong>{display(row.claim_deadline)}</strong></div>
+          </section>
+          <div className="requirement-detail-columns">
+            <div>
+              {detailSection("需求说明", ["confidentiality_level", "business_tags", "domain_knowledge", "languages", "tool_capabilities"])}
+              {detailSection("交付目标与文档", ["rule_document_url", "target_efficiency", "target_accuracy"])}
+            </div>
+            <div>
+              {detailSection("人员要求", ["personnel_profile", "personnel_level", "accepts_part_time"])}
+              {detailSection("资源排期", ["expected_city", "resource_start_date", "resource_end_date", "daily_hours"])}
+            </div>
+          </div>
+          {!readOnly && <Collapse className="requirement-detail-source" items={[{
+            key: "source", label: "原始需求文字",
+            children: <p>{row.source_text || "创建时未提供原始需求文字"}</p>,
+          }]} />}
         </>
       )}
     </ObjectDetailPage>
+    </div>
   );
 }
 export function RequirementsList({

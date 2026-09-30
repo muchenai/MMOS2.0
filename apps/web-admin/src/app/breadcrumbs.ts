@@ -35,7 +35,7 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
   }
   const section = /^\/projects\/(\d+)\/(stages|acceptances|finance|history)$/.exec(currentPath);
   if (section && labels.has("/projects")) {
-    const sectionLabels: Record<string, string> = { stages: "阶段资料", acceptances: "分期验收", finance: "开票与回款", history: "变更记录" };
+    const sectionLabels: Record<string, string> = { stages: "概况", acceptances: "分期验收", finance: "开票与回款", history: "变更记录" };
     return [root, { label: labels.get("/projects")!, href: "/projects" },
       { label: "项目详情", href: `/projects/${section[1]}` }, { label: sectionLabels[section[2]] }];
   }

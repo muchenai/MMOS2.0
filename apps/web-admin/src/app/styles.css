@@ -90,3 +90,60 @@
 
 .project-detail-page > .erp-workspace { grid-template-columns: minmax(0, 1fr); }
 .project-detail-page .ant-tabs, .project-detail-page .ant-tabs-tabpane { min-width: 0; }
+
+/* Requirement detail: overview first, narrative and staffing in separate columns. */
+.requirement-detail-page > .erp-workspace { grid-template-columns: minmax(0, 1fr); }
+.requirement-detail-page .erp-page-header h1 { overflow-wrap: anywhere; }
+.requirement-detail-summary { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 24px; padding: 24px; background: #fff; border: 1px solid #e5eaf2; border-radius: 12px; }
+.requirement-detail-summary > div { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; min-width: 0; }
+.requirement-detail-summary span:first-child { color: #66758a; font-size: 13px; }
+.requirement-detail-summary strong { font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
+.requirement-detail-columns { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 24px; align-items: start; }
+.requirement-detail-columns > div { display: grid; gap: 24px; min-width: 0; }
+.requirement-detail-section { padding: 24px; background: #fff; border: 1px solid #e5eaf2; border-radius: 12px; }
+.requirement-detail-section h2 { margin: 0 0 20px; padding-bottom: 14px; border-bottom: 1px solid #edf0f5; font-size: 16px; font-weight: 600; }
+.requirement-detail-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; margin: 0; }
+.requirement-detail-field--wide { grid-column: 1 / -1; }
+.requirement-detail-fields dt { color: #66758a; margin-bottom: 7px; font-size: 13px; }
+.requirement-detail-fields dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.8; }
+.requirement-detail-source p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.8; max-height: 480px; overflow: auto; }
+@media (max-width: 1100px) {
+  .requirement-detail-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .requirement-detail-columns { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 600px) {
+  .requirement-detail-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 18px; }
+  .requirement-detail-section { padding: 18px; }
+  .requirement-detail-fields { grid-template-columns: minmax(0, 1fr); }
+}
+
+.requirement-create-page > .erp-workspace { grid-template-columns: minmax(0, 1fr); }
+.requirement-create-page .requirement-create-form { max-width: none; margin: 0; gap: 20px; grid-template-columns: minmax(360px, 36fr) minmax(0, 64fr); }
+.requirement-create-page .requirement-source-panel { position: sticky; top: 20px; padding: 20px; }
+.requirement-create-page .requirement-fields-panel { padding: 0; border: 0; background: transparent; }
+.requirement-create-page .requirement-fields-section { margin: 0 0 12px; padding: 16px 20px; border: 1px solid #dbe3ed; border-radius: 10px; background: #fff; }
+.requirement-create-page .requirement-fields-section h2 { padding-bottom: 10px; margin-bottom: 12px; }
+.requirement-create-page .requirement-fields-grid { gap: 0 16px; }
+.requirement-create-page .requirement-identity-section .ant-form-item:last-child { grid-column: 1 / -1; }
+.requirement-create-page .requirement-form-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 24px; border: 1px solid #dbe3ed; border-radius: 10px; background: #fff; }
+.requirement-create-page .requirement-form-actions > span { color: #64748b; font-size: 13px; }
+.requirement-create-page .requirement-form-actions .ant-btn { min-width: 120px; }
+@media (max-width: 1100px) {
+  .requirement-create-page .requirement-create-form { grid-template-columns: minmax(0, 1fr); }
+  .requirement-create-page .requirement-source-panel { position: static; }
+}
+@media (max-width: 620px) {
+  .requirement-create-page .requirement-fields-section, .requirement-create-page .requirement-source-panel { padding: 18px; }
+  .requirement-create-page .requirement-form-actions .ant-btn { width: 100%; }
+}
+.requirement-create-page .requirement-fields-grid .ant-form-item { margin-bottom: 10px; }
+.requirement-create-page .requirement-fields-grid .ant-form-item-label { padding-bottom: 4px; }
+.requirement-create-page .requirement-fields-grid .requirement-field--wide { grid-column: auto; }
+.requirement-create-page .requirement-source-panel textarea { min-height: 420px; }
+@media (min-width: 1600px) {
+  .requirement-create-page .requirement-fields-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .requirement-create-page .requirement-identity-section .ant-form-item:last-child { grid-column: auto; }
+}
+@media (max-width: 1100px) {
+  .requirement-create-page .requirement-source-panel textarea { min-height: 220px; }
+}

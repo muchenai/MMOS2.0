@@ -9,8 +9,8 @@ import { ProjectAction, ProjectEdit } from "./ProjectForms";
 import { ResourceState } from "./ResourceState";
 import { useResource } from "./useResource";
 import { safeLink } from "./fieldDefinitions";
-import { statusStage, type ProjectStageKey } from "./projectStages";
-import { ProjectStageContent } from "./ProjectStageContent";
+import { type ProjectStageKey } from "./projectStages";
+import { ProjectLifecycle } from "./ProjectLifecycle";
 import { ProjectHistoryPanel } from "./ProjectHistoryPanel";
 import { ProjectAcceptances } from "../settlement/ProjectAcceptances";
 import { ProjectFinance } from "../settlement/ProjectFinance";
@@ -53,18 +53,17 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
   const project = state.data;
   const base = `/projects/${id}`;
   const canViewFinance = Boolean(project.invoice_status && project.invoice_status !== "HIDDEN");
-  const activeStage = stageKey ?? statusStage[project.status] ?? "initiation";
+  const activeSection = section === "stages" ? (stageKey === "acceptance" ? "acceptances" : stageKey === "settlement" ? "finance" : stageKey === "initiation" ? "history" : "overview") : section;
   const paths: Record<ProjectSection, string> = { overview: base, stages: `${base}/stages`, acceptances: `${base}/acceptances`, finance: `${base}/finance`, history: `${base}/history` };
   const actions = [
     ...(project.can_reassign ? [{ key: "reassign", label: "改派 PM" }] : []),
     ...(project.can_void ? [{ key: "void", label: "作废项目", danger: true }] : []),
   ];
-  const content = section === "overview" ? <Overview project={project} navigate={navigate} canViewFinance={canViewFinance} />
-    : section === "stages" ? <ProjectStageContent project={project} stageKey={activeStage} navigate={navigate} onChanged={refresh} onDenied={state.deny} />
-    : section === "acceptances" ? <ProjectAcceptances projectId={id} navigate={navigate} onChanged={refresh} onDenied={state.deny} />
-    : section === "finance" ? canViewFinance ? <ProjectFinance projectId={id} canManage={Boolean(capabilities?.can_manage_settlement)} canRecord={Boolean(capabilities?.can_record_receipt)} onDenied={state.deny} /> : <PageState state="forbidden" />
+  const content = activeSection === "overview" ? <Overview project={project} navigate={navigate} canViewFinance={canViewFinance} />
+    : activeSection === "acceptances" ? <ProjectAcceptances projectId={id} navigate={navigate} onChanged={refresh} onDenied={state.deny} />
+    : activeSection === "finance" ? canViewFinance ? <ProjectFinance projectId={id} canManage={Boolean(capabilities?.can_manage_settlement)} canRecord={Boolean(capabilities?.can_record_receipt)} onDenied={state.deny} /> : <PageState state="forbidden" />
     : <ProjectHistoryPanel projectId={id} onDenied={state.deny} />;
-  const tabs = [{ key: "overview", label: "概况" }, { key: "stages", label: "阶段资料" }, { key: "acceptances", label: "分期验收" }, ...(canViewFinance ? [{ key: "finance", label: "开票与回款" }] : []), { key: "history", label: "变更记录" }];
+  const tabs = [{ key: "overview", label: "概况" }, { key: "acceptances", label: "分期验收" }, ...(canViewFinance ? [{ key: "finance", label: "开票与回款" }] : []), { key: "history", label: "变更记录" }];
   return <div className="project-detail-page"><ObjectDetailPage title={project.project_name} actions={<Space wrap>
     <Button onClick={() => navigate("/projects")}>返回项目列表</Button><Button onClick={refresh}>刷新项目</Button>
     {project.can_edit && <Button onClick={() => setMode("edit")}>编辑资料</Button>}
@@ -76,8 +75,9 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
       { key: "pm", label: "当前 PM", children: project.pm_name },
       { key: "status", label: "项目状态", children: <EnumTag domain="project" value={project.status} /> },
     ]} />
-    <Tabs activeKey={section} onChange={(key) => navigate(paths[key as ProjectSection])} items={tabs.map((tab) => ({ ...tab, children: tab.key === section ? content : null }))} />
-    {section === "finance" && !canViewFinance && <PageState state="forbidden" />}
+    {project.can_edit && ["QUOTING", "ESTABLISHED", "OPERATING", "ACCEPTING", "SETTLING"].includes(project.status) && <ProjectLifecycle projectId={id} onChanged={refresh} onDenied={state.deny} />}
+    <Tabs activeKey={activeSection} onChange={(key) => navigate(paths[key as ProjectSection])} items={tabs.map((tab) => ({ ...tab, children: tab.key === activeSection ? content : null }))} />
+    {activeSection === "finance" && !canViewFinance && <PageState state="forbidden" />}
     <Modal title={mode === "edit" ? "编辑项目资料" : mode === "reassign" ? "改派 PM" : "作废项目"} open={Boolean(mode)} footer={null} onCancel={() => setMode(null)} destroyOnHidden width={640}>
       {mode === "edit" ? <ProjectEdit project={project} manageAll={manageAll} onSaved={refresh} onDenied={state.deny} onCancel={() => setMode(null)} /> : mode && <ProjectAction project={project} action={mode} onSaved={refresh} onDenied={state.deny} onCancel={() => setMode(null)} />}
     </Modal>

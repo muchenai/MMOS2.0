@@ -42,7 +42,7 @@ export function projectStageItems(project: Pick<Project, "project_id" | "status"
     }
     if (key === "closure" && status === "CLOSED") { tone = "complete"; stateLabel = "已结项"; }
     return { key, label, tone, stateLabel,
-      href: key === "acceptance" ? `/projects/${id}/acceptances` : key === "settlement" ? `/projects/${id}/finance` : `/projects/${id}/stages/${key}`,
+      href: key === "acceptance" ? `/projects/${id}/acceptances` : key === "settlement" ? `/projects/${id}/finance` : key === "trial" && hasTrialDetail(status) ? `/trials/${id}` : key === "initiation" ? `/projects/${id}/history` : `/projects/${id}`,
     };
   });
 }

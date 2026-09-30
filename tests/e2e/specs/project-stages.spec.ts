@@ -51,19 +51,18 @@ test("project stage dots navigate by mouse and keyboard, preserve context and su
   const trial = row.getByRole("link", { name: "试标：已完成" });
   await trial.focus();
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/projects\/12\/stages\/trial$/);
-  await expect(page.getByRole("heading", { name: "星河智能客服项目" })).toBeVisible();
+  await expect(page).toHaveURL(/\/trials\/12$/);
+  await expect(page.getByRole("heading", { name: "试标详情 · 项目 12" })).toBeVisible();
   await page.goBack();
   await page.setViewportSize({ width: 390, height: 844 });
   await row.getByRole("link", { name: /结算/ }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: testInfo.outputPath("project-stages-mobile.png"), fullPage: true });
   await row.getByRole("link", { name: /结算/ }).click();
   await expect(page.getByRole("tab", { name: "开票与回款" })).toHaveAttribute("aria-selected", "true");
-  await page.getByRole("tab", { name: "阶段资料" }).click();
-  for (const label of ["立项", "报价", "执行", "结项"]) {
-    await page.getByRole("button", { name: new RegExp(`^${label[0]}\\s*${label[1]}$`) }).click();
-    await expect(page.getByRole("heading", { name: "星河智能客服项目" })).toBeVisible();
-  }
+  await expect(page.getByRole("tab", { name: "阶段资料" })).toHaveCount(0);
+  await page.getByRole("tab", { name: "概况" }).click();
+  await expect(page).toHaveURL(/\/projects\/12$/);
+  await expect(page.getByText(project.key_progress)).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("project-stage-detail-mobile.png"), fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });

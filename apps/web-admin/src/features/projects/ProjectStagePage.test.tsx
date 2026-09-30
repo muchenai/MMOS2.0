@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import BusinessPages from "./BusinessPages";
 import type { Capabilities } from "./api";
@@ -13,17 +13,16 @@ const capabilities: Capabilities = {
 beforeEach(() => { get.mockReset(); });
 
 it("opens a legacy stage URL inside the project detail shell", async () => {
-  get.mockImplementation(async (url: string) => ({ data: url.endsWith("/settlement-summary") ? { lifecycle_actions: [], project_version: 1 } : url.endsWith("/history")
+  get.mockImplementation(async (url: string) => ({ data: url.endsWith("/settlement-summary") ? { lifecycle_actions: [], project_version: 1, batches: [], can_create_acceptance: false } : url.endsWith("/history")
     ? { application: { snapshot: {} }, statuses: [], operations: [] }
     : { project_id: 12, project_code: "P-12", project_name: "语音质检", status: "TRIAL", customer_name: "客户甲", pm_name: "李四", key_progress: "等待样本反馈" }, response: new Response() }));
   const navigate = vi.fn();
   render(<BusinessPages path="/projects/12/stages/acceptance" capabilities={capabilities} navigate={navigate} userId={7} />);
   expect(await screen.findByRole("heading", { name: "语音质检" })).toBeInTheDocument();
   expect(screen.getByText("P-12")).toBeInTheDocument();
-  expect(screen.getByRole("tab", { name: "阶段资料" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("tab", { name: "分期验收" })).toHaveAttribute("aria-selected", "true");
   expect(screen.queryByText("验收业务功能尚未开放")).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "查看验收批次" }));
-  expect(navigate).toHaveBeenCalledWith("/projects/12/acceptances");
+  expect(screen.queryByRole("tab", { name: "阶段资料" })).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "返回项目列表" })).toBeInTheDocument();
 });
 
