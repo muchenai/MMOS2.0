@@ -44,13 +44,39 @@ Commands run from the repository root unless a backend directory is indicated.
 
 The amended conversion-file run follows the full backend run; the only later
 backend edit is test coverage. Final E2E runs after all test/runner edits; only
-documentation changed after it. PostgreSQL server version was independently read
+documentation changed before the initial Task 6 handoff. The review fix below then
+updates three safety-test callers only. PostgreSQL server version was independently read
 as 18.6. No backend or frontend production file changed in Task 6.
 The initial concurrent frontend run had 225 passing and two
 15-second timeouts in requirement creation tests; this is not a passing gate.
 No timeout increase or blanket warning suppression is used. After other heavy
 processes ended, the unchanged focused `success readable` cases passed 3/3 (22.69s),
 then the unchanged full frontend gate passed at its original 15-second timeout.
+
+### Review fix round 1 — runner safety verification
+
+Base: `4965f5df242c520d2c68e92b13a49a8dd38681af`. The original release gate
+omitted the documented runner safety command. Its old `main()` callers were
+incompatible with the new required `main(mode, arguments)` signature; this was a
+broken verification command, not evidence that the rejection guards passed.
+
+- RED: `./apps/erp-server/.venv/Scripts/python.exe -B tests/e2e/test_runner_safety.py RunnerSafetyTests.test_rejects_deployed_mode_before_creating_any_resources RunnerSafetyTests.test_rejects_remote_database_before_creating_any_resources`
+  exited 1 with two `TypeError` errors for missing `mode` and `arguments`, before
+  either guard executed.
+- Fix: all three existing safety callers now pass `("LEGACY", [])`. Original
+  deployed/remote rejection assertions and existing-database preservation and
+  owned-cleanup assertions are unchanged; no runner or application code changed.
+- GREEN: `./apps/erp-server/.venv/Scripts/python.exe -B tests/e2e/test_runner_safety.py`
+  exited 0: all 6 tests passed in 0.086s, including the real local random-database
+  refusal test, preservation check, and verified owned-database cleanup.
+- `uv run --project apps/erp-server ruff check --config apps/erp-server/pyproject.toml tests/e2e/test_runner_safety.py`
+  and the same command with `ruff format --check` both exited 0 (1 file formatted).
+
+Amended boundary: only the safety test and evidence documents changed after the
+initial handoff. Backend/frontend/contracts/dual-mode E2E evidence above remains
+the previously recorded run on unchanged runtime and workflow tests; those full
+suites were not rerun for this caller-only correction. No business database or
+user service was touched by the fix.
 
 ## Browser contract
 

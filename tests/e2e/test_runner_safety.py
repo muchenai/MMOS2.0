@@ -86,14 +86,14 @@ class RunnerSafetyTests(unittest.TestCase):
             patch.dict(os.environ, {"E2E_BASE_URL": "https://example.invalid"}),
             self.assertRaisesRegex(SystemExit, "local-only"),
         ):
-            runner.main()
+            runner.main("LEGACY", [])
 
     def test_rejects_remote_database_before_creating_any_resources(self):
         with (
             patch.dict(os.environ, {"E2E_BASE_URL": "", "POSTGRES_HOST": "example.invalid"}),
             self.assertRaisesRegex(SystemExit, "local PostgreSQL"),
         ):
-            runner.main()
+            runner.main("LEGACY", [])
 
     def test_existing_database_is_refused_and_never_removed(self):
         if os.environ.get("POSTGRES_HOST", "127.0.0.1") not in {"127.0.0.1", "localhost", "::1"}:
@@ -123,7 +123,7 @@ class RunnerSafetyTests(unittest.TestCase):
                     patch.object(runner.uuid, "uuid4", return_value=run_id),
                     self.assertRaisesRegex(RuntimeError, "Refusing an existing database"),
                 ):
-                    runner.main()
+                    runner.main("LEGACY", [])
                 self.assertEqual(
                     connection.execute(
                         "SELECT 1 FROM pg_database WHERE datname = %s", [dbname]
