@@ -2343,6 +2343,11 @@ export interface components {
              */
             status: "ACTIVE" | "INACTIVE";
         };
+        /**
+         * PricingMethod
+         * @enum {string}
+         */
+        PricingMethod: "包时" | "包天" | "包月" | "计件";
         /** ProjectCreate */
         ProjectCreate: {
             /** Ended On */
@@ -2671,7 +2676,7 @@ export interface components {
              * Pricing Method
              * @default
              */
-            pricing_method: string;
+            pricing_method: components["schemas"]["PricingMethod"] | "";
             /** Requirement Code */
             requirement_code?: string | null;
             /** Resource End Date */
@@ -2890,7 +2895,7 @@ export interface components {
              * Pricing Method
              * @default
              */
-            pricing_method: string;
+            pricing_method: components["schemas"]["PricingMethod"] | "";
             /** Requirement Code */
             requirement_code?: string | null;
             /** Resource End Date */

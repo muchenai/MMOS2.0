@@ -27,7 +27,7 @@ test("application candidates use one real API table and replace a claimed requir
     const customer = await write(admin, `${base}customers`, { customer_name: "申请单表合成客户" });
     async function prepare(name: string) {
       const requirement = await write(pmo, `${base}requirements`, {
-        name, customer_id: customer.customer_id, business_type: "文本", pricing_method: "按量",
+        name, customer_id: customer.customer_id, business_type: "文本", pricing_method: "计件",
         source_text: "申请单表机密原文",
       });
       return write(pmo, `${base}requirements/${requirement.id}/submit`, { version: requirement.version });
@@ -80,7 +80,7 @@ test("PM review, failed trial retrospective, and PMO direct initiation", async (
   try {
     const customer = await write(admin, `${base}customers`, { customer_name: "待办合成客户" });
     async function application(context: BrowserContext, title: string) {
-      const requirement = await write(pmo, `${base}requirements`, { name: title, customer_id: customer.customer_id, business_type: "文本", pricing_method: "按量" });
+      const requirement = await write(pmo, `${base}requirements`, { name: title, customer_id: customer.customer_id, business_type: "文本", pricing_method: "计件" });
       const available = await write(pmo, `${base}requirements/${requirement.id}/submit`, { version: requirement.version });
       const draft = await write(context, `${base}requirements/${requirement.id}/claim`, { version: available.version, idempotency_key: `todo-${requirement.id}` });
       return write(context, `${base}applications/${draft.id}`, { version: draft.version, project_name: title, task_type: "文本", start_date: "2026-10-01" }, "PATCH");

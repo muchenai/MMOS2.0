@@ -3261,6 +3261,16 @@
         "title": "PositionOut",
         "type": "object"
       },
+      "PricingMethod": {
+        "enum": [
+          "包时",
+          "包天",
+          "包月",
+          "计件"
+        ],
+        "title": "PricingMethod",
+        "type": "string"
+      },
       "ProjectCreate": {
         "additionalProperties": false,
         "properties": {
@@ -4213,10 +4223,17 @@
             "type": "string"
           },
           "pricing_method": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PricingMethod"
+              },
+              {
+                "const": "",
+                "type": "string"
+              }
+            ],
             "default": "",
-            "maxLength": 200,
-            "title": "Pricing Method",
-            "type": "string"
+            "title": "Pricing Method"
           },
           "requirement_code": {
             "anyOf": [
@@ -4697,10 +4714,17 @@
             "type": "string"
           },
           "pricing_method": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PricingMethod"
+              },
+              {
+                "const": "",
+                "type": "string"
+              }
+            ],
             "default": "",
-            "maxLength": 200,
-            "title": "Pricing Method",
-            "type": "string"
+            "title": "Pricing Method"
           },
           "requirement_code": {
             "anyOf": [

@@ -12,6 +12,119 @@ pytestmark = pytest.mark.django_db
 CANDIDATES = "/api/v1/annotation-projects/applications/candidates"
 
 
+@pytest.fixture
+def pricing_context():
+    pmo = _actor("PMO-PRICING", admin=True)
+    customer = Customer.objects.create(
+        customer_code="PRICE", customer_name="计价客户", project_prefix="PRICE"
+    )
+    return pmo, {
+        "name": "计价需求",
+        "customer_id": customer.pk,
+        "business_type": "标注",
+    }
+
+
+@pytest.mark.parametrize("pricing_method", ["包时", "包天", "包月", "计件"])
+def test_pricing_supports_four_standard_choices(pricing_context, pricing_method):
+    pmo, body = pricing_context
+    created = pmo.post(
+        "/api/v1/annotation-projects/requirements",
+        {**body, "pricing_method": pricing_method},
+        content_type="application/json",
+    )
+    assert created.status_code == 200, created.content
+    row = created.json()
+    assert row["pricing_method"] == pricing_method
+    submitted = pmo.post(
+        f"/api/v1/annotation-projects/requirements/{row['id']}/submit",
+        {"version": row["version"]},
+        content_type="application/json",
+    )
+    assert submitted.status_code == 200, submitted.content
+    assert submitted.json()["status"] == "AVAILABLE"
+
+
+@pytest.mark.parametrize("pricing_method", ["按量", "按人天", "包周", "计件或包天"])
+def test_pricing_rejects_nonstandard_creation_without_writes(pricing_context, pricing_method):
+    pmo, body = pricing_context
+    audit_count = BusinessOperation.objects.count()
+    result = pmo.post(
+        "/api/v1/annotation-projects/requirements",
+        {**body, "pricing_method": pricing_method},
+        content_type="application/json",
+    )
+    assert result.status_code == 422, result.content
+    assert not ProjectRequirement.objects.exists()
+    assert BusinessOperation.objects.count() == audit_count
+
+
+@pytest.mark.parametrize("pricing_method", ["按量", "包周", None])
+def test_pricing_rejects_nonstandard_updates_without_writes(pricing_context, pricing_method):
+    pmo, body = pricing_context
+    row = ProjectRequirement.objects.create(**body, pricing_method="计件", is_legacy=False)
+    audit_count = BusinessOperation.objects.count()
+    result = pmo.patch(
+        f"/api/v1/annotation-projects/requirements/{row.pk}",
+        {**body, "pricing_method": pricing_method, "version": row.version},
+        content_type="application/json",
+    )
+    assert result.status_code == 422, result.content
+    row.refresh_from_db()
+    assert row.pricing_method == "计件"
+    assert row.version == 1
+    assert BusinessOperation.objects.count() == audit_count
+
+
+def test_pricing_historical_values_are_readable_but_need_correction_for_submit(pricing_context):
+    pmo, body = pricing_context
+    row = ProjectRequirement.objects.create(**body, pricing_method="按量", is_legacy=False)
+    path = f"/api/v1/annotation-projects/requirements/{row.pk}"
+    detail = pmo.get(path)
+    assert detail.status_code == 200, detail.content
+    assert detail.json()["pricing_method"] == "按量"
+    submitted = pmo.post(
+        f"{path}/submit", {"version": row.version}, content_type="application/json"
+    )
+    assert submitted.status_code == 200, submitted.content
+    assert submitted.json()["status"] == "INCOMPLETE"
+    row.refresh_from_db()
+    assert row.pricing_method == "按量"
+    changed = pmo.patch(
+        path,
+        {**body, "pricing_method": "包天", "version": row.version},
+        content_type="application/json",
+    )
+    assert changed.status_code == 200, changed.content
+    corrected = pmo.post(
+        f"{path}/submit", {"version": changed.json()["version"]}, content_type="application/json"
+    )
+    assert corrected.status_code == 200, corrected.content
+    assert corrected.json()["status"] == "AVAILABLE"
+    assert corrected.json()["pricing_method"] == "包天"
+
+
+@pytest.mark.parametrize("status", ["AVAILABLE", "CLAIMED"])
+@pytest.mark.parametrize("pricing_fields", [{}, {"pricing_method": ""}])
+def test_pricing_cannot_be_cleared_after_submission(pricing_context, status, pricing_fields):
+    pmo, body = pricing_context
+    row = ProjectRequirement.objects.create(
+        **body, pricing_method="计件", status=status, is_legacy=False
+    )
+    audit_count = BusinessOperation.objects.count()
+    result = pmo.patch(
+        f"/api/v1/annotation-projects/requirements/{row.pk}",
+        {**body, **pricing_fields, "version": row.version},
+        content_type="application/json",
+    )
+    assert result.status_code == 422, result.content
+    row.refresh_from_db()
+    assert row.pricing_method == "计件"
+    assert row.version == 1
+    assert row.status == status
+    assert BusinessOperation.objects.count() == audit_count
+
+
 def _actor(employee_no, *, admin=False, permissions=()):
     from django.contrib.auth.models import Permission
 
@@ -223,7 +336,7 @@ def test_submit_marks_complete_requirement_available_and_pm_can_read_it():
             "name": "需求",
             "customer_id": customer["customer_id"],
             "business_type": "标注",
-            "pricing_method": "按人天",
+            "pricing_method": "包天",
             "source_text": "只给 PMO 的客户原文",
         },
         content_type="application/json",
@@ -351,7 +464,7 @@ def test_superuser_can_claim_after_linking_an_active_internal_person():
             "name": "管理员可承接需求",
             "customer_id": customer["customer_id"],
             "business_type": "标注",
-            "pricing_method": "按量",
+            "pricing_method": "计件",
         },
         content_type="application/json",
     ).json()
@@ -415,7 +528,7 @@ def test_linked_pmo_can_claim_without_separate_view_project_permission():
             "name": "PMO需求",
             "customer_id": customer["customer_id"],
             "business_type": "标注",
-            "pricing_method": "按量",
+            "pricing_method": "计件",
         },
         content_type="application/json",
     ).json()
@@ -448,7 +561,7 @@ def test_pm_claims_available_requirement_into_private_application_without_mutati
             "name": "可承接需求",
             "customer_id": customer["customer_id"],
             "business_type": "标注",
-            "pricing_method": "按量",
+            "pricing_method": "计件",
         },
         content_type="application/json",
     ).json()
@@ -565,7 +678,7 @@ def test_application_list_is_scoped_to_pm_and_pmo_can_see_all():
                 "name": f"列表需求{index}",
                 "customer_id": customer["customer_id"],
                 "business_type": "标注",
-                "pricing_method": "按量",
+                "pricing_method": "计件",
             },
             content_type="application/json",
         ).json()
@@ -638,7 +751,7 @@ def test_linked_pmo_can_list_claimable_requirements_without_separate_view_permis
             "name": "可申请项目",
             "customer_id": customer["customer_id"],
             "business_type": "标注",
-            "pricing_method": "按量",
+            "pricing_method": "计件",
         },
         content_type="application/json",
     ).json()
@@ -683,7 +796,7 @@ def test_claim_is_idempotent_for_same_pm_and_conflicts_for_different_requirement
                 "name": f"幂等需求{index}",
                 "customer_id": customer["customer_id"],
                 "business_type": "标注",
-                "pricing_method": "按量",
+                "pricing_method": "计件",
             },
             content_type="application/json",
         ).json()
@@ -733,7 +846,7 @@ def test_pmo_can_force_withdraw_submitted_application_and_release_requirement():
             "name": "强撤回需求",
             "customer_id": customer["customer_id"],
             "business_type": "标注",
-            "pricing_method": "按量",
+            "pricing_method": "计件",
         },
         content_type="application/json",
     ).json()
@@ -799,7 +912,7 @@ def test_unlinked_pm_cannot_claim_even_with_project_permission():
             "name": "未关联需求",
             "customer_id": customer["customer_id"],
             "business_type": "标注",
-            "pricing_method": "按量",
+            "pricing_method": "计件",
         },
         content_type="application/json",
     ).json()

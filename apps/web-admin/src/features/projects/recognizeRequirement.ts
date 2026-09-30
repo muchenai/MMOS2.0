@@ -61,6 +61,9 @@ function typedValue(key: string, raw: string): RecognitionValue | undefined {
   const field = requirementGroups.flatMap((group) => group.fields).find((item) => item.name === key);
   if (!field) return undefined;
   if (field.max && value.length > field.max) return undefined;
+  if (field.kind === "select") {
+    return field.options?.some((option) => option.value === value) ? value : undefined;
+  }
   if (field.kind === "date") return dateValue(value);
   if (field.kind === "number") {
     const match = /^(\d+)\s*人?$/.exec(value);

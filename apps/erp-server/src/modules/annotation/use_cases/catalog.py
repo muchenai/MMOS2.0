@@ -11,6 +11,7 @@ from modules.iam.services import active_person_id, project_has_permission
 from modules.organization.services import lock_structure_mutation
 
 from ..models import Customer, CustomerNumberSequence, ProjectRequirement
+from ..pricing import PricingMethod
 from ..project_status import TERMINAL_PROJECT_STATUSES
 from ..schemas import (
     CustomerCreate,
@@ -174,7 +175,7 @@ def submit_requirement(actor, requirement_id, data):
     required = {
         "name": row.name.strip(),
         "business_type": row.business_type.strip(),
-        "pricing_method": row.pricing_method.strip(),
+        "pricing_method": row.pricing_method in PricingMethod,
         "customer_id": row.customer_id,
     }
     missing = [key for key, value in required.items() if not value]
@@ -209,6 +210,8 @@ def save_requirement(actor, data, *, requirement_id=None):
         version = data.pop("version")
         if row.version != version:
             raise HttpError(409, "需求已更新，请刷新后重试")
+        if row.status in {"AVAILABLE", "CLAIMED"} and data["pricing_method"] not in PricingMethod:
+            raise HttpError(422, "已提交需求必须选择有效的计价方式")
         if row.customer_id != data["customer_id"]:
             raise HttpError(422, "需求客户创建后不可修改")
         proposed_code = data.pop("requirement_code")

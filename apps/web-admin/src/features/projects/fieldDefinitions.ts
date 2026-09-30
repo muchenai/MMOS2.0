@@ -1,11 +1,15 @@
 import { enumLabel } from "../../shared/presentation/enumPresentation";
+import type { Schema } from "./api";
+
+export const pricingMethods: Schema["PricingMethod"][] = ["包时", "包天", "包月", "计件"];
 
 export type Field = {
   name: string;
   label: string;
   required?: boolean;
   max?: number;
-  kind?: "text" | "long" | "url" | "date" | "number" | "bool" | "status";
+  kind?: "text" | "long" | "url" | "date" | "number" | "bool" | "status" | "select";
+  options?: { value: string; label: string }[];
 };
 export const projectStatusLabel = (value: string) => enumLabel("project", value);
 export const masterDataStatusLabel = (value: string) => enumLabel("person", value);
@@ -38,7 +42,13 @@ export const requirementGroups: { title: string; fields: Field[] }[] = [
     fields: [
       { name: "name", label: "需求名称", required: true, max: 200 },
       { name: "business_type", label: "业务类型", required: true, max: 100 },
-      { name: "pricing_method", label: "计价方式", required: true, max: 200 },
+      {
+        name: "pricing_method",
+        label: "计价方式",
+        required: true,
+        kind: "select",
+        options: pricingMethods.map((value) => ({ value, label: value })),
+      },
       {
         name: "confidentiality_level",
         label: "密级标记",

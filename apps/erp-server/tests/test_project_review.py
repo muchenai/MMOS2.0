@@ -78,7 +78,7 @@ def _submitted_application(*, change_customer=False, include_optional=True, clea
             "name": "审核需求",
             "customer_id": customer["customer_id"],
             "business_type": "文本",
-            "pricing_method": "按量",
+            "pricing_method": "计件",
         },
         content_type="application/json",
     ).json()

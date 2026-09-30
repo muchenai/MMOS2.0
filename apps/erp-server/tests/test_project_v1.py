@@ -507,7 +507,7 @@ def test_old_create_rejects_available_claimed_and_submitted_intake_states(admin,
             "name": "分阶段需求",
             "customer_id": customer.json()["customer_id"],
             "business_type": "文本",
-            "pricing_method": "按量",
+            "pricing_method": "计件",
         },
     )
     assert requirement.status_code == 200, requirement.content

@@ -3,9 +3,9 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { RequirementCreate, RequirementDetail, RequirementsList } from "./RequirementsPage";
 import BusinessPages from "./BusinessPages";
 
-const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
+const { get, post, patch } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({
-  erpApi: { GET: get, POST: post },
+  erpApi: { GET: get, POST: post, PATCH: patch },
 }));
 
 const rows = [
@@ -246,7 +246,7 @@ it("recognizes labeled source text and saves the original with the selected cust
   });
   render(<RequirementCreate navigate={navigate} />);
 
-  const source = "需求ID：REQ-2026-001\n项目名称：语音标注\n客户：原文客户\n业务类型：标注\n计价方式：按量\n需求人数：12人\n人员画像：需有语音经验";
+  const source = "需求ID：REQ-2026-001\n项目名称：语音标注\n客户：原文客户\n业务类型：标注\n计价方式：计件\n需求人数：12人\n人员画像：需有语音经验";
   fireEvent.change(screen.getByRole("textbox", { name: "原始需求文字" }), {
     target: { value: source },
   });
@@ -255,7 +255,7 @@ it("recognizes labeled source text and saves the original with the selected cust
   expect(await screen.findByDisplayValue("语音标注")).toBeInTheDocument();
   expect(screen.getByRole("textbox", { name: "需求 ID" })).toHaveValue("REQ-2026-001");
   expect(screen.getByDisplayValue("标注")).toBeInTheDocument();
-  expect(screen.getByDisplayValue("按量")).toBeInTheDocument();
+  expect(screen.getByRole("combobox", { name: "计价方式" }).closest(".ant-select")).toHaveTextContent("计件");
   expect(screen.getByDisplayValue("需有语音经验")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "创建需求" }));
   await waitFor(() => {
@@ -265,7 +265,7 @@ it("recognizes labeled source text and saves the original with the selected cust
         body: expect.objectContaining({
           name: "语音标注",
           business_type: "标注",
-          pricing_method: "按量",
+          pricing_method: "计件",
           customer_id: 7,
           headcount: 12,
           source_text: source,
@@ -292,15 +292,18 @@ it("keeps hand-entered fields and does not choose an ambiguous customer", async 
   fireEvent.change(screen.getByRole("textbox", { name: "需求名称" }), {
     target: { value: "人工确认名称" },
   });
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "计价方式" }));
+  fireEvent.click(screen.getByText("包天", { selector: ".ant-select-item-option-content" }));
   fireEvent.change(screen.getByRole("textbox", { name: "原始需求文字" }), {
     target: {
-      value: "项目名称：识别名称\n客户：同名客户\n业务类型：标注\n计价方式：按量",
+      value: "项目名称：识别名称\n客户：同名客户\n业务类型：标注\n计价方式：计件",
     },
   });
   fireEvent.click(screen.getByRole("button", { name: "识别并填充" }));
 
   expect(screen.getByDisplayValue("人工确认名称")).toBeInTheDocument();
   expect(await screen.findByDisplayValue("标注")).toBeInTheDocument();
+  expect(screen.getByRole("combobox", { name: "计价方式" }).closest(".ant-select")).toHaveTextContent("包天");
   fireEvent.click(screen.getByRole("button", { name: "创建需求" }));
   await waitFor(() => expect(screen.getByText("请选择客户")).toBeInTheDocument());
   expect(post).not.toHaveBeenCalled();
@@ -325,6 +328,34 @@ const availableDetail = {
   pricing_method: "按量",
   source_text: "只给 PMO 的客户原文",
 };
+
+it("keeps historical pricing readable and asks for a standard choice when editing", async () => {
+  get.mockResolvedValue({ data: availableDetail, response: new Response() });
+  patch.mockImplementation(() => {
+    const updated = { ...availableDetail, pricing_method: "包月", version: 2 };
+    get.mockResolvedValue({ data: updated, response: new Response() });
+    return Promise.resolve({ data: updated, response: new Response() });
+  });
+  render(<RequirementDetail id={2} navigate={vi.fn()} canClaim={false} />);
+  expect(await screen.findByText("按量", { exact: true })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "编辑需求" }));
+  expect(screen.getByText("历史计价方式“按量”不在当前选项中，请重新选择后保存；原记录不会被自动转换。"))
+    .toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "保存需求" }));
+  expect(await screen.findByText("请选择有效的计价方式")).toBeInTheDocument();
+  expect(patch).not.toHaveBeenCalled();
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "计价方式" }));
+  fireEvent.click(screen.getByText("包月", { selector: ".ant-select-item-option-content" }));
+  fireEvent.click(screen.getByRole("button", { name: "保存需求" }));
+  await waitFor(() => expect(patch).toHaveBeenCalledWith(
+    "/api/v1/annotation-projects/requirements/{requirement_id}",
+    expect.objectContaining({
+      params: { path: { requirement_id: 2 } },
+      body: expect.objectContaining({ pricing_method: "包月", version: 1, customer_id: 2 }),
+    }),
+  ));
+  expect(await screen.findByRole("cell", { name: "包月" })).toBeInTheDocument();
+});
 
 it("starts a real application from PM detail without exposing PMO controls or source text", async () => {
   const navigate = vi.fn();

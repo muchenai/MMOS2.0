@@ -6,6 +6,7 @@ from pydantic import Field, field_validator, model_validator
 
 from erp_server.business import NonEmpty, PositiveId, StrictSchema
 
+from .pricing import PricingMethod
 from .project_status import ProjectStatus
 
 Offset = Annotated[int, Field(ge=0)]
@@ -79,6 +80,8 @@ class RequirementFields(StrictSchema):
 
 
 class RequirementInput(RequirementFields):
+    # 空值仅兼容未提交草稿；读取历史记录仍使用 RequirementFields 的 str。
+    pricing_method: PricingMethod | Literal[""] = ""
     requirement_code: str | None = Field(
         default=None, max_length=64, pattern=r"^[A-Za-z0-9][A-Za-z0-9-]*$"
     )

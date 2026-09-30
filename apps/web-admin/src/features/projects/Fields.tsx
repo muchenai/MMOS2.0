@@ -13,7 +13,15 @@ export function FieldInputs({ fields, compact = false }: { fields: Field[]; comp
         field.kind === "date" ? (value: string) => value || null : undefined
       }
       rules={[
-        { required: field.required, message: `请填写${field.label}` },
+        { required: field.required, message: `${field.kind === "select" ? "请选择" : "请填写"}${field.label}` },
+        ...(field.kind === "select"
+          ? [{
+              validator: (_: unknown, value: unknown) =>
+                value == null || value === "" || field.options?.some((option) => option.value === value)
+                  ? Promise.resolve()
+                  : Promise.reject(new Error(`请选择有效的${field.label}`)),
+            }]
+          : []),
         ...(field.kind === "url"
           ? [
               {
@@ -38,6 +46,8 @@ export function FieldInputs({ fields, compact = false }: { fields: Field[]; comp
             { value: false, label: "否" },
           ]}
         />
+      ) : field.kind === "select" ? (
+        <Select options={field.options} placeholder={`请选择${field.label}`} />
       ) : field.kind === "status" ? (
         <Select
           options={[

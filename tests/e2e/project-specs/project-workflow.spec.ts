@@ -58,7 +58,7 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
 
     await pmo.page.goto("/requirements/new");
     const sourceText =
-      "需求ID：REQ-SYNTH-001\n项目名称：合成语料需求\n客户：合成验收客户\n业务类型：文本标注\n计价方式：按量\n密级标记：内部合成数据\n需求人数：3人";
+      "需求ID：REQ-SYNTH-001\n项目名称：合成语料需求\n客户：合成验收客户\n业务类型：文本标注\n计价方式：计件\n密级标记：内部合成数据\n需求人数：3人";
     await pmo.page.getByLabel("原始需求文字", { exact: true }).fill(sourceText);
     await pmo.page.getByRole("button", { name: "识别并填充" }).click();
     await expect(pmo.page.getByLabel("需求 ID", { exact: true })).toHaveValue("REQ-SYNTH-001");
@@ -70,11 +70,17 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
     await expect(pmo.page).toHaveURL(/\/requirements\/\d+$/);
     await expect(pmo.page.getByText(sourceText, { exact: true })).toBeVisible();
     await expect(pmo.page.getByText(/需求 ID REQ-SYNTH-001/)).toBeVisible();
+    await expect(pmo.page.getByRole("cell", { name: "计件", exact: true })).toBeVisible();
+    await pmo.page.getByRole("button", { name: "编辑需求", exact: true }).click();
+    await choose(pmo.page, "计价方式", "包月");
+    await pmo.page.getByRole("button", { name: "保存需求", exact: true }).click();
+    await expect(pmo.page.getByRole("cell", { name: "包月", exact: true })).toBeVisible();
+    await expect(pmo.page.getByText(sourceText, { exact: true })).toBeVisible();
     await pmo.page.goto("/requirements");
     await expect(pmo.page.getByRole("row", { name: /合成语料需求/ })).toContainText("REQ-SYNTH-001");
 
     await pmo.page.goto("/requirements/new");
-    const applicationSource = "项目名称：合成立项申请需求\n客户：合成验收客户\n业务类型：文本标注\n计价方式：按量";
+    const applicationSource = "项目名称：合成立项申请需求\n客户：合成验收客户\n业务类型：文本标注\n计价方式：计件";
     await pmo.page.getByLabel("原始需求文字", { exact: true }).fill(applicationSource);
     await pmo.page.getByRole("button", { name: "识别并填充" }).click();
     await expect(pmo.page.getByLabel("需求名称", { exact: true })).toHaveValue("合成立项申请需求");
@@ -410,6 +416,7 @@ test("PM starts an editing application from a separate available requirement", a
   const admin = await asRole(browser, "admin");
   const pmo = await asRole(browser, "pmo");
   const pm = await asRole(browser, "pm1");
+  pmo.page.setDefaultTimeout(15_000);
   const source = "只给 PMO 的客户原文：合成立项申请需求";
   try {
     await admin.page.goto("/customers");
@@ -423,7 +430,19 @@ test("PM starts an editing application from a separate available requirement", a
     await pmo.page.getByLabel("原始需求文字", { exact: true }).fill(source);
     await pmo.page.getByLabel("需求名称", { exact: true }).fill("合成申请需求");
     await pmo.page.getByLabel("业务类型", { exact: true }).fill("文本标注");
-    await pmo.page.getByLabel("计价方式", { exact: true }).fill("按量");
+    await test.step("未选计价方式时不能创建", async () => {
+      await pmo.page.getByRole("button", { name: "创建需求", exact: true }).click();
+      await expect(pmo.page.locator("#pricing_method_help")).toHaveText("请选择计价方式");
+      await expect(pmo.page).toHaveURL(/\/requirements\/new$/);
+    });
+    await test.step("计价方式只提供四种下拉选项", async () => {
+      const pricing = pmo.page.getByLabel("计价方式", { exact: true });
+      await expect(pricing).toHaveAttribute("role", "combobox");
+      await pricing.click();
+      const pricingOptions = pmo.page.locator(".ant-select-dropdown:visible .ant-select-item-option-content");
+      await expect(pricingOptions).toHaveText(["包时", "包天", "包月", "计件"]);
+      await pricingOptions.filter({ hasText: "计件" }).click();
+    });
     await pmo.page.getByRole("button", { name: "创建需求", exact: true }).click();
     await expect(pmo.page).toHaveURL(/\/requirements\/\d+$/);
     const requirementId = Number(new URL(pmo.page.url()).pathname.split("/").pop());
@@ -453,6 +472,6 @@ test("PM starts an editing application from a separate available requirement", a
     await expect(pm.page).toHaveURL(/\/applications\/\d+$/);
     await expect(pm.page.getByText("草稿", { exact: true })).toBeVisible();
   } finally {
-    await Promise.all([admin, pmo, pm].map(({ context }) => context.close()));
+    await Promise.allSettled([admin, pmo, pm].map(({ context }) => context.close()));
   }
 });

@@ -17,7 +17,7 @@ import {
 } from "@mmos/ui";
 import { api, options, type Schema } from "./api";
 import { FieldDetails, FieldInputs } from "./Fields";
-import { pickFields, requirementGroups } from "./fieldDefinitions";
+import { pickFields, pricingMethods, requirementGroups } from "./fieldDefinitions";
 import { recognizeRequirement } from "./recognizeRequirement";
 import { RemoteSelect } from "./RemoteSelect";
 import { ResourceState } from "./ResourceState";
@@ -165,6 +165,12 @@ function RequirementForm({
           type="info"
           title="客户与需求 ID 在创建后不可修改。密级仅作为资料标记；效率、准确率与工时按业务描述填写。"
         />
+        {current?.pricing_method && !pricingMethods.some((value) => value === current.pricing_method) && (
+          <Alert
+            type="warning"
+            title={`历史计价方式“${current.pricing_method}”不在当前选项中，请重新选择后保存；原记录不会被自动转换。`}
+          />
+        )}
         {current ? (
           <Form.Item label="需求 ID">
             <Input value={current.requirement_code ?? String(current.id)} disabled />
