@@ -473,6 +473,10 @@
       },
       "ApprovalApplicationOut": {
         "properties": {
+          "can_approve": {
+            "title": "Can Approve",
+            "type": "boolean"
+          },
           "can_convert_to_direct": {
             "title": "Can Convert To Direct",
             "type": "boolean"
@@ -483,6 +487,10 @@
           },
           "can_edit": {
             "title": "Can Edit",
+            "type": "boolean"
+          },
+          "can_return": {
+            "title": "Can Return",
             "type": "boolean"
           },
           "can_review": {
@@ -624,6 +632,8 @@
           "can_edit",
           "can_withdraw",
           "can_review",
+          "can_approve",
+          "can_return",
           "can_submit",
           "can_direct_initiate",
           "can_convert_to_direct",
@@ -1588,6 +1598,10 @@
             "title": "Is Active",
             "type": "boolean"
           },
+          "is_legacy_source": {
+            "title": "Is Legacy Source",
+            "type": "boolean"
+          },
           "kind": {
             "enum": [
               "role",
@@ -1697,7 +1711,8 @@
         },
         "required": [
           "kind",
-          "reason"
+          "reason",
+          "is_legacy_source"
         ],
         "title": "AuthorizationRecord",
         "type": "object"

@@ -1,3 +1,4 @@
+import { applicationFixture } from "../../test/fixtures";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { ApplicationDetail } from "./ApplicationDetail";
@@ -6,6 +7,7 @@ const { get, patch, post } = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn(), p
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, PATCH: patch, POST: post } }));
 
 const application = {
+  ...applicationFixture,
   id: 9,
   requirement_id: 3,
   responsible_pm_id: 4,
@@ -124,7 +126,7 @@ it("requires confirmation before direct initiation and uses the saved version", 
 });
 
 it("shows only the eligible submitted conversion and todo link without inline review", async () => {
-  get.mockResolvedValue({ data: { ...application, status: "SUBMITTED", can_edit: false, can_submit: false, can_convert_to_direct: true, can_review: true, todo_id: 7 }, response: new Response() });
+  get.mockResolvedValue({ data: { ...application, status: "SUBMITTED", can_edit: false, can_submit: false, can_convert_to_direct: true, can_review: true, can_approve: true, can_return: true, todo_id: 7 }, response: new Response() });
   const navigate = vi.fn();
   render(<ApplicationDetail id={9} navigate={navigate} />);
   expect(await screen.findByRole("button", { name: "转为直接立项" })).toBeInTheDocument();

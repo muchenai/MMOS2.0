@@ -1,14 +1,9 @@
 import type { components } from "@mmos/api-client";
 import { erpApi } from "../../shared/api/client";
+import { PERMISSIONS_CHANGED_EVENT } from "./permissions";
 
 export type Schema = components["schemas"];
-export type Capabilities = Omit<Schema["Capabilities"], "manage_organization" | "manage_assignments" | "manage_directory_sync" | "view_permission_management" | "manage_permission_management"> & {
-  view_permission_management?: boolean;
-  manage_permission_management?: boolean;
-  manage_organization?: boolean;
-  manage_assignments?: boolean;
-  manage_directory_sync?: boolean;
-};
+export type Capabilities = Schema["Capabilities"];
 export type Project = Schema["ProjectOut"];
 export type Query = { search: string; offset: number; limit: number };
 export type ProjectQuery = Query & {
@@ -57,8 +52,10 @@ export function errorText(detail: unknown): string {
 }
 export async function result<T>(
   promise: Promise<{ data?: T; error?: unknown; response: Response }>,
+  refreshOnDenied = true,
 ): Promise<T> {
   const { data, error, response } = await promise;
+  if (refreshOnDenied && response.status === 403) window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT));
   if (!response.ok || data === undefined)
     throw new ApiError(
       response.status,
@@ -70,7 +67,7 @@ export async function result<T>(
 }
 export const api = {
   capabilities: (signal: AbortSignal) =>
-    result(erpApi.GET("/api/v1/annotation-projects/capabilities", { signal })),
+    result(erpApi.GET("/api/v1/annotation-projects/capabilities", { signal }), false),
   projects: (query: ProjectQuery, signal: AbortSignal) =>
     result(
       erpApi.GET("/api/v1/annotation-projects/projects", {
@@ -192,6 +189,8 @@ export const api = {
     result(erpApi.POST("/api/v1/annotation-projects/trials/{trial_id}/retrospective/start", {
       params: { path: { trial_id } }, body: { version },
     })),
+  correctTrialResult: (trial_id: number, body: Schema["TrialCorrection"]) =>
+    result(erpApi.POST("/api/v1/annotation-projects/trials/{trial_id}/correction", { params: { path: { trial_id } }, body })),
   completeTrialRetrospective: (trial_id: number, body: Schema["TrialRetrospectiveComplete"]) =>
     result(erpApi.POST("/api/v1/annotation-projects/trials/{trial_id}/retrospective/complete", {
       params: { path: { trial_id } }, body,
@@ -239,6 +238,12 @@ export const api = {
           }),
         )
       : result(erpApi.POST("/api/v1/hr/people", { body })),
+  updatePerson: (person_id: number, body: Schema["PersonUpdateInput"]) =>
+    result(erpApi.PATCH("/api/v1/hr/people/{person_id}", { params: { path: { person_id } }, body })),
+  assignmentOptions: (signal: AbortSignal, organization_id?: number) =>
+    result(erpApi.GET("/api/v1/hr/assignment-options", { params: { query: { organization_id } }, signal })),
+  departmentOptions: (signal: AbortSignal) =>
+    result(erpApi.GET("/api/v1/organization/department-options", { signal })),
   assignmentHistory: (person_id: number, signal: AbortSignal) =>
     result(erpApi.GET("/api/v1/hr/people/{person_id}/assignments", { params: { path: { person_id } }, signal })),
   changeAssignment: (person_id: number, body: Schema["AssignmentInput"]) =>
@@ -247,13 +252,13 @@ export const api = {
     result(erpApi.GET("/api/v1/organization/departments", { signal })),
   createDepartment: (body: Schema["OrganizationInput"]) =>
     result(erpApi.POST("/api/v1/organization/departments", { body })),
-  updateDepartment: (organization_id: number, body: Schema["OrganizationInput"]) =>
+  updateDepartment: (organization_id: number, body: Schema["OrganizationUpdateInput"]) =>
     result(erpApi.PATCH("/api/v1/organization/departments/{organization_id}", { params: { path: { organization_id } }, body })),
   positions: (signal: AbortSignal) =>
     result(erpApi.GET("/api/v1/organization/positions", { signal })),
   createPosition: (body: Schema["PositionInput"]) =>
     result(erpApi.POST("/api/v1/organization/positions", { body })),
-  updatePosition: (position_id: number, body: Schema["PositionInput"]) =>
+  updatePosition: (position_id: number, body: Schema["PositionUpdateInput"]) =>
     result(erpApi.PATCH("/api/v1/organization/positions/{position_id}", { params: { path: { position_id } }, body })),
   directoryBatches: (signal: AbortSignal) =>
     result(erpApi.GET("/api/v1/integrations/feishu/directory/batches", { signal })),

@@ -67,9 +67,10 @@ export function ProjectHistory({
   history: Schema["ProjectHistory"];
 }) {
   const application = history.application;
-  const requirement = parseRequirementSnapshot(application.snapshot);
+  const requirement = application ? parseRequirementSnapshot(application.snapshot) : null;
   return (
     <>
+      {application && <>
       <Divider titlePlacement="left">创建申请快照</Divider>
       <Typography.Paragraph type="secondary">
         以下资料保留创建时的原始内容，与当前项目资料独立。
@@ -121,6 +122,7 @@ export function ProjectHistory({
           description="项目与操作历史仍可查看，请联系管理员检查历史数据。"
         />
       )}
+      </>}
       <Divider titlePlacement="left">状态流转</Divider>
       <Table
         rowKey="history_id"

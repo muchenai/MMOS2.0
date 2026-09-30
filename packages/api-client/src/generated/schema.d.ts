@@ -1412,12 +1412,16 @@ export interface components {
         };
         /** ApprovalApplicationOut */
         ApprovalApplicationOut: {
+            /** Can Approve */
+            can_approve: boolean;
             /** Can Convert To Direct */
             can_convert_to_direct: boolean;
             /** Can Direct Initiate */
             can_direct_initiate: boolean;
             /** Can Edit */
             can_edit: boolean;
+            /** Can Return */
+            can_return: boolean;
             /** Can Review */
             can_review: boolean;
             /** Can Submit */
@@ -1790,6 +1794,8 @@ export interface components {
              * @default true
              */
             is_active: boolean;
+            /** Is Legacy Source */
+            is_legacy_source: boolean;
             /**
              * Kind
              * @enum {string}

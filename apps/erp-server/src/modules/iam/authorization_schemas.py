@@ -61,7 +61,7 @@ class AuthorizationRole(Schema):
 
 
 class AuthorizationRecord(AuthorizationChange):
-    pass
+    is_legacy_source: bool
 
 
 class AuthorizationOption(Schema):

@@ -1,6 +1,7 @@
 import { ObjectDetailPage, PageState } from "@mmos/ui";
-import { Button } from "antd";
+import { Alert, Button, Space } from "antd";
 import type { Capabilities } from "./api";
+import { canViewRequirements, hasBusinessAccess } from "./permissions";
 import { ProjectList } from "./ProjectList";
 import { ProjectDetail } from "./ProjectDetail";
 import { ProjectCreate } from "./ProjectForms";
@@ -31,59 +32,64 @@ export default function BusinessPages({
   navigate: (path: string) => void;
   userId: number;
 }) {
-  if (path === "/people" && capabilities.manage_people)
-    return <MasterDataPage key="people" kind="people" manageAssignments={capabilities.manage_assignments} manageDirectorySync={capabilities.manage_directory_sync} />;
-  if (path === "/organization" && capabilities.manage_organization) return <OrganizationPage />;
+  const can = (code: string) => hasBusinessAccess(capabilities, code);
+  if (path === "/people" && can("hr.view_people"))
+    return <MasterDataPage key="people" kind="people" capabilities={capabilities} manageAssignments={capabilities.manage_assignments} manageDirectorySync={capabilities.manage_directory_sync} />;
+  if (path === "/organization" && (can("organization.view_departments") || can("organization.view_positions"))) return <OrganizationPage capabilities={capabilities} />;
   if (path === "/directory-sync" && capabilities.manage_directory_sync) return <DirectorySyncPage navigate={navigate} />;
   if (path === "/customers" && capabilities.manage_customers)
     return <MasterDataPage key="customers" kind="customers" />;
   if (path === "/person-links" && capabilities.manage_person_links)
     return <PersonLinksPage capabilities={capabilities} />;
-  if (path === "/requirements" && (capabilities.manage_all_projects || capabilities.can_view_projects))
+  if (path === "/requirements" && canViewRequirements(capabilities))
     return (
       <RequirementsList
         navigate={navigate}
-        readOnly={!capabilities.manage_all_projects}
+        readOnly={!can("annotation.view_all_requirements")}
+        canCreate={can("annotation.create_requirement")}
+        canClaim={can("annotation.claim_requirement")}
         title="需求列表"
       />
     );
-  if (path === "/applications" && capabilities.can_view_projects)
-    return <ApplicationList navigate={navigate} canClaim={Boolean(capabilities.person_id)} />;
-  if (path === "/trials" && capabilities.can_view_projects)
+  if (path === "/applications" && can("annotation.view_application"))
+    return <ApplicationList navigate={navigate} canClaim={can("annotation.claim_requirement")} />;
+  if (path === "/trials" && can("annotation.view_trial"))
     return <TrialsList navigate={navigate} />;
-  if (capabilities.can_view_projects) {
+  if (can("annotation.view_project")) {
     if (path === "/quotations") return <ProjectList manageAll={false} quoting navigate={navigate} userId={userId} />;
     if (path === "/acceptances") return <ReservedStagePage title="验收管理" />;
     if (path === "/invoices") return <ReservedStagePage title="开票台账" />;
   }
   const trial = /^\/trials\/(\d+)$/.exec(path);
-  if (trial && capabilities.can_view_projects)
+  if (trial && can("annotation.view_trial"))
     return <TrialDetail key={path} id={Number(trial[1])} navigate={navigate} />;
   const application = /^\/applications\/(\d+)$/.exec(path);
-  if (application && capabilities.can_view_projects)
+  if (application && can("annotation.view_application"))
     return <ApplicationDetail key={path} id={Number(application[1])} navigate={navigate} />;
-  if (path === "/requirements/new" && capabilities.manage_all_projects)
-    return <RequirementCreate navigate={navigate} />;
+  if (path === "/requirements/new" && can("annotation.create_requirement"))
+    return <RequirementCreate navigate={navigate} canView={canViewRequirements(capabilities)} />;
   const requirement = /^\/requirements\/(\d+)$/.exec(path);
-  if (requirement && (capabilities.manage_all_projects || capabilities.can_view_projects))
+  if (requirement && canViewRequirements(capabilities))
     return (
       <RequirementDetail
         key={path}
         id={Number(requirement[1])}
         navigate={navigate}
-        readOnly={!capabilities.manage_all_projects}
-        canClaim={Boolean(capabilities.person_id)}
+        readOnly={!can("annotation.view_all_requirements")}
+        canClaim={can("annotation.claim_requirement")}
       />
     );
-  if (path === "/projects" && capabilities.can_view_projects)
+  if (path === "/projects" && can("annotation.view_project"))
     return (
       <ProjectList
-        manageAll={Boolean(capabilities.can_direct_create_project)}
+        manageAll={capabilities.permissions_mode === "LEGACY" && can("annotation.direct_create_project")}
         navigate={navigate}
         userId={userId}
       />
     );
-  if (path === "/projects/new" && capabilities.can_direct_create_project)
+  if (path === "/projects/new" && can("annotation.direct_create_project"))
+    if (capabilities.permissions_mode === "GRANULAR") return <ObjectDetailPage title="创建项目"><Alert type="info" title="请从需求发起本人立项申请" description="在申请中明确选择直接立项或提交审核；项目编号由系统生成。" /><Space>{can("annotation.view_application") && <Button onClick={() => navigate("/applications")}>前往立项申请</Button>}{canViewRequirements(capabilities) && <Button onClick={() => navigate("/requirements")}>前往需求列表</Button>}</Space></ObjectDetailPage>;
+    else
     return (
       <ObjectDetailPage
         title="创建项目"
@@ -98,10 +104,10 @@ export default function BusinessPages({
     );
   const stageMatch = /^\/projects\/(\d+)\/stages\/([a-z]+)$/.exec(path);
   const stage = projectStages.find((item) => item.key === stageMatch?.[2]);
-  if (stageMatch && stage && capabilities.can_view_projects)
+  if (stageMatch && stage && can("annotation.view_project"))
     return <ProjectStagePage key={path} id={Number(stageMatch[1])} stageKey={stage.key} navigate={navigate} />;
   const match = /^\/projects\/(\d+)$/.exec(path);
-  if (match && capabilities.can_view_projects)
+  if (match && can("annotation.view_project"))
     return (
       <ProjectDetail
         key={path}

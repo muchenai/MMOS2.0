@@ -1,4 +1,4 @@
-"""Project permissions are integrated; other modules remain configuration only."""
+"""Business operations are integrated; unconverted modules retain their own checks."""
 
 import hashlib
 import json
@@ -35,7 +35,8 @@ from ..models import (
 from ..permission_catalog import BUSINESS_CATALOG, CATALOG, LEGACY_CATALOG, catalog_items
 
 NOTICE = (
-    "细粒度业务权限已登记、业务接入待完成；LEGACY 环境保持原有项目权限。其他旧模块配置仍为拟生效。"
+    "细粒度业务权限已接入；当前环境是否启用以 LEGACY/GRANULAR 模式为准。"
+    "客户、身份关联与安全审计仍沿用各自现有校验。"
 )
 
 
@@ -107,6 +108,7 @@ def role_data(role):
 def binding_data(binding):
     return dict(
         kind="binding",
+        is_legacy_source=binding.is_legacy_source,
         id=binding.pk,
         role_id=binding.role_id,
         target_type=binding.target_type,
@@ -125,6 +127,7 @@ def binding_data(binding):
 def exception_data(scope):
     return dict(
         kind="exception",
+        is_legacy_source=scope.is_legacy_source,
         id=scope.pk,
         person_id=scope.person_id,
         is_active=scope.is_active,
@@ -427,7 +430,21 @@ def validate_change(data):
             if data["kind"] == "role"
             else [s["permission_code"] for s in data["scopes"]]
         )
-        if any(PERMISSION_CATALOG.get(c) and PERMISSION_CATALOG[c].deprecated for c in selected):
+        deprecated = {
+            c for c in selected if PERMISSION_CATALOG.get(c) and PERMISSION_CATALOG[c].deprecated
+        }
+        if data["kind"] == "role" and data["id"]:
+            # Preview/save already hold the structure and authorization revision locks.
+            # A live mixed role remains maintainable, but its historical code set is immutable.
+            role = get_object_or_404(RoleProfile, pk=data["id"])
+            existing = {
+                code(p)
+                for p in role.permissions.select_related("content_type")
+                if PERMISSION_CATALOG.get(code(p)) and PERMISSION_CATALOG[code(p)].deprecated
+            }
+            if deprecated != existing:
+                raise HttpError(422, "历史权限集合只读，不能新增或移除")
+        elif deprecated:
             raise HttpError(422, "历史权限只读，不能新增授权")
     if (
         data["valid_from"]

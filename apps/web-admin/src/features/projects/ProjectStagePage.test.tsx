@@ -1,3 +1,4 @@
+import { legacyCapabilities } from "../../test/fixtures";
 import { render, screen } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import BusinessPages from "./BusinessPages";
@@ -6,6 +7,7 @@ import type { Capabilities } from "./api";
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get } }));
 const capabilities: Capabilities = {
+  ...legacyCapabilities,
   can_view_projects: true, can_edit_projects: false, manage_all_projects: false,
   can_direct_create_project: false, manage_customers: false, manage_people: false,
   manage_person_links: false, person_id: 7,

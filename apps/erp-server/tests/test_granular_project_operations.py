@@ -25,6 +25,40 @@ from modules.iam.models import AuthorizationBinding, ProjectAuthorizationPolicy,
 pytestmark = pytest.mark.django_db
 
 
+@pytest.mark.parametrize(
+    ("actions", "expected"),
+    [
+        (("return_application",), (False, True)),
+        (("approve_application",), (True, False)),
+        ((), (False, False)),
+    ],
+)
+def test_todo_application_output_preserves_independent_review_flags(ctx, actions, expected):
+    from modules.approval.schemas import ApprovalApplicationOut
+
+    reviewer(ctx, *actions)
+    submitted(ctx)
+    output = ApprovalApplicationOut.model_validate(
+        services.application_detail(ctx.other, ctx.application.pk)
+    )
+    assert (output.can_approve, output.can_return) == expected
+
+
+def test_todo_application_output_preserves_legacy_superuser_review(ctx):
+    from modules.approval.schemas import ApprovalApplicationOut
+    from modules.iam.models import BusinessPermissionCutover
+
+    submitted(ctx)
+    BusinessPermissionCutover.objects.filter(pk=1).update(mode="LEGACY")
+    ctx.other.is_superuser = True
+    ctx.other.save(update_fields=["is_superuser"])
+    output = ApprovalApplicationOut.model_validate(
+        services.application_detail(ctx.other, ctx.application.pk)
+    )
+    assert output.can_approve is True
+    assert output.can_return is True
+
+
 @pytest.fixture
 def ctx(settings):
     activate_granular_permissions()

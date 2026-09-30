@@ -13,7 +13,6 @@ import { useResource } from "./useResource";
 
 export function ProjectDetail({
   id,
-  manageAll,
   navigate,
 }: {
   id: number;
@@ -22,16 +21,14 @@ export function ProjectDetail({
 }) {
   const loader = useCallback(
     async (signal: AbortSignal) => {
-      const [project, history] = await Promise.all([
-        api.project(id, signal),
-        api.history(id, signal),
-      ]);
+      const project = await api.project(id, signal);
+      const history = project.can_view_history ? await api.history(id, signal) : null;
       return { project, history };
     },
     [id],
   );
   const state = useResource(loader);
-  const [mode, setMode] = useState<"edit" | "reassign" | "void" | null>(null);
+  const [mode, setMode] = useState<"basics" | "progress" | "reassign" | "void" | null>(null);
   const refresh = () => {
     setMode(null);
     state.reload();
@@ -47,8 +44,11 @@ export function ProjectDetail({
         <Space wrap>
           <Button onClick={() => navigate("/projects")}>返回项目列表</Button>
           <Button onClick={refresh}>刷新项目</Button>
-          {!mode && project.can_edit && (
-            <Button onClick={() => setMode("edit")}>编辑项目</Button>
+          {!mode && project.can_edit_basics && (
+            <Button onClick={() => setMode("basics")}>维护基础资料</Button>
+          )}
+          {!mode && project.can_update_progress && (
+            <Button onClick={() => setMode("progress")}>更新项目进展</Button>
           )}
           {!mode && project.can_reassign && (
             <Button onClick={() => setMode("reassign")}>改派 PM</Button>
@@ -89,10 +89,10 @@ export function ProjectDetail({
       />
       <Alert type="info" title="密级仅为资料标记，不代表额外的数据访问控制。" />
       <Divider titlePlacement="left">当前项目资料</Divider>
-      {mode === "edit" ? (
+      {(mode === "basics" || mode === "progress") ? (
         <ProjectEdit
           project={project}
-          manageAll={manageAll}
+          category={mode}
           onSaved={refresh}
           onDenied={state.deny}
           onCancel={() => setMode(null)}
@@ -117,7 +117,7 @@ export function ProjectDetail({
           />
         </>
       )}
-      <ProjectHistory history={history} />
+      {history && <ProjectHistory history={history} />}
     </ObjectDetailPage>
   );
 }

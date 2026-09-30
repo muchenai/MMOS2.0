@@ -3,7 +3,7 @@ import dayjs from "dayjs";
 import { Alert, Button, Checkbox, DatePicker, Form, Input, Modal, Radio, Select, Space, Switch, Table, TreeSelect, Typography } from "antd";
 import type { Schema } from "../projects/api";
 import { useMutation } from "../projects/useResource";
-import { type Change, type Scope, type State, permissionApi, scopeLabels } from "./api";
+import { type Change, type Scope, type State, changeInput, permissionApi, scopeLabels } from "./api";
 import { OperationTable } from "./PermissionManagementPage";
 import { PersonSelect } from "./PersonSelect";
 
@@ -12,14 +12,21 @@ function departmentTree(rows: State["departments"], parent: number | null = null
 }
 
 export function PermissionEditor({ initial, data, onClose, onSaved, onDenied }: { initial: Change; data: State; onClose: () => void; onSaved: () => void; onDenied: (error: Error) => void }) {
-  const [draft, setDraft] = useState<Change>(initial);
+  const [draft, setDraft] = useState<Change>(() => changeInput(initial));
   const [preview, setPreview] = useState<Schema["AuthorizationPreview"]>();
   const [validation, setValidation] = useState("");
   const generation = useRef(0);
   const mutation = useMutation(onDenied);
   const update = (patch: Partial<Change>) => { generation.current++; setDraft((value) => ({ ...value, ...patch })); setPreview(undefined); setValidation(""); };
   const role = data.roles.find((item) => item.id === draft.role_id);
-  const permissions = draft.kind === "binding" ? data.catalog.filter((item) => role?.permission_codes.includes(item.code)) : data.catalog;
+  const permissions = (draft.kind === "binding" ? data.catalog.filter((item) => role?.permission_codes.includes(item.code)) : data.catalog).toSorted((a, b) => `${a.module}/${a.object}`.localeCompare(`${b.module}/${b.object}`));
+  const modules: Record<string, string> = { annotation: "标注业务", hr: "人员", organization: "组织", iam: "账号与权限", audit: "审计" };
+  const objects: Record<string, string> = { requirement: "需求", application: "立项申请", project: "项目", trial: "试标", person: "人员", assignment: "任职", department: "部门", position: "职位", organization: "组织", customer: "客户", person_link: "身份关联", authorization: "权限配置", audit_event: "安全日志" };
+  const grouping = [
+    { title: "模块", dataIndex: "module", render: (value: string) => modules[value] ?? value, onCell: (row: State["catalog"][number], index?: number) => ({ rowSpan: index !== undefined && index > 0 && permissions[index - 1].module === row.module ? 0 : permissions.filter((item) => item.module === row.module).length }) },
+    { title: "业务对象", dataIndex: "object", render: (value: string) => objects[value] ?? value, onCell: (row: State["catalog"][number], index?: number) => ({ rowSpan: index !== undefined && index > 0 && permissions[index - 1].module === row.module && permissions[index - 1].object === row.object ? 0 : permissions.filter((item) => item.module === row.module && item.object === row.object).length }) },
+  ];
+  const integration = (row: State["catalog"][number]) => row.deprecated ? "历史权限 · 只读" : row.integration_status === "integrated" ? "已接入" : "拟生效 / 待接入";
   const setScope = (code: string, patch?: Partial<Scope>) => {
     const rest = draft.kind === "exception" ? [] : draft.scopes?.filter((item) => item.permission_code !== code) ?? [];
     const current = draft.scopes?.find((item) => item.permission_code === code);
@@ -30,7 +37,7 @@ export function PermissionEditor({ initial, data, onClose, onSaved, onDenied }: 
     const version = generation.current;
     void mutation.run(() => permissionApi.preview(draft), (value) => { if (version === generation.current) setPreview(value); });
   };
-  return <Modal open title={draft.kind === "role" ? "角色配置" : draft.kind === "binding" ? "授权配置" : "人员例外配置"} width={1000} footer={null} onCancel={onClose} destroyOnHidden>
+  return <Modal open title={draft.kind === "role" ? "角色配置" : draft.kind === "binding" ? "授权配置" : "人员例外配置"} width={1000} styles={{ body: { maxHeight: "75vh", overflowY: "auto" } }} footer={null} onCancel={onClose} destroyOnHidden>
     <Form layout="vertical">
       <Space orientation="vertical" style={{ width: "100%" }}>
         <Alert type="info" title="保存前必须预览影响；编辑任意字段后需要重新预览。" />
@@ -38,9 +45,9 @@ export function PermissionEditor({ initial, data, onClose, onSaved, onDenied }: 
           <Form.Item label="角色名称" required><Input aria-label="角色名称" maxLength={150} value={draft.name ?? ""} onChange={(e) => update({ name: e.target.value })} /></Form.Item>
           <Form.Item label="说明"><Input.TextArea aria-label="说明" maxLength={1000} value={draft.description ?? ""} onChange={(e) => update({ description: e.target.value })} /></Form.Item>
           <Table rowKey="code" size="small" pagination={false} dataSource={permissions} columns={[
-            { title: "模块", dataIndex: "module" },
-            { title: "操作权限", render: (_, row) => <Checkbox checked={draft.permission_codes?.includes(row.code)} onChange={(e) => update({ permission_codes: e.target.checked ? [...(draft.permission_codes ?? []), row.code] : draft.permission_codes?.filter((code) => code !== row.code) })}>{row.name}</Checkbox> },
-            { title: "业务接入", render: () => "待接入" },
+            ...grouping,
+            { title: "操作权限", render: (_, row) => <Checkbox disabled={row.deprecated} checked={draft.permission_codes?.includes(row.code)} onChange={(e) => update({ permission_codes: e.target.checked ? [...(draft.permission_codes ?? []), row.code] : draft.permission_codes?.filter((code) => code !== row.code) })}>{row.name}</Checkbox> },
+            { title: "业务接入", render: (_, row) => integration(row) },
           ]} />
         </> : <>
           {draft.kind === "binding" && <>
@@ -54,9 +61,11 @@ export function PermissionEditor({ initial, data, onClose, onSaved, onDenied }: 
           {draft.kind === "exception" && <Form.Item label="例外类型"><Select aria-label="例外类型" value={draft.effect} onChange={(value) => update({ effect: value })} options={[{ value: "allow", label: "额外授予" }, { value: "deny", label: "明确禁止（优先扣除）" }]} /></Form.Item>}
           <Alert type="info" title="本部门指接收授权人员的当前有效主任职部门；不支持的数据范围不能启用。" />
           <Table rowKey="code" pagination={false} size="small" scroll={{ x: 650 }} dataSource={permissions} columns={[
-            { title: "操作", render: (_, row) => draft.kind === "exception" ? <Radio checked={draft.scopes?.some((item) => item.permission_code === row.code)} onChange={() => setScope(row.code, { scope: row.supported_scopes[0] as Scope["scope"] })}>{row.name}</Radio> : <Checkbox checked={draft.scopes?.some((item) => item.permission_code === row.code)} onChange={(e) => setScope(row.code, e.target.checked ? { scope: row.supported_scopes[0] as Scope["scope"] } : undefined)}>{row.name}</Checkbox> },
-            { title: "数据范围", render: (_, row) => { const value = draft.scopes?.find((item) => item.permission_code === row.code); return <Select aria-label={`${row.name}数据范围`} style={{ minWidth: 190 }} disabled={!value} value={value?.scope} options={Object.entries(scopeLabels).map(([scope, label]) => ({ value: scope, label: row.supported_scopes.includes(scope) ? label : `${label}（业务不支持）`, disabled: !row.supported_scopes.includes(scope) }))} onChange={(scope: Scope["scope"]) => setScope(row.code, { scope, department_ids: [], person_ids: [] })} />; } },
-            { title: "指定目标", render: (_, row) => { const value = draft.scopes?.find((item) => item.permission_code === row.code); return value?.scope === "departments" ? <TreeSelect aria-label={`${row.name}指定部门`} style={{ minWidth: 200 }} multiple treeData={departmentTree(data.departments)} value={value.department_ids} onChange={(department_ids: number[]) => setScope(row.code, { department_ids })} /> : value?.scope === "people" ? <PersonSelect label={`${row.name}指定人员`} multiple known={data.people} value={value.person_ids} onChange={(person_ids) => setScope(row.code, { person_ids: person_ids as number[] })} /> : "无需指定"; } },
+            ...grouping,
+            { title: "操作", render: (_, row) => draft.kind === "exception" ? <Radio disabled={row.deprecated} checked={draft.scopes?.some((item) => item.permission_code === row.code)} onChange={() => setScope(row.code, { scope: row.supported_scopes[0] as Scope["scope"] })}>{row.name}</Radio> : <Checkbox disabled={row.deprecated} checked={draft.scopes?.some((item) => item.permission_code === row.code)} onChange={(e) => setScope(row.code, e.target.checked ? { scope: row.supported_scopes[0] as Scope["scope"] } : undefined)}>{row.name}</Checkbox> },
+            { title: "业务接入", render: (_, row) => integration(row) },
+            { title: "数据范围", render: (_, row) => { const value = draft.scopes?.find((item) => item.permission_code === row.code); return <Select aria-label={`${row.name}数据范围`} style={{ minWidth: 190 }} disabled={row.deprecated || !value} value={value?.scope} options={Object.entries(scopeLabels).map(([scope, label]) => ({ value: scope, label: row.supported_scopes.includes(scope) ? label : `${label}（业务不支持）`, disabled: !row.supported_scopes.includes(scope) }))} onChange={(scope: Scope["scope"]) => setScope(row.code, { scope, department_ids: [], person_ids: [] })} />; } },
+            { title: "指定目标", render: (_, row) => { const value = draft.scopes?.find((item) => item.permission_code === row.code); return value?.scope === "departments" ? <TreeSelect aria-label={`${row.name}指定部门`} disabled={row.deprecated} style={{ minWidth: 200 }} multiple treeData={departmentTree(data.departments)} value={value.department_ids} onChange={(department_ids: number[]) => setScope(row.code, { department_ids })} /> : value?.scope === "people" && !row.deprecated ? <PersonSelect label={`${row.name}指定人员`} multiple known={data.people} value={value.person_ids} onChange={(person_ids) => setScope(row.code, { person_ids: person_ids as number[] })} /> : "无需指定"; } },
           ]} />
           <Space wrap><Form.Item label="生效时间"><DatePicker aria-label="生效时间" showTime value={draft.valid_from ? dayjs(draft.valid_from) : null} placeholder="立即" onChange={(value) => update({ valid_from: value?.toISOString() ?? null })} /></Form.Item><Form.Item label="失效时间"><DatePicker aria-label="失效时间" showTime value={draft.valid_until ? dayjs(draft.valid_until) : null} placeholder="长期" onChange={(value) => update({ valid_until: value?.toISOString() ?? null })} /></Form.Item></Space>
         </>}
