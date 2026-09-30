@@ -10,6 +10,7 @@ import { PersonSelect } from "./PersonSelect";
 import { AuthorizationHistory } from "./AuthorizationHistory";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import { formatDateTime } from "../../shared/presentation/dateTime";
+import { PermissionCatalog } from "./PermissionGroups";
 
 export function OperationTable({ rows, data }: { rows: Operation[]; data: State }) {
   const source = (items: Schema["AuthorizationSource"][]) => items.length ? items.map((item, index) => <div key={index}>
@@ -81,6 +82,10 @@ export function PermissionManagementPage({ canManage }: { canManage: boolean }) 
         ]} />
       </> },
       { key: "people", label: "人员权限查询", children: <PersonQuery data={data} /> },
+      { key: "catalog", label: "权限目录", children: <>
+        <Alert type="info" showIcon title="先配置角色权限，再分配角色与数据范围" description="已接入表示业务会使用此配置校验；拟生效配置仅保留授权意图，不能据此认定已有实际业务权限。角色新增权限不会自动为既有授权增加数据范围。" style={{ marginBottom: 16 }} />
+        <PermissionCatalog permissions={data.catalog} />
+      </> },
       { key: "events", label: "变更记录", children: <AuthorizationHistory kind="events" onEvent={setEvent} /> },
     ]} />}
     {editor && data && <PermissionEditor initial={editor} data={data} onClose={() => setEditor(undefined)} onSaved={() => { setEditor(undefined); state.reload(); }} onDenied={state.deny} />}
