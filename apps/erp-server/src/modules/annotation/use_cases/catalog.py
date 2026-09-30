@@ -113,14 +113,15 @@ def requirements(actor, *, search="", offset=0, limit=50, status=None):
     return {"count": rows.count(), "items": list(rows.order_by("-id")[offset : offset + limit])}
 
 
-def available_requirements(actor, *, search="", offset=0, limit=50):
+def visible_available_requirements(actor, *, search=""):
     if (
         not actor.is_active
         or not (project_has_permission(actor, "annotation.view_project") or manages_projects(actor))
         or not active_person_id(actor)
     ):
         raise PermissionDenied
-    rows = (
+    search = search.strip()
+    return (
         ProjectRequirement.objects.filter(
             is_legacy=False,
             status="AVAILABLE",
@@ -133,6 +134,10 @@ def available_requirements(actor, *, search="", offset=0, limit=50):
         )
         .select_related("customer")
     )
+
+
+def available_requirements(actor, *, search="", offset=0, limit=50):
+    rows = visible_available_requirements(actor, search=search)
     return {"count": rows.count(), "items": list(rows.order_by("id")[offset : offset + limit])}
 
 

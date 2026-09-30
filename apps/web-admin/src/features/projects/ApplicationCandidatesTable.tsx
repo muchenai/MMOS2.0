@@ -1,0 +1,84 @@
+import { useCallback, useState } from "react";
+import { Alert, Button, Table, Typography } from "antd";
+import { ValueTag } from "@mmos/ui";
+import { EnumTag } from "../../shared/presentation/EnumTag";
+import { CodeValue } from "../../shared/presentation/DataValue";
+import { formatDateTime } from "../../shared/presentation/dateTime";
+import { api, type Schema } from "./api";
+import { ResourceState } from "./ResourceState";
+import { useResource } from "./useResource";
+
+type Candidate = Schema["ApplicationCandidate"];
+
+export function ApplicationCandidatesTable({
+  search,
+  canClaim,
+  navigate,
+}: {
+  search: string;
+  canClaim: boolean;
+  navigate: (path: string) => void;
+}) {
+  const [page, setPage] = useState(1);
+  const loader = useCallback(
+    (signal: AbortSignal) =>
+      api.applicationCandidates({ search, offset: (page - 1) * 20, limit: 20 }, signal),
+    [search, page],
+  );
+  const state = useResource(loader);
+
+  return (
+    <>
+      {(!canClaim || state.data?.can_claim === false) && (
+        <Alert type="info" showIcon title="当前账号尚未关联有效内部人员，关联后才能发起申请。" />
+      )}
+      {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : (
+        <Table<Candidate>
+          rowKey="row_key"
+          dataSource={state.data.items}
+          locale={{ emptyText: "暂无可申请项目或待完善申请" }}
+          scroll={{ x: 900 }}
+          pagination={{
+            current: page,
+            pageSize: 20,
+            total: state.data.count,
+            showSizeChanger: false,
+            onChange: (value) => {
+              setPage(value);
+              state.reload();
+            },
+          }}
+          columns={[
+            { title: "需求编号", dataIndex: "requirement_code", render: (value: string | null) => <CodeValue value={value} /> },
+            { title: "项目名称", dataIndex: "project_name" },
+            { title: "客户", dataIndex: "customer_name" },
+            { title: "PM", dataIndex: "pm_name", render: (value: string) => value || "—" },
+            {
+              title: "任务类型", dataIndex: "task_type",
+              render: (value: string) => value
+                ? <ValueTag label={value} detail={value} />
+                : <Typography.Text type="secondary">—</Typography.Text>,
+            },
+            {
+              title: "状态", key: "status",
+              render: (_, row) => <EnumTag domain={row.kind === "REQUIREMENT" ? "requirement" : "application"} value={row.status} />,
+            },
+            { title: "更新时间", dataIndex: "updated_at", render: formatDateTime },
+            {
+              title: "操作", key: "action",
+              render: (_, row) => (
+                <Button type="link" onClick={() => navigate(
+                  row.kind === "REQUIREMENT"
+                    ? `/requirements/${row.requirement_id}`
+                    : `/applications/${row.application_id}`,
+                )}>
+                  {row.kind === "REQUIREMENT" ? "查看并申请" : "继续填写"}
+                </Button>
+              ),
+            },
+          ]}
+        />
+      )}
+    </>
+  );
+}

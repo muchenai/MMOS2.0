@@ -9,6 +9,7 @@ from . import services
 from .project_status import ProjectStatus
 from .schemas import (
     ApplicationAction,
+    ApplicationCandidatePage,
     ApplicationReview,
     ApplicationUpdate,
     ApplicationWithdraw,
@@ -117,6 +118,11 @@ def submit_requirement(request, requirement_id: int, payload: RequirementSubmit)
 )
 def claim_requirement(request, requirement_id: int, payload: RequirementClaim):
     return services.claim_requirement(request.auth, requirement_id, payload.model_dump())
+
+
+@router.get("applications/candidates", response={200: ApplicationCandidatePage, **ERRORS})
+def application_candidates(request, search: str = "", offset: Offset = 0, limit: Limit = 50):
+    return services.application_candidates(request.auth, search=search, offset=offset, limit=limit)
 
 
 @router.get("applications/{application_id}", response={200: InitiationApplicationOut, **ERRORS})

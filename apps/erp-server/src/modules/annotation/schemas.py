@@ -156,6 +156,27 @@ class InitiationApplicationPage(Schema):
     items: list[InitiationApplicationOut]
 
 
+class ApplicationCandidate(Schema):
+    row_key: str
+    kind: Literal["REQUIREMENT", "APPLICATION"]
+    requirement_id: int
+    requirement_code: str | None
+    application_id: int | None
+    project_code: str | None
+    project_name: str
+    customer_name: str
+    pm_name: str
+    task_type: str
+    status: Literal["AVAILABLE", "EDITING", "RETURNED"]
+    updated_at: datetime
+
+
+class ApplicationCandidatePage(Schema):
+    count: int
+    can_claim: bool
+    items: list[ApplicationCandidate]
+
+
 class ApplicationUpdate(StrictSchema):
     version: PositiveId
     project_name: str | None = Field(default=None, max_length=200)

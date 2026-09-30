@@ -38,6 +38,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/applications/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Application Candidates */
+        get: operations["modules_annotation_api_application_candidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/applications/{application_id}": {
         parameters: {
             query?: never;
@@ -1227,6 +1244,51 @@ export interface components {
         ApplicationAction: {
             /** Version */
             version: number;
+        };
+        /** ApplicationCandidate */
+        ApplicationCandidate: {
+            /** Application Id */
+            application_id: number | null;
+            /** Customer Name */
+            customer_name: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "REQUIREMENT" | "APPLICATION";
+            /** Pm Name */
+            pm_name: string;
+            /** Project Code */
+            project_code: string | null;
+            /** Project Name */
+            project_name: string;
+            /** Requirement Code */
+            requirement_code: string | null;
+            /** Requirement Id */
+            requirement_id: number;
+            /** Row Key */
+            row_key: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "AVAILABLE" | "EDITING" | "RETURNED";
+            /** Task Type */
+            task_type: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** ApplicationCandidatePage */
+        ApplicationCandidatePage: {
+            /** Can Claim */
+            can_claim: boolean;
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["ApplicationCandidate"][];
         };
         /** ApplicationOut */
         ApplicationOut: {
@@ -3397,6 +3459,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InitiationApplicationPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_api_application_candidates: {
+        parameters: {
+            query?: {
+                search?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationCandidatePage"];
                 };
             };
             /** @description Unauthorized */

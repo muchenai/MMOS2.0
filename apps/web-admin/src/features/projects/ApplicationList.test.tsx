@@ -1,11 +1,15 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { ApplicationList } from "./ApplicationList";
+import type { Schema } from "./api";
 
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get } }));
 
 const application = {
+  can_edit: true, can_withdraw: true, can_review: false, can_submit: true,
+  can_direct_initiate: false, can_convert_to_direct: false, todo_id: null,
+  initiation_method: null, initiation: null, review_history: [], project_status: null,
   id: 9,
   requirement_id: 2,
   responsible_pm_id: 7,
@@ -18,22 +22,26 @@ const application = {
   created_at: "2026-09-24T08:00:00Z",
   updated_at: "2026-09-24T08:00:00Z",
 };
-const availableRequirement = {
-  id: 2,
-  name: "开放需求",
-  customer_id: 3,
-  business_type: "文本标注",
-  confidentiality_level: "",
+const draftCandidate: Schema["ApplicationCandidate"] = {
+  row_key: "APPLICATION:9", kind: "APPLICATION", requirement_id: 3,
+  requirement_code: "REQ-003", application_id: 9, project_code: null,
+  project_name: "语音标注试点", customer_name: "测试客户", pm_name: "测试 PM",
+  task_type: "标注", status: "EDITING", updated_at: "2026-09-24T08:00:00Z",
+};
+const availableRequirement: Schema["ApplicationCandidate"] = {
+  row_key: "REQUIREMENT:2", kind: "REQUIREMENT", requirement_id: 2,
+  requirement_code: "REQ-002", application_id: null, project_code: null,
+  project_name: "开放需求", customer_name: "测试客户", pm_name: "", task_type: "文本标注",
   status: "AVAILABLE",
-  version: 2,
+  updated_at: "2026-09-24T09:00:00Z",
 };
 const ok = (data: unknown) => ({ data, response: new Response() });
 
 beforeEach(() => {
   vi.resetAllMocks();
   get.mockImplementation((path: string) => Promise.resolve(ok(
-    path.endsWith("/requirements/available")
-      ? { count: 1, items: [availableRequirement] }
+    path.endsWith("/applications/candidates")
+      ? { count: 2, can_claim: true, items: [availableRequirement, draftCandidate] }
       : { count: 1, items: [application] },
   )));
 });
@@ -49,8 +57,8 @@ it("offers the three approved application stages", async () => {
 it("shows submitted applications separately from approved projects", async () => {
   const navigate = vi.fn();
   get.mockImplementation((path, config) => Promise.resolve(ok(
-    path.endsWith("/requirements/available")
-      ? { count: 0, items: [] }
+    path.endsWith("/applications/candidates")
+      ? { count: 0, can_claim: true, items: [] }
       : config.params.query.stage === "PENDING"
         ? { count: 1, items: [{ ...application, status: "SUBMITTED", snapshot: { ...application.snapshot, project_name: "待审项目" } }] }
         : config.params.query.stage === "APPROVED"
@@ -72,10 +80,12 @@ it("shows submitted applications separately from approved projects", async () =>
 });
 
 it("keeps drafts visible without exposing claimable requirements to an unlinked account", async () => {
+  get.mockResolvedValue(ok({ count: 1, can_claim: false, items: [draftCandidate] }));
   render(<ApplicationList navigate={vi.fn()} canClaim={false} />);
 
   expect(await screen.findByText("语音标注试点")).toBeInTheDocument();
   expect(screen.getByText("当前账号尚未关联有效内部人员，关联后才能发起申请。")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "查看并申请" })).not.toBeInTheDocument();
   expect(get).not.toHaveBeenCalledWith(
     "/api/v1/annotation-projects/requirements/available",
     expect.anything(),
@@ -88,11 +98,14 @@ it("shows available requirements and own drafts with their separate actions", as
 
   expect(await screen.findByText("语音标注试点")).toBeInTheDocument();
   expect(await screen.findByText("开放需求")).toBeInTheDocument();
+  expect(screen.getAllByRole("table")).toHaveLength(1);
+  expect(screen.queryByRole("heading", { name: "待完善的申请" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "可承接需求" })).not.toBeInTheDocument();
   expect(screen.getByText("草稿")).toBeInTheDocument();
-  expect(screen.getByText(/2026/)).toBeInTheDocument();
+  expect(screen.getAllByText(/2026/)).toHaveLength(2);
   expect(get).toHaveBeenCalledWith(
-    "/api/v1/annotation-projects/applications",
-    expect.objectContaining({ params: { query: { stage: "ACTIONABLE", search: "", offset: 0, limit: 20 } } }),
+    "/api/v1/annotation-projects/applications/candidates",
+    expect.objectContaining({ params: { query: { search: "", offset: 0, limit: 20 } } }),
   );
 
   fireEvent.click(screen.getByRole("button", { name: "继续填写" }));
@@ -102,26 +115,27 @@ it("shows available requirements and own drafts with their separate actions", as
 });
 
 it("shows an empty list", async () => {
-  get.mockResolvedValue(ok({ count: 0, items: [] }));
+  get.mockResolvedValue(ok({ count: 0, can_claim: true, items: [] }));
   render(<ApplicationList navigate={vi.fn()} />);
 
-  expect(await screen.findByText("暂无待完善申请")).toBeInTheDocument();
-  expect(await screen.findByText("暂无可申请的需求")).toBeInTheDocument();
+  expect(await screen.findByText("暂无可申请项目或待完善申请")).toBeInTheDocument();
 });
 
 it("requests the next server page", async () => {
-  get.mockImplementation((path, config) => Promise.resolve(ok(
-    path.endsWith("/requirements/available")
-      ? { count: 0, items: [] }
-      : { count: 21, items: [{ ...application, id: config.params.query.offset === 0 ? 9 : 10, snapshot: { ...application.snapshot, project_name: config.params.query.offset === 0 ? "语音标注试点" : "第二页项目" } }] },
-  )));
+  get.mockImplementation((_path, config) => Promise.resolve(ok({
+    count: 21, can_claim: true, items: [{ ...draftCandidate,
+      row_key: config.params.query.offset === 0 ? "APPLICATION:9" : "APPLICATION:10",
+      application_id: config.params.query.offset === 0 ? 9 : 10,
+      project_name: config.params.query.offset === 0 ? "语音标注试点" : "第二页项目",
+    }],
+  })));
   render(<ApplicationList navigate={vi.fn()} />);
 
   await screen.findByText("语音标注试点");
   fireEvent.click(screen.getByRole("listitem", { name: "2" }));
   await waitFor(() => expect(get).toHaveBeenCalledWith(
-    "/api/v1/annotation-projects/applications",
-    expect.objectContaining({ params: { query: { stage: "ACTIONABLE", search: "", offset: 20, limit: 20 } } }),
+    "/api/v1/annotation-projects/applications/candidates",
+    expect.objectContaining({ params: { query: { search: "", offset: 20, limit: 20 } } }),
   ));
   expect(await screen.findByText("第二页项目")).toBeInTheDocument();
 });
@@ -129,15 +143,13 @@ it("requests the next server page", async () => {
 it("clears stale rows and offers retry when the next page fails", async () => {
   let secondPageAttempts = 0;
   let failSecondPage: ((reason?: unknown) => void) | undefined;
-  get.mockImplementation((path, config) => {
-    if (path.endsWith("/requirements/available"))
-      return Promise.resolve(ok({ count: 0, items: [] }));
+  get.mockImplementation((_path, config) => {
     if (config.params.query.offset === 0)
-      return Promise.resolve(ok({ count: 21, items: [application] }));
+      return Promise.resolve(ok({ count: 21, can_claim: true, items: [draftCandidate] }));
     secondPageAttempts += 1;
     if (secondPageAttempts === 1)
       return new Promise((_resolve, reject) => { failSecondPage = reject; });
-    return Promise.resolve(ok({ count: 21, items: [{ ...application, id: 10, snapshot: { ...application.snapshot, project_name: "重试后的项目" } }] }));
+    return Promise.resolve(ok({ count: 21, can_claim: true, items: [{ ...draftCandidate, row_key: "APPLICATION:10", application_id: 10, project_name: "重试后的项目" }] }));
   });
   render(<ApplicationList navigate={vi.fn()} />);
 
@@ -145,8 +157,8 @@ it("clears stale rows and offers retry when the next page fails", async () => {
   fireEvent.click(screen.getByRole("listitem", { name: "2" }));
 
   await waitFor(() => expect(get).toHaveBeenCalledWith(
-    "/api/v1/annotation-projects/applications",
-    expect.objectContaining({ params: { query: { stage: "ACTIONABLE", search: "", offset: 20, limit: 20 } } }),
+    "/api/v1/annotation-projects/applications/candidates",
+    expect.objectContaining({ params: { query: { search: "", offset: 20, limit: 20 } } }),
   ));
   expect(screen.queryByText("语音标注试点")).not.toBeInTheDocument();
   await act(async () => failSecondPage?.(new Error("第二页加载失败")));
@@ -155,20 +167,18 @@ it("clears stale rows and offers retry when the next page fails", async () => {
   fireEvent.click(screen.getByRole("button", { name: /刷\s*新/ }));
   expect(await screen.findByText("重试后的项目")).toBeInTheDocument();
   expect(get).toHaveBeenCalledWith(
-    "/api/v1/annotation-projects/applications",
-    expect.objectContaining({ params: { query: { stage: "ACTIONABLE", search: "", offset: 20, limit: 20 } } }),
+    "/api/v1/annotation-projects/applications/candidates",
+    expect.objectContaining({ params: { query: { search: "", offset: 20, limit: 20 } } }),
   );
 });
 
 it("offers retry after a failed request", async () => {
   let attempts = 0;
-  get.mockImplementation((path) => {
-    if (path.endsWith("/requirements/available"))
-      return Promise.resolve(ok({ count: 0, items: [] }));
+  get.mockImplementation(() => {
     attempts += 1;
     return attempts === 1
       ? Promise.reject(new Error("网络中断"))
-      : Promise.resolve(ok({ count: 1, items: [application] }));
+      : Promise.resolve(ok({ count: 1, can_claim: true, items: [draftCandidate] }));
   });
   render(<ApplicationList navigate={vi.fn()} />);
 

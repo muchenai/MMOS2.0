@@ -84,6 +84,60 @@ test("overview is one real API table and approval replaces the pending row", asy
   }
 });
 
+test("application candidates use one real API table and replace a claimed requirement with a draft", async ({ browser }) => {
+  test.setTimeout(90_000);
+  const admin = await session(browser, "permission_admin");
+  const pmo = await session(browser, "pmo");
+  const pm = await session(browser, "pm1");
+  try {
+    const customer = await write(admin, `${base}customers`, { customer_name: "申请单表合成客户" });
+    async function prepare(name: string) {
+      const requirement = await write(pmo, `${base}requirements`, {
+        name, customer_id: customer.customer_id, business_type: "文本", pricing_method: "按量",
+        source_text: "申请单表机密原文",
+      });
+      return write(pmo, `${base}requirements/${requirement.id}/submit`, { version: requirement.version });
+    }
+    const open = await prepare("申请单表开放需求");
+    const claimed = await prepare("申请单表草稿项目");
+    const draft = await write(pm, `${base}requirements/${claimed.id}/claim`, {
+      version: claimed.version, idempotency_key: `candidates-${claimed.id}`,
+    });
+    const page = await pm.newPage();
+    await page.goto("/applications");
+    await page.getByRole("searchbox", { name: "搜索立项申请" }).fill("申请单表");
+    await page.getByRole("searchbox", { name: "搜索立项申请" }).press("Enter");
+    await expect(page.getByRole("row", { name: /申请单表草稿项目/ })).toBeVisible();
+    await expect(page.getByRole("row", { name: /申请单表开放需求/ })).toBeVisible();
+    await expect(page.getByRole("table")).toHaveCount(1);
+    await expect(page.getByRole("heading", { name: "待完善的申请" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "可承接需求" })).toHaveCount(0);
+    await expect(page.getByText("申请单表机密原文")).toHaveCount(0);
+    await page.getByRole("row", { name: /申请单表草稿项目/ }).getByRole("button", { name: "继续填写" }).click();
+    await expect(page).toHaveURL(new RegExp(`/applications/${draft.id}$`));
+    await page.goto("/applications");
+    await page.getByRole("searchbox", { name: "搜索立项申请" }).fill("申请单表");
+    await page.getByRole("searchbox", { name: "搜索立项申请" }).press("Enter");
+    await page.getByRole("row", { name: /申请单表开放需求/ }).getByRole("button", { name: "查看并申请" }).click();
+    await expect(page).toHaveURL(new RegExp(`/requirements/${open.id}$`));
+    await write(pm, `${base}requirements/${open.id}/claim`, {
+      version: open.version, idempotency_key: `candidates-${open.id}`,
+    });
+    await page.goto("/applications");
+    await page.getByRole("searchbox", { name: "搜索立项申请" }).fill("申请单表");
+    await page.getByRole("searchbox", { name: "搜索立项申请" }).press("Enter");
+    const row = page.getByRole("row", { name: /申请单表开放需求/ });
+    await expect(row).toHaveCount(1);
+    await expect(row.getByRole("button", { name: "继续填写" })).toBeVisible();
+    await expect(row.getByRole("button", { name: "查看并申请" })).toHaveCount(0);
+    const candidates = await pm.request.get(`${base}applications/candidates?search=${encodeURIComponent("申请单表")}`);
+    expect(candidates.status()).toBe(200);
+    expect((await candidates.json()).count).toBe(2);
+  } finally {
+    await admin.close(); await pmo.close(); await pm.close();
+  }
+});
+
 test("PM review, failed trial retrospective, and PMO direct initiation", async ({ browser }) => {
   test.setTimeout(120_000);
   const admin = await session(browser, "permission_admin");

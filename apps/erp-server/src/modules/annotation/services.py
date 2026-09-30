@@ -1,6 +1,7 @@
 """标注项目全流程的用例、事务、权限校验和跨模块公开服务。"""
 
 from .use_cases.access import capabilities
+from .use_cases.application_candidates import application_candidates
 from .use_cases.applications import (
     application_detail,
     applications,
@@ -74,6 +75,7 @@ __all__ = [
     "application_detail",
     "direct_initiate_application",
     "applications",
+    "application_candidates",
     "save_application",
     "submit_application",
     "withdraw_application",

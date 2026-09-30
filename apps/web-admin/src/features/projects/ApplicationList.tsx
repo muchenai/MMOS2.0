@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Input, Tabs } from "antd";
 import { EntityListPage } from "@mmos/ui";
 import { ApplicationStageTable } from "./ApplicationStageTable";
-import { AvailableRequirementsTable } from "./AvailableRequirementsTable";
+import { ApplicationCandidatesTable } from "./ApplicationCandidatesTable";
 
 export function ApplicationList({
   navigate,
@@ -39,16 +39,8 @@ export function ApplicationList({
                 <p className="application-stage-description">
                   可承接需求尚未生成项目。草稿和退回申请可从此继续填写。
                 </p>
-                <h2>待完善的申请</h2>
-                <ApplicationStageTable
-                  key={`actionable-${search}`}
-                  stage="ACTIONABLE"
-                  search={search}
-                  navigate={navigate}
-                />
-                <h2>可承接需求</h2>
-                <AvailableRequirementsTable
-                  key={`requirements-${search}`}
+                <ApplicationCandidatesTable
+                  key={`candidates-${search}`}
                   canClaim={canClaim}
                   search={search}
                   navigate={navigate}

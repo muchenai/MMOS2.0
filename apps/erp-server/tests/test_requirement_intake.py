@@ -9,6 +9,8 @@ from modules.iam.services import provision_access
 
 pytestmark = pytest.mark.django_db
 
+CANDIDATES = "/api/v1/annotation-projects/applications/candidates"
+
 
 def _actor(employee_no, *, admin=False, permissions=()):
     from django.contrib.auth.models import Permission
@@ -812,3 +814,184 @@ def test_unlinked_pm_cannot_claim_even_with_project_permission():
         content_type="application/json",
     )
     assert response.status_code == 403
+
+
+@pytest.fixture
+def candidate_setup():
+    pmo = _actor("CANDIDATE-PMO", admin=True)
+    pm = _actor("CANDIDATE-PM", permissions=("annotation.view_project",))
+    person = Person.objects.create(employee_no="CANDIDATE-PM", name="候选PM")
+    response = pmo.post(
+        "/api/v1/iam/person-links",
+        {"user_id": pm.session["_auth_user_id"], "person_id": person.pk},
+        content_type="application/json",
+    )
+    assert response.status_code == 200, response.content
+    customer = Customer.objects.create(
+        customer_code="CANDIDATE", customer_name="候选客户", project_prefix="CANDIDATE"
+    )
+    available = ProjectRequirement.objects.create(
+        name="候选开放需求",
+        requirement_code="REQ-CANDIDATE",
+        customer=customer,
+        business_type="文本标注",
+        status="AVAILABLE",
+        is_legacy=False,
+        source_text="机密原始需求正文",
+    )
+    claimed = ProjectRequirement.objects.create(
+        name="候选原需求",
+        customer=customer,
+        status="CLAIMED",
+        is_legacy=False,
+    )
+    draft = ProjectInitiationRequest.objects.create(
+        requirement=claimed,
+        actor_id=pm.session["_auth_user_id"],
+        responsible_pm=person,
+        status="EDITING",
+        snapshot={
+            "project_name": "候选草稿项目",
+            "customer_name": "候选客户",
+            "pm_name": "候选PM",
+            "task_type": "文本标注",
+            "source_text": "机密申请快照",
+        },
+    )
+    return pmo, pm, person, available, draft
+
+
+def test_candidates_share_pagination_search_and_only_safe_list_fields(candidate_setup):
+    from datetime import UTC, datetime
+
+    _, pm, _, available, draft = candidate_setup
+    same_time = datetime(2026, 9, 30, 0, 0, tzinfo=UTC)
+    ProjectRequirement.objects.filter(pk=available.pk).update(updated_at=same_time)
+    ProjectInitiationRequest.objects.filter(pk=draft.pk).update(updated_at=same_time)
+    response = pm.get(CANDIDATES, {"search": " 候选 ", "limit": 1})
+    assert response.status_code == 200, response.content
+    first = response.json()
+    second = pm.get(CANDIDATES, {"search": "候选", "limit": 1, "offset": 1}).json()
+    assert first["count"] == second["count"] == 2
+    assert first["can_claim"] is True
+    items = first["items"] + second["items"]
+    assert {row["row_key"] for row in items} == {
+        f"REQUIREMENT:{available.pk}",
+        f"APPLICATION:{draft.pk}",
+    }
+    assert {row["project_name"] for row in items} == {"候选开放需求", "候选草稿项目"}
+    assert all(row["project_code"] is None for row in items)
+    assert all("snapshot" not in row and "source_text" not in row for row in items)
+    assert "机密" not in str(items)
+    assert pm.get(CANDIDATES, {"search": "REQ-CANDIDATE"}).json()["count"] == 1
+    assert pm.get(CANDIDATES, {"search": "草稿"}).json()["count"] == 1
+    assert pm.get(CANDIDATES, {"search": "不存在"}).json()["count"] == 0
+    assert pm.get(CANDIDATES, {"offset": -1}).status_code == 422
+    assert pm.get(CANDIDATES, {"limit": 101}).status_code == 422
+
+
+def test_candidates_never_expose_others_drafts_even_to_pmo(candidate_setup):
+    pmo, pm, person, available, draft = candidate_setup
+    outsider = _actor("CANDIDATE-OTHER", permissions=("annotation.view_project",))
+    other_person = Person.objects.create(employee_no="CANDIDATE-OTHER", name="其他PM")
+    pmo.post(
+        "/api/v1/iam/person-links",
+        {"user_id": outsider.session["_auth_user_id"], "person_id": other_person.pk},
+        content_type="application/json",
+    )
+    for status in ("EDITING", "RETURNED", "SUBMITTED", "APPROVED", "WITHDRAWN"):
+        ProjectInitiationRequest.objects.create(
+            requirement=draft.requirement,
+            actor_id=outsider.session["_auth_user_id"],
+            responsible_pm=other_person,
+            status=status,
+            snapshot={"project_name": f"其他{status}"},
+        )
+    # Submitted/approved/withdrawn applications do not belong in the actionable tab.
+    ProjectInitiationRequest.objects.create(
+        requirement=draft.requirement,
+        actor_id=pm.session["_auth_user_id"],
+        responsible_pm=person,
+        status="SUBMITTED",
+        snapshot={"project_name": "本人已提交"},
+    )
+    mine = pm.get(CANDIDATES)
+    assert mine.status_code == 200, mine.content
+    assert {row["row_key"] for row in mine.json()["items"]} == {
+        f"REQUIREMENT:{available.pk}",
+        f"APPLICATION:{draft.pk}",
+    }
+    admin_page = pmo.get(CANDIDATES)
+    assert admin_page.status_code == 200, admin_page.content
+    assert admin_page.json() == {"can_claim": False, "count": 0, "items": []}
+    draft.status = "RETURNED"
+    draft.save(update_fields=["status"])
+    assert "RETURNED" in {row["status"] for row in pm.get(CANDIDATES).json()["items"]}
+
+
+def test_candidates_unlinked_admin_keeps_own_draft_without_claimable_requirements(candidate_setup):
+    pmo, _, person, _, draft = candidate_setup
+    draft.actor_id = pmo.session["_auth_user_id"]
+    draft.responsible_pm = person
+    draft.save(update_fields=["actor", "responsible_pm"])
+    response = pmo.get(CANDIDATES)
+    assert response.status_code == 200, response.content
+    assert response.json()["can_claim"] is False
+    assert [row["row_key"] for row in response.json()["items"]] == [f"APPLICATION:{draft.pk}"]
+    denied = _actor("CANDIDATE-NO-PERMISSION")
+    assert denied.get(CANDIDATES).status_code == 403
+    assert Client().get(CANDIDATES).status_code == 401
+
+
+def test_candidates_hide_invalid_requirements_and_replace_claimed_row(candidate_setup):
+    _, pm, _, available, draft = candidate_setup
+    for status in ("ACTIVE", "DRAFT", "INCOMPLETE", "CLAIMED"):
+        ProjectRequirement.objects.create(
+            name=f"不可承接{status}",
+            customer=available.customer,
+            status=status,
+            is_legacy=False,
+        )
+    ProjectRequirement.objects.create(
+        name="历史需求",
+        customer=available.customer,
+        status="AVAILABLE",
+        is_legacy=True,
+    )
+    inactive_customer = Customer.objects.create(
+        customer_code="INACTIVE",
+        customer_name="停用客户",
+        project_prefix="INACTIVE",
+        status="INACTIVE",
+    )
+    ProjectRequirement.objects.create(
+        name="客户停用需求",
+        customer=inactive_customer,
+        status="AVAILABLE",
+        is_legacy=False,
+    )
+    assert pm.get(CANDIDATES).json()["count"] == 2
+    claim = pm.post(
+        f"/api/v1/annotation-projects/requirements/{available.pk}/claim",
+        {"version": available.version, "idempotency_key": "candidate-claim"},
+        content_type="application/json",
+    )
+    assert claim.status_code == 200, claim.content
+    page = pm.get(CANDIDATES).json()
+    assert page["count"] == 2
+    assert {row["row_key"] for row in page["items"]} == {
+        f"APPLICATION:{draft.pk}",
+        f"APPLICATION:{claim.json()['id']}",
+    }
+    withdraw = pm.post(
+        f"/api/v1/annotation-projects/applications/{claim.json()['id']}/withdraw",
+        {"version": claim.json()["version"], "reason": "候选列表验收"},
+        content_type="application/json",
+    )
+    assert withdraw.status_code == 200, withdraw.content
+    page = pm.get(CANDIDATES).json()
+    assert page["count"] == 2
+    assert {row["row_key"] for row in page["items"]} == {
+        f"APPLICATION:{draft.pk}",
+        f"REQUIREMENT:{available.pk}",
+    }
