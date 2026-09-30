@@ -1,5 +1,5 @@
 {
-  "name": "@enterprise-erp/web-admin",
+  "name": "@mmos/web-admin",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -13,8 +13,8 @@
   },
   "dependencies": {
     "@ant-design/icons": "^6.0.0",
-    "@enterprise-erp/api-client": "workspace:*",
-    "@enterprise-erp/ui": "workspace:*",
+    "@mmos/api-client": "workspace:*",
+    "@mmos/ui": "workspace:*",
     "antd": "^6.0.0",
     "dayjs": "^1.11.23",
     "react": "^19.2.0",

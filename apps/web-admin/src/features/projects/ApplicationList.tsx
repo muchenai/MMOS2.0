@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Input, Tabs } from "antd";
-import { EntityListPage } from "@enterprise-erp/ui";
+import { EntityListPage } from "@mmos/ui";
 import { ApplicationStageTable } from "./ApplicationStageTable";
 import { AvailableRequirementsTable } from "./AvailableRequirementsTable";
 

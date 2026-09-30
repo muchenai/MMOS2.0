@@ -1,4 +1,4 @@
-# Enterprise ERP Engineering Rules
+# MMOS Engineering Rules
 
 本文件是本仓库后续开发的工程约束。用户最新明确要求优先于本文件；技术基线变更时必须同步 README、依赖配置和 ADR。
 

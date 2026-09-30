@@ -1,4 +1,4 @@
-import type { components } from "@enterprise-erp/api-client";
+import type { components } from "@mmos/api-client";
 import { erpApi } from "../../shared/api/client";
 
 export type Schema = components["schemas"];

@@ -1,5 +1,5 @@
 {
-  "name": "enterprise-erp",
+  "name": "mmos",
   "private": true,
   "packageManager": "pnpm@10.27.0",
   "engines": {
@@ -7,14 +7,14 @@
     "pnpm": "10.27.0"
   },
   "scripts": {
-    "dev:web": "pnpm --filter @enterprise-erp/web-admin dev",
+    "dev:web": "pnpm --filter @mmos/web-admin dev",
     "lint": "pnpm -r --if-present lint",
-    "build:web": "pnpm --filter @enterprise-erp/web-admin build",
-    "test:web": "pnpm --filter @enterprise-erp/web-admin test",
-    "test:e2e": "pnpm --filter @enterprise-erp/e2e test",
+    "build:web": "pnpm --filter @mmos/web-admin build",
+    "test:web": "pnpm --filter @mmos/web-admin test",
+    "test:e2e": "pnpm --filter @mmos/e2e test",
     "test:e2e:project": "uv run --project apps/erp-server python tests/e2e/run-project-e2e.py",
     "openapi:export": "cd apps/erp-server && uv run python scripts/export_openapi.py --output ../../contracts/openapi/schema.json",
-    "api-client:generate": "pnpm openapi:export && pnpm --filter @enterprise-erp/api-client generate",
+    "api-client:generate": "pnpm openapi:export && pnpm --filter @mmos/api-client generate",
     "contracts:check": "node scripts/check-contracts.mjs",
     "verify:frontend": "pnpm lint && pnpm typecheck && pnpm test:web && pnpm build:web",
     "verify:backend": "cd apps/erp-server && uv run ruff check . && uv run ruff format --check . && uv run python manage.py check && uv run python manage.py makemigrations --check --dry-run && uv run pytest",

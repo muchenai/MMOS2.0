@@ -1,4 +1,4 @@
-import { ValueTag } from "@enterprise-erp/ui";
+import { ValueTag } from "@mmos/ui";
 import { enumPresentation, type EnumDomain } from "./enumPresentation";
 
 export function EnumTag({ domain, value }: { domain: EnumDomain; value: string | null | undefined }) {

@@ -1,6 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 
 async function authorizeHr(page: Page) {
+  await page.route("**/api/v1/approvals/todos/count", (route) =>
+    route.fulfill({ json: { count: 0 } }),
+  );
   await page.route("**/api/v1/iam/session", (route) =>
     route.fulfill({
       json: {

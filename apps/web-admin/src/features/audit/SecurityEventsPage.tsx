@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button, Table } from "antd";
-import { EntityListPage, PageState } from "@enterprise-erp/ui";
-import type { components } from "@enterprise-erp/api-client";
+import { EntityListPage, PageState } from "@mmos/ui";
+import type { components } from "@mmos/api-client";
 import { erpApi } from "../../shared/api/client";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import { CodeValue } from "../../shared/presentation/DataValue";

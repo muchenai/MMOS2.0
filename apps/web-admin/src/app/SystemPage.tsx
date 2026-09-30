@@ -1,6 +1,6 @@
 import { lazy } from "react";
 import { Typography } from "antd";
-import { ObjectDetailPage } from "@enterprise-erp/ui";
+import { ObjectDetailPage } from "@mmos/ui";
 
 const SystemBoundaryTable = lazy(() =>
   import("../features/system-overview/SystemBoundaryTable").then((module) => ({

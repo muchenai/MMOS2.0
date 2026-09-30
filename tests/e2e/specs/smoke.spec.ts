@@ -1,9 +1,10 @@
 import { expect, test } from "@playwright/test";
 
-test("loads the ERP shell", async ({ page }, testInfo) => {
+test("loads the MMOS shell", async ({ page }, testInfo) => {
   await page.goto("/");
+  await expect(page).toHaveTitle("MMOS");
   await expect(
-    page.getByRole("heading", { name: "Enterprise ERP" }),
+    page.getByRole("heading", { name: "MMOS" }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "重新检查登录状态" }),
@@ -88,6 +89,7 @@ test("authorized layout navigates and logs out", async ({ page }, testInfo) => {
   );
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "工作台" })).toBeVisible();
+  await expect(page.locator(".erp-brand")).toContainText("MMOS");
   await expect(page.getByText("项目中心")).toBeVisible();
   await page.getByText("项目中心").click();
   await expect(
@@ -139,6 +141,9 @@ test("authorized layout navigates and logs out", async ({ page }, testInfo) => {
 
 test("mobile shell and unauthorized audit route", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("**/api/v1/approvals/todos/count", (route) =>
+    route.fulfill({ json: { count: 0 } }),
+  );
   await page.route("**/api/v1/iam/session", (route) =>
     route.fulfill({
       json: {

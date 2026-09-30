@@ -1,5 +1,5 @@
 {
-  "name": "@enterprise-erp/e2e",
+  "name": "@mmos/e2e",
   "version": "0.1.0",
   "private": true,
   "type": "module",

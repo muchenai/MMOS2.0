@@ -35,7 +35,7 @@ export default defineConfig({
     },
     {
       command:
-        "pnpm --filter @enterprise-erp/web-admin dev --host 127.0.0.1 --port 4175 --strictPort",
+        "pnpm --filter @mmos/web-admin dev --host 127.0.0.1 --port 4175 --strictPort",
       url: "http://127.0.0.1:4175",
       env: { ERP_API_PROXY: "http://127.0.0.1:18082" },
       reuseExistingServer: false,

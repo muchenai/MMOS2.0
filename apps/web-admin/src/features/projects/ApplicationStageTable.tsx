@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { Button, Space, Table, Typography } from "antd";
-import { ValueTag } from "@enterprise-erp/ui";
+import { ValueTag } from "@mmos/ui";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import { CodeValue } from "../../shared/presentation/DataValue";
 import { formatDateTime } from "../../shared/presentation/dateTime";

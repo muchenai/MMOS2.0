@@ -1,5 +1,5 @@
 import { Descriptions, Form, Input, InputNumber, Select } from "antd";
-import { ValueTag } from "@enterprise-erp/ui";
+import { ValueTag } from "@mmos/ui";
 import { display, safeLink, type Field } from "./fieldDefinitions";
 
 export function FieldInputs({ fields, compact = false }: { fields: Field[]; compact?: boolean }) {

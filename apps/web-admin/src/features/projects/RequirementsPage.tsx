@@ -14,7 +14,7 @@ import {
   FilterPanel,
   ObjectDetailPage,
   ValueTag,
-} from "@enterprise-erp/ui";
+} from "@mmos/ui";
 import { api, options, type Schema } from "./api";
 import { FieldDetails, FieldInputs } from "./Fields";
 import { pickFields, requirementGroups } from "./fieldDefinitions";

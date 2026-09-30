@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
 import { OperationTable, PermissionManagementPage } from "./PermissionManagementPage";
@@ -19,11 +19,14 @@ it("saves an edited role with its preview token and only writable fields", async
   render(<AppProviders><PermissionManagementPage canManage /></AppProviders>);
   expect((await screen.findByText("启用配置")).closest(".erp-value-tag")).not.toBeNull();
   fireEvent.click(await screen.findByRole("button", { name: /^编\s*辑$/ }));
-  fireEvent.change(screen.getByRole("textbox", { name: "变更原因" }), { target: { value: "修订" } });
-  fireEvent.click(screen.getByRole("button", { name: "预览影响" }));
-  await waitFor(() => expect(screen.getByRole("button", { name: "确认保存配置" })).toBeEnabled());
+  const dialog = await screen.findByRole("dialog", { name: "角色配置" });
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "变更原因" }), { target: { value: "修订" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "预览影响" }));
+  expect(await within(dialog).findByText("影响预览：0 人 · 配置版本 1", {}, { timeout: 5_000 })).toBeInTheDocument();
+  const saveButton = within(dialog).getByRole("button", { name: "确认保存配置" });
+  expect(saveButton).toBeEnabled();
   expect(post.mock.calls[0][1].body).not.toHaveProperty("version");
-  fireEvent.click(screen.getByRole("button", { name: "确认保存配置" }));
+  fireEvent.click(saveButton);
   await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/iam/authorization/save", { body: expect.objectContaining({ id: 3, name: "旧角色", preview_token: "token", reason: "修订" }) }));
 });
 it("explains the net scope and preserves both inherited grants and person denies", () => {

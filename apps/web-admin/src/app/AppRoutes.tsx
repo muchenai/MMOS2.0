@@ -1,5 +1,5 @@
 import { lazy, type ReactNode } from "react";
-import { PageState } from "@enterprise-erp/ui";
+import { PageState } from "@mmos/ui";
 import type { Capabilities, Schema } from "../features/projects/api";
 import { AccountPage } from "./AccountPage";
 import { SystemPage } from "./SystemPage";

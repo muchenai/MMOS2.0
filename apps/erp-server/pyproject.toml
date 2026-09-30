@@ -1,5 +1,5 @@
 [project]
-name = "enterprise-erp-server"
+name = "mmos-server"
 version = "0.1.0"
 description = "Django ERP modular monolith"
 readme = "README.md"

@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { SearchOutlined } from "@ant-design/icons";
 import { Alert, Button, Input, Table, Tabs, Typography, type TableProps } from "antd";
-import { EntityListPage } from "@enterprise-erp/ui";
+import { EntityListPage } from "@mmos/ui";
 import { CodeValue } from "../../shared/presentation/DataValue";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import { api, type Project, type Schema } from "./api";
