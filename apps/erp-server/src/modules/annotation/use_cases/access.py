@@ -28,6 +28,14 @@ def capabilities(actor):
     person_id = active_person_id(actor)
     pmo = manages_projects(actor)
     return {
+        "can_view_settlement": project_has_permission(actor, "annotation.view_settlement")
+        and project_has_permission(actor, "annotation.view_project"),
+        "can_manage_settlement": project_has_permission(actor, "annotation.manage_settlement")
+        and project_has_permission(actor, "annotation.view_settlement")
+        and project_has_permission(actor, "annotation.view_project"),
+        "can_record_receipt": project_has_permission(actor, "annotation.record_receipt")
+        and project_has_permission(actor, "annotation.view_settlement")
+        and project_has_permission(actor, "annotation.view_project"),
         "can_direct_create_project": bool(project_direct_eligibility(actor)),
         "can_view_projects": project_has_permission(actor, "annotation.view_project"),
         "can_edit_projects": bool(
@@ -147,7 +155,13 @@ def project_snapshot(project):
 
 
 def project_result(actor, project):
+    from .delivery import project_progress
+
     result = project_snapshot(project)
+    progress = project_progress(actor, project)
+    if progress["overdue_amount"] is not None:
+        progress["overdue_amount"] = str(progress["overdue_amount"])
+    result.update(progress)
     result.pop("parent_id")
     mutable = project.status not in TERMINAL_PROJECT_STATUSES and not project.is_legacy
     pmo = manages_projects(actor)

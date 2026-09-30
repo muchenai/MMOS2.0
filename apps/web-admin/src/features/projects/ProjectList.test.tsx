@@ -48,7 +48,7 @@ it("shows the requested project master columns, current phase and sticky identif
 
   expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
     "项目编号", "项目名称", "客户", "PM", "任务类型", "项目状态", "密级",
-    "风险等级", "起始日期", "结束日期", "项目阶段",
+    "风险等级", "起始日期", "结束日期", "项目阶段", "验收进度", "开票进度", "回款进度", "逾期未收（元）",
   ]);
   expect(screen.getByRole("columnheader", { name: "项目编号" })).toHaveClass("ant-table-cell-fix-start");
   expect(screen.getByRole("columnheader", { name: "项目名称" })).toHaveClass("ant-table-cell-fix-start");
@@ -110,3 +110,19 @@ it("applies column visibility only on save and restores it for the same browser 
   await screen.findByText("暂无项目");
   expect(screen.queryByRole("columnheader", { name: "客户" })).not.toBeInTheDocument();
 }, 30000);
+
+it("sends combined acceptance and overdue filters and clears them", async () => {
+  get.mockResolvedValue({ data: { count: 0, items: [] }, response: new Response() });
+  render(<ProjectList manageAll canViewFinance navigate={vi.fn()} userId={8} />);
+  await screen.findByText("暂无项目");
+  fireEvent.click(screen.getByRole("button", { name: "筛选" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "有待处理验收" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "存在逾期回款" }));
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(
+    expect.stringContaining("/projects"),
+    expect.objectContaining({ params: { query: expect.objectContaining({ pending_acceptance: true, overdue_only: true }) }, signal: expect.any(AbortSignal) }),
+  ));
+  fireEvent.click(screen.getByRole("button", { name: "清除条件" }));
+  expect(screen.getByRole("checkbox", { name: "有待处理验收" })).not.toBeChecked();
+  expect(screen.getByRole("checkbox", { name: "存在逾期回款" })).not.toBeChecked();
+});

@@ -6,6 +6,8 @@ from ninja import Router
 from erp_server.business import ERRORS, PositiveId
 
 from . import services
+from .acceptance_api import router as acceptance_router
+from .delivery_api import router as delivery_router
 from .project_status import ProjectStatus
 from .schemas import (
     ApplicationAction,
@@ -46,10 +48,14 @@ from .schemas import (
     TrialRetrospectiveStart,
     VoidInput,
 )
+from .settlement_api import router as settlement_router
 from .trial_resources_api import router as trial_resources_router
 
 router = Router(tags=["annotation-projects"])
 router.add_router("", trial_resources_router)
+router.add_router("", acceptance_router)
+router.add_router("", settlement_router)
+router.add_router("", delivery_router)
 
 
 @router.get("capabilities", response={200: Capabilities, **ERRORS})
@@ -233,6 +239,10 @@ def projects(
     confidentiality_level: str | None = None,
     date_from: date | None = None,
     date_to: date | None = None,
+    pending_acceptance: bool = False,
+    invoice_status: Literal["UNINVOICED", "PARTIAL", "INVOICED"] | None = None,
+    receipt_status: Literal["UNPAID", "PARTIAL", "PAID"] | None = None,
+    overdue_only: bool = False,
 ):
     return services.projects(
         request.auth,
@@ -245,6 +255,10 @@ def projects(
         confidentiality_level=confidentiality_level,
         date_from=date_from,
         date_to=date_to,
+        pending_acceptance=pending_acceptance,
+        invoice_status=invoice_status,
+        receipt_status=receipt_status,
+        overdue_only=overdue_only,
         offset=offset,
         limit=limit,
     )

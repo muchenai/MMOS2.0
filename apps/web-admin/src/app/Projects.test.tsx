@@ -103,6 +103,7 @@ beforeEach(() => {
         },
       });
     if (path.endsWith("capabilities")) return ok(capabilities);
+    if (path.endsWith("/settlement-summary")) return ok({ project_id: 1, project_status: "WAITING_TRIAL", project_version: 1, acceptance_summary: "无验收批次", invoice_status: "HIDDEN", receipt_status: "HIDDEN", accepted_amount: null, invoiced_amount: null, received_amount: null, outstanding_amount: null, overdue_amount: null, unallocated_amount: null, batches: [], can_view_finance: false, can_create_acceptance: false, lifecycle_actions: [] });
     if (path.endsWith("/history")) return ok(history);
     if (path.endsWith("{project_id}")) return ok(project);
     return ok({ count: 0, items: [] });
@@ -394,4 +395,22 @@ it("a delayed project response cannot restore data after navigation", async () =
   await act(async () => resolve(ok(project)));
   expect(screen.queryByText("AC202609170001")).not.toBeInTheDocument();
   expect(screen.queryByText("内部备注")).not.toBeInTheDocument();
+}, PROJECT_PAGE_TEST_TIMEOUT);
+
+it("lifecycle permission loss clears the entire parent project detail", async () => {
+  const base = get.getMockImplementation()!;
+  get.mockImplementation(async (path: string, ...args: unknown[]) => {
+    const response = await base(path, ...args);
+    return path.endsWith("/settlement-summary") ? ok({ ...response.data, project_version: 7, lifecycle_actions: ["START"] }) : response;
+  });
+  post.mockResolvedValue({ error: { detail: "失去项目权限" }, response: new Response(null, { status: 403 }) });
+  mount();
+  fireEvent.click(await findPageButton("开始执行"));
+  fireEvent.change(screen.getByLabelText("操作说明"), { target: { value: "客户确认完毕" } });
+  fireEvent.click(screen.getByRole("button", { name: "确 定" }));
+  await screen.findByText(/已清除页面资料/);
+  expect(screen.queryByText("AC202609170001")).not.toBeInTheDocument();
+  expect(screen.queryByText("内部备注")).not.toBeInTheDocument();
+  expect(screen.queryByText("开始执行")).not.toBeInTheDocument();
+  expect(post).toHaveBeenCalledWith(expect.stringContaining("/delivery-action"), expect.objectContaining({ body: { action: "START", version: 7, reason: "客户确认完毕" } }));
 }, PROJECT_PAGE_TEST_TIMEOUT);

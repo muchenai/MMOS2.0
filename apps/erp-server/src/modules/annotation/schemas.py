@@ -14,6 +14,9 @@ Limit = Annotated[int, Field(ge=1, le=100)]
 
 
 class Capabilities(Schema):
+    can_view_settlement: bool = False
+    can_manage_settlement: bool = False
+    can_record_receipt: bool = False
     can_direct_create_project: bool = False
     can_view_projects: bool
     can_edit_projects: bool
@@ -346,6 +349,10 @@ class ParentSummary(Schema):
 
 
 class ProjectOut(Schema):
+    acceptance_summary: str = "尚无验收批次"
+    invoice_status: str = "HIDDEN"
+    receipt_status: str = "HIDDEN"
+    overdue_amount: str | None = None
     project_id: int
     project_code: str
     project_name: str

@@ -1,5 +1,15 @@
 """标注项目全流程的用例、事务、权限校验和跨模块公开服务。"""
 
+from .use_cases.acceptances import (
+    acceptance_confirm,
+    acceptance_create,
+    acceptance_detail,
+    acceptance_list,
+    acceptance_review,
+    acceptance_submit,
+    acceptance_update,
+    acceptance_void,
+)
 from .use_cases.access import capabilities
 from .use_cases.application_candidates import application_candidates
 from .use_cases.applications import (
@@ -24,6 +34,7 @@ from .use_cases.catalog import (
     submit_requirement,
 )
 from .use_cases.creation import create_project
+from .use_cases.delivery import project_delivery_action, project_settlement_summary
 from .use_cases.overview import project_overview, project_overview_summary
 from .use_cases.preflight import project_v1_preflight
 from .use_cases.projects import (
@@ -34,6 +45,17 @@ from .use_cases.projects import (
     reassign_project,
     update_project,
     void_project,
+)
+from .use_cases.settlements import (
+    settlement_allocate_receipt,
+    settlement_create_invoice,
+    settlement_create_receipt,
+    settlement_invoices,
+    settlement_receipts,
+    settlement_receivables,
+    settlement_reverse_allocation,
+    settlement_reverse_invoice,
+    settlement_reverse_receipt,
 )
 from .use_cases.trial_dispatch import (
     complete_trial_resource_dispatch,
@@ -61,6 +83,25 @@ from .use_cases.trials import (
 )
 
 __all__ = [
+    "project_settlement_summary",
+    "project_delivery_action",
+    "settlement_invoices",
+    "settlement_receipts",
+    "settlement_receivables",
+    "settlement_create_invoice",
+    "settlement_create_receipt",
+    "settlement_allocate_receipt",
+    "settlement_reverse_invoice",
+    "settlement_reverse_receipt",
+    "settlement_reverse_allocation",
+    "acceptance_list",
+    "acceptance_detail",
+    "acceptance_create",
+    "acceptance_update",
+    "acceptance_submit",
+    "acceptance_review",
+    "acceptance_confirm",
+    "acceptance_void",
     "capabilities",
     "customers",
     "options",

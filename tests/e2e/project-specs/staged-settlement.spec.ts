@@ -1,0 +1,102 @@
+import { readFileSync } from "node:fs";
+import { expect, test, type Browser, type BrowserContext } from "@playwright/test";
+
+const identities = JSON.parse(readFileSync(process.env.PROJECT_E2E_FIXTURES!, "utf8"));
+const base = "/api/v1/annotation-projects/";
+test.use({ actionTimeout: 15_000 });
+async function session(browser: Browser, role: string) {
+  const context = await browser.newContext({ storageState: identities[role].storage });
+  await context.route("**/*", route => new URL(route.request().url()).hostname === "127.0.0.1" ? route.continue() : route.abort());
+  await context.request.get("/api/v1/iam/session");
+  return context;
+}
+async function write(context: BrowserContext, path: string, data: unknown, expected = 200, method = "POST") {
+  const csrf = (await context.cookies()).find(cookie => cookie.name === "erp_csrftoken")!;
+  const response = await context.request.fetch(path, { method, data, headers: { "X-CSRFToken": csrf.value, Origin: "http://127.0.0.1:4175" } });
+  expect(response.status(), await response.text()).toBe(expected);
+  return response.json();
+}
+
+test("staged acceptance keeps delivery independent from invoices and receipts until guarded close", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const admin = await session(browser, "permission_admin");
+  const pmo = await session(browser, "pmo");
+  const pm = await session(browser, "pm1");
+  const suffix = `${Date.now()}`;
+  const title = `分期结算验收-${suffix}`;
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  try {
+    const customer = await write(admin, `${base}customers`, { customer_name: `结算合成客户-${suffix}` });
+    const requirement = await write(pmo, `${base}requirements`, { name: title, customer_id: customer.customer_id, business_type: "文本", pricing_method: "计件" });
+    const available = await write(pmo, `${base}requirements/${requirement.id}/submit`, { version: requirement.version });
+    const draft = await write(pm, `${base}requirements/${requirement.id}/claim`, { version: available.version, idempotency_key: `claim-${suffix}` });
+    const prepared = await write(pm, `${base}applications/${draft.id}`, { version: draft.version, project_name: title, task_type: "文本", start_date: today }, 200, "PATCH");
+    const submitted = await write(pm, `${base}applications/${draft.id}/submit`, { version: prepared.version });
+    const approved = await write(pmo, `${base}applications/${draft.id}/review`, { version: submitted.version, decision: "APPROVE" });
+    const projectId = approved.project_id;
+    const project = async () => (await (await admin.request.get(`${base}projects/${projectId}`)).json());
+    const summary = async () => (await (await admin.request.get(`${base}projects/${projectId}/settlement-summary`)).json());
+    const delivery = async (action: string, extra = {}, expected = 200) => write(admin, `${base}projects/${projectId}/delivery-action`, { version: (await project()).version, action, reason: "合成端到端凭证核验", ...extra }, expected);
+    const trials = await (await pm.request.get(`${base}trials?search=${encodeURIComponent(title)}`)).json();
+    const trial = trials.items.find((row: { project_id: number }) => row.project_id === projectId);
+    await write(pm, `${base}trials/${trial.trial_id}/result`, { version: trial.version, result: "SUCCESS" });
+    await delivery("ESTABLISH", { internal_approval_url: "https://example.com/approved", customer_confirmation_url: "https://example.com/confirmed" });
+    await delivery("START");
+    const first = await write(pm, `${base}acceptances`, { project_id: projectId, title: `第一期-${suffix}`, delivery_scope: "首批交付", amount: "100.00", material_url: "https://example.com/batch1", is_final: false });
+    const last = await write(pm, `${base}acceptances`, { project_id: projectId, title: `最终期-${suffix}`, delivery_scope: "尾批交付", amount: "100.00", material_url: "https://example.com/batch2", is_final: true });
+    const invoiceData = { project_id: projectId, invoice_no: `INV-${suffix}`, issued_on: today, amount: "200.00", evidence_url: "https://example.com/invoice", idempotency_key: `invoice-${suffix}`, allocations: [{ batch_id: first.acceptance_id, amount: "100.00", due_date: today }, { batch_id: last.acceptance_id, amount: "100.00", due_date: today }] };
+    await write(pm, `${base}settlement/invoices`, invoiceData, 403);
+    const invoice = await write(admin, `${base}settlement/invoices`, invoiceData);
+    expect((await summary()).accepted_amount).toBe("0.00");
+    let receipt = await write(admin, `${base}settlement/receipts`, { project_id: projectId, received_on: today, amount: "200.00", reference: `BANK-${suffix}`, evidence_url: "https://example.com/bank", idempotency_key: `receipt-${suffix}` });
+    expect(receipt.unallocated_amount).toBe("200.00");
+    await write(pm, `${base}settlement/receipts`, { project_id: projectId, received_on: today, amount: "1.00", reference: `DENIED-${suffix}`, evidence_url: "https://example.com/bank", idempotency_key: `denied-${suffix}` }, 403);
+    receipt = await write(admin, `${base}settlement/receipts/${receipt.id}/allocate`, { version: receipt.version, allocations: [{ receivable_id: invoice.allocations[0].receivable_id, amount: "40.00" }] });
+    expect((await project()).status).toBe("OPERATING");
+    expect((await summary()).outstanding_amount).toBe("160.00");
+    await delivery("FINAL_REVIEW", { scope_complete: false }, 422);
+
+    // Complete one batch through the real acceptance screens, using independent PM/PMO sessions.
+    const pmPage = await pm.newPage();
+    await pmPage.goto("/acceptances");
+    const firstRow = pmPage.getByRole("row", { name: new RegExp(`第一期-${suffix}`) });
+    await firstRow.getByRole("button", { name: "提交验收", exact: true }).click();
+    await expect(firstRow.getByText("待内部审核", { exact: true })).toBeVisible();
+    const pmoPage = await pmo.newPage();
+    await pmoPage.goto("/acceptances");
+    const reviewRow = pmoPage.getByRole("row", { name: new RegExp(`第一期-${suffix}`) });
+    await reviewRow.getByRole("button", { name: "PMO 内部审核", exact: true }).click();
+    await pmoPage.getByRole("dialog").getByRole("button", { name: /^确\s*认$/ }).click();
+    await expect(reviewRow.getByText("待客户确认", { exact: true })).toBeVisible();
+    await reviewRow.getByRole("button", { name: "登记客户确认", exact: true }).click();
+    const dialog = pmoPage.getByRole("dialog");
+    await dialog.getByLabel("客户确认凭证链接", { exact: true }).fill("https://example.com/customer-batch1");
+    await dialog.getByLabel("客户确认日期", { exact: true }).fill(today);
+    await dialog.getByRole("button", { name: /^确\s*认$/ }).click();
+    await expect(reviewRow.getByText("客户已确认", { exact: true })).toBeVisible();
+    expect((await project()).status).toBe("OPERATING");
+    await delivery("FINAL_REVIEW", { scope_complete: true }, 409);
+    let finalBatch = await write(pm, `${base}acceptances/${last.acceptance_id}/submit`, { version: last.version });
+    await delivery("FINAL_REVIEW", { scope_complete: true });
+    await delivery("SETTLE", {}, 409);
+    finalBatch = await write(pmo, `${base}acceptances/${last.acceptance_id}/review`, { version: finalBatch.version, approve: true });
+    await write(pmo, `${base}acceptances/${last.acceptance_id}/confirm`, { version: finalBatch.version, accepted: true, evidence_url: "https://example.com/customer-final", confirmed_on: today });
+    await delivery("SETTLE");
+    await delivery("CLOSE", { archive_url: "https://example.com/archive" }, 409);
+    const adminPage = await admin.newPage();
+    await adminPage.goto(`/projects/${projectId}`);
+    await expect(adminPage.getByText("分批验收与结算", { exact: true })).toBeVisible();
+    await expect(adminPage.getByText("待收金额（CNY）", { exact: true })).toBeVisible();
+    await expect(adminPage.getByText("160.00", { exact: true }).first()).toBeVisible();
+    receipt = await write(admin, `${base}settlement/receipts/${receipt.id}/allocate`, { version: receipt.version, allocations: [{ receivable_id: invoice.allocations[0].receivable_id, amount: "60.00" }, { receivable_id: invoice.allocations[1].receivable_id, amount: "100.00" }] });
+    expect(receipt.unallocated_amount).toBe("0.00");
+    const finished = await delivery("CLOSE", { archive_url: "https://example.com/archive" });
+    expect(finished.project_status).toBe("CLOSED");
+    expect(finished.outstanding_amount).toBe("0.00");
+    expect(finished.received_amount).toBe("200.00");
+    await adminPage.reload();
+    await expect(adminPage.getByText("已结项", { exact: true }).first()).toBeVisible();
+  } finally {
+    await Promise.all([admin, pmo, pm].map(context => context.close()));
+  }
+});

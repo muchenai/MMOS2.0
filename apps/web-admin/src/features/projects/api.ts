@@ -2,7 +2,10 @@ import type { components } from "@mmos/api-client";
 import { erpApi } from "../../shared/api/client";
 
 export type Schema = components["schemas"];
-export type Capabilities = Omit<Schema["Capabilities"], "manage_organization" | "manage_assignments" | "manage_directory_sync" | "view_permission_management" | "manage_permission_management"> & {
+export type Capabilities = Omit<Schema["Capabilities"], "manage_organization" | "manage_assignments" | "manage_directory_sync" | "view_permission_management" | "manage_permission_management" | "can_view_settlement" | "can_manage_settlement" | "can_record_receipt"> & {
+  can_view_settlement?: boolean;
+  can_manage_settlement?: boolean;
+  can_record_receipt?: boolean;
   view_permission_management?: boolean;
   manage_permission_management?: boolean;
   manage_organization?: boolean;
@@ -12,6 +15,10 @@ export type Capabilities = Omit<Schema["Capabilities"], "manage_organization" | 
 export type Project = Schema["ProjectOut"];
 export type Query = { search: string; offset: number; limit: number };
 export type ProjectQuery = Query & {
+  pending_acceptance?: boolean;
+  invoice_status?: "UNINVOICED" | "PARTIAL" | "INVOICED";
+  receipt_status?: "UNPAID" | "PARTIAL" | "PAID";
+  overdue_only?: boolean;
   status?: Schema["ProjectStatus"];
   stage?: "TRIAL" | "QUOTING" | "OPERATING" | "ACCEPTING";
   customer_id?: number;

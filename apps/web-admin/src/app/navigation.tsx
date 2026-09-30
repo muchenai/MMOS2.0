@@ -34,7 +34,9 @@ export function buildNavigation({
         { key: "/acceptances", label: "验收管理" },
       ],
     });
-    financeItems.push({ key: "/invoices", label: "开票台账" });
+    if (capabilities.can_view_settlement) {
+      financeItems.push({ key: "/invoices", label: "开票台账" }, { key: "/receipts", label: "收款台账" });
+    }
   }
 
   if (capabilities.manage_customers) {

@@ -1,5 +1,6 @@
 """本模块模型的显式导出。"""
 
+from .acceptance import AcceptanceBatch, AcceptanceEvent, AcceptanceStatus
 from .execution import (
     ExternalWorkSubject,
     ProjectMember,
@@ -37,6 +38,13 @@ from .projects import (
     ProjectRiskReview,
     ProjectStatusHistory,
 )
+from .settlement import (
+    InvoiceAllocation,
+    ReceiptAllocation,
+    SettlementInvoice,
+    SettlementReceipt,
+    SettlementReceivable,
+)
 from .trial_resources import (
     RecommendationPool,
     RecommendationStatus,
@@ -49,6 +57,14 @@ from .trial_resources import (
 from .trials import ProjectTrial, ProjectTrialResultRevision, TrialResult, TrialStatus
 
 __all__ = [
+    "SettlementInvoice",
+    "InvoiceAllocation",
+    "SettlementReceivable",
+    "SettlementReceipt",
+    "ReceiptAllocation",
+    "AcceptanceBatch",
+    "AcceptanceEvent",
+    "AcceptanceStatus",
     "Customer",
     "CustomerNumberSequence",
     "Supplier",

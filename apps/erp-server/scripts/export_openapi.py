@@ -23,7 +23,7 @@ def main() -> None:
 
     from erp_server.api import api
 
-    schema = api.get_openapi_schema(path_prefix="/api/v1")
+    schema = api.get_openapi_schema(path_prefix="/api/v1/")
     output_path = args.output.resolve()
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(

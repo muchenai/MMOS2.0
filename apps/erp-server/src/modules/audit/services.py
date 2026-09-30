@@ -15,6 +15,19 @@ SECURITY_ACTIONS = {
 
 # Explicit business fields only; credentials, raw JSON, profiles and payroll are excluded.
 BUSINESS_FIELDS = {
+    "acceptance_batch": {
+        "sequence",
+        "title",
+        "delivery_scope",
+        "amount",
+        "material_url",
+        "is_final",
+        "status",
+        "version",
+        "submission_number",
+        "evidence_url",
+        "confirmed_on",
+    },
     "directory_account_sync": {
         "ready",
         "accounts_created",
@@ -63,6 +76,9 @@ BUSINESS_FIELDS = {
         "responsible_pm_id",
     },
     "project": {
+        "evidence",
+        "record_id",
+        "record_type",
         "project_name",
         "project_code",
         "requirement_id",
@@ -137,6 +153,20 @@ BUSINESS_FIELDS = {
     },
 }
 BUSINESS_ACTIONS = {
+    "acceptance.create",
+    "acceptance.update",
+    "acceptance.submit",
+    "acceptance.approve",
+    "acceptance.reject",
+    "acceptance.confirm",
+    "acceptance.customer_reject",
+    "acceptance.void",
+    "project.delivery",
+    "settlement.invoice_created",
+    "settlement.receipt_created",
+    "settlement.receipt_allocated",
+    "settlement.record_reversed",
+    "settlement.allocation_reversed",
     "directory_accounts.synced",
     "authorization.pmo_initialized",
     "application.direct_initiated",

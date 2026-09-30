@@ -23,6 +23,7 @@ const projectPhases: Partial<Record<Project["status"], string>> = {
 const statusOptions = (Object.keys(projectPhases) as Project["status"][]).map((value) => ({ value, label: enumLabel("project", value) }));
 
 const columnLabels: Record<ProjectColumnKey, string> = {
+  acceptance_summary: "验收进度", invoice_status: "开票进度", receipt_status: "回款进度", overdue_amount: "逾期未收（元）",
   project_code: "项目编号", project_name: "项目名称", customer_name: "客户",
   pm_name: "PM", business_type: "任务类型", status: "项目状态",
   confidentiality_level: "密级", risk_level: "风险等级",
@@ -30,6 +31,10 @@ const columnLabels: Record<ProjectColumnKey, string> = {
 };
 
 type Filters = {
+  pending_acceptance?: boolean;
+  invoice_status?: "UNINVOICED" | "PARTIAL" | "INVOICED";
+  receipt_status?: "UNPAID" | "PARTIAL" | "PAID";
+  overdue_only?: boolean;
   status?: Project["status"];
   customer?: string;
   pm?: string;
@@ -37,7 +42,8 @@ type Filters = {
   security?: string;
 };
 
-export function ProjectList({ manageAll, navigate, quoting = false, userId }: {
+export function ProjectList({ manageAll, navigate, quoting = false, userId, canViewFinance = false }: {
+  canViewFinance?: boolean;
   manageAll: boolean;
   navigate: (path: string) => void;
   quoting?: boolean;
@@ -68,6 +74,10 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId }: {
     search, offset: (page - 1) * 20, limit: 20,
     ...(quoting ? { status: "QUOTING" as const } : {
       status: filters.status,
+      pending_acceptance: filters.pending_acceptance,
+      invoice_status: filters.invoice_status,
+      receipt_status: filters.receipt_status,
+      overdue_only: filters.overdue_only,
       customer_id: filters.customer ? Number(filters.customer) : undefined,
       pm_id: filters.pm ? Number(filters.pm) : undefined,
       risk_level: filters.risk,
@@ -83,6 +93,10 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId }: {
     render: (value: string, row: Project) => <Button type="link" onClick={() => navigate(`/projects/${row.project_id}`)}>{value}</Button>,
   };
   const masterColumns: NonNullable<TableProps<Project>["columns"]> = [
+    { key: "acceptance_summary", title: "验收进度", dataIndex: "acceptance_summary", render: (value: string) => value || "尚无验收批次" },
+    { key: "invoice_status", title: "开票进度", dataIndex: "invoice_status", render: (value: string) => <ValueTag label={({ UNINVOICED: "未开票", PARTIAL: "部分开票", INVOICED: "已开完" } as Record<string, string>)[value] ?? "—"} /> },
+    { key: "receipt_status", title: "回款进度", dataIndex: "receipt_status", render: (value: string) => <ValueTag label={({ UNPAID: "未回款", PARTIAL: "部分回款", PAID: "已收齐" } as Record<string, string>)[value] ?? "—"} /> },
+    { key: "overdue_amount", title: "逾期未收（元）", dataIndex: "overdue_amount", render: (value: string | null) => value === null || value === undefined ? "—" : <ValueTag label={value} tone={Number(value) > 0 ? "error" : "neutral"} /> },
     { key: "project_code", title: "项目编号", dataIndex: "project_code", fixed: "left", render: (value: string) => <CodeValue value={value} /> },
     projectNameColumn,
     { key: "customer_name", title: "客户", dataIndex: "customer_name" },
@@ -127,6 +141,12 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId }: {
       <Button onClick={state.reload}>刷新列表</Button>
     </FilterPanel>
     {!quoting && showFilters && <FilterPanel onClear={clear}>
+      <Checkbox checked={filters.pending_acceptance ?? false} onChange={(e) => updateFilter("pending_acceptance", e.target.checked)}>有待处理验收</Checkbox>
+      {canViewFinance && <>
+        <Select aria-label="开票进度筛选" placeholder="开票进度" allowClear style={{ width: 150 }} value={filters.invoice_status} onChange={(value) => updateFilter("invoice_status", value)} options={[{ value: "UNINVOICED", label: "未开票" }, { value: "PARTIAL", label: "部分开票" }, { value: "INVOICED", label: "已开完" }]} />
+        <Select aria-label="回款进度筛选" placeholder="回款进度" allowClear style={{ width: 150 }} value={filters.receipt_status} onChange={(value) => updateFilter("receipt_status", value)} options={[{ value: "UNPAID", label: "未回款" }, { value: "PARTIAL", label: "部分回款" }, { value: "PAID", label: "已收齐" }]} />
+        <Checkbox checked={filters.overdue_only ?? false} onChange={(e) => updateFilter("overdue_only", e.target.checked)}>存在逾期回款</Checkbox>
+      </>}
       <DatePicker.RangePicker aria-label="项目起止日期" value={dates} onChange={(value) => { setDates(value); setPage(1); }} />
       <Select aria-label="项目状态" placeholder="项目状态" allowClear options={statusOptions} value={filters.status} onChange={(value) => updateFilter("status", value)} style={{ minWidth: 150 }} />
       <ProjectFilterSelect kind="customer" label="客户" value={filters.customer} onChange={(value) => updateFilter("customer", value)} />
@@ -142,7 +162,7 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId }: {
         locale={{ emptyText: activeFilter && !quoting ? "没有符合条件的项目" : "暂无项目" }}
         scroll={{ x: quoting ? 850 : "max-content" }}
         pagination={{ current: page, pageSize: 20, total: state.data.count, showSizeChanger: false, onChange: setPage }}
-        columns={quoting ? quoteColumns : masterColumns.filter((column) => visibleKeys.includes(column.key as ProjectColumnKey))}
+        columns={quoting ? quoteColumns : masterColumns.filter((column) => visibleKeys.includes(column.key as ProjectColumnKey)).sort((a, b) => visibleKeys.indexOf(a.key as ProjectColumnKey) - visibleKeys.indexOf(b.key as ProjectColumnKey))}
       />
     </>}
     {!quoting && <Modal

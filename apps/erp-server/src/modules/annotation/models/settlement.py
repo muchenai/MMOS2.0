@@ -1,0 +1,158 @@
+"""CNY settlement records. Posted facts are reversed, never deleted."""
+
+from django.db import models
+
+
+class SettlementDocument(models.Model):
+    project = models.ForeignKey("annotation.Project", on_delete=models.PROTECT)
+    amount = models.DecimalField(max_digits=18, decimal_places=2)
+    currency = models.CharField(max_length=3, default="CNY", editable=False)
+    version = models.PositiveIntegerField(default=1)
+    actor = models.ForeignKey("iam.User", on_delete=models.PROTECT, related_name="+")
+    evidence_url = models.URLField(max_length=2000)
+    idempotency_key = models.CharField(max_length=128)
+    request_hash = models.CharField(max_length=64)
+    reason = models.CharField(max_length=2000, blank=True)
+    reversed_by = models.ForeignKey(
+        "iam.User", null=True, on_delete=models.PROTECT, related_name="+"
+    )
+    reversed_at = models.DateTimeField(null=True)
+    reversal_evidence_url = models.URLField(max_length=2000, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        abstract = True
+
+    def __str__(self):
+        return f"{type(self).__name__}:{self.pk}"
+
+
+class SettlementInvoice(SettlementDocument):
+    invoice_no = models.CharField(max_length=128, unique=True)
+    issued_on = models.DateField()
+    status = models.CharField(max_length=16, default="ISSUED")
+
+    class Meta:
+        permissions = [
+            ("view_settlement", "查看开票回款进度"),
+            ("manage_settlement", "登记和更正发票"),
+            ("record_receipt", "登记和分配回款"),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["actor", "idempotency_key"], name="settlement_invoice_actor_key_uq"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(amount__gt=0), name="settlement_invoice_positive"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(status__in=["ISSUED", "REVERSED"]),
+                name="settlement_invoice_status",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(currency="CNY"), name="settlement_invoice_cny"
+            ),
+        ]
+
+
+class InvoiceAllocation(models.Model):
+    invoice = models.ForeignKey(
+        SettlementInvoice, on_delete=models.PROTECT, related_name="allocations"
+    )
+    batch = models.ForeignKey(
+        "annotation.AcceptanceBatch", on_delete=models.PROTECT, related_name="invoice_allocations"
+    )
+    amount = models.DecimalField(max_digits=18, decimal_places=2)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["invoice", "batch"], name="settlement_invoice_batch_uq"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(amount__gt=0), name="settlement_invoice_line_positive"
+            ),
+        ]
+
+    def __str__(self):
+        return f"InvoiceAllocation:{self.pk}"
+
+
+class SettlementReceivable(models.Model):
+    project = models.ForeignKey("annotation.Project", on_delete=models.PROTECT)
+    batch = models.ForeignKey("annotation.AcceptanceBatch", on_delete=models.PROTECT)
+    invoice_allocation = models.OneToOneField(
+        InvoiceAllocation, on_delete=models.PROTECT, related_name="receivable"
+    )
+    amount = models.DecimalField(max_digits=18, decimal_places=2)
+    due_date = models.DateField()
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(amount__gt=0), name="settlement_receivable_positive"
+            )
+        ]
+
+    def __str__(self):
+        return f"SettlementReceivable:{self.pk}"
+
+
+class SettlementReceipt(SettlementDocument):
+    received_on = models.DateField()
+    reference = models.CharField(max_length=128)
+    status = models.CharField(max_length=16, default="POSTED")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["project", "reference"], name="settlement_receipt_reference_uq"
+            ),
+            models.UniqueConstraint(
+                fields=["actor", "idempotency_key"], name="settlement_receipt_actor_key_uq"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(amount__gt=0), name="settlement_receipt_positive"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(status__in=["POSTED", "REVERSED"]),
+                name="settlement_receipt_status",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(currency="CNY"), name="settlement_receipt_cny"
+            ),
+        ]
+
+
+class ReceiptAllocation(models.Model):
+    receipt = models.ForeignKey(
+        SettlementReceipt, on_delete=models.PROTECT, related_name="allocations"
+    )
+    receivable = models.ForeignKey(
+        SettlementReceivable, on_delete=models.PROTECT, related_name="receipt_allocations"
+    )
+    amount = models.DecimalField(max_digits=18, decimal_places=2)
+    status = models.CharField(max_length=16, default="POSTED")
+    version = models.PositiveIntegerField(default=1)
+    actor = models.ForeignKey("iam.User", on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    reason = models.CharField(max_length=2000, blank=True)
+    evidence_url = models.URLField(max_length=2000, blank=True)
+    reversed_by = models.ForeignKey(
+        "iam.User", null=True, on_delete=models.PROTECT, related_name="+"
+    )
+    reversed_at = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(amount__gt=0), name="settlement_receipt_line_positive"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(status__in=["POSTED", "REVERSED"]),
+                name="settlement_receipt_line_status",
+            ),
+        ]
+
+    def __str__(self):
+        return f"ReceiptAllocation:{self.pk}"

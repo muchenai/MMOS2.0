@@ -17,7 +17,7 @@ const catalog = {
     TRIAL_SUCCEEDED: success("试标成功"), TRIAL_FAILED: error("试标失败"),
     RETROSPECTIVE: attention("复盘中"), ENDED: neutral("项目结束"),
     QUOTING: processing("报价中"), ESTABLISHED: success("已立项"),
-    OPERATING: processing("执行中"), ACCEPTING: attention("验收中"),
+    OPERATING: processing("执行中"), ACCEPTING: attention("最终验收中"),
     SETTLING: processing("结算中"), CLOSED: success("已结项"),
     VOIDED: error("已作废"), CANCELLED: neutral("已取消"),
   },

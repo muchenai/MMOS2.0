@@ -187,6 +187,14 @@ def _legacy_retrospective_content(material):
 
 
 def _transition_project(actor, project, to_status, *, reason, action, ended_at=None):
+    if to_status in {ProjectStatus.RETROSPECTIVE, ProjectStatus.ENDED}:
+        from ..models.settlement import SettlementInvoice, SettlementReceipt
+
+        if (
+            SettlementInvoice.objects.filter(project=project, status="ISSUED").exists()
+            or SettlementReceipt.objects.filter(project=project, status="POSTED").exists()
+        ):
+            raise HttpError(409, "存在有效开票或到账记录，请先完成财务冲销后再退回复盘或结束项目")
     if not can_transition_project_status(project.status, to_status):
         raise HttpError(409, "当前项目状态不允许此试标操作")
     before = project_snapshot(project)

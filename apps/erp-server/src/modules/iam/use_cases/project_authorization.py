@@ -27,6 +27,9 @@ PROJECT_PERMISSIONS = (
     "annotation.manage_all_projects",
     "annotation.manage_customers",
     "annotation.direct_create_project",
+    "annotation.view_settlement",
+    "annotation.manage_settlement",
+    "annotation.record_receipt",
 )
 
 
@@ -148,7 +151,7 @@ def initialize_pmo_policy(*, department_id, role_id, actor):
         raise ValueError("PMO policy already configured with different IDs")
     permissions = [
         Permission.objects.get(content_type__app_label="annotation", codename=k.split(".")[1])
-        for k in PROJECT_PERMISSIONS
+        for k in PROJECT_PERMISSIONS[:5]
         if k != "annotation.manage_customers"
     ]
     role.permissions.set(permissions)

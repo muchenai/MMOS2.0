@@ -160,27 +160,35 @@ describe("App", () => {
   });
 
   it.each([
-    ["/acceptances", "验收管理"],
-    ["/invoices", "开票台账"],
-  ])("shows only an empty reserved stage at %s", async (path, title) => {
+    ["/acceptances", "验收管理", "/api/v1/annotation-projects/acceptances"],
+    ["/invoices", "开票台账", "/api/v1/annotation-projects/settlement/invoices"],
+    ["/receipts", "收款台账", "/api/v1/annotation-projects/settlement/receipts"],
+  ])("loads a real paginated ledger at %s", async (path, title, endpoint) => {
     window.history.replaceState(null, "", path);
     get.mockImplementation((requestPath: string) => Promise.resolve({
-      data: requestPath === "/api/v1/iam/session" ? authorized : pmCapabilities,
+      data: requestPath === "/api/v1/iam/session" ? authorized
+        : requestPath.endsWith("/capabilities") ? { ...pmCapabilities, can_view_settlement: true }
+          : { count: 0, items: [] },
       response: new Response(null, { status: 200 }),
     }));
     renderApp();
+    expect(await screen.findByRole("heading", { name: title }, { timeout: 5_000 })).toBeInTheDocument();
+    await waitFor(() => expect(get).toHaveBeenCalledWith(endpoint,
+      expect.objectContaining({ params: { query: expect.objectContaining({ offset: 0, limit: 20 }) } })));
+    expect(within(screen.getByRole("main")).getByRole("table")).toBeInTheDocument();
+    expect(screen.queryByText("登记发票")).not.toBeInTheDocument();
+    expect(screen.queryByText("登记收款")).not.toBeInTheDocument();
+  });
 
-    expect(
-      await screen.findByRole("heading", { name: title }, { timeout: 5_000 }),
-    ).toBeInTheDocument();
-    const main = screen.getByRole("main");
-    expect(main.querySelector(".ant-empty")).toBeInTheDocument();
-    expect(within(main).queryByRole("button")).not.toBeInTheDocument();
-    expect(get.mock.calls.map(([requestPath]) => requestPath)).toEqual([
-      "/api/v1/iam/session",
-      "/api/v1/annotation-projects/capabilities",
-      "/api/v1/approvals/todos/count",
-    ]);
+  it.each(["/invoices", "/receipts"])("denies finance route %s without finance viewing permission", async (path) => {
+    window.history.replaceState(null, "", path);
+    get.mockImplementation((requestPath: string) => Promise.resolve({
+      data: requestPath === "/api/v1/iam/session" ? authorized : pmCapabilities,
+      response: new Response(),
+    }));
+    renderApp();
+    await screen.findByText("对象不存在或当前账号无权访问");
+    expect(get.mock.calls.some(([requestPath]) => String(requestPath).includes("/settlement/"))).toBe(false);
   });
 
   it("loads quoting projects in the quotation stage", async () => {
@@ -199,12 +207,12 @@ describe("App", () => {
     ));
   });
 
-  it("updates the reserved page and selected stage when browser history changes", async () => {
+  it("updates the ledger page and selected stage when browser history changes", async () => {
     window.history.replaceState(null, "", "/quotations");
     get.mockImplementation((requestPath: string) => Promise.resolve({
       data: requestPath === "/api/v1/iam/session" ? authorized
-        : requestPath === "/api/v1/annotation-projects/projects" ? { count: 0, items: [] }
-          : pmCapabilities,
+        : requestPath.endsWith("/capabilities") ? { ...pmCapabilities, can_view_settlement: true }
+          : { count: 0, items: [] },
       response: new Response(null, { status: 200 }),
     }));
     renderApp();

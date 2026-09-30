@@ -9,6 +9,7 @@ from modules.audit.services import business_operations_for_object, record_busine
 from modules.iam.services import project_has_permission
 from modules.organization.services import lock_structure_mutation
 
+from ..models import AcceptanceBatch
 from ..project_status import ProjectStatus
 from ..schemas import ProjectUpdate, ReassignInput, VoidInput
 from .access import (
@@ -24,6 +25,7 @@ from .access import (
     visible_projects,
 )
 from .creation import valid_pm
+from .delivery import annotated_progress, finance_project_filter
 from .overview import PROJECT_STAGES
 from .preflight import downstream_blockers
 from .status import transition_project_status
@@ -41,12 +43,52 @@ def projects(
     confidentiality_level=None,
     date_from=None,
     date_to=None,
+    pending_acceptance=False,
+    invoice_status=None,
+    receipt_status=None,
+    overdue_only=False,
     offset=0,
     limit=50,
 ):
     if date_from and date_to and date_from > date_to:
         raise HttpError(422, "日期区间的开始日期不能晚于结束日期")
-    rows = visible_projects(actor)
+    rows = annotated_progress(visible_projects(actor))
+    if pending_acceptance:
+        rows = rows.filter(
+            pk__in=AcceptanceBatch.objects.filter(
+                status__in=["SUBMITTED", "INTERNAL_APPROVED", "NEEDS_CHANGES"]
+            ).values("project_id")
+        )
+    if invoice_status or receipt_status or overdue_only:
+        rows = rows.filter(finance_project_filter(actor))
+    from django.db.models import F
+
+    if invoice_status == "UNINVOICED":
+        rows = rows.filter(settlement_declared__gt=0, settlement_invoiced=0)
+    elif invoice_status == "PARTIAL":
+        rows = rows.filter(
+            settlement_invoiced__gt=0, settlement_invoiced__lt=F("settlement_declared")
+        )
+    elif invoice_status == "INVOICED":
+        rows = rows.filter(
+            settlement_declared__gt=0, settlement_invoiced__gte=F("settlement_declared")
+        )
+    elif invoice_status is not None:
+        raise HttpError(422, "开票进度筛选不合法")
+    if receipt_status == "UNPAID":
+        rows = rows.filter(settlement_invoiced__gt=0, settlement_received=0)
+    elif receipt_status == "PARTIAL":
+        rows = rows.filter(
+            settlement_received__gt=0, settlement_received__lt=F("settlement_invoiced")
+        )
+    elif receipt_status == "PAID":
+        rows = rows.filter(
+            settlement_invoiced__gt=0, settlement_received__gte=F("settlement_invoiced")
+        )
+    elif receipt_status is not None:
+        raise HttpError(422, "回款进度筛选不合法")
+    if overdue_only:
+        rows = rows.filter(settlement_overdue_due__gt=F("settlement_overdue_paid"))
     rows = filter_project_list_search(rows, search)
     if status is not None:
         rows = rows.filter(status=status)

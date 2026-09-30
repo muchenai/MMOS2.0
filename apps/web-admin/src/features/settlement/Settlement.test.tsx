@@ -1,0 +1,68 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, expect, it, vi } from "vitest";
+import { AcceptanceActions } from "./AcceptanceActions";
+import { AcceptancePage } from "./AcceptancePage";
+import { InvoiceLedger } from "./FinanceLedgers";
+import { FinanceEditor, ReverseButton } from "./FinanceEditor";
+import type { Acceptance } from "./api";
+const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
+vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PATCH: vi.fn() } }));
+const ok = (data: unknown) => ({ data, response: new Response() });
+const batch: Acceptance = { acceptance_id: 1, project_id: 3, project_code: "P3", project_name: "验收项目", project_status: "ACCEPTING", sequence: 2, title: "音频第二批", delivery_scope: "100条", amount: "120.00", material_url: "", is_final: true, status: "INTERNAL_APPROVED", version: 4, submission_number: 2, evidence_url: "", confirmed_on: null, recorded_by_id: 1, created_at: "2026-09-30T00:00:00Z", updated_at: "2026-09-30T00:00:00Z", can_edit: false, can_submit: false, can_review: false, can_confirm: true, can_void: false, revisions: [] };
+beforeEach(() => { vi.clearAllMocks(); get.mockResolvedValue(ok({ count: 0, items: [] })); });
+it("requires customer evidence and confirmation date before posting", async () => {
+  const changed = vi.fn(); post.mockResolvedValue(ok(batch));
+  render(<AcceptanceActions batch={batch} onChanged={changed} onDenied={vi.fn()} />);
+  fireEvent.click(screen.getByText("登记客户确认"));
+  fireEvent.click(screen.getByRole("button", { name: "确 认" }));
+  await waitFor(() => expect(screen.getByLabelText("客户确认凭证链接")).toHaveAttribute("aria-invalid", "true"));
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("客户确认凭证链接"), { target: { value: "https://example.com/acceptance" } });
+  fireEvent.change(screen.getByLabelText("客户确认日期"), { target: { value: "2026-09-30" } });
+  fireEvent.click(screen.getByRole("button", { name: "确 认" }));
+  await waitFor(() => expect(changed).toHaveBeenCalledOnce());
+  expect(post).toHaveBeenCalledWith(expect.stringContaining("/confirm"), expect.objectContaining({ body: { version: 4, accepted: true, evidence_url: "https://example.com/acceptance", confirmed_on: "2026-09-30", reason: "" } }));
+});
+it("clears loaded acceptance records when submit loses permission", async () => {
+  get.mockImplementation((path: string) => Promise.resolve(ok({ count: 1, items: path.endsWith("/acceptances") ? [{ ...batch, can_confirm: false, can_submit: true }] : [] })));
+  post.mockResolvedValue({ error: { detail: "无权限" }, response: new Response(null, { status: 403 }) });
+  render(<AcceptancePage navigate={vi.fn()} canCreate={false} />);
+  await screen.findByText("音频第二批"); fireEvent.click(screen.getByText("提交验收"));
+  await screen.findByText("当前无权访问或记录不存在，已清除页面资料。");
+  expect(screen.queryByText("音频第二批")).not.toBeInTheDocument();
+});
+it("reloads acceptance records after submit", async () => {
+  get.mockImplementation((path: string) => Promise.resolve(ok({ count: 1, items: path.endsWith("/acceptances") ? [{ ...batch, can_confirm: false, can_submit: true }] : [] })));
+  post.mockResolvedValue(ok(batch)); render(<AcceptancePage navigate={vi.fn()} canCreate={false} />);
+  fireEvent.click(await screen.findByText("提交验收"));
+  await waitFor(() => expect(get.mock.calls.filter(([path]) => path.endsWith("/acceptances"))).toHaveLength(2));
+});
+it("does not expose invoice writes to read-only finance users", async () => {
+  render(<InvoiceLedger canManage={false} />); await screen.findByRole("columnheader", { name: "发票号码" });
+  expect(screen.queryByText("登记发票")).not.toBeInTheDocument();
+});
+it("requires reversal reason and sends version with evidence", async () => {
+  const changed = vi.fn(); post.mockResolvedValue(ok({})); render(<ReverseButton kind="invoice" id={9} version={3} onChanged={changed} onDenied={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "冲 销" })); fireEvent.click(screen.getByText("确认冲销"));
+  await screen.findByText("请填写冲销原因"); expect(post).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("冲销原因"), { target: { value: "号码录入错误" } });
+  fireEvent.change(screen.getByLabelText("冲销凭证链接"), { target: { value: "https://example.com/reversal" } });
+  fireEvent.click(screen.getByText("确认冲销")); await waitFor(() => expect(changed).toHaveBeenCalledOnce());
+});
+
+it("allows allocating an existing advance to paginated same-project receivables", async () => {
+  get.mockResolvedValue(ok({ count: 1, items: [{ id: 22, invoice_no: "INV-22", batch_title: "首批", outstanding_amount: "200.00", due_date: "2026-09-30" }] }));
+  post.mockResolvedValue(ok({})); const changed = vi.fn();
+  const receipt = { id: 6, project_id: 3, project_name: "项目", currency: "CNY" as const, amount: "100.00", status: "POSTED", version: 2, evidence_url: "https://example.com", reason: "", reversal_evidence_url: "", can_reverse: true, reference: "R-1", received_on: "2026-09-30", unallocated_amount: "100.00", can_allocate: true, allocations: [] };
+  render(<FinanceEditor kind="receipt" receipt={receipt} onChanged={changed} onDenied={vi.fn()} />);
+  fireEvent.click(screen.getByText("分配预收款")); fireEvent.click(screen.getByText("添加分配"));
+  const source = await screen.findByRole("combobox", { name: "应收款" });
+  fireEvent.mouseDown(source); fireEvent.click(await screen.findByText("INV-22 · 首批 · 待收 CNY 200.00 · 到期 2026-09-30"));
+  fireEvent.change(screen.getByLabelText("本次分配金额（CNY）"), { target: { value: "120.00" } });
+  fireEvent.click(screen.getByRole("button", { name: "保 存" }));
+  await screen.findByText("分配合计不能超过可用收款金额"); expect(post).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("本次分配金额（CNY）"), { target: { value: "50.00" } });
+  fireEvent.click(screen.getByRole("button", { name: "保 存" }));
+  await waitFor(() => expect(changed).toHaveBeenCalledOnce());
+  expect(post).toHaveBeenCalledWith(expect.stringContaining("/allocate"), expect.objectContaining({ body: { version: 2, allocations: [{ receivable_id: 22, amount: "50.00" }] } }));
+});

@@ -10,6 +10,7 @@
 新需求池 → 承接申请 → PMO 审核通过 → TRIAL（试标中）
 TRIAL → QUOTING（试标通过，报价中）
 TRIAL → RETROSPECTIVE（试标失败，复盘中）→ ENDED（提交失败复盘，项目结束）
+QUOTING → ESTABLISHED → OPERATING → ACCEPTING（最终验收中）→ SETTLING → CLOSED
 ```
 
 新流程项目必须经过需求承接和 ERP 内部固定 PMO 审核，不得通过旧创建接口绕过。审核通过后以同一服务端时间创建项目、试标和审核事实。当前 PM 或 PMO 登记试标通过后项目进入报价中；登记失败后进入复盘中，提交失败复盘即结束项目。历史兼容项目仍保留原有待试标与受限作废能力。
@@ -24,12 +25,12 @@ TRIAL → RETROSPECTIVE（试标失败，复盘中）→ ENDED（提交失败复
 | `TRIAL_FAILED` | 试标失败 | 历史中间态，新记录不进入 | 兼容历史 |
 | `RETROSPECTIVE` | 复盘中 | 失败结果已登记，等待填写失败复盘 | 已开放 |
 | `ENDED` | 项目结束 | 失败复盘已完成，不允许重新试标 | P4 已开放终态 |
-| `QUOTING` | 报价中 | 试标通过，出现在报价管理列表；报价填报尚未开放 | 已开放列表 |
-| `ESTABLISHED` | 已立项 | 报价内审与客户确认均完成 | 预留，未开放 |
-| `OPERATING` | 执行中 | 进入交付执行跟踪 | 预留，未开放 |
-| `ACCEPTING` | 验收中 | 已提交交付结果，等待验收 | 预留，未开放 |
-| `SETTLING` | 结算中 | 验收通过，仍需完成经营结清 | 预留，未开放 |
-| `CLOSED` | 已结项 | 开票、回款、归档和权限回收等 G6 条件完成 | 预留终态 |
+| `QUOTING` | 报价中 | 试标通过，出现在报价管理列表；报价填报尚未开放，PMO 可登记审核与客户确认资料 | 已开放 |
+| `ESTABLISHED` | 已立项 | 已登记报价内审与客户确认资料 | 已开放 |
+| `OPERATING` | 执行中 | 交付执行与分期验收、开票、回款并行 | 已开放 |
+| `ACCEPTING` | 最终验收中 | 全部交付范围已提交，等待最终验收完成 | 已开放 |
+| `SETTLING` | 结算中 | 全部有效批次及最终验收通过，等待经营结清 | 已开放 |
+| `CLOSED` | 已结项 | 验收、开票、应收结清、预收分配与归档证据检查完成 | 已开放终态 |
 | `VOIDED` | 已作废 | 试标前作废，保留历史且不可恢复 | V1 已开放终态 |
 | `CANCELLED` | 已取消 | 已进入正式生命周期后的经营取消 | 预留终态 |
 
@@ -51,18 +52,18 @@ TRIAL → RETROSPECTIVE（试标失败，复盘中）→ ENDED（提交失败复
 | `RETROSPECTIVE` | `QUOTING` | PMO 在复盘完成前更正为成功，保留结果版本 | 开放 |
 | `RETROSPECTIVE` | `ENDED` | 当前 PM 或 PMO 提交失败原因和复盘内容，系统写入结束日期 | 开放 |
 | `TRIAL` | `CANCELLED` | 试标阶段确认经营取消并留存原因 | 预留 |
-| `QUOTING` | `ESTABLISHED` | 报价内审和客户确认完成，满足 G4 | 预留 |
+| `QUOTING` | `ESTABLISHED` | PMO 登记报价内审和客户确认资料链接 | 开放 |
 | `QUOTING` | `CANCELLED` | 报价阶段经营取消并留存原因 | 预留 |
-| `ESTABLISHED` | `OPERATING` | 执行准备完成，进入交付跟踪 | 预留 |
+| `ESTABLISHED` | `OPERATING` | PM/PMO 确认开始执行 | 开放 |
 | `ESTABLISHED` | `CANCELLED` | 已立项但尚未完成交付时取消 | 预留 |
-| `OPERATING` | `ACCEPTING` | 交付结果提交，进入验收 | 预留 |
+| `OPERATING` | `ACCEPTING` | 确认全部交付范围已提交，存在已提交的最终批次且无草稿或整改批次 | 开放 |
 | `OPERATING` | `CANCELLED` | 执行阶段确认经营取消并留存影响 | 预留 |
-| `ACCEPTING` | `OPERATING` | 验收驳回或要求返工 | 预留 |
-| `ACCEPTING` | `SETTLING` | 验收通过；验收通过不等于结项 | 预留 |
+| `ACCEPTING` | `OPERATING` | 最终批次被内部或客户退回，或 PM/PMO 主动退回执行并说明原因 | 开放 |
+| `ACCEPTING` | `SETTLING` | PMO 核验全部有效批次与最终验收已获客户确认 | 开放 |
 | `ACCEPTING` | `CANCELLED` | 验收阶段终止经营并完成影响处理 | 预留 |
-| `SETTLING` | `CLOSED` | G6 经营结清条件全部完成 | 预留 |
+| `SETTLING` | `CLOSED` | PMO 提供归档链接；已验收金额全部开票、应收结清、无未分配款 | 开放 |
 
-`ENDED`、`VOIDED`、`CANCELLED`、`CLOSED` 是终态，不允许编辑、改派或恢复。报价管理目前只展示报价中项目，不提供报价填报或审批。状态不能通过普通资料 PATCH 直接写入；试标转移由登记结果、提交复盘或纠正结果命令触发，并校验数据范围、角色、版本和业务材料，追加状态历史与审计。
+`ENDED`、`VOIDED`、`CANCELLED`、`CLOSED` 是终态，不允许编辑、改派或恢复。报价管理展示报价中项目；详情可登记报价确认材料，尚未提供报价填报与审批引擎。状态不能通过普通资料 PATCH 直接写入；试标转移由登记结果、提交复盘或纠正结果命令触发，并校验数据范围、角色、版本和业务材料，追加状态历史与审计。
 
 ## 阶段门
 
@@ -74,7 +75,7 @@ TRIAL → RETROSPECTIVE（试标失败，复盘中）→ ENDED（提交失败复
 - G5 覆盖验收决策，支持 `ACCEPTING → SETTLING`。
 - G6 支持 `SETTLING → CLOSED`。
 
-当前不实现阶段门表、报价填报、验收、结算或关闭入口。试标结果由 `ProjectTrial` 保存当前态，由 `ProjectTrialResultRevision` 追加保存首次结果和每次 PMO 更正；失败复盘内容保存在当前试标记录并保留审计，项目状态历史只记录生命周期变化，不能代替试标结果版本。
+当前不实现通用阶段门表或报价填报审批；验收、结算及结项通过专用受控命令实现。试标结果由 `ProjectTrial` 保存当前态，由 `ProjectTrialResultRevision` 追加保存首次结果和每次 PMO 更正；失败复盘内容保存在当前试标记录并保留审计，项目状态历史只记录生命周期变化，不能代替试标结果版本。
 
 ## 错误与历史规则
 
@@ -89,3 +90,7 @@ TRIAL → RETROSPECTIVE（试标失败，复盘中）→ ENDED（提交失败复
 - 状态历史追加保存；创建的原状态为空值，前端显示为 `—`。
 - legacy 数据不自动回填、不伪造项目状态；预检只报告问题类型、数量和记录 ID。
 - 已完成失败复盘的旧 `TRIAL_FAILED` 记录保持先前迁移后的 `ENDED`。旧 `TRIAL_SUCCEEDED` 迁入 `QUOTING`，未完成的 `TRIAL_FAILED` 迁入 `RETROSPECTIVE`；旧复盘字段合并预填到新内容字段，保留原结果版本。
+
+## 分期验收与财务并行
+
+分期验收状态与项目生命周期分离，同一项目可同时存在多期待审核、待客户确认或已通过批次；普通分期验收不推进项目主状态。金额来自真实发票、应收、到账款及分配记录。操作规则与部署检查见 [分期验收与财务台账](../runbooks/staged-acceptance-settlement.md)。

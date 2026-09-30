@@ -84,8 +84,8 @@ describe("buildNavigation", () => {
     expect(findNavigationLabel(items, "/projects/18")).toBe("项目主库");
   });
 
-  it("places the invoice ledger under finance for a project viewer", () => {
-    const items = buildNavigation({ capabilities: base, canReadAudit: false });
+  it("places ledgers under finance for an authorized project viewer", () => {
+    const items = buildNavigation({ capabilities: { ...base, can_view_settlement: true }, canReadAudit: false });
     const center = items.find((item) => item.key === "project-center");
     const stages = center?.children?.find((item) => item.key === "project-management");
 
@@ -100,6 +100,7 @@ describe("buildNavigation", () => {
     expect(finance?.label).toBe("财务");
     expect(finance?.children?.map((item) => [item.key, item.label])).toEqual([
       ["/invoices", "开票台账"],
+      ["/receipts", "收款台账"],
     ]);
     expect(findNavigationLabel(items, "/invoices")).toBe("开票台账");
     expect(findNavigationLabel(items, "/trials/3")).toBe("试标管理");
@@ -116,4 +117,10 @@ describe("buildNavigation", () => {
     expect(center?.children?.some((item) => item.key === "project-management")).toBe(false);
     expect(items.some((item) => item.key === "finance-management")).toBe(false);
   });
+});
+it("requires finance viewing permission in addition to project viewing permission", () => {
+  const names = (capabilities: Capabilities) => JSON.stringify(buildNavigation({ capabilities, canReadAudit: false }));
+  expect(names(base)).not.toContain("/invoices");
+  expect(names({ ...base, can_view_settlement: true })).toContain("/receipts");
+  expect(names({ ...base, can_view_projects: false, can_view_settlement: true })).not.toContain("/receipts");
 });

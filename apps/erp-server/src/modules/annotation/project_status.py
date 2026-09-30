@@ -11,7 +11,7 @@ class ProjectStatus(models.TextChoices):
     QUOTING = "QUOTING", "报价中"
     ESTABLISHED = "ESTABLISHED", "已立项"
     OPERATING = "OPERATING", "执行中"
-    ACCEPTING = "ACCEPTING", "验收中"
+    ACCEPTING = "ACCEPTING", "最终验收中"
     SETTLING = "SETTLING", "结算中"
     CLOSED = "CLOSED", "已结项"
     VOIDED = "VOIDED", "已作废"

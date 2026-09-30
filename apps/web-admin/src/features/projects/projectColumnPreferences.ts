@@ -1,6 +1,7 @@
 export const defaultProjectColumnKeys = [
   "project_code", "project_name", "customer_name", "pm_name", "business_type",
   "status", "confidentiality_level", "risk_level", "started_on", "ended_on", "phase",
+  "acceptance_summary", "invoice_status", "receipt_status", "overdue_amount",
 ] as const;
 
 export type ProjectColumnKey = (typeof defaultProjectColumnKeys)[number];

@@ -7,6 +7,8 @@ import { progressFields, projectFields } from "./fieldDefinitions";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import { CodeValue } from "../../shared/presentation/DataValue";
 import { ProjectHistory } from "./ProjectHistory";
+import { ProjectLifecycle } from "./ProjectLifecycle";
+import { ProjectSettlement } from "../settlement/ProjectSettlement";
 import { ProjectAction, ProjectEdit } from "./ProjectForms";
 import { ResourceState } from "./ResourceState";
 import { useResource } from "./useResource";
@@ -88,6 +90,10 @@ export function ProjectDetail({
         ]}
       />
       <Alert type="info" title="密级仅为资料标记，不代表额外的数据访问控制。" />
+      <Divider titlePlacement="left">项目流转</Divider>
+      <ProjectLifecycle key={`lifecycle-${project.version}`} projectId={id} onChanged={refresh} onDenied={state.deny} />
+      <Divider titlePlacement="left">分期验收与回款进度</Divider>
+      <ProjectSettlement key={`settlement-${project.version}`} projectId={id} navigate={navigate} onChanged={refresh} onDenied={state.deny} />
       <Divider titlePlacement="left">当前项目资料</Divider>
       {mode === "edit" ? (
         <ProjectEdit

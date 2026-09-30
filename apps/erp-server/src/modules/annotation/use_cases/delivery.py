@@ -1,0 +1,314 @@
+from decimal import Decimal
+
+from django.core.exceptions import PermissionDenied
+from django.db import transaction
+from django.db.models import DecimalField, OuterRef, Q, Subquery, Sum, Value
+from django.db.models.functions import Coalesce
+from django.utils import timezone
+from ninja.errors import HttpError
+
+from erp_server.business import validated
+from modules.audit.services import record_business_operation
+from modules.iam.services import active_person_id, project_has_permission, project_permission_scope
+
+from ..delivery_schemas import DeliveryAction
+from ..models import AcceptanceBatch, AcceptanceStatus, ProjectStatusHistory
+from ..models.settlement import (
+    InvoiceAllocation,
+    ReceiptAllocation,
+    SettlementReceipt,
+    SettlementReceivable,
+)
+from ..project_status import ProjectStatus as PS
+from .acceptances import _result as acceptance_result
+from .access import check_url, check_version, manages_projects, project_for_actor, project_snapshot
+
+ZERO = Decimal("0.00")
+PENDING = [
+    AcceptanceStatus.SUBMITTED,
+    AcceptanceStatus.INTERNAL_APPROVED,
+    AcceptanceStatus.NEEDS_CHANGES,
+]
+
+
+def finance_project_filter(actor):
+    scope = project_permission_scope(actor, "annotation.view_settlement")
+    own = active_person_id(actor)
+    if scope == "all":
+        return Q()
+    if scope == "all_except_self":
+        return ~Q(pm_id=own) if own else Q()
+    if scope == "self" and own:
+        return Q(pm_id=own)
+    return Q(pk__in=[])
+
+
+def _sum(query, group):
+    field = DecimalField(max_digits=18, decimal_places=2)
+    values = query.order_by().values(group).annotate(total=Sum("amount")).values("total")
+    return Coalesce(Subquery(values, output_field=field), Value(ZERO), output_field=field)
+
+
+def annotated_progress(rows):
+    batches = AcceptanceBatch.objects.filter(project_id=OuterRef("pk")).exclude(status="VOIDED")
+    invoices = InvoiceAllocation.objects.filter(
+        batch__project_id=OuterRef("pk"), invoice__status="ISSUED"
+    )
+    allocated = ReceiptAllocation.objects.filter(
+        receivable__project_id=OuterRef("pk"),
+        status="POSTED",
+        receipt__status="POSTED",
+        receivable__invoice_allocation__invoice__status="ISSUED",
+    )
+    receivables = SettlementReceivable.objects.filter(
+        project_id=OuterRef("pk"),
+        invoice_allocation__invoice__status="ISSUED",
+        due_date__lt=timezone.localdate(),
+    )
+    overdue_paid = allocated.filter(receivable__due_date__lt=timezone.localdate())
+    receipts = SettlementReceipt.objects.filter(project_id=OuterRef("pk"), status="POSTED")
+    return rows.annotate(
+        settlement_declared=_sum(batches, "project_id"),
+        settlement_accepted=_sum(batches.filter(status="ACCEPTED"), "project_id"),
+        settlement_invoiced=_sum(invoices, "batch__project_id"),
+        settlement_received=_sum(allocated, "receivable__project_id"),
+        settlement_cash=_sum(receipts, "project_id"),
+        settlement_overdue_due=_sum(receivables, "project_id"),
+        settlement_overdue_paid=_sum(overdue_paid, "receivable__project_id"),
+    ).prefetch_related("acceptance_batches")
+
+
+def _invoice_status(declared, invoiced):
+    return (
+        "NOT_APPLICABLE"
+        if not declared
+        else "UNINVOICED"
+        if not invoiced
+        else "INVOICED"
+        if invoiced >= declared
+        else "PARTIAL"
+    )
+
+
+def _receipt_status(invoiced, received):
+    return (
+        "NOT_APPLICABLE"
+        if not invoiced
+        else "UNPAID"
+        if not received
+        else "PAID"
+        if received >= invoiced
+        else "PARTIAL"
+    )
+
+
+def acceptance_label(batches):
+    active = [b for b in batches if b.status != "VOIDED"]
+    if not active:
+        return "尚无验收批次"
+    labels = {
+        "DRAFT": "草稿",
+        "SUBMITTED": "待内部审核",
+        "INTERNAL_APPROVED": "待客户确认",
+        "NEEDS_CHANGES": "待整改",
+    }
+    pending = [f"第{b.sequence}期{labels[b.status]}" for b in active if b.status in labels]
+    accepted = sum(b.status == "ACCEPTED" for b in active)
+    return "；".join(pending + [f"已通过{accepted}期"])
+
+
+def project_progress(actor, project):
+    if not hasattr(project, "settlement_declared"):
+        project = annotated_progress(type(project).objects.filter(pk=project.pk)).get()
+    batches = list(project.acceptance_batches.all())
+    can_read = project_has_permission(
+        actor, "annotation.view_settlement", owner_person_id=project.pm_id
+    )
+    return {
+        "acceptance_summary": acceptance_label(sorted(batches, key=lambda b: b.sequence)),
+        "invoice_status": _invoice_status(project.settlement_declared, project.settlement_invoiced)
+        if can_read
+        else "HIDDEN",
+        "receipt_status": _receipt_status(project.settlement_invoiced, project.settlement_received)
+        if can_read
+        else "HIDDEN",
+        "overdue_amount": max(
+            ZERO, project.settlement_overdue_due - project.settlement_overdue_paid
+        )
+        if can_read
+        else None,
+    }
+
+
+def lifecycle_actions(actor, project):
+    if not project_has_permission(
+        actor, "annotation.change_project", owner_person_id=project.pm_id
+    ):
+        return []
+    pmo = manages_projects(actor)
+    actions = {
+        PS.QUOTING: ["ESTABLISH"] if pmo else [],
+        PS.ESTABLISHED: ["START"],
+        PS.OPERATING: ["FINAL_REVIEW"],
+        PS.ACCEPTING: ["REOPEN"] + (["SETTLE"] if pmo else []),
+        PS.SETTLING: ["CLOSE"] if pmo else [],
+    }
+    return [] if project.is_legacy else actions.get(project.status, [])
+
+
+def project_settlement_summary(actor, project_id):
+    project = project_for_actor(actor, project_id)
+    project = annotated_progress(type(project).objects.filter(pk=project.pk)).get()
+    progress = project_progress(actor, project)
+    can_read = project_has_permission(
+        actor, "annotation.view_settlement", owner_person_id=project.pm_id
+    )
+    batches = list(project.acceptance_batches.all())
+    from .settlements import settlement_batch_totals
+
+    totals = settlement_batch_totals(project) if can_read else {}
+    result_batches = []
+    for b in sorted(batches, key=lambda b: b.sequence):
+        row = acceptance_result(actor, b)
+        amounts = totals.get(b.pk, {})
+        invoiced = Decimal(str(amounts.get("invoiced_amount", 0)))
+        received = Decimal(str(amounts.get("received_amount", 0)))
+        row.update(
+            invoiced_amount=invoiced if can_read else None,
+            received_amount=received if can_read else None,
+            outstanding_amount=amounts.get("outstanding_amount", ZERO) if can_read else None,
+            overdue_amount=amounts.get("overdue_amount", ZERO) if can_read else None,
+            invoice_status=_invoice_status(b.amount if b.status != "VOIDED" else ZERO, invoiced)
+            if can_read
+            else "HIDDEN",
+            receipt_status=_receipt_status(invoiced, received) if can_read else "HIDDEN",
+        )
+        result_batches.append(row)
+    return dict(
+        project_id=project.pk,
+        project_status=project.status,
+        project_version=project.version,
+        currency="CNY",
+        can_view_finance=can_read,
+        batches=result_batches,
+        can_create_acceptance=project.status == PS.OPERATING
+        and project_has_permission(
+            actor, "annotation.change_project", owner_person_id=project.pm_id
+        ),
+        lifecycle_actions=lifecycle_actions(actor, project),
+        accepted_amount=project.settlement_accepted if can_read else None,
+        invoiced_amount=project.settlement_invoiced if can_read else None,
+        received_amount=project.settlement_received if can_read else None,
+        outstanding_amount=project.settlement_invoiced - project.settlement_received
+        if can_read
+        else None,
+        unallocated_amount=project.settlement_cash - project.settlement_received
+        if can_read
+        else None,
+        **progress,
+    )
+
+
+def _transition(actor, project, target, reason, evidence):
+    before = project_snapshot(project)
+    previous = project.status
+    project.status = target
+    project.version += 1
+    if target == PS.OPERATING and not project.started_on:
+        project.started_on = timezone.localdate()
+    if target == PS.CLOSED:
+        project.ended_on = timezone.localdate()
+    project.save(update_fields=["status", "version", "started_on", "ended_on", "updated_at"])
+    ProjectStatusHistory.objects.create(
+        project=project,
+        from_status=previous,
+        to_status=target,
+        changed_by_id=actor.pk,
+        reason=reason,
+    )
+    record_business_operation(
+        actor=actor,
+        action="project.delivery",
+        object_type="project",
+        object_id=project.pk,
+        before=before,
+        after=project_snapshot(project) | {"evidence": evidence},
+        reason=reason,
+    )
+
+
+def reopen_after_final_rejection(actor, project, reason):
+    if project.status == PS.ACCEPTING:
+        _transition(actor, project, PS.OPERATING, reason, {"trigger": "final_acceptance_rejected"})
+
+
+@transaction.atomic
+def project_delivery_action(actor, project_id, data):
+    data = validated(DeliveryAction, data)
+    project = project_for_actor(actor, project_id, lock=True)
+    check_version(project, data["version"])
+    if not project_has_permission(
+        actor, "annotation.change_project", owner_person_id=project.pm_id
+    ):
+        raise PermissionDenied
+    action = data["action"]
+    if action in {"ESTABLISH", "SETTLE", "CLOSE"} and not manages_projects(actor):
+        raise PermissionDenied
+    if action not in lifecycle_actions(actor, project):
+        raise HttpError(409, "当前项目状态不允许此操作")
+    batches = list(AcceptanceBatch.objects.filter(project=project).exclude(status="VOIDED"))
+    if action == "ESTABLISH":
+        for key in ("internal_approval_url", "customer_confirmation_url"):
+            if not data[key]:
+                raise HttpError(422, "请提供报价内部审核及客户确认资料链接")
+            check_url(data[key])
+        target = PS.ESTABLISHED
+    elif action == "START":
+        target = PS.OPERATING
+    elif action == "FINAL_REVIEW":
+        if not data["scope_complete"]:
+            raise HttpError(422, "请明确确认全部交付范围已提交")
+        if not any(
+            b.is_final and b.status in {"SUBMITTED", "INTERNAL_APPROVED", "ACCEPTED"}
+            for b in batches
+        ):
+            raise HttpError(409, "请先提交最终验收批次")
+        if any(b.status in {"DRAFT", "NEEDS_CHANGES"} for b in batches):
+            raise HttpError(409, "仍有草稿或待整改验收批次")
+        target = PS.ACCEPTING
+    elif action == "REOPEN":
+        target = PS.OPERATING
+    elif action == "SETTLE":
+        if not any(b.is_final for b in batches) or any(b.status != "ACCEPTED" for b in batches):
+            raise HttpError(409, "全部有效批次及最终验收须由客户确认通过")
+        target = PS.SETTLING
+    else:
+        if not data["archive_url"]:
+            raise HttpError(422, "请提供项目归档资料链接")
+        check_url(data["archive_url"])
+        if not any(b.is_final for b in batches) or any(b.status != "ACCEPTED" for b in batches):
+            raise HttpError(409, "验收尚未全部完成")
+        totals = annotated_progress(type(project).objects.filter(pk=project.pk)).get()
+        if totals.settlement_invoiced != totals.settlement_accepted:
+            raise HttpError(409, "已确认验收金额尚未全部完成开票")
+        if totals.settlement_received != totals.settlement_invoiced:
+            raise HttpError(409, "仍存在未结清应收款")
+        if totals.settlement_cash != totals.settlement_received:
+            raise HttpError(409, "仍有到账款未分配，请完成分配或更正")
+        target = PS.CLOSED
+    _transition(
+        actor,
+        project,
+        target,
+        data["reason"],
+        {
+            k: data[k]
+            for k in (
+                "internal_approval_url",
+                "customer_confirmation_url",
+                "archive_url",
+                "scope_complete",
+            )
+        },
+    )
+    return project_settlement_summary(actor, project.pk)

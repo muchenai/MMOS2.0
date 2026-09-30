@@ -14,7 +14,8 @@ import {
 import { ApplicationDetail } from "./ApplicationDetail";
 import { ApplicationList } from "./ApplicationList";
 import { TrialDetail, TrialsList } from "./TrialsPage";
-import { ReservedStagePage } from "./ReservedStagePage";
+import { AcceptancePage } from "../settlement/AcceptancePage";
+import { InvoiceLedger, ReceiptLedger } from "../settlement/FinanceLedgers";
 import { OrganizationPage } from "./OrganizationPage";
 import { DirectorySyncPage } from "./DirectorySyncPage";
 
@@ -50,9 +51,10 @@ export default function BusinessPages({
   if (path === "/trials" && capabilities.can_view_projects)
     return <TrialsList navigate={navigate} />;
   if (capabilities.can_view_projects) {
-    if (path === "/quotations") return <ProjectList manageAll={false} quoting navigate={navigate} userId={userId} />;
-    if (path === "/acceptances") return <ReservedStagePage title="验收管理" />;
-    if (path === "/invoices") return <ReservedStagePage title="开票台账" />;
+    if (path === "/quotations") return <ProjectList canViewFinance={Boolean(capabilities.can_view_settlement)} manageAll={false} quoting navigate={navigate} userId={userId} />;
+    if (path === "/acceptances") return <AcceptancePage navigate={navigate} canCreate={capabilities.can_edit_projects || capabilities.manage_all_projects} />;
+    if (path === "/invoices" && capabilities.can_view_settlement) return <InvoiceLedger canManage={Boolean(capabilities.can_manage_settlement)} />;
+    if (path === "/receipts" && capabilities.can_view_settlement) return <ReceiptLedger canRecord={Boolean(capabilities.can_record_receipt)} />;
   }
   const trial = /^\/trials\/(\d+)$/.exec(path);
   if (trial && capabilities.can_view_projects)
@@ -77,6 +79,7 @@ export default function BusinessPages({
     return (
       <ProjectList
         manageAll={Boolean(capabilities.can_direct_create_project)}
+        canViewFinance={Boolean(capabilities.can_view_settlement)}
         navigate={navigate}
         userId={userId}
       />

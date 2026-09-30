@@ -1,0 +1,48 @@
+from decimal import Decimal
+from typing import Literal
+
+from ninja import Schema
+from pydantic import Field
+
+from erp_server.business import NonEmpty, PositiveId, StrictSchema
+
+from .acceptance_schemas import AcceptanceOut
+
+
+class DeliveryAction(StrictSchema):
+    version: PositiveId
+    action: Literal["ESTABLISH", "START", "FINAL_REVIEW", "REOPEN", "SETTLE", "CLOSE"]
+    reason: NonEmpty = Field(max_length=2000)
+    internal_approval_url: str = Field(default="", max_length=2000)
+    customer_confirmation_url: str = Field(default="", max_length=2000)
+    archive_url: str = Field(default="", max_length=2000)
+    scope_complete: bool = False
+
+
+class BatchSettlementOut(AcceptanceOut):
+    invoiced_amount: Decimal | None = None
+    received_amount: Decimal | None = None
+    outstanding_amount: Decimal | None = None
+    overdue_amount: Decimal | None = None
+    invoice_status: str
+    receipt_status: str
+
+
+class ProjectSettlementSummary(Schema):
+    project_id: int
+    project_status: str
+    project_version: int
+    currency: str = "CNY"
+    acceptance_summary: str
+    invoice_status: str
+    receipt_status: str
+    accepted_amount: Decimal | None = None
+    invoiced_amount: Decimal | None = None
+    received_amount: Decimal | None = None
+    outstanding_amount: Decimal | None = None
+    overdue_amount: Decimal | None = None
+    unallocated_amount: Decimal | None = None
+    can_view_finance: bool
+    can_create_acceptance: bool
+    batches: list[BatchSettlementOut]
+    lifecycle_actions: list[str]
