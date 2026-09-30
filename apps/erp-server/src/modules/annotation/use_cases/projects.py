@@ -15,6 +15,7 @@ from .access import (
     check_dates,
     check_url,
     check_version,
+    filter_project_list_search,
     manages_projects,
     project_for_actor,
     project_result,
@@ -23,6 +24,7 @@ from .access import (
     visible_projects,
 )
 from .creation import valid_pm
+from .overview import PROJECT_STAGES
 from .preflight import downstream_blockers
 from .status import transition_project_status
 
@@ -32,6 +34,7 @@ def projects(
     *,
     search="",
     status=None,
+    stage=None,
     customer_id=None,
     pm_id=None,
     risk_level=None,
@@ -44,21 +47,11 @@ def projects(
     if date_from and date_to and date_from > date_to:
         raise HttpError(422, "日期区间的开始日期不能晚于结束日期")
     rows = visible_projects(actor)
-    term = search.strip()
-    if term:
-        matching = (
-            Q(project_name__icontains=term)
-            | Q(project_code__icontains=term)
-            | Q(customer__customer_name__icontains=term)
-            | Q(pm__name__icontains=term)
-            | Q(parent__project_name__icontains=term)
-            | Q(requirement__name__icontains=term)
-        )
-        if term.isdecimal() and len(term) < 19:
-            matching |= Q(requirement_id=int(term))
-        rows = rows.filter(matching)
+    rows = filter_project_list_search(rows, search)
     if status is not None:
         rows = rows.filter(status=status)
+    if stage is not None:
+        rows = rows.filter(status__in=PROJECT_STAGES[stage])
     if customer_id is not None:
         rows = rows.filter(customer_id=customer_id)
     if pm_id is not None:

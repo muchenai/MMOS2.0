@@ -106,6 +106,23 @@ def search_projects(query, search):
     return query.filter(Q(project_name__icontains=search) | Q(project_code__icontains=search))
 
 
+def filter_project_list_search(rows, search):
+    term = search.strip()
+    if not term:
+        return rows
+    matching = (
+        Q(project_name__icontains=term)
+        | Q(project_code__icontains=term)
+        | Q(customer__customer_name__icontains=term)
+        | Q(pm__name__icontains=term)
+        | Q(parent__project_name__icontains=term)
+        | Q(requirement__name__icontains=term)
+    )
+    if term.isdecimal() and len(term) < 19:
+        matching |= Q(requirement_id=int(term))
+    return rows.filter(matching)
+
+
 def project_snapshot(project):
     fields = (
         "project_name",

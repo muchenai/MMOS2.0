@@ -3467,6 +3467,45 @@
         "title": "ProjectOut",
         "type": "object"
       },
+      "ProjectOverviewSummary": {
+        "properties": {
+          "accepting": {
+            "title": "Accepting",
+            "type": "integer"
+          },
+          "applications": {
+            "description": "当前权限和搜索范围内的待审核立项申请数量",
+            "title": "Applications",
+            "type": "integer"
+          },
+          "operating": {
+            "title": "Operating",
+            "type": "integer"
+          },
+          "projects": {
+            "title": "Projects",
+            "type": "integer"
+          },
+          "quotations": {
+            "title": "Quotations",
+            "type": "integer"
+          },
+          "trials": {
+            "title": "Trials",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "projects",
+          "applications",
+          "trials",
+          "quotations",
+          "operating",
+          "accepting"
+        ],
+        "title": "ProjectOverviewSummary",
+        "type": "object"
+      },
       "ProjectPage": {
         "properties": {
           "count": {
@@ -5939,6 +5978,23 @@
               ],
               "title": "Stage"
             }
+          },
+          {
+            "in": "query",
+            "name": "pm_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Pm Id"
+            }
           }
         ],
         "responses": {
@@ -7438,6 +7494,28 @@
           },
           {
             "in": "query",
+            "name": "stage",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "TRIAL",
+                    "QUOTING",
+                    "OPERATING",
+                    "ACCEPTING"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Stage"
+            }
+          },
+          {
+            "in": "query",
             "name": "customer_id",
             "required": false,
             "schema": {
@@ -7816,6 +7894,104 @@
           }
         ],
         "summary": "Project Filter Options",
+        "tags": [
+          "annotation-projects"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/projects/overview-summary": {
+      "get": {
+        "operationId": "modules_annotation_api_project_overview_summary",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "mine",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Mine",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Search",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectOverviewSummary"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Project Overview Summary",
         "tags": [
           "annotation-projects"
         ]

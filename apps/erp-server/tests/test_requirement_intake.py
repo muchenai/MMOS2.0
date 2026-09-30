@@ -515,6 +515,24 @@ def test_pm_claims_available_requirement_into_private_application_without_mutati
         content_type="application/json",
     )
     assert submitted.status_code == 200
+    overview = pm.get("/api/v1/annotation-projects/projects/overview-summary")
+    assert overview.status_code == 200, overview.content
+    assert overview.json()["applications"] == 1
+    assert (
+        pm.get("/api/v1/annotation-projects/projects/overview-summary", {"mine": "true"}).json()[
+            "applications"
+        ]
+        == 1
+    )
+    assert (
+        pmo.get("/api/v1/annotation-projects/projects/overview-summary").json()["applications"] == 1
+    )
+    assert (
+        pm.get(
+            "/api/v1/annotation-projects/projects/overview-summary", {"search": "不存在"}
+        ).json()["applications"]
+        == 0
+    )
     withdrawn = pm.post(
         f"/api/v1/annotation-projects/applications/{body['id']}/withdraw",
         {"version": submitted.json()["version"], "reason": "暂缓"},

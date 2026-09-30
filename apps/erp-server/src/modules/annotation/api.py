@@ -26,6 +26,7 @@ from .schemas import (
     ProjectFilterOptions,
     ProjectHistory,
     ProjectOut,
+    ProjectOverviewSummary,
     ProjectPage,
     ProjectUpdate,
     ReassignInput,
@@ -129,9 +130,10 @@ def applications(
     limit: Limit = 50,
     search: str = "",
     stage: Literal["ACTIONABLE", "PENDING", "APPROVED"] | None = None,
+    pm_id: PositiveId | None = None,
 ):
     return services.applications(
-        request.auth, offset=offset, limit=limit, search=search, stage=stage
+        request.auth, offset=offset, limit=limit, search=search, stage=stage, pm_id=pm_id
     )
 
 
@@ -217,6 +219,7 @@ def projects(
     offset: Offset = 0,
     limit: Limit = 50,
     status: ProjectStatus | None = None,
+    stage: Literal["TRIAL", "QUOTING", "OPERATING", "ACCEPTING"] | None = None,
     customer_id: PositiveId | None = None,
     pm_id: PositiveId | None = None,
     risk_level: str | None = None,
@@ -228,6 +231,7 @@ def projects(
         request.auth,
         search=search,
         status=status,
+        stage=stage,
         customer_id=customer_id,
         pm_id=pm_id,
         risk_level=risk_level,
@@ -237,6 +241,11 @@ def projects(
         offset=offset,
         limit=limit,
     )
+
+
+@router.get("projects/overview-summary", response={200: ProjectOverviewSummary, **ERRORS})
+def project_overview_summary(request, mine: bool = False, search: str = ""):
+    return services.project_overview_summary(request.auth, mine=mine, search=search)
 
 
 @router.get("projects/filter-options/{kind}", response={200: ProjectFilterOptions, **ERRORS})

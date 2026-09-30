@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { ObjectDetailPage, PageState } from "@enterprise-erp/ui";
 import { Button } from "antd";
 import type { Capabilities } from "./api";
@@ -17,6 +18,10 @@ import { TrialDetail, TrialsList } from "./TrialsPage";
 import { ReservedStagePage } from "./ReservedStagePage";
 import { OrganizationPage } from "./OrganizationPage";
 import { DirectorySyncPage } from "./DirectorySyncPage";
+
+const ProjectOverviewPage = lazy(() => import("./ProjectOverviewPage").then((module) => ({
+  default: module.ProjectOverviewPage,
+})));
 
 export default function BusinessPages({
   path,
@@ -49,6 +54,10 @@ export default function BusinessPages({
     return <ApplicationList navigate={navigate} canClaim={Boolean(capabilities.person_id)} />;
   if (path === "/trials" && capabilities.can_view_projects)
     return <TrialsList navigate={navigate} />;
+  if (path === "/project-overview" && capabilities.can_view_projects)
+    return <Suspense fallback={<PageState state="loading" />}>
+      <ProjectOverviewPage navigate={navigate} personId={capabilities.person_id} />
+    </Suspense>;
   if (capabilities.can_view_projects) {
     if (path === "/quotations") return <ProjectList manageAll={false} quoting navigate={navigate} userId={userId} />;
     if (path === "/acceptances") return <ReservedStagePage title="验收管理" />;

@@ -13,6 +13,7 @@ export type Project = Schema["ProjectOut"];
 export type Query = { search: string; offset: number; limit: number };
 export type ProjectQuery = Query & {
   status?: Schema["ProjectStatus"];
+  stage?: "TRIAL" | "QUOTING" | "OPERATING" | "ACCEPTING";
   customer_id?: number;
   pm_id?: number;
   risk_level?: string;
@@ -25,7 +26,7 @@ export type RequirementQuery = Query & {
   status?: "DRAFT" | "INCOMPLETE" | "AVAILABLE" | "CLAIMED";
 };
 export type ApplicationStage = "ACTIONABLE" | "PENDING" | "APPROVED";
-export type ApplicationQuery = Query & { stage?: ApplicationStage };
+export type ApplicationQuery = Query & { stage?: ApplicationStage; pm_id?: number };
 export class ApiError extends Error {
   status: number;
   constructor(status: number, detail: unknown) {
@@ -177,6 +178,10 @@ export const api = {
         signal,
       }),
     ),
+  projectOverviewSummary: (mine: boolean, search: string, signal: AbortSignal) =>
+    result(erpApi.GET("/api/v1/annotation-projects/projects/overview-summary", {
+      params: { query: { mine, search } }, signal,
+    })),
   projectFilterOptions: (kind: ProjectFilterKind, search: string, signal: AbortSignal) =>
     result(erpApi.GET("/api/v1/annotation-projects/projects/filter-options/{kind}", {
       params: { path: { kind }, query: { search, offset: 0, limit: 100 } }, signal,

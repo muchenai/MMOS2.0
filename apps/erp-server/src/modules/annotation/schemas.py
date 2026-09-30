@@ -355,6 +355,15 @@ class ProjectPage(Schema):
     items: list[ProjectOut]
 
 
+class ProjectOverviewSummary(Schema):
+    projects: int
+    applications: int = Field(description="当前权限和搜索范围内的待审核立项申请数量")
+    trials: int
+    quotations: int
+    operating: int
+    accepting: int
+
+
 class ProjectFilterChoice(Schema):
     value: str
     label: str

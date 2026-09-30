@@ -308,6 +308,35 @@ def test_create_is_immediate_atomic_and_idempotent(admin, setup_project):
     assert pm.get(BASE + f"projects/{project['project_id']}").status_code == 200
 
 
+def test_project_overview_counts_visible_stages_and_mine(admin, setup_project):
+    from modules.annotation.models import Project
+
+    pm, _, _, payload = setup_project
+    created = post(admin, BASE + "projects", payload)
+    assert created.status_code == 200, created.content
+    project_id = created.json()["project_id"]
+
+    overview = admin.get(BASE + "projects/overview-summary")
+    assert overview.status_code == 200, overview.content
+    assert overview.json() == {
+        "projects": 1,
+        "applications": 0,
+        "trials": 1,
+        "quotations": 0,
+        "operating": 0,
+        "accepting": 0,
+    }
+    assert admin.get(BASE + "projects/overview-summary?mine=true").json()["projects"] == 0
+    assert pm.get(BASE + "projects/overview-summary").json()["projects"] == 1
+    assert admin.get(BASE + "projects/overview-summary?search=不存在").json()["projects"] == 0
+    assert admin.get(BASE + "projects?stage=TRIAL").json()["count"] == 1
+
+    Project.objects.filter(pk=project_id).update(status="QUOTING")
+    assert admin.get(BASE + "projects?stage=TRIAL").json()["count"] == 0
+    assert admin.get(BASE + "projects?stage=QUOTING").json()["count"] == 1
+    assert pm.get(BASE + "projects/overview-summary").json()["quotations"] == 1
+
+
 def test_old_create_rejects_staged_requirement_on_idempotent_replay(admin, setup_project):
     """An idempotent replay must still respect the current requirement state."""
     from django.db.models import F

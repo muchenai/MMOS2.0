@@ -13,17 +13,19 @@ type Application = Schema["InitiationApplicationOut"];
 export function ApplicationStageTable({
   stage,
   search,
+  pmId,
   navigate,
 }: {
   stage: ApplicationStage;
   search: string;
+  pmId?: number;
   navigate: (path: string) => void;
 }) {
   const [page, setPage] = useState(1);
   const loader = useCallback(
     (signal: AbortSignal) =>
-      api.applications({ stage, search, offset: (page - 1) * 20, limit: 20 }, signal),
-    [stage, search, page],
+      api.applications({ stage, search, pm_id: pmId, offset: (page - 1) * 20, limit: 20 }, signal),
+    [stage, search, pmId, page],
   );
   const state = useResource(loader);
 

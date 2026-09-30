@@ -262,7 +262,7 @@ def application_detail(actor, application_id):
     return _application_result(_application_for_actor(actor, application_id), actor)
 
 
-def applications(actor, *, offset=0, limit=50, search="", stage=None):
+def applications(actor, *, offset=0, limit=50, search="", stage=None, pm_id=None):
     query = ProjectInitiationRequest.objects.filter(
         requirement__isnull=False, responsible_pm__isnull=False
     ).select_related("project")
@@ -274,6 +274,8 @@ def applications(actor, *, offset=0, limit=50, search="", stage=None):
         query = query.filter(responsible_pm_id=person_id) if person_id else query.none()
     elif scope == "all_except_self" and person_id:
         query = query.exclude(responsible_pm_id=person_id)
+    if pm_id is not None:
+        query = query.filter(responsible_pm_id=pm_id)
     if stage == "ACTIONABLE":
         query = query.filter(actor=actor, status__in=("EDITING", "RETURNED"))
     elif stage == "PENDING":
