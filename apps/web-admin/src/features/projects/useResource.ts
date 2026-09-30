@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError } from "./api";
 
-export function useResource<T>(loader: (signal: AbortSignal) => Promise<T>) {
+export function useResource<T>(loader: (signal: AbortSignal) => Promise<T>, { preserveDataOnReload = false }: { preserveDataOnReload?: boolean } = {}) {
   const [state, setState] = useState<{
     data?: T;
     error?: Error;
@@ -11,9 +11,9 @@ export function useResource<T>(loader: (signal: AbortSignal) => Promise<T>) {
   const generation = useRef(0);
   const reload = useCallback(() => {
     generation.current++;
-    setState({ loading: true });
+    setState((current) => ({ loading: true, data: preserveDataOnReload ? current.data : undefined }));
     setRevision((n) => n + 1);
-  }, []);
+  }, [preserveDataOnReload]);
   const deny = useCallback((error: Error) => {
     generation.current++;
     setState({ loading: false, error });

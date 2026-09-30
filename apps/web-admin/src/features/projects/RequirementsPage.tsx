@@ -230,20 +230,22 @@ function RequirementForm({
 }
 export function RequirementCreate({
   navigate,
-  canView = true,
+  canViewList,
+  canViewCreatedRecord,
 }: {
   navigate: (path: string) => void;
-  canView?: boolean;
+  canViewList: boolean;
+  canViewCreatedRecord: boolean;
 }) {
   const [created, setCreated] = useState<Schema["RequirementOut"]>();
   return (
     <ObjectDetailPage
       title="创建需求"
       actions={
-        canView ? <Button onClick={() => navigate("/requirements")}>返回需求列表</Button> : <Button onClick={() => navigate("/")}>返回工作台</Button>
+        canViewList ? <Button onClick={() => navigate("/requirements")}>返回需求列表</Button> : <Button onClick={() => navigate("/")}>返回工作台</Button>
       }
     >
-      {created ? <Space orientation="vertical"><Alert type="success" title={`需求已创建：${created.name}（${created.requirement_code ?? `#${created.id}`}）`} /><Button onClick={() => setCreated(undefined)}>继续创建需求</Button></Space> : <RequirementForm onSaved={(row) => canView ? navigate(`/requirements/${row.id}`) : setCreated(row)} />}
+      {created ? <Space orientation="vertical"><Alert type="success" title={`需求已创建：${created.name}（${created.requirement_code ?? `#${created.id}`}）`} /><Button onClick={() => setCreated(undefined)}>继续创建需求</Button></Space> : <RequirementForm onSaved={(row) => canViewCreatedRecord ? navigate(`/requirements/${row.id}`) : setCreated(row)} />}
     </ObjectDetailPage>
   );
 }

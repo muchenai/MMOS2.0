@@ -244,7 +244,7 @@ it("recognizes labeled source text and saves the original with the selected cust
     data: { id: 19, version: 1, status: "ACTIVE" },
     response: new Response(),
   });
-  render(<RequirementCreate navigate={navigate} />);
+  render(<RequirementCreate navigate={navigate} canViewList canViewCreatedRecord />);
 
   const source = "需求ID：REQ-2026-001\n项目名称：语音标注\n客户：原文客户\n业务类型：标注\n计价方式：计件\n需求人数：12人\n人员画像：需有语音经验";
   fireEvent.change(screen.getByRole("textbox", { name: "原始需求文字" }), {
@@ -288,7 +288,7 @@ it("keeps hand-entered fields and does not choose an ambiguous customer", async 
     },
     response: new Response(),
   });
-  render(<RequirementCreate navigate={vi.fn()} />);
+  render(<RequirementCreate navigate={vi.fn()} canViewList canViewCreatedRecord />);
   fireEvent.change(screen.getByRole("textbox", { name: "需求名称" }), {
     target: { value: "人工确认名称" },
   });
@@ -314,7 +314,7 @@ it("does not treat an option without a customer-name separator as an exact match
     data: { count: 1, items: [{ id: 7, label: "XX原文客户" }] },
     response: new Response(),
   });
-  render(<RequirementCreate navigate={vi.fn()} />);
+  render(<RequirementCreate navigate={vi.fn()} canViewList canViewCreatedRecord />);
   fireEvent.change(screen.getByRole("textbox", { name: "原始需求文字" }), {
     target: { value: "客户：原文客户" },
   });

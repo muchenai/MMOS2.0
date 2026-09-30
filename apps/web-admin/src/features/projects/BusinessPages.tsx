@@ -67,7 +67,7 @@ export default function BusinessPages({
   if (application && can("annotation.view_application"))
     return <ApplicationDetail key={path} id={Number(application[1])} navigate={navigate} />;
   if (path === "/requirements/new" && can("annotation.create_requirement"))
-    return <RequirementCreate navigate={navigate} canView={canViewRequirements(capabilities)} />;
+    return <RequirementCreate navigate={navigate} canViewList={canViewRequirements(capabilities)} canViewCreatedRecord={can("annotation.view_all_requirements")} />;
   const requirement = /^\/requirements\/(\d+)$/.exec(path);
   if (requirement && canViewRequirements(capabilities))
     return (

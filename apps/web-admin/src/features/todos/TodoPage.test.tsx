@@ -2,10 +2,11 @@ import { applicationFixture } from "../../test/fixtures";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import TodoPage from "./TodoPage";
+import type { Schema } from "../projects/api";
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }));
-const task = { id: 5, application_id: 9, title: "新立项", status: "PENDING", round: 1, initiator_id: 2, created_at: "2026-09-28T09:00:00Z", handled_at: null, can_review: true, submitted_snapshot: { project_name: "提交时名称", task_type: "标注" }, application: { ...applicationFixture, can_approve: true, can_return: true, id: 9, version: 3, snapshot: { project_name: "后来名称" }, review_history: [] } };
+const task: Schema["TodoDetail"] = { id: 5, application_id: 9, type: "PROJECT_INITIATION", customer_name: "客户", initiator_name: "PM", initiator_department_name: "部门", title: "新立项", status: "PENDING", round: 1, initiator_id: 2, created_at: "2026-09-28T09:00:00Z", handled_at: null, can_review: true, submitted_snapshot: { project_name: "提交时名称", task_type: "标注" }, application: { ...applicationFixture, can_approve: true, can_return: true, id: 9, version: 3, snapshot: { project_name: "后来名称" }, review_history: [] } };
 const ok = (data: unknown) => ({ data, response: new Response() });
 beforeEach(() => { vi.resetAllMocks(); get.mockResolvedValue(ok(task)); post.mockResolvedValue(ok({})); });
 
@@ -30,6 +31,17 @@ it("keeps history readable without review controls for ineligible users", async 
   render(<TodoPage path="/todos/5" navigate={vi.fn()} />);
   expect(await screen.findByText("补充信息")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "通过并立项" })).not.toBeInTheDocument();
+});
+it("keeps a handled old round read-only when the current resubmission is reviewable", async () => {
+  const historical: Schema["TodoDetail"] = { ...task, status: "RETURNED", can_review: false, handled_at: "2026-09-28T10:00:00Z", application: { ...task.application, status: "SUBMITTED", version: 5, todo_id: 6, can_approve: true, can_return: true, review_history: [{ round: 1, decision: "RETURNED", reason: "第一次退回", reviewer_id: 4, decided_at: "2026-09-28T10:00:00Z" }] } };
+  get.mockResolvedValue(ok(historical));
+  render(<TodoPage path="/todos/5" navigate={vi.fn()} />);
+  expect(await screen.findByText("提交时名称")).toBeInTheDocument();
+  expect(screen.getByText("第一次退回")).toBeInTheDocument();
+  expect(screen.queryByLabelText("处理原因")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "通过并立项" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "退回申请" })).not.toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
 });
 
 it("paginates each todo tab and opens its own detail route", async () => {

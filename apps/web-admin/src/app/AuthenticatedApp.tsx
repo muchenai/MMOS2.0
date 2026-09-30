@@ -18,7 +18,9 @@ export function AuthenticatedApp({
 }: {
   auth: ReturnType<typeof useAuthSession>;
 }) {
-  const capabilities = useResource(api.capabilities);
+  // Keep the route mounted during refresh so an object-level denial cannot retry
+  // itself merely because global menu capabilities stayed unchanged.
+  const capabilities = useResource(api.capabilities, { preserveDataOnReload: true });
   const todos = useResource(todoApi.count);
   useEffect(() => {
     window.addEventListener(PERMISSIONS_CHANGED_EVENT, capabilities.reload);
