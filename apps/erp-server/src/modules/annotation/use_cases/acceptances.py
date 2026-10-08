@@ -2,12 +2,14 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import Max, Q, Sum
+from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from ninja.errors import HttpError
 
 from erp_server.business import validated
 from modules.audit.services import record_business_operation
+from modules.iam.services import business_permissions_enabled
 
 from ..acceptance_schemas import (
     AcceptanceAction,
@@ -162,7 +164,12 @@ def acceptance_detail(actor, acceptance_id):
 
 def _locked(actor, acceptance_id, version, *, operation):
     pointer = get_object_or_404(AcceptanceBatch.objects.only("project_id"), pk=acceptance_id)
-    project = project_for_actor(actor, pointer.project_id, lock=True)
+    try:
+        project = project_for_actor(actor, pointer.project_id, lock=True)
+    except (PermissionDenied, Http404):
+        if not business_permissions_enabled():
+            raise
+        return get_object_or_404(AcceptanceBatch.objects.none(), pk=acceptance_id)
     rows = AcceptanceBatch.objects.filter(project=project)
     try:
         rows = operation_rows(actor, rows, "annotation.view_acceptance", "project__pm_id")

@@ -7,6 +7,7 @@ from modules.iam.services import (
     active_person_id,
     business_has_permission,
     business_permission_dependencies,
+    business_permission_scope,
     business_permissions_enabled,
     project_has_permission,
     project_permission_scope,
@@ -85,6 +86,12 @@ def legacy_operation_allowed(actor, project, permission_code: str) -> bool:
 def operation_allowed(actor, project, permission_code: str) -> bool:
     if business_permissions_enabled():
         codes = (permission_code, *business_permission_dependencies(permission_code))
+        if project.pm_id is None:
+            # None means an unowned object here, not IAM's functional-capability query.
+            return all(
+                business_permission_scope(actor, code) in {"all", "all_except_self"}
+                for code in codes
+            )
         return all(
             business_has_permission(actor, code, owner_person_id=project.pm_id) for code in codes
         )

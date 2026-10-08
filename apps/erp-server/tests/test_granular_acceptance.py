@@ -5,6 +5,7 @@ from datetime import timedelta
 import pytest
 from django.contrib.auth.models import Permission
 from django.core.exceptions import PermissionDenied
+from django.db import IntegrityError, transaction
 from django.http import Http404
 from django.test import Client
 from django.utils import timezone
@@ -307,7 +308,9 @@ def test_next_request_rechecks_write_capability_after_authorization_change(setti
         read.is_active = False
         read.save(update_fields=["is_active"])
     before = facts(ctx)
-    with pytest.raises(Http404 if mutation == "view_revoke" else PermissionDenied):
+    with pytest.raises(
+        Http404 if mutation in {"view_revoke", "person_disabled"} else PermissionDenied
+    ):
         invoke(ctx, "submit_acceptance")
     assert facts(ctx) == before
     if mutation in {"revoke", "expire", "reassigned"}:
@@ -536,4 +539,273 @@ def test_invisible_write_target_and_nonexistent_id_have_same_not_found_response(
         ]
         assert [reply.status_code for reply in replies] == [404, 404]
         assert replies[0].json() == replies[1].json()
+    assert facts(ctx) == before
+
+
+def api_command(client, target, code):
+    path = f"/api/v1/annotation-projects/acceptances/{target}"
+    payload = {"version": 1}
+    if code == "edit_acceptance":
+        return client.patch(
+            path,
+            payload | {"title": "更正", "delivery_scope": "范围", "amount": "99.00"},
+            content_type="application/json",
+        )
+    if code == "submit_acceptance":
+        action = "submit"
+    elif code in {"approve_acceptance", "return_acceptance"}:
+        action = "review"
+        payload |= {"approve": code == "approve_acceptance", "reason": "整改"}
+    elif code in {"confirm_acceptance", "return_customer_acceptance"}:
+        action = "confirm"
+        payload |= {
+            "accepted": code == "confirm_acceptance",
+            "reason": "客户整改",
+            "evidence_url": "https://example.com/evidence",
+            "confirmed_on": timezone.localdate().isoformat(),
+        }
+    else:
+        action = "void"
+        payload |= {"reason": "撤销"}
+    return client.post(path + "/" + action, payload, content_type="application/json")
+
+
+@pytest.mark.parametrize("code,status,want", WRITES)
+@pytest.mark.parametrize("loss", ["removed", "revoked", "denied", "other"])
+@pytest.mark.parametrize("entry", ["service", "api"])
+def test_project_read_loss_hides_existing_and_missing_targets_for_each_write(
+    settings, code, status, want, loss, entry
+):
+    ctx = create_settlement_context(settings)
+    ctx.batch.status = status
+    ctx.batch.save(update_fields=["status"])
+    grant_operation(ctx.person, "annotation.view_acceptance")
+    grant_operation(ctx.person, "annotation." + code)
+    read = PermissionScope.objects.get(person=ctx.person, permission__codename="view_project")
+    if loss == "removed":
+        read.delete()
+    elif loss == "revoked":
+        read.is_active = False
+        read.save(update_fields=["is_active"])
+    elif loss == "denied":
+        grant_operation(ctx.person, "annotation.view_project", effect="deny")
+    else:
+        read.scope = "self"
+        read.save(update_fields=["scope"])
+        ctx.project.pm = ctx.other_person
+        ctx.project.save(update_fields=["pm"])
+    before = facts(ctx)
+    if entry == "service":
+        errors = []
+        for target in (ctx.batch.pk, 999999999):
+            ctx.batch.pk = target
+            with pytest.raises(Http404) as error:
+                invoke(ctx, code)
+            errors.append(str(error.value))
+        assert errors[0] == errors[1]
+    else:
+        settings.FEISHU_SSO_ENABLED = True
+        settings.SESSION_COOKIE_SECURE = False
+        client = Client()
+        client.force_login(ctx.actor)
+        session = client.session
+        session["iam_identity_id"] = FeishuIdentity.objects.get(user=ctx.actor).pk
+        session["iam_auth_version"] = ctx.actor.auth_version
+        session.save()
+        replies = [api_command(client, target, code) for target in (ctx.batch.pk, 999999999)]
+        assert [reply.status_code for reply in replies] == [404, 404]
+        assert replies[0].json() == replies[1].json()
+    assert facts(ctx) == before
+
+
+def unowned_context(settings):
+    ctx = create_settlement_context(settings)
+    ctx.project.pm = None
+    ctx.project.is_legacy = True
+    ctx.project.save(update_fields=["pm", "is_legacy"])
+    grant_operation(ctx.person, "annotation.view_acceptance")
+    return ctx
+
+
+def select_owned_peer(ctx, scope, status="DRAFT"):
+    """A legal nonlegacy object demonstrates the same grant's positive behavior."""
+    ctx.project = type(ctx.project).objects.create(
+        project_code="P-owned-peer",
+        project_name="当前项目",
+        customer=ctx.project.customer,
+        requirement=ctx.project.requirement,
+        pm=ctx.other_person if scope == "all_except_self" else ctx.person,
+        status="OPERATING",
+        is_legacy=False,
+    )
+    ctx.batch = AcceptanceBatch.objects.create(
+        project=ctx.project,
+        sequence=1,
+        title="当前批次",
+        delivery_scope="范围",
+        amount="100.00",
+        recorded_by=ctx.actor,
+        status=status,
+    )
+
+
+def test_nonlegacy_project_requires_current_pm_at_database_boundary(settings):
+    ctx = create_settlement_context(settings)
+    before = facts(ctx)
+    with pytest.raises(IntegrityError, match="project_v1_required_links"), transaction.atomic():
+        type(ctx.project).objects.filter(pk=ctx.project.pk).update(pm=None)
+    assert facts(ctx) == before
+
+
+def grant_test_scope(person, code, scope):
+    # all_except_self is a computed scope, never a configurable input.
+    grant_operation(person, "annotation." + code, "all" if scope == "all_except_self" else scope)
+    if scope == "all_except_self":
+        grant_operation(person, "annotation." + code, "self", effect="deny")
+
+
+@pytest.mark.parametrize("code,status,want", WRITES)
+@pytest.mark.parametrize(
+    "scope,allowed", [("self", False), ("all", True), ("all_except_self", True)]
+)
+def test_unowned_project_write_requires_object_scope_not_ownerless_capability(
+    settings, code, status, want, scope, allowed
+):
+    from modules.annotation.use_cases.acceptances import _result
+    from modules.annotation.use_cases.settlement_access import operation_allowed, operation_rows
+    from modules.iam.services import business_has_permission
+
+    ctx = unowned_context(settings)
+    ctx.batch.status = status
+    ctx.batch.save(update_fields=["status"])
+    grant_test_scope(ctx.person, code, scope)
+    # IAM's ownerless functional-capability API intentionally stays unchanged.
+    assert business_has_permission(ctx.actor, "annotation." + code) is True
+    before = facts(ctx)
+    flag = {
+        "edit_acceptance": "can_edit",
+        "submit_acceptance": "can_submit",
+        "approve_acceptance": "can_approve",
+        "return_acceptance": "can_return",
+        "confirm_acceptance": "can_confirm",
+        "return_customer_acceptance": "can_customer_return",
+        "void_acceptance": "can_void",
+    }[code]
+    assert operation_allowed(ctx.actor, ctx.project, "annotation." + code) is allowed
+    assert (
+        operation_rows(
+            ctx.actor,
+            AcceptanceBatch.objects.filter(pk=ctx.batch.pk),
+            "annotation." + code,
+            "project__pm_id",
+        ).exists()
+        is allowed
+    )
+    assert _result(ctx.actor, ctx.batch)[flag] is False  # Legacy domain state stays inoperable.
+    with pytest.raises(Http404):
+        invoke(ctx, code)
+    assert facts(ctx) == before
+    select_owned_peer(ctx, scope, status)
+    assert services.acceptance_detail(ctx.actor, ctx.batch.pk)[flag] is True
+    result = invoke(ctx, code)
+    assert (result["status"], result["version"]) == (want, 2)
+    assert AcceptanceEvent.objects.count() == BusinessOperation.objects.count() == 1
+
+
+@pytest.mark.parametrize(
+    "scope,allowed", [("self", False), ("all", True), ("all_except_self", True)]
+)
+def test_unowned_project_create_does_not_treat_self_grant_as_object_authority(
+    settings, scope, allowed
+):
+    from modules.annotation.use_cases.settlement_access import operation_allowed, operation_rows
+
+    ctx = unowned_context(settings)
+    grant_test_scope(ctx.person, "create_acceptance", scope)
+    before = facts(ctx)
+    data = {
+        "project_id": ctx.project.pk,
+        "title": "第二期",
+        "delivery_scope": "范围",
+        "amount": "10.00",
+    }
+    assert operation_allowed(ctx.actor, ctx.project, "annotation.create_acceptance") is allowed
+    assert (
+        operation_rows(
+            ctx.actor,
+            type(ctx.project).objects.filter(pk=ctx.project.pk),
+            "annotation.create_acceptance",
+            "pm_id",
+        ).exists()
+        is allowed
+    )
+    with pytest.raises(Http404):
+        services.acceptance_create(ctx.actor, data)
+    assert facts(ctx) == before
+    select_owned_peer(ctx, scope)
+    result = services.acceptance_create(ctx.actor, data | {"project_id": ctx.project.pk})
+    assert (result["sequence"], result["version"]) == (2, 1)
+    assert result["revisions"] == []
+    assert AcceptanceEvent.objects.count() == BusinessOperation.objects.count() == 1
+
+
+@pytest.mark.parametrize(
+    "scope,allowed", [("self", False), ("all", True), ("all_except_self", True)]
+)
+def test_unowned_project_history_flag_and_private_revisions_follow_object_scope(
+    settings, scope, allowed
+):
+    from modules.annotation.use_cases.acceptances import _result
+    from modules.annotation.use_cases.settlement_access import operation_allowed, operation_rows
+
+    ctx = unowned_context(settings)
+    AcceptanceEvent.objects.create(
+        batch=ctx.batch,
+        action="REJECT",
+        reason="无PM项目合成私有原因",
+        before={"secret": "私有快照"},
+        after={},
+        recorded_by=ctx.actor,
+    )
+    grant_test_scope(ctx.person, "view_acceptance_history", scope)
+    before = facts(ctx)
+    row = _result(ctx.actor, ctx.batch)
+    assert [event["reason"] for event in row["revisions"]] == (
+        ["无PM项目合成私有原因"] if allowed else []
+    )
+    assert row["can_view_history"] is allowed
+    assert (
+        operation_allowed(ctx.actor, ctx.project, "annotation.view_acceptance_history") is allowed
+    )
+    assert (
+        operation_rows(
+            ctx.actor,
+            AcceptanceBatch.objects.filter(pk=ctx.batch.pk),
+            "annotation.view_acceptance_history",
+            "project__pm_id",
+        ).exists()
+        is allowed
+    )
+    if allowed:
+        assert row["revisions"][0]["before"] == {"secret": "私有快照"}
+    with pytest.raises(Http404):
+        services.acceptance_detail(ctx.actor, ctx.batch.pk)
+    assert services.acceptance_list(ctx.actor)["count"] == 0
+    assert facts(ctx) == before
+    select_owned_peer(ctx, scope)
+    AcceptanceEvent.objects.create(
+        batch=ctx.batch,
+        action="UPDATE",
+        reason="合法当前项目历史",
+        before={},
+        after={},
+        recorded_by=ctx.actor,
+    )
+    before = facts(ctx)
+    for row in (
+        services.acceptance_detail(ctx.actor, ctx.batch.pk),
+        services.acceptance_list(ctx.actor)["items"][0],
+    ):
+        assert row["can_view_history"] is True
+        assert [event["reason"] for event in row["revisions"]] == ["合法当前项目历史"]
     assert facts(ctx) == before
