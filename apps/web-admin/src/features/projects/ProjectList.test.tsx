@@ -65,7 +65,7 @@ it("shows the requested project master columns, current phase and sticky identif
   expect(navigate).toHaveBeenLastCalledWith("/projects/1/acceptances");
   expect(within(trialRow).getByText("2026-09-01")).toBeInTheDocument();
   const quotingRow = screen.getByRole("row", { name: /PRJ-002/ });
-  expect(within(quotingRow).getByRole("link", { name: "报价：进行中" })).toHaveAttribute("href", "/projects/2");
+  expect(within(quotingRow).getByRole("link", { name: "报价：进行中" })).toHaveAttribute("href", "/quotations/2");
   expect(within(quotingRow).getAllByText("—").length).toBeGreaterThan(0);
 });
 

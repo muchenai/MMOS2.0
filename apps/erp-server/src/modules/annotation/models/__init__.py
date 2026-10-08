@@ -115,3 +115,17 @@ __all__ = [
     "ExpenseClaim",
     "SupplierInvoice",
 ]
+from .notifications import (
+    ProjectNotification,
+    ProjectNotificationRead,
+    ProjectOutputConfiguration,
+    ProjectOutputConfigurationEvent,
+)
+
+# Explicit public exports for the project event/configuration models.
+__all__ += [
+    "ProjectNotification",
+    "ProjectNotificationRead",
+    "ProjectOutputConfiguration",
+    "ProjectOutputConfigurationEvent",
+]

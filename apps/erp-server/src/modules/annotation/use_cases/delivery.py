@@ -12,7 +12,13 @@ from modules.audit.services import record_business_operation
 from modules.iam.services import active_person_id, project_has_permission, project_permission_scope
 
 from ..delivery_schemas import DeliveryAction
-from ..models import AcceptanceBatch, AcceptanceStatus, ProjectStatusHistory
+from ..models import (
+    AcceptanceBatch,
+    AcceptanceBillingRequest,
+    AcceptanceStatus,
+    ProjectQuote,
+    ProjectStatusHistory,
+)
 from ..models.settlement import (
     InvoiceAllocation,
     ReceiptAllocation,
@@ -124,13 +130,28 @@ def project_progress(actor, project):
     can_read = project_has_permission(
         actor, "annotation.view_settlement", owner_person_id=project.pm_id
     )
+    if project.commercial_workflow_version == 2:
+        billing = AcceptanceBillingRequest.objects.filter(project_id=project.pk)
+        invoice_status = (
+            "PENDING"
+            if billing.filter(status="PENDING").exists()
+            else "COMPLETED"
+            if billing.exists()
+            else "PARTIAL"
+            if project.settlement_invoiced
+            else "NOT_APPLICABLE"
+        )
+    else:
+        invoice_status = (
+            _invoice_status(project.settlement_declared, project.settlement_invoiced)
+            if can_read
+            else "HIDDEN"
+        )
     return {
         "acceptance_summary": acceptance_label(sorted(batches, key=lambda b: b.sequence)),
-        "invoice_status": _invoice_status(project.settlement_declared, project.settlement_invoiced)
-        if can_read
-        else "HIDDEN",
+        "invoice_status": invoice_status,
         "receipt_status": _receipt_status(project.settlement_invoiced, project.settlement_received)
-        if can_read
+        if can_read or project.commercial_workflow_version == 2
         else "HIDDEN",
         "overdue_amount": max(
             ZERO, project.settlement_overdue_due - project.settlement_overdue_paid
@@ -147,13 +168,31 @@ def lifecycle_actions(actor, project):
         return []
     pmo = manages_projects(actor)
     actions = {
-        PS.QUOTING: ["ESTABLISH"] if pmo else [],
+        PS.QUOTING: ["ESTABLISH"] if pmo and project.commercial_workflow_version == 1 else [],
         PS.ESTABLISHED: ["START"],
         PS.OPERATING: ["FINAL_REVIEW"],
         PS.ACCEPTING: ["REOPEN"] + (["SETTLE"] if pmo else []),
         PS.SETTLING: ["CLOSE"] if pmo else [],
     }
+    if project.commercial_workflow_version == 2:
+        actions[PS.ESTABLISHED] = ["START", "UPDATE_PLAN"]
+        actions[PS.OPERATING] = ["PAUSE"]
+        actions[PS.PAUSED] = ["RESUME"]
     return [] if project.is_legacy else actions.get(project.status, [])
+
+
+def execution_plan(project):
+    if project.execution_plan:
+        return project.execution_plan
+    if project.commercial_workflow_version != 2:
+        return ""
+    return (
+        ProjectQuote.objects.filter(project=project, status="SUCCEEDED", is_legacy=False)
+        .order_by("-round")
+        .values_list("project_plan", flat=True)
+        .first()
+        or ""
+    )
 
 
 def project_settlement_summary(actor, project_id):
@@ -164,6 +203,7 @@ def project_settlement_summary(actor, project_id):
         actor, "annotation.view_settlement", owner_person_id=project.pm_id
     )
     batches = list(project.acceptance_batches.all())
+    from .acceptance_v2 import acceptance_source
     from .settlements import settlement_batch_totals
 
     totals = settlement_batch_totals(project) if can_read else {}
@@ -178,24 +218,36 @@ def project_settlement_summary(actor, project_id):
             received_amount=received if can_read else None,
             outstanding_amount=amounts.get("outstanding_amount", ZERO) if can_read else None,
             overdue_amount=amounts.get("overdue_amount", ZERO) if can_read else None,
-            invoice_status=_invoice_status(b.amount if b.status != "VOIDED" else ZERO, invoiced)
-            if can_read
-            else "HIDDEN",
-            receipt_status=_receipt_status(invoiced, received) if can_read else "HIDDEN",
         )
+        if b.workflow_version == 1:
+            row.update(
+                invoice_status=_invoice_status(b.amount if b.status != "VOIDED" else ZERO, invoiced)
+                if can_read
+                else "HIDDEN",
+                receipt_status=_receipt_status(invoiced, received) if can_read else "HIDDEN",
+            )
         result_batches.append(row)
     return dict(
         project_id=project.pk,
         project_status=project.status,
         project_version=project.version,
+        execution_plan=execution_plan(project),
         currency="CNY",
         can_view_finance=can_read,
         batches=result_batches,
-        can_create_acceptance=project.status == PS.OPERATING
+        can_create_acceptance=project.status
+        in (
+            {PS.OPERATING, PS.PAUSED}
+            if project.commercial_workflow_version == 2
+            else {PS.OPERATING}
+        )
         and project_has_permission(
             actor, "annotation.change_project", owner_person_id=project.pm_id
         ),
         lifecycle_actions=lifecycle_actions(actor, project),
+        acceptance_source=acceptance_source(project)
+        if project.commercial_workflow_version == 2
+        else {},
         accepted_amount=project.settlement_accepted if can_read else None,
         invoiced_amount=project.settlement_invoiced if can_read else None,
         received_amount=project.settlement_received if can_read else None,
@@ -216,7 +268,7 @@ def _transition(actor, project, target, reason, evidence):
     project.version += 1
     if target == PS.OPERATING and not project.started_on:
         project.started_on = timezone.localdate()
-    if target == PS.CLOSED:
+    if target in {PS.CLOSED, PS.DELIVERY_COMPLETED}:
         project.ended_on = timezone.localdate()
     project.save(update_fields=["status", "version", "started_on", "ended_on", "updated_at"])
     ProjectStatusHistory.objects.create(
@@ -256,6 +308,27 @@ def project_delivery_action(actor, project_id, data):
         raise PermissionDenied
     if action not in lifecycle_actions(actor, project):
         raise HttpError(409, "当前项目状态不允许此操作")
+    if action == "UPDATE_PLAN":
+        plan = data["project_plan"].strip()
+        if not plan:
+            raise HttpError(422, "请填写执行计划")
+        previous_plan = execution_plan(project)
+        before = project_snapshot(project) | {"evidence": {"execution_plan": previous_plan}}
+        if plan == previous_plan:
+            raise HttpError(409, "执行计划没有变化")
+        project.execution_plan = plan
+        project.version += 1
+        project.save(update_fields=["execution_plan", "version", "updated_at"])
+        record_business_operation(
+            actor=actor,
+            action="project.delivery",
+            object_type="project",
+            object_id=project.pk,
+            before=before,
+            after=project_snapshot(project) | {"evidence": {"execution_plan": plan}},
+            reason=data["reason"],
+        )
+        return project_settlement_summary(actor, project.pk)
     batches = list(AcceptanceBatch.objects.filter(project=project).exclude(status="VOIDED"))
     if action == "ESTABLISH":
         for key in ("internal_approval_url", "customer_confirmation_url"):
@@ -264,6 +337,12 @@ def project_delivery_action(actor, project_id, data):
             check_url(data[key])
         target = PS.ESTABLISHED
     elif action == "START":
+        target = PS.OPERATING
+    elif action == "PAUSE":
+        if not data["reason"].strip():
+            raise HttpError(422, "暂停原因不能为空")
+        target = PS.PAUSED
+    elif action == "RESUME":
         target = PS.OPERATING
     elif action == "FINAL_REVIEW":
         if not data["scope_complete"]:
@@ -311,4 +390,10 @@ def project_delivery_action(actor, project_id, data):
             )
         },
     )
+    if action in {"PAUSE", "RESUME"}:
+        from ..services import record_project_notification
+
+        record_project_notification(
+            actor=actor, project_id=project.pk, event=action, reason=data["reason"]
+        )
     return project_settlement_summary(actor, project.pk)

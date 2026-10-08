@@ -7,6 +7,7 @@ class RecruitmentDemand(models.Model):
     class DemandType(models.TextChoices):
         LEGACY = "LEGACY", "历史骨架"
         TRIAL = "TRIAL", "试标招聘"
+        EXECUTION = "EXECUTION", "执行招聘"
 
     class DispatchStatus(models.TextChoices):
         PENDING = "PENDING", "待投递"
@@ -81,8 +82,20 @@ class RecruitmentDemand(models.Model):
                 condition=models.Q(demand_type="LEGACY")
                 | (
                     models.Q(
+                        demand_type="TRIAL",
                         project__isnull=False,
                         trial__isnull=False,
+                        initiation_application__isnull=False,
+                        requested_by__isnull=False,
+                        headcount__gt=0,
+                    )
+                    & ~models.Q(requirement_text="")
+                )
+                | (
+                    models.Q(
+                        demand_type="EXECUTION",
+                        project__isnull=False,
+                        trial__isnull=True,
                         initiation_application__isnull=False,
                         requested_by__isnull=False,
                         headcount__gt=0,
@@ -105,6 +118,10 @@ class RecruitmentDemand(models.Model):
             models.Index(
                 fields=["dispatch_status", "updated_at"],
                 name="trial_recruit_dispatch_idx",
+            ),
+            models.Index(
+                fields=["project", "demand_type", "created_at"],
+                name="execution_recruitment_idx",
             ),
         ]
 

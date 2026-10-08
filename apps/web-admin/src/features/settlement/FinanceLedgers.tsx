@@ -7,6 +7,7 @@ import { settlementApi, type Invoice, type Receipt, type Receivable } from "./ap
 import { FinanceEditor, ReverseButton } from "./FinanceEditor";
 import { ApiError } from "../projects/api";
 import { ProjectSelect } from "./ProjectSelect";
+import { BillingRequests } from "./BillingRequests";
 type ScopeProps = { projectId?: number; onChanged?: () => void; onDenied?: (error: Error) => void };
 function useDenied(error: Error | undefined, onDenied?: (error: Error) => void) {
   useEffect(() => { if (error instanceof ApiError && [401, 403, 404].includes(error.status)) onDenied?.(error); }, [error, onDenied]);
@@ -29,7 +30,7 @@ export function InvoiceLedger({ canManage, projectId, embedded = false, onChange
     ]} expandable={{ expandedRowRender: (row) => <><Descriptions items={[{ key: "evidence", label: "凭证", children: row.evidence_url }, { key: "reason", label: "冲销原因", children: row.reason || "—" }, { key: "reversal", label: "冲销凭证", children: row.reversal_evidence_url || "—" }]} /><Table rowKey="id" pagination={false} size="small" dataSource={row.allocations} columns={[{ title: "来源批次", dataIndex: "batch_title" }, { title: "金额（CNY）", dataIndex: "amount" }, { title: "到期日", dataIndex: "due_date" }, { title: "应收记录", dataIndex: "receivable_id" }]} /></> }} />
       <Pagination current={filter.page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={filter.setPage} /></>}
   </>;
-  return embedded ? content : <EntityListPage title="开票台账" description="金额币种 CNY。已登记记录通过冲销更正，保留来源分配与审计记录。">{content}</EntityListPage>;
+  return embedded ? content : <EntityListPage title="开票台账" description="查看验收交接事项及真实发票；零金额事项可确认无需开票。"><Tabs defaultActiveKey="invoices" destroyOnHidden items={[{ key: "invoices", label: "真实发票", children: content }, { key: "requests", label: "待开票事项", children: <BillingRequests /> }]} /></EntityListPage>;
 }
 export function ReceiptLedger({ canRecord }: { canRecord: boolean }) {
   return <EntityListPage title="收款台账" description="金额币种 CNY。收款与应收核销分别记录，预收款可在后续分配。"><Tabs items={[{ key: "receipts", label: "收款与预收款", children: <ReceiptList canRecord={canRecord} /> }, { key: "receivables", label: "应收与逾期", children: <ReceivableList /> }]} /></EntityListPage>;

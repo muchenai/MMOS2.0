@@ -1,5 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
 
+const port = process.env.PROJECT_E2E_WEB_PORT ?? "4175";
+if (!/^\d{4,5}$/.test(port) || Number(port) < 1024 || Number(port) > 65535) throw new Error("PROJECT_E2E_WEB_PORT must be a valid local port");
+const origin = `http://127.0.0.1:${port}`;
+
 if (
   process.env.E2E_BASE_URL ||
   !process.env.PROJECT_E2E_FIXTURES ||
@@ -21,7 +25,7 @@ export default defineConfig({
   ],
   outputDir: "test-results/project",
   use: {
-    baseURL: "http://127.0.0.1:4175",
+    baseURL: origin,
     trace: "off", // Session credentials must never enter trace/network artifacts.
     video: "off",
   },
@@ -35,8 +39,8 @@ export default defineConfig({
     },
     {
       command:
-        "pnpm --filter @mmos/web-admin dev --host 127.0.0.1 --port 4175 --strictPort",
-      url: "http://127.0.0.1:4175",
+        `pnpm --filter @mmos/web-admin dev --host 127.0.0.1 --port ${port} --strictPort`,
+      url: origin,
       env: { ERP_API_PROXY: "http://127.0.0.1:18082" },
       reuseExistingServer: false,
       timeout: 120_000,

@@ -11,6 +11,7 @@ const SecurityEventsPage = lazy(() =>
   })),
 );
 const TodoPage = lazy(() => import("../features/todos/TodoPage"));
+const QuotationPage = lazy(() => import("../features/quotations/QuotationPage"));
 const BusinessPages = lazy(() => import("../features/projects/BusinessPages"));
 const PermissionManagementPage = lazy(() => import("../features/permissions/PermissionManagementPage").then((module) => ({ default: module.PermissionManagementPage })));
 const WorkspacePage = lazy(() =>
@@ -42,6 +43,10 @@ export function AppRoutes({
   if (path === "/settings") return <PersonalSettingsPage />;
   if (path === "/system") return <SystemPage />;
   if (path === "/audit" && canReadAudit) return <SecurityEventsPage />;
+  if (/^\/quotations(?:\/|$)/.test(path)) {
+    if (!capabilities) return <PageState state={capabilitiesFailed ? "error" : "loading"} />;
+    return capabilities.can_view_projects ? <QuotationPage path={path} navigate={navigate} /> : <PageState state="forbidden" />;
+  }
   if (path === "/permissions") {
     if (!capabilities) return <PageState state={capabilitiesFailed ? "error" : "loading"} />;
     return capabilities.view_permission_management

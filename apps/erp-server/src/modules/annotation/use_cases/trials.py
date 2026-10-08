@@ -294,7 +294,11 @@ def record_trial_result(actor, trial_id, data):
         is_correction=False,
     )
     target = (
-        ProjectStatus.QUOTING
+        (
+            ProjectStatus.WAITING_QUOTE
+            if project.commercial_workflow_version == 2
+            else ProjectStatus.QUOTING
+        )
         if payload["result"] == TrialResult.SUCCESS
         else ProjectStatus.RETROSPECTIVE
     )
@@ -389,6 +393,13 @@ def correct_trial_result(actor, trial_id, data):
         raise HttpError(409, "当前试标结果不可更正")
     if trial.result == payload["result"]:
         raise HttpError(422, "更正结果必须与当前结果不同")
+    from ..models import ProjectQuote
+
+    if ProjectQuote.objects.filter(project=project).exists() or (
+        project.commercial_workflow_version == 1
+        and ProjectQuote.objects.filter(is_legacy=True).exists()
+    ):
+        raise HttpError(409, "存在报价事实，不能更正试标来源")
     material = _result_material(payload)
     occurred_at = timezone.now()
     before = {"status": trial.status, "result": trial.result, "version": trial.version}
@@ -412,7 +423,11 @@ def correct_trial_result(actor, trial_id, data):
         is_correction=True,
     )
     target = (
-        ProjectStatus.QUOTING
+        (
+            ProjectStatus.WAITING_QUOTE
+            if project.commercial_workflow_version == 2
+            else ProjectStatus.QUOTING
+        )
         if payload["result"] == TrialResult.SUCCESS
         else ProjectStatus.RETROSPECTIVE
     )

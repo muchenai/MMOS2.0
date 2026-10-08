@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Button, Descriptions, Dropdown, Modal, Space, Tabs, Tooltip, Typography } from "antd";
+import { Button, Collapse, Descriptions, Dropdown, Modal, Space, Tabs, Tooltip, Typography } from "antd";
 import { InfoCircleOutlined, MoreOutlined } from "@ant-design/icons";
 import { ObjectDetailPage, PageState } from "@mmos/ui";
 import { api, type Capabilities, type Project } from "./api";
@@ -14,9 +14,11 @@ import { ProjectLifecycle } from "./ProjectLifecycle";
 import { ProjectHistoryPanel } from "./ProjectHistoryPanel";
 import { ProjectAcceptances } from "../settlement/ProjectAcceptances";
 import { ProjectFinance } from "../settlement/ProjectFinance";
+import { ProjectOutputConfig } from "./ProjectOutputConfig";
+import { ProjectRecruitment } from "./ProjectRecruitment";
 
 export type ProjectSection = "overview" | "stages" | "acceptances" | "finance" | "history";
-const financeLabels: Record<string, string> = { NOT_APPLICABLE: "暂无", UNINVOICED: "未开票", PARTIAL: "部分完成", INVOICED: "已开完", UNPAID: "未回款", PAID: "已收齐" };
+const financeLabels: Record<string, string> = { NOT_APPLICABLE: "暂无", UNINVOICED: "未开票", PENDING: "待处理", COMPLETED: "已处理", PARTIAL: "部分完成", INVOICED: "已开完", UNPAID: "未回款", PAID: "已收齐" };
 
 function Overview({ project, navigate, canViewFinance }: { project: Project; navigate: (path: string) => void; canViewFinance: boolean }) {
   const base = `/projects/${project.project_id}`;
@@ -38,8 +40,13 @@ function Overview({ project, navigate, canViewFinance }: { project: Project; nav
     <div className="project-progress-summary"><Space wrap>
       <Typography.Text>{project.acceptance_summary || "尚无验收批次"}</Typography.Text>
       <Button type="link" onClick={() => navigate(`${base}/acceptances`)}>查看分期验收</Button>
-      {canViewFinance && <><Typography.Text>开票：{financeLabels[project.invoice_status] ?? "暂无"} · 回款：{financeLabels[project.receipt_status] ?? "暂无"}</Typography.Text><Button type="link" onClick={() => navigate(`${base}/finance`)}>查看开票与回款</Button></>}
+      {project.invoice_status !== "HIDDEN" && <Typography.Text>开票：{financeLabels[project.invoice_status] ?? "暂无"} · 回款：{financeLabels[project.receipt_status] ?? "暂无"}</Typography.Text>}
+      {canViewFinance && <Button type="link" onClick={() => navigate(`${base}/finance`)}>查看开票与回款</Button>}
     </Space></div>
+    <Collapse items={[
+      { key: "recruitment", label: "执行招聘", children: <ProjectRecruitment projectId={project.project_id} canEdit={project.can_edit} operating={project.status === "OPERATING"} /> },
+      { key: "output", label: "产出数据配置", children: <ProjectOutputConfig projectId={project.project_id} /> },
+    ]} />
   </div>;
 }
 
@@ -48,11 +55,13 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
 }) {
   const state = useResource(useCallback((signal: AbortSignal) => api.project(id, signal), [id]));
   const [mode, setMode] = useState<"edit" | "reassign" | "void" | null>(null);
+  const [showLifecycle, setShowLifecycle] = useState(false);
   const refresh = () => { setMode(null); state.reload(); };
   if (!state.data) return <ResourceState error={state.error} reload={refresh} />;
   const project = state.data;
+  const canUseLifecycle = project.can_edit && ["QUOTING", "ESTABLISHED", "OPERATING", "PAUSED", "ACCEPTING", "SETTLING"].includes(project.status);
   const base = `/projects/${id}`;
-  const canViewFinance = Boolean(project.invoice_status && project.invoice_status !== "HIDDEN");
+  const canViewFinance = project.can_view_finance;
   const activeSection = section === "stages" ? (stageKey === "acceptance" ? "acceptances" : stageKey === "settlement" ? "finance" : stageKey === "initiation" ? "history" : "overview") : section;
   const paths: Record<ProjectSection, string> = { overview: base, stages: `${base}/stages`, acceptances: `${base}/acceptances`, finance: `${base}/finance`, history: `${base}/history` };
   const actions = [
@@ -60,13 +69,15 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
     ...(project.can_void ? [{ key: "void", label: "作废项目", danger: true }] : []),
   ];
   const content = activeSection === "overview" ? <Overview project={project} navigate={navigate} canViewFinance={canViewFinance} />
-    : activeSection === "acceptances" ? <ProjectAcceptances projectId={id} navigate={navigate} onChanged={refresh} onDenied={state.deny} />
+    : activeSection === "acceptances" ? <ProjectAcceptances projectId={id} workflowVersion={project.commercial_workflow_version} projectSource={project} navigate={navigate} onChanged={refresh} onDenied={state.deny} />
     : activeSection === "finance" ? canViewFinance ? <ProjectFinance projectId={id} canManage={Boolean(capabilities?.can_manage_settlement)} canRecord={Boolean(capabilities?.can_record_receipt)} onDenied={state.deny} /> : <PageState state="forbidden" />
     : <ProjectHistoryPanel projectId={id} onDenied={state.deny} />;
   const tabs = [{ key: "overview", label: "概况" }, { key: "acceptances", label: "分期验收" }, ...(canViewFinance ? [{ key: "finance", label: "开票与回款" }] : []), { key: "history", label: "变更记录" }];
   return <div className="project-detail-page"><ObjectDetailPage title={project.project_name} actions={<Space wrap>
     <Button onClick={() => navigate("/projects")}>返回项目列表</Button><Button onClick={refresh}>刷新项目</Button>
     {project.can_edit && <Button onClick={() => setMode("edit")}>编辑资料</Button>}
+    {canUseLifecycle && section !== "stages" && <Button onClick={() => setShowLifecycle(current => !current)}>项目流转</Button>}
+    {["WAITING_QUOTE", "QUOTING"].includes(project.status) && <Button type="primary" onClick={() => navigate(`/quotations/${id}`)}>{project.can_edit ? "提交项目报价" : "查看项目报价"}</Button>}
     {actions.length > 0 && <Dropdown menu={{ items: actions, onClick: ({ key }) => setMode(key as "reassign" | "void") }} trigger={["click"]}><Button aria-label="更多操作" icon={<MoreOutlined aria-hidden />}>更多操作</Button></Dropdown>}
   </Space>}>
     <Descriptions className="project-detail-summary" size="small" column={{ xs: 1, sm: 2, xl: 4 }} items={[
@@ -75,7 +86,7 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
       { key: "pm", label: "当前 PM", children: project.pm_name },
       { key: "status", label: "项目状态", children: <EnumTag domain="project" value={project.status} /> },
     ]} />
-    {project.can_edit && ["QUOTING", "ESTABLISHED", "OPERATING", "ACCEPTING", "SETTLING"].includes(project.status) && <ProjectLifecycle projectId={id} onChanged={refresh} onDenied={state.deny} />}
+    {canUseLifecycle && (section === "stages" || showLifecycle) && <ProjectLifecycle projectId={id} onChanged={refresh} onDenied={state.deny} />}
     <Tabs activeKey={activeSection} onChange={(key) => navigate(paths[key as ProjectSection])} items={tabs.map((tab) => ({ ...tab, children: tab.key === activeSection ? content : null }))} />
     {activeSection === "finance" && !canViewFinance && <PageState state="forbidden" />}
     <Modal title={mode === "edit" ? "编辑项目资料" : mode === "reassign" ? "改派 PM" : "作废项目"} open={Boolean(mode)} footer={null} onCancel={() => setMode(null)} destroyOnHidden width={640}>

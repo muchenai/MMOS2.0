@@ -157,6 +157,15 @@ LoginGrant 仍是登录技术授权记录，不等于人员主库；
 所有上述命令默认从仓库根目录执行。PowerShell 首次准备环境使用
 `Copy-Item .env.example .env`；依赖同步用 `uv sync --project apps/erp-server --locked --dev`。
 Compose 读取根 `.env`，直接运行 Django 则需要在终端/IDE 注入环境变量。
+本地热加载后端使用以下命令启动或更新：
+
+```powershell
+docker compose --env-file .env -f deploy/compose/compose.yaml -f deploy/compose/compose.dev.yaml up -d erp-server celery-worker celery-beat
+```
+
+开发后端启动时先执行 `migrate --noinput`，迁移成功后再启动 HTTP 服务。
+新增模型字段或 Migration 后需重新执行上述命令；代码热加载不会自动应用数据库迁移。
+已有业务数据先备份，迁移失败时检查日志，不得通过清空数据卷解决。
 数据库和用户的 `enterprise_erp` 名称为兼容现有部署而有意保留，不代表当前产品名称。
 运行后端测试前启动 PostgreSQL 18；Pytest 创建独立 `test_enterprise_erp` 测试库，
 不要将测试连接指向生产。Playwright 默认自动启动 Django:18080 与 Vite:4173；

@@ -16,7 +16,8 @@ import { useResource } from "./useResource";
 const projectPhases: Partial<Record<Project["status"], string>> = {
   WAITING_TRIAL: "试标准备阶段", TRIAL: "试标阶段", TRIAL_SUCCEEDED: "试标阶段",
   TRIAL_FAILED: "试标阶段", RETROSPECTIVE: "复盘阶段", QUOTING: "报价阶段",
-  ESTABLISHED: "立项阶段", OPERATING: "执行阶段", ACCEPTING: "验收阶段",
+  WAITING_QUOTE: "报价阶段",
+  ESTABLISHED: "立项阶段", OPERATING: "执行阶段", PAUSED: "执行暂停", DELIVERY_COMPLETED: "交付完成", ACCEPTING: "验收阶段",
   SETTLING: "结算阶段", CLOSED: "已结项", ENDED: "已结束",
   VOIDED: "已作废", CANCELLED: "已取消",
 };

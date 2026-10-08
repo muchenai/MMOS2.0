@@ -213,7 +213,7 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
         await pm1.context.request.patch(`${base}projects/${child.id}`, {
           headers: {
             "X-CSRFToken": csrf.value,
-            Origin: "http://127.0.0.1:4175",
+            Origin: `http://127.0.0.1:${process.env.PROJECT_E2E_WEB_PORT ?? "4175"}`,
           },
           data: { version: child.version, project_name: "PM不得修改名称" },
         })

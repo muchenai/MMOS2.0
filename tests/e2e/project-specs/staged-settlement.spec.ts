@@ -12,7 +12,7 @@ async function session(browser: Browser, role: string) {
 }
 async function write(context: BrowserContext, path: string, data: unknown, expected = 200, method = "POST") {
   const csrf = (await context.cookies()).find(cookie => cookie.name === "erp_csrftoken")!;
-  const response = await context.request.fetch(path, { method, data, headers: { "X-CSRFToken": csrf.value, Origin: "http://127.0.0.1:4175" } });
+  const response = await context.request.fetch(path, { method, data, headers: { "X-CSRFToken": csrf.value, Origin: `http://127.0.0.1:${process.env.PROJECT_E2E_WEB_PORT ?? "4175"}` } });
   expect(response.status(), await response.text()).toBe(expected);
   return response.json();
 }
@@ -23,25 +23,13 @@ test("staged acceptance keeps delivery independent from invoices and receipts un
   const pmo = await session(browser, "pmo");
   const pm = await session(browser, "pm1");
   const suffix = `${Date.now()}`;
-  const title = `分期结算验收-${suffix}`;
+  const title = identities.legacy_settlement_project.name as string;
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
   try {
-    const customer = await write(admin, `${base}customers`, { customer_name: `结算合成客户-${suffix}` });
-    const requirement = await write(pmo, `${base}requirements`, { name: title, customer_id: customer.customer_id, business_type: "文本", pricing_method: "计件" });
-    const available = await write(pmo, `${base}requirements/${requirement.id}/submit`, { version: requirement.version });
-    const draft = await write(pm, `${base}requirements/${requirement.id}/claim`, { version: available.version, idempotency_key: `claim-${suffix}` });
-    const prepared = await write(pm, `${base}applications/${draft.id}`, { version: draft.version, project_name: title, task_type: "文本", start_date: today }, 200, "PATCH");
-    const submitted = await write(pm, `${base}applications/${draft.id}/submit`, { version: prepared.version });
-    const approved = await write(pmo, `${base}applications/${draft.id}/review`, { version: submitted.version, decision: "APPROVE" });
-    const projectId = approved.project_id;
+    const projectId = identities.legacy_settlement_project.id as number;
     const project = async () => (await (await admin.request.get(`${base}projects/${projectId}`)).json());
     const summary = async () => (await (await admin.request.get(`${base}projects/${projectId}/settlement-summary`)).json());
     const delivery = async (action: string, extra = {}, expected = 200) => write(admin, `${base}projects/${projectId}/delivery-action`, { version: (await project()).version, action, reason: "合成端到端凭证核验", ...extra }, expected);
-    const trials = await (await pm.request.get(`${base}trials?search=${encodeURIComponent(title)}`)).json();
-    const trial = trials.items.find((row: { project_id: number }) => row.project_id === projectId);
-    await write(pm, `${base}trials/${trial.trial_id}/result`, { version: trial.version, result: "SUCCESS" });
-    await delivery("ESTABLISH", { internal_approval_url: "https://example.com/approved", customer_confirmation_url: "https://example.com/confirmed" });
-    await delivery("START");
     const first = await write(pm, `${base}acceptances`, { project_id: projectId, title: `第一期-${suffix}`, delivery_scope: "首批交付", amount: "100.00", material_url: "https://example.com/batch1", is_final: false });
     const last = await write(pm, `${base}acceptances`, { project_id: projectId, title: `最终期-${suffix}`, delivery_scope: "尾批交付", amount: "100.00", material_url: "https://example.com/batch2", is_final: true });
     const invoiceData = { project_id: projectId, invoice_no: `INV-${suffix}`, issued_on: today, amount: "200.00", evidence_url: "https://example.com/invoice", idempotency_key: `invoice-${suffix}`, allocations: [{ batch_id: first.acceptance_id, amount: "100.00", due_date: today }, { batch_id: last.acceptance_id, amount: "100.00", due_date: today }] };
@@ -98,7 +86,7 @@ test("staged acceptance keeps delivery independent from invoices and receipts un
     await batchRow.getByRole("button", { name: "查看详情", exact: true }).click();
     const drawer = adminPage.getByRole("dialog");
     await expect(drawer).toContainText("首批交付");
-    await expect(drawer).toContainText("https://example.com/customer-batch1");
+    await expect(drawer.locator('a[href="https://example.com/customer-batch1"]')).toBeVisible();
     await expect(drawer.getByRole("columnheader", { name: "动作", exact: true })).toBeVisible();
     await adminPage.keyboard.press("Escape");
     await expect(drawer).toHaveCount(0);

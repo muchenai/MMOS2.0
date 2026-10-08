@@ -4,8 +4,18 @@ from modules.approval.models import ApprovalAction, ApprovalInstance, ApprovalTa
 from modules.approval.types import NormalizedApproval
 
 from .dispatcher import process_approval
+from .use_cases.business_tasks import (
+    current_business_task,
+    finish_business_task,
+    open_business_task,
+    record_business_review,
+)
 
 __all__ = [
+    "current_business_task",
+    "finish_business_task",
+    "open_business_task",
+    "record_business_review",
     "record_approval_instance",
     "record_project_review",
     "process_approval",
@@ -172,114 +182,4 @@ def finish_project_task(*, application_id, actor_id, status, at):
     return task
 
 
-def _todo_query(actor, tab):
-    from django.core.exceptions import PermissionDenied
-
-    from modules.annotation.models import ProjectInitiationRequest
-    from modules.iam.services import (
-        active_person_id,
-        project_has_permission,
-        project_permission_scope,
-        project_reviewer_eligible,
-    )
-
-    if not actor.is_active:
-        raise PermissionDenied
-    query = ApprovalTask.objects.filter(
-        instance__approval_type="PROJECT_INITIATION"
-    ).select_related("instance")
-    if tab == "PENDING":
-        if not project_reviewer_eligible(actor):
-            return query.none()
-        return query.filter(status="PENDING").exclude(initiator=actor)
-    if tab == "HANDLED":
-        if not project_reviewer_eligible(actor):
-            return query.none()
-        return query.filter(handled_by=actor).exclude(status="PENDING")
-    if not project_has_permission(actor, "annotation.view_project"):
-        raise PermissionDenied
-    scope = project_permission_scope(actor, "annotation.view_project")
-    applications = ProjectInitiationRequest.objects.all()
-    person_id = active_person_id(actor)
-    if scope == "self":
-        applications = (
-            applications.filter(responsible_pm_id=person_id) if person_id else applications.none()
-        )
-    elif scope == "all_except_self" and person_id:
-        applications = applications.exclude(responsible_pm_id=person_id)
-    return query.filter(initiator=actor, instance__object_id__in=applications.values("pk"))
-
-
-def _todo_result(actor, task):
-    from modules.iam.services import project_reviewer_eligible
-
-    return {
-        "type": "PROJECT_INITIATION",
-        "customer_name": task.details.get("snapshot", {}).get("customer_name", ""),
-        "initiator_name": task.details.get("snapshot", {}).get("initiator_name", ""),
-        "initiator_department_name": task.details.get("snapshot", {}).get(
-            "initiator_department", ""
-        ),
-        "id": task.pk,
-        "application_id": task.instance.object_id,
-        "status": task.status,
-        "round": task.round,
-        "title": task.details.get("snapshot", {}).get("project_name", "立项申请"),
-        "initiator_id": task.initiator_id,
-        "created_at": task.created_at,
-        "handled_at": task.handled_at,
-        "can_review": task.status == "PENDING"
-        and task.initiator_id != actor.pk
-        and project_reviewer_eligible(actor),
-    }
-
-
-def todos(actor, *, tab="PENDING", offset=0, limit=50):
-    query = _todo_query(actor, tab).order_by("-id")
-    return {
-        "count": query.count(),
-        "items": [_todo_result(actor, row) for row in query[offset : offset + limit]],
-    }
-
-
-def todo_count(actor):
-    return {"count": _todo_query(actor, "PENDING").count()}
-
-
-def todo_detail(actor, task_id):
-    from django.core.exceptions import PermissionDenied
-    from django.shortcuts import get_object_or_404
-
-    from modules.annotation import services as annotation_services
-
-    task = get_object_or_404(
-        ApprovalTask.objects.select_related("instance"),
-        pk=task_id,
-        instance__approval_type="PROJECT_INITIATION",
-    )
-    if not any(
-        _todo_query(actor, tab).filter(pk=task_id).exists()
-        for tab in ("PENDING", "HANDLED", "INITIATED")
-    ):
-        raise PermissionDenied
-    return {
-        **_todo_result(actor, task),
-        "application": annotation_services.application_detail(actor, task.instance.object_id),
-        "submitted_snapshot": task.details.get("snapshot", {}),
-    }
-
-
-@transaction.atomic
-def review_todo(actor, task_id, data):
-    from django.core.exceptions import PermissionDenied
-
-    from modules.annotation import services as annotation_services
-    from modules.organization.services import lock_structure_mutation
-
-    lock_structure_mutation()
-    detail = todo_detail(actor, task_id)
-    if not detail["can_review"]:
-        raise PermissionDenied
-    return annotation_services.review_application(
-        actor, detail["application_id"], data, task_id=task_id
-    )
+from .use_cases.todos import review_todo, todo_count, todo_detail, todos  # noqa: E402

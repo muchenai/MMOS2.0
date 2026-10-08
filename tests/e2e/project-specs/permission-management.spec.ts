@@ -14,7 +14,7 @@ async function session(browser: Browser, role: string) {
 async function write(context: BrowserContext, path: string, data: unknown) {
   const cookies = await context.cookies();
   const csrf = cookies.find((cookie) => cookie.name === "erp_csrftoken")!;
-  return context.request.post(`${base}/${path}`, { data, headers: { "X-CSRFToken": csrf.value, Origin: "http://127.0.0.1:4175" } });
+  return context.request.post(`${base}/${path}`, { data, headers: { "X-CSRFToken": csrf.value, Origin: `http://127.0.0.1:${process.env.PROJECT_E2E_WEB_PORT ?? "4175"}` } });
 }
 
 test("project role configuration grants access and an explicit deny revokes it", async ({ browser }, info) => {

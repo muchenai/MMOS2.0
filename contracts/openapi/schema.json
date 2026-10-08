@@ -62,10 +62,28 @@
       "AcceptanceCreate": {
         "additionalProperties": false,
         "properties": {
+          "acceptance_file_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acceptance File Id"
+          },
+          "acceptance_url": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Acceptance Url",
+            "type": "string"
+          },
           "amount": {
             "anyOf": [
               {
-                "exclusiveMinimum": 0.0,
+                "minimum": 0.0,
                 "type": "number"
               },
               {
@@ -80,6 +98,18 @@
             "title": "Delivery Scope",
             "type": "string"
           },
+          "evidence_file_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence File Id"
+          },
           "is_final": {
             "default": false,
             "title": "Is Final",
@@ -91,16 +121,61 @@
             "title": "Material Url",
             "type": "string"
           },
+          "period_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End"
+          },
+          "period_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Start"
+          },
           "project_id": {
             "exclusiveMinimum": 0,
             "title": "Project Id",
             "type": "integer"
+          },
+          "quantity_description": {
+            "default": "",
+            "title": "Quantity Description",
+            "type": "string"
+          },
+          "remarks": {
+            "default": "",
+            "title": "Remarks",
+            "type": "string"
           },
           "title": {
             "maxLength": 200,
             "minLength": 1,
             "title": "Title",
             "type": "string"
+          },
+          "workflow_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workflow Version"
           }
         },
         "required": [
@@ -160,14 +235,80 @@
       },
       "AcceptanceOut": {
         "properties": {
+          "acceptance_file_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acceptance File Id"
+          },
           "acceptance_id": {
             "title": "Acceptance Id",
             "type": "integer"
+          },
+          "acceptance_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acceptance No"
+          },
+          "acceptance_url": {
+            "default": "",
+            "title": "Acceptance Url",
+            "type": "string"
           },
           "amount": {
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Amount",
             "type": "string"
+          },
+          "approved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved At"
+          },
+          "approved_by_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved By Id"
+          },
+          "billing_error_code": {
+            "default": "",
+            "title": "Billing Error Code",
+            "type": "string"
+          },
+          "billing_request_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Billing Request Status"
           },
           "can_confirm": {
             "title": "Can Confirm",
@@ -175,6 +316,11 @@
           },
           "can_edit": {
             "title": "Can Edit",
+            "type": "boolean"
+          },
+          "can_retry_billing": {
+            "default": false,
+            "title": "Can Retry Billing",
             "type": "boolean"
           },
           "can_review": {
@@ -187,6 +333,11 @@
           },
           "can_void": {
             "title": "Can Void",
+            "type": "boolean"
+          },
+          "can_withdraw": {
+            "default": false,
+            "title": "Can Withdraw",
             "type": "boolean"
           },
           "confirmed_on": {
@@ -210,8 +361,36 @@
             "title": "Delivery Scope",
             "type": "string"
           },
+          "effective_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective At"
+          },
+          "evidence_file_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence File Id"
+          },
           "evidence_url": {
             "title": "Evidence Url",
+            "type": "string"
+          },
+          "invoice_status": {
+            "default": "NOT_APPLICABLE",
+            "title": "Invoice Status",
             "type": "string"
           },
           "is_final": {
@@ -221,6 +400,30 @@
           "material_url": {
             "title": "Material Url",
             "type": "string"
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End"
+          },
+          "period_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Start"
           },
           "project_code": {
             "title": "Project Code",
@@ -238,9 +441,24 @@
             "title": "Project Status",
             "type": "string"
           },
+          "quantity_description": {
+            "default": "",
+            "title": "Quantity Description",
+            "type": "string"
+          },
+          "receipt_status": {
+            "default": "NOT_APPLICABLE",
+            "title": "Receipt Status",
+            "type": "string"
+          },
           "recorded_by_id": {
             "title": "Recorded By Id",
             "type": "integer"
+          },
+          "remarks": {
+            "default": "",
+            "title": "Remarks",
+            "type": "string"
           },
           "revisions": {
             "items": {
@@ -253,12 +471,40 @@
             "title": "Sequence",
             "type": "integer"
           },
+          "source": {
+            "additionalProperties": true,
+            "title": "Source",
+            "type": "object"
+          },
           "status": {
             "$ref": "#/components/schemas/AcceptanceStatus"
           },
           "submission_number": {
             "title": "Submission Number",
             "type": "integer"
+          },
+          "submitted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted At"
+          },
+          "submitted_by_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted By Id"
           },
           "title": {
             "title": "Title",
@@ -271,6 +517,11 @@
           },
           "version": {
             "title": "Version",
+            "type": "integer"
+          },
+          "workflow_version": {
+            "default": 1,
+            "title": "Workflow Version",
             "type": "integer"
           }
         },
@@ -332,6 +583,30 @@
             "title": "Approve",
             "type": "boolean"
           },
+          "period_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End"
+          },
+          "period_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Start"
+          },
           "reason": {
             "default": "",
             "title": "Reason",
@@ -364,13 +639,156 @@
         "title": "AcceptanceStatus",
         "type": "string"
       },
+      "AcceptanceTodoDetail": {
+        "properties": {
+          "acceptance": {
+            "$ref": "#/components/schemas/AcceptanceOut"
+          },
+          "acceptance_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acceptance Id"
+          },
+          "application_id": {
+            "title": "Application Id",
+            "type": "integer"
+          },
+          "can_review": {
+            "title": "Can Review",
+            "type": "boolean"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "customer_name": {
+            "title": "Customer Name",
+            "type": "string"
+          },
+          "handled_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Handled At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "initiator_department_name": {
+            "title": "Initiator Department Name",
+            "type": "string"
+          },
+          "initiator_id": {
+            "title": "Initiator Id",
+            "type": "integer"
+          },
+          "initiator_name": {
+            "title": "Initiator Name",
+            "type": "string"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "quote_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote Id"
+          },
+          "round": {
+            "title": "Round",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "submitted_snapshot": {
+            "additionalProperties": true,
+            "title": "Submitted Snapshot",
+            "type": "object"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "customer_name",
+          "initiator_name",
+          "initiator_department_name",
+          "id",
+          "application_id",
+          "status",
+          "round",
+          "title",
+          "initiator_id",
+          "created_at",
+          "handled_at",
+          "can_review",
+          "acceptance",
+          "submitted_snapshot"
+        ],
+        "title": "AcceptanceTodoDetail",
+        "type": "object"
+      },
       "AcceptanceUpdate": {
         "additionalProperties": false,
         "properties": {
+          "acceptance_file_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acceptance File Id"
+          },
+          "acceptance_url": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Acceptance Url",
+            "type": "string"
+          },
           "amount": {
             "anyOf": [
               {
-                "exclusiveMinimum": 0.0,
+                "minimum": 0.0,
                 "type": "number"
               },
               {
@@ -385,6 +803,18 @@
             "title": "Delivery Scope",
             "type": "string"
           },
+          "evidence_file_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence File Id"
+          },
           "is_final": {
             "default": false,
             "title": "Is Final",
@@ -394,6 +824,40 @@
             "default": "",
             "maxLength": 2000,
             "title": "Material Url",
+            "type": "string"
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End"
+          },
+          "period_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Start"
+          },
+          "quantity_description": {
+            "default": "",
+            "title": "Quantity Description",
+            "type": "string"
+          },
+          "remarks": {
+            "default": "",
+            "title": "Remarks",
             "type": "string"
           },
           "title": {
@@ -436,6 +900,21 @@
           "reason"
         ],
         "title": "AcceptanceVoid",
+        "type": "object"
+      },
+      "AcceptanceZeroComplete": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "AcceptanceZeroComplete",
         "type": "object"
       },
       "ApiRootSchema": {
@@ -2503,14 +2982,80 @@
       },
       "BatchSettlementOut": {
         "properties": {
+          "acceptance_file_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acceptance File Id"
+          },
           "acceptance_id": {
             "title": "Acceptance Id",
             "type": "integer"
+          },
+          "acceptance_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acceptance No"
+          },
+          "acceptance_url": {
+            "default": "",
+            "title": "Acceptance Url",
+            "type": "string"
           },
           "amount": {
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Amount",
             "type": "string"
+          },
+          "approved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved At"
+          },
+          "approved_by_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved By Id"
+          },
+          "billing_error_code": {
+            "default": "",
+            "title": "Billing Error Code",
+            "type": "string"
+          },
+          "billing_request_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Billing Request Status"
           },
           "can_confirm": {
             "title": "Can Confirm",
@@ -2518,6 +3063,11 @@
           },
           "can_edit": {
             "title": "Can Edit",
+            "type": "boolean"
+          },
+          "can_retry_billing": {
+            "default": false,
+            "title": "Can Retry Billing",
             "type": "boolean"
           },
           "can_review": {
@@ -2530,6 +3080,11 @@
           },
           "can_void": {
             "title": "Can Void",
+            "type": "boolean"
+          },
+          "can_withdraw": {
+            "default": false,
+            "title": "Can Withdraw",
             "type": "boolean"
           },
           "confirmed_on": {
@@ -2552,6 +3107,29 @@
           "delivery_scope": {
             "title": "Delivery Scope",
             "type": "string"
+          },
+          "effective_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective At"
+          },
+          "evidence_file_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence File Id"
           },
           "evidence_url": {
             "title": "Evidence Url",
@@ -2605,6 +3183,30 @@
             ],
             "title": "Overdue Amount"
           },
+          "period_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End"
+          },
+          "period_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Start"
+          },
           "project_code": {
             "title": "Project Code",
             "type": "string"
@@ -2619,6 +3221,11 @@
           },
           "project_status": {
             "title": "Project Status",
+            "type": "string"
+          },
+          "quantity_description": {
+            "default": "",
+            "title": "Quantity Description",
             "type": "string"
           },
           "receipt_status": {
@@ -2641,6 +3248,11 @@
             "title": "Recorded By Id",
             "type": "integer"
           },
+          "remarks": {
+            "default": "",
+            "title": "Remarks",
+            "type": "string"
+          },
           "revisions": {
             "items": {
               "$ref": "#/components/schemas/AcceptanceEventOut"
@@ -2652,12 +3264,40 @@
             "title": "Sequence",
             "type": "integer"
           },
+          "source": {
+            "additionalProperties": true,
+            "title": "Source",
+            "type": "object"
+          },
           "status": {
             "$ref": "#/components/schemas/AcceptanceStatus"
           },
           "submission_number": {
             "title": "Submission Number",
             "type": "integer"
+          },
+          "submitted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted At"
+          },
+          "submitted_by_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted By Id"
           },
           "title": {
             "title": "Title",
@@ -2670,6 +3310,11 @@
           },
           "version": {
             "title": "Version",
+            "type": "integer"
+          },
+          "workflow_version": {
+            "default": 1,
+            "title": "Workflow Version",
             "type": "integer"
           }
         },
@@ -2703,6 +3348,159 @@
           "receipt_status"
         ],
         "title": "BatchSettlementOut",
+        "type": "object"
+      },
+      "BillingRequestOut": {
+        "properties": {
+          "acceptance_no": {
+            "title": "Acceptance No",
+            "type": "string"
+          },
+          "amount": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Amount",
+            "type": "string"
+          },
+          "approved_at": {
+            "format": "date-time",
+            "title": "Approved At",
+            "type": "string"
+          },
+          "batch_id": {
+            "title": "Batch Id",
+            "type": "integer"
+          },
+          "can_complete_zero": {
+            "title": "Can Complete Zero",
+            "type": "boolean"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "customer_name": {
+            "title": "Customer Name",
+            "type": "string"
+          },
+          "evidence_file_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence File Id"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_final": {
+            "title": "Is Final",
+            "type": "boolean"
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End"
+          },
+          "period_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Start"
+          },
+          "pm_name": {
+            "title": "Pm Name",
+            "type": "string"
+          },
+          "project_code": {
+            "title": "Project Code",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "batch_id",
+          "project_id",
+          "customer_name",
+          "pm_name",
+          "project_code",
+          "project_name",
+          "acceptance_no",
+          "amount",
+          "is_final",
+          "period_start",
+          "period_end",
+          "approved_at",
+          "evidence_file_id",
+          "status",
+          "can_complete_zero",
+          "created_at",
+          "completed_at"
+        ],
+        "title": "BillingRequestOut",
+        "type": "object"
+      },
+      "BillingRequestPage": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BillingRequestOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "items"
+        ],
+        "title": "BillingRequestPage",
         "type": "object"
       },
       "CallbackUnavailable": {
@@ -2964,7 +3762,10 @@
               "FINAL_REVIEW",
               "REOPEN",
               "SETTLE",
-              "CLOSE"
+              "CLOSE",
+              "PAUSE",
+              "RESUME",
+              "UPDATE_PLAN"
             ],
             "title": "Action",
             "type": "string"
@@ -2985,6 +3786,12 @@
             "default": "",
             "maxLength": 2000,
             "title": "Internal Approval Url",
+            "type": "string"
+          },
+          "project_plan": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Project Plan",
             "type": "string"
           },
           "reason": {
@@ -3242,6 +4049,123 @@
           }
         },
         "title": "EventQuery",
+        "type": "object"
+      },
+      "ExecutionRecruitmentInput": {
+        "additionalProperties": false,
+        "properties": {
+          "headcount": {
+            "exclusiveMinimum": 0,
+            "maximum": 10000,
+            "title": "Headcount",
+            "type": "integer"
+          },
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "requirement_text": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Requirement Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "headcount",
+          "requirement_text",
+          "idempotency_key"
+        ],
+        "title": "ExecutionRecruitmentInput",
+        "type": "object"
+      },
+      "ExecutionRecruitmentOut": {
+        "additionalProperties": false,
+        "properties": {
+          "application_id": {
+            "title": "Application Id",
+            "type": "integer"
+          },
+          "can_retry": {
+            "title": "Can Retry",
+            "type": "boolean"
+          },
+          "confirmed_count": {
+            "title": "Confirmed Count",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "demand_id": {
+            "title": "Demand Id",
+            "type": "integer"
+          },
+          "demand_type": {
+            "title": "Demand Type",
+            "type": "string"
+          },
+          "dispatch_status": {
+            "title": "Dispatch Status",
+            "type": "string"
+          },
+          "error_code": {
+            "title": "Error Code",
+            "type": "string"
+          },
+          "headcount": {
+            "title": "Headcount",
+            "type": "integer"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "requirement_text": {
+            "title": "Requirement Text",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "trial_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trial Id"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "demand_id",
+          "demand_type",
+          "project_id",
+          "trial_id",
+          "application_id",
+          "headcount",
+          "requirement_text",
+          "status",
+          "dispatch_status",
+          "can_retry",
+          "error_code",
+          "confirmed_count",
+          "version",
+          "created_at"
+        ],
+        "title": "ExecutionRecruitmentOut",
         "type": "object"
       },
       "FileOut": {
@@ -3558,6 +4482,19 @@
         "title": "LoggedOut",
         "type": "object"
       },
+      "NoticeReadOut": {
+        "properties": {
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "NoticeReadOut",
+        "type": "object"
+      },
       "OperationEntry": {
         "properties": {
           "action": {
@@ -3730,6 +4667,61 @@
           "organization_type"
         ],
         "title": "OrganizationOut",
+        "type": "object"
+      },
+      "OutputConfigurationInput": {
+        "additionalProperties": false,
+        "properties": {
+          "table_url": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Table Url",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "OutputConfigurationInput",
+        "type": "object"
+      },
+      "OutputConfigurationOut": {
+        "properties": {
+          "can_edit": {
+            "title": "Can Edit",
+            "type": "boolean"
+          },
+          "collection_status": {
+            "const": "NOT_CONNECTED",
+            "title": "Collection Status",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "table_url": {
+            "title": "Table Url",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "project_id",
+          "version",
+          "table_url",
+          "can_edit",
+          "collection_status"
+        ],
+        "title": "OutputConfigurationOut",
         "type": "object"
       },
       "ParentSummary": {
@@ -4181,6 +5173,81 @@
         "title": "ProjectHistory",
         "type": "object"
       },
+      "ProjectNoticeList": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectNoticeOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "unread_count": {
+            "title": "Unread Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "unread_count",
+          "items"
+        ],
+        "title": "ProjectNoticeList",
+        "type": "object"
+      },
+      "ProjectNoticeOut": {
+        "properties": {
+          "actor_name": {
+            "title": "Actor Name",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "event": {
+            "title": "Event",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_read": {
+            "title": "Is Read",
+            "type": "boolean"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "project_name",
+          "event",
+          "reason",
+          "actor_name",
+          "created_at",
+          "is_read"
+        ],
+        "title": "ProjectNoticeOut",
+        "type": "object"
+      },
       "ProjectOut": {
         "properties": {
           "acceptance_summary": {
@@ -4200,9 +5267,18 @@
             "title": "Can Reassign",
             "type": "boolean"
           },
+          "can_view_finance": {
+            "default": false,
+            "title": "Can View Finance",
+            "type": "boolean"
+          },
           "can_void": {
             "title": "Can Void",
             "type": "boolean"
+          },
+          "commercial_workflow_version": {
+            "title": "Commercial Workflow Version",
+            "type": "integer"
           },
           "confidentiality_level": {
             "title": "Confidentiality Level",
@@ -4345,6 +5421,7 @@
           }
         },
         "required": [
+          "commercial_workflow_version",
           "project_id",
           "project_code",
           "project_name",
@@ -4544,6 +5621,11 @@
       },
       "ProjectSettlementSummary": {
         "properties": {
+          "acceptance_source": {
+            "additionalProperties": true,
+            "title": "Acceptance Source",
+            "type": "object"
+          },
           "acceptance_summary": {
             "title": "Acceptance Summary",
             "type": "string"
@@ -4578,6 +5660,11 @@
           "currency": {
             "default": "CNY",
             "title": "Currency",
+            "type": "string"
+          },
+          "execution_plan": {
+            "default": "",
+            "title": "Execution Plan",
             "type": "string"
           },
           "invoice_status": {
@@ -4691,9 +5778,12 @@
           "RETROSPECTIVE",
           "TRIAL_FAILED",
           "ENDED",
+          "WAITING_QUOTE",
           "QUOTING",
           "ESTABLISHED",
           "OPERATING",
+          "PAUSED",
+          "DELIVERY_COMPLETED",
           "ACCEPTING",
           "SETTLING",
           "CLOSED",
@@ -4828,6 +5918,1063 @@
           "version"
         ],
         "title": "ProjectUpdate",
+        "type": "object"
+      },
+      "QuotationCapabilities": {
+        "properties": {
+          "can_create": {
+            "title": "Can Create",
+            "type": "boolean"
+          },
+          "can_edit": {
+            "title": "Can Edit",
+            "type": "boolean"
+          },
+          "can_requote": {
+            "title": "Can Requote",
+            "type": "boolean"
+          },
+          "can_review": {
+            "title": "Can Review",
+            "type": "boolean"
+          },
+          "can_submit": {
+            "title": "Can Submit",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "can_create",
+          "can_edit",
+          "can_submit",
+          "can_review",
+          "can_requote"
+        ],
+        "title": "QuotationCapabilities",
+        "type": "object"
+      },
+      "QuotationContext": {
+        "properties": {
+          "blocked_reason": {
+            "title": "Blocked Reason",
+            "type": "string"
+          },
+          "capabilities": {
+            "$ref": "#/components/schemas/QuotationCapabilities"
+          },
+          "commercial_workflow_version": {
+            "title": "Commercial Workflow Version",
+            "type": "integer"
+          },
+          "eligible": {
+            "title": "Eligible",
+            "type": "boolean"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/QuotationHistoryOut"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "latest_quote": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuotationOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pricing_methods": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pricing Methods",
+            "type": "array"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "source": {
+            "$ref": "#/components/schemas/QuotationSource"
+          }
+        },
+        "required": [
+          "project_id",
+          "commercial_workflow_version",
+          "eligible",
+          "blocked_reason",
+          "source",
+          "latest_quote",
+          "history",
+          "pricing_methods",
+          "capabilities"
+        ],
+        "title": "QuotationContext",
+        "type": "object"
+      },
+      "QuotationCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "pricing_method": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PricingMethod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "profit_file_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profit File Id"
+          },
+          "profit_url": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Profit Url",
+            "type": "string"
+          },
+          "project_id": {
+            "exclusiveMinimum": 0,
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "project_plan": {
+            "default": "",
+            "maxLength": 20000,
+            "title": "Project Plan",
+            "type": "string"
+          },
+          "submit": {
+            "default": false,
+            "title": "Submit",
+            "type": "boolean"
+          },
+          "theoretical_output": {
+            "default": "",
+            "maxLength": 20000,
+            "title": "Theoretical Output",
+            "type": "string"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,19}0*$)\\d{0,12}\\.\\d{0,6}0*$)",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Price"
+          }
+        },
+        "required": [
+          "project_id",
+          "idempotency_key"
+        ],
+        "title": "QuotationCreate",
+        "type": "object"
+      },
+      "QuotationEventOut": {
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "actor_id": {
+            "title": "Actor Id",
+            "type": "integer"
+          },
+          "after": {
+            "additionalProperties": true,
+            "title": "After",
+            "type": "object"
+          },
+          "before": {
+            "additionalProperties": true,
+            "title": "Before",
+            "type": "object"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "recorded_at": {
+            "format": "date-time",
+            "title": "Recorded At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "action",
+          "actor_id",
+          "recorded_at",
+          "reason",
+          "before",
+          "after"
+        ],
+        "title": "QuotationEventOut",
+        "type": "object"
+      },
+      "QuotationHistoryOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "previous_quote_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Quote Id"
+          },
+          "pricing_method": {
+            "title": "Pricing Method",
+            "type": "string"
+          },
+          "round": {
+            "title": "Round",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "submitted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted At"
+          },
+          "submitted_by_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted By Id"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Price"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "round",
+          "status",
+          "version",
+          "unit_price",
+          "pricing_method",
+          "submitted_at",
+          "submitted_by_id",
+          "previous_quote_id"
+        ],
+        "title": "QuotationHistoryOut",
+        "type": "object"
+      },
+      "QuotationListItem": {
+        "properties": {
+          "capabilities": {
+            "$ref": "#/components/schemas/QuotationCapabilities"
+          },
+          "customer_name": {
+            "title": "Customer Name",
+            "type": "string"
+          },
+          "pm_name": {
+            "title": "Pm Name",
+            "type": "string"
+          },
+          "pricing_method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pricing Method"
+          },
+          "project_code": {
+            "title": "Project Code",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          },
+          "project_status": {
+            "title": "Project Status",
+            "type": "string"
+          },
+          "quote_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote Id"
+          },
+          "stage": {
+            "enum": [
+              "WAITING_QUOTE",
+              "DRAFT",
+              "SUBMITTED",
+              "RETURNED",
+              "SUCCEEDED",
+              "LEGACY"
+            ],
+            "title": "Stage",
+            "type": "string"
+          },
+          "submitted_round_count": {
+            "title": "Submitted Round Count",
+            "type": "integer"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Price"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "project_code",
+          "project_name",
+          "customer_name",
+          "pm_name",
+          "project_status",
+          "quote_id",
+          "pricing_method",
+          "unit_price",
+          "submitted_round_count",
+          "stage",
+          "updated_at",
+          "capabilities"
+        ],
+        "title": "QuotationListItem",
+        "type": "object"
+      },
+      "QuotationOut": {
+        "properties": {
+          "capabilities": {
+            "$ref": "#/components/schemas/QuotationCapabilities"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by_id": {
+            "title": "Created By Id",
+            "type": "integer"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "customer_name": {
+            "title": "Customer Name",
+            "type": "string"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/QuotationEventOut"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/QuotationHistoryOut"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "pm_name": {
+            "title": "Pm Name",
+            "type": "string"
+          },
+          "previous_quote_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Quote Id"
+          },
+          "pricing_method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pricing Method"
+          },
+          "profit_file_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profit File Id"
+          },
+          "profit_url": {
+            "title": "Profit Url",
+            "type": "string"
+          },
+          "project_code": {
+            "title": "Project Code",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          },
+          "project_plan": {
+            "title": "Project Plan",
+            "type": "string"
+          },
+          "project_status": {
+            "title": "Project Status",
+            "type": "string"
+          },
+          "quote_id": {
+            "title": "Quote Id",
+            "type": "integer"
+          },
+          "round": {
+            "title": "Round",
+            "type": "integer"
+          },
+          "source": {
+            "$ref": "#/components/schemas/QuotationSource"
+          },
+          "stage": {
+            "enum": [
+              "WAITING_QUOTE",
+              "DRAFT",
+              "SUBMITTED",
+              "RETURNED",
+              "SUCCEEDED",
+              "LEGACY"
+            ],
+            "title": "Stage",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "submitted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted At"
+          },
+          "submitted_by_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted By Id"
+          },
+          "submitted_round_count": {
+            "title": "Submitted Round Count",
+            "type": "integer"
+          },
+          "theoretical_output": {
+            "title": "Theoretical Output",
+            "type": "string"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Price"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "project_id",
+          "project_code",
+          "project_name",
+          "customer_name",
+          "pm_name",
+          "project_status",
+          "quote_id",
+          "pricing_method",
+          "unit_price",
+          "submitted_round_count",
+          "stage",
+          "updated_at",
+          "capabilities",
+          "status",
+          "round",
+          "previous_quote_id",
+          "version",
+          "currency",
+          "project_plan",
+          "theoretical_output",
+          "profit_file_id",
+          "profit_url",
+          "created_by_id",
+          "submitted_by_id",
+          "submitted_at",
+          "created_at",
+          "source",
+          "events",
+          "history"
+        ],
+        "title": "QuotationOut",
+        "type": "object"
+      },
+      "QuotationPage": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/QuotationListItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "summary": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Summary",
+            "type": "object"
+          }
+        },
+        "required": [
+          "count",
+          "summary",
+          "items"
+        ],
+        "title": "QuotationPage",
+        "type": "object"
+      },
+      "QuotationReview": {
+        "additionalProperties": false,
+        "properties": {
+          "decision": {
+            "enum": [
+              "APPROVE",
+              "RETURN"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Reason",
+            "type": "string"
+          },
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "decision"
+        ],
+        "title": "QuotationReview",
+        "type": "object"
+      },
+      "QuotationSource": {
+        "properties": {
+          "customer_id": {
+            "title": "Customer Id",
+            "type": "integer"
+          },
+          "customer_name": {
+            "title": "Customer Name",
+            "type": "string"
+          },
+          "initiation_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Initiation Id"
+          },
+          "initiation_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Initiation Status"
+          },
+          "pm_id": {
+            "title": "Pm Id",
+            "type": "integer"
+          },
+          "pm_name": {
+            "title": "Pm Name",
+            "type": "string"
+          },
+          "project_code": {
+            "title": "Project Code",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          },
+          "requirement_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requirement Code"
+          },
+          "requirement_id": {
+            "title": "Requirement Id",
+            "type": "integer"
+          },
+          "requirement_name": {
+            "title": "Requirement Name",
+            "type": "string"
+          },
+          "requirement_pricing_method": {
+            "title": "Requirement Pricing Method",
+            "type": "string"
+          },
+          "trial_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trial Id"
+          },
+          "trial_result": {
+            "title": "Trial Result",
+            "type": "string"
+          },
+          "trial_result_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trial Result Revision"
+          },
+          "trial_result_revision_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trial Result Revision Id"
+          },
+          "trial_status": {
+            "title": "Trial Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "project_code",
+          "project_name",
+          "customer_id",
+          "customer_name",
+          "requirement_id",
+          "requirement_code",
+          "requirement_name",
+          "requirement_pricing_method",
+          "initiation_id",
+          "initiation_status",
+          "pm_id",
+          "pm_name",
+          "trial_id",
+          "trial_result",
+          "trial_status",
+          "trial_result_revision_id",
+          "trial_result_revision"
+        ],
+        "title": "QuotationSource",
+        "type": "object"
+      },
+      "QuotationSubmit": {
+        "additionalProperties": false,
+        "properties": {
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "idempotency_key"
+        ],
+        "title": "QuotationSubmit",
+        "type": "object"
+      },
+      "QuotationTodoDetail": {
+        "properties": {
+          "acceptance_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acceptance Id"
+          },
+          "application_id": {
+            "title": "Application Id",
+            "type": "integer"
+          },
+          "can_review": {
+            "title": "Can Review",
+            "type": "boolean"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "customer_name": {
+            "title": "Customer Name",
+            "type": "string"
+          },
+          "handled_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Handled At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "initiator_department_name": {
+            "title": "Initiator Department Name",
+            "type": "string"
+          },
+          "initiator_id": {
+            "title": "Initiator Id",
+            "type": "integer"
+          },
+          "initiator_name": {
+            "title": "Initiator Name",
+            "type": "string"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "quotation": {
+            "$ref": "#/components/schemas/QuotationOut"
+          },
+          "quote_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote Id"
+          },
+          "round": {
+            "title": "Round",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "submitted_snapshot": {
+            "additionalProperties": true,
+            "title": "Submitted Snapshot",
+            "type": "object"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "customer_name",
+          "initiator_name",
+          "initiator_department_name",
+          "id",
+          "application_id",
+          "status",
+          "round",
+          "title",
+          "initiator_id",
+          "created_at",
+          "handled_at",
+          "can_review",
+          "quotation",
+          "submitted_snapshot"
+        ],
+        "title": "QuotationTodoDetail",
+        "type": "object"
+      },
+      "QuotationUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "pricing_method": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PricingMethod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "profit_file_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profit File Id"
+          },
+          "profit_url": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profit Url"
+          },
+          "project_plan": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Plan"
+          },
+          "theoretical_output": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Theoretical Output"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,19}0*$)\\d{0,12}\\.\\d{0,6}0*$)",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Price"
+          },
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "QuotationUpdate",
         "type": "object"
       },
       "ReassignInput": {
@@ -6752,6 +8899,17 @@
       },
       "TodoDetail": {
         "properties": {
+          "acceptance_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acceptance Id"
+          },
           "application": {
             "$ref": "#/components/schemas/ApprovalApplicationOut"
           },
@@ -6800,6 +8958,28 @@
             "title": "Initiator Name",
             "type": "string"
           },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "quote_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote Id"
+          },
           "round": {
             "title": "Round",
             "type": "integer"
@@ -6844,6 +9024,17 @@
       },
       "TodoOut": {
         "properties": {
+          "acceptance_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acceptance Id"
+          },
           "application_id": {
             "title": "Application Id",
             "type": "integer"
@@ -6888,6 +9079,28 @@
           "initiator_name": {
             "title": "Initiator Name",
             "type": "string"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "quote_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote Id"
           },
           "round": {
             "title": "Round",
@@ -6955,6 +9168,30 @@
             ],
             "title": "Decision",
             "type": "string"
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End"
+          },
+          "period_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Start"
           },
           "reason": {
             "default": "",
@@ -8266,6 +10503,105 @@
         ]
       }
     },
+    "/api/v1/annotation-projects/acceptances/{acceptance_id}/retry-billing": {
+      "post": {
+        "operationId": "modules_annotation_acceptance_api_acceptance_retry_billing",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "acceptance_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Acceptance Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptanceAction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptanceOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Acceptance Retry Billing",
+        "tags": [
+          "annotation-projects",
+          "annotation-acceptances"
+        ]
+      }
+    },
     "/api/v1/annotation-projects/acceptances/{acceptance_id}/review": {
       "post": {
         "operationId": "modules_annotation_acceptance_api_acceptance_review",
@@ -8557,6 +10893,105 @@
           }
         ],
         "summary": "Acceptance Void",
+        "tags": [
+          "annotation-projects",
+          "annotation-acceptances"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/acceptances/{acceptance_id}/withdraw": {
+      "post": {
+        "operationId": "modules_annotation_acceptance_api_acceptance_withdraw",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "acceptance_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Acceptance Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptanceAction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptanceOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Acceptance Withdraw",
         "tags": [
           "annotation-projects",
           "annotation-acceptances"
@@ -9490,6 +11925,224 @@
         ]
       }
     },
+    "/api/v1/annotation-projects/billing-requests": {
+      "get": {
+        "operationId": "modules_annotation_acceptance_api_billing_request_list",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingRequestPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Billing Request List",
+        "tags": [
+          "annotation-projects",
+          "annotation-acceptances"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/billing-requests/{request_id}/complete-zero": {
+      "post": {
+        "operationId": "modules_annotation_acceptance_api_billing_request_complete_zero",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Request Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptanceZeroComplete"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingRequestOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Billing Request Complete Zero",
+        "tags": [
+          "annotation-projects",
+          "annotation-acceptances"
+        ]
+      }
+    },
     "/api/v1/annotation-projects/capabilities": {
       "get": {
         "operationId": "modules_annotation_api_capabilities",
@@ -10190,6 +12843,193 @@
         "summary": "People Options",
         "tags": [
           "annotation-projects"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/project-notifications": {
+      "get": {
+        "operationId": "modules_annotation_notification_api_list_notices",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectNoticeList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "List Notices",
+        "tags": [
+          "annotation-projects",
+          "project-notifications"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/project-notifications/{notification_id}/read": {
+      "post": {
+        "operationId": "modules_annotation_notification_api_read_notice",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "notification_id",
+            "required": true,
+            "schema": {
+              "title": "Notification Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoticeReadOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Read Notice",
+        "tags": [
+          "annotation-projects",
+          "project-notifications"
         ]
       }
     },
@@ -11369,6 +14209,279 @@
         ]
       }
     },
+    "/api/v1/annotation-projects/projects/{project_id}/output-config": {
+      "get": {
+        "operationId": "modules_annotation_notification_api_get_output_config",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutputConfigurationOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Get Output Config",
+        "tags": [
+          "annotation-projects",
+          "project-notifications"
+        ]
+      },
+      "put": {
+        "operationId": "modules_annotation_notification_api_put_output_config",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OutputConfigurationInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutputConfigurationOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Put Output Config",
+        "tags": [
+          "annotation-projects",
+          "project-notifications"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/projects/{project_id}/quotation-context": {
+      "get": {
+        "operationId": "modules_annotation_quotation_api_quotation_context",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotationContext"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Quotation Context",
+        "tags": [
+          "annotation-projects",
+          "annotation-quotations"
+        ]
+      }
+    },
     "/api/v1/annotation-projects/projects/{project_id}/reassign": {
       "post": {
         "operationId": "modules_annotation_api_reassign_project",
@@ -11463,6 +14576,291 @@
         "summary": "Reassign Project",
         "tags": [
           "annotation-projects"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/projects/{project_id}/recruitment-demands": {
+      "get": {
+        "operationId": "modules_annotation_execution_recruitment_api_list_execution_recruitment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ExecutionRecruitmentOut"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "List Execution Recruitment",
+        "tags": [
+          "annotation-projects",
+          "annotation-execution-recruitment"
+        ]
+      },
+      "post": {
+        "operationId": "modules_annotation_execution_recruitment_api_create_execution_recruitment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExecutionRecruitmentInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionRecruitmentOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Create Execution Recruitment",
+        "tags": [
+          "annotation-projects",
+          "annotation-execution-recruitment"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/projects/{project_id}/recruitment-demands/{demand_id}/retry": {
+      "post": {
+        "operationId": "modules_annotation_execution_recruitment_api_retry_execution_recruitment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "demand_id",
+            "required": true,
+            "schema": {
+              "title": "Demand Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionRecruitmentOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Retry Execution Recruitment",
+        "tags": [
+          "annotation-projects",
+          "annotation-execution-recruitment"
         ]
       }
     },
@@ -11736,6 +15134,616 @@
         "summary": "Void Project",
         "tags": [
           "annotation-projects"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/quotations": {
+      "get": {
+        "operationId": "modules_annotation_quotation_api_quotations",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "stage",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "WAITING_QUOTE",
+                    "DRAFT",
+                    "SUBMITTED",
+                    "RETURNED",
+                    "SUCCEEDED",
+                    "LEGACY"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "const": "ACTIONABLE",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Stage"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotationPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Quotations",
+        "tags": [
+          "annotation-projects",
+          "annotation-quotations"
+        ]
+      },
+      "post": {
+        "operationId": "modules_annotation_quotation_api_quotation_create",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuotationCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotationOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Quotation Create",
+        "tags": [
+          "annotation-projects",
+          "annotation-quotations"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/quotations/{quote_id}": {
+      "get": {
+        "operationId": "modules_annotation_quotation_api_quotation_detail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "quote_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Quote Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotationOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Quotation Detail",
+        "tags": [
+          "annotation-projects",
+          "annotation-quotations"
+        ]
+      },
+      "patch": {
+        "operationId": "modules_annotation_quotation_api_quotation_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "quote_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Quote Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuotationUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotationOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Quotation Update",
+        "tags": [
+          "annotation-projects",
+          "annotation-quotations"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/quotations/{quote_id}/review": {
+      "post": {
+        "operationId": "modules_annotation_quotation_api_quotation_review",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "quote_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Quote Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuotationReview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotationOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Quotation Review",
+        "tags": [
+          "annotation-projects",
+          "annotation-quotations"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/quotations/{quote_id}/submit": {
+      "post": {
+        "operationId": "modules_annotation_quotation_api_quotation_submit",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "quote_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Quote Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuotationSubmit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotationOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Quotation Submit",
+        "tags": [
+          "annotation-projects",
+          "annotation-quotations"
         ]
       }
     },
@@ -14404,7 +18412,18 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TodoDetail"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TodoDetail"
+                    },
+                    {
+                      "$ref": "#/components/schemas/QuotationTodoDetail"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AcceptanceTodoDetail"
+                    }
+                  ],
+                  "title": "Response"
                 }
               }
             },
@@ -14501,7 +18520,18 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApprovalApplicationOut"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ApprovalApplicationOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/QuotationOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AcceptanceOut"
+                    }
+                  ],
+                  "title": "Response"
                 }
               }
             },

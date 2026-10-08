@@ -50,6 +50,8 @@ class Project(models.Model):
     risk_level = models.CharField(max_length=100, null=True, blank=True)
     version = models.PositiveIntegerField(default=1)
     is_legacy = models.BooleanField(default=True)
+    commercial_workflow_version = models.PositiveSmallIntegerField(default=1)
+    execution_plan = models.TextField(blank=True)
 
     class Meta:
         db_table = "project"
@@ -58,6 +60,10 @@ class Project(models.Model):
             ("direct_create_project", "直接立项"),
         ]
         constraints = [
+            models.CheckConstraint(
+                condition=models.Q(commercial_workflow_version__in=[1, 2]),
+                name="project_commercial_workflow_valid",
+            ),
             models.CheckConstraint(
                 condition=~models.Q(parent=models.F("project_id")),
                 name="project_not_own_parent",

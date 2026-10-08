@@ -52,7 +52,6 @@ export default function BusinessPages({
   if (path === "/trials" && capabilities.can_view_projects)
     return <TrialsList navigate={navigate} />;
   if (capabilities.can_view_projects) {
-    if (path === "/quotations") return <ProjectList canViewFinance={Boolean(capabilities.can_view_settlement)} manageAll={false} quoting navigate={navigate} userId={userId} />;
     if (path === "/acceptances") return <AcceptancePage navigate={navigate} canCreate={capabilities.can_edit_projects || capabilities.manage_all_projects} />;
     if (path === "/invoices" && capabilities.can_view_settlement) return <InvoiceLedger canManage={Boolean(capabilities.can_manage_settlement)} />;
     if (path === "/receipts" && capabilities.can_view_settlement) return <ReceiptLedger canRecord={Boolean(capabilities.can_record_receipt)} />;

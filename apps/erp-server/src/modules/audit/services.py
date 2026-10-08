@@ -15,8 +15,35 @@ SECURITY_ACTIONS = {
 
 # Explicit business fields only; credentials, raw JSON, profiles and payroll are excluded.
 BUSINESS_FIELDS = {
+    "project_quote": {
+        "id",
+        "project_id",
+        "trial_result_revision_id",
+        "round",
+        "previous_quote_id",
+        "status",
+        "pricing_method",
+        "unit_price",
+        "currency",
+        "project_plan",
+        "theoretical_output",
+        "profit_file_id",
+        "profit_url",
+        "version",
+        "submitted_at",
+        "submitted_by_id",
+        "source",
+    },
     "controlled_file": {"project_id", "purpose", "size", "content_type"},
     "acceptance_batch": {
+        "acceptance_no",
+        "period_start",
+        "period_end",
+        "quantity_description",
+        "evidence_file_id",
+        "acceptance_file_id",
+        "acceptance_url",
+        "remarks",
         "sequence",
         "title",
         "delivery_scope",
@@ -29,6 +56,7 @@ BUSINESS_FIELDS = {
         "evidence_url",
         "confirmed_on",
     },
+    "acceptance_billing_request": {"status"},
     "directory_account_sync": {
         "ready",
         "accounts_created",
@@ -77,6 +105,7 @@ BUSINESS_FIELDS = {
         "responsible_pm_id",
     },
     "project": {
+        "commercial_workflow_version",
         "evidence",
         "record_id",
         "record_type",
@@ -154,6 +183,13 @@ BUSINESS_FIELDS = {
     },
 }
 BUSINESS_ACTIONS = {
+    "quotation.create",
+    "quotation.edit",
+    "quotation.submit",
+    "quotation.approve",
+    "quotation.return",
+    "quotation.review",
+    "project.quotation_workflow_upgraded",
     "file.uploaded",
     "file.downloaded",
     "acceptance.create",
@@ -164,6 +200,9 @@ BUSINESS_ACTIONS = {
     "acceptance.confirm",
     "acceptance.customer_reject",
     "acceptance.void",
+    "acceptance.return",
+    "acceptance.withdraw",
+    "acceptance.billing_zero_completed",
     "project.delivery",
     "settlement.invoice_created",
     "settlement.receipt_created",
@@ -205,6 +244,8 @@ BUSINESS_ACTIONS = {
     "trial.recommendation_requested",
     "trial.secondment_requested",
     "trial.recruitment_requested",
+    "project.execution_recruitment_requested",
+    "project.execution_recruitment_retry",
 }
 
 

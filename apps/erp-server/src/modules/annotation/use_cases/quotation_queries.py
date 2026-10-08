@@ -1,0 +1,426 @@
+from django.core.exceptions import PermissionDenied
+from django.shortcuts import get_object_or_404
+
+from modules.iam.services import active_person_id, project_has_permission, project_permission_scope
+
+from ..models import ProjectQuote, ProjectTrial
+from ..pricing import PricingMethod
+from ..project_status import ProjectStatus
+from .access import filter_project_list_search, project_for_actor, visible_projects
+
+
+def quotation_projects(actor, permission="annotation.view_quotation"):
+    rows = visible_projects(actor)
+    scope = project_permission_scope(actor, permission)
+    if scope == "none":
+        raise PermissionDenied
+    person_id = active_person_id(actor)
+    if scope == "self":
+        return rows.filter(pm_id=person_id) if person_id else rows.none()
+    if scope == "all_except_self" and person_id:
+        return rows.exclude(pm_id=person_id)
+    return rows
+
+
+def quotation_project(actor, project_id, *, write=False, lock=False):
+    project = project_for_actor(actor, project_id, lock=lock)
+    if not quotation_projects(actor).filter(pk=project.pk).exists():
+        from django.http import Http404
+
+        raise Http404
+    if write and not project_has_permission(
+        actor, "annotation.change_quotation", owner_person_id=project.pm_id
+    ):
+        raise PermissionDenied
+    return project
+
+
+def source_for_project(project):
+    try:
+        trial = project.trial
+    except ProjectTrial.DoesNotExist:
+        trial = None
+    revision = (
+        trial._quote_revisions[0]
+        if trial and getattr(trial, "_quote_revisions", None)
+        else trial.result_revisions.order_by("-revision").first()
+        if trial
+        else None
+    )
+    from ..models import ProjectInitiationRequest
+
+    try:
+        initiation = project.initiation
+    except ProjectInitiationRequest.DoesNotExist:
+        initiation = None
+    return {
+        "project_id": project.pk,
+        "project_code": project.project_code,
+        "project_name": project.project_name,
+        "customer_id": project.customer_id,
+        "customer_name": project.customer.customer_name,
+        "requirement_id": project.requirement_id,
+        "requirement_name": project.requirement.name,
+        "requirement_code": project.requirement.requirement_code,
+        "requirement_pricing_method": project.requirement.pricing_method,
+        "initiation_id": initiation.pk if initiation else None,
+        "initiation_status": initiation.status if initiation else None,
+        "pm_id": project.pm_id,
+        "pm_name": project.pm.name,
+        "trial_id": trial.pk if trial else None,
+        "trial_result": trial.result if trial else "",
+        "trial_status": trial.status if trial else "",
+        "trial_result_revision_id": revision.pk if revision else None,
+        "trial_result_revision": revision.revision if revision else None,
+    }
+
+
+def eligibility(project, source, *, review=False):
+    if (
+        source["trial_result"] != "SUCCESS"
+        or source["trial_status"] != "SUCCEEDED"
+        or not source["trial_result_revision_id"]
+    ):
+        return False, "只有试标成功且有可核验修订记录的项目可以报价"
+    if project.commercial_workflow_version == 2:
+        return (
+            (True, "")
+            if project.status == (ProjectStatus.QUOTING if review else ProjectStatus.WAITING_QUOTE)
+            else (False, "当前项目状态不允许报价")
+        )
+    if project.status != ProjectStatus.QUOTING:
+        return False, "历史项目须核验后接入报价流程"
+    if hasattr(project, "_legacy_quotation_eligible"):
+        return (
+            (True, "")
+            if project._legacy_quotation_eligible
+            else (False, "项目已有历史，请先核验历史")
+        )
+    # Historical quote JSON has no trustworthy relation. Do not infer a project
+    # from names or unchecked JSON IDs and do not mutate it during reads.
+    if ProjectQuote.objects.filter(is_legacy=True).exists():
+        return False, "存在无法可靠归属的历史报价，请先核验历史"
+    if (
+        ProjectQuote.objects.filter(project=project).exists()
+        or project.status_history.filter(to_status="ESTABLISHED").exists()
+        or any(
+            getattr(project, relation).exists()
+            for relation in ("receivables", "invoices", "payment_plans", "acceptance_batches")
+        )
+    ):
+        return False, "项目已有立项、报价或财务历史，请先核验历史"
+    from ..models.settlement import SettlementInvoice, SettlementReceipt
+
+    if (
+        SettlementInvoice.objects.filter(project=project).exists()
+        or SettlementReceipt.objects.filter(project=project).exists()
+    ):
+        return False, "项目已有财务历史，请先核验历史"
+    return True, ""
+
+
+def quote_history(project):
+    return list(
+        ProjectQuote.objects.filter(project=project, is_legacy=False)
+        .order_by("round")
+        .values(
+            "id",
+            "round",
+            "status",
+            "version",
+            "unit_price",
+            "pricing_method",
+            "submitted_at",
+            "submitted_by_id",
+            "previous_quote_id",
+        )
+    )
+
+
+def quote_capabilities(actor, project, quote=None, *, authorization=None):
+    eligible, _ = eligibility(project, source_for_project(project))
+    review_eligible, _ = (
+        eligibility(project, source_for_project(project), review=True)
+        if quote and quote.status == "SUBMITTED"
+        else (False, "")
+    )
+    if authorization is None:
+        authorization = quotation_authorization(actor)
+    own = authorization["person_id"] == project.pm_id
+
+    def allowed(scope):
+        return scope == "all" or scope == "self" and own or scope == "all_except_self" and not own
+
+    write = allowed(authorization["write"])
+    review = allowed(authorization["review"])
+
+    return dict(
+        can_create=bool(write and eligible and quote is None),
+        can_edit=bool(write and eligible and quote and quote.status == "DRAFT"),
+        can_submit=bool(write and eligible and quote and quote.status == "DRAFT"),
+        can_review=bool(
+            review
+            and authorization["pmo"]
+            and review_eligible
+            and quote
+            and quote.status == "SUBMITTED"
+            and quote.submitted_by_id != actor.pk
+        ),
+        can_requote=bool(write and eligible and quote and quote.status == "RETURNED"),
+    )
+
+
+def quotation_authorization(actor):
+    return {
+        "person_id": active_person_id(actor),
+        "write": project_permission_scope(actor, "annotation.change_quotation"),
+        "review": project_permission_scope(actor, "annotation.review_quotation"),
+        "pmo": project_has_permission(actor, "annotation.manage_all_projects"),
+    }
+
+
+def quote_list_item(actor, project, quote, *, authorization=None):
+    submitted_count = getattr(project, "quotation_submitted_count", None)
+    if submitted_count is None:
+        submitted_count = ProjectQuote.objects.filter(
+            project=project, is_legacy=False, submitted_at__isnull=False
+        ).count()
+    return dict(
+        project_id=project.pk,
+        project_code=project.project_code,
+        project_name=project.project_name,
+        customer_name=project.customer.customer_name,
+        pm_name=project.pm.name,
+        project_status=project.status,
+        quote_id=quote.pk if quote else None,
+        pricing_method=quote.pricing_method or None if quote else None,
+        unit_price=quote.unit_price if quote else None,
+        submitted_round_count=submitted_count,
+        stage=quote.status
+        if quote
+        else "WAITING_QUOTE"
+        if eligibility(project, source_for_project(project))[0]
+        else "LEGACY",
+        updated_at=quote.updated_at if quote else project.updated_at,
+        capabilities=quote_capabilities(actor, project, quote, authorization=authorization),
+    )
+
+
+def quotation_result(actor, quote, project=None):
+    project = project or quote.project
+    return quote_list_item(actor, project, quote) | {
+        "status": quote.status,
+        "round": quote.round,
+        "previous_quote_id": quote.previous_quote_id,
+        "version": quote.version,
+        "currency": quote.currency,
+        "project_plan": quote.project_plan,
+        "theoretical_output": quote.theoretical_output,
+        "profit_file_id": quote.profit_file_id,
+        "profit_url": quote.profit_url,
+        "created_by_id": quote.created_by_id,
+        "submitted_by_id": quote.submitted_by_id,
+        "submitted_at": quote.submitted_at,
+        "created_at": quote.created_at,
+        "source": quote.details.get("source", {}),
+        "events": list(
+            quote.events.values(
+                "id", "action", "actor_id", "recorded_at", "reason", "before", "after"
+            )
+        ),
+        "history": quote_history(project),
+    }
+
+
+def quotations(actor, *, search="", stage=None, offset=0, limit=50):
+    from django.db.models import (
+        BooleanField,
+        Case,
+        CharField,
+        Count,
+        Exists,
+        F,
+        OuterRef,
+        Prefetch,
+        Q,
+        Subquery,
+        Value,
+        When,
+    )
+    from django.db.models.functions import Coalesce
+
+    from ..models import (
+        AcceptanceBatch,
+        Invoice,
+        PaymentPlan,
+        ProjectStatusHistory,
+        ProjectTrialResultRevision,
+        Receivable,
+    )
+    from ..models.settlement import SettlementInvoice, SettlementReceipt
+
+    authorization = quotation_authorization(actor)
+
+    latest = ProjectQuote.objects.filter(project_id=OuterRef("pk"), is_legacy=False).order_by(
+        "-round"
+    )
+    rows = (
+        filter_project_list_search(quotation_projects(actor), search)
+        .filter(
+            Q(trial__result="SUCCESS", trial__status="SUCCEEDED") | Q(projectquote__is_legacy=False)
+        )
+        .distinct()
+        .annotate(
+            latest_quote_id=Subquery(latest.values("pk")[:1]),
+            latest_stage=Subquery(latest.values("status")[:1]),
+            quotation_submitted_count=Coalesce(
+                Subquery(
+                    ProjectQuote.objects.filter(
+                        project_id=OuterRef("pk"), is_legacy=False, submitted_at__isnull=False
+                    )
+                    .order_by()
+                    .values("project_id")
+                    .annotate(total=Count("pk"))
+                    .values("total")[:1]
+                ),
+                0,
+            ),
+        )
+    )
+    blockers = Q()
+    linked_models = {
+        "quote": ProjectQuote,
+        "established": ProjectStatusHistory,
+        "acceptance": AcceptanceBatch,
+        "invoice": Invoice,
+        "payment_plan": PaymentPlan,
+        "receivable": Receivable,
+        "settlement_invoice": SettlementInvoice,
+        "settlement_receipt": SettlementReceipt,
+    }
+    for name, model in linked_models.items():
+        query = model.objects.filter(project_id=OuterRef("pk"))
+        if name == "established":
+            query = query.filter(to_status="ESTABLISHED")
+        alias = f"_quotation_has_{name}"
+        rows = rows.annotate(**{alias: Exists(query)})
+        blockers &= Q(**{alias: False})
+    rows = rows.annotate(
+        _quotation_has_revision=Exists(
+            ProjectTrialResultRevision.objects.filter(
+                trial__project_id=OuterRef("pk"), result="SUCCESS"
+            )
+        )
+    )
+    legacy_condition = (
+        Q(
+            commercial_workflow_version=1,
+            status="QUOTING",
+            trial__result="SUCCESS",
+            trial__status="SUCCEEDED",
+            _quotation_has_revision=True,
+        )
+        & blockers
+    )
+    if ProjectQuote.objects.filter(is_legacy=True).exists():
+        legacy_condition = Q(pk__in=[])
+    rows = rows.annotate(
+        _legacy_quotation_eligible=Case(
+            When(legacy_condition, then=Value(True)),
+            default=Value(False),
+            output_field=BooleanField(),
+        )
+    )
+    rows = rows.annotate(
+        _quotation_stage=Case(
+            When(latest_stage__isnull=False, then=F("latest_stage")),
+            When(
+                Q(
+                    commercial_workflow_version=2,
+                    status="WAITING_QUOTE",
+                    _quotation_has_revision=True,
+                )
+                | Q(_legacy_quotation_eligible=True),
+                then=Value("WAITING_QUOTE"),
+            ),
+            default=Value("LEGACY"),
+            output_field=CharField(),
+        )
+    )
+    summary = {
+        value: 0
+        for value in ("WAITING_QUOTE", "DRAFT", "SUBMITTED", "RETURNED", "SUCCEEDED", "LEGACY")
+    }
+    for value in rows.values_list("_quotation_stage", flat=True):
+        summary[value] += 1
+    if stage == "ACTIONABLE":
+        rows = rows.filter(_quotation_stage__in=["WAITING_QUOTE", "DRAFT", "RETURNED"])
+    elif stage:
+        rows = rows.filter(_quotation_stage=stage)
+    count = rows.count()
+    page = list(
+        rows.select_related("customer", "requirement", "pm", "trial", "initiation")
+        .prefetch_related(
+            Prefetch(
+                "trial__result_revisions",
+                queryset=ProjectTrialResultRevision.objects.order_by("-revision"),
+                to_attr="_quote_revisions",
+            )
+        )
+        .order_by("-updated_at", "-pk")[offset : offset + limit]
+    )
+    quotes = ProjectQuote.objects.in_bulk(
+        row.latest_quote_id for row in page if row.latest_quote_id
+    )
+    return {
+        "count": count,
+        "summary": summary,
+        "items": [
+            quote_list_item(
+                actor, row, quotes.get(row.latest_quote_id), authorization=authorization
+            )
+            for row in page
+        ],
+    }
+
+
+def quotation_context(actor, project_id):
+    project = quotation_project(actor, project_id)
+    source = source_for_project(project)
+    eligible, reason = eligibility(project, source)
+    quote = ProjectQuote.objects.filter(project=project, is_legacy=False).order_by("-round").first()
+    return dict(
+        project_id=project.pk,
+        commercial_workflow_version=project.commercial_workflow_version,
+        source=source,
+        eligible=eligible,
+        blocked_reason=reason,
+        latest_quote=quotation_result(actor, quote, project) if quote else None,
+        history=quote_history(project),
+        pricing_methods=[item.value for item in PricingMethod],
+        capabilities=quote_capabilities(actor, project, quote),
+    )
+
+
+def quotation_detail(actor, quote_id):
+    pointer = get_object_or_404(ProjectQuote, pk=quote_id, is_legacy=False)
+    project = quotation_project(actor, pointer.project_id)
+    return quotation_result(actor, pointer, project)
+
+
+def quotation_task_scope(actor, *, review=False):
+    """Public read projection for fixed quotation approval visibility."""
+    from .access import manages_projects
+
+    if not project_has_permission(actor, "annotation.view_quotation"):
+        return ProjectQuote.objects.none()
+    rows = quotation_projects(actor)
+    if review:
+        if not manages_projects(actor) or not project_has_permission(
+            actor, "annotation.review_quotation"
+        ):
+            return ProjectQuote.objects.none()
+        rows = rows.filter(
+            pk__in=quotation_projects(actor, "annotation.review_quotation").values("pk")
+        )
+    return ProjectQuote.objects.filter(project__in=rows, is_legacy=False).values("pk")

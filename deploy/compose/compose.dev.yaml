@@ -4,7 +4,7 @@ services:
   erp-server:
     environment:
       DJANGO_SETTINGS_MODULE: erp_server.settings.local
-    command: ["python", "manage.py", "runserver", "0.0.0.0:8080"]
+    command: ["sh", "-c", "python manage.py migrate --noinput && python manage.py runserver 0.0.0.0:8080"]
     ports:
       - "127.0.0.1:8080:8080"
     volumes:

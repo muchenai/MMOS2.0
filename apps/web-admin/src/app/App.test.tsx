@@ -191,19 +191,19 @@ describe("App", () => {
     expect(get.mock.calls.some(([requestPath]) => String(requestPath).includes("/settlement/"))).toBe(false);
   });
 
-  it("loads quoting projects in the quotation stage", async () => {
+  it("loads quotation aggregates using the dedicated quotation contract", async () => {
     window.history.replaceState(null, "", "/quotations");
     get.mockImplementation((requestPath: string) => Promise.resolve({
       data: requestPath === "/api/v1/iam/session" ? authorized
-        : requestPath === "/api/v1/annotation-projects/projects" ? { count: 0, items: [] }
+        : requestPath === "/api/v1/annotation-projects/quotations" ? { count: 0, summary: {}, items: [] }
           : pmCapabilities,
       response: new Response(null, { status: 200 }),
     }));
     renderApp();
     expect(await screen.findByRole("heading", { name: "报价管理" }, { timeout: 10_000 })).toBeInTheDocument();
     await waitFor(() => expect(get).toHaveBeenCalledWith(
-      "/api/v1/annotation-projects/projects",
-      expect.objectContaining({ params: { query: expect.objectContaining({ status: "QUOTING" }) } }),
+      "/api/v1/annotation-projects/quotations",
+      expect.objectContaining({ params: { query: { search: "", offset: 0, limit: 20 } } }),
     ));
   });
 

@@ -5,6 +5,7 @@ import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
 import { settlementApi } from "./api";
 import { InvoiceLedger, ReceiptList, ReceivableList } from "./FinanceLedgers";
+import { BillingRequests } from "./BillingRequests";
 
 const labels: Record<string, string> = { NOT_APPLICABLE: "暂无", UNINVOICED: "未开票", PARTIAL: "部分完成", INVOICED: "已开票", UNPAID: "未收款", PAID: "已收齐", HIDDEN: "无权限" };
 export function ProjectFinance({ projectId, canManage = false, canRecord = false, onDenied }: { projectId: number; canManage?: boolean; canRecord?: boolean; onDenied?: (error: Error) => void }) {
@@ -35,6 +36,7 @@ export function ProjectFinance({ projectId, canManage = false, canRecord = false
         { title: "已开票（CNY）", dataIndex: "invoiced_amount" }, { title: "已核销（CNY）", dataIndex: "received_amount" },
         { title: "待收（CNY）", dataIndex: "outstanding_amount" }, { title: "逾期（CNY）", dataIndex: "overdue_amount" },
       ]} /> },
+      { key: "requests", label: "待开票事项", children: <BillingRequests projectId={projectId} onDenied={deny} /> },
       { key: "invoices", label: "开票台账", children: <InvoiceLedger {...scope} embedded canManage={canManage} /> },
       { key: "receivables", label: "应收明细", children: <ReceivableList {...scope} /> },
       { key: "receipts", label: "收款台账", children: <ReceiptList {...scope} canRecord={canRecord} /> },

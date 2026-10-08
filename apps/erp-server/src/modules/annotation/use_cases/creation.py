@@ -83,6 +83,7 @@ def create_project_from_application(actor, application, *, trial_started_at, dir
         project_code=next_code(customer.project_prefix),
         status=ProjectStatus.TRIAL,
         is_legacy=False,
+        commercial_workflow_version=2,
         business_type=snapshot.get("task_type", requirement.business_type),
         confidentiality_level=snapshot.get("security_level") or "",
         risk_level=snapshot.get("risk_level") or None,
@@ -189,6 +190,7 @@ def create_project(actor, data):
         project_code=next_code(customer.project_prefix),
         status=ProjectStatus.WAITING_TRIAL,
         is_legacy=False,
+        commercial_workflow_version=2,
         business_type=requirement.business_type,
         confidentiality_level=requirement.confidentiality_level,
     )

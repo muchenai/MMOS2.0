@@ -14,7 +14,10 @@ def confirm_external_trial_recruitment_person(provider, external_request_id, res
     normalized = validated(ExternalRecruitmentPersonPayload, payload)
     row = get_object_or_404(
         RecruitmentDemand,
-        demand_type=RecruitmentDemand.DemandType.TRIAL,
+        demand_type__in=[
+            RecruitmentDemand.DemandType.TRIAL,
+            RecruitmentDemand.DemandType.EXECUTION,
+        ],
         external_provider=provider,
         external_request_id=external_request_id,
     )

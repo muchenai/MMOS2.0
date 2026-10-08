@@ -8,7 +8,10 @@ from erp_server.business import ERRORS, PositiveId
 from . import services
 from .acceptance_api import router as acceptance_router
 from .delivery_api import router as delivery_router
+from .execution_recruitment_api import router as execution_recruitment_router
+from .notification_api import router as notification_router
 from .project_status import ProjectStatus
+from .quotation_api import router as quotation_router
 from .schemas import (
     ApplicationAction,
     ApplicationCandidatePage,
@@ -56,6 +59,9 @@ router.add_router("", trial_resources_router)
 router.add_router("", acceptance_router)
 router.add_router("", settlement_router)
 router.add_router("", delivery_router)
+router.add_router("", quotation_router)
+router.add_router("", notification_router)
+router.add_router("", execution_recruitment_router)
 
 
 @router.get("capabilities", response={200: Capabilities, **ERRORS})

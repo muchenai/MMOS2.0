@@ -1,0 +1,231 @@
+"""Immutable billing handover and finance-only completion of V2 requests."""
+
+import logging
+from datetime import date, datetime
+from decimal import Decimal
+
+from django.core.exceptions import PermissionDenied
+from django.db import transaction
+from django.db.models import Sum
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from ninja.errors import HttpError
+
+from erp_server.business import validated
+from modules.audit.services import record_business_operation
+from modules.iam.services import project_has_permission
+
+from ..acceptance_schemas import AcceptanceZeroComplete
+from ..models.acceptance import AcceptanceBatch, AcceptanceEvent, AcceptanceStatus
+from ..models.billing_requests import AcceptanceBillingRequest
+from ..models.settlement import InvoiceAllocation, ReceiptAllocation
+from .access import project_for_actor, visible_projects
+
+logger = logging.getLogger(__name__)
+
+
+def _allocated(batch):
+    return InvoiceAllocation.objects.filter(batch=batch, invoice__status="ISSUED").aggregate(
+        total=Sum("amount")
+    )["total"] or Decimal("0.00")
+
+
+def batch_finance_status(batch, request):
+    invoiced = _allocated(batch)
+    received = ReceiptAllocation.objects.filter(
+        receivable__batch=batch,
+        receivable__invoice_allocation__invoice__status="ISSUED",
+        status="POSTED",
+        receipt__status="POSTED",
+    ).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+    invoice_status = (
+        "PARTIAL"
+        if request is None and invoiced
+        else "NOT_APPLICABLE"
+        if request is None
+        else "COMPLETED"
+        if request.status == "COMPLETED"
+        else "PARTIAL"
+        if invoiced
+        else "PENDING"
+    )
+    receipt_status = (
+        "NOT_APPLICABLE"
+        if not invoiced
+        else "UNPAID"
+        if not received
+        else "PAID"
+        if received >= invoiced
+        else "PARTIAL"
+    )
+    return invoice_status, receipt_status
+
+
+def sync_billing_completion(batch):
+    """Called with the project lock by finance ledger writes and by reads."""
+    request = AcceptanceBillingRequest.objects.select_for_update().filter(batch=batch).first()
+    if request is None or request.amount == 0:
+        return request
+    completed = _allocated(batch) >= request.amount
+    target = "COMPLETED" if completed else "PENDING"
+    if request.status != target:
+        request.status = target
+        request.completed_by = None
+        request.completed_at = timezone.now() if completed else None
+        request.save(update_fields=["status", "completed_by", "completed_at"])
+    return request
+
+
+@transaction.atomic
+def handoff_batch(actor, batch_id):
+    pointer = get_object_or_404(AcceptanceBatch.objects.only("project_id"), pk=batch_id)
+    project = project_for_actor(actor, pointer.project_id, lock=True)
+    batch = get_object_or_404(
+        AcceptanceBatch.objects.select_for_update(), pk=batch_id, project=project
+    )
+    if batch.workflow_version != 2 or batch.status not in {
+        AcceptanceStatus.PROCESSING,
+        AcceptanceStatus.ACCEPTED,
+    }:
+        raise HttpError(409, "验收未进入财务交接")
+    event = batch.events.filter(action="APPROVE").order_by("-id").first()
+    if not event or not batch.approved_at or not batch.acceptance_no:
+        raise HttpError(409, "验收审核事实不完整")
+    snapshot = event.after.get("billing_snapshot")
+    if not snapshot:
+        raise HttpError(409, "验收审核快照不完整")
+    request, _ = AcceptanceBillingRequest.objects.get_or_create(
+        batch=batch,
+        defaults={
+            "project": project,
+            "customer_id": snapshot["customer_id"],
+            "pm_id": snapshot["pm_id"],
+            "project_code": snapshot["project_code"],
+            "project_name": snapshot["project_name"],
+            "customer_name": snapshot["customer_name"],
+            "pm_name": snapshot["pm_name"],
+            "acceptance_no": snapshot["acceptance_no"],
+            "amount": Decimal(snapshot["amount"]),
+            "is_final": snapshot["is_final"],
+            "period_start": date.fromisoformat(snapshot["period_start"]),
+            "period_end": date.fromisoformat(snapshot["period_end"]),
+            "approved_at": datetime.fromisoformat(snapshot["approved_at"]),
+            "evidence_file_id": snapshot["evidence_file_id"],
+            "source_event": event,
+            "created_by": actor,
+        },
+    )
+    request = sync_billing_completion(batch) or request
+    if batch.status == AcceptanceStatus.PROCESSING:
+        before = {"status": batch.status, "version": batch.version}
+        batch.status = AcceptanceStatus.ACCEPTED
+        batch.effective_at = timezone.now()
+        batch.billing_error_code = ""
+        batch.version += 1
+        batch.save(
+            update_fields=["status", "effective_at", "billing_error_code", "version", "updated_at"]
+        )
+        AcceptanceEvent.objects.create(
+            batch=batch,
+            action="HANDOFF",
+            before=before,
+            after={
+                "status": batch.status,
+                "version": batch.version,
+                "billing_request_id": request.pk,
+            },
+            recorded_by=actor,
+        )
+        if batch.is_final:
+            from .delivery import _transition
+
+            _transition(
+                actor, project, "DELIVERY_COMPLETED", "最终验收生效", {"acceptance_id": batch.pk}
+            )
+    return request
+
+
+def try_handoff(actor, batch_id):
+    try:
+        handoff_batch(actor, batch_id)
+    except Exception:
+        # Store only a safe category; exception text may contain sensitive data.
+        logger.warning("acceptance_handoff_failed batch_id=%s code=HANDOFF_FAILED", batch_id)
+        AcceptanceBatch.objects.filter(pk=batch_id, status=AcceptanceStatus.PROCESSING).update(
+            billing_error_code="HANDOFF_FAILED"
+        )
+
+
+def billing_requests(actor, *, project_id=None, offset=0, limit=50):
+    if not project_has_permission(actor, "annotation.view_settlement"):
+        raise PermissionDenied
+    from .delivery import finance_project_filter
+
+    projects = visible_projects(actor).filter(finance_project_filter(actor))
+    rows = AcceptanceBillingRequest.objects.filter(project__in=projects).select_related(
+        "batch", "project"
+    )
+    if project_id is not None:
+        rows = rows.filter(project_id=project_id)
+    return {
+        "count": rows.count(),
+        "items": [
+            billing_request_out(row, actor) for row in rows.order_by("-pk")[offset : offset + limit]
+        ],
+    }
+
+
+def billing_request_out(row, actor):
+    can_manage = project_has_permission(
+        actor, "annotation.manage_settlement", owner_person_id=row.project.pm_id
+    )
+    return {
+        "id": row.pk,
+        "batch_id": row.batch_id,
+        "project_id": row.project_id,
+        "customer_name": row.customer_name,
+        "pm_name": row.pm_name,
+        "project_code": row.project_code,
+        "project_name": row.project_name,
+        "acceptance_no": row.acceptance_no,
+        "amount": row.amount,
+        "is_final": row.is_final,
+        "period_start": row.period_start,
+        "period_end": row.period_end,
+        "approved_at": row.approved_at,
+        "evidence_file_id": row.evidence_file_id,
+        "status": row.status,
+        "can_complete_zero": can_manage and row.amount == 0 and row.status == "PENDING",
+        "created_at": row.created_at,
+        "completed_at": row.completed_at,
+    }
+
+
+@transaction.atomic
+def complete_zero_request(actor, request_id, data):
+    payload = validated(AcceptanceZeroComplete, data)
+    reference = get_object_or_404(AcceptanceBillingRequest, pk=request_id)
+    project = project_for_actor(actor, reference.project_id, lock=True)
+    if not project_has_permission(
+        actor, "annotation.manage_settlement", owner_person_id=project.pm_id
+    ) or not project_has_permission(
+        actor, "annotation.view_settlement", owner_person_id=project.pm_id
+    ):
+        raise PermissionDenied
+    row = AcceptanceBillingRequest.objects.select_for_update().get(pk=request_id)
+    if row.amount != 0 or row.status != "PENDING":
+        raise HttpError(409, "仅待处理的零金额事项可确认无需开票")
+    row.status = "COMPLETED"
+    row.completed_by = actor
+    row.completed_at = timezone.now()
+    row.save(update_fields=["status", "completed_by", "completed_at"])
+    record_business_operation(
+        actor=actor,
+        action="acceptance.billing_zero_completed",
+        object_type="acceptance_billing_request",
+        object_id=row.pk,
+        before={"status": "PENDING"},
+        after={"status": "COMPLETED"},
+        reason=payload["reason"],
+    )
+    return billing_request_out(row, actor)

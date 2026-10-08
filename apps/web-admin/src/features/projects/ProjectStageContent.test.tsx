@@ -22,10 +22,12 @@ it("shows the historical creation snapshot only in initiation", async () => {
   expect(screen.queryByText("状态流转")).not.toBeInTheDocument();
 });
 it("loads quotation evidence from business history", async () => {
-  mount("quotation");
+  const { navigate } = mount("quotation");
   const links = await screen.findAllByRole("link", { name: "查看资料" });
   expect(links.map((link) => link.getAttribute("href"))).toEqual(["https://example.com/internal", "https://example.com/customer"]);
-  expect(screen.getByText("ESTABLISH")).toBeInTheDocument();
+  expect(screen.queryByText("ESTABLISH")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "提交项目报价" }));
+  expect(navigate).toHaveBeenCalledWith("/quotations/12");
 });
 it("execution shows progress without fetching unrelated history", () => {
   mount("execution"); expect(screen.getByText("已交付")).toBeInTheDocument(); expect(get).not.toHaveBeenCalled();

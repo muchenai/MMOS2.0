@@ -38,6 +38,8 @@ FINANCIAL_PROJECT_STATUSES = {
     ProjectStatus.QUOTING,
     ProjectStatus.ESTABLISHED,
     ProjectStatus.OPERATING,
+    ProjectStatus.PAUSED,
+    ProjectStatus.DELIVERY_COMPLETED,
     ProjectStatus.ACCEPTING,
     ProjectStatus.SETTLING,
 }
@@ -322,6 +324,9 @@ def settlement_create_invoice(actor, data):
             amount=line["amount"],
             due_date=line["due_date"],
         )
+        from .acceptance_billing import sync_billing_completion
+
+        sync_billing_completion(allocation.batch)
     _audit(actor, row, "settlement.invoice_created")
     return _invoice_out(actor, row)
 
@@ -410,6 +415,11 @@ def settlement_reverse_invoice(actor, invoice_id, data):
     ).exists():
         raise HttpError(409, "请先冲销关联回款分配")
     _reverse_document(actor, row, data)
+    from .acceptance_billing import sync_billing_completion
+
+    for allocation in row.allocations.select_related("batch"):
+        if allocation.batch.workflow_version == 2:
+            sync_billing_completion(allocation.batch)
     return _invoice_out(actor, row)
 
 

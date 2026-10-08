@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 
 from ninja import Schema
@@ -14,6 +14,8 @@ class TodoReview(StrictSchema):
     version: PositiveId
     decision: Literal["APPROVE", "RETURN"]
     reason: str = Field(default="", max_length=1000)
+    period_start: date | None = None
+    period_end: date | None = None
 
 
 class ApprovalApplicationOut(Schema):

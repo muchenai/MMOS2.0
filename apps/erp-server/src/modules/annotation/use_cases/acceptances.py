@@ -45,7 +45,7 @@ def _editor(actor, project):
 
 
 def _snapshot(batch):
-    return {
+    snapshot = {
         "sequence": batch.sequence,
         "title": batch.title,
         "delivery_scope": batch.delivery_scope,
@@ -58,6 +58,18 @@ def _snapshot(batch):
         "evidence_url": batch.evidence_url,
         "confirmed_on": batch.confirmed_on.isoformat() if batch.confirmed_on else None,
     }
+    if batch.workflow_version == 2:
+        snapshot.update(
+            acceptance_no=batch.acceptance_no,
+            period_start=batch.period_start.isoformat() if batch.period_start else None,
+            period_end=batch.period_end.isoformat() if batch.period_end else None,
+            quantity_description=batch.quantity_description,
+            evidence_file_id=batch.evidence_file_id,
+            acceptance_file_id=batch.acceptance_file_id,
+            acceptance_url=batch.acceptance_url,
+            remarks=batch.remarks,
+        )
+    return snapshot
 
 
 def _invoiced(batch):
@@ -72,6 +84,61 @@ def _invoiced(batch):
 
 
 def _result(actor, batch):
+    if batch.workflow_version == 2:
+        from .acceptance_billing import batch_finance_status
+        from .acceptance_v2 import acceptance_source
+
+        editable = _editor(actor, batch.project) and batch.project.status in {
+            "OPERATING",
+            "PAUSED",
+            "DELIVERY_COMPLETED",
+        }
+        pmo = editable and manages_projects(actor)
+        request = getattr(batch, "billing_request", None)
+        invoice_status, receipt_status = batch_finance_status(batch, request)
+        return _snapshot(batch) | {
+            "acceptance_id": batch.pk,
+            "project_id": batch.project_id,
+            "project_code": batch.project.project_code,
+            "project_name": batch.project.project_name,
+            "project_status": batch.project.status,
+            "source": acceptance_source(batch.project),
+            "recorded_by_id": batch.recorded_by_id,
+            "created_at": batch.created_at,
+            "updated_at": batch.updated_at,
+            "can_edit": editable and batch.status in {S.DRAFT, S.NEEDS_CHANGES, S.WITHDRAWN},
+            "can_submit": editable and batch.status in {S.DRAFT, S.NEEDS_CHANGES, S.WITHDRAWN},
+            "can_review": pmo and batch.status == S.SUBMITTED and batch.submitted_by_id != actor.pk,
+            "can_confirm": False,
+            "can_void": False,
+            "can_withdraw": editable
+            and batch.status == S.SUBMITTED
+            and batch.submitted_by_id == actor.pk,
+            "can_retry_billing": pmo and batch.status == S.PROCESSING,
+            "workflow_version": 2,
+            "acceptance_no": batch.acceptance_no,
+            "period_start": batch.period_start,
+            "period_end": batch.period_end,
+            "quantity_description": batch.quantity_description,
+            "evidence_file_id": batch.evidence_file_id,
+            "acceptance_file_id": batch.acceptance_file_id,
+            "acceptance_url": batch.acceptance_url,
+            "remarks": batch.remarks,
+            "submitted_by_id": batch.submitted_by_id,
+            "submitted_at": batch.submitted_at,
+            "approved_by_id": batch.approved_by_id,
+            "approved_at": batch.approved_at,
+            "effective_at": batch.effective_at,
+            "billing_error_code": batch.billing_error_code,
+            "billing_request_status": request.status if request else None,
+            "invoice_status": invoice_status,
+            "receipt_status": receipt_status,
+            "revisions": list(
+                batch.events.values(
+                    "id", "action", "reason", "before", "after", "recorded_by_id", "recorded_at"
+                )
+            ),
+        }
     editable = _operable(batch) and _editor(actor, batch.project)
     pmo = editable and manages_projects(actor)
     return _snapshot(batch) | {
@@ -147,10 +214,15 @@ def _locked(actor, acceptance_id, version, *, pmo=False):
     return batch
 
 
-def _event(actor, batch, action, before, reason=""):
+def _event(actor, batch, action, before, reason="", after_extra=None):
     after = _snapshot(batch)
     AcceptanceEvent.objects.create(
-        batch=batch, action=action, before=before, after=after, reason=reason, recorded_by=actor
+        batch=batch,
+        action=action,
+        before=before,
+        after=after | (after_extra or {}),
+        reason=reason,
+        recorded_by=actor,
     )
     record_business_operation(
         actor=actor,
@@ -175,6 +247,24 @@ def acceptance_create(actor, data):
     actor = _actor(actor)
     data = validated(AcceptanceCreate, data)
     project = project_for_actor(actor, data.pop("project_id"), lock=True)
+    if project.commercial_workflow_version == 2:
+        from .acceptance_v2 import acceptance_create_v2
+
+        data.pop("workflow_version", None)
+        return acceptance_create_v2(actor, {"project_id": project.pk, **data})
+    for key in (
+        "workflow_version",
+        "period_start",
+        "period_end",
+        "quantity_description",
+        "evidence_file_id",
+        "acceptance_file_id",
+        "acceptance_url",
+        "remarks",
+    ):
+        data.pop(key, None)
+    if data["amount"] <= 0:
+        raise HttpError(422, "验收金额必须大于零")
     if not _editor(actor, project):
         raise PermissionDenied
     check_url(data["material_url"])
@@ -193,6 +283,22 @@ def acceptance_create(actor, data):
 def acceptance_update(actor, acceptance_id, data):
     actor = _actor(actor)
     data = validated(AcceptanceUpdate, data)
+    if AcceptanceBatch.objects.filter(pk=acceptance_id, workflow_version=2).exists():
+        from .acceptance_v2 import acceptance_update_v2
+
+        return acceptance_update_v2(actor, acceptance_id, data)
+    for key in (
+        "period_start",
+        "period_end",
+        "quantity_description",
+        "evidence_file_id",
+        "acceptance_file_id",
+        "acceptance_url",
+        "remarks",
+    ):
+        data.pop(key, None)
+    if data["amount"] <= 0:
+        raise HttpError(422, "验收金额必须大于零")
     batch = _locked(actor, acceptance_id, data.pop("version"))
     if batch.status not in EDITABLE:
         raise HttpError(409, "当前验收状态不可修改")
@@ -211,6 +317,10 @@ def acceptance_update(actor, acceptance_id, data):
 
 @transaction.atomic
 def acceptance_submit(actor, acceptance_id, data):
+    if AcceptanceBatch.objects.filter(pk=acceptance_id, workflow_version=2).exists():
+        from .acceptance_v2 import acceptance_submit_v2
+
+        return acceptance_submit_v2(actor, acceptance_id, data)
     actor = _actor(actor)
     data = validated(AcceptanceAction, data)
     batch = _locked(actor, acceptance_id, data["version"])
@@ -224,6 +334,10 @@ def acceptance_submit(actor, acceptance_id, data):
 
 @transaction.atomic
 def acceptance_review(actor, acceptance_id, data):
+    if AcceptanceBatch.objects.filter(pk=acceptance_id, workflow_version=2).exists():
+        from .acceptance_v2 import acceptance_review_v2
+
+        return acceptance_review_v2(actor, acceptance_id, data)
     actor = _actor(actor)
     data = validated(AcceptanceReview, data)
     batch = _locked(actor, acceptance_id, data["version"], pmo=True)
@@ -242,6 +356,8 @@ def acceptance_review(actor, acceptance_id, data):
 
 @transaction.atomic
 def acceptance_confirm(actor, acceptance_id, data):
+    if AcceptanceBatch.objects.filter(pk=acceptance_id, workflow_version=2).exists():
+        raise HttpError(409, "新版验收不需要客户确认")
     actor = _actor(actor)
     data = validated(AcceptanceConfirm, data)
     batch = _locked(actor, acceptance_id, data["version"], pmo=True)
@@ -272,6 +388,8 @@ def acceptance_confirm(actor, acceptance_id, data):
 
 @transaction.atomic
 def acceptance_void(actor, acceptance_id, data):
+    if AcceptanceBatch.objects.filter(pk=acceptance_id, workflow_version=2).exists():
+        raise HttpError(409, "新版验收不支持作废")
     actor = _actor(actor)
     data = validated(AcceptanceVoid, data)
     batch = _locked(actor, acceptance_id, data["version"])

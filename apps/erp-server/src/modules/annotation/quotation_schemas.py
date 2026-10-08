@@ -1,0 +1,161 @@
+from datetime import datetime
+from decimal import Decimal
+from typing import Annotated, Literal
+
+from ninja import Schema
+from pydantic import Field, model_validator
+
+from erp_server.business import NonEmpty, PositiveId, StrictSchema
+
+from .pricing import PricingMethod
+
+Price = Annotated[Decimal, Field(ge=0, max_digits=18, decimal_places=6)]
+QuotationStage = Literal["WAITING_QUOTE", "DRAFT", "SUBMITTED", "RETURNED", "SUCCEEDED", "LEGACY"]
+QuotationStageFilter = QuotationStage | Literal["ACTIONABLE"]
+
+
+class QuotationInput(StrictSchema):
+    pricing_method: PricingMethod | None = None
+    unit_price: Price | None = None
+    project_plan: str = Field(default="", max_length=20000)
+    theoretical_output: str = Field(default="", max_length=20000)
+    profit_file_id: PositiveId | None = None
+    profit_url: str = Field(default="", max_length=2000)
+
+
+class QuotationCreate(QuotationInput):
+    project_id: PositiveId
+    submit: bool = False
+    idempotency_key: NonEmpty = Field(max_length=128)
+
+    @model_validator(mode="after")
+    def positive_submission(self):
+        if self.submit and (not self.pricing_method or not self.unit_price or self.unit_price <= 0):
+            raise ValueError("提交报价须选择计价方式并填写正单价")
+        return self
+
+
+class QuotationUpdate(StrictSchema):
+    version: PositiveId
+    pricing_method: PricingMethod | None = None
+    unit_price: Price | None = None
+    project_plan: str | None = Field(default=None, max_length=20000)
+    theoretical_output: str | None = Field(default=None, max_length=20000)
+    profit_file_id: PositiveId | None = None
+    profit_url: str | None = Field(default=None, max_length=2000)
+
+
+class QuotationSubmit(StrictSchema):
+    version: PositiveId
+    idempotency_key: NonEmpty = Field(max_length=128)
+
+
+class QuotationReview(StrictSchema):
+    version: PositiveId
+    decision: Literal["APPROVE", "RETURN"]
+    reason: str = Field(default="", max_length=1000)
+
+
+class QuotationCapabilities(Schema):
+    can_create: bool
+    can_edit: bool
+    can_submit: bool
+    can_review: bool
+    can_requote: bool
+
+
+class QuotationSource(Schema):
+    project_id: int
+    project_code: str
+    project_name: str
+    customer_id: int
+    customer_name: str
+    requirement_id: int
+    requirement_code: str | None
+    requirement_name: str
+    requirement_pricing_method: str
+    initiation_id: int | None
+    initiation_status: str | None
+    pm_id: int
+    pm_name: str
+    trial_id: int | None
+    trial_result: str
+    trial_status: str
+    trial_result_revision_id: int | None
+    trial_result_revision: int | None
+
+
+class QuotationHistoryOut(Schema):
+    id: int
+    round: int
+    status: str
+    version: int
+    unit_price: Decimal | None
+    pricing_method: str
+    submitted_at: datetime | None
+    submitted_by_id: int | None
+    previous_quote_id: int | None
+
+
+class QuotationListItem(Schema):
+    project_id: int
+    project_code: str
+    project_name: str
+    customer_name: str
+    pm_name: str
+    project_status: str
+    quote_id: int | None
+    pricing_method: str | None
+    unit_price: Decimal | None
+    submitted_round_count: int
+    stage: QuotationStage
+    updated_at: datetime
+    capabilities: QuotationCapabilities
+
+
+class QuotationPage(Schema):
+    count: int
+    summary: dict[str, int]
+    items: list[QuotationListItem]
+
+
+class QuotationEventOut(Schema):
+    id: int
+    action: str
+    actor_id: int
+    recorded_at: datetime
+    reason: str
+    before: dict
+    after: dict
+
+
+class QuotationOut(QuotationListItem):
+    quote_id: int
+    status: str
+    round: int
+    previous_quote_id: int | None
+    version: int
+    currency: str
+    project_plan: str
+    theoretical_output: str
+    profit_file_id: int | None
+    profit_url: str
+    created_by_id: int
+    submitted_by_id: int | None
+    submitted_at: datetime | None
+    created_at: datetime
+    source: QuotationSource
+    events: list[QuotationEventOut]
+    history: list[QuotationHistoryOut]
+
+
+class QuotationContext(Schema):
+    project_id: int
+    commercial_workflow_version: int
+    eligible: bool
+    blocked_reason: str
+    source: QuotationSource
+    latest_quote: QuotationOut | None
+    history: list[QuotationHistoryOut]
+    pricing_methods: list[str]
+    capabilities: QuotationCapabilities

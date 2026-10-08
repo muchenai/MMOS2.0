@@ -44,9 +44,17 @@ class ProjectQuote(models.Model):
     idempotency_key = models.CharField(max_length=128, null=True, blank=True)
     request_hash = models.CharField(max_length=64, blank=True)
     is_legacy = models.BooleanField(default=True)
+    previous_quote = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT)
+    submit_idempotency_key = models.CharField(max_length=128, null=True, blank=True)
+    submit_request_hash = models.CharField(max_length=64, blank=True)
 
     class Meta:
         db_table = "project_quote"
+        permissions = [
+            ("view_quotation", "查看报价"),
+            ("change_quotation", "编辑提交报价"),
+            ("review_quotation", "审核报价"),
+        ]
         constraints = [
             models.CheckConstraint(
                 condition=models.Q(is_legacy=True)
@@ -100,6 +108,11 @@ class ProjectQuote(models.Model):
                 fields=["created_by", "idempotency_key"],
                 condition=models.Q(is_legacy=False),
                 name="quote_creator_idempotency_uq",
+            ),
+            models.UniqueConstraint(
+                fields=["submitted_by", "submit_idempotency_key"],
+                condition=models.Q(is_legacy=False),
+                name="quote_submit_actor_key_uq",
             ),
         ]
 

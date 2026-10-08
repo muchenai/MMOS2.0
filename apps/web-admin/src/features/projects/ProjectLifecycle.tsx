@@ -6,8 +6,9 @@ import { useResource } from "./useResource";
 
 type Command = Schema["DeliveryAction"]["action"];
 const labels: Record<Command, string> = {
-  ESTABLISH: "登记报价确认", START: "开始执行", FINAL_REVIEW: "发起最终验收",
+  ESTABLISH: "", START: "开始执行", FINAL_REVIEW: "发起最终验收",
   REOPEN: "退回执行", SETTLE: "进入结算", CLOSE: "确认结项",
+  PAUSE: "暂停执行", RESUME: "恢复执行", UPDATE_PLAN: "补充执行计划",
 };
 const urlRules = [{ required: true, message: "请填写资料链接" }, { type: "url" as const, message: "请填写有效的 HTTP(S) 链接" }];
 
@@ -45,11 +46,8 @@ export function ProjectLifecycle({ projectId, onChanged, onDenied, actions }: { 
     <Modal title={command ? labels[command] : "项目流转"} open={Boolean(command)} onCancel={() => !saving && setCommand(null)} onOk={() => form.submit()} confirmLoading={saving} destroyOnHidden>
       <Form form={form} layout="vertical" onFinish={submit}>
         {error && <Alert type="error" title={error} />}
-        {command === "ESTABLISH" && <>
-          <Form.Item name="internal_approval_url" label="报价内部审核资料" rules={urlRules}><Input /></Form.Item>
-          <Form.Item name="customer_confirmation_url" label="客户报价确认资料" rules={urlRules}><Input /></Form.Item>
-        </>}
         {command === "FINAL_REVIEW" && <Form.Item name="scope_complete" valuePropName="checked" rules={[{ validator: (_, value) => value ? Promise.resolve() : Promise.reject(new Error("请确认全部交付范围已提交")) }]}><Checkbox>全部交付范围已提交，进入最终验收</Checkbox></Form.Item>}
+        {command === "UPDATE_PLAN" && <Form.Item name="project_plan" label="执行计划" initialValue={state.data.execution_plan || ""} rules={[{ required: true, whitespace: true, message: "请填写执行计划" }]}><Input.TextArea maxLength={4000} rows={5} /></Form.Item>}
         {command === "CLOSE" && <>
           <Alert type="info" title="结项前将核对全部验收、开票、应收余额和未分配回款。" />
           <Form.Item name="archive_url" label="项目归档资料" rules={urlRules}><Input /></Form.Item>

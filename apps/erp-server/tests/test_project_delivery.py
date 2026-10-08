@@ -4,6 +4,7 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.utils import timezone
+from tests.test_quotations import create, review, setup_quote
 from tests.test_staged_acceptance import action, setup_batch
 
 from modules.annotation.models import ProjectStatusHistory
@@ -204,3 +205,48 @@ def test_no_automatic_completion_of_all_current_batches_without_final_marker():
     assert delivery(pm, project, "FINAL_REVIEW", scope_complete=True).status_code == 409
     project.refresh_from_db()
     assert project.status == "OPERATING"
+
+
+def test_v2_plan_can_change_before_start_without_changing_approved_quote():
+    pmo, pm, project, _, payload = setup_quote()
+    row = create(pm, {**payload, "project_plan": "初始计划"})
+    assert review(pmo, row).status_code == 200
+    project.refresh_from_db()
+    assert project.status == "ESTABLISHED"
+    changed = delivery(pm, project, "UPDATE_PLAN", project_plan="调整后的执行计划")
+    assert changed.status_code == 200, changed.content
+    assert changed.json()["execution_plan"] == "调整后的执行计划"
+    assert changed.json()["invoice_status"] == "NOT_APPLICABLE"
+    project.refresh_from_db()
+    assert project.execution_plan == "调整后的执行计划"
+    from modules.annotation.models import ProjectQuote
+
+    assert ProjectQuote.objects.get(pk=row["quote_id"]).project_plan == "初始计划"
+    assert delivery(pm, project, "START").status_code == 200
+    assert delivery(pm, project, "UPDATE_PLAN", project_plan="迟到计划").status_code == 409
+
+
+def test_v2_pause_resume_require_reason_and_preserve_history_and_version():
+    pmo, pm, project, _, payload = setup_quote()
+    row = create(pm, payload)
+    assert review(pmo, row).status_code == 200
+    project.refresh_from_db()
+    assert project.status == "OPERATING"
+    assert delivery(pm, project, "PAUSE", reason=" ").status_code == 422
+    paused = delivery(pm, project, "PAUSE", reason="等待客户确认")
+    assert paused.status_code == 200, paused.content
+    assert paused.json()["project_status"] == "PAUSED"
+    stale = pm.post(
+        f"{ROOT}/projects/{project.pk}/delivery-action",
+        {"version": project.version, "action": "RESUME", "reason": "继续"},
+        content_type="application/json",
+    )
+    assert stale.status_code == 409
+    assert delivery(pm, project, "PAUSE", reason="重复").status_code == 409
+    resumed = delivery(pm, project, "RESUME", reason="继续执行")
+    assert resumed.status_code == 200, resumed.content
+    assert resumed.json()["project_status"] == "OPERATING"
+    assert list(project.status_history.order_by("pk").values_list("to_status", flat=True))[-2:] == [
+        "PAUSED",
+        "OPERATING",
+    ]

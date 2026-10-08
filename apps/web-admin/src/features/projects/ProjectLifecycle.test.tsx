@@ -8,16 +8,11 @@ const ok = (data: unknown) => ({ data, response: new Response() });
 const summary = { project_version: 9, lifecycle_actions: ["ESTABLISH", "FINAL_REVIEW", "CLOSE"] };
 beforeEach(() => { vi.clearAllMocks(); get.mockResolvedValue(ok(summary)); post.mockResolvedValue(ok(summary)); });
 function mount() { const changed = vi.fn(); const denied = vi.fn(); render(<AppProviders><ProjectLifecycle projectId={12} onChanged={changed} onDenied={denied} /></AppProviders>); return { changed, denied }; }
-it("requires internal and customer quote evidence and uses the summary version", async () => {
-  const { changed } = mount(); fireEvent.click(await screen.findByText("登记报价确认"));
-  fireEvent.change(screen.getByLabelText("操作说明"), { target: { value: "报价已核对" } });
-  fireEvent.click(screen.getByRole("button", { name: "确 定" }));
-  await waitFor(() => expect(screen.getAllByText("请填写资料链接")).toHaveLength(2)); expect(post).not.toHaveBeenCalled();
-  fireEvent.change(screen.getByLabelText("报价内部审核资料"), { target: { value: "https://example.com/internal" } });
-  fireEvent.change(screen.getByLabelText("客户报价确认资料"), { target: { value: "https://example.com/customer" } });
-  fireEvent.click(screen.getByRole("button", { name: "确 定" }));
-  await waitFor(() => expect(changed).toHaveBeenCalledOnce());
-  expect(post).toHaveBeenCalledWith("/api/v1/annotation-projects/projects/{project_id}/delivery-action", expect.objectContaining({ params: { path: { project_id: 12 } }, body: { action: "ESTABLISH", version: 9, reason: "报价已核对", internal_approval_url: "https://example.com/internal", customer_confirmation_url: "https://example.com/customer" } }));
+it("does not expose legacy establish or client quotation confirmation", async () => {
+  mount(); await screen.findByText("发起最终验收");
+  expect(screen.queryByRole("button", { name: "登记报价确认" })).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("客户报价确认资料")).not.toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
 });
 it("requires explicit complete-scope confirmation for final review", async () => {
   const { changed } = mount(); fireEvent.click(await screen.findByText("发起最终验收"));
@@ -40,4 +35,24 @@ it("filters backend actions to the active stage without granting missing actions
   expect(await screen.findByRole("button", { name: "确认结项" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "登记报价确认" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "开始执行" })).not.toBeInTheDocument();
+});
+it("requires a reason before pausing and submits the current project version", async () => {
+  get.mockResolvedValue(ok({ project_version: 9, lifecycle_actions: ["PAUSE"] }));
+  mount(); fireEvent.click(await screen.findByRole("button", { name: "暂停执行" }));
+  fireEvent.click(screen.getByRole("button", { name: "确 定" }));
+  expect(await screen.findByText("请填写操作说明")).toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("操作说明"), { target: { value: "等待客户资料" } });
+  fireEvent.click(screen.getByRole("button", { name: "确 定" }));
+  await waitFor(() => expect(post.mock.calls[0][1].body).toMatchObject({ action: "PAUSE", version: 9, reason: "等待客户资料" }));
+});
+it("offers resume and pre-execution plan editing only when the server allows them", async () => {
+  get.mockResolvedValue(ok({ project_version: 9, lifecycle_actions: ["RESUME", "UPDATE_PLAN"] }));
+  mount(); fireEvent.click(await screen.findByRole("button", { name: "补充执行计划" }));
+  fireEvent.click(screen.getByRole("button", { name: "确 定" }));
+  expect(await screen.findByText("请填写执行计划")).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("执行计划"), { target: { value: "下周开始分批交付" } });
+  fireEvent.change(screen.getByLabelText("操作说明"), { target: { value: "计划补充" } });
+  fireEvent.click(screen.getByRole("button", { name: "确 定" }));
+  await waitFor(() => expect(post.mock.calls[0][1].body).toMatchObject({ action: "UPDATE_PLAN", project_plan: "下周开始分批交付", version: 9 }));
 });

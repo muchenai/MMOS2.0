@@ -19,7 +19,7 @@ def settings_override(settings):
     settings.SESSION_COOKIE_SECURE = False
 
 
-def _approved_trial():
+def _approved_trial(*, commercial_workflow_version=1):
     from django.contrib.auth.models import Permission
 
     pmo, pm, application_id, submitted = _submitted_application()
@@ -35,6 +35,8 @@ def _approved_trial():
     )
     permission.user_set.add(pm_user_id)
     project = Project.objects.get(pk=approved.json()["project_id"])
+    project.commercial_workflow_version = commercial_workflow_version
+    project.save(update_fields=["commercial_workflow_version"])
     return pmo, pm, project, ProjectTrial.objects.get(project=project)
 
 
@@ -404,3 +406,38 @@ def test_trial_result_revisions_are_immutable_in_orm_and_database():
 
     revision.refresh_from_db()
     assert revision.reason == ""
+
+
+@pytest.mark.parametrize("first_result", ["FAILURE", "SUCCESS"])
+def test_v2_failure_can_be_corrected_to_success_without_losing_revision_history(first_result):
+    pmo, pm, project, trial = _approved_trial(commercial_workflow_version=2)
+    first = _record_result(pm, trial, result=first_result).json()
+    results = [first_result]
+    if first_result == "SUCCESS":
+        failed = pmo.post(
+            f"/api/v1/annotation-projects/trials/{trial.pk}/correction",
+            {
+                "version": first["version"],
+                "result": "FAILURE",
+                "reason": "复核失败",
+                "failure_reason": "准确率不足",
+            },
+            content_type="application/json",
+        )
+        assert failed.status_code == 200, failed.content
+        first = failed.json()
+        assert first["project_status"] == "RETROSPECTIVE"
+        results.append("FAILURE")
+    corrected = pmo.post(
+        f"/api/v1/annotation-projects/trials/{trial.pk}/correction",
+        {"version": first["version"], "result": "SUCCESS", "reason": "复核成功"},
+        content_type="application/json",
+    )
+    assert corrected.status_code == 200, corrected.content
+    assert corrected.json()["project_status"] == "WAITING_QUOTE"
+    project.refresh_from_db()
+    assert project.status == "WAITING_QUOTE"
+    trial.refresh_from_db()
+    assert list(
+        trial.result_revisions.order_by("revision").values_list("result", flat=True)
+    ) == results + ["SUCCESS"]

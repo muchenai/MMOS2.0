@@ -1,0 +1,12 @@
+.quotation-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 20px; }
+.quotation-stat { background: #fff; border: 1px solid #dbe3ee; border-radius: 8px; padding: 16px 20px; display: flex; justify-content: space-between; align-items: center; color: #475569; }
+.quotation-stat strong { color: #0f172a; font-size: 26px; font-weight: 600; }
+.quotation-source-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.quotation-source-grid > div { border: 1px solid #dbe3ee; border-radius: 6px; background: #f6f8fb; padding: 10px 12px; min-width: 0; }
+.quotation-source-grid dt { color: #475569; font-size: 12px; margin-bottom: 4px; }
+.quotation-source-grid dd { margin: 0; color: #0f172a; font-weight: 600; overflow-wrap: anywhere; }
+.quotation-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; }
+.quotation-form-wide { grid-column: 1 / -1; }
+.quotation-multiline { white-space: pre-wrap; overflow-wrap: anywhere; }
+.quotation-drawer .ant-btn:focus-visible { outline: 2px solid #2563eb; outline-offset: 3px; }
+@media (max-width: 600px) { .quotation-summary, .quotation-source-grid, .quotation-form-grid { grid-template-columns: minmax(0, 1fr); } }

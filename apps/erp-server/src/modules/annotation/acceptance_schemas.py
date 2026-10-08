@@ -9,7 +9,8 @@ from erp_server.business import NonEmpty, PositiveId, StrictSchema
 
 from .models.acceptance import AcceptanceStatus
 
-Amount = Annotated[Decimal, Field(gt=0, max_digits=18, decimal_places=2)]
+Amount = Annotated[Decimal, Field(ge=0, max_digits=18, decimal_places=2)]
+V2Amount = Annotated[Decimal, Field(ge=0, max_digits=18, decimal_places=2)]
 
 
 class AcceptanceInput(StrictSchema):
@@ -22,9 +23,45 @@ class AcceptanceInput(StrictSchema):
 
 class AcceptanceCreate(AcceptanceInput):
     project_id: PositiveId
+    workflow_version: int | None = None
+    period_start: date | None = None
+    period_end: date | None = None
+    quantity_description: str = ""
+    evidence_file_id: PositiveId | None = None
+    acceptance_file_id: PositiveId | None = None
+    acceptance_url: str = Field(default="", max_length=2000)
+    remarks: str = ""
 
 
 class AcceptanceUpdate(AcceptanceInput):
+    version: PositiveId
+    period_start: date | None = None
+    period_end: date | None = None
+    quantity_description: str = ""
+    evidence_file_id: PositiveId | None = None
+    acceptance_file_id: PositiveId | None = None
+    acceptance_url: str = Field(default="", max_length=2000)
+    remarks: str = ""
+
+
+class AcceptanceV2Create(StrictSchema):
+    project_id: PositiveId
+    title: NonEmpty = Field(max_length=200)
+    delivery_scope: NonEmpty
+    amount: V2Amount
+    material_url: str = Field(default="", max_length=2000)
+    is_final: bool = False
+    period_start: date | None = None
+    period_end: date | None = None
+    quantity_description: str = ""
+    evidence_file_id: PositiveId | None = None
+    acceptance_file_id: PositiveId | None = None
+    acceptance_url: str = Field(default="", max_length=2000)
+    remarks: str = ""
+
+
+class AcceptanceV2Update(AcceptanceV2Create):
+    project_id: PositiveId | None = None
     version: PositiveId
 
 
@@ -35,6 +72,12 @@ class AcceptanceAction(StrictSchema):
 class AcceptanceReview(AcceptanceAction):
     approve: bool
     reason: str = ""
+    period_start: date | None = None
+    period_end: date | None = None
+
+
+class AcceptanceZeroComplete(StrictSchema):
+    reason: NonEmpty
 
 
 class AcceptanceConfirm(AcceptanceAction):
@@ -84,6 +127,27 @@ class AcceptanceOut(Schema):
     can_confirm: bool
     can_void: bool
     revisions: list[AcceptanceEventOut]
+    source: dict = Field(default_factory=dict)
+    workflow_version: int = 1
+    acceptance_no: str | None = None
+    period_start: date | None = None
+    period_end: date | None = None
+    quantity_description: str = ""
+    evidence_file_id: int | None = None
+    acceptance_file_id: int | None = None
+    acceptance_url: str = ""
+    remarks: str = ""
+    submitted_by_id: int | None = None
+    submitted_at: datetime | None = None
+    approved_by_id: int | None = None
+    approved_at: datetime | None = None
+    effective_at: datetime | None = None
+    billing_error_code: str = ""
+    billing_request_status: str | None = None
+    invoice_status: str = "NOT_APPLICABLE"
+    receipt_status: str = "NOT_APPLICABLE"
+    can_withdraw: bool = False
+    can_retry_billing: bool = False
 
 
 class AcceptancePage(Schema):

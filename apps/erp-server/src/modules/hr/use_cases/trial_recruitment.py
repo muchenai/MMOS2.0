@@ -132,7 +132,10 @@ def confirm_trial_recruitment_person(*, demand_id, command):
     demand = get_object_or_404(
         RecruitmentDemand.objects.select_for_update(of=("self",)).select_related("trial__project"),
         pk=demand_id,
-        demand_type=RecruitmentDemand.DemandType.TRIAL,
+        demand_type__in=[
+            RecruitmentDemand.DemandType.TRIAL,
+            RecruitmentDemand.DemandType.EXECUTION,
+        ],
     )
     previous = RecruitmentDemandPerson.objects.filter(
         demand=demand,
@@ -144,8 +147,11 @@ def confirm_trial_recruitment_person(*, demand_id, command):
         return _result(demand)
     if demand.status not in CONFIRMABLE_RECRUITMENT_STATUSES:
         raise HttpError(409, "当前招聘需求状态不能确认到位人员")
-    if demand.trial.project.status != "TRIAL" or demand.trial.status != "IN_PROGRESS":
-        raise HttpError(409, "试标已经结束，招聘到位结果不再生效")
+    if demand.demand_type == RecruitmentDemand.DemandType.TRIAL:
+        if demand.trial.project.status != "TRIAL" or demand.trial.status != "IN_PROGRESS":
+            raise HttpError(409, "试标已经结束，招聘到位结果不再生效")
+    elif demand.project.status not in {"OPERATING", "PAUSED"}:
+        raise HttpError(409, "项目已不在执行阶段，招聘到位结果不再生效")
     confirmed_count = demand.confirmed_people.count()
     if confirmed_count >= demand.headcount:
         raise HttpError(409, "招聘到位人数已经达到需求人数")

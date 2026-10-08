@@ -169,6 +169,10 @@ def project_result(actor, project):
         actor, "annotation.change_project", owner_person_id=project.pm_id
     )
     result.update(
+        commercial_workflow_version=project.commercial_workflow_version,
+        can_view_finance=project_has_permission(
+            actor, "annotation.view_settlement", owner_person_id=project.pm_id
+        ),
         project_id=project.pk,
         requirement_name=project.requirement.name,
         customer_name=project.customer.customer_name,

@@ -16,7 +16,7 @@ PROJECT_STAGES = {
         ProjectStatus.RETROSPECTIVE,
         ProjectStatus.TRIAL_FAILED,
     ),
-    "QUOTING": (ProjectStatus.QUOTING,),
+    "QUOTING": (ProjectStatus.QUOTING, ProjectStatus.WAITING_QUOTE),
     "OPERATING": (ProjectStatus.ESTABLISHED, ProjectStatus.OPERATING),
     "ACCEPTING": (ProjectStatus.ACCEPTING,),
     "SETTLING": (ProjectStatus.SETTLING,),
@@ -54,7 +54,7 @@ def project_overview_summary(actor, *, mine=False, search="", status=None):
         "projects": sum(counts.values()),
         "applications": pending.count(),
         "trials": sum(counts.get(status, 0) for status in PROJECT_STAGES["TRIAL"]),
-        "quotations": counts.get(ProjectStatus.QUOTING, 0),
+        "quotations": sum(counts.get(status, 0) for status in PROJECT_STAGES["QUOTING"]),
         "operating": sum(counts.get(status, 0) for status in PROJECT_STAGES["OPERATING"]),
         "accepting": counts.get(ProjectStatus.ACCEPTING, 0),
     }

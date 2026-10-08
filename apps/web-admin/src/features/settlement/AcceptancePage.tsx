@@ -1,44 +1,72 @@
 import { useCallback, useState } from "react";
-import { Button, Descriptions, Drawer, Input, Space, Table, Tag } from "antd";
+import { Button, Descriptions, Drawer, Input, Select, Space, Table, Tag } from "antd";
 import { EntityListPage } from "@mmos/ui";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
 import { settlementApi, type Acceptance } from "./api";
 import { AcceptanceActions, AcceptanceEditor } from "./AcceptanceActions";
+import { AcceptanceV2Actions, AcceptanceV2Editor } from "./AcceptanceV2";
+import { api } from "../projects/api";
 import { safeLink } from "../projects/fieldDefinitions";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { ProjectSelect } from "./ProjectSelect";
-const actions: Record<string, string> = { CREATE: "新建批次", UPDATE: "修改批次", SUBMIT: "提交验收", APPROVE: "内部审核通过", REJECT: "内部审核退回", CONFIRM: "客户确认通过", CUSTOMER_REJECT: "客户退回", VOID: "作废批次" };
+import { enumLabel } from "../../shared/presentation/enumPresentation";
+import type { Schema } from "../projects/api";
+const actions: Record<string, string> = { CREATE: "新建批次", UPDATE: "修改批次", SUBMIT: "提交验收", APPROVE: "审核通过", REJECT: "审核退回", CONFIRM: "客户确认通过", CUSTOMER_REJECT: "客户退回", VOID: "作废批次", WITHDRAW: "撤回验收", RETRY_BILLING: "重试财务交接" };
 const materialLink = (value: string) => value && safeLink(value) ? <a href={value} target="_blank" rel="noreferrer">打开资料</a> : "—";
-const labels: Record<string, string> = { DRAFT: "草稿", SUBMITTED: "待内部审核", INTERNAL_APPROVED: "待客户确认", NEEDS_CHANGES: "返工中", ACCEPTED: "客户已确认", VOIDED: "已作废" };
+const labels: Record<string, string> = { DRAFT: "草稿", SUBMITTED: "待审核", INTERNAL_APPROVED: "待客户确认", NEEDS_CHANGES: "已退回", WITHDRAWN: "已撤回", PROCESSING: "财务交接中", ACCEPTED: "已生效", VOIDED: "已作废" };
+const invoiceLabels: Record<string, string> = { NOT_APPLICABLE: "未产生开票事项", UNINVOICED: "待开票", PARTIAL: "部分开票", INVOICED: "已开票", NO_INVOICE_REQUIRED: "无需开票", HIDDEN: "无权查看" };
+const receiptLabels: Record<string, string> = { NOT_APPLICABLE: "暂无", UNPAID: "未到账", PARTIAL: "部分到账", PAID: "已到账", HIDDEN: "无权查看" };
+const billingLabels: Record<string, string> = { PENDING: "待财务处理", COMPLETED: "已处理" };
 export function AcceptanceTable({ items, navigate, onChanged, onDenied, projectScoped = false }: { items: Acceptance[]; navigate: (path: string) => void; onChanged: () => void; onDenied: (error: Error) => void; projectScoped?: boolean }) {
   const [selectedId, setSelectedId] = useState<number>();
   const selected = items.find((row) => row.acceptance_id === selectedId);
   return <><Table<Acceptance> rowKey="acceptance_id" dataSource={items} pagination={false} scroll={{ x: projectScoped ? 850 : 1100 }} columns={[
     ...(!projectScoped ? [{ title: "项目", render: (_: unknown, row: Acceptance) => <Button type="link" onClick={() => navigate(`/projects/${row.project_id}`)}>{row.project_name}</Button> }] : []),
-    { title: "批次 / 提交次数", render: (_, row) => `第 ${row.sequence} 批 · 第 ${row.submission_number} 次提交` },
+    { title: "验收编号 / 批次", render: (_, row) => row.workflow_version === 2 ? `${row.acceptance_no || "提交后生成"} · 第 ${row.sequence} 批` : `第 ${row.sequence} 批 · 第 ${row.submission_number} 次提交` },
     { title: "名称", dataIndex: "title" },
-    ...(!projectScoped ? [{ title: "最终批次", render: (_: unknown, row: Acceptance) => row.is_final ? "是" : "否" }] : []),
-    { title: "申报金额（CNY）", dataIndex: "amount" }, { title: "验收状态", render: (_, row) => <Tag>{labels[row.status] ?? row.status}</Tag> },
-    { title: "操作", render: (_, row) => <Space wrap><Button onClick={() => setSelectedId(row.acceptance_id)}>查看详情</Button><AcceptanceActions batch={row} onChanged={onChanged} onDenied={onDenied} /></Space> },
+    { title: "类型", render: (_, row) => row.is_final ? "最终" : "阶段" },
+    { title: "周期", render: (_, row) => row.workflow_version === 2 ? `${row.period_start || "—"} 至 ${row.period_end || "—"}` : "历史流程" },
+    { title: "申报金额（CNY）", dataIndex: "amount" }, { title: "验收状态", render: (_, row) => <Tag>{row.workflow_version === 1 && row.status === "SUBMITTED" ? "待内部审核" : row.workflow_version === 1 && row.status === "ACCEPTED" ? "客户已确认" : labels[row.status] ?? row.status}</Tag> },
+    { title: "项目状态", dataIndex: "project_status", render: (value: string) => enumLabel("project", value) },
+    { title: "开票结果", render: (_, row) => row.workflow_version === 2 ? invoiceLabels[row.invoice_status] ?? row.invoice_status ?? "—" : "历史流程" },
+    { title: "操作", render: (_, row) => <Space wrap><Button onClick={() => setSelectedId(row.acceptance_id)}>查看详情</Button>{row.workflow_version === 2 ? <AcceptanceV2Actions batch={row} onChanged={onChanged} onDenied={onDenied} /> : <AcceptanceActions batch={row} onChanged={onChanged} onDenied={onDenied} />}</Space> },
   ]} />
     <Drawer title={selected ? `第 ${selected.sequence} 批 · ${selected.title}` : "验收详情"} open={!!selected} onClose={() => setSelectedId(undefined)} destroyOnHidden size="large">
       {selected && <><Descriptions column={1} items={[
+        ...(selected.workflow_version === 2 ? [
+          { key: "no", label: "验收编号", children: selected.acceptance_no || "提交后生成" },
+          { key: "period", label: "验收周期", children: `${selected.period_start || "—"} 至 ${selected.period_end || "—"}` },
+          { key: "quantity", label: "数据量", children: selected.quantity_description || "—" },
+          { key: "screenshot", label: "验收截图", children: selected.evidence_file_id ? <a href={`/api/v1/integrations/files/${selected.evidence_file_id}/download`} target="_blank" rel="noreferrer">查看截图</a> : "—" },
+          { key: "document", label: "验收文件", children: selected.acceptance_file_id ? <a href={`/api/v1/integrations/files/${selected.acceptance_file_id}/download`} target="_blank" rel="noreferrer">下载文件</a> : materialLink(selected.acceptance_url) },
+          { key: "remarks", label: "备注", children: selected.remarks || "—" },
+          { key: "handoff", label: "财务交接", children: selected.billing_error_code ? "交接失败，请重试" : selected.billing_request_status ? billingLabels[selected.billing_request_status] ?? selected.billing_request_status : "尚未交接" },
+          { key: "invoice", label: "开票状态", children: invoiceLabels[selected.invoice_status] ?? selected.invoice_status },
+          { key: "receipt", label: "到账状态", children: receiptLabels[selected.receipt_status] ?? selected.receipt_status },
+        ] : [
+          { key: "evidence", label: "客户确认凭证", children: materialLink(selected.evidence_url) },
+          { key: "date", label: "客户确认日期", children: selected.confirmed_on || "—" },
+        ]),
         { key: "scope", label: "交付范围", children: selected.delivery_scope },
         { key: "material", label: "交付材料", children: materialLink(selected.material_url) },
-        { key: "evidence", label: "客户确认凭证", children: materialLink(selected.evidence_url) },
-        { key: "date", label: "客户确认日期", children: selected.confirmed_on || "—" },
         { key: "final", label: "最终批次", children: selected.is_final ? "是" : "否" },
       ]} /><Table aria-label="验收修订记录" rowKey="id" size="small" pagination={false} dataSource={selected.revisions} columns={[{ title: "动作", dataIndex: "action", render: (value: string) => actions[value] ?? value }, { title: "说明", dataIndex: "reason" }, { title: "时间", dataIndex: "recorded_at", render: formatDateTime }]} /></>}
     </Drawer>
   </>;
 }
+function CreateForSelectedProject({ projectId, onChanged, onDenied }: { projectId: number; onChanged: () => void; onDenied: (error: Error) => void }) {
+  const state = useResource(useCallback(async (signal: AbortSignal) => { const [project, summary] = await Promise.all([api.project(projectId, signal), settlementApi.summary(projectId, signal)]); return { project, summary }; }, [projectId]));
+  if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
+  if (!state.data.summary.can_create_acceptance) return null;
+  return state.data.project.commercial_workflow_version === 2 ? <AcceptanceV2Editor projectId={projectId} projectSource={state.data.project} acceptanceSource={state.data.summary.acceptance_source} onChanged={onChanged} onDenied={onDenied} /> : <AcceptanceEditor projectId={projectId} onChanged={onChanged} onDenied={onDenied} />;
+}
 export function AcceptancePage({ navigate, canCreate }: { navigate: (path: string) => void; canCreate: boolean }) {
-  const [page, setPage] = useState(1); const [search, setSearch] = useState(""); const [projectId, setProjectId] = useState<number>();
-  const state = useResource(useCallback((signal: AbortSignal) => settlementApi.acceptances({ search, project_id: projectId, offset: (page - 1) * 20, limit: 20 }, signal), [search, projectId, page]));
-  return <EntityListPage title="验收管理" description="每批独立完成内部审核与客户确认；返工沿用批次编号并增加提交次数。">
-    <Space wrap style={{ marginBottom: 16 }}><Input.Search placeholder="搜索验收批次" onSearch={(v) => { setSearch(v); setPage(1); }} /><ProjectSelect value={projectId} onChange={(v) => { setProjectId(v); setPage(1); }} /><Button onClick={state.reload}>刷新</Button>
-      {canCreate && state.data && <AcceptanceEditor onChanged={state.reload} onDenied={state.deny} />}</Space>
+  const [page, setPage] = useState(1); const [search, setSearch] = useState(""); const [projectId, setProjectId] = useState<number>(); const [status, setStatus] = useState<Schema["AcceptanceStatus"]>();
+  const state = useResource(useCallback((signal: AbortSignal) => settlementApi.acceptances({ search, project_id: projectId, status, offset: (page - 1) * 20, limit: 20 }, signal), [search, projectId, status, page]));
+  return <EntityListPage title="验收管理" description="新版验收由 PM 提交、PMO 审核，生效后交接财务；历史批次保留原客户确认流程。">
+    <Space wrap style={{ marginBottom: 16 }}><Input.Search placeholder="搜索验收批次" onSearch={(v) => { setSearch(v); setPage(1); }} /><ProjectSelect value={projectId} onChange={(v) => { setProjectId(v); setPage(1); }} /><Select aria-label="验收状态" placeholder="全部状态" allowClear value={status} style={{ minWidth: 140 }} onChange={(value) => { setStatus(value); setPage(1); }} options={Object.entries(labels).map(([value, label]) => ({ value, label }))} /><Button onClick={state.reload}>刷新</Button>
+      {canCreate && state.data && projectId && <CreateForSelectedProject projectId={projectId} onChanged={state.reload} onDenied={state.deny} />}</Space>
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <><AcceptanceTable items={state.data.items} navigate={navigate} onChanged={state.reload} onDenied={state.deny} /><Space><Button disabled={page === 1} onClick={() => setPage(page - 1)}>上一页</Button><span>第 {page} 页 · 共 {state.data.count} 条</span><Button disabled={page * 20 >= state.data.count} onClick={() => setPage(page + 1)}>下一页</Button></Space></>}
   </EntityListPage>;
 }

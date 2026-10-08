@@ -349,6 +349,8 @@ class ParentSummary(Schema):
 
 
 class ProjectOut(Schema):
+    commercial_workflow_version: int
+    can_view_finance: bool = False
     acceptance_summary: str = "尚无验收批次"
     invoice_status: str = "HIDDEN"
     receipt_status: str = "HIDDEN"

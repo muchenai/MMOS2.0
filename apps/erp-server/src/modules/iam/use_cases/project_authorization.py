@@ -30,6 +30,9 @@ PROJECT_PERMISSIONS = (
     "annotation.view_settlement",
     "annotation.manage_settlement",
     "annotation.record_receipt",
+    "annotation.view_quotation",
+    "annotation.change_quotation",
+    "annotation.review_quotation",
 )
 
 
@@ -62,8 +65,23 @@ def project_permission_scope(actor, permission_code):
     legacy = {f"{app}.{name}" for app, name in legacy}
     allows, denies = set(), set()
     if permission_code in legacy:
-        allows.add("self" if permission_code in PROJECT_PERMISSIONS[:2] else "all")
+        allows.add(
+            "self"
+            if permission_code
+            in (
+                *PROJECT_PERMISSIONS[:2],
+                "annotation.view_quotation",
+                "annotation.change_quotation",
+            )
+            else "all"
+        )
     if permission_code in PROJECT_PERMISSIONS[:2] and "annotation.manage_all_projects" in legacy:
+        allows.add("all")
+    if (
+        permission_code in {"annotation.view_quotation", "annotation.change_quotation"}
+        and permission_code in legacy
+        and "annotation.manage_all_projects" in legacy
+    ):
         allows.add("all")
     if info:
         for item in info["operations"]:
@@ -151,7 +169,7 @@ def initialize_pmo_policy(*, department_id, role_id, actor):
         raise ValueError("PMO policy already configured with different IDs")
     permissions = [
         Permission.objects.get(content_type__app_label="annotation", codename=k.split(".")[1])
-        for k in PROJECT_PERMISSIONS[:5]
+        for k in (*PROJECT_PERMISSIONS[:5], *PROJECT_PERMISSIONS[8:])
         if k != "annotation.manage_customers"
     ]
     role.permissions.set(permissions)

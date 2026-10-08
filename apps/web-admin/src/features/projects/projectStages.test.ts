@@ -25,3 +25,9 @@ it("keeps the failed trial visible after its retrospective ends the project", ()
   const trial = projectStageItems({ project_id: 8, status: "ENDED" }).find((item) => item.key === "trial");
   expect(trial).toMatchObject({ tone: "error", stateLabel: "试标失败，复盘已完成", href: "/trials/8" });
 });
+
+it("links new waiting-quote projects to quotations and keeps successful trial evidence", () => {
+  const items = projectStageItems({ project_id: 8, status: "WAITING_QUOTE" });
+  expect(items.find(item => item.key === "quotation")).toMatchObject({ tone: "active", href: "/quotations/8" });
+  expect(items.find(item => item.key === "trial")).toMatchObject({ tone: "complete", href: "/trials/8" });
+});

@@ -8,5 +8,6 @@ export function activeNavigationKey(path: string): string {
   if (/^\/requirements(?:\/|$)/.test(path)) return "/requirements";
   if (/^\/applications(?:\/|$)/.test(path)) return "/applications";
   if (/^\/trials(?:\/|$)/.test(path)) return "/trials";
+  if (/^\/quotations(?:\/|$)/.test(path)) return "/quotations";
   return path;
 }

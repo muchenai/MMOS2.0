@@ -34,9 +34,13 @@ def seed(fixtures):
     from django.contrib.auth.models import Group
     from django.test import Client
     from modules.hr.models import Person
-    from modules.iam.models import FeishuIdentity, RoleProfile, User
-    from modules.iam.services import initialize_pmo_policy, link_person, provision_access
     from modules.hr.services import change_primary_assignment
+    from modules.iam.models import FeishuIdentity, RoleProfile, User
+    from modules.iam.services import (
+        initialize_pmo_policy,
+        link_person,
+        provision_access,
+    )
     from modules.organization.services import save_organization, save_position
 
     roles = {
@@ -122,10 +126,58 @@ def seed(fixtures):
         None,
         "隔离验收数据库中的PMO任职",
     )
-    pmo_role = RoleProfile.objects.create(group=Group.objects.create(name="合成PMO角色"))
-    initialize_pmo_policy(department_id=department.pk, role_id=pmo_role.pk, actor=policy_admin)
+    pmo_role = RoleProfile.objects.create(
+        group=Group.objects.create(name="合成PMO角色")
+    )
+    initialize_pmo_policy(
+        department_id=department.pk, role_id=pmo_role.pk, actor=policy_admin
+    )
     output["pmo"]["role_id"] = pmo_role.pk
     output["pmo"]["department_id"] = department.pk
+    # Historical V1 must be exercised without downgrading a newly created V2 project.
+    # This fixture exists only in the runner-owned disposable database.
+    from django.utils import timezone
+    from modules.annotation.models import (
+        Customer,
+        Project,
+        ProjectInitiationRequest,
+        ProjectRequirement,
+    )
+
+    legacy_customer = Customer.objects.create(
+        customer_code="SYNTH-V1",
+        customer_name="合成旧流程客户",
+        project_prefix="SYNTHV1",
+    )
+    legacy_requirement = ProjectRequirement.objects.create(
+        name="合成旧流程需求",
+        customer=legacy_customer,
+        status="AVAILABLE",
+        is_legacy=False,
+    )
+    legacy_project = Project.objects.create(
+        project_code="SYNTH-V1-SETTLEMENT",
+        project_name="合成旧流程分期结算",
+        customer=legacy_customer,
+        requirement=legacy_requirement,
+        pm_id=output["pm1"]["person_id"],
+        status="OPERATING",
+        is_legacy=False,
+        commercial_workflow_version=1,
+        started_on=timezone.localdate(),
+    )
+    ProjectInitiationRequest.objects.create(
+        project=legacy_project,
+        requirement=legacy_requirement,
+        responsible_pm_id=output["pm1"]["person_id"],
+        actor_id=output["pm1"]["user_id"],
+        status="APPROVED",
+        snapshot={"project_name": legacy_project.project_name},
+    )
+    output["legacy_settlement_project"] = {
+        "id": legacy_project.pk,
+        "name": legacy_project.project_name,
+    }
     # Credentials stay only in ignored temporary files, never stdout or test traces.
     write_private_json(fixtures, output)
 
@@ -135,7 +187,11 @@ def main():
         raise SystemExit(
             "Project E2E is local-only; unset E2E_BASE_URL. Use test:e2e for deployed smoke."
         )
-    if os.environ.get("POSTGRES_HOST", "127.0.0.1") not in {"127.0.0.1", "localhost", "::1"}:
+    if os.environ.get("POSTGRES_HOST", "127.0.0.1") not in {
+        "127.0.0.1",
+        "localhost",
+        "::1",
+    }:
         raise SystemExit("Project E2E accepts a local PostgreSQL server only")
     pnpm = shutil.which("pnpm.cmd" if os.name == "nt" else "pnpm")
     if not pnpm:
@@ -158,7 +214,9 @@ def main():
     create_private_directory(directory)
     fixtures = directory / "sessions.json"
     marker = directory / "owner.json"
-    marker.write_text(json.dumps({"database": dbname, "runner_pid": os.getpid()}), encoding="utf-8")
+    marker.write_text(
+        json.dumps({"database": dbname, "runner_pid": os.getpid()}), encoding="utf-8"
+    )
     owned = False
     child = None
     try:
@@ -167,7 +225,9 @@ def main():
                 "SELECT 1 FROM pg_database WHERE datname = %s", [dbname]
             ).fetchone():
                 raise RuntimeError("Refusing an existing database")
-            connection.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(dbname)))
+            connection.execute(
+                sql.SQL("CREATE DATABASE {}").format(sql.Identifier(dbname))
+            )
             owned = True
         print(f"Created isolated database: {dbname}", flush=True)
         os.environ.update(
@@ -179,7 +239,10 @@ def main():
                 "TOS_ENABLED": "false",
                 "PROJECT_E2E_FIXTURES": str(fixtures),
                 "PYTHONPATH": os.pathsep.join(
-                    [str(ROOT / "tests" / "e2e" / "project-settings"), str(BACKEND / "src")]
+                    [
+                        str(ROOT / "tests" / "e2e" / "project-settings"),
+                        str(BACKEND / "src"),
+                    ]
                 ),
             }
         )
@@ -212,7 +275,9 @@ def main():
             start_new_session=os.name != "nt",
         )
         marker.write_text(
-            json.dumps({"database": dbname, "runner_pid": os.getpid(), "child_pid": child.pid}),
+            json.dumps(
+                {"database": dbname, "runner_pid": os.getpid(), "child_pid": child.pid}
+            ),
             encoding="utf-8",
         )
         return child.wait()
@@ -237,7 +302,9 @@ def main():
         if owned:
             with psycopg.connect(**parameters, autocommit=True) as connection:
                 connection.execute(
-                    sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(dbname))
+                    sql.SQL("DROP DATABASE {} WITH (FORCE)").format(
+                        sql.Identifier(dbname)
+                    )
                 )
                 assert not connection.execute(
                     "SELECT 1 FROM pg_database WHERE datname = %s", [dbname]

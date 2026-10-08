@@ -42,3 +42,26 @@ it("paginates each todo tab and opens its own detail route", async () => {
   fireEvent.click(screen.getByRole("tab", { name: "我发起的" }));
   await waitFor(() => expect(get).toHaveBeenLastCalledWith("/api/v1/approvals/todos", expect.objectContaining({ params: { query: { tab: "INITIATED", offset: 0, limit: 20 } } })));
 });
+
+it("shows a quotation todo snapshot and reviews its quotation version", async () => {
+  get.mockResolvedValue(ok({ ...task, type: "PROJECT_QUOTATION", project_id: 12, quote_id: 21, submitted_snapshot: { project_name: "报价快照", pricing_method: "计件", unit_price: "2.123456", project_plan: "提交计划", theoretical_output: "预期产值描述", profit_url: "https://example.com/profit" }, quotation: { quote_id: 21, version: 7, project_id: 12, events: [] } }));
+  render(<TodoPage path="/todos/5" navigate={vi.fn()} />);
+  expect(await screen.findByText("提交计划")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "通过报价" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/review"), expect.objectContaining({ body: { version: 7, decision: "APPROVE", reason: "" } })));
+});
+
+it("shows a quotation snapshot attachment as a read-only association", async () => {
+  get.mockResolvedValue(ok({ ...task, type: "PROJECT_QUOTATION", project_id: 12, quote_id: 21, submitted_snapshot: { project_name: "报价快照", profit_url: "", profit_file_id: 31 }, quotation: { quote_id: 21, version: 7, project_id: 12, events: [] } }));
+  render(<TodoPage path="/todos/5" navigate={vi.fn()} />);
+  expect(await screen.findByText("已关联附件 #31")).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "查看测算表" })).not.toBeInTheDocument();
+});
+
+it("routes V2 acceptance approval through the unified todo", async () => {
+  get.mockResolvedValue(ok({ ...task, type: "PROJECT_ACCEPTANCE", project_id: 12, acceptance_id: 30, submitted_snapshot: { title: "十月验收", acceptance_no: "2610000001", amount: "0.00" }, acceptance: { acceptance_id: 30, version: 4, workflow_version: 2, revisions: [], period_start: "2026-10-01", period_end: "2026-10-07", evidence_file_id: 31 } }));
+  render(<TodoPage path="/todos/5" navigate={vi.fn()} />);
+  expect(await screen.findByText("2610000001")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "通过验收" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/approvals/todos/{task_id}/review", expect.objectContaining({ body: { version: 4, decision: "APPROVE", reason: "" } })));
+});

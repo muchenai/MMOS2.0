@@ -1,0 +1,198 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, expect, it, vi } from "vitest";
+import { AppProviders } from "../../app/AppProviders";
+import type { Schema } from "../projects/api";
+import QuotationPage from "./QuotationPage";
+import { QuotationReadOnly } from "./QuotationDrawer";
+
+const { get, post, patch } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn() }));
+vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PATCH: patch } }));
+const ok = (data: unknown) => ({ data, response: new Response() });
+const caps = { can_create: true, can_edit: false, can_submit: false, can_review: false, can_requote: false };
+const source: Schema["QuotationSource"] = { project_id: 12, project_code: "AC202609300012", project_name: "报价项目", customer_id: 2, customer_name: "真实客户", requirement_id: 3, requirement_code: "REQ-3", requirement_name: "需求", requirement_pricing_method: "计件", initiation_id: 4, initiation_status: "APPROVED", pm_id: 8, pm_name: "项目PM", trial_id: 5, trial_result: "SUCCESS", trial_status: "SUCCEEDED", trial_result_revision_id: 6, trial_result_revision: 1 };
+const row: Schema["QuotationListItem"] = { project_id: 12, project_code: source.project_code, project_name: source.project_name, customer_name: source.customer_name, pm_name: source.pm_name, project_status: "WAITING_QUOTE", quote_id: null, pricing_method: null, unit_price: null, submitted_round_count: 0, stage: "WAITING_QUOTE", updated_at: "2026-09-30T00:00:00Z", capabilities: caps };
+const quote: Schema["QuotationOut"] = { ...row, quote_id: 21, pricing_method: "计件", unit_price: "1.123456", stage: "SUBMITTED", status: "SUBMITTED", round: 1, previous_quote_id: null, version: 2, currency: "CNY", project_plan: "保留计划", theoretical_output: "按阶段估算", profit_file_id: null, profit_url: "https://example.com/profit", created_by_id: 8, submitted_by_id: 8, submitted_at: "2026-09-30T00:00:00Z", created_at: "2026-09-30T00:00:00Z", source, events: [], history: [], capabilities: { ...caps, can_create: false } };
+const context: Schema["QuotationContext"] = { project_id: 12, commercial_workflow_version: 2, eligible: true, blocked_reason: "", source, latest_quote: null, history: [], pricing_methods: ["包时", "包天", "包月", "计件"], capabilities: caps };
+let current: Schema["QuotationContext"];
+beforeEach(() => {
+  vi.resetAllMocks(); current = structuredClone(context);
+  get.mockImplementation(async (path: string) => path.endsWith("quotation-context") ? ok(current) : path.endsWith("projects/{project_id}") ? ok({ status: "WAITING_QUOTE" }) : path.endsWith("quotations/{quote_id}") ? ok(quote) : ok({ count: 25, summary: { WAITING_QUOTE: 3, DRAFT: 2, RETURNED: 1, SUBMITTED: 4, SUCCEEDED: 5 }, items: [row] }));
+  post.mockImplementation(async () => { current = { ...current, latest_quote: quote, capabilities: quote.capabilities }; return ok(quote); });
+  patch.mockResolvedValue(ok(quote));
+});
+const mount = (path = "/quotations") => render(<AppProviders><QuotationPage path={path} navigate={vi.fn()} /></AppProviders>);
+const open = async () => { mount("/quotations/12"); return screen.findByRole("dialog"); };
+const dialogButton = (name: string) => within(screen.getByRole("dialog")).getByRole("button", { name });
+const fillPrice = async (price = "1.123456") => {
+  fireEvent.mouseDown(screen.getByLabelText("计价方式"));
+  const dropdown = document.querySelector(".ant-select-dropdown")!;
+  const choices = Array.from(dropdown.querySelectorAll(".ant-select-item-option-content"));
+  expect(choices.map(choice => choice.textContent)).toEqual(["包时", "包天", "包月", "计件"]);
+  fireEvent.click(choices[3]);
+  fireEvent.change(screen.getByRole("spinbutton", { name: "单价" }), { target: { value: price } });
+};
+
+it("loads aggregate tabs and backend pagination", async () => {
+  mount(); await screen.findByText("报价项目");
+  expect(screen.getByLabelText("待报价数量")).toHaveTextContent("6");
+  fireEvent.click(screen.getByRole("tab", { name: "待报价" }));
+  await waitFor(() => expect(get.mock.lastCall?.[1].params.query).toEqual({ search: "", stage: "ACTIONABLE", offset: 0, limit: 20 }));
+  fireEvent.click(screen.getByTitle("2"));
+  await waitFor(() => expect(get.mock.lastCall?.[1].params.query.offset).toBe(20));
+  fireEvent.click(screen.getByRole("tab", { name: "待审核" }));
+  await waitFor(() => expect(get.mock.lastCall?.[1].params.query).toMatchObject({ stage: "SUBMITTED", offset: 0 }));
+});
+
+it("opens unquoted projects directly with real IDs and submits decimal text", async () => {
+  current = { ...context, source: { ...source, requirement_pricing_method: "" } };
+  const dialog = await open(); await screen.findByText("提交后生成");
+  for (const id of ["12", "REQ-3", "5", "4"]) expect(within(dialog).getByText(id, { exact: true })).toBeInTheDocument();
+  fireEvent.click(dialogButton("提交项目报价"));
+  await screen.findByText("请选择计价方式"); expect(post).not.toHaveBeenCalled();
+  await fillPrice();
+  fireEvent.change(screen.getByLabelText("理论产值"), { target: { value: "按阶段描述" } });
+  fireEvent.click(dialogButton("提交项目报价"));
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/annotation-projects/quotations", expect.objectContaining({ body: expect.objectContaining({ project_id: 12, submit: true, pricing_method: "计件", unit_price: "1.123456", theoretical_output: "按阶段描述" }) })));
+  await screen.findByText("当前报价");
+});
+
+it.each(["包时", "包天", "包月", "计件"])("prefills first quotation from supported requirement pricing %s", async (pricing) => {
+  current = { ...context, source: { ...source, requirement_pricing_method: pricing } };
+  await open(); await screen.findByLabelText("计价方式");
+  fireEvent.click(dialogButton("保存草稿"));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/quotations"), expect.objectContaining({ body: expect.objectContaining({ submit: false, pricing_method: pricing }) })));
+});
+
+it("does not infer a nonstandard requirement pricing value", async () => {
+  current = { ...context, source: { ...source, requirement_pricing_method: "历史吨价" } };
+  await open(); await screen.findByLabelText("计价方式");
+  fireEvent.click(dialogButton("保存草稿"));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/quotations"), expect.objectContaining({ body: expect.objectContaining({ pricing_method: null }) })));
+});
+
+it.each([
+  { status: "DRAFT", pricing: "包月" }, { status: "DRAFT", pricing: null },
+  { status: "RETURNED", pricing: "包月" }, { status: "RETURNED", pricing: null },
+] as const)("preserves $status own pricing $pricing without requirement fallback", async ({ status, pricing }) => {
+  const previous = { ...quote, status, stage: status, pricing_method: pricing, capabilities: { ...caps, can_create: false, can_edit: status === "DRAFT", can_requote: status === "RETURNED" } };
+  current = { ...context, latest_quote: previous, capabilities: previous.capabilities };
+  await open();
+  if (status === "RETURNED") { await screen.findByText("当前报价"); fireEvent.click(dialogButton("提交项目报价")); }
+  await screen.findByLabelText("计价方式");
+  fireEvent.click(dialogButton("保存草稿"));
+  const mutation = status === "DRAFT" ? patch : post;
+  await waitFor(() => expect(mutation).toHaveBeenCalledWith(expect.stringContaining("/quotations"), expect.objectContaining({ body: expect.objectContaining({ pricing_method: pricing }) })));
+});
+
+it("provides an authenticated download for a retained quotation attachment", () => {
+  render(<AppProviders><QuotationReadOnly quote={{ ...quote, profit_url: "", profit_file_id: 31 }} /></AppProviders>);
+  expect(screen.getByRole("link", { name: "已关联附件 #31" })).toHaveAttribute("href", "/api/v1/integrations/files/31/download");
+});
+
+it.each(["0", "-1", "1.1234567"])("rejects nonpositive or overprecision price %s", async (price) => {
+  await open(); await screen.findByLabelText("单价"); await fillPrice(price);
+  fireEvent.click(dialogButton("提交项目报价"));
+  await screen.findByText("单价须为正数，最多六位小数、十二位整数"); expect(post).not.toHaveBeenCalled();
+});
+
+it("preserves failed input and retries identical submissions with the same key", async () => {
+  post.mockRejectedValueOnce(new Error("网络连接中断"));
+  await open(); await screen.findByLabelText("单价"); await fillPrice();
+  fireEvent.change(screen.getByLabelText("项目计划"), { target: { value: "我的计划" } });
+  fireEvent.click(dialogButton("提交项目报价"));
+  await screen.findByText("网络连接中断"); expect(screen.getByLabelText("项目计划")).toHaveValue("我的计划");
+  fireEvent.click(dialogButton("提交项目报价"));
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(2)); expect(post.mock.calls[0][1].body).toEqual(post.mock.calls[1][1].body);
+});
+
+it("copies returned quotes into new drafts without patching history", async () => {
+  current = { ...context, latest_quote: { ...quote, stage: "RETURNED", status: "RETURNED", capabilities: { ...caps, can_create: false, can_requote: true } }, capabilities: { ...caps, can_create: false, can_requote: true }, history: [{ id: 21, round: 1, status: "RETURNED", version: 3, unit_price: "1.123456", pricing_method: "计件", submitted_at: quote.submitted_at, submitted_by_id: 8, previous_quote_id: null }] };
+  await open(); await screen.findByText("当前报价"); fireEvent.click(dialogButton("提交项目报价"));
+  expect(await screen.findByLabelText("项目计划")).toHaveValue("保留计划");
+  fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/quotations"), expect.objectContaining({ body: expect.objectContaining({ project_id: 12, submit: false, project_plan: "保留计划" }) })));
+  expect(patch).not.toHaveBeenCalled();
+});
+
+it("hides review buttons when backend denies self-review", async () => {
+  current = { ...context, latest_quote: quote, capabilities: quote.capabilities };
+  await open(); await screen.findByText("当前报价"); expect(screen.queryByRole("button", { name: "通过报价" })).not.toBeInTheDocument();
+});
+
+it("reviews only with permission and requires a return reason", async () => {
+  current = { ...context, latest_quote: { ...quote, capabilities: { ...quote.capabilities, can_review: true } }, capabilities: { ...quote.capabilities, can_review: true } };
+  await open(); fireEvent.click(await screen.findByRole("button", { name: "退回报价" }));
+  await screen.findByText("请填写退回原因"); expect(post).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("处理原因"), { target: { value: "  补充计划  " } });
+  fireEvent.click(screen.getByRole("button", { name: "退回报价" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/review"), expect.objectContaining({ body: { version: 2, decision: "RETURN", reason: "补充计划" } })));
+});
+
+it("clears loaded form on 403", async () => {
+  post.mockResolvedValueOnce({ error: { detail: "失去权限" }, response: new Response(null, { status: 403 }) });
+  await open(); await screen.findByLabelText("单价"); await fillPrice();
+  fireEvent.click(dialogButton("提交项目报价"));
+  await screen.findByText(/已清除页面资料/); expect(screen.queryByLabelText("单价")).not.toBeInTheDocument(); expect(screen.queryByText("REQ-3")).not.toBeInTheDocument();
+});
+
+it("retries failed loading and renders empty state", async () => {
+  get.mockRejectedValueOnce(new Error("列表加载失败")); get.mockResolvedValue(ok({ count: 0, summary: {}, items: [] }));
+  mount(); await screen.findByText("列表加载失败"); fireEvent.click(screen.getByRole("button", { name: /^刷\s*新$/ })); expect(await screen.findByText("暂无报价项目")).toBeInTheDocument();
+});
+
+it("saves an incomplete draft", async () => {
+  await open(); await screen.findByLabelText("单价");
+  fireEvent.click(dialogButton("保存草稿"));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/quotations"), expect.objectContaining({ body: expect.objectContaining({ submit: false, unit_price: null }) })));
+});
+
+it.each(["DRAFT", "RETURNED"] as const)("replaces a retained attachment with a profit link for %s", async (status) => {
+  const attached = { ...quote, status, stage: status, profit_url: "", profit_file_id: 31, capabilities: { ...caps, can_create: false, can_edit: status === "DRAFT", can_requote: status === "RETURNED" } };
+  current = { ...context, latest_quote: attached, capabilities: attached.capabilities };
+  await open();
+  if (status === "RETURNED") { await screen.findByText("当前报价"); fireEvent.click(dialogButton("提交项目报价")); }
+  fireEvent.change(await screen.findByLabelText("理论利润测算表"), { target: { value: "https://example.com/replacement" } });
+  fireEvent.click(dialogButton("保存草稿"));
+  const mutation = status === "DRAFT" ? patch : post;
+  await waitFor(() => expect(mutation).toHaveBeenCalled());
+  expect(mutation.mock.calls[0][1].body).toMatchObject({ profit_url: "https://example.com/replacement", profit_file_id: null });
+});
+
+it("attaches a newly uploaded controlled profit file to a quotation draft", async () => {
+  post.mockImplementation(async (path: string) => path === "/api/v1/integrations/files" ? ok({ file_id: 44, original_name: "profit.xlsx", purpose: "PROFIT", size: 20, content_type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }) : ok(quote));
+  await open();
+  fireEvent.change(screen.getByLabelText("上传受控文件"), { target: { files: [new File(["sheet"], "profit.xlsx")] } });
+  expect(await screen.findByRole("link", { name: /已关联附件 #44/ })).toBeInTheDocument();
+  fireEvent.click(dialogButton("保存草稿"));
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/annotation-projects/quotations", expect.objectContaining({ body: expect.objectContaining({ profit_file_id: 44, profit_url: "" }) })));
+});
+
+it("retries a lost draft-submit response directly with the same version and key", async () => {
+  const draft = { ...quote, status: "DRAFT", stage: "DRAFT" as const, version: 4, capabilities: { ...caps, can_create: false, can_edit: true, can_submit: true } };
+  current = { ...context, latest_quote: draft, capabilities: draft.capabilities };
+  patch.mockResolvedValue(ok({ ...draft, version: 5 }));
+  post.mockRejectedValueOnce(new Error("提交响应丢失"));
+  await open(); await screen.findByLabelText("单价");
+  fireEvent.click(dialogButton("提交项目报价"));
+  await screen.findByText("提交响应丢失");
+  fireEvent.click(dialogButton("提交项目报价"));
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+  expect(patch).toHaveBeenCalledTimes(1);
+  expect(post.mock.calls[0][1].body).toEqual(post.mock.calls[1][1].body);
+  expect(post.mock.calls[1][1].body.version).toBe(5);
+});
+
+it("offers controlled start after successful quotation with a plan", async () => {
+  current = { ...context, latest_quote: { ...quote, status: "SUCCEEDED", stage: "SUCCEEDED", project_status: "ESTABLISHED" }, capabilities: quote.capabilities };
+  const baseGet = get.getMockImplementation()!;
+  get.mockImplementation((path: string, ...args: unknown[]) => path.endsWith("projects/{project_id}") ? Promise.resolve(ok({ status: "ESTABLISHED" })) : path.endsWith("settlement-summary") ? Promise.resolve(ok({ project_version: 8, lifecycle_actions: ["START"] })) : baseGet(path, ...args));
+  await open(); expect(await screen.findByRole("button", { name: "开始执行" })).toBeInTheDocument();
+});
+
+it("keeps conflict input and displays refresh guidance", async () => {
+  post.mockResolvedValueOnce({ error: { detail: "版本冲突" }, response: new Response(null, { status: 409 }) });
+  await open(); await screen.findByLabelText("单价"); await fillPrice();
+  fireEvent.change(screen.getByLabelText("项目计划"), { target: { value: "冲突时保留" } });
+  fireEvent.click(dialogButton("提交项目报价"));
+  await screen.findByText(/数据已更新，请刷新后重新编辑/); expect(screen.getByLabelText("项目计划")).toHaveValue("冲突时保留");
+});

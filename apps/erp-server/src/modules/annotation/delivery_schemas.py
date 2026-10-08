@@ -11,12 +11,23 @@ from .acceptance_schemas import AcceptanceOut
 
 class DeliveryAction(StrictSchema):
     version: PositiveId
-    action: Literal["ESTABLISH", "START", "FINAL_REVIEW", "REOPEN", "SETTLE", "CLOSE"]
+    action: Literal[
+        "ESTABLISH",
+        "START",
+        "FINAL_REVIEW",
+        "REOPEN",
+        "SETTLE",
+        "CLOSE",
+        "PAUSE",
+        "RESUME",
+        "UPDATE_PLAN",
+    ]
     reason: NonEmpty = Field(max_length=2000)
     internal_approval_url: str = Field(default="", max_length=2000)
     customer_confirmation_url: str = Field(default="", max_length=2000)
     archive_url: str = Field(default="", max_length=2000)
     scope_complete: bool = False
+    project_plan: str = Field(default="", max_length=4000)
 
 
 class BatchSettlementOut(AcceptanceOut):
@@ -32,6 +43,7 @@ class ProjectSettlementSummary(Schema):
     project_id: int
     project_status: str
     project_version: int
+    execution_plan: str = ""
     currency: str = "CNY"
     acceptance_summary: str
     invoice_status: str
@@ -45,4 +57,5 @@ class ProjectSettlementSummary(Schema):
     can_view_finance: bool
     can_create_acceptance: bool
     batches: list[BatchSettlementOut]
+    acceptance_source: dict = Field(default_factory=dict)
     lifecycle_actions: list[str]

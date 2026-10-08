@@ -9,7 +9,10 @@ from ..models import RecruitmentDemand
 def prepare_trial_recruitment_dispatch(object_id):
     row = RecruitmentDemand.objects.select_for_update().get(
         pk=object_id,
-        demand_type=RecruitmentDemand.DemandType.TRIAL,
+        demand_type__in=[
+            RecruitmentDemand.DemandType.TRIAL,
+            RecruitmentDemand.DemandType.EXECUTION,
+        ],
     )
     if row.dispatch_status not in {
         RecruitmentDemand.DispatchStatus.PENDING,
@@ -22,6 +25,7 @@ def prepare_trial_recruitment_dispatch(object_id):
     row.save(update_fields=["dispatch_status", "attempt_count", "error_code", "updated_at"])
     return {
         "kind": "recruitment",
+        "demand_type": row.demand_type,
         "object_id": row.pk,
         "idempotency_key": row.idempotency_key,
         "project_id": row.project_id,
@@ -36,7 +40,10 @@ def prepare_trial_recruitment_dispatch(object_id):
 def complete_trial_recruitment_dispatch(object_id, provider, external_request_id):
     row = RecruitmentDemand.objects.select_for_update().get(
         pk=object_id,
-        demand_type=RecruitmentDemand.DemandType.TRIAL,
+        demand_type__in=[
+            RecruitmentDemand.DemandType.TRIAL,
+            RecruitmentDemand.DemandType.EXECUTION,
+        ],
     )
     if row.dispatch_status == RecruitmentDemand.DispatchStatus.SENT:
         return
@@ -54,7 +61,10 @@ def complete_trial_recruitment_dispatch(object_id, provider, external_request_id
 def fail_trial_recruitment_dispatch(object_id, error_code):
     row = RecruitmentDemand.objects.select_for_update().get(
         pk=object_id,
-        demand_type=RecruitmentDemand.DemandType.TRIAL,
+        demand_type__in=[
+            RecruitmentDemand.DemandType.TRIAL,
+            RecruitmentDemand.DemandType.EXECUTION,
+        ],
     )
     if row.dispatch_status != RecruitmentDemand.DispatchStatus.SENDING:
         return
@@ -70,7 +80,10 @@ def recoverable_trial_recruitment_dispatches(stale_before, limit):
     rows = list(
         RecruitmentDemand.objects.select_for_update(skip_locked=True)
         .filter(
-            demand_type=RecruitmentDemand.DemandType.TRIAL,
+            demand_type__in=[
+                RecruitmentDemand.DemandType.TRIAL,
+                RecruitmentDemand.DemandType.EXECUTION,
+            ],
             dispatch_status__in=[
                 RecruitmentDemand.DispatchStatus.PENDING,
                 RecruitmentDemand.DispatchStatus.SENDING,

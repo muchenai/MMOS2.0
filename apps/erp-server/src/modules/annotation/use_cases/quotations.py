@@ -1,0 +1,290 @@
+import hashlib
+import json
+
+from django.core.serializers.json import DjangoJSONEncoder
+from django.db import connection, transaction
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from ninja.errors import HttpError
+
+from erp_server.business import validated
+from modules.approval.services import open_business_task
+from modules.audit.services import record_business_operation
+from modules.integration.services import validate_file_reference
+from modules.organization.services import lock_structure_mutation
+
+from ..models import (
+    ProjectQuote,
+    ProjectQuoteEvent,
+    ProjectStatusHistory,
+    ProjectTrialResultRevision,
+)
+from ..quotation_schemas import QuotationCreate, QuotationSubmit, QuotationUpdate
+from .access import check_url
+from .quotation_queries import eligibility, quotation_project, quotation_result, source_for_project
+
+
+def fingerprint(data):
+    return hashlib.sha256(
+        json.dumps(data, cls=DjangoJSONEncoder, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+
+
+def serializable(data):
+    return json.loads(json.dumps(data, cls=DjangoJSONEncoder))
+
+
+def lock_idempotency(actor, key, kind):
+    key = int.from_bytes(
+        hashlib.sha256(f"quote:{kind}:{actor.pk}:{key}".encode()).digest()[:8], signed=True
+    )
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(%s)", [key])
+
+
+def quote_snapshot(quote):
+    return serializable(
+        {
+            field: getattr(quote, field)
+            for field in (
+                "id",
+                "project_id",
+                "trial_result_revision_id",
+                "round",
+                "previous_quote_id",
+                "status",
+                "pricing_method",
+                "unit_price",
+                "currency",
+                "project_plan",
+                "theoretical_output",
+                "profit_file_id",
+                "profit_url",
+                "version",
+                "submitted_at",
+                "submitted_by_id",
+            )
+        }
+        | {"source": quote.details.get("source", {})}
+    )
+
+
+def record_quote_event(actor, quote, action, *, before=None, reason=""):
+    after = quote_snapshot(quote)
+    ProjectQuoteEvent.objects.create(
+        quote=quote, actor=actor, action=action, before=before or {}, after=after, reason=reason
+    )
+    record_business_operation(
+        actor=actor,
+        action=f"quotation.{action.lower()}",
+        object_type="project_quote",
+        object_id=quote.pk,
+        before=before or {},
+        after=after,
+        reason=reason,
+    )
+
+
+def require_eligible(project, *, review=False):
+    source = source_for_project(project)
+    allowed, reason = eligibility(project, source, review=review)
+    if not allowed:
+        raise HttpError(409, reason)
+    return source
+
+
+def validate_material(actor, project, payload):
+    check_url(payload.get("profit_url"))
+    file_id = payload.get("profit_file_id")
+    if file_id:
+        validate_file_reference(actor, file_id, project_id=project.pk, purpose="PROFIT")
+    if file_id and payload.get("profit_url"):
+        raise HttpError(422, "利润材料请选择附件或链接其中一种")
+
+
+def locked_quote(actor, quote_id, *, write=True):
+    pointer = get_object_or_404(
+        ProjectQuote.objects.only("id", "project_id"), pk=quote_id, is_legacy=False
+    )
+    project = quotation_project(actor, pointer.project_id, write=write, lock=True)
+    quote = get_object_or_404(
+        ProjectQuote.objects.select_for_update(), pk=pointer.pk, project=project
+    )
+    return project, quote
+
+
+def check_quote_version(quote, version):
+    if quote.version != version:
+        raise HttpError(409, "报价已更新，请刷新后重试")
+
+
+def submit_locked(actor, project, quote, *, key=None, request_hash=""):
+    if quote.status != "DRAFT":
+        raise HttpError(409, "只有草稿可以提交")
+    source = require_eligible(project)
+    if quote.trial_result_revision_id != source["trial_result_revision_id"]:
+        raise HttpError(409, "试标来源已变更，请重新创建报价")
+    if not quote.pricing_method or quote.unit_price is None or quote.unit_price <= 0:
+        raise HttpError(422, "提交报价须选择计价方式并填写正单价")
+    validate_material(
+        actor, project, {"profit_file_id": quote.profit_file_id, "profit_url": quote.profit_url}
+    )
+    before = quote_snapshot(quote)
+    quote.status = "SUBMITTED"
+    quote.submitted_by = actor
+    quote.submitted_at = timezone.now()
+    quote.submit_idempotency_key = key
+    quote.submit_request_hash = request_hash
+    quote.updated_by = actor
+    quote.version += 1
+    quote.save()
+    open_business_task(
+        approval_type="PROJECT_QUOTATION",
+        object_type="project_quote",
+        object_id=quote.pk,
+        initiator_id=actor.pk,
+        round=quote.round,
+        snapshot=quote_snapshot(quote)
+        | {"project_name": project.project_name, "customer_name": project.customer.customer_name},
+    )
+    record_quote_event(actor, quote, "SUBMIT", before=before)
+    from .delivery import _transition
+
+    _transition(actor, project, "QUOTING", "报价提交，等待PMO审核", {"quote_id": quote.pk})
+
+
+@transaction.atomic
+def quotation_create(actor, data):
+    lock_structure_mutation()
+    payload = validated(QuotationCreate, data)
+    project = quotation_project(actor, payload["project_id"], write=True, lock=True)
+    lock_idempotency(actor, payload["idempotency_key"], "create")
+    request_hash = fingerprint(payload)
+    previous_request = ProjectQuote.objects.filter(
+        created_by=actor, is_legacy=False, idempotency_key=payload["idempotency_key"]
+    ).first()
+    if previous_request:
+        if previous_request.request_hash != request_hash:
+            raise HttpError(409, "幂等键已用于不同报价")
+        return previous_request.details["create_response"]
+    source = require_eligible(project)
+    previous = (
+        ProjectQuote.objects.select_for_update()
+        .filter(project=project, is_legacy=False)
+        .order_by("-round")
+        .first()
+    )
+    if previous and previous.status != "RETURNED":
+        raise HttpError(409, "项目已有活动或已通过报价")
+    validate_material(actor, project, payload)
+    if project.commercial_workflow_version == 1:
+        project.commercial_workflow_version = 2
+        project.status = "WAITING_QUOTE"
+        project.version += 1
+        project.save(
+            update_fields=["commercial_workflow_version", "status", "version", "updated_at"]
+        )
+        ProjectStatusHistory.objects.create(
+            project=project,
+            from_status="QUOTING",
+            to_status="WAITING_QUOTE",
+            changed_by_id=actor.pk,
+            reason="首次主动报价接入新流程",
+        )
+        record_business_operation(
+            actor=actor,
+            action="project.quotation_workflow_upgraded",
+            object_type="project",
+            object_id=project.pk,
+            before={"commercial_workflow_version": 1, "status": "QUOTING"},
+            after={"commercial_workflow_version": 2, "status": "WAITING_QUOTE"},
+        )
+    fields = {
+        field: payload[field]
+        for field in (
+            "pricing_method",
+            "unit_price",
+            "project_plan",
+            "theoretical_output",
+            "profit_file_id",
+            "profit_url",
+        )
+    }
+    if previous:
+        for field in fields:
+            if field not in data:
+                fields[field] = getattr(previous, field)
+        validate_material(actor, project, fields)
+    fields["pricing_method"] = fields["pricing_method"] or ""
+    quote = ProjectQuote.objects.create(
+        project=project,
+        trial_result_revision=ProjectTrialResultRevision.objects.get(
+            pk=source["trial_result_revision_id"]
+        ),
+        round=previous.round + 1 if previous else 1,
+        previous_quote=previous,
+        status="DRAFT",
+        created_by=actor,
+        updated_by=actor,
+        idempotency_key=payload["idempotency_key"],
+        request_hash=request_hash,
+        is_legacy=False,
+        details={"source": serializable(source)},
+        **fields,
+    )
+    record_quote_event(actor, quote, "CREATE")
+    if payload["submit"]:
+        submit_locked(actor, project, quote)
+    result = serializable(quotation_result(actor, quote, project))
+    quote.details["create_response"] = result
+    quote.save(update_fields=["details"])
+    return result
+
+
+@transaction.atomic
+def quotation_update(actor, quote_id, data):
+    lock_structure_mutation()
+    payload = validated(QuotationUpdate, data)
+    project, quote = locked_quote(actor, quote_id)
+    check_quote_version(quote, payload["version"])
+    require_eligible(project)
+    if quote.status != "DRAFT":
+        raise HttpError(409, "已提交报价不可修改，请退回后建立新一轮草稿")
+    before = quote_snapshot(quote)
+    # PATCH preserves omitted fields; explicit null clears nullable materials/pricing.
+    for field in data:
+        if field != "version":
+            value = payload[field]
+            setattr(
+                quote, field, value if field in {"unit_price", "profit_file_id"} else value or ""
+            )
+    validate_material(
+        actor, project, {"profit_file_id": quote.profit_file_id, "profit_url": quote.profit_url}
+    )
+    quote.updated_by = actor
+    quote.version += 1
+    quote.save()
+    record_quote_event(actor, quote, "EDIT", before=before)
+    return quotation_result(actor, quote, project)
+
+
+@transaction.atomic
+def quotation_submit(actor, quote_id, data):
+    lock_structure_mutation()
+    payload = validated(QuotationSubmit, data)
+    project, quote = locked_quote(actor, quote_id)
+    lock_idempotency(actor, payload["idempotency_key"], "submit")
+    request_hash = fingerprint({"quote_id": quote_id, **payload})
+    previous = ProjectQuote.objects.filter(
+        submitted_by=actor, is_legacy=False, submit_idempotency_key=payload["idempotency_key"]
+    ).first()
+    if previous:
+        if previous.submit_request_hash != request_hash:
+            raise HttpError(409, "幂等键已用于不同提交")
+        return previous.details["submit_response"]
+    check_quote_version(quote, payload["version"])
+    submit_locked(actor, project, quote, key=payload["idempotency_key"], request_hash=request_hash)
+    result = serializable(quotation_result(actor, quote, project))
+    quote.details["submit_response"] = result
+    quote.save(update_fields=["details"])
+    return result

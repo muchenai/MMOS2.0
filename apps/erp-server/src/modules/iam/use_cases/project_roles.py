@@ -6,8 +6,18 @@ from django.db import transaction
 def initialize_project_roles():
     """Create role templates only; never assign users or elevate existing broad groups."""
     roles = {
-        "ERP Project PMO": ("annotation.manage_all_projects",),
-        "ERP Project PM": ("annotation.view_project", "annotation.change_project"),
+        "ERP Project PMO": (
+            "annotation.manage_all_projects",
+            "annotation.view_quotation",
+            "annotation.change_quotation",
+            "annotation.review_quotation",
+        ),
+        "ERP Project PM": (
+            "annotation.view_project",
+            "annotation.change_project",
+            "annotation.view_quotation",
+            "annotation.change_quotation",
+        ),
         "ERP Project Administrator": (
             "hr.manage_people",
             "iam.manage_person_links",

@@ -13,6 +13,9 @@ from tests.architecture.ownership_manifest import BASELINE, OWNERSHIP
 # migration still must match; unrelated additions/removals remain a failure.
 V1_ADDITIONS = {
     "ProjectQuote": {
+        "previous_quote",
+        "submit_idempotency_key",
+        "submit_request_hash",
         "project",
         "trial_result_revision",
         "round",
@@ -45,6 +48,8 @@ V1_ADDITIONS = {
     "ApprovalTask": {"instance", "initiator", "handled_by", "round", "handled_at"},
     "Customer": {"project_prefix"},
     "Project": {
+        "execution_plan",
+        "commercial_workflow_version",
         "requirement",
         "purpose",
         "pm",

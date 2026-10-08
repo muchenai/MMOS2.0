@@ -14,13 +14,13 @@ export type ProjectStageKey = typeof projectStages[number]["key"];
 
 export const statusStage: Partial<Record<Project["status"], ProjectStageKey>> = {
   WAITING_TRIAL: "trial", TRIAL: "trial", TRIAL_SUCCEEDED: "trial",
-  TRIAL_FAILED: "trial", RETROSPECTIVE: "trial", ENDED: "trial", QUOTING: "quotation",
-  ESTABLISHED: "initiation", OPERATING: "execution", ACCEPTING: "acceptance",
+  TRIAL_FAILED: "trial", RETROSPECTIVE: "trial", ENDED: "trial", QUOTING: "quotation", WAITING_QUOTE: "quotation",
+  ESTABLISHED: "initiation", OPERATING: "execution", PAUSED: "execution", DELIVERY_COMPLETED: "acceptance", ACCEPTING: "acceptance",
   SETTLING: "settlement", CLOSED: "closure",
 };
 
 export function hasTrialDetail(status: Project["status"]) {
-  return ["TRIAL", "TRIAL_SUCCEEDED", "TRIAL_FAILED", "RETROSPECTIVE", "QUOTING", "ENDED"].includes(status);
+  return ["TRIAL", "TRIAL_SUCCEEDED", "TRIAL_FAILED", "RETROSPECTIVE", "QUOTING", "WAITING_QUOTE", "ENDED"].includes(status);
 }
 
 export function projectStageItems(project: Pick<Project, "project_id" | "status">): StageProgressItem[] {
@@ -34,7 +34,7 @@ export function projectStageItems(project: Pick<Project, "project_id" | "status"
     if (key === "trial") {
       if (status === "WAITING_TRIAL") { tone = "pending"; stateLabel = "待试标"; }
       // The trial service transitions a successful result to QUOTING.
-      if (["TRIAL_SUCCEEDED", "QUOTING"].includes(status)) { tone = "complete"; stateLabel = "已完成"; }
+      if (["TRIAL_SUCCEEDED", "QUOTING", "WAITING_QUOTE"].includes(status)) { tone = "complete"; stateLabel = "已完成"; }
       if (["TRIAL_FAILED", "RETROSPECTIVE", "ENDED"].includes(status)) {
         tone = "error"; stateLabel = status === "RETROSPECTIVE" ? "试标失败，复盘中" : "试标失败";
         if (status === "ENDED") stateLabel = "试标失败，复盘已完成";
@@ -42,7 +42,7 @@ export function projectStageItems(project: Pick<Project, "project_id" | "status"
     }
     if (key === "closure" && status === "CLOSED") { tone = "complete"; stateLabel = "已结项"; }
     return { key, label, tone, stateLabel,
-      href: key === "acceptance" ? `/projects/${id}/acceptances` : key === "settlement" ? `/projects/${id}/finance` : key === "trial" && hasTrialDetail(status) ? `/trials/${id}` : key === "initiation" ? `/projects/${id}/history` : `/projects/${id}`,
+      href: key === "quotation" ? `/quotations/${id}` : key === "acceptance" ? `/projects/${id}/acceptances` : key === "settlement" ? `/projects/${id}/finance` : key === "trial" && hasTrialDetail(status) ? `/trials/${id}` : key === "initiation" ? `/projects/${id}/history` : `/projects/${id}`,
     };
   });
 }
