@@ -51,18 +51,29 @@ def project_permission_scope(actor, permission_code):
     if permission_code not in PROJECT_PERMISSIONS:
         return "none"
     user, person, assignment, info, context, now = runtime_context(actor)
+    return permission_scope_from_context(
+        user, person, info, legacy_permissions(user), permission_code
+    )
+
+
+def legacy_permissions(user):
+    if not user or user.is_superuser:
+        return set()
+    return {
+        f"{app}.{name}"
+        for app, name in Permission.objects.filter(Q(user=user) | Q(group__user=user)).values_list(
+            "content_type__app_label", "codename"
+        )
+    }
+
+
+def permission_scope_from_context(user, person, info, legacy, permission_code):
     if not user:
         return "none"
     if user.is_superuser:
         return "all"
     if person and (person.status != "ACTIVE" or person.person_type != "INTERNAL"):
         return "none"
-    legacy = set(
-        Permission.objects.filter(Q(user=user) | Q(group__user=user)).values_list(
-            "content_type__app_label", "codename"
-        )
-    )
-    legacy = {f"{app}.{name}" for app, name in legacy}
     allows, denies = set(), set()
     if permission_code in legacy:
         allows.add(
@@ -103,6 +114,28 @@ def project_permission_scope(actor, permission_code):
     return "none" if "self" in denies else "self"
 
 
+def project_authorization_summary(actor):
+    """Evaluate one call's project capabilities; never retain a cross-request cache."""
+    user, person, assignment, info, context, now = runtime_context(actor)
+    legacy = legacy_permissions(user)
+    scopes = {
+        code: permission_scope_from_context(user, person, info, legacy, code)
+        for code in PROJECT_PERMISSIONS
+    }
+    policy = ProjectAuthorizationPolicy.objects.filter(pk=1).first()
+    return {
+        "scopes": scopes,
+        "direct_eligibility": direct_eligibility_from_context(
+            user,
+            person,
+            assignment,
+            info,
+            policy,
+            scopes["annotation.direct_create_project"] != "none",
+        ),
+    }
+
+
 def project_has_permission(actor, permission_code, *, owner_person_id=None):
     scope = project_permission_scope(actor, permission_code)
     if owner_person_id is None:
@@ -137,8 +170,10 @@ def project_reviewer_eligible(actor):
 
 
 def project_direct_eligibility(actor):
-    user, person, assignment, info, context, now = runtime_context(actor)
-    policy = ProjectAuthorizationPolicy.objects.filter(pk=1).first()
+    return project_authorization_summary(actor)["direct_eligibility"]
+
+
+def direct_eligibility_from_context(user, person, assignment, info, policy, allowed):
     if not (
         user
         and policy
@@ -146,7 +181,7 @@ def project_direct_eligibility(actor):
         and info["login_ready"]
         and assignment
         and assignment.organization_id == policy.department_id
-        and project_has_permission(actor, "annotation.direct_create_project")
+        and allowed
     ):
         return None
     return dict(

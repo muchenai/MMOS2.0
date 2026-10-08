@@ -49,6 +49,15 @@ beforeEach(() => {
   });
 });
 
+it("keeps the requirement table layout visible while waiting for the list", () => {
+  get.mockReturnValue(new Promise(() => {}));
+  render(<RequirementsList navigate={vi.fn()} />);
+  expect(screen.getByRole("heading", { name: "需求列表" })).toBeInTheDocument();
+  expect(screen.getByRole("columnheader", { name: "需求 ID" })).toBeInTheDocument();
+  expect(screen.getByRole("status", { name: "正在加载需求列表" })).toHaveAttribute("aria-busy", "true");
+  expect(screen.queryByText("暂无需求")).not.toBeInTheDocument();
+});
+
 it("shows requirement statuses in one list and requests the selected status", async () => {
   get.mockImplementation((_path, config) => {
     const selectedStatus = config?.params?.query?.status;

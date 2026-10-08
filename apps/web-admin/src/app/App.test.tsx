@@ -150,13 +150,8 @@ describe("App", () => {
     });
     renderApp();
 
-    expect(
-      await screen.findByRole(
-        "heading",
-        { name: "需求列表" },
-        { timeout: 5_000 },
-      ),
-    ).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("heading", { name: "需求列表" })).toBeInTheDocument());
+    expect(await screen.findByText("暂无需求")).toBeInTheDocument();
   });
 
   it.each([

@@ -2,8 +2,11 @@ from datetime import timedelta
 
 import pytest
 from django.contrib.auth.models import Group, Permission
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
+from modules.annotation.services import capabilities
 from modules.hr.models import EmploymentAssignment, Person
 from modules.iam.models import (
     AuthorizationBinding,
@@ -145,3 +148,53 @@ def test_ineligible_person_never_drops_explicit_denial_of_legacy_grant(runtime, 
     person.status = "RESIGNED"
     person.save(update_fields=["status"])
     assert project_permission_scope(user, "annotation.view_project") == "none"
+
+
+def test_capabilities_evaluates_permissions_once_and_reloads_revocations(runtime):
+    _, user, person, _, role, _ = runtime
+    with CaptureQueriesContext(connection) as queries:
+        result = capabilities(user)
+    assert result["manage_all_projects"]
+    assert result["can_view_projects"]
+    assert result["can_direct_create_project"]
+    assert result["person_id"] == person.pk
+    assert len(queries) <= 35
+
+    role.is_active = False
+    role.save(update_fields=["is_active"])
+    revoked = capabilities(user)
+    assert not revoked["manage_all_projects"]
+    assert not revoked["can_view_projects"]
+    assert not revoked["can_direct_create_project"]
+
+
+@pytest.mark.parametrize("subject", ["pmo", "admin", "inactive", "denied", "unready"])
+def test_capabilities_keeps_existing_authorization_decisions(runtime, subject):
+    admin, user, person, _, _, _ = runtime
+    if subject == "admin":
+        user = admin
+    elif subject == "inactive":
+        user.is_active = False
+        user.save(update_fields=["is_active"])
+    elif subject == "denied":
+        PermissionScope.objects.create(
+            person=person,
+            permission=Permission.objects.get(codename="view_project"),
+            effect="deny",
+            scope="all",
+        )
+    elif subject == "unready":
+        FeishuIdentity.objects.filter(user=user).update(is_active=False)
+    expected = {
+        "can_view_projects": project_has_permission(user, "annotation.view_project"),
+        "manage_all_projects": user.is_active
+        and project_has_permission(user, "annotation.manage_all_projects"),
+        "manage_customers": project_has_permission(user, "annotation.manage_customers"),
+        "can_direct_create_project": bool(project_direct_eligibility(user)),
+        "can_edit_projects": project_has_permission(user, "annotation.change_project")
+        and project_has_permission(user, "annotation.view_project"),
+        "can_view_settlement": project_has_permission(user, "annotation.view_settlement")
+        and project_has_permission(user, "annotation.view_project"),
+    }
+    result = capabilities(user)
+    assert {key: result[key] for key in expected} == expected

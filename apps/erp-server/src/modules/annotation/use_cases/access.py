@@ -6,7 +6,7 @@ from ninja.errors import HttpError
 
 from modules.iam.services import (
     active_person_id,
-    project_direct_eligibility,
+    project_authorization_summary,
     project_has_permission,
     project_permission_scope,
 )
@@ -26,24 +26,21 @@ def require_pmo(actor):
 
 def capabilities(actor):
     person_id = active_person_id(actor)
-    pmo = manages_projects(actor)
+    authorization = project_authorization_summary(actor)
+    scopes = authorization["scopes"]
+    view_projects = scopes["annotation.view_project"] != "none"
+    view_settlement = scopes["annotation.view_settlement"] != "none" and view_projects
     return {
-        "can_view_settlement": project_has_permission(actor, "annotation.view_settlement")
-        and project_has_permission(actor, "annotation.view_project"),
-        "can_manage_settlement": project_has_permission(actor, "annotation.manage_settlement")
-        and project_has_permission(actor, "annotation.view_settlement")
-        and project_has_permission(actor, "annotation.view_project"),
-        "can_record_receipt": project_has_permission(actor, "annotation.record_receipt")
-        and project_has_permission(actor, "annotation.view_settlement")
-        and project_has_permission(actor, "annotation.view_project"),
-        "can_direct_create_project": bool(project_direct_eligibility(actor)),
-        "can_view_projects": project_has_permission(actor, "annotation.view_project"),
-        "can_edit_projects": bool(
-            project_has_permission(actor, "annotation.change_project")
-            and project_has_permission(actor, "annotation.view_project")
-        ),
-        "manage_all_projects": pmo,
-        "manage_customers": project_has_permission(actor, "annotation.manage_customers"),
+        "can_view_settlement": view_settlement,
+        "can_manage_settlement": scopes["annotation.manage_settlement"] != "none"
+        and view_settlement,
+        "can_record_receipt": scopes["annotation.record_receipt"] != "none" and view_settlement,
+        "can_direct_create_project": bool(authorization["direct_eligibility"]),
+        "can_view_projects": view_projects,
+        "can_edit_projects": scopes["annotation.change_project"] != "none" and view_projects,
+        "manage_all_projects": actor.is_active
+        and scopes["annotation.manage_all_projects"] != "none",
+        "manage_customers": scopes["annotation.manage_customers"] != "none",
         "manage_people": actor.has_perm("hr.manage_people"),
         "manage_organization": actor.has_perm("organization.manage_structure"),
         "manage_assignments": actor.has_perm("hr.manage_assignment"),

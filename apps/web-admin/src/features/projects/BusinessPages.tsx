@@ -1,36 +1,49 @@
+import { lazy, Suspense } from "react";
 import { ObjectDetailPage, PageState } from "@mmos/ui";
 import { Button } from "antd";
 import type { Capabilities } from "./api";
-import { ProjectList } from "./ProjectList";
-import { ProjectDetail } from "./ProjectDetail";
-import { ProjectCreate } from "./ProjectForms";
-import { MasterDataPage } from "./MasterDataPage";
-import { PersonLinksPage } from "./PersonLinksPage";
-import {
-  RequirementCreate,
-  RequirementDetail,
-  RequirementsList,
-} from "./RequirementsPage";
-import { ApplicationDetail } from "./ApplicationDetail";
-import { ApplicationList } from "./ApplicationList";
-import { TrialDetail, TrialsList } from "./TrialsPage";
-import { AcceptancePage } from "../settlement/AcceptancePage";
-import { InvoiceLedger, ReceiptLedger } from "../settlement/FinanceLedgers";
-import { OrganizationPage } from "./OrganizationPage";
-import { DirectorySyncPage } from "./DirectorySyncPage";
 import { projectStages } from "./projectStages";
+import { RequirementsListLoading } from "./RequirementListLoading";
 
-export default function BusinessPages({
-  path,
-  capabilities,
-  navigate,
-  userId,
-}: {
+const ProjectList = lazy(() => import("./ProjectList").then((module) => ({ default: module.ProjectList })));
+const ProjectDetail = lazy(() => import("./ProjectDetail").then((module) => ({ default: module.ProjectDetail })));
+const ProjectCreate = lazy(() => import("./ProjectForms").then((module) => ({ default: module.ProjectCreate })));
+const MasterDataPage = lazy(() => import("./MasterDataPage").then((module) => ({ default: module.MasterDataPage })));
+const PersonLinksPage = lazy(() => import("./PersonLinksPage").then((module) => ({ default: module.PersonLinksPage })));
+const RequirementCreate = lazy(() => import("./RequirementsPage").then((module) => ({ default: module.RequirementCreate })));
+const RequirementDetail = lazy(() => import("./RequirementsPage").then((module) => ({ default: module.RequirementDetail })));
+const RequirementsList = lazy(() => import("./RequirementsList").then((module) => ({ default: module.RequirementsList })));
+const ApplicationDetail = lazy(() => import("./ApplicationDetail").then((module) => ({ default: module.ApplicationDetail })));
+const ApplicationList = lazy(() => import("./ApplicationList").then((module) => ({ default: module.ApplicationList })));
+const TrialDetail = lazy(() => import("./TrialsPage").then((module) => ({ default: module.TrialDetail })));
+const TrialsList = lazy(() => import("./TrialsPage").then((module) => ({ default: module.TrialsList })));
+const AcceptancePage = lazy(() => import("../settlement/AcceptancePage").then((module) => ({ default: module.AcceptancePage })));
+const InvoiceLedger = lazy(() => import("../settlement/FinanceLedgers").then((module) => ({ default: module.InvoiceLedger })));
+const ReceiptLedger = lazy(() => import("../settlement/FinanceLedgers").then((module) => ({ default: module.ReceiptLedger })));
+const OrganizationPage = lazy(() => import("./OrganizationPage").then((module) => ({ default: module.OrganizationPage })));
+const DirectorySyncPage = lazy(() => import("./DirectorySyncPage").then((module) => ({ default: module.DirectorySyncPage })));
+
+type BusinessPagesProps = {
   path: string;
   capabilities: Capabilities;
   navigate: (path: string) => void;
   userId: number;
-}) {
+};
+
+export default function BusinessPages(props: BusinessPagesProps) {
+  return <Suspense fallback={props.path === "/requirements"
+    ? <RequirementsListLoading readOnly={!props.capabilities.manage_all_projects} />
+    : <PageState state="loading" />}>
+    <BusinessRoute {...props} />
+  </Suspense>;
+}
+
+function BusinessRoute({
+  path,
+  capabilities,
+  navigate,
+  userId,
+}: BusinessPagesProps) {
   if (path === "/people" && capabilities.manage_people)
     return <MasterDataPage key="people" kind="people" manageAssignments={capabilities.manage_assignments} manageDirectorySync={capabilities.manage_directory_sync} />;
   if (path === "/organization" && capabilities.manage_organization) return <OrganizationPage />;

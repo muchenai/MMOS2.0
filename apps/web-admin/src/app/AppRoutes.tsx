@@ -4,6 +4,8 @@ import type { Capabilities, Schema } from "../features/projects/api";
 import { AccountPage } from "./AccountPage";
 import { SystemPage } from "./SystemPage";
 import { PersonalSettingsPage } from "./PersonalSettingsPage";
+import BusinessPages from "../features/projects/BusinessPages";
+import { RequirementsListLoading } from "../features/projects/RequirementListLoading";
 
 const SecurityEventsPage = lazy(() =>
   import("../features/audit/SecurityEventsPage").then((module) => ({
@@ -12,7 +14,6 @@ const SecurityEventsPage = lazy(() =>
 );
 const TodoPage = lazy(() => import("../features/todos/TodoPage"));
 const QuotationPage = lazy(() => import("../features/quotations/QuotationPage"));
-const BusinessPages = lazy(() => import("../features/projects/BusinessPages"));
 const PermissionManagementPage = lazy(() => import("../features/permissions/PermissionManagementPage").then((module) => ({ default: module.PermissionManagementPage })));
 const WorkspacePage = lazy(() =>
   import("../features/system-overview/WorkspacePage").then((module) => ({
@@ -60,6 +61,7 @@ export function AppRoutes({
     );
   if (isBusinessRoute) {
     if (!capabilities) {
+      if (path === "/requirements" && !capabilitiesFailed) return <RequirementsListLoading />;
       return <PageState state={capabilitiesFailed ? "error" : "loading"} />;
     }
     return (

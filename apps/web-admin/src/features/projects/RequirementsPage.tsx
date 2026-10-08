@@ -5,15 +5,10 @@ import {
   Collapse,
   Form,
   Input,
-  Select,
   Space,
-  Table,
 } from "antd";
 import {
-  EntityListPage,
-  FilterPanel,
   ObjectDetailPage,
-  ValueTag,
 } from "@mmos/ui";
 import { api, options, type Schema } from "./api";
 import { FieldInputs } from "./Fields";
@@ -23,8 +18,6 @@ import { RemoteSelect } from "./RemoteSelect";
 import { ResourceState } from "./ResourceState";
 import { useMutation, useResource } from "./useResource";
 import { EnumTag } from "../../shared/presentation/EnumTag";
-import { enumLabel } from "../../shared/presentation/enumPresentation";
-import { CodeValue } from "../../shared/presentation/DataValue";
 
 function RequirementForm({
   current,
@@ -408,141 +401,4 @@ export function RequirementDetail({
     </div>
   );
 }
-export function RequirementsList({
-  navigate,
-  readOnly = false,
-  title = "需求列表",
-}: {
-  navigate: (path: string) => void;
-  readOnly?: boolean;
-  title?: string;
-}) {
-  const [search, setSearch] = useState("");
-  const [page, setPage] = useState(1);
-  const [status, setStatus] = useState<"ALL" | "DRAFT" | "INCOMPLETE" | "AVAILABLE" | "CLAIMED">(readOnly ? "AVAILABLE" : "ALL");
-  const claimMutation = useMutation();
-  const loader = useCallback(
-    (signal: AbortSignal) =>
-      api.requirements(
-        { search, offset: (page - 1) * 20, limit: 20, status: status === "ALL" ? undefined : status },
-        signal,
-      ),
-    [search, page, status],
-  );
-  const state = useResource(loader);
-  const statusOf = (value?: string) => (value === "ACTIVE" ? "DRAFT" : (value ?? "DRAFT"));
-  return (
-    <EntityListPage
-      title={title}
-      actions={
-        !readOnly && (
-          <Button type="primary" onClick={() => navigate("/requirements/new")}>
-            创建需求
-          </Button>
-        )
-      }
-    >
-      <FilterPanel>
-        {!readOnly && <Select
-          aria-label="需求状态"
-          value={status}
-          style={{ minWidth: 160 }}
-          onChange={(value) => {
-            setStatus(value);
-            setPage(1);
-          }}
-          options={[
-            { value: "ALL", label: "全部状态" },
-            { value: "DRAFT", label: enumLabel("requirement", "DRAFT") },
-            { value: "INCOMPLETE", label: enumLabel("requirement", "INCOMPLETE") },
-            { value: "AVAILABLE", label: enumLabel("requirement", "AVAILABLE") },
-            { value: "CLAIMED", label: enumLabel("requirement", "CLAIMED") },
-          ]}
-        />}
-        <Input.Search
-          aria-label="搜索需求"
-          placeholder="搜索需求名称或需求 ID"
-          onSearch={(value) => {
-            setSearch(value);
-            setPage(1);
-            state.reload();
-          }}
-        />
-        <Button onClick={state.reload}>刷新列表</Button>
-      </FilterPanel>
-      {!state.data ? (
-        <ResourceState error={state.error} reload={state.reload} />
-      ) : (
-        <Table
-          rowKey="id"
-          dataSource={state.data.items}
-          scroll={{ x: 600 }}
-          locale={{ emptyText: "暂无需求" }}
-          pagination={{
-            current: page,
-            pageSize: 20,
-            total: state.data.count,
-            showSizeChanger: false,
-            onChange: (value) => {
-              setPage(value);
-              state.reload();
-            },
-          }}
-          columns={[
-            { title: "需求 ID", dataIndex: "requirement_code", render: (value: string | null, row) => <CodeValue value={value ?? row.id} /> },
-            {
-              title: "需求名称",
-              dataIndex: "name",
-              render: (value: string, row) => (
-                <Button
-                  type="link"
-                  onClick={() => navigate(`/requirements/${row.id}`)}
-                >
-                  {value}
-                </Button>
-              ),
-            },
-            { title: "客户编号", dataIndex: "customer_id", render: (value: number | null) => <CodeValue value={value} /> },
-            { title: "业务类型", dataIndex: "business_type", render: (value: string) => <ValueTag label={value || "—"} detail={value || undefined} /> },
-            { title: "密级标记", dataIndex: "confidentiality_level", render: (value: string) => <ValueTag label={value || "—"} detail={value ? "密级仅作标记，不控制访问权限" : undefined} /> },
-            {
-              title: "状态",
-              dataIndex: "status",
-              render: (value: string | undefined) => <EnumTag domain="requirement" value={value ?? "DRAFT"} />,
-            },
-            ...(readOnly
-              ? [
-                  {
-                    title: "操作",
-                    key: "actions",
-                    render: (_: unknown, row: Schema["RequirementListItem"]) =>
-                      statusOf(row.status) === "AVAILABLE" ? (
-                        <Button
-                          loading={claimMutation.pending}
-                          onClick={() =>
-                            void claimMutation.run(
-                              () =>
-                                api.claimRequirement(
-                                  row.id,
-                                  row.version,
-                                  `claim-${row.id}-${Date.now()}`,
-                                ),
-                              (application) => navigate(`/applications/${application.id}`),
-                            )
-                          }
-                        >
-                          承接需求
-                        </Button>
-                      ) : null,
-                  },
-                ]
-              : []),
-          ]}
-        />
-      )}
-      {claimMutation.error && (
-        <Alert type="error" title={claimMutation.error.message} />
-      )}
-    </EntityListPage>
-  );
-}
+export { RequirementsList } from "./RequirementsList";
