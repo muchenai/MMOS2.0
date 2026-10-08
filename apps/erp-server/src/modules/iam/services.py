@@ -29,8 +29,14 @@ from .use_cases.authorization import (  # noqa: F401
     authorization_state,
 )
 from .use_cases.directory_accounts import sync_directory_accounts  # noqa: F401
+from .use_cases.display_names import attach_user_names, user_display_names  # noqa: F401
 from .use_cases.hr_roles import initialize_hr_roles  # noqa: F401
-from .use_cases.person_links import active_person_id, link_person, user_options  # noqa: F401
+from .use_cases.person_links import (  # noqa: F401
+    active_person_id,
+    link_person,
+    person_link_options,
+    user_options,
+)
 from .use_cases.project_authorization import (  # noqa: F401
     initialize_pmo_policy,
     project_authorization_summary,
@@ -261,7 +267,7 @@ def session_info(request):
         "configured": sso_configured(),
         "user": {
             "id": user.pk,
-            "display_name": grant.display_name,
+            "display_name": user_display_names([user.pk])[user.pk],
             "employee_no": grant.employee_no,
             "permissions": sorted(user.get_all_permissions()),
         }

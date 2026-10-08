@@ -64,7 +64,7 @@ it("shows the pending integration boundary and hides write controls for readers"
   expect(screen.queryByRole("button", { name: "新建角色" })).not.toBeInTheDocument();
 });
 it("pages and searches historical authorizations on the server", async () => {
-  get.mockResolvedValue(ok({ count: 130, items: [{ user_id: 1, username: "历史账号", is_active: true, is_superuser: false, groups: [], permissions: [] }] }));
+  get.mockResolvedValue(ok({ count: 130, items: [{ user_id: 1, username: "feishu_technical", display_name: "历史账号", is_active: true, is_superuser: false, groups: [], permissions: [] }] }));
   render(<AppProviders><AuthorizationHistory kind="legacy" /></AppProviders>);
   expect(await screen.findByText("历史账号")).toBeInTheDocument();
   fireEvent.click(screen.getByTitle("2"));

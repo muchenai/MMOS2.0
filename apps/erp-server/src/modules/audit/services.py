@@ -2,6 +2,21 @@ from django.core.exceptions import PermissionDenied
 
 from .models import AuditEvent, BusinessOperation
 
+
+def security_event_page(actor, *, page=1):
+    from modules.iam.services import attach_user_names
+
+    query = visible_security_events(actor)
+    offset = (page - 1) * 20
+    rows = list(query[offset : offset + 20])
+    attach_user_names(rows)
+    attach_user_names(rows, id_field="target_user_id", name_field="target_user_name")
+    for row in rows:
+        if row.target_user_id is None:
+            row.target_user_name = "—"
+    return {"items": rows, "total": query.count()}
+
+
 SECURITY_ACTIONS = {
     "login_started",
     "login_succeeded",

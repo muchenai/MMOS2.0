@@ -1485,6 +1485,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/iam/person-link-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Person Link Options */
+        get: operations["modules_iam_api_get_person_link_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/iam/person-links": {
         parameters: {
             query?: never;
@@ -1854,6 +1871,11 @@ export interface components {
             recorded_at: string;
             /** Recorded By Id */
             recorded_by_id: number;
+            /**
+             * Recorded By Name
+             * @default 姓名未维护
+             */
+            recorded_by_name: string;
         };
         /** AcceptanceOut */
         AcceptanceOut: {
@@ -1959,6 +1981,11 @@ export interface components {
             receipt_status: string;
             /** Recorded By Id */
             recorded_by_id: number;
+            /**
+             * Recorded By Name
+             * @default 姓名未维护
+             */
+            recorded_by_name: string;
             /**
              * Remarks
              * @default
@@ -2187,6 +2214,11 @@ export interface components {
         ApplicationOut: {
             /** Actor Id */
             actor_id: number;
+            /**
+             * Actor Name
+             * @default 姓名未维护
+             */
+            actor_name: string;
             /**
              * Created At
              * Format: date-time
@@ -2488,6 +2520,11 @@ export interface components {
             action: string;
             /** Actor Id */
             actor_id: number | null;
+            /**
+             * Actor Name
+             * @default 姓名未维护
+             */
+            actor_name: string;
             /** After */
             after: {
                 [key: string]: unknown;
@@ -2505,6 +2542,10 @@ export interface components {
             id: number;
             /** Object Id */
             object_id: number;
+            /** Person Names */
+            person_names?: {
+                [key: string]: string;
+            };
             /** Reason */
             reason: string;
         };
@@ -2545,6 +2586,11 @@ export interface components {
         };
         /** AuthorizationLegacy */
         AuthorizationLegacy: {
+            /**
+             * Display Name
+             * @default 姓名未维护
+             */
+            display_name: string;
             /** Groups */
             groups: string[];
             /** Is Active */
@@ -2771,6 +2817,10 @@ export interface components {
             department_ids: number[];
             /** Person Ids */
             person_ids: number[];
+            /** Person Names */
+            person_names?: {
+                [key: string]: string;
+            };
             /** Scope */
             scope: string;
             /** Source */
@@ -2909,6 +2959,11 @@ export interface components {
             received_amount?: string | null;
             /** Recorded By Id */
             recorded_by_id: number;
+            /**
+             * Recorded By Name
+             * @default 姓名未维护
+             */
+            recorded_by_name: string;
             /**
              * Remarks
              * @default
@@ -3397,6 +3452,11 @@ export interface components {
             action: string;
             /** Actor Id */
             actor_id: number;
+            /**
+             * Actor Name
+             * @default 姓名未维护
+             */
+            actor_name: string;
             /** After */
             after: {
                 [key: string]: unknown;
@@ -3520,6 +3580,20 @@ export interface components {
             person_id: number;
             /** User Id */
             user_id: number;
+        };
+        /** PersonLinkOption */
+        PersonLinkOption: {
+            /** Id */
+            id: number;
+            /** Label */
+            label: string;
+        };
+        /** PersonLinkOptions */
+        PersonLinkOptions: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["PersonLinkOption"][];
         };
         /** PersonOut */
         PersonOut: {
@@ -3953,6 +4027,11 @@ export interface components {
             action: string;
             /** Actor Id */
             actor_id: number;
+            /**
+             * Actor Name
+             * @default 姓名未维护
+             */
+            actor_name: string;
             /** After */
             after: {
                 [key: string]: unknown;
@@ -4653,6 +4732,11 @@ export interface components {
             /** Actor Id */
             actor_id: number | null;
             /**
+             * Actor Name
+             * @default 姓名未维护
+             */
+            actor_name: string;
+            /**
              * Created At
              * Format: date-time
              */
@@ -4665,6 +4749,11 @@ export interface components {
             request_id: string | null;
             /** Target User Id */
             target_user_id: number | null;
+            /**
+             * Target User Name
+             * @default —
+             */
+            target_user_name: string;
         };
         /** SecurityEvents */
         SecurityEvents: {
@@ -4955,6 +5044,11 @@ export interface components {
             changed_at: string;
             /** Changed By Id */
             changed_by_id: number | null;
+            /**
+             * Changed By Name
+             * @default 姓名未维护
+             */
+            changed_by_name: string;
             /** From Status */
             from_status: components["schemas"]["ProjectStatus"] | "";
             /** History Id */
@@ -5283,6 +5377,11 @@ export interface components {
             recorded_at: string;
             /** Recorded By Id */
             recorded_by_id: number;
+            /**
+             * Recorded By Name
+             * @default 姓名未维护
+             */
+            recorded_by_name: string;
             /** Result */
             result: string;
             /** Revision */
@@ -12130,6 +12229,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LoggedOut"];
+                };
+            };
+        };
+    };
+    modules_iam_api_get_person_link_options: {
+        parameters: {
+            query?: {
+                search?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonLinkOptions"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };

@@ -5,6 +5,7 @@ from .use_cases.assignment import (
     assignment_history,
     change_primary_assignment,
 )
+from .use_cases.display_names import person_display_names
 from .use_cases.execution_recruitment import (
     create_execution_recruitment,
     execution_recruitment_demands,
@@ -28,6 +29,7 @@ from .use_cases.trial_recruitment_external import (
 )
 
 __all__ = [
+    "person_display_names",
     "apply_assignment_approval",
     "assignment_history",
     "change_primary_assignment",

@@ -148,12 +148,38 @@ def project_detail(actor, project_id):
 
 
 def project_history(actor, project_id):
+    from modules.hr.services import person_display_names
+    from modules.iam.services import attach_user_names, user_display_names
+
     project = project_for_actor(actor, project_id)
     application = project.initiation
     snapshot = dict(application.snapshot)
     operations = list(
         business_operations_for_object(actor=actor, object_type="project", object_id=project.pk)
     )
+    statuses = list(project.status_history.order_by("history_id"))
+    reviews = [dict(row) for row in application.details.get("review_history", [])]
+    names = user_display_names(
+        [application.actor_id]
+        + [row.actor_id for row in operations]
+        + [row.changed_by_id for row in statuses]
+        + [row.get("reviewer_id") for row in reviews]
+    )
+    attach_user_names(operations, names=names)
+    attach_user_names(statuses, id_field="changed_by_id", name_field="changed_by_name", names=names)
+    attach_user_names(reviews, id_field="reviewer_id", name_field="reviewer_name", names=names)
+    person_ids = [snapshot.get("pm_id")]
+    for operation in operations:
+        person_ids.extend([operation.before.get("pm_id"), operation.after.get("pm_id")])
+    people = person_display_names(person_ids)
+    if not snapshot.get("pm_name"):
+        snapshot["pm_name"] = people.get(snapshot.get("pm_id"), "姓名未维护")
+    for operation in operations:
+        for field in ("before", "after"):
+            values = dict(getattr(operation, field))
+            if values.get("pm_id") is not None:
+                values["pm_name"] = people.get(values["pm_id"], "姓名未维护")
+            setattr(operation, field, values)
     if not manages_projects(actor):
         snapshot["parent_id"] = None
         for operation in operations:
@@ -163,14 +189,15 @@ def project_history(actor, project_id):
         "application": {
             "id": application.pk,
             "actor_id": application.actor_id,
+            "actor_name": names[application.actor_id],
             "created_at": application.created_at,
             "source": "ERP_WEB",
             "status": application.status,
             "version": application.version,
             "snapshot": snapshot,
-            "reviews": application.details.get("review_history", []),
+            "reviews": reviews,
         },
-        "statuses": list(project.status_history.order_by("history_id")),
+        "statuses": statuses,
         "operations": operations,
     }
 

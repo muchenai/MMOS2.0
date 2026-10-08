@@ -71,6 +71,7 @@ class AuthorizationOption(Schema):
 
 
 class AuthorizationLegacy(Schema):
+    display_name: str = "姓名未维护"
     user_id: int
     username: str
     is_active: bool
@@ -80,6 +81,8 @@ class AuthorizationLegacy(Schema):
 
 
 class AuthorizationEvent(Schema):
+    actor_name: str = "姓名未维护"
+    person_names: dict[int, str] = Field(default_factory=dict)
     id: int
     actor_id: int | None
     action: str
@@ -105,6 +108,7 @@ class AuthorizationState(Schema):
 
 
 class AuthorizationSource(Schema):
+    person_names: dict[int, str] = Field(default_factory=dict)
     scope: str
     department_ids: list[int]
     person_ids: list[int]

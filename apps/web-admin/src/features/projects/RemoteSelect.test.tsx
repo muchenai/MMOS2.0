@@ -44,7 +44,7 @@ it("reaches subsequent option pages and preserves the selected person's label", 
     }),
   );
   await screen.findByText("21–21 / 40");
-  expect(screen.getByText("第一页人员")).toBeInTheDocument();
+  expect(screen.getByRole("combobox").parentElement).toHaveAttribute("title", "第一页人员");
   fireEvent.mouseDown(screen.getByRole("combobox"));
   fireEvent.click(await screen.findByText("第二页人员"));
   expect(screen.getAllByText("第二页人员").length).toBeGreaterThan(0);
@@ -57,4 +57,11 @@ it("omits an excluded person from supervisor choices", async () => {
   expect(await screen.findByText("E008 · 主管")).toBeInTheDocument();
   expect(screen.queryByText("E007 · 本人")).not.toBeInTheDocument();
   expect(get).toHaveBeenCalledWith("/api/v1/hr/people", expect.objectContaining({ params: { query: { search: "", offset: 0, limit: 20 } } }));
+});
+
+it("does not display an unresolved user primary key as a name", async () => {
+  get.mockResolvedValue({ data: { count: 0, items: [] }, response: new Response() });
+  render(<RemoteSelect kind="users" value={10001} />);
+  expect(await screen.findByText("姓名未维护")).toBeInTheDocument();
+  expect(screen.queryByText(/10001/)).not.toBeInTheDocument();
 });

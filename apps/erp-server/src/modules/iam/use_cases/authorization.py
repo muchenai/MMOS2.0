@@ -18,6 +18,7 @@ from erp_server.business import validated
 from modules.audit.models import BusinessOperation
 from modules.audit.services import record_business_operation
 from modules.hr.models import EmploymentAssignment, Person
+from modules.hr.services import person_display_names
 from modules.organization.models import Organization, Position
 from modules.organization.services import lock_structure_mutation
 
@@ -32,6 +33,7 @@ from ..models import (
     User,
     UserPersonLink,
 )
+from .display_names import attach_user_names, user_display_names
 
 NOTICE = "项目权限已接入运行时；其他模块仍为拟生效配置。"
 CATALOG = {
@@ -155,7 +157,7 @@ def exception_data(scope):
 
 def authorization_state(actor):
     require(actor)
-    return dict(
+    result = dict(
         revision=AuthorizationRevision.objects.filter(pk=1)
         .values_list("version", flat=True)
         .first()
@@ -209,6 +211,28 @@ def authorization_state(actor):
             BusinessOperation.objects.filter(object_type="authorization").order_by("-id")[:200]
         ),
     )
+    names = user_display_names([row["user_id"] for row in result["legacy"]])
+    for row in result["legacy"]:
+        row["display_name"] = names[row["user_id"]]
+    attach_user_names(result["events"])
+    referenced = set()
+    for row in result["bindings"] + result["exceptions"]:
+        if row.get("person_id"):
+            referenced.add(row["person_id"])
+        for scope in row["scopes"]:
+            referenced.update(scope["person_ids"])
+    referenced.difference_update(row["id"] for row in result["people"])
+    result["people"].extend(
+        dict(
+            id=p.pk,
+            name=p.name,
+            status=p.status,
+            employee_no=p.employee_no,
+            department_id=p.organization_id,
+        )
+        for p in Person.objects.filter(pk__in=referenced).order_by("pk")
+    )
+    return result
 
 
 def evaluation_context(now, person_id=None):
@@ -353,6 +377,7 @@ def explanation(person, now, context=None):
         item = operations.setdefault(key, dict(permission_code=key, allows=[], denies=[]))
         data = scope_data(scope)
         data.pop("permission_code")
+        data["person_names"] = {p.pk: p.name for p in scope.people.all()}
         data.update(source=source, valid_until=until)
         item["denies" if scope.effect == "deny" else "allows"].append(data)
     if eligible and link and link.user.is_active:
@@ -699,18 +724,21 @@ def authorization_legacy(actor, search="", offset=0, limit=50):
         | Q(logingrant__employee_no__icontains=search)
         | Q(userpersonlink__person__name__icontains=search)
     ).order_by("pk")
+    rows = list(query[offset : offset + min(limit, 100)])
+    names = user_display_names(row.pk for row in rows)
     return dict(
         count=query.count(),
         items=[
             dict(
                 user_id=u.pk,
                 username=u.username,
+                display_name=names[u.pk],
                 is_active=u.is_active,
                 is_superuser=u.is_superuser,
                 groups=list(u.groups.values_list("name", flat=True)),
                 permissions=sorted(u.get_all_permissions()),
             )
-            for u in query[offset : offset + min(limit, 100)]
+            for u in rows
         ],
     )
 
@@ -724,7 +752,20 @@ def authorization_events(actor, search="", offset=0, limit=50):
             | Q(action__icontains=search)
             | Q(actor__username__icontains=search)
             | Q(actor__logingrant__display_name__icontains=search)
+            | Q(actor__userpersonlink__person__name__icontains=search)
         )
         .order_by("-id")
     )
-    return dict(count=query.count(), items=list(query[offset : offset + min(limit, 100)]))
+    rows = attach_user_names(query[offset : offset + min(limit, 100)])
+    referenced = set()
+    for row in rows:
+        for values in (row.before, row.after):
+            configuration = values.get("configuration", {})
+            if configuration.get("person_id"):
+                referenced.add(configuration["person_id"])
+            for scope in configuration.get("scopes", []):
+                referenced.update(scope.get("person_ids", []))
+    names = person_display_names(referenced)
+    for row in rows:
+        row.person_names = names
+    return dict(count=query.count(), items=rows)

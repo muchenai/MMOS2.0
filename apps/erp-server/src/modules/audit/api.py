@@ -4,7 +4,7 @@ from uuid import UUID
 from ninja import Query, Router, Schema
 from pydantic import Field
 
-from .services import visible_security_events
+from .services import security_event_page
 
 router = Router(tags=["audit"])
 
@@ -12,7 +12,9 @@ router = Router(tags=["audit"])
 class SecurityEvent(Schema):
     id: int
     actor_id: int | None
+    actor_name: str = "姓名未维护"
     target_user_id: int | None
+    target_user_name: str = "—"
     action: str
     outcome: str
     request_id: UUID | None
@@ -30,6 +32,4 @@ class EventQuery(Schema):
 
 @router.get("security-events", response=SecurityEvents)
 def security_events(request, query: Query[EventQuery]):
-    events = visible_security_events(request.user)
-    offset = (query.page - 1) * 20
-    return {"items": list(events[offset : offset + 20]), "total": events.count()}
+    return security_event_page(request.user, page=query.page)

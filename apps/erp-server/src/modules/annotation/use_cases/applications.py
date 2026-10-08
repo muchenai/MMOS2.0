@@ -14,10 +14,12 @@ from modules.hr.models import Person
 from modules.iam.models import User
 from modules.iam.services import (
     active_person_id,
+    attach_user_names,
     project_direct_eligibility,
     project_has_permission,
     project_permission_scope,
     project_reviewer_eligible,
+    user_display_names,
 )
 from modules.organization.services import lock_structure_mutation
 
@@ -41,7 +43,7 @@ def _pm_person(actor):
     return get_object_or_404(Person, pk=person_id, status="ACTIVE", person_type="INTERNAL")
 
 
-def _application_result(application, actor):
+def _application_result(application, actor, *, names=None):
     own = application.actor_id == actor.pk
     editable = own and application.status in {"EDITING", "RETURNED"}
     direct = own and bool(project_direct_eligibility(actor))
@@ -58,13 +60,21 @@ def _application_result(application, actor):
         "todo_id": task.pk if task else None,
         "initiation_method": application.details.get("initiation", {}).get("method"),
         "initiation": application.details.get("initiation"),
-        "review_history": application.details.get("review_history", []),
+        "review_history": attach_user_names(
+            [dict(row) for row in application.details.get("review_history", [])],
+            id_field="reviewer_id",
+            name_field="reviewer_name",
+            names=names,
+        ),
         "id": application.pk,
         "requirement_id": application.requirement_id,
         "responsible_pm_id": application.responsible_pm_id,
         "status": application.status,
         "version": application.version,
-        "snapshot": application.snapshot,
+        "snapshot": {
+            **application.snapshot,
+            "pm_name": application.snapshot.get("pm_name") or application.responsible_pm.name,
+        },
         "project_id": application.project_id,
         "project_code": application.project.project_code if application.project_id else None,
         "project_status": application.project.status if application.project_id else None,
@@ -265,7 +275,7 @@ def application_detail(actor, application_id):
 def visible_applications(actor, *, search="", stage=None, pm_id=None):
     query = ProjectInitiationRequest.objects.filter(
         requirement__isnull=False, responsible_pm__isnull=False
-    ).select_related("project")
+    ).select_related("project", "responsible_pm")
     scope = project_permission_scope(actor, "annotation.view_project")
     person_id = active_person_id(actor)
     if scope == "none":
@@ -296,9 +306,15 @@ def visible_applications(actor, *, search="", stage=None, pm_id=None):
 
 def applications(actor, *, offset=0, limit=50, search="", stage=None, pm_id=None):
     query = visible_applications(actor, search=search, stage=stage, pm_id=pm_id).order_by("-id")
+    rows = list(query[offset : offset + limit])
+    names = user_display_names(
+        review.get("reviewer_id")
+        for row in rows
+        for review in row.details.get("review_history", [])
+    )
     return {
         "count": query.count(),
-        "items": [_application_result(row, actor) for row in query[offset : offset + limit]],
+        "items": [_application_result(row, actor, names=names) for row in rows],
     }
 
 

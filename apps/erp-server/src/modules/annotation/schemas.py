@@ -242,6 +242,7 @@ class TrialCorrection(TrialResultInput):
 
 
 class TrialResultRevisionOut(Schema):
+    recorded_by_name: str = "姓名未维护"
     revision: int
     result: str
     failure_reason: str
@@ -435,6 +436,7 @@ class Options(Schema):
 
 
 class StatusEntry(Schema):
+    changed_by_name: str = "姓名未维护"
     history_id: int
     from_status: ProjectStatus | Literal[""]
     to_status: ProjectStatus
@@ -444,6 +446,7 @@ class StatusEntry(Schema):
 
 
 class OperationEntry(Schema):
+    actor_name: str = "姓名未维护"
     id: int
     actor_id: int
     action: str
@@ -468,6 +471,7 @@ class ApplicationProjectSnapshot(Schema):
 
 
 class ApplicationOut(Schema):
+    actor_name: str = "姓名未维护"
     id: int
     actor_id: int
     created_at: datetime

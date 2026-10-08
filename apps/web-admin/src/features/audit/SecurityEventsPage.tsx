@@ -89,14 +89,14 @@ export function SecurityEventsPage() {
               render: formatDateTime,
             },
             {
-              title: "操作人 ID",
-              dataIndex: "actor_id",
-              render: (value: number | null) => value ?? "未认证/运维",
+              title: "操作人",
+              dataIndex: "actor_name",
+              render: (value: string | undefined) => value || "姓名未维护",
             },
             {
-              title: "目标用户 ID",
-              dataIndex: "target_user_id",
-              render: (value: number | null) => value ?? "—",
+              title: "目标用户",
+              dataIndex: "target_user_name",
+              render: (value: string | undefined) => value || "—",
             },
             {
               title: "操作",

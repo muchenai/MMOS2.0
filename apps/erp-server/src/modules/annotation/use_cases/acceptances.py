@@ -8,7 +8,7 @@ from ninja.errors import HttpError
 
 from erp_server.business import validated
 from modules.audit.services import record_business_operation
-from modules.iam.services import project_has_permission
+from modules.iam.services import attach_user_names, project_has_permission, user_display_names
 
 from ..acceptance_schemas import (
     AcceptanceAction,
@@ -84,7 +84,32 @@ def _invoiced(batch):
     )
 
 
-def _result(actor, batch):
+def _result(actor, batch, *, names=None):
+    revisions = list(batch.events.all())
+    if names is None:
+        names = user_display_names(
+            [batch.recorded_by_id] + [row.recorded_by_id for row in revisions]
+        )
+    events = attach_user_names(
+        [
+            {
+                key: getattr(row, key)
+                for key in (
+                    "id",
+                    "action",
+                    "reason",
+                    "before",
+                    "after",
+                    "recorded_by_id",
+                    "recorded_at",
+                )
+            }
+            for row in revisions
+        ],
+        id_field="recorded_by_id",
+        name_field="recorded_by_name",
+        names=names,
+    )
     if batch.workflow_version == 2:
         from .acceptance_billing import batch_finance_status
         from .acceptance_v2 import acceptance_source
@@ -105,6 +130,7 @@ def _result(actor, batch):
             "project_status": batch.project.status,
             "source": acceptance_source(batch.project),
             "recorded_by_id": batch.recorded_by_id,
+            "recorded_by_name": names.get(batch.recorded_by_id, "姓名未维护"),
             "created_at": batch.created_at,
             "updated_at": batch.updated_at,
             "can_edit": editable and batch.status in {S.DRAFT, S.NEEDS_CHANGES, S.WITHDRAWN},
@@ -140,11 +166,7 @@ def _result(actor, batch):
             "billing_request_status": request.status if request else None,
             "invoice_status": invoice_status,
             "receipt_status": receipt_status,
-            "revisions": list(
-                batch.events.values(
-                    "id", "action", "reason", "before", "after", "recorded_by_id", "recorded_at"
-                )
-            ),
+            "revisions": events,
         }
     editable = _operable(batch) and _editor(actor, batch.project)
     pmo = editable and manages_projects(actor)
@@ -155,6 +177,7 @@ def _result(actor, batch):
         "project_name": batch.project.project_name,
         "project_status": batch.project.status,
         "recorded_by_id": batch.recorded_by_id,
+        "recorded_by_name": names.get(batch.recorded_by_id, "姓名未维护"),
         "created_at": batch.created_at,
         "updated_at": batch.updated_at,
         "can_edit": editable and batch.status in EDITABLE,
@@ -162,11 +185,7 @@ def _result(actor, batch):
         "can_review": pmo and batch.status == S.SUBMITTED,
         "can_confirm": pmo and batch.status == S.INTERNAL_APPROVED,
         "can_void": editable and batch.status in EDITABLE and not _invoiced(batch),
-        "revisions": list(
-            batch.events.values(
-                "id", "action", "reason", "before", "after", "recorded_by_id", "recorded_at"
-            )
-        ),
+        "revisions": events,
     }
 
 
@@ -208,10 +227,15 @@ def acceptance_list(
         rows = rows.filter(status=status)
     if offset < 0 or not 1 <= limit <= 100:
         raise HttpError(422, "分页参数不合法")
+    page = list(rows.prefetch_related("events").order_by("-id")[offset : offset + limit])
+    names = user_display_names(
+        [row.recorded_by_id for row in page]
+        + [event.recorded_by_id for row in page for event in row.events.all()]
+    )
     return {
         "count": rows.count(),
         "summary": summary,
-        "items": [_result(actor, row) for row in rows.order_by("-id")[offset : offset + limit]],
+        "items": [_result(actor, row, names=names) for row in page],
     }
 
 

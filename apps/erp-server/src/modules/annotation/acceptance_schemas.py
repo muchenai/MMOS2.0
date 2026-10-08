@@ -98,6 +98,7 @@ class AcceptanceVoid(AcceptanceAction):
 
 
 class AcceptanceEventOut(Schema):
+    recorded_by_name: str = "姓名未维护"
     id: int
     action: str
     reason: str
@@ -108,6 +109,7 @@ class AcceptanceEventOut(Schema):
 
 
 class AcceptanceOut(Schema):
+    recorded_by_name: str = "姓名未维护"
     acceptance_id: int
     project_id: int
     project_code: str

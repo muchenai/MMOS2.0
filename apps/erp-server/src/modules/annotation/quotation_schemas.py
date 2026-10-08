@@ -120,6 +120,7 @@ class QuotationPage(Schema):
 
 
 class QuotationEventOut(Schema):
+    actor_name: str = "姓名未维护"
     id: int
     action: str
     actor_id: int

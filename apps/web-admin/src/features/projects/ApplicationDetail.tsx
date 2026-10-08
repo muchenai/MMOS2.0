@@ -84,7 +84,7 @@ export function ApplicationDetail({ id, navigate }: { id: number; navigate: (pat
         { key: "requirement", label: "来源需求编号", children: application.requirement_id },
         { key: "project", label: "项目编号", children: application.project_code ? <CodeValue value={application.project_code} /> : "立项后自动生成" },
         { key: "project-id", label: "项目 ID", children: application.project_id ?? "立项后自动生成" },
-        { key: "pm", label: "PM", children: String(snapshot.pm_name ?? `#${application.responsible_pm_id}`) },
+        { key: "pm", label: "PM", children: String(snapshot.pm_name ?? "姓名未维护") },
         { key: "project-status", label: "项目状态", children: application.project_status ? <EnumTag domain="project" value={application.project_status} /> : <Typography.Text type="secondary">立项申请中</Typography.Text> },
       ]} />
       {typeof application.review?.reason === "string" && application.review.reason &&

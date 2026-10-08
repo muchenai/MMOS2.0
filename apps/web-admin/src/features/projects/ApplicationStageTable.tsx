@@ -56,7 +56,7 @@ export function ApplicationStageTable({
           render: (_, row) => String(row.snapshot.project_name ?? row.snapshot.name ?? "—"),
         },
         { title: "客户", key: "customer", render: (_, row) => String(row.snapshot.customer_name ?? "—") },
-        { title: "PM", key: "pm", render: (_, row) => String(row.snapshot.pm_name ?? `#${row.responsible_pm_id}`) },
+        { title: "PM", key: "pm", render: (_, row) => String(row.snapshot.pm_name ?? "姓名未维护") },
         { title: "任务类型", key: "task_type", render: (_, row) => row.snapshot.task_type ? <ValueTag label={String(row.snapshot.task_type)} detail={String(row.snapshot.task_type)} /> : <Typography.Text type="secondary">—</Typography.Text> },
         { title: "申请状态", dataIndex: "status", render: (value: string) => <EnumTag domain="application" value={value} /> },
         { title: "更新时间", dataIndex: "updated_at", render: formatDateTime },

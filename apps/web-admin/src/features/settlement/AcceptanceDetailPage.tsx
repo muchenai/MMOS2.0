@@ -1,3 +1,4 @@
+import { personName } from "../../shared/presentation/personName";
 import { useCallback, useEffect } from "react";
 import { Descriptions, Space, Table, Tag } from "antd";
 import { CommercialDetail } from "@mmos/ui";
@@ -36,6 +37,6 @@ export function AcceptanceDetailPage({ id, onBack, onDenied }: { id: number; onB
       ]),
     ]} />
     {row.workflow_version === 2 ? <AcceptanceV2Actions batch={row} onChanged={state.reload} onDenied={state.deny} /> : <AcceptanceActions batch={row} onChanged={state.reload} onDenied={state.deny} />}
-    <section><h2>操作记录</h2><Table rowKey="id" size="small" pagination={false} scroll={{ x: 500 }} dataSource={row.revisions} columns={[{ title: "动作", dataIndex: "action", render: (value: string) => actions[value] || value }, { title: "原因", dataIndex: "reason" }, { title: "操作人编号", dataIndex: "recorded_by_id" }, { title: "时间", dataIndex: "recorded_at", render: formatDateTime }]} /></section>
+    <section><h2>操作记录</h2><Table rowKey="id" size="small" pagination={false} scroll={{ x: 500 }} dataSource={row.revisions} columns={[{ title: "动作", dataIndex: "action", render: (value: string) => actions[value] || value }, { title: "原因", dataIndex: "reason" }, { title: "操作人", dataIndex: "recorded_by_name", render: personName }, { title: "时间", dataIndex: "recorded_at", render: formatDateTime }]} /></section>
   </Space>}</CommercialDetail>;
 }

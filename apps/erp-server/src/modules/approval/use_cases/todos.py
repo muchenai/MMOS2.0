@@ -158,10 +158,14 @@ def todo_detail(actor, task_id):
             "acceptance": annotation_services.acceptance_detail(actor, task.instance.object_id),
             "submitted_snapshot": task.details.get("snapshot", {}),
         }
+    application = annotation_services.application_detail(actor, task.instance.object_id)
+    snapshot = dict(task.details.get("snapshot", {}))
+    if not snapshot.get("pm_name"):
+        snapshot["pm_name"] = application["snapshot"].get("pm_name", "姓名未维护")
     return {
         **_todo_result(actor, task),
-        "application": annotation_services.application_detail(actor, task.instance.object_id),
-        "submitted_snapshot": task.details.get("snapshot", {}),
+        "application": application,
+        "submitted_snapshot": snapshot,
     }
 
 

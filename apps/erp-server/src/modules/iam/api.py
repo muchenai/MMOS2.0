@@ -49,6 +49,26 @@ class UserOptions(Schema):
     items: list[UserOption]
 
 
+class PersonLinkOption(Schema):
+    id: int
+    label: str
+
+
+class PersonLinkOptions(Schema):
+    count: int
+    items: list[PersonLinkOption]
+
+
+@router.get("person-link-options", response={200: PersonLinkOptions, **ERRORS})
+def get_person_link_options(
+    request,
+    search: str = "",
+    offset: Annotated[int, Field(ge=0)] = 0,
+    limit: Annotated[int, Field(ge=1, le=100)] = 50,
+):
+    return services.person_link_options(request.auth, search=search, offset=offset, limit=limit)
+
+
 @router.post("person-links", response={200: PersonLinkInput, **ERRORS})
 def create_person_link(request, payload: PersonLinkInput):
     return services.link_person(request.auth, **payload.model_dump())

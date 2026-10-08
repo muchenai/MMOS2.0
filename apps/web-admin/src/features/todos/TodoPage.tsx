@@ -1,3 +1,4 @@
+import { personName } from "../../shared/presentation/personName";
 import { useCallback, useState } from "react";
 import { Alert, Button, Descriptions, Form, Input, Space, Table, Tabs, Typography } from "antd";
 import { EntityListPage, ObjectDetailPage, PageState, ValueTag } from "@mmos/ui";
@@ -17,7 +18,7 @@ function isQuotation(task: Schema["TodoDetail"] | Schema["QuotationTodoDetail"])
   return task.type === "PROJECT_QUOTATION" && "quotation" in task;
 }
 
-const labels: Record<string, string> = { project_name: "项目名称", name: "需求名称", main_project_name: "主项目名称", customer_name: "客户", customer_id: "客户编号", customer_manager: "客户经理", task_type: "任务类型", start_date: "起始日期", terminal: "终端", security_level: "密级", pa: "PA", qa_lead: "QA 负责人", deputy_pm: "代理 PM", mentor_pm: "带教 PM", risk_level: "风险等级", project_tag: "项目标记", purpose: "创建用途", pm_name: "PM", responsible_pm_id: "PM 编号" };
+const labels: Record<string, string> = { project_name: "项目名称", name: "需求名称", main_project_name: "主项目名称", customer_name: "客户", customer_id: "客户编号", customer_manager: "客户经理", task_type: "任务类型", start_date: "起始日期", terminal: "终端", security_level: "密级", pa: "PA", qa_lead: "QA 负责人", deputy_pm: "代理 PM", mentor_pm: "带教 PM", risk_level: "风险等级", project_tag: "项目标记", purpose: "创建用途", pm_name: "PM" };
 const date = formatDateTime;
 
 function AcceptanceTodo({ task, navigate, reload, deny }: { task: Schema["AcceptanceTodoDetail"]; navigate: (path: string) => void; reload: () => void; deny: (error: Error) => void }) {
@@ -71,7 +72,7 @@ function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => 
   if (isAcceptance(task)) return <AcceptanceTodo task={task} navigate={navigate} reload={state.reload} deny={state.deny} />;
   const quotationTask = isQuotation(task);
   const subjectVersion = isQuotation(task) ? task.quotation.version : task.application.version;
-  const records = isQuotation(task) ? task.quotation.events.filter(event => ["APPROVE", "RETURN"].includes(event.action)).map(event => ({ round: task.round, decided_at: event.recorded_at, decision: event.action === "APPROVE" ? "APPROVED" : "RETURNED", reviewer_id: event.actor_id, reason: event.reason })) : task.application.review_history;
+  const records = isQuotation(task) ? task.quotation.events.filter(event => ["APPROVE", "RETURN"].includes(event.action)).map(event => ({ round: task.round, decided_at: event.recorded_at, decision: event.action === "APPROVE" ? "APPROVED" : "RETURNED", reviewer_id: event.actor_id, reviewer_name: event.actor_name, reason: event.reason })) : task.application.review_history;
   const snapshotLabels: Record<string, string> = { ...labels, ...(quotationTask ? { pricing_method: "计价方式", unit_price: "单价（CNY）", project_plan: "项目计划", theoretical_output: "理论产值", profit_url: "理论利润测算表", profit_file_id: "理论利润测算表附件" } : {}) };
   const review = (decision: "APPROVE" | "RETURN") => {
     const reason = (form.getFieldValue("reason") ?? "").trim();
@@ -99,7 +100,7 @@ function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => 
     <Table rowKey={(row) => `${row.round}-${row.decided_at}`} dataSource={records} pagination={false} columns={[
       { title: "时间", dataIndex: "decided_at", render: date },
       { title: "操作", dataIndex: "decision", render: (value: string) => <EnumTag domain="todo" value={value} /> },
-      { title: "操作人用户编号", dataIndex: "reviewer_id" },
+      { title: "操作人", dataIndex: "reviewer_name", render: personName },
       { title: "原因", dataIndex: "reason" },
     ]} />
     {mutation.error && <Alert type="error" showIcon title={mutation.error.message} />}

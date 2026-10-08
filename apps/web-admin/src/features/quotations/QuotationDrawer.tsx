@@ -1,3 +1,4 @@
+import { personName } from "../../shared/presentation/personName";
 import { useCallback, useEffect, useState } from "react";
 import { Alert, Button, Descriptions, Drawer, Space, Table, Typography } from "antd";
 import type { Schema } from "../projects/api";
@@ -29,7 +30,7 @@ export function QuotationReadOnly({ quote }: { quote: Quote }) {
     ]} />
     <Typography.Title level={5}>处理记录</Typography.Title>
     <Table<Schema["QuotationEventOut"]> size="small" rowKey="id" dataSource={quote.events} pagination={false} scroll={{ x: 500 }} columns={[
-      { title: "时间", dataIndex: "recorded_at", render: formatDateTime }, { title: "动作", dataIndex: "action", render: (value: string) => actionLabels[value] || value }, { title: "操作人用户编号", dataIndex: "actor_id" }, { title: "原因", dataIndex: "reason" },
+      { title: "时间", dataIndex: "recorded_at", render: formatDateTime }, { title: "动作", dataIndex: "action", render: (value: string) => actionLabels[value] || value }, { title: "操作人", dataIndex: "actor_name", render: personName }, { title: "原因", dataIndex: "reason" },
     ]} />
   </>;
 }

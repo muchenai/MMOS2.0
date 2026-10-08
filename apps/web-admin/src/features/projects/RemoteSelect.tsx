@@ -22,6 +22,7 @@ export function RemoteSelect({
 }) {
   const [search, setSearch] = useState("");
   const [offset, setOffset] = useState(0);
+  const [selectedLabel, setSelectedLabel] = useState<{ id: number; label: string }>();
   const loader = useCallback(
     (signal: AbortSignal) =>
       options(kind, { search, offset, limit: 20 }, signal),
@@ -31,13 +32,19 @@ export function RemoteSelect({
   const rows = state.data?.items ?? [];
   const choices = rows.filter((row) => row.id !== excludeId).map((row) => ({ value: row.id, label: row.label }));
   if (value && value !== excludeId && !choices.some((row) => row.value === value))
-    choices.unshift({ value, label: initialLabel ?? `已选 #${value}` });
+    choices.unshift({ value, label: initialLabel ?? (selectedLabel?.id === value ? selectedLabel.label : undefined)
+      ?? (["people", "hrPeople", "linkPeople", "users"].includes(kind) ? "姓名未维护" : `已选 #${value}`) });
   return (
     <Space orientation="vertical" style={{ width: "100%" }}>
       <Select
         id={id}
         value={value === excludeId ? undefined : value}
-        onChange={(next) => { if (next !== excludeId) onChange?.(next); }}
+        onChange={(next) => {
+          if (next === excludeId) return;
+          const choice = choices.find((row) => row.value === next);
+          setSelectedLabel(choice ? { id: choice.value, label: choice.label } : undefined);
+          onChange?.(next);
+        }}
         disabled={disabled}
         style={{ width: "100%" }}
         allowClear

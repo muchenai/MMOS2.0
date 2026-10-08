@@ -237,6 +237,11 @@
           "recorded_by_id": {
             "title": "Recorded By Id",
             "type": "integer"
+          },
+          "recorded_by_name": {
+            "default": "姓名未维护",
+            "title": "Recorded By Name",
+            "type": "string"
           }
         },
         "required": [
@@ -482,6 +487,11 @@
           "recorded_by_id": {
             "title": "Recorded By Id",
             "type": "integer"
+          },
+          "recorded_by_name": {
+            "default": "姓名未维护",
+            "title": "Recorded By Name",
+            "type": "string"
           },
           "remarks": {
             "default": "",
@@ -1143,6 +1153,11 @@
           "actor_id": {
             "title": "Actor Id",
             "type": "integer"
+          },
+          "actor_name": {
+            "default": "姓名未维护",
+            "title": "Actor Name",
+            "type": "string"
           },
           "created_at": {
             "format": "date-time",
@@ -2118,6 +2133,11 @@
             ],
             "title": "Actor Id"
           },
+          "actor_name": {
+            "default": "姓名未维护",
+            "title": "Actor Name",
+            "type": "string"
+          },
           "after": {
             "additionalProperties": true,
             "title": "After",
@@ -2140,6 +2160,13 @@
           "object_id": {
             "title": "Object Id",
             "type": "integer"
+          },
+          "person_names": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Person Names",
+            "type": "object"
           },
           "reason": {
             "title": "Reason",
@@ -2262,6 +2289,11 @@
       },
       "AuthorizationLegacy": {
         "properties": {
+          "display_name": {
+            "default": "姓名未维护",
+            "title": "Display Name",
+            "type": "string"
+          },
           "groups": {
             "items": {
               "type": "string"
@@ -2912,6 +2944,13 @@
             "title": "Person Ids",
             "type": "array"
           },
+          "person_names": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Person Names",
+            "type": "object"
+          },
           "scope": {
             "title": "Scope",
             "type": "string"
@@ -3310,6 +3349,11 @@
           "recorded_by_id": {
             "title": "Recorded By Id",
             "type": "integer"
+          },
+          "recorded_by_name": {
+            "default": "姓名未维护",
+            "title": "Recorded By Name",
+            "type": "string"
           },
           "remarks": {
             "default": "",
@@ -4586,6 +4630,11 @@
             "title": "Actor Id",
             "type": "integer"
           },
+          "actor_name": {
+            "default": "姓名未维护",
+            "title": "Actor Name",
+            "type": "string"
+          },
           "after": {
             "additionalProperties": true,
             "title": "After",
@@ -4896,6 +4945,45 @@
           "person_id"
         ],
         "title": "PersonLinkInput",
+        "type": "object"
+      },
+      "PersonLinkOption": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "PersonLinkOption",
+        "type": "object"
+      },
+      "PersonLinkOptions": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PersonLinkOption"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "items"
+        ],
+        "title": "PersonLinkOptions",
         "type": "object"
       },
       "PersonOut": {
@@ -6189,6 +6277,11 @@
           "actor_id": {
             "title": "Actor Id",
             "type": "integer"
+          },
+          "actor_name": {
+            "default": "姓名未维护",
+            "title": "Actor Name",
+            "type": "string"
           },
           "after": {
             "additionalProperties": true,
@@ -8117,6 +8210,11 @@
             ],
             "title": "Actor Id"
           },
+          "actor_name": {
+            "default": "姓名未维护",
+            "title": "Actor Name",
+            "type": "string"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -8152,6 +8250,11 @@
               }
             ],
             "title": "Target User Id"
+          },
+          "target_user_name": {
+            "default": "—",
+            "title": "Target User Name",
+            "type": "string"
           }
         },
         "required": [
@@ -8929,6 +9032,11 @@
               }
             ],
             "title": "Changed By Id"
+          },
+          "changed_by_name": {
+            "default": "姓名未维护",
+            "title": "Changed By Name",
+            "type": "string"
           },
           "from_status": {
             "anyOf": [
@@ -9778,6 +9886,11 @@
           "recorded_by_id": {
             "title": "Recorded By Id",
             "type": "integer"
+          },
+          "recorded_by_name": {
+            "default": "姓名未维护",
+            "title": "Recorded By Name",
+            "type": "string"
           },
           "result": {
             "title": "Result",
@@ -20060,6 +20173,117 @@
           }
         ],
         "summary": "Logout View",
+        "tags": [
+          "iam"
+        ]
+      }
+    },
+    "/api/v1/iam/person-link-options": {
+      "get": {
+        "operationId": "modules_iam_api_get_person_link_options",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonLinkOptions"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Get Person Link Options",
         "tags": [
           "iam"
         ]

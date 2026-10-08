@@ -10,11 +10,12 @@ import {
 import { parseRequirementSnapshot } from "./model/snapshot";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import { formatDateTime } from "../../shared/presentation/dateTime";
+import { personName } from "../../shared/presentation/personName";
 
 const labels: Record<string, string> = {
   project_name: "项目名称",
   purpose: "用途",
-  pm_id: "PM 人员编号",
+  pm_id: "PM",
   parent_id: "父项目编号",
   status: "状态",
   project_code: "项目编号",
@@ -59,10 +60,12 @@ function Changes({
           {labels[key]}：
           {key === "status"
             ? <EnumTag domain="project" value={String(before[key] ?? "")} />
+            : key === "pm_id" ? personName(before.pm_name)
             : display(before[key])}{" "}
           →{" "}
           {key === "status"
             ? <EnumTag domain="project" value={String(after[key] ?? "")} />
+            : key === "pm_id" ? personName(after.pm_name)
             : display(after[key])}
         </div>
       ))}
@@ -94,8 +97,8 @@ export function ProjectHistory({
           },
           {
             key: "actor",
-            label: "创建人用户编号",
-            children: application.actor_id,
+            label: "创建人",
+            children: personName(application.actor_name),
           },
           { key: "source", label: "来源", children: "ERP 网页" },
         ]}
@@ -107,7 +110,7 @@ export function ProjectHistory({
               !["business_type", "confidentiality_level"].includes(field.name),
           ),
           ...progressFields,
-          { name: "pm_id", label: "原 PM 人员编号" },
+          { name: "pm_name", label: "原 PM" },
         ]}
         values={application.snapshot}
       />
@@ -150,7 +153,7 @@ export function ProjectHistory({
           },
           { title: "原状态", dataIndex: "from_status", render: (value: string) => <EnumTag domain="project" value={value} /> },
           { title: "新状态", dataIndex: "to_status", render: (value: string) => <EnumTag domain="project" value={value} /> },
-          { title: "操作人用户编号", dataIndex: "changed_by_id" },
+          { title: "操作人", dataIndex: "changed_by_name", render: personName },
           { title: "原因", dataIndex: "reason" },
         ]}
       />
@@ -171,7 +174,7 @@ export function ProjectHistory({
             dataIndex: "action",
             render: (value: string) => actions[value] ?? value,
           },
-          { title: "操作人用户编号", dataIndex: "actor_id" },
+          { title: "操作人", dataIndex: "actor_name", render: personName },
           {
             title: "变更内容",
             render: (_, row) => (

@@ -207,6 +207,8 @@ def quote_list_item(actor, project, quote, *, authorization=None):
 
 
 def quotation_result(actor, quote, project=None):
+    from modules.iam.services import attach_user_names
+
     project = project or quote.project
     return quote_list_item(actor, project, quote) | {
         "status": quote.status,
@@ -223,7 +225,7 @@ def quotation_result(actor, quote, project=None):
         "submitted_at": quote.submitted_at,
         "created_at": quote.created_at,
         "source": quote.details.get("source", {}),
-        "events": list(
+        "events": attach_user_names(
             quote.events.values(
                 "id", "action", "actor_id", "recorded_at", "reason", "before", "after"
             )

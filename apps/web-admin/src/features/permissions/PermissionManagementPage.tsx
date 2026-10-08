@@ -12,11 +12,21 @@ import { EnumTag } from "../../shared/presentation/EnumTag";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { PermissionCatalog } from "./PermissionGroups";
 
+function namedConfiguration(value: unknown, names: Record<string, string>): unknown {
+  if (Array.isArray(value)) return value.map((item) => namedConfiguration(item, names));
+  if (!value || typeof value !== "object") return value;
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => {
+    if (key === "person_id") return ["人员", item == null ? "—" : names[String(item)] || "姓名未维护"];
+    if (key === "person_ids" && Array.isArray(item)) return ["范围内人员", item.map((id) => names[String(id)] || "姓名未维护")];
+    return [key, namedConfiguration(item, names)];
+  }));
+}
+
 export function OperationTable({ rows, data }: { rows: Operation[]; data: State }) {
   const source = (items: Schema["AuthorizationSource"][]) => items.length ? items.map((item, index) => <div key={index}>
     <strong>{item.source}</strong> · {scopeLabels[item.scope] ?? item.scope}
     {item.department_ids.map((id) => ` · ${data.departments.find((row) => row.id === id)?.name ?? `部门 #${id}`}`)}
-    {item.person_ids.map((id) => ` · ${data.people.find((row) => row.id === id)?.name ?? `人员 #${id}`}`)}
+    {item.person_ids.map((id) => ` · ${item.person_names?.[id] ?? data.people.find((row) => row.id === id)?.name ?? "姓名未维护"}`)}
     {item.valid_until ? ` · 截止 ${formatDateTime(item.valid_until)}` : " · 长期"}
   </div>) : "无";
   return <Table size="small" rowKey="permission_code" pagination={false} scroll={{ x: 750 }} dataSource={rows} columns={[
@@ -54,7 +64,7 @@ export function PermissionManagementPage({ canManage }: { canManage: boolean }) 
   const create = (kind: Change["kind"]): Change => ({ kind, reason: "", name: "", description: "", include_descendants: false, is_active: true, permission_codes: [], scopes: [], target_type: "person", effect: "allow" });
   const roleDraft = (row: State["roles"][number]): Change => ({ ...create("role"), id: row.id, name: row.name, description: row.description, is_active: row.is_active, permission_codes: row.permission_codes });
   const editRole = (row: State["roles"][number], copy = false) => setEditor({ ...roleDraft(row), id: copy ? null : row.id, name: copy ? `${row.name}（副本）` : row.name });
-  const target = (row: Change) => [data?.departments.find((item) => item.id === row.department_id)?.name, data?.positions.find((item) => item.id === row.position_id)?.name, data?.people.find((item) => item.id === row.person_id)?.name].filter(Boolean).join(" / ") || `#${row.person_id ?? row.department_id ?? row.position_id}`;
+  const target = (row: Change) => [data?.departments.find((item) => item.id === row.department_id)?.name, data?.positions.find((item) => item.id === row.position_id)?.name, data?.people.find((item) => item.id === row.person_id)?.name].filter(Boolean).join(" / ") || "名称未维护";
   return <EntityListPage title="权限管理">
     {data?.notice && <Alert type="info" title={data.notice} style={{ marginBottom: 16 }} />}
     {!data ? <ResourceState error={state.error} reload={state.reload} /> : <Tabs items={[
@@ -89,6 +99,6 @@ export function PermissionManagementPage({ canManage }: { canManage: boolean }) 
       { key: "events", label: "变更记录", children: <AuthorizationHistory kind="events" onEvent={setEvent} /> },
     ]} />}
     {editor && data && <PermissionEditor initial={editor} data={data} onClose={() => setEditor(undefined)} onSaved={() => { setEditor(undefined); state.reload(); }} onDenied={state.deny} />}
-    <Modal open={Boolean(event)} title="授权变更详情" onCancel={() => setEvent(undefined)} footer={null}><Typography.Title level={5}>变更前</Typography.Title><pre style={{ whiteSpace: "pre-wrap" }}>{JSON.stringify(event?.before, null, 2)}</pre><Typography.Title level={5}>变更后</Typography.Title><pre style={{ whiteSpace: "pre-wrap" }}>{JSON.stringify(event?.after, null, 2)}</pre></Modal>
+    <Modal open={Boolean(event)} title="授权变更详情" onCancel={() => setEvent(undefined)} footer={null}><Typography.Title level={5}>变更前</Typography.Title><pre style={{ whiteSpace: "pre-wrap" }}>{JSON.stringify(namedConfiguration(event?.before, event?.person_names ?? {}), null, 2)}</pre><Typography.Title level={5}>变更后</Typography.Title><pre style={{ whiteSpace: "pre-wrap" }}>{JSON.stringify(namedConfiguration(event?.after, event?.person_names ?? {}), null, 2)}</pre></Modal>
   </EntityListPage>;
 }

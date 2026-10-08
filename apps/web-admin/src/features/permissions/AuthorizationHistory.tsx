@@ -1,3 +1,4 @@
+import { personName } from "../../shared/presentation/personName";
 import { useCallback, useState } from "react";
 import { Button, Input, Space, Table } from "antd";
 import { useResource } from "../projects/useResource";
@@ -17,10 +18,10 @@ export function AuthorizationHistory({ kind, onEvent }: { kind: "legacy" | "even
     <Input.Search aria-label={kind === "legacy" ? "搜索历史授权" : "筛选变更记录"} placeholder={kind === "legacy" ? "搜索账号、姓名或工号" : "搜索操作者、动作或原因"} value={search} onChange={(e) => changeSearch(e.target.value)} style={{ maxWidth: 380 }} />
     {state.error && <ResourceState error={state.error} reload={state.reload} />}
     {kind === "legacy" ? <Table rowKey="user_id" loading={state.loading} dataSource={state.data?.page.items as State["legacy"] | undefined} pagination={pagination} scroll={{ x: 700 }} columns={[
-      { title: "账号", dataIndex: "username" }, { title: "状态", render: (_, row) => <EnumTag domain="account" value={row.is_active ? "ACTIVE" : "INACTIVE"} /> },
+      { title: "姓名", dataIndex: "display_name", render: personName }, { title: "状态", render: (_, row) => <EnumTag domain="account" value={row.is_active ? "ACTIVE" : "INACTIVE"} /> },
       { title: "超级管理员", render: (_, row) => row.is_superuser ? "是" : "否" }, { title: "历史角色", render: (_, row) => row.groups.join("、") || "无" }, { title: "历史权限", render: (_, row) => row.permissions.join("、") || "无" },
     ]} /> : <Table rowKey="id" loading={state.loading} dataSource={state.data?.page.items as State["events"] | undefined} pagination={pagination} scroll={{ x: 750 }} columns={[
-      { title: "时间", dataIndex: "created_at", render: formatDateTime }, { title: "操作者 ID", dataIndex: "actor_id" }, { title: "动作", dataIndex: "action" }, { title: "对象 ID", dataIndex: "object_id" }, { title: "原因", dataIndex: "reason" }, { title: "详情", render: (_, row) => <Button onClick={() => onEvent?.(row)}>变更前后</Button> },
+      { title: "时间", dataIndex: "created_at", render: formatDateTime }, { title: "操作者", dataIndex: "actor_name", render: personName }, { title: "动作", dataIndex: "action" }, { title: "对象 ID", dataIndex: "object_id" }, { title: "原因", dataIndex: "reason" }, { title: "详情", render: (_, row) => <Button onClick={() => onEvent?.(row)}>变更前后</Button> },
     ]} />}
   </Space>;
 }

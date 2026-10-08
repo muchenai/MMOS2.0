@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Alert, Button, Form, InputNumber } from "antd";
+import { Alert, Button, Form } from "antd";
 import { ObjectDetailPage } from "@mmos/ui";
 import { api, type Capabilities, type Schema } from "./api";
 import { RemoteSelect } from "./RemoteSelect";
@@ -46,24 +46,20 @@ export function PersonLinksPage({
         <Form.Item
           name="person_id"
           label="关联人员"
-          rules={[{ required: true, message: "请选择或填写人员编号" }]}
+          rules={[{ required: true, message: "请选择人员" }]}
         >
           {capabilities.manage_people ? (
             <RemoteSelect kind="hrPeople" />
           ) : capabilities.manage_all_projects ? (
             <RemoteSelect kind="people" />
           ) : (
-            <InputNumber
-              min={1}
-              precision={0}
-              placeholder="输入准确的人员 ID"
-            />
+            <RemoteSelect kind="linkPeople" />
           )}
         </Form.Item>
         {!capabilities.manage_people && !capabilities.manage_all_projects && (
           <Alert
             type="info"
-            title="当前权限不能搜索人员。请由人员管理员提供准确的人员 ID（不是员工编号）。"
+            title="按姓名或工号选择已开通账号对应的人员；保存时仍会校验飞书身份与员工编号。"
           />
         )}
         {mutation.error && (

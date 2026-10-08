@@ -35,22 +35,57 @@ def active_person_id(actor):
 
 
 def user_options(actor, *, search="", offset=0, limit=50):
+    from .display_names import user_display_names
+
     require_link_admin(actor)
     query = LoginGrant.objects.filter(
         is_active=True,
         user__is_active=True,
         tenant_key__in=settings.FEISHU_ALLOWED_TENANT_KEYS,
-    ).filter(Q(display_name__icontains=search) | Q(employee_no__icontains=search))
+    ).filter(
+        Q(display_name__icontains=search)
+        | Q(employee_no__icontains=search)
+        | Q(user__userpersonlink__person__name__icontains=search)
+    )
+    items = list(
+        query.order_by("id").values(
+            "user_id",
+            "display_name",
+            "employee_no",
+            person_id=F("user__userpersonlink__person_id"),
+        )[offset : offset + limit]
+    )
+    names = user_display_names(row["user_id"] for row in items)
+    for row in items:
+        row["display_name"] = names[row["user_id"]]
     return {
         "count": query.count(),
-        "items": list(
-            query.order_by("id").values(
-                "user_id",
-                "display_name",
-                "employee_no",
-                person_id=F("user__userpersonlink__person_id"),
-            )[offset : offset + limit]
-        ),
+        "items": items,
+    }
+
+
+def person_link_options(actor, *, search="", offset=0, limit=50):
+    require_link_admin(actor)
+    granted_numbers = LoginGrant.objects.filter(
+        is_active=True,
+        user__is_active=True,
+        tenant_key__in=settings.FEISHU_ALLOWED_TENANT_KEYS,
+    ).values("employee_no")
+    query = (
+        Person.objects.filter(
+            status="ACTIVE",
+            person_type="INTERNAL",
+            employee_no__in=granted_numbers,
+        )
+        .filter(Q(name__icontains=search) | Q(employee_no__icontains=search))
+        .order_by("pk")
+    )
+    return {
+        "count": query.count(),
+        "items": [
+            {"id": row.pk, "label": f"{row.name} · {row.employee_no}"}
+            for row in query[offset : offset + limit]
+        ],
     }
 
 

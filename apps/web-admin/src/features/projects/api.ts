@@ -305,12 +305,16 @@ export type OptionKind =
   | "parents"
   | "requirements"
   | "users"
+  | "linkPeople"
   | "hrPeople";
 export async function options(
   kind: OptionKind,
   query: Query,
   signal: AbortSignal,
 ): Promise<Schema["Options"]> {
+  if (kind === "linkPeople") {
+    return result(erpApi.GET("/api/v1/iam/person-link-options", { params: { query }, signal }));
+  }
   if (kind === "requirements") {
     const page = await api.requirements(query, signal);
     return {

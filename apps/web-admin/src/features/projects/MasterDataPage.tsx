@@ -282,11 +282,8 @@ function LoadedMasterDataPage({
           onChange: onPageChange,
         }}
         columns={[
-          {
-            title: kind === "people" ? "人员 ID" : "客户 ID",
-            dataIndex: "id",
-          },
-          { title: "编号", dataIndex: "code", render: (value: string) => <CodeValue value={value} /> },
+          ...(kind === "customers" ? [{ title: "客户 ID", dataIndex: "id" }] : []),
+          { title: kind === "people" ? "工号" : "编号", dataIndex: "code", render: (value: string) => <CodeValue value={value} /> },
           {
             title: kind === "people" ? "姓名" : "客户名称",
             dataIndex: "name",

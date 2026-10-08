@@ -1,3 +1,4 @@
+import { personName } from "../../shared/presentation/personName";
 import { useCallback, useState } from "react";
 import { Button, Descriptions, Divider, Space, Table } from "antd";
 import { EntityListPage, ObjectDetailPage } from "@mmos/ui";
@@ -139,7 +140,7 @@ export function TrialDetail({
             items={[
               { key: "result", label: "结果", children: <EnumTag domain="trialResult" value={revision.result} /> },
               { key: "reason", label: "登记原因", children: shown(revision.reason) },
-              { key: "actor", label: "登记人 ID", children: revision.recorded_by_id },
+              { key: "actor", label: "登记人", children: personName(revision.recorded_by_name) },
               { key: "recorded", label: "登记时间", children: shownDate(revision.recorded_at) },
               { key: "failure", label: "失败原因", children: shown(revision.failure_reason) },
               { key: "lessons", label: "经验教训", children: shown(revision.lessons_learned) },

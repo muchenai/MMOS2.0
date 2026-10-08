@@ -18,6 +18,8 @@ it("shows the current position in the personnel master", async () => {
   render(<AppProviders><MasterDataPage kind="people" /></AppProviders>);
   expect(await screen.findByText("项目经理")).toBeInTheDocument();
   expect(screen.getByText("人员主库")).toBeInTheDocument();
+  expect(screen.queryByRole("columnheader", { name: "人员 ID" })).not.toBeInTheDocument();
+  expect(screen.getByRole("columnheader", { name: "工号" })).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "编辑人员" }));
   expect(screen.getByRole("textbox", { name: "当前职位" })).toHaveValue("项目经理");
 });

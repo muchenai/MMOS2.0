@@ -6,7 +6,7 @@ from ninja.errors import HttpError
 
 from erp_server.business import validated
 from modules.audit.services import record_business_operation
-from modules.iam.services import project_has_permission
+from modules.iam.services import attach_user_names, project_has_permission
 from modules.organization.services import lock_structure_mutation
 
 from ..models import (
@@ -80,7 +80,11 @@ def _trial_result(trial, actor=None):
         "improvement_actions": trial.improvement_actions,
         "material_url": trial.material_url,
         "version": trial.version,
-        "revisions": [_revision_result(row) for row in trial.result_revisions.order_by("revision")],
+        "revisions": attach_user_names(
+            [_revision_result(row) for row in trial.result_revisions.order_by("revision")],
+            id_field="recorded_by_id",
+            name_field="recorded_by_name",
+        ),
     }
 
 
