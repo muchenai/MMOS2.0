@@ -1,3 +1,4 @@
+import { legacyCapabilities } from "../../test/fixtures";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
@@ -8,14 +9,14 @@ vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PATC
 
 it("opens personnel creation in a dialog", async () => {
   get.mockResolvedValue({ data: { count: 0, items: [] }, response: new Response() });
-  render(<AppProviders><MasterDataPage kind="people" /></AppProviders>);
+  render(<AppProviders><MasterDataPage kind="people" capabilities={{ ...legacyCapabilities, manage_people: true }} /></AppProviders>);
   fireEvent.click(await screen.findByRole("button", { name: "新建人员" }));
   expect(screen.getByRole("dialog", { name: "新建人员" })).toBeInTheDocument();
 });
 
 it("shows the current position in the personnel master", async () => {
   get.mockResolvedValue({ data: { count: 1, items: [{ person_id: 8, employee_no: "E8", name: "张三", status: "ACTIVE", position_id: 2, position_name: "项目经理" }] }, response: new Response() });
-  render(<AppProviders><MasterDataPage kind="people" /></AppProviders>);
+  render(<AppProviders><MasterDataPage kind="people" capabilities={{ ...legacyCapabilities, manage_people: true }} /></AppProviders>);
   expect(await screen.findByText("项目经理")).toBeInTheDocument();
   expect(screen.getByText("人员主库")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "编辑人员" }));
@@ -29,7 +30,7 @@ it.each([[null, "待确认"], ["LEAVING", "离职中"]] as const)(
       data: { count: 1, items: [{ person_id: 8, employee_no: "E8", name: "张三", status: "ACTIVE", position_name: "项目经理", employment_status }] },
       response: new Response(),
     });
-    render(<AppProviders><MasterDataPage kind="people" /></AppProviders>);
+    render(<AppProviders><MasterDataPage kind="people" capabilities={{ ...legacyCapabilities, manage_people: true }} /></AppProviders>);
     expect(await screen.findByText(label)).toBeInTheDocument();
     const headers = screen.getAllByRole("columnheader").map((node) => node.textContent);
     expect(headers.slice(-4)).toEqual(["职位", "在职状态", "状态", "操作"]);
@@ -43,7 +44,7 @@ it("filters personnel from a difference link by employee number", async () => {
   window.history.replaceState(null, "", "/people?search=E%201");
   try {
     get.mockResolvedValue({ data: { count: 0, items: [] }, response: new Response() });
-    render(<AppProviders><MasterDataPage kind="people" /></AppProviders>);
+    render(<AppProviders><MasterDataPage kind="people" capabilities={{ ...legacyCapabilities, manage_people: true }} /></AppProviders>);
     await waitFor(() => expect(get).toHaveBeenCalledWith(
       "/api/v1/hr/people",
       expect.objectContaining({ params: { query: { search: "E 1", offset: 0, limit: 20 } } }),
@@ -182,7 +183,7 @@ it.each([
     );
     render(
       <AppProviders>
-        <MasterDataPage kind={kind} />
+        <MasterDataPage kind={kind} capabilities={{ ...legacyCapabilities, manage_people: true }} />
       </AppProviders>,
     );
     fireEvent.click(

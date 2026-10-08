@@ -79,8 +79,8 @@ export function ProjectHistory({
   collapseSnapshot?: boolean;
 }) {
   const application = history.application;
-  const requirement = parseRequirementSnapshot(application.snapshot);
-  const snapshot = (<>
+  const requirement = application ? parseRequirementSnapshot(application.snapshot) : null;
+  const snapshot = application ? (<>
       <Divider titlePlacement="left">创建申请快照</Divider>
       <Typography.Paragraph type="secondary">
         以下资料保留创建时的原始内容，与当前项目资料独立。
@@ -132,7 +132,7 @@ export function ProjectHistory({
           description="项目与操作历史仍可查看，请联系管理员检查历史数据。"
         />
       )}
-    </>);
+    </>) : null;
   if (snapshotOnly) return snapshot;
   return (<>
       {!collapseSnapshot && snapshot}
@@ -181,7 +181,7 @@ export function ProjectHistory({
           { title: "原因", dataIndex: "reason" },
         ]}
       />
-      {collapseSnapshot && <Collapse items={[{ key: "snapshot", label: "创建申请快照", children: snapshot }]} />}
+      {collapseSnapshot && snapshot && <Collapse items={[{ key: "snapshot", label: "创建申请快照", children: snapshot }]} />}
     </>
   );
 }

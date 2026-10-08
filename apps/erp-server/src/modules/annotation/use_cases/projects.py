@@ -6,7 +6,11 @@ from pydantic import ValidationError
 
 from erp_server.business import validated
 from modules.audit.services import business_operations_for_object, record_business_operation
-from modules.iam.services import project_has_permission
+from modules.iam.services import (
+    business_has_permission,
+    business_permissions_enabled,
+    project_has_permission,
+)
 from modules.organization.services import lock_structure_mutation
 
 from ..models import AcceptanceBatch
@@ -19,9 +23,11 @@ from .access import (
     filter_project_list_search,
     manages_projects,
     project_for_actor,
+    project_operation,
     project_result,
     project_snapshot,
     require_pmo,
+    require_project_operation,
     visible_projects,
 )
 from .creation import valid_pm
@@ -149,6 +155,7 @@ def project_detail(actor, project_id):
 
 def project_history(actor, project_id):
     project = project_for_actor(actor, project_id)
+    require_project_operation(actor, project, "view_project_history")
     application = project.initiation
     snapshot = dict(application.snapshot)
     operations = list(
@@ -159,17 +166,26 @@ def project_history(actor, project_id):
         for operation in operations:
             operation.before = {k: v for k, v in operation.before.items() if k != "parent_id"}
             operation.after = {k: v for k, v in operation.after.items() if k != "parent_id"}
+    application_result = {
+        "id": application.pk,
+        "actor_id": application.actor_id,
+        "created_at": application.created_at,
+        "source": "ERP_WEB",
+        "status": application.status,
+        "version": application.version,
+        "snapshot": snapshot,
+        "reviews": application.details.get("review_history", []),
+    }
+    if business_permissions_enabled() and (
+        not application.responsible_pm_id
+        or not application.requirement_id
+        or not business_has_permission(
+            actor, "annotation.view_application", owner_person_id=application.responsible_pm_id
+        )
+    ):
+        application_result = None
     return {
-        "application": {
-            "id": application.pk,
-            "actor_id": application.actor_id,
-            "created_at": application.created_at,
-            "source": "ERP_WEB",
-            "status": application.status,
-            "version": application.version,
-            "snapshot": snapshot,
-            "reviews": application.details.get("review_history", []),
-        },
+        "application": application_result,
         "statuses": list(project.status_history.order_by("history_id")),
         "operations": operations,
     }
@@ -179,7 +195,7 @@ def project_history(actor, project_id):
 def update_project(actor, project_id, data):
     lock_structure_mutation()
     project = project_for_actor(actor, project_id, lock=True)
-    if not project_has_permission(
+    if not business_permissions_enabled() and not project_has_permission(
         actor, "annotation.change_project", owner_person_id=project.pm_id
     ):
         raise PermissionDenied
@@ -190,7 +206,19 @@ def update_project(actor, project_id, data):
     version = data.pop("version")
     if not data:
         raise HttpError(422, "至少修改一个字段")
-    if not manages_projects(actor) and set(data) - {
+    if business_permissions_enabled():
+        changed = {key for key, value in data.items() if getattr(project, key) != value}
+        progress = {"remarks", "management_document_url", "key_progress"}
+        if changed & progress:
+            require_project_operation(actor, project, "update_project_progress")
+        if changed - progress:
+            require_project_operation(actor, project, "edit_project_basics")
+        if not changed and not any(
+            project_operation(actor, project, op)
+            for op in ("edit_project_basics", "update_project_progress")
+        ):
+            raise PermissionDenied
+    elif not manages_projects(actor) and set(data) - {
         "remarks",
         "management_document_url",
         "key_progress",
@@ -218,14 +246,12 @@ def update_project(actor, project_id, data):
 @transaction.atomic
 def reassign_project(actor, project_id, data):
     lock_structure_mutation()
-    require_pmo(actor)
+    if not business_permissions_enabled():
+        require_pmo(actor)
     data = validated(ReassignInput, data)
     pm = valid_pm(data["pm_id"])
     project = project_for_actor(actor, project_id, lock=True)
-    if not project_has_permission(
-        actor, "annotation.change_project", owner_person_id=project.pm_id
-    ):
-        raise PermissionDenied
+    require_project_operation(actor, project, "reassign_project")
     check_version(project, data["version"])
     if project.pm_id == pm.pk:
         raise HttpError(422, "新 PM 与当前 PM 相同")
@@ -248,13 +274,11 @@ def reassign_project(actor, project_id, data):
 @transaction.atomic
 def void_project(actor, project_id, data):
     lock_structure_mutation()
-    require_pmo(actor)
+    if not business_permissions_enabled():
+        require_pmo(actor)
     data = validated(VoidInput, data)
     project = project_for_actor(actor, project_id, lock=True)
-    if not project_has_permission(
-        actor, "annotation.change_project", owner_person_id=project.pm_id
-    ):
-        raise PermissionDenied
+    require_project_operation(actor, project, "void_project")
     check_version(project, data["version"])
     if project.status != ProjectStatus.WAITING_TRIAL:
         raise HttpError(409, "仅待试标项目可以作废")

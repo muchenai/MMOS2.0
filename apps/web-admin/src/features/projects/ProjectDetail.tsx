@@ -43,11 +43,11 @@ function Overview({ project, navigate, canViewFinance }: { project: Project; nav
   </div>;
 }
 
-export function ProjectDetail({ id, manageAll, navigate, section = "overview", stageKey, capabilities }: {
+export function ProjectDetail({ id, navigate, section = "overview", stageKey, capabilities }: {
   id: number; manageAll: boolean; navigate: (path: string) => void; section?: ProjectSection; stageKey?: ProjectStageKey; capabilities?: Capabilities;
 }) {
   const state = useResource(useCallback((signal: AbortSignal) => api.project(id, signal), [id]));
-  const [mode, setMode] = useState<"edit" | "reassign" | "void" | null>(null);
+  const [mode, setMode] = useState<"basics" | "progress" | "reassign" | "void" | null>(null);
   const refresh = () => { setMode(null); state.reload(); };
   if (!state.data) return <ResourceState error={state.error} reload={refresh} />;
   const project = state.data;
@@ -62,11 +62,12 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
   const content = activeSection === "overview" ? <Overview project={project} navigate={navigate} canViewFinance={canViewFinance} />
     : activeSection === "acceptances" ? <ProjectAcceptances projectId={id} navigate={navigate} onChanged={refresh} onDenied={state.deny} />
     : activeSection === "finance" ? canViewFinance ? <ProjectFinance projectId={id} canManage={Boolean(capabilities?.can_manage_settlement)} canRecord={Boolean(capabilities?.can_record_receipt)} onDenied={state.deny} /> : <PageState state="forbidden" />
-    : <ProjectHistoryPanel projectId={id} onDenied={state.deny} />;
-  const tabs = [{ key: "overview", label: "概况" }, { key: "acceptances", label: "分期验收" }, ...(canViewFinance ? [{ key: "finance", label: "开票与回款" }] : []), { key: "history", label: "变更记录" }];
+    : project.can_view_history ? <ProjectHistoryPanel projectId={id} onDenied={state.deny} /> : <PageState state="forbidden" />;
+  const tabs = [{ key: "overview", label: "概况" }, { key: "acceptances", label: "分期验收" }, ...(canViewFinance ? [{ key: "finance", label: "开票与回款" }] : []), ...(project.can_view_history ? [{ key: "history", label: "变更记录" }] : [])];
   return <div className="project-detail-page"><ObjectDetailPage title={project.project_name} actions={<Space wrap>
     <Button onClick={() => navigate("/projects")}>返回项目列表</Button><Button onClick={refresh}>刷新项目</Button>
-    {project.can_edit && <Button onClick={() => setMode("edit")}>编辑资料</Button>}
+    {project.can_edit_basics && <Button onClick={() => setMode("basics")}>维护基础资料</Button>}
+    {project.can_update_progress && <Button onClick={() => setMode("progress")}>更新项目进展</Button>}
     {actions.length > 0 && <Dropdown menu={{ items: actions, onClick: ({ key }) => setMode(key as "reassign" | "void") }} trigger={["click"]}><Button aria-label="更多操作" icon={<MoreOutlined aria-hidden />}>更多操作</Button></Dropdown>}
   </Space>}>
     <Descriptions className="project-detail-summary" size="small" column={{ xs: 1, sm: 2, xl: 4 }} items={[
@@ -78,8 +79,8 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
     {project.can_edit && ["QUOTING", "ESTABLISHED", "OPERATING", "ACCEPTING", "SETTLING"].includes(project.status) && <ProjectLifecycle projectId={id} onChanged={refresh} onDenied={state.deny} />}
     <Tabs activeKey={activeSection} onChange={(key) => navigate(paths[key as ProjectSection])} items={tabs.map((tab) => ({ ...tab, children: tab.key === activeSection ? content : null }))} />
     {activeSection === "finance" && !canViewFinance && <PageState state="forbidden" />}
-    <Modal title={mode === "edit" ? "编辑项目资料" : mode === "reassign" ? "改派 PM" : "作废项目"} open={Boolean(mode)} footer={null} onCancel={() => setMode(null)} destroyOnHidden width={640}>
-      {mode === "edit" ? <ProjectEdit project={project} manageAll={manageAll} onSaved={refresh} onDenied={state.deny} onCancel={() => setMode(null)} /> : mode && <ProjectAction project={project} action={mode} onSaved={refresh} onDenied={state.deny} onCancel={() => setMode(null)} />}
+    <Modal title={mode === "basics" ? "维护基础资料" : mode === "progress" ? "更新项目进展" : mode === "reassign" ? "改派 PM" : "作废项目"} open={Boolean(mode)} footer={null} onCancel={() => setMode(null)} destroyOnHidden width={640}>
+      {mode === "basics" || mode === "progress" ? <ProjectEdit project={project} category={mode} onSaved={refresh} onDenied={state.deny} onCancel={() => setMode(null)} /> : mode && <ProjectAction project={project} action={mode} onSaved={refresh} onDenied={state.deny} onCancel={() => setMode(null)} />}
     </Modal>
   </ObjectDetailPage></div>;
 }

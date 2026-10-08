@@ -36,7 +36,7 @@ from .use_cases.catalog import (
 from .use_cases.creation import create_project
 from .use_cases.delivery import project_delivery_action, project_settlement_summary
 from .use_cases.overview import project_overview, project_overview_summary
-from .use_cases.preflight import project_v1_preflight
+from .use_cases.preflight import permission_conversion_blockers, project_v1_preflight
 from .use_cases.projects import (
     project_detail,
     project_filter_options,
@@ -102,6 +102,7 @@ __all__ = [
     "acceptance_review",
     "acceptance_confirm",
     "acceptance_void",
+    "permission_conversion_blockers",
     "capabilities",
     "customers",
     "options",

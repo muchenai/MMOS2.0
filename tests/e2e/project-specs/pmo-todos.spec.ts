@@ -13,7 +13,7 @@ async function session(browser: Browser, role: string) {
 
 async function write(context: BrowserContext, path: string, data: unknown, method = "POST") {
   const csrf = (await context.cookies()).find((cookie) => cookie.name === "erp_csrftoken")!;
-  const response = await context.request.fetch(path, { method, data, headers: { "X-CSRFToken": csrf.value, Origin: "http://127.0.0.1:4175" } });
+  const response = await context.request.fetch(path, { method, data, headers: { "X-CSRFToken": csrf.value, Origin: `http://127.0.0.1:${process.env.PROJECT_E2E_FRONTEND_PORT}` } });
   expect(response.status(), await response.text()).toBe(200);
   return response.json();
 }

@@ -6,29 +6,43 @@ from django.db import connection
 from django.shortcuts import get_object_or_404
 from ninja.errors import HttpError
 
-from modules.iam.services import project_has_permission
+from modules.iam.services import (
+    business_has_permission,
+    business_permissions_enabled,
+    project_has_permission,
+)
+from modules.organization.services import lock_structure_mutation
 
 from ..models import ProjectTrial, TrialStatus
 from ..project_status import ProjectStatus
 from .access import project_for_actor
+from .trials import trial_operation
 
 
-def require_trial_resource_editor(actor):
-    if not project_has_permission(actor, "annotation.change_project"):
+def require_trial_resource_editor(actor, operation):
+    lock_structure_mutation()
+    if not (
+        business_has_permission(actor, "annotation." + operation)
+        if business_permissions_enabled()
+        else project_has_permission(actor, "annotation.change_project")
+    ):
         raise PermissionDenied
 
 
-def lock_active_trial(actor, trial_id):
+def require_trial_resource_operation(actor, project_id, operation):
+    project = project_for_actor(actor, project_id, lock=True)
+    if not trial_operation(actor, project, operation):
+        raise PermissionDenied
+    return project
+
+
+def lock_active_trial(actor, trial_id, operation):
     pointer = get_object_or_404(
         ProjectTrial.objects.only("id", "project_id"),
         pk=trial_id,
         project__isnull=False,
     )
-    project = project_for_actor(actor, pointer.project_id, lock=True)
-    if not project_has_permission(
-        actor, "annotation.change_project", owner_person_id=project.pm_id
-    ):
-        raise PermissionDenied
+    project = require_trial_resource_operation(actor, pointer.project_id, operation)
     trial = get_object_or_404(
         ProjectTrial.objects.select_for_update(),
         pk=pointer.pk,

@@ -8,21 +8,19 @@ import { useMutation } from "./useResource";
 
 export function ProjectEdit({
   project,
-  manageAll,
+  category,
   onSaved,
   onDenied,
   onCancel,
 }: {
   project: Project;
-  manageAll: boolean;
+  category: "basics" | "progress";
   onSaved: () => void;
   onDenied: (error: Error) => void;
   onCancel: () => void;
 }) {
   const mutation = useMutation(onDenied);
-  const fields = manageAll
-    ? [...projectFields, ...progressFields]
-    : progressFields;
+  const fields = category === "basics" ? projectFields : progressFields;
   return (
     <Form
       layout="vertical"

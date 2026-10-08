@@ -46,9 +46,9 @@ function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => 
       { title: "原因", dataIndex: "reason" },
     ]} />
     {mutation.error && <Alert type="error" showIcon title={mutation.error.message} />}
-    {task.can_review && <Form form={form} layout="vertical" disabled={mutation.pending}>
+    {task.can_review && (task.application.can_approve || task.application.can_return) && <Form form={form} layout="vertical" disabled={mutation.pending}>
       <Form.Item name="reason" label="处理原因" extra="退回时必填；通过时可填写审核意见。"><Input.TextArea rows={3} maxLength={1000} /></Form.Item>
-      <Space><Button type="primary" loading={mutation.pending} onClick={() => review("APPROVE")}>通过并立项</Button><Button danger loading={mutation.pending} onClick={() => review("RETURN")}>退回申请</Button></Space>
+      <Space>{task.application.can_approve && <Button type="primary" loading={mutation.pending} onClick={() => review("APPROVE")}>通过并立项</Button>}{task.application.can_return && <Button danger loading={mutation.pending} onClick={() => review("RETURN")}>退回申请</Button>}</Space>
     </Form>}
   </ObjectDetailPage>;
 }

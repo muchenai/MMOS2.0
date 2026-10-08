@@ -1,0 +1,179 @@
+"""Exact registration, prerequisites, and no implicit settlement authorization."""
+
+from importlib import import_module, util
+
+import pytest
+from django.contrib.auth.models import Permission
+
+from granular_helpers import create_ready_actor, grant_operation
+from modules.iam import services
+from modules.iam.models import AuthorizationBinding, BusinessPermissionCutover, PermissionScope
+from modules.iam.permission_catalog import BUSINESS_CATALOG, LEGACY_CATALOG, catalog_items
+
+# Literal specification table, independent of the registry implementation.
+DEFINITIONS = (
+    ("view_acceptance", "查看验收", "acceptance", "view", "acceptancebatch"),
+    ("create_acceptance", "新建验收", "acceptance", "create", "acceptancebatch"),
+    ("edit_acceptance", "编辑验收", "acceptance", "edit", "acceptancebatch"),
+    ("submit_acceptance", "提交验收", "acceptance", "submit", "acceptancebatch"),
+    ("approve_acceptance", "内部审核通过", "acceptance", "approve", "acceptancebatch"),
+    ("return_acceptance", "内部审核退回", "acceptance", "return", "acceptancebatch"),
+    ("confirm_acceptance", "登记客户通过", "acceptance", "confirm", "acceptancebatch"),
+    (
+        "return_customer_acceptance",
+        "登记客户退回",
+        "acceptance",
+        "customer_return",
+        "acceptancebatch",
+    ),
+    ("void_acceptance", "作废验收", "acceptance", "void", "acceptancebatch"),
+    ("view_acceptance_history", "查看验收历史", "acceptance", "view_history", "acceptancebatch"),
+    ("view_settlement_summary", "查看财务汇总", "settlement_summary", "view", "project"),
+    ("view_settlement_invoice", "查看发票台账", "settlement_invoice", "view", "settlementinvoice"),
+    ("view_settlement_receipt", "查看回款台账", "settlement_receipt", "view", "settlementreceipt"),
+    (
+        "view_settlement_receivable",
+        "查看应收台账",
+        "settlement_receivable",
+        "view",
+        "settlementreceivable",
+    ),
+    ("create_settlement_invoice", "登记发票", "settlement_invoice", "create", "settlementinvoice"),
+    (
+        "reverse_settlement_invoice",
+        "冲销发票",
+        "settlement_invoice",
+        "reverse",
+        "settlementinvoice",
+    ),
+    ("create_settlement_receipt", "登记回款", "settlement_receipt", "create", "settlementreceipt"),
+    (
+        "allocate_settlement_receipt",
+        "分配回款",
+        "settlement_receipt",
+        "allocate",
+        "settlementreceipt",
+    ),
+    (
+        "reverse_settlement_receipt",
+        "冲销回款",
+        "settlement_receipt",
+        "reverse",
+        "settlementreceipt",
+    ),
+    (
+        "reverse_settlement_allocation",
+        "冲销回款分配",
+        "settlement_allocation",
+        "reverse",
+        "receiptallocation",
+    ),
+    ("establish_project", "确认立项", "project", "establish", "project"),
+    ("start_project_execution", "开始执行", "project", "start_execution", "project"),
+    (
+        "request_final_acceptance",
+        "发起最终验收",
+        "project",
+        "request_final_acceptance",
+        "project",
+    ),
+    ("reopen_project_execution", "退回执行", "project", "reopen_execution", "project"),
+    ("start_project_settlement", "进入结算", "project", "start_settlement", "project"),
+    ("close_project", "结项", "project", "close", "project"),
+)
+
+DEPENDENCIES = {
+    "view_acceptance": ("annotation.view_project",),
+    "create_acceptance": ("annotation.view_project",),
+    "edit_acceptance": ("annotation.view_project", "annotation.view_acceptance"),
+    "submit_acceptance": ("annotation.view_project", "annotation.view_acceptance"),
+    "approve_acceptance": ("annotation.view_project", "annotation.view_acceptance"),
+    "return_acceptance": ("annotation.view_project", "annotation.view_acceptance"),
+    "confirm_acceptance": ("annotation.view_project", "annotation.view_acceptance"),
+    "return_customer_acceptance": ("annotation.view_project", "annotation.view_acceptance"),
+    "void_acceptance": ("annotation.view_project", "annotation.view_acceptance"),
+    "view_acceptance_history": ("annotation.view_project", "annotation.view_acceptance"),
+    "view_settlement_summary": ("annotation.view_project",),
+    "view_settlement_invoice": ("annotation.view_project",),
+    "view_settlement_receipt": ("annotation.view_project",),
+    "view_settlement_receivable": ("annotation.view_project",),
+    "create_settlement_invoice": ("annotation.view_project", "annotation.view_settlement_invoice"),
+    "reverse_settlement_invoice": ("annotation.view_project", "annotation.view_settlement_invoice"),
+    "create_settlement_receipt": ("annotation.view_project", "annotation.view_settlement_receipt"),
+    "allocate_settlement_receipt": (
+        "annotation.view_project",
+        "annotation.view_settlement_receipt",
+    ),
+    "reverse_settlement_receipt": ("annotation.view_project", "annotation.view_settlement_receipt"),
+    "reverse_settlement_allocation": (
+        "annotation.view_project",
+        "annotation.view_settlement_receipt",
+    ),
+    "establish_project": ("annotation.view_project",),
+    "start_project_execution": ("annotation.view_project",),
+    "request_final_acceptance": ("annotation.view_project",),
+    "reopen_project_execution": ("annotation.view_project",),
+    "start_project_settlement": ("annotation.view_project",),
+    "close_project": ("annotation.view_project",),
+}
+
+
+@pytest.mark.django_db
+def test_catalog_extends_43_operations_without_automatic_grants():
+    assert len(BUSINESS_CATALOG) == 69
+    assert sum(item.integration_status == "integrated" for item in BUSINESS_CATALOG.values()) == 43
+    assert sum(item.integration_status == "pending" for item in BUSINESS_CATALOG.values()) == 26
+    items = {item["code"]: item for item in catalog_items()}
+    for key, name, object_name, action, owner in DEFINITIONS:
+        item = items["annotation." + key]
+        assert (item["name"], item["object"], item["action"]) == (name, object_name, action)
+        assert item["supported_scopes"] == ["self", "all"]
+        assert item["integration_status"] == "pending"
+        assert not item["deprecated"]
+        permissions = Permission.objects.filter(content_type__app_label="annotation", codename=key)
+        assert list(permissions.values_list("content_type__model", flat=True)) == [owner]
+    assert BusinessPermissionCutover.objects.get(pk=1).mode == "LEGACY"
+    assert AuthorizationBinding.objects.count() == PermissionScope.objects.count() == 0
+
+
+def test_finite_read_dependencies_are_public_and_do_not_require_whole_ledgers():
+    dependency_service = getattr(services, "business_permission_dependencies", None)
+    assert callable(dependency_service), "Missing public settlement read-dependency service"
+    for code, expected in DEPENDENCIES.items():
+        assert dependency_service("annotation." + code) == expected
+    assert dependency_service("annotation.not_registered") == ()
+    assert dependency_service("hr.view_people") == ()
+
+
+@pytest.mark.django_db
+def test_settlement_helper_grants_only_project_read_and_keeps_other_actor_unprivileged(settings):
+    assert util.find_spec("granular_settlement_helpers") is not None, "Missing settlement fixture"
+    context = import_module("granular_settlement_helpers").create_settlement_context(settings)
+    assert context.project.pm_id == context.person.pk
+    assert context.batch.project_id == context.project.pk
+    assert str(context.batch.amount) == "100.00"
+    assert context.other_person.pk != context.person.pk
+    assert services.business_permission_scope(context.actor, "annotation.view_project") == "all"
+    assert services.business_permission_scope(context.other, "annotation.view_project") == "none"
+    for key, *_ in DEFINITIONS:
+        assert services.business_permission_scope(context.actor, "annotation." + key) == "none"
+        assert services.business_permission_scope(context.other, "annotation." + key) == "none"
+    assert PermissionScope.objects.count() == 1
+
+
+@pytest.mark.django_db
+def test_legacy_financial_capabilities_and_deprecated_sources_survive_integration(settings):
+    actor, person = create_ready_actor(settings, suffix="legacy-finance")
+    grant_operation(person, "annotation.view_project", "all")
+    items = {item["code"]: item for item in catalog_items()}
+    for key, expected in (
+        ("view_settlement", ["self", "all"]),
+        ("manage_settlement", ["all"]),
+        ("record_receipt", ["all"]),
+    ):
+        code = "annotation." + key
+        assert code in LEGACY_CATALOG
+        assert LEGACY_CATALOG[code][1] == expected
+        assert items[code]["deprecated"]
+        grant_operation(person, code, "all")
+        assert services.project_permission_scope(actor, code) == "all"

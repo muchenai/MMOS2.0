@@ -252,19 +252,24 @@ function RequirementForm({
 }
 export function RequirementCreate({
   navigate,
+  canViewList,
+  canViewCreatedRecord,
 }: {
   navigate: (path: string) => void;
+  canViewList: boolean;
+  canViewCreatedRecord: boolean;
 }) {
+  const [created, setCreated] = useState<Schema["RequirementOut"]>();
   return (
     <div className="requirement-create-page">
     <ObjectDetailPage
       title="创建需求"
       description="录入客户需求，明确人员安排与交付目标。带 * 的字段为必填项。"
       actions={
-        <Button onClick={() => navigate("/requirements")}>返回需求列表</Button>
+        canViewList ? <Button onClick={() => navigate("/requirements")}>返回需求列表</Button> : <Button onClick={() => navigate("/")}>返回工作台</Button>
       }
     >
-      <RequirementForm onSaved={(row) => navigate(`/requirements/${row.id}`)} />
+      {created ? <Space orientation="vertical"><Alert type="success" title={`需求已创建：${created.name}（${created.requirement_code ?? `#${created.id}`}）`} /><Button onClick={() => setCreated(undefined)}>继续创建需求</Button></Space> : <RequirementForm onSaved={(row) => canViewCreatedRecord ? navigate(`/requirements/${row.id}`) : setCreated(row)} />}
     </ObjectDetailPage>
     </div>
   );
@@ -293,7 +298,7 @@ export function RequirementDetail({
   const claimKey = useRef(claimIdempotencyKey(id));
   const claim = useMutation(state.deny);
   const [editing, setEditing] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
+  const submit = useMutation(state.deny);
   const refresh = () => {
     setEditing(false);
     state.reload();
@@ -328,33 +333,23 @@ export function RequirementDetail({
             返回需求列表
           </Button>
           <Button onClick={refresh}>刷新需求</Button>
-          {!readOnly && row.status !== "AVAILABLE" && row.status !== "CLAIMED" && (
+          {row.can_submit && (
             <Button
-              loading={submitting}
-              onClick={async () => {
-                setSubmitting(true);
-                try {
-                  await api.submitRequirement(row.id, row.version);
-                  refresh();
-                } finally {
-                  setSubmitting(false);
-                }
-              }}
+              loading={submit.pending}
+              onClick={() => void submit.run(() => api.submitRequirement(row.id, row.version), refresh)}
             >
               提交校验
             </Button>
           )}
-          {!readOnly && (
+          {row.can_edit && (
             <Button onClick={() => setEditing(!editing)}>
               {editing ? "取消编辑" : "编辑需求"}
             </Button>
           )}
-          {row.status === "AVAILABLE" && (
+          {row.can_claim && canClaim && (
             <Button
               type="primary"
               loading={claim.pending}
-              disabled={!canClaim}
-              title={!canClaim ? "请先关联有效的内部人员" : undefined}
               onClick={() =>
                 void claim.run(
                   () => api.claimRequirement(row.id, row.version, claimKey.current),
@@ -369,10 +364,11 @@ export function RequirementDetail({
       }
     >
       {row.status === "AVAILABLE" && !canClaim && (
-        <Alert type="info" title="当前账号尚未关联有效的内部人员，关联后可发起立项申请。" />
+        <Alert type="info" title="当前账号不满足发起立项申请的条件，请联系管理员核对权限和人员关联。" />
       )}
       {claim.error && <Alert type="error" title={claim.error.message} />}
-      {!readOnly && editing ? (
+      {submit.error && <Alert type="error" title={submit.error.message} />}
+      {row.can_edit && editing ? (
         <RequirementForm
           key={row.version}
           current={row}
@@ -412,15 +408,18 @@ export function RequirementsList({
   navigate,
   readOnly = false,
   title = "需求列表",
+  canCreate = false,
+  canClaim = false,
 }: {
   navigate: (path: string) => void;
   readOnly?: boolean;
   title?: string;
+  canCreate?: boolean;
+  canClaim?: boolean;
 }) {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState<"ALL" | "DRAFT" | "INCOMPLETE" | "AVAILABLE" | "CLAIMED">(readOnly ? "AVAILABLE" : "ALL");
-  const claimMutation = useMutation();
   const loader = useCallback(
     (signal: AbortSignal) =>
       api.requirements(
@@ -430,12 +429,12 @@ export function RequirementsList({
     [search, page, status],
   );
   const state = useResource(loader);
-  const statusOf = (value?: string) => (value === "ACTIVE" ? "DRAFT" : (value ?? "DRAFT"));
+  const claimMutation = useMutation(state.deny);
   return (
     <EntityListPage
       title={title}
       actions={
-        !readOnly && (
+        canCreate && (
           <Button type="primary" onClick={() => navigate("/requirements/new")}>
             创建需求
           </Button>
@@ -510,13 +509,13 @@ export function RequirementsList({
               dataIndex: "status",
               render: (value: string | undefined) => <EnumTag domain="requirement" value={value ?? "DRAFT"} />,
             },
-            ...(readOnly
+            ...(canClaim
               ? [
                   {
                     title: "操作",
                     key: "actions",
                     render: (_: unknown, row: Schema["RequirementListItem"]) =>
-                      statusOf(row.status) === "AVAILABLE" ? (
+                      row.can_claim ? (
                         <Button
                           loading={claimMutation.pending}
                           onClick={() =>

@@ -2,22 +2,47 @@
 
 from django.db.models import CharField, F, Value
 
-from modules.iam.services import active_person_id
+from modules.iam.services import (
+    active_person_id,
+    business_has_permission,
+    business_permissions_enabled,
+)
 
-from ..models import ProjectRequirement
+from ..models import ProjectInitiationRequest, ProjectRequirement
+from .access import scoped_rows
 from .applications import visible_applications
 from .catalog import visible_available_requirements
 
 
 def application_candidates(actor, *, search="", offset=0, limit=50):
     # Apply the existing permission scope before combining either source.
-    drafts = visible_applications(actor, search=search, stage="ACTIONABLE").filter(
-        project__isnull=True
-    )
+    granular = business_permissions_enabled()
+    drafts = (
+        visible_applications(actor, search=search, stage="ACTIONABLE")
+        if not granular or business_has_permission(actor, "annotation.view_application")
+        else ProjectInitiationRequest.objects.none()
+    ).filter(project__isnull=True)
+    if granular:
+        drafts = scoped_rows(actor, drafts, "annotation.edit_application", "responsible_pm_id")
     can_claim = bool(active_person_id(actor))
+    pool_visible = not granular or any(
+        business_has_permission(actor, "annotation." + op)
+        for op in ("view_available_requirements", "view_all_requirements")
+    )
+    if granular:
+        can_claim = (
+            can_claim
+            and pool_visible
+            and business_has_permission(
+                actor, "annotation.claim_requirement", owner_person_id=active_person_id(actor)
+            )
+            and business_has_permission(
+                actor, "annotation.view_application", owner_person_id=active_person_id(actor)
+            )
+        )
     requirements = (
         visible_available_requirements(actor, search=search)
-        if can_claim
+        if (pool_visible if granular else can_claim)
         else ProjectRequirement.objects.none()
     )
     requirement_keys = (

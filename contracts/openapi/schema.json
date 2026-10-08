@@ -908,6 +908,10 @@
       },
       "ApprovalApplicationOut": {
         "properties": {
+          "can_approve": {
+            "title": "Can Approve",
+            "type": "boolean"
+          },
           "can_convert_to_direct": {
             "title": "Can Convert To Direct",
             "type": "boolean"
@@ -918,6 +922,10 @@
           },
           "can_edit": {
             "title": "Can Edit",
+            "type": "boolean"
+          },
+          "can_return": {
+            "title": "Can Return",
             "type": "boolean"
           },
           "can_review": {
@@ -1059,6 +1067,8 @@
           "can_edit",
           "can_withdraw",
           "can_review",
+          "can_approve",
+          "can_return",
           "can_submit",
           "can_direct_initiate",
           "can_convert_to_direct",
@@ -1258,6 +1268,39 @@
         "title": "AssignmentInput",
         "type": "object"
       },
+      "AssignmentOptions": {
+        "additionalProperties": false,
+        "properties": {
+          "departments": {
+            "items": {
+              "$ref": "#/components/schemas/MinimalOption"
+            },
+            "title": "Departments",
+            "type": "array"
+          },
+          "managers": {
+            "items": {
+              "$ref": "#/components/schemas/MinimalOption"
+            },
+            "title": "Managers",
+            "type": "array"
+          },
+          "positions": {
+            "items": {
+              "$ref": "#/components/schemas/MinimalOption"
+            },
+            "title": "Positions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "departments",
+          "positions",
+          "managers"
+        ],
+        "title": "AssignmentOptions",
+        "type": "object"
+      },
       "AssignmentOut": {
         "additionalProperties": false,
         "properties": {
@@ -1367,9 +1410,17 @@
       },
       "AuthorizationCatalogItem": {
         "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
           "code": {
             "title": "Code",
             "type": "string"
+          },
+          "deprecated": {
+            "title": "Deprecated",
+            "type": "boolean"
           },
           "integration_status": {
             "title": "Integration Status",
@@ -1381,6 +1432,10 @@
           },
           "name": {
             "title": "Name",
+            "type": "string"
+          },
+          "object": {
+            "title": "Object",
             "type": "string"
           },
           "supported_scopes": {
@@ -1396,7 +1451,10 @@
           "name",
           "module",
           "supported_scopes",
-          "integration_status"
+          "integration_status",
+          "object",
+          "action",
+          "deprecated"
         ],
         "title": "AuthorizationCatalogItem",
         "type": "object"
@@ -1975,6 +2033,10 @@
             "title": "Is Active",
             "type": "boolean"
           },
+          "is_legacy_source": {
+            "title": "Is Legacy Source",
+            "type": "boolean"
+          },
           "kind": {
             "enum": [
               "role",
@@ -2084,7 +2146,8 @@
         },
         "required": [
           "kind",
-          "reason"
+          "reason",
+          "is_legacy_source"
         ],
         "title": "AuthorizationRecord",
         "type": "object"
@@ -2787,6 +2850,22 @@
             "title": "Manage Person Links",
             "type": "boolean"
           },
+          "operations": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "title": "Operations",
+            "type": "object"
+          },
+          "permissions_mode": {
+            "default": "LEGACY",
+            "enum": [
+              "LEGACY",
+              "GRANULAR"
+            ],
+            "title": "Permissions Mode",
+            "type": "string"
+          },
           "person_id": {
             "anyOf": [
               {
@@ -3008,6 +3087,25 @@
           "reason"
         ],
         "title": "DeliveryAction",
+        "type": "object"
+      },
+      "DepartmentOption": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "DepartmentOption",
         "type": "object"
       },
       "DepartmentPreview": {
@@ -3262,6 +3360,11 @@
       },
       "InitiationApplicationOut": {
         "properties": {
+          "can_approve": {
+            "default": false,
+            "title": "Can Approve",
+            "type": "boolean"
+          },
           "can_convert_to_direct": {
             "title": "Can Convert To Direct",
             "type": "boolean"
@@ -3272,6 +3375,16 @@
           },
           "can_edit": {
             "title": "Can Edit",
+            "type": "boolean"
+          },
+          "can_force_withdraw": {
+            "default": false,
+            "title": "Can Force Withdraw",
+            "type": "boolean"
+          },
+          "can_return": {
+            "default": false,
+            "title": "Can Return",
             "type": "boolean"
           },
           "can_review": {
@@ -3523,6 +3636,25 @@
         "title": "LoggedOut",
         "type": "object"
       },
+      "MinimalOption": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "MinimalOption",
+        "type": "object"
+      },
       "OperationEntry": {
         "properties": {
           "action": {
@@ -3695,6 +3827,39 @@
           "organization_type"
         ],
         "title": "OrganizationOut",
+        "type": "object"
+      },
+      "OrganizationUpdateInput": {
+        "additionalProperties": false,
+        "properties": {
+          "organization_name": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Organization Name",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "INACTIVE"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "title": "OrganizationUpdateInput",
         "type": "object"
       },
       "ParentSummary": {
@@ -3896,6 +4061,33 @@
         "title": "PersonOut",
         "type": "object"
       },
+      "PersonUpdateInput": {
+        "additionalProperties": false,
+        "properties": {
+          "employee_no": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Employee No",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "INACTIVE"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "title": "PersonUpdateInput",
+        "type": "object"
+      },
       "PositionInput": {
         "additionalProperties": false,
         "properties": {
@@ -3971,6 +4163,32 @@
           "position_type"
         ],
         "title": "PositionOut",
+        "type": "object"
+      },
+      "PositionUpdateInput": {
+        "additionalProperties": false,
+        "properties": {
+          "organization_id": {
+            "exclusiveMinimum": 0,
+            "title": "Organization Id",
+            "type": "integer"
+          },
+          "position_name": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Position Name",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "INACTIVE"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "title": "PositionUpdateInput",
         "type": "object"
       },
       "PricingMethod": {
@@ -4121,7 +4339,14 @@
       "ProjectHistory": {
         "properties": {
           "application": {
-            "$ref": "#/components/schemas/ApplicationOut"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApplicationOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "operations": {
             "items": {
@@ -4161,8 +4386,28 @@
             "title": "Can Edit",
             "type": "boolean"
           },
+          "can_edit_basics": {
+            "default": false,
+            "title": "Can Edit Basics",
+            "type": "boolean"
+          },
           "can_reassign": {
             "title": "Can Reassign",
+            "type": "boolean"
+          },
+          "can_update_progress": {
+            "default": false,
+            "title": "Can Update Progress",
+            "type": "boolean"
+          },
+          "can_view_history": {
+            "default": false,
+            "title": "Can View History",
+            "type": "boolean"
+          },
+          "can_view_trial": {
+            "default": false,
+            "title": "Can View Trial",
             "type": "boolean"
           },
           "can_void": {
@@ -5196,6 +5441,21 @@
             "title": "Business Type",
             "type": "string"
           },
+          "can_claim": {
+            "default": false,
+            "title": "Can Claim",
+            "type": "boolean"
+          },
+          "can_edit": {
+            "default": false,
+            "title": "Can Edit",
+            "type": "boolean"
+          },
+          "can_submit": {
+            "default": false,
+            "title": "Can Submit",
+            "type": "boolean"
+          },
           "confidentiality_level": {
             "title": "Confidentiality Level",
             "type": "string"
@@ -5277,6 +5537,21 @@
             "minLength": 1,
             "title": "Business Type",
             "type": "string"
+          },
+          "can_claim": {
+            "default": false,
+            "title": "Can Claim",
+            "type": "boolean"
+          },
+          "can_edit": {
+            "default": false,
+            "title": "Can Edit",
+            "type": "boolean"
+          },
+          "can_submit": {
+            "default": false,
+            "title": "Can Submit",
+            "type": "boolean"
           },
           "claim_deadline": {
             "anyOf": [
@@ -7093,8 +7368,28 @@
             "title": "Can Complete Retrospective",
             "type": "boolean"
           },
+          "can_correct_result": {
+            "default": false,
+            "title": "Can Correct Result",
+            "type": "boolean"
+          },
           "can_record_result": {
             "title": "Can Record Result",
+            "type": "boolean"
+          },
+          "can_request_recommendation": {
+            "default": false,
+            "title": "Can Request Recommendation",
+            "type": "boolean"
+          },
+          "can_request_recruitment": {
+            "default": false,
+            "title": "Can Request Recruitment",
+            "type": "boolean"
+          },
+          "can_request_secondment": {
+            "default": false,
+            "title": "Can Request Secondment",
             "type": "boolean"
           },
           "can_start_retrospective": {
@@ -14624,6 +14919,100 @@
         ]
       }
     },
+    "/api/v1/hr/assignment-options": {
+      "get": {
+        "operationId": "modules_hr_api_assignment_options",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "organization_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Organization Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssignmentOptions"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Assignment Options",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
     "/api/v1/hr/people": {
       "get": {
         "operationId": "modules_hr_api_people",
@@ -14838,7 +15227,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PersonInput"
+                "$ref": "#/components/schemas/PersonUpdateInput"
               }
             }
           },
@@ -16744,6 +17133,87 @@
         ]
       }
     },
+    "/api/v1/organization/department-options": {
+      "get": {
+        "operationId": "modules_organization_api_department_options",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DepartmentOption"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Department Options",
+        "tags": [
+          "organization"
+        ]
+      }
+    },
     "/api/v1/organization/departments": {
       "get": {
         "operationId": "modules_organization_api_departments",
@@ -16928,7 +17398,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/OrganizationInput"
+                "$ref": "#/components/schemas/OrganizationUpdateInput"
               }
             }
           },
@@ -17208,7 +17678,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PositionInput"
+                "$ref": "#/components/schemas/PositionUpdateInput"
               }
             }
           },

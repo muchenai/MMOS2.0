@@ -1020,6 +1020,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hr/assignment-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Assignment Options */
+        get: operations["modules_hr_api_assignment_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hr/people": {
         parameters: {
             query?: never;
@@ -1412,6 +1429,23 @@ export interface paths {
         head?: never;
         /** Resolve Directory Item */
         patch: operations["modules_integration_api_resolve_directory_item"];
+        trace?: never;
+    };
+    "/api/v1/organization/department-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Department Options */
+        get: operations["modules_organization_api_department_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/organization/departments": {
@@ -1816,12 +1850,16 @@ export interface components {
         };
         /** ApprovalApplicationOut */
         ApprovalApplicationOut: {
+            /** Can Approve */
+            can_approve: boolean;
             /** Can Convert To Direct */
             can_convert_to_direct: boolean;
             /** Can Direct Initiate */
             can_direct_initiate: boolean;
             /** Can Edit */
             can_edit: boolean;
+            /** Can Return */
+            can_return: boolean;
             /** Can Review */
             can_review: boolean;
             /** Can Submit */
@@ -1921,6 +1959,15 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** AssignmentOptions */
+        AssignmentOptions: {
+            /** Departments */
+            departments: components["schemas"]["MinimalOption"][];
+            /** Managers */
+            managers: components["schemas"]["MinimalOption"][];
+            /** Positions */
+            positions: components["schemas"]["MinimalOption"][];
+        };
         /** AssignmentOut */
         AssignmentOut: {
             /** Assignment Id */
@@ -1956,14 +2003,20 @@ export interface components {
         };
         /** AuthorizationCatalogItem */
         AuthorizationCatalogItem: {
+            /** Action */
+            action: string;
             /** Code */
             code: string;
+            /** Deprecated */
+            deprecated: boolean;
             /** Integration Status */
             integration_status: string;
             /** Module */
             module: string;
             /** Name */
             name: string;
+            /** Object */
+            object: string;
             /** Supported Scopes */
             supported_scopes: string[];
         };
@@ -2179,6 +2232,8 @@ export interface components {
              * @default true
              */
             is_active: boolean;
+            /** Is Legacy Source */
+            is_legacy_source: boolean;
             /**
              * Kind
              * @enum {string}
@@ -2479,6 +2534,16 @@ export interface components {
             manage_permission_management: boolean;
             /** Manage Person Links */
             manage_person_links: boolean;
+            /** Operations */
+            operations?: {
+                [key: string]: boolean;
+            };
+            /**
+             * Permissions Mode
+             * @default LEGACY
+             * @enum {string}
+             */
+            permissions_mode: "LEGACY" | "GRANULAR";
             /** Person Id */
             person_id: number | null;
             /**
@@ -2564,6 +2629,13 @@ export interface components {
             scope_complete: boolean;
             /** Version */
             version: number;
+        };
+        /** DepartmentOption */
+        DepartmentOption: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
         };
         /** DepartmentPreview */
         DepartmentPreview: {
@@ -2654,12 +2726,27 @@ export interface components {
         };
         /** InitiationApplicationOut */
         InitiationApplicationOut: {
+            /**
+             * Can Approve
+             * @default false
+             */
+            can_approve: boolean;
             /** Can Convert To Direct */
             can_convert_to_direct: boolean;
             /** Can Direct Initiate */
             can_direct_initiate: boolean;
             /** Can Edit */
             can_edit: boolean;
+            /**
+             * Can Force Withdraw
+             * @default false
+             */
+            can_force_withdraw: boolean;
+            /**
+             * Can Return
+             * @default false
+             */
+            can_return: boolean;
             /** Can Review */
             can_review: boolean;
             /** Can Submit */
@@ -2739,6 +2826,13 @@ export interface components {
             /** Ok */
             ok: boolean;
         };
+        /** MinimalOption */
+        MinimalOption: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
         /** OperationEntry */
         OperationEntry: {
             /** Action */
@@ -2809,6 +2903,18 @@ export interface components {
              */
             status: "ACTIVE" | "INACTIVE";
         };
+        /** OrganizationUpdateInput */
+        OrganizationUpdateInput: {
+            /** Organization Name */
+            organization_name?: string;
+            /** Parent Id */
+            parent_id?: number | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status?: "ACTIVE" | "INACTIVE";
+        };
         /** ParentSummary */
         ParentSummary: {
             /** Project Code */
@@ -2866,6 +2972,18 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** PersonUpdateInput */
+        PersonUpdateInput: {
+            /** Employee No */
+            employee_no?: string;
+            /** Name */
+            name?: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status?: "ACTIVE" | "INACTIVE";
+        };
         /** PositionInput */
         PositionInput: {
             /** Organization Id */
@@ -2897,6 +3015,18 @@ export interface components {
              * @enum {string}
              */
             status: "ACTIVE" | "INACTIVE";
+        };
+        /** PositionUpdateInput */
+        PositionUpdateInput: {
+            /** Organization Id */
+            organization_id?: number;
+            /** Position Name */
+            position_name?: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status?: "ACTIVE" | "INACTIVE";
         };
         /**
          * PricingMethod
@@ -2953,7 +3083,7 @@ export interface components {
         };
         /** ProjectHistory */
         ProjectHistory: {
-            application: components["schemas"]["ApplicationOut"];
+            application: components["schemas"]["ApplicationOut"] | null;
             /** Operations */
             operations: components["schemas"]["OperationEntry"][];
             /** Statuses */
@@ -2970,8 +3100,28 @@ export interface components {
             business_type: string;
             /** Can Edit */
             can_edit: boolean;
+            /**
+             * Can Edit Basics
+             * @default false
+             */
+            can_edit_basics: boolean;
             /** Can Reassign */
             can_reassign: boolean;
+            /**
+             * Can Update Progress
+             * @default false
+             */
+            can_update_progress: boolean;
+            /**
+             * Can View History
+             * @default false
+             */
+            can_view_history: boolean;
+            /**
+             * Can View Trial
+             * @default false
+             */
+            can_view_trial: boolean;
             /** Can Void */
             can_void: boolean;
             /** Confidentiality Level */
@@ -3325,6 +3475,21 @@ export interface components {
         RequirementListItem: {
             /** Business Type */
             business_type: string;
+            /**
+             * Can Claim
+             * @default false
+             */
+            can_claim: boolean;
+            /**
+             * Can Edit
+             * @default false
+             */
+            can_edit: boolean;
+            /**
+             * Can Submit
+             * @default false
+             */
+            can_submit: boolean;
             /** Confidentiality Level */
             confidentiality_level: string;
             /** Customer Id */
@@ -3351,6 +3516,21 @@ export interface components {
             business_tags: string;
             /** Business Type */
             business_type: string;
+            /**
+             * Can Claim
+             * @default false
+             */
+            can_claim: boolean;
+            /**
+             * Can Edit
+             * @default false
+             */
+            can_edit: boolean;
+            /**
+             * Can Submit
+             * @default false
+             */
+            can_submit: boolean;
             /** Claim Deadline */
             claim_deadline?: string | null;
             /**
@@ -4065,8 +4245,28 @@ export interface components {
         TrialOut: {
             /** Can Complete Retrospective */
             can_complete_retrospective: boolean;
+            /**
+             * Can Correct Result
+             * @default false
+             */
+            can_correct_result: boolean;
             /** Can Record Result */
             can_record_result: boolean;
+            /**
+             * Can Request Recommendation
+             * @default false
+             */
+            can_request_recommendation: boolean;
+            /**
+             * Can Request Recruitment
+             * @default false
+             */
+            can_request_recruitment: boolean;
+            /**
+             * Can Request Secondment
+             * @default false
+             */
+            can_request_secondment: boolean;
             /** Can Start Retrospective */
             can_start_retrospective: boolean;
             /** Failure Reason */
@@ -8916,6 +9116,73 @@ export interface operations {
             };
         };
     };
+    modules_hr_api_assignment_options: {
+        parameters: {
+            query?: {
+                organization_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignmentOptions"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_hr_api_people: {
         parameters: {
             query?: {
@@ -9065,7 +9332,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PersonInput"];
+                "application/json": components["schemas"]["PersonUpdateInput"];
             };
         };
         responses: {
@@ -10455,6 +10722,71 @@ export interface operations {
             };
         };
     };
+    modules_organization_api_department_options: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartmentOption"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_organization_api_departments: {
         parameters: {
             query?: never;
@@ -10600,7 +10932,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["OrganizationInput"];
+                "application/json": components["schemas"]["OrganizationUpdateInput"];
             };
         };
         responses: {
@@ -10807,7 +11139,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PositionInput"];
+                "application/json": components["schemas"]["PositionUpdateInput"];
             };
         };
         responses: {

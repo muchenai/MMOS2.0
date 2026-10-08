@@ -1,3 +1,4 @@
+import { legacyCapabilities, requirementFixture } from "../../test/fixtures";
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { RequirementCreate, RequirementDetail, RequirementsList } from "./RequirementsPage";
@@ -11,6 +12,7 @@ vi.mock("../../shared/api/client", () => ({
 const rows = [
   {
     id: 1,
+    can_edit: true, can_submit: true, can_claim: false,
     requirement_code: "REQ-001",
     name: "待补充需求",
     customer_id: 1,
@@ -21,6 +23,7 @@ const rows = [
   },
   {
     id: 2,
+    can_edit: false, can_submit: false, can_claim: true,
     requirement_code: "REQ-002",
     name: "可承接需求",
     customer_id: 2,
@@ -31,6 +34,7 @@ const rows = [
   },
   {
     id: 3,
+    can_edit: false, can_submit: false, can_claim: false,
     requirement_code: "REQ-003",
     name: "已承接需求",
     customer_id: 3,
@@ -106,7 +110,7 @@ it("distinguishes actionable and claimed requirements and hides the technical ve
 it("starts an application from an available PM requirement detail", async () => {
   const navigate = vi.fn();
   get.mockResolvedValue({
-    data: { ...rows[1], source_text: "", pricing_method: "按量" },
+    data: { ...requirementFixture, ...rows[1], source_text: "", pricing_method: "按量" },
     response: new Response(),
   });
   post.mockResolvedValue({ data: { id: 9, status: "EDITING" }, response: new Response() });
@@ -130,7 +134,7 @@ it("starts an application from an available PM requirement detail", async () => 
 
 it("allows a PM to open the requirement detail route", async () => {
   get.mockResolvedValue({
-    data: { ...rows[1], source_text: "", pricing_method: "按量" },
+    data: { ...requirementFixture, ...rows[1], source_text: "", pricing_method: "按量" },
     response: new Response(),
   });
   render(
@@ -138,7 +142,7 @@ it("allows a PM to open the requirement detail route", async () => {
       path="/requirements/2"
       navigate={vi.fn()}
       userId={7}
-      capabilities={{
+      capabilities={{ ...legacyCapabilities,
         can_direct_create_project: false,
         can_view_projects: true,
         can_edit_projects: false,
@@ -155,7 +159,7 @@ it("allows a PM to open the requirement detail route", async () => {
 
 it("lets a linked administrator start an application from the editable requirement detail", async () => {
   get.mockResolvedValue({
-    data: { ...rows[1], source_text: "客户原文", pricing_method: "按量" },
+    data: { ...requirementFixture, ...rows[1], can_edit: true, source_text: "客户原文", pricing_method: "按量" },
     response: new Response(),
   });
   post.mockResolvedValue({ data: { id: 12, status: "EDITING" }, response: new Response() });
@@ -165,7 +169,7 @@ it("lets a linked administrator start an application from the editable requireme
       path="/requirements/2"
       navigate={navigate}
       userId={7}
-      capabilities={{
+      capabilities={{ ...legacyCapabilities,
         can_direct_create_project: false,
         can_view_projects: true,
         can_edit_projects: true,
@@ -188,7 +192,7 @@ it("lets a linked administrator start an application from the editable requireme
 
 it("shows why an administrator without an internal person link cannot start an application", async () => {
   get.mockResolvedValue({
-    data: { ...rows[1], source_text: "客户原文", pricing_method: "按量" },
+    data: { ...requirementFixture, ...rows[1], source_text: "客户原文", pricing_method: "按量" },
     response: new Response(),
   });
   render(
@@ -196,7 +200,7 @@ it("shows why an administrator without an internal person link cannot start an a
       path="/requirements/2"
       navigate={vi.fn()}
       userId={7}
-      capabilities={{
+      capabilities={{ ...legacyCapabilities,
         can_direct_create_project: false,
         can_view_projects: true,
         can_edit_projects: true,
@@ -208,18 +212,22 @@ it("shows why an administrator without an internal person link cannot start an a
       }}
     />,
   );
-  expect(await screen.findByRole("button", { name: "发起立项申请" })).toBeDisabled();
-  expect(screen.getByRole("button", { name: "发起立项申请" })).toHaveAttribute(
-    "title",
-    "请先关联有效的内部人员",
-  );
-  expect(screen.getByText("当前账号尚未关联有效的内部人员，关联后可发起立项申请。")).toBeInTheDocument();
+  expect(await screen.findByText("当前账号不满足发起立项申请的条件，请联系管理员核对权限和人员关联。")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "发起立项申请" })).not.toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
+});
+
+it("does not diagnose a missing identity when a linked actor cannot claim", async () => {
+  get.mockResolvedValue({ data: { ...requirementFixture, ...rows[1], can_claim: false }, response: new Response() });
+  render(<BusinessPages path="/requirements/2" navigate={vi.fn()} userId={7} capabilities={{ ...legacyCapabilities, permissions_mode: "GRANULAR", person_id: 5, operations: { "annotation.view_available_requirements": true } }} />);
+  expect(await screen.findByText("当前账号不满足发起立项申请的条件，请联系管理员核对权限和人员关联。")).toBeInTheDocument();
+  expect(screen.queryByText(/尚未关联有效的内部人员/)).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "发起立项申请" })).not.toBeInTheDocument();
 });
 
 it("reuses its claim key after a failed attempt", async () => {
   get.mockResolvedValue({
-    data: { ...rows[1], source_text: "", pricing_method: "按量" },
+    data: { ...requirementFixture, ...rows[1], source_text: "", pricing_method: "按量" },
     response: new Response(),
   });
   post.mockRejectedValueOnce(new Error("需求已更新，请刷新后重试"));
@@ -244,7 +252,7 @@ it("recognizes labeled source text and saves the original with the selected cust
     data: { id: 19, version: 1, status: "ACTIVE" },
     response: new Response(),
   });
-  render(<RequirementCreate navigate={navigate} />);
+  render(<RequirementCreate navigate={navigate} canViewList canViewCreatedRecord />);
 
   const source = "需求ID：REQ-2026-001\n项目名称：语音标注\n客户：原文客户\n业务类型：标注\n计价方式：计件\n需求人数：12人\n人员画像：需有语音经验";
   fireEvent.change(screen.getByRole("textbox", { name: "原始需求文字" }), {
@@ -288,7 +296,7 @@ it("keeps hand-entered fields and does not choose an ambiguous customer", async 
     },
     response: new Response(),
   });
-  render(<RequirementCreate navigate={vi.fn()} />);
+  render(<RequirementCreate navigate={vi.fn()} canViewList canViewCreatedRecord />);
   fireEvent.change(screen.getByRole("textbox", { name: "需求名称" }), {
     target: { value: "人工确认名称" },
   });
@@ -314,7 +322,7 @@ it("does not treat an option without a customer-name separator as an exact match
     data: { count: 1, items: [{ id: 7, label: "XX原文客户" }] },
     response: new Response(),
   });
-  render(<RequirementCreate navigate={vi.fn()} />);
+  render(<RequirementCreate navigate={vi.fn()} canViewList canViewCreatedRecord />);
   fireEvent.change(screen.getByRole("textbox", { name: "原始需求文字" }), {
     target: { value: "客户：原文客户" },
   });
@@ -324,13 +332,14 @@ it("does not treat an option without a customer-name separator as an exact match
 }, 60000);
 
 const availableDetail = {
+  ...requirementFixture,
   ...rows[1],
   pricing_method: "按量",
   source_text: "只给 PMO 的客户原文",
 };
 
 it("keeps historical pricing readable and asks for a standard choice when editing", async () => {
-  get.mockResolvedValue({ data: availableDetail, response: new Response() });
+  get.mockResolvedValue({ data: { ...availableDetail, can_edit: true }, response: new Response() });
   patch.mockImplementation(() => {
     const updated = { ...availableDetail, pricing_method: "包月", version: 2 };
     get.mockResolvedValue({ data: updated, response: new Response() });
@@ -442,7 +451,7 @@ it("shows a claim conflict and keeps the PM on requirement detail", async () => 
 
 it("preserves PMO editing and submit validation on requirement detail", async () => {
   get.mockResolvedValue({
-    data: { ...availableDetail, status: "INCOMPLETE" },
+    data: { ...availableDetail, status: "INCOMPLETE", can_edit: true, can_submit: true, can_claim: false },
     response: new Response(),
   });
   render(<RequirementDetail id={2} navigate={vi.fn()} canClaim />);

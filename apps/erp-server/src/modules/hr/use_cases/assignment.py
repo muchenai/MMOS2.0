@@ -13,8 +13,12 @@ from modules.organization.models import Organization, Position
 from modules.organization.services import lock_structure_mutation
 
 
-def _require_assignment_admin(actor):
-    if not actor.is_active or not actor.has_perm("hr.manage_assignment"):
+def _require_assignment_admin(actor, operation):
+    from modules.iam.services import business_permissions_enabled, require_business_permission
+
+    if business_permissions_enabled():
+        require_business_permission(actor, "hr." + operation)
+    elif not actor or not actor.is_active or not actor.has_perm("hr.manage_assignment"):
         raise PermissionDenied
 
 
@@ -82,8 +86,8 @@ def _replace_primary_assignment(
 
 @transaction.atomic
 def change_primary_assignment(actor, person_id, organization_id, position_id, manager_id, reason):
-    _require_assignment_admin(actor)
     lock_structure_mutation()
+    _require_assignment_admin(actor, "change_primary_assignment")
     reason = str(reason).strip()
     if not reason or len(reason) > 1000:
         raise HttpError(422, "请填写不超过 1000 字的调整原因")
@@ -105,8 +109,8 @@ def change_primary_assignment(actor, person_id, organization_id, position_id, ma
 
 
 def assignment_history(actor, person_id):
-    _require_assignment_admin(actor)
-    get_object_or_404(Person, pk=person_id)
+    _require_assignment_admin(actor, "view_assignment_history")
+    get_object_or_404(Person.objects.only("person_id"), pk=person_id)
     return list(
         EmploymentAssignment.objects.filter(person_id=person_id, is_primary=True)
         .select_related("organization", "position", "manager", "changed_by")
@@ -126,6 +130,29 @@ def assignment_history(actor, person_id):
             "change_reason",
         )
     )
+
+
+def assignment_options(actor, *, organization_id=None):
+    """Action-qualified IDs/names only; never implies full master-data read access."""
+    from django.db.models import F
+
+    from modules.organization.services import department_options
+
+    _require_assignment_admin(actor, "change_primary_assignment")
+    positions = Position.objects.filter(status="ACTIVE", organization__status="ACTIVE")
+    if organization_id is not None:
+        positions = positions.filter(organization_id=organization_id)
+    return {
+        "departments": department_options(actor),
+        "positions": list(
+            positions.order_by("position_id").values(id=F("position_id"), name=F("position_name"))
+        ),
+        "managers": list(
+            Person.objects.filter(status="ACTIVE")
+            .order_by("person_id")
+            .values("name", id=F("person_id"))
+        ),
+    }
 
 
 @transaction.atomic

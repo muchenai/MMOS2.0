@@ -213,14 +213,14 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
         await pm1.context.request.patch(`${base}projects/${child.id}`, {
           headers: {
             "X-CSRFToken": csrf.value,
-            Origin: "http://127.0.0.1:4175",
+            Origin: `http://127.0.0.1:${process.env.PROJECT_E2E_FRONTEND_PORT}`,
           },
           data: { version: child.version, project_name: "PM不得修改名称" },
         })
       ).status(),
     ).toBe(403);
     await pm1.page
-      .getByRole("button", { name: "编辑资料", exact: true })
+      .getByRole("button", { name: "更新项目进展", exact: true })
       .click();
     await expect(pm1.page.getByLabel("项目名称", { exact: true })).toHaveCount(
       0,
@@ -343,7 +343,7 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
       pmo.page.getByText("创建申请快照", { exact: true }),
     ).toBeVisible();
     await expect(
-      pmo.page.getByRole("button", { name: "编辑资料", exact: true }),
+      pmo.page.getByRole("button", { name: "更新项目进展", exact: true }),
     ).toHaveCount(0);
     const history = await (
       await pmo.context.request.get(`${base}projects/${child.id}/history`)

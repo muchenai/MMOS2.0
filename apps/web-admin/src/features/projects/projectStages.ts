@@ -23,7 +23,7 @@ export function hasTrialDetail(status: Project["status"]) {
   return ["TRIAL", "TRIAL_SUCCEEDED", "TRIAL_FAILED", "RETROSPECTIVE", "QUOTING", "ENDED"].includes(status);
 }
 
-export function projectStageItems(project: Pick<Project, "project_id" | "status">): StageProgressItem[] {
+export function projectStageItems(project: Pick<Project, "project_id" | "status" | "can_view_trial">): StageProgressItem[] {
   const { project_id: id, status } = project;
   return projectStages.map(({ key, label }): StageProgressItem => {
     let tone: StageProgressItem["tone"] = "pending";
@@ -42,7 +42,7 @@ export function projectStageItems(project: Pick<Project, "project_id" | "status"
     }
     if (key === "closure" && status === "CLOSED") { tone = "complete"; stateLabel = "已结项"; }
     return { key, label, tone, stateLabel,
-      href: key === "acceptance" ? `/projects/${id}/acceptances` : key === "settlement" ? `/projects/${id}/finance` : key === "trial" && hasTrialDetail(status) ? `/trials/${id}` : key === "initiation" ? `/projects/${id}/history` : `/projects/${id}`,
+      href: key === "acceptance" ? `/projects/${id}/acceptances` : key === "settlement" ? `/projects/${id}/finance` : key === "trial" && project.can_view_trial && hasTrialDetail(status) ? `/trials/${id}` : key === "trial" ? `/projects/${id}/stages/trial` : key === "initiation" ? `/projects/${id}/history` : `/projects/${id}`,
     };
   });
 }

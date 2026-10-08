@@ -1,5 +1,6 @@
 import type { NavigationItem } from "@mmos/ui";
 import type { Capabilities } from "../features/projects/api";
+import { canViewRequirements, hasBusinessAccess } from "../features/projects/permissions";
 import { activeNavigationKey } from "./router";
 
 export interface NavigationContext {
@@ -19,33 +20,34 @@ export function buildNavigation({
     { key: "/account", label: "我的账号" },
   ];
 
-  if (capabilities.can_view_projects || capabilities.manage_all_projects) {
+  const can = (code: string) => hasBusinessAccess(capabilities, code);
+  if (canViewRequirements(capabilities)) {
     projectItems.push({ key: "/requirements", label: "需求列表" });
   }
-  if (capabilities.can_view_projects) {
+  if (can("annotation.view_project")) {
     projectItems.push({ key: "/projects", label: "项目主库" });
-    projectItems.push({
-      key: "project-management",
-      label: "项目管理",
-      children: [
-        { key: "/applications", label: "立项申请" },
-        { key: "/trials", label: "试标管理" },
-        { key: "/quotations", label: "报价管理" },
-        { key: "/acceptances", label: "验收管理" },
-      ],
-    });
     if (capabilities.can_view_settlement) {
       financeItems.push({ key: "/invoices", label: "开票台账" }, { key: "/receipts", label: "收款台账" });
     }
   }
+  const management = [
+    ...(can("annotation.view_application") ? [{ key: "/applications", label: "立项申请" }] : []),
+    ...(can("annotation.view_trial") ? [{ key: "/trials", label: "试标管理" }] : []),
+    ...(can("annotation.view_project") ? [{ key: "/quotations", label: "报价管理" }, { key: "/acceptances", label: "验收管理" }] : []),
+  ];
+  if (management.length) projectItems.push({
+      key: "project-management",
+      label: "项目管理",
+      children: management,
+    });
 
   if (capabilities.manage_customers) {
     projectItems.push({ key: "/customers", label: "客户管理" });
   }
-  if (capabilities.manage_people) {
+  if (can("hr.view_people")) {
     hrItems.push({ key: "/people", label: "人员主库" });
   }
-  if (capabilities.manage_organization) organizationItems.push({ key: "/organization", label: "组织与职位维护" });
+  if (can("organization.view_departments") || can("organization.view_positions")) organizationItems.push({ key: "/organization", label: "组织与职位维护" });
   if (capabilities.manage_directory_sync) hrItems.push({ key: "/directory-sync", label: "飞书通讯录导入" });
   if (capabilities.manage_person_links) {
     hrItems.push({ key: "/person-links", label: "身份关联" });

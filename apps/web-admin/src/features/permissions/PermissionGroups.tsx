@@ -11,7 +11,7 @@ export function PermissionDescription({ permission }: { permission: CatalogPermi
 }
 
 export function PermissionStatus({ permission }: { permission: CatalogPermission }) {
-  return <Tag color={permission.integration_status === "integrated" ? "green" : "orange"}>{integrationLabel(permission.integration_status)}</Tag>;
+  return <Tag color={permission.deprecated ? "default" : permission.integration_status === "integrated" ? "green" : "orange"}>{permission.deprecated ? "历史权限 · 只读" : integrationLabel(permission.integration_status)}</Tag>;
 }
 
 export function PermissionGroups({ permissions, selectedCodes, onSelectGroup, children }: {
@@ -33,12 +33,13 @@ export function PermissionGroups({ permissions, selectedCodes, onSelectGroup, ch
       {term ? `；匹配 ${groups.reduce((count, group) => count + group.rows.length, 0)} 项，分类选择仅作用于筛选结果` : ""}
     </Typography.Text>
     {groups.length ? <Collapse defaultActiveKey={permissionCategories.map((item) => item.key)} items={groups.map((group) => {
-      const selected = group.rows.filter((item) => selectedCodes?.includes(item.code)).length;
+      const selectable = group.rows.filter((item) => !item.deprecated);
+      const selected = selectable.filter((item) => selectedCodes?.includes(item.code)).length;
       return {
         key: group.key,
         label: <Space><strong>{group.name}</strong><Typography.Text type="secondary">{selectedCodes ? `${selected} / ${group.rows.length} 已选` : `${group.rows.length} 项`}</Typography.Text></Space>,
         extra: onSelectGroup && <span onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
-          <Checkbox aria-label={`选择${group.name}${term ? "筛选结果" : "全部权限"}`} checked={selected === group.rows.length} indeterminate={selected > 0 && selected < group.rows.length} onChange={(event) => onSelectGroup(group.rows.map((item) => item.code), event.target.checked)}>{term ? "选择筛选结果" : "全选本类"}</Checkbox>
+          <Checkbox aria-label={`选择${group.name}${term ? "筛选结果" : "全部权限"}`} disabled={!selectable.length} checked={selectable.length > 0 && selected === selectable.length} indeterminate={selected > 0 && selected < selectable.length} onChange={(event) => onSelectGroup(selectable.map((item) => item.code), event.target.checked)}>{term ? "选择筛选结果" : "全选本类"}</Checkbox>
         </span>,
         children: children(group.rows),
       };
