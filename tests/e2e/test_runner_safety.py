@@ -1,8 +1,11 @@
 """Safety checks for the local-only runner, including an existing real database."""
 
 import importlib.util
+import json
 import os
+import shutil
 import stat
+import subprocess
 import tempfile
 import unittest
 import uuid
@@ -20,6 +23,75 @@ spec.loader.exec_module(runner)
 
 
 class RunnerSafetyTests(unittest.TestCase):
+    def test_project_discovery_preserves_both_baselines_in_their_modes(self):
+        pnpm = shutil.which("pnpm.cmd" if os.name == "nt" else "pnpm")
+        self.assertIsNotNone(pnpm, "pnpm is required for the real discovery check")
+        required = {
+            "LEGACY": {"project-workflow.spec.ts", "staged-settlement.spec.ts"},
+            "GRANULAR": {
+                "pmo-todos.spec.ts",
+                "permission-management.spec.ts",
+                "granular-permissions.spec.ts",
+            },
+        }
+
+        def discovered_files(suites):
+            files = set()
+            for suite in suites:
+                files.update(Path(spec["file"]).name for spec in suite.get("specs", []))
+                files.update(discovered_files(suite.get("suites", [])))
+            return files
+
+        with tempfile.TemporaryDirectory() as parent:
+            fixture = Path(parent) / "discovery.json"
+            # Collection only parses this file; no sessions, servers or browsers are used.
+            runner.write_private_json(fixture, {})
+            environment = os.environ.copy()
+            for name in (
+                "PLAYWRIGHT_JSON_OUTPUT_DIR",
+                "PLAYWRIGHT_JSON_OUTPUT_NAME",
+                "PLAYWRIGHT_JSON_OUTPUT_FILE",
+            ):
+                environment.pop(name, None)
+            environment.update(
+                {
+                    "E2E_BASE_URL": "",
+                    "PROJECT_E2E_FIXTURES": str(fixture),
+                    "POSTGRES_DB": "erp_e2e_" + uuid.uuid4().hex,
+                    "PROJECT_E2E_FRONTEND_PORT": "62000",
+                    "PROJECT_E2E_BACKEND_PORT": "62001",
+                }
+            )
+            for mode, baseline_files in required.items():
+                with self.subTest(mode=mode):
+                    environment["PROJECT_E2E_MODE"] = mode
+                    result = subprocess.run(
+                        [
+                            pnpm,
+                            "exec",
+                            "playwright",
+                            "test",
+                            "--config",
+                            "playwright.project.config.ts",
+                            "--list",
+                            "--reporter=json",
+                        ],
+                        cwd=Path(__file__).parent,
+                        env=environment,
+                        capture_output=True,
+                        text=True,
+                        encoding="utf-8",
+                        timeout=60,
+                        check=False,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    files = discovered_files(json.loads(result.stdout)["suites"])
+                    print(f"{mode} discovered baseline files: {', '.join(sorted(files))}")
+                    self.assertTrue(
+                        baseline_files <= files,
+                        f"{mode} omitted baseline specs: {sorted(baseline_files - files)}",
+                    )
+
     def test_smoke_runner_normalizes_color_environment_and_forwards_result(self):
         smoke_path = Path(__file__).with_name("run-smoke-e2e.py")
         self.assertTrue(smoke_path.exists(), "smoke runner must normalize its child environment")

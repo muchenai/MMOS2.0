@@ -22,7 +22,7 @@ const backendUrl = `http://127.0.0.1:${backendPort}`;
 export default defineConfig({
   testDir: "./project-specs",
   testMatch: process.env.PROJECT_E2E_MODE === "LEGACY"
-    ? "project-workflow.spec.ts"
+    ? ["project-workflow.spec.ts", "staged-settlement.spec.ts"]
     : ["pmo-todos.spec.ts", "permission-management.spec.ts", "granular-permissions.spec.ts"],
   fullyParallel: false,
   workers: 1,
