@@ -57,9 +57,9 @@ export default function BusinessPages({
     return <TrialsList navigate={navigate} />;
   if (can("annotation.view_project")) {
     if (path === "/quotations") return <ProjectList canViewFinance={can("annotation.view_settlement_summary")} manageAll={false} quoting navigate={navigate} userId={userId} />;
-    if (path === "/acceptances" && (can("annotation.view_acceptance") || can("annotation.create_acceptance"))) return <AcceptancePage navigate={navigate} canView={can("annotation.view_acceptance")} canCreate={can("annotation.create_acceptance")} />;
-    if (path === "/invoices" && can("annotation.view_settlement_invoice")) return <InvoiceLedger canManage={can("annotation.create_settlement_invoice")} />;
-    if (path === "/receipts" && (can("annotation.view_settlement_receipt") || can("annotation.view_settlement_receivable"))) return <ReceiptLedger canRecord={can("annotation.create_settlement_receipt")} canAllocate={can("annotation.allocate_settlement_receipt")} canViewReceipts={can("annotation.view_settlement_receipt")} canViewReceivables={can("annotation.view_settlement_receivable")} />;
+    if (path === "/acceptances" && (can("annotation.view_acceptance") || can("annotation.create_acceptance"))) return <AcceptancePage capabilities={capabilities} navigate={navigate} canView={can("annotation.view_acceptance")} canCreate={can("annotation.create_acceptance")} />;
+    if (path === "/invoices" && can("annotation.view_settlement_invoice")) return <InvoiceLedger capabilities={capabilities} canManage={can("annotation.create_settlement_invoice")} />;
+    if (path === "/receipts" && (can("annotation.view_settlement_receipt") || can("annotation.view_settlement_receivable"))) return <ReceiptLedger capabilities={capabilities} canRecord={can("annotation.create_settlement_receipt")} canAllocate={can("annotation.allocate_settlement_receipt")} canViewReceipts={can("annotation.view_settlement_receipt")} canViewReceivables={can("annotation.view_settlement_receivable")} />;
   }
   const trial = /^\/trials\/(\d+)$/.exec(path);
   if (trial && can("annotation.view_trial"))

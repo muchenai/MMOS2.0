@@ -1,23 +1,26 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Alert, Button, Checkbox, Form, Input, Modal, Space } from "antd";
-import type { Schema } from "../projects/api";
+import type { Capabilities, Schema } from "../projects/api";
+import { canUseObjectAction } from "../projects/permissions";
 import { useMutation } from "../projects/useResource";
 import { settlementApi, type Acceptance } from "./api";
 import { ProjectSelect } from "./ProjectSelect";
 import { moneyRules } from "./validation";
 
-type Props = { batch?: Acceptance; projectId?: number; allowed?: boolean; onChanged: () => void; onDenied: (error: Error) => void };
+type Props = { batch?: Acceptance; projectId?: number; allowed?: boolean; capabilities?: Capabilities; onChanged: () => void; onDenied: (error: Error) => void };
 export function AcceptanceEditor({ batch, projectId, allowed = true, onChanged, onDenied }: Props) {
   const [open, setOpen] = useState(false);
   const [form] = Form.useForm<Schema["AcceptanceCreate"]>();
   const mutation = useMutation(onDenied);
   const canSave = allowed && (!batch || batch.can_edit);
+  const saveAuthority = useRef(canSave);
+  useLayoutEffect(() => { saveAuthority.current = canSave; return () => { saveAuthority.current = false; }; }, [canSave]);
   if (open && !canSave) setOpen(false);
   if (!canSave) return null;
   return <><Button onClick={() => { form.setFieldsValue(batch ? { ...batch } : { project_id: projectId, is_final: false, material_url: "" }); setOpen(true); }}>{batch ? "编辑批次" : "新增验收批次"}</Button>
     <Modal title={batch ? `编辑第 ${batch.sequence} 批验收` : "新增验收批次"} open={open} destroyOnHidden confirmLoading={mutation.pending} okText="保存" cancelText="取消" onCancel={() => setOpen(false)} onOk={() => form.submit()}>
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
-      <Form form={form} layout="vertical" onFinish={(values) => { if (canSave) void mutation.run(() => batch ? settlementApi.updateAcceptance(batch.acceptance_id, { title: values.title, delivery_scope: values.delivery_scope, amount: values.amount, material_url: values.material_url ?? "", is_final: values.is_final, version: batch.version }) : settlementApi.createAcceptance(values), () => { setOpen(false); form.resetFields(); onChanged(); }); }}>
+      <Form form={form} layout="vertical" onFinish={(values) => { if (saveAuthority.current) void mutation.run(() => batch ? settlementApi.updateAcceptance(batch.acceptance_id, { title: values.title, delivery_scope: values.delivery_scope, amount: values.amount, material_url: values.material_url ?? "", is_final: values.is_final, version: batch.version }) : settlementApi.createAcceptance(values), () => { setOpen(false); form.resetFields(); onChanged(); }); }}>
         {!batch && !projectId && <Form.Item name="project_id" label="项目" rules={[{ required: true }]}><ProjectSelect /></Form.Item>}
         {!batch && projectId && <Form.Item hidden name="project_id"><Input /></Form.Item>}
         <Form.Item name="title" label="批次名称" rules={[{ required: true, whitespace: true }]}><Input maxLength={200} /></Form.Item>
@@ -28,26 +31,30 @@ export function AcceptanceEditor({ batch, projectId, allowed = true, onChanged, 
       </Form>
     </Modal></>;
 }
-export function AcceptanceActions({ batch, onChanged, onDenied }: Props & { batch: Acceptance }) {
+export function AcceptanceActions({ batch, capabilities, onChanged, onDenied }: Props & { batch: Acceptance }) {
   const [action, setAction] = useState<"approve" | "return" | "confirm" | "customer_return" | "void" | null>(null);
   const [form] = Form.useForm<{ reason: string; evidence_url: string; confirmed_on: string }>();
   const mutation = useMutation((error) => { setAction(null); onDenied(error); });
   const open = (value: typeof action) => { form.resetFields(); setAction(value); };
-  const permitted = (value: typeof action) => value === "approve" ? batch.can_approve : value === "return" ? batch.can_return : value === "confirm" ? batch.can_confirm : value === "customer_return" ? batch.can_customer_return : value === "void" ? batch.can_void : false;
+  const can = (code: string, granted: boolean) => canUseObjectAction(capabilities, `annotation.${code}`, granted);
+  const permitted = (value: typeof action) => value === "approve" ? can("approve_acceptance", batch.can_approve) : value === "return" ? can("return_acceptance", batch.can_return) : value === "confirm" ? can("confirm_acceptance", batch.can_confirm) : value === "customer_return" ? can("return_customer_acceptance", batch.can_customer_return) : value === "void" ? can("void_acceptance", batch.can_void) : false;
+  const permittedAction = action && permitted(action) ? action : null;
+  const saveAuthority = useRef(permittedAction);
+  useLayoutEffect(() => { saveAuthority.current = permittedAction; return () => { saveAuthority.current = null; }; }, [permittedAction]);
   if (action && !permitted(action)) setAction(null);
   const title = action === "approve" ? "内部审核通过" : action === "return" ? "内部审核退回" : action === "confirm" ? "登记客户确认" : action === "customer_return" ? "登记客户退回" : "作废批次";
   const save = (values: { reason: string; evidence_url: string; confirmed_on: string }) => {
-    if (!action || !permitted(action)) return;
+    if (!action || saveAuthority.current !== action) return;
     void mutation.run(() => action === "approve" || action === "return" ? settlementApi.review(batch.acceptance_id, { version: batch.version, approve: action === "approve", reason: values.reason ?? "" }) : action === "confirm" || action === "customer_return" ? settlementApi.confirm(batch.acceptance_id, { version: batch.version, accepted: action === "confirm", evidence_url: values.evidence_url ?? "", confirmed_on: values.confirmed_on || null, reason: values.reason ?? "" }) : settlementApi.void(batch.acceptance_id, { version: batch.version, reason: values.reason }), () => { setAction(null); onChanged(); });
   };
   return <><Space wrap>
-    {batch.can_edit && <AcceptanceEditor batch={batch} onChanged={onChanged} onDenied={onDenied} />}
-    {batch.can_submit && <Button loading={mutation.pending} onClick={() => { if (batch.can_submit) void mutation.run(() => settlementApi.submit(batch.acceptance_id, { version: batch.version }), onChanged); }}>提交验收</Button>}
-    {batch.can_approve && <Button onClick={() => open("approve")}>内部审核通过</Button>}
-    {batch.can_return && <Button onClick={() => open("return")}>内部审核退回</Button>}
-    {batch.can_confirm && <Button onClick={() => open("confirm")}>登记客户确认</Button>}
-    {batch.can_customer_return && <Button onClick={() => open("customer_return")}>登记客户退回</Button>}
-    {batch.can_void && <Button danger onClick={() => open("void")}>作废批次</Button>}
+    {can("edit_acceptance", batch.can_edit) && <AcceptanceEditor allowed={can("edit_acceptance", batch.can_edit)} batch={batch} onChanged={onChanged} onDenied={onDenied} />}
+    {can("submit_acceptance", batch.can_submit) && <Button loading={mutation.pending} onClick={() => { if (can("submit_acceptance", batch.can_submit)) void mutation.run(() => settlementApi.submit(batch.acceptance_id, { version: batch.version }), onChanged); }}>提交验收</Button>}
+    {permitted("approve") && <Button onClick={() => open("approve")}>内部审核通过</Button>}
+    {permitted("return") && <Button onClick={() => open("return")}>内部审核退回</Button>}
+    {permitted("confirm") && <Button onClick={() => open("confirm")}>登记客户确认</Button>}
+    {permitted("customer_return") && <Button onClick={() => open("customer_return")}>登记客户退回</Button>}
+    {permitted("void") && <Button danger onClick={() => open("void")}>作废批次</Button>}
   </Space>{mutation.error && !action && <Alert type="error" title={mutation.error.message} />}
     <Modal title={title} open={action !== null && permitted(action)} destroyOnHidden confirmLoading={mutation.pending} okText="确认" cancelText="取消" onCancel={() => setAction(null)} onOk={() => form.submit()}>
       {mutation.error && <Alert type="error" title={mutation.error.message} />}

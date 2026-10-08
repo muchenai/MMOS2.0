@@ -7,6 +7,11 @@ export function canOperate(capabilities: Capabilities, code: string): boolean {
   return capabilities.operations?.[code] === true;
 }
 
+/** LEGACY keeps server object eligibility; GRANULAR also needs the current operation. */
+export function canUseObjectAction(capabilities: Capabilities | undefined, code: string, granted: boolean): boolean {
+  return granted && (!capabilities || capabilities.permissions_mode === "LEGACY" || canOperate(capabilities, code));
+}
+
 /** Only explicit LEGACY environments may use their existing coarse projections. */
 export function hasBusinessAccess(capabilities: Capabilities, code: string): boolean {
   if (capabilities.permissions_mode !== "LEGACY") return canOperate(capabilities, code);

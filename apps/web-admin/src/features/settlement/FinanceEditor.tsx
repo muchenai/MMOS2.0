@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Alert, Button, Form, Input, Modal, Space, Typography } from "antd";
 import { useMutation } from "../projects/useResource";
 import { settlementApi, type Receipt } from "./api";
@@ -11,14 +11,18 @@ export function FinanceEditor({ kind, receipt, allowed = true, canAllocate = fal
   const attempt = useRef<{ content: string; key: string } | null>(null);
   const mutation = useMutation((error) => { setOpen(false); onDenied(error); }); const watchedProjectId = Form.useWatch("project_id", form); const projectId = fixedProjectId ?? receipt?.project_id ?? watchedProjectId; const isReceipt = kind === "receipt";
   const canSave = allowed && (!receipt || receipt.can_allocate);
-  const showAllocations = !isReceipt || (receipt ? receipt.can_allocate : canAllocate);
+  const showAllocations = !isReceipt || (receipt ? canSave : canAllocate);
+  const saveAuthority = useRef(canSave);
+  const allocationAllowed = useRef(showAllocations);
+  useLayoutEffect(() => { saveAuthority.current = canSave; return () => { saveAuthority.current = false; }; }, [canSave]);
+  useLayoutEffect(() => { allocationAllowed.current = showAllocations; }, [showAllocations]);
   const [allocationAuthority, setAllocationAuthority] = useState(showAllocations);
   if (allocationAuthority !== showAllocations) { setAllocationAuthority(showAllocations); if (open) setOpen(false); }
   if (open && !canSave) setOpen(false);
   const title = receipt ? "分配预收款" : isReceipt ? "登记收款" : "登记发票";
   const save = (values: Fields) => {
-    if (!canSave) return;
-    if (isReceipt && !showAllocations && values.allocations?.length) return;
+    if (!saveAuthority.current) return;
+    if (isReceipt && !allocationAllowed.current && values.allocations?.length) return;
     const allocations = values.allocations ?? [];
     if (!isReceipt && moneyTotal(allocations.map((row) => row.amount)) !== moneyTotal([values.amount])) { setValidation("发票分配合计必须等于发票金额"); return; }
     if (new Set(allocations.map((row) => isReceipt ? row.receivable_id : row.batch_id)).size !== allocations.length) { setValidation("同一来源请合并为一行"); return; }
@@ -52,10 +56,12 @@ export function FinanceEditor({ kind, receipt, allowed = true, canAllocate = fal
 }
 export function ReverseButton({ kind, id, version, allowed = true, onChanged, onDenied }: { kind: "invoice" | "receipt" | "allocation"; id: number; version: number; allowed?: boolean; onChanged: () => void; onDenied: (error: Error) => void }) {
   const [open, setOpen] = useState(false); const [form] = Form.useForm<{ reason: string; evidence_url: string }>(); const mutation = useMutation((error) => { setOpen(false); onDenied(error); });
+  const saveAuthority = useRef(allowed);
+  useLayoutEffect(() => { saveAuthority.current = allowed; return () => { saveAuthority.current = false; }; }, [allowed]);
   if (open && !allowed) setOpen(false);
   if (!allowed) return null;
   return <><Button danger onClick={() => { form.resetFields(); setOpen(true); }}>冲销</Button><Modal title="冲销记录" open={open} destroyOnHidden confirmLoading={mutation.pending} okText="确认冲销" cancelText="取消" onCancel={() => setOpen(false)} onOk={() => form.submit()}>
-    {mutation.error && <Alert type="error" title={mutation.error.message} />}<Form form={form} layout="vertical" onFinish={(values) => { if (allowed) void mutation.run<unknown>(() => (kind === "invoice" ? settlementApi.reverseInvoice : kind === "receipt" ? settlementApi.reverseReceipt : settlementApi.reverseAllocation)(id, { version, ...values }), () => { setOpen(false); onChanged(); }); }}>
+    {mutation.error && <Alert type="error" title={mutation.error.message} />}<Form form={form} layout="vertical" onFinish={(values) => { if (saveAuthority.current) void mutation.run<unknown>(() => (kind === "invoice" ? settlementApi.reverseInvoice : kind === "receipt" ? settlementApi.reverseReceipt : settlementApi.reverseAllocation)(id, { version, ...values }), () => { setOpen(false); onChanged(); }); }}>
       <Form.Item name="reason" label="冲销原因" rules={[{ required: true, whitespace: true, message: "请填写冲销原因" }]}><Input.TextArea maxLength={2000} /></Form.Item>
       <Form.Item name="evidence_url" label="冲销凭证链接" rules={[{ required: true }, { type: "url" }]}><Input /></Form.Item>
     </Form></Modal></>;

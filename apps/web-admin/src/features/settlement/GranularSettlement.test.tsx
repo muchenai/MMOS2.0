@@ -1,6 +1,7 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
+import { App } from "../../app/App";
 import { projectFixture } from "../../test/fixtures";
 import { AcceptanceActions } from "./AcceptanceActions";
 import { AcceptanceTable } from "./AcceptancePage";
@@ -10,11 +11,12 @@ import { InvoiceLedger, ReceiptList } from "./FinanceLedgers";
 import { SourceSelect } from "./SourceSelect";
 import { ProjectDetail } from "../projects/ProjectDetail";
 import BusinessPages from "../projects/BusinessPages";
-import type { Acceptance, Receipt } from "./api";
+import type { Acceptance, Invoice, Receipt } from "./api";
 import { EMPTY_CAPABILITIES, PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
+import { moneyRules } from "./validation";
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
-vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PATCH: vi.fn() } }));
+vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PATCH: vi.fn() }, AUTH_EXPIRED_EVENT: "erp:auth-expired" }));
 const ok = (data: unknown) => ({ data, response: new Response() });
 const batch: Acceptance = {
   acceptance_id: 1, project_id: 7, project_code: "P7", project_name: "验收项目", project_status: "ACCEPTING",
@@ -213,4 +215,190 @@ it("denied ledger clears parent/private data and refreshes authority once withou
     expect(refreshed).toHaveBeenCalledTimes(1);
     expect(get).toHaveBeenCalledTimes(2);
   } finally { window.removeEventListener(PERMISSIONS_CHANGED_EVENT, refreshed); }
+});
+
+const invoice: Invoice = { id: 9, project_id: 7, project_name: "验收项目", invoice_no: "I9", issued_on: "2026-10-08", amount: "10.00", status: "POSTED", currency: "CNY", version: 2, evidence_url: "", reason: "", reversal_evidence_url: "", can_reverse: true, allocations: [] };
+const allocation = { id: 4, receivable_id: 5, invoice_no: "INV5", batch_title: "首批", amount: "10.00", status: "POSTED", version: 1, reason: "", evidence_url: "", can_reverse: true };
+async function mountAuthorityRoute(path: string, operations: Record<string, boolean>, rows: { batch?: Acceptance; receipt?: Receipt; receipts?: () => unknown } = {}) {
+  let currentOperations = operations;
+  let capabilityReads = 0;
+  get.mockImplementation(async (endpoint: string) => {
+    if (endpoint.endsWith("/session")) return ok({ authenticated: true, configured: true, sso_enabled: true, user: { id: 1, display_name: "测试", employee_no: "E1", permissions: [] } });
+    if (endpoint.endsWith("/capabilities")) { capabilityReads++; return ok({ ...EMPTY_CAPABILITIES, operations: { ...currentOperations } }); }
+    if (endpoint.endsWith("{project_id}")) return ok({ ...projectFixture, project_id: 7, status: "OPERATING", can_view_acceptance: true, can_view_settlement_receipt: true });
+    if (endpoint.endsWith("/acceptances")) return ok({ count: 1, items: [rows.batch ?? batch] });
+    if (endpoint.endsWith("/invoices")) return ok({ count: 1, items: [invoice] });
+    if (endpoint.endsWith("/receipts")) return rows.receipts ? rows.receipts() : ok({ count: 1, items: [rows.receipt ?? receipt] });
+    if (endpoint.endsWith("/allocation-options")) return ok({ count: 1, items: [{ id: 5, label: "发票5 · 首批", outstanding_amount: "10.00" }] });
+    return ok({ count: 0, items: [] });
+  });
+  window.history.replaceState(null, "", path);
+  render(<AppProviders><App /></AppProviders>);
+  await screen.findByRole("columnheader", { name: path === "/invoices" ? "发票号码" : path.includes("acceptances") ? "名称" : "流水号" }, { timeout: 10000 });
+  return {
+    capabilityReads: () => capabilityReads,
+    refresh: (next: Record<string, boolean> = currentOperations) => { currentOperations = next; fireEvent(window, new Event(PERMISSIONS_CHANGED_EVENT)); },
+  };
+}
+
+it.each([
+  ["/receipts", "annotation.allocate_settlement_receipt", "分配预收款"],
+  ["/projects/7/finance", "annotation.allocate_settlement_receipt", "分配预收款"],
+  ["/invoices", "annotation.reverse_settlement_invoice", "冲销"],
+  ["/receipts", "annotation.reverse_settlement_receipt", "冲销"],
+  ["/receipts", "annotation.reverse_settlement_allocation", "冲销"],
+])("revokes %s %s through the mounted app despite unchanged financial row flags", async (path, operation, button) => {
+  const operations = { "annotation.view_project": true, "annotation.view_settlement_receipt": true, "annotation.view_settlement_invoice": true, [operation]: true };
+  const retainedReceipt = { ...receipt, can_allocate: operation === "annotation.allocate_settlement_receipt", can_reverse: operation === "annotation.reverse_settlement_receipt", allocations: operation === "annotation.reverse_settlement_allocation" ? [allocation] : [] };
+  const app = await mountAuthorityRoute(path, operations, { receipt: retainedReceipt });
+  if (operation === "annotation.reverse_settlement_allocation") fireEvent.click(await screen.findByRole("button", { name: /^(Expand row|展开行)$/ }));
+  fireEvent.click(await screen.findByRole("button", { name: button === "冲销" ? /^冲\s*销$/ : button }));
+  if (button === "冲销") {
+    fireEvent.change(screen.getByLabelText("冲销原因"), { target: { value: "撤权测试" } });
+    fireEvent.change(screen.getByLabelText("冲销凭证链接"), { target: { value: "https://example.com/evidence" } });
+  } else {
+    fireEvent.click(screen.getByText("添加分配"));
+    fireEvent.mouseDown(screen.getByLabelText("应收款"));
+    fireEvent.click(await screen.findByText("发票5 · 首批 · 待收 CNY 10.00"));
+    fireEvent.change(screen.getByLabelText("本次分配金额（CNY）"), { target: { value: "10.00" } });
+  }
+  const submit = screen.getByRole("button", { name: button === "冲销" ? "确认冲销" : /^保\s*存$/ });
+  app.refresh({ ...operations, [operation]: false });
+  await waitFor(() => expect(app.capabilityReads()).toBe(2));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  await screen.findByRole("columnheader", { name: path === "/invoices" ? "发票号码" : "流水号" });
+  if (operation === "annotation.reverse_settlement_allocation") fireEvent.click(screen.getByRole("button", { name: /^(Expand row|展开行)$/ }));
+  expect(screen.queryByRole("button", { name: button === "冲销" ? /^冲\s*销$/ : button })).not.toBeInTheDocument();
+  fireEvent.click(submit);
+  expect(post).not.toHaveBeenCalled();
+  expect(window.location.pathname).toBe(path);
+});
+
+it.each([
+  ["annotation.approve_acceptance", "can_approve", "内部审核通过"],
+  ["annotation.return_acceptance", "can_return", "内部审核退回"],
+  ["annotation.confirm_acceptance", "can_confirm", "登记客户确认"],
+  ["annotation.return_customer_acceptance", "can_customer_return", "登记客户退回"],
+] as const)("revokes %s through the mounted acceptance parent despite an unchanged batch", async (operation, flag, label) => {
+  const operations = { "annotation.view_project": true, "annotation.view_acceptance": true, [operation]: true };
+  const retainedBatch: Acceptance = { ...batch, status: flag === "can_confirm" || flag === "can_customer_return" ? "INTERNAL_APPROVED" : "SUBMITTED", can_review: flag === "can_approve" || flag === "can_return", [flag]: true };
+  const app = await mountAuthorityRoute("/acceptances", operations, { batch: retainedBatch });
+  fireEvent.click(await screen.findByRole("button", { name: label }));
+  fireEvent.change(screen.getByLabelText("说明 / 退回原因"), { target: { value: "撤权测试" } });
+  if (flag === "can_confirm") {
+    fireEvent.change(screen.getByLabelText("客户确认凭证链接"), { target: { value: "https://example.com/confirmation" } });
+    fireEvent.change(screen.getByLabelText("客户确认日期"), { target: { value: "2026-10-08" } });
+  }
+  const submit = screen.getByRole("button", { name: /^确\s*认$/ });
+  app.refresh({ ...operations, [operation]: false });
+  await waitFor(() => expect(app.capabilityReads()).toBe(2));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  await screen.findByText("首批");
+  expect(screen.queryByRole("button", { name: label })).not.toBeInTheDocument();
+  fireEvent.click(submit);
+  expect(post).not.toHaveBeenCalled();
+});
+
+it.each(["/acceptances", "/projects/7/acceptances"])("revokes history through %s while retaining acceptance read and unchanged revisions", async (path) => {
+  const operations = { "annotation.view_project": true, "annotation.view_acceptance": true, "annotation.view_acceptance_history": true };
+  const retainedBatch = { ...batch, can_view_history: true, revisions: [{ id: 1, action: "CREATE", reason: "私有修订", recorded_at: "2026-10-08", recorded_by_id: 1, before: {}, after: {} }] };
+  const app = await mountAuthorityRoute(path, operations, { batch: retainedBatch });
+  fireEvent.click(await screen.findByRole("button", { name: "查看详情" }));
+  expect(screen.getByText("私有修订")).toBeInTheDocument();
+  app.refresh({ ...operations, "annotation.view_acceptance_history": false });
+  await waitFor(() => expect(app.capabilityReads()).toBe(2));
+  await waitFor(() => expect(screen.queryByText("私有修订")).not.toBeInTheDocument());
+  await screen.findByText("首批");
+  if (!screen.queryByRole("dialog")) fireEvent.click(screen.getByRole("button", { name: "查看详情" }));
+  expect(screen.queryByText("私有修订")).not.toBeInTheDocument();
+  expect(screen.getByText("私有范围")).toBeInTheDocument();
+  expect(retainedBatch.revisions).toHaveLength(1);
+  expect(post).not.toHaveBeenCalled();
+});
+
+it("rechecks unchanged operation scopes, closes loading confirmation and ignores a late old receipt response", async () => {
+  const operations = { "annotation.view_project": true, "annotation.view_settlement_receipt": true, "annotation.allocate_settlement_receipt": true };
+  let receiptReads = 0;
+  let resolveOld!: (value: ReturnType<typeof ok>) => void;
+  const oldResponse = new Promise<ReturnType<typeof ok>>((resolve) => { resolveOld = resolve; });
+  const app = await mountAuthorityRoute("/receipts", operations, { receipts: () => {
+    receiptReads++;
+    return receiptReads === 2 ? oldResponse : ok({ count: 1, items: [{ ...receipt, can_allocate: receiptReads === 1 }] });
+  } });
+  fireEvent.click(await screen.findByRole("button", { name: "分配预收款" }));
+  const submit = screen.getByRole("button", { name: /^保\s*存$/ });
+  app.refresh();
+  await waitFor(() => expect(receiptReads).toBe(2));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(screen.queryByText("R3")).not.toBeInTheDocument();
+  fireEvent.click(submit);
+  expect(post).not.toHaveBeenCalled();
+  app.refresh();
+  await waitFor(() => expect(receiptReads).toBe(3));
+  await screen.findByText("R3");
+  await act(async () => { resolveOld(ok({ count: 1, items: [{ ...receipt, reference: "旧响应不得恢复", can_allocate: true }] })); });
+  expect(screen.queryByText("旧响应不得恢复")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "分配预收款" })).not.toBeInTheDocument();
+  expect(app.capabilityReads()).toBe(3);
+});
+
+it("does not reload a denied mounted ledger when its 403 refresh returns unchanged operations", async () => {
+  const operations = { "annotation.view_project": true, "annotation.view_settlement_receipt": true, "annotation.reverse_settlement_receipt": true };
+  const app = await mountAuthorityRoute("/receipts", operations, { receipt: { ...receipt, can_reverse: true } });
+  post.mockResolvedValue({ error: { detail: "已撤权" }, response: new Response(null, { status: 403 }) });
+  fireEvent.click(await screen.findByRole("button", { name: /^冲\s*销$/ }));
+  fireEvent.change(screen.getByLabelText("冲销原因"), { target: { value: "重新核对" } });
+  fireEvent.change(screen.getByLabelText("冲销凭证链接"), { target: { value: "https://example.com/evidence" } });
+  fireEvent.click(screen.getByRole("button", { name: "确认冲销" }));
+  await screen.findByText("当前无权访问或记录不存在，已清除页面资料。");
+  await waitFor(() => expect(app.capabilityReads()).toBe(2));
+  expect(screen.queryByText("R3")).not.toBeInTheDocument();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(get.mock.calls.filter(([path]) => path.endsWith("/receipts"))).toHaveLength(1);
+  expect(post).toHaveBeenCalledTimes(1);
+});
+
+it("blocks deferred real form completion after mounted allocation authority refresh unmounts the editor", async () => {
+  const operations = { "annotation.view_project": true, "annotation.view_settlement_receipt": true, "annotation.allocate_settlement_receipt": true };
+  const moneyRule = moneyRules.find((rule) => rule.validator)!;
+  const validateMoney = moneyRule.validator!;
+  let deferValidation = false;
+  let validationStarted = false;
+  let validationCompleted = false;
+  let releaseValidation!: () => void;
+  const validationGate = new Promise<void>((resolve) => { releaseValidation = resolve; });
+  const validator = vi.spyOn(moneyRule, "validator").mockImplementation(async (rule, value) => {
+    await validateMoney(rule, value);
+    if (deferValidation) {
+      validationStarted = true;
+      await validationGate;
+      validationCompleted = true;
+    }
+  });
+  try {
+    const app = await mountAuthorityRoute("/receipts", operations, { receipt: { ...receipt, can_allocate: true } });
+    fireEvent.click(screen.getByRole("button", { name: "分配预收款" }));
+    fireEvent.click(screen.getByText("添加分配"));
+    fireEvent.mouseDown(screen.getByLabelText("应收款"));
+    fireEvent.click(await screen.findByText("发票5 · 首批 · 待收 CNY 10.00"));
+    fireEvent.change(screen.getByLabelText("本次分配金额（CNY）"), { target: { value: "10.00" } });
+    await waitFor(() => expect(validator).toHaveBeenCalled());
+    deferValidation = true;
+    fireEvent.click(screen.getByRole("button", { name: /^保\s*存$/ }));
+    await waitFor(() => expect(validationStarted).toBe(true));
+    expect(post).not.toHaveBeenCalled();
+    app.refresh({ ...operations, "annotation.allocate_settlement_receipt": false });
+    await waitFor(() => expect(app.capabilityReads()).toBe(2));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await screen.findByText("R3");
+    expect(screen.queryByRole("button", { name: "分配预收款" })).not.toBeInTheDocument();
+    expect(validationCompleted).toBe(false);
+    expect(post).not.toHaveBeenCalled();
+    await act(async () => { releaseValidation(); await validationGate; await new Promise<void>((resolve) => setTimeout(resolve, 0)); });
+    expect(validationCompleted).toBe(true);
+    expect(post).not.toHaveBeenCalled();
+  } finally {
+    releaseValidation();
+    validator.mockRestore();
+  }
 });

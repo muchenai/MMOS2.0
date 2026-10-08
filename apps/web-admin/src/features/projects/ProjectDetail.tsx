@@ -49,7 +49,9 @@ export function ProjectDetail({ id, navigate, section = "overview", stageKey, ca
 }) {
   const state = useResource(useCallback((signal: AbortSignal) => api.project(id, signal), [id]));
   const [mode, setMode] = useState<"basics" | "progress" | "reassign" | "void" | null>(null);
+  const [authority, setAuthority] = useState(capabilities);
   const refresh = () => { setMode(null); state.reload(); };
+  if (authority !== capabilities && !state.error) { setAuthority(capabilities); refresh(); }
   if (!state.data) return <ResourceState error={state.error} reload={refresh} />;
   const project = state.data;
   const base = `/projects/${id}`;
@@ -73,8 +75,8 @@ export function ProjectDetail({ id, navigate, section = "overview", stageKey, ca
     ...(project.can_void ? [{ key: "void", label: "作废项目", danger: true }] : []),
   ];
   const content = activeSection === "overview" ? <Overview project={project} navigate={navigate} canViewFinance={financePermissions.can_view_settlement_summary} canViewAcceptance={canViewAcceptance} />
-    : activeSection === "acceptances" ? canViewAcceptance ? <ProjectAcceptances projectId={id} canCreate={canCreateAcceptance} navigate={navigate} onChanged={refresh} onDenied={state.deny} /> : canCreateAcceptance ? <AcceptanceEditor projectId={id} allowed={canCreateAcceptance} onChanged={refresh} onDenied={state.deny} /> : <PageState state="forbidden" />
-    : activeSection === "finance" ? canViewFinance ? <ProjectFinance projectId={id} permissions={financePermissions} canManage={can("annotation.create_settlement_invoice")} canRecord={can("annotation.create_settlement_receipt")} canAllocate={can("annotation.allocate_settlement_receipt")} onDenied={state.deny} /> : <PageState state="forbidden" />
+    : activeSection === "acceptances" ? canViewAcceptance ? <ProjectAcceptances capabilities={capabilities} projectId={id} canCreate={canCreateAcceptance} navigate={navigate} onChanged={refresh} onDenied={state.deny} /> : canCreateAcceptance ? <AcceptanceEditor projectId={id} allowed={canCreateAcceptance} onChanged={refresh} onDenied={state.deny} /> : <PageState state="forbidden" />
+    : activeSection === "finance" ? canViewFinance ? <ProjectFinance capabilities={capabilities} projectId={id} permissions={financePermissions} canManage={can("annotation.create_settlement_invoice")} canRecord={can("annotation.create_settlement_receipt")} canAllocate={can("annotation.allocate_settlement_receipt")} onDenied={state.deny} /> : <PageState state="forbidden" />
     : project.can_view_history ? <ProjectHistoryPanel projectId={id} onDenied={state.deny} /> : <PageState state="forbidden" />;
   const tabs = [{ key: "overview", label: "概况" }, ...(canViewAcceptance || canCreateAcceptance ? [{ key: "acceptances", label: "分期验收" }] : []), ...(canViewFinance ? [{ key: "finance", label: "开票与回款" }] : []), ...(project.can_view_history ? [{ key: "history", label: "变更记录" }] : [])];
   return <div className="project-detail-page"><ObjectDetailPage title={project.project_name} actions={<Space wrap>
