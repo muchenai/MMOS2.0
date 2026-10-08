@@ -46,6 +46,7 @@ from .use_cases.projects import (
     update_project,
     void_project,
 )
+from .use_cases.settlement_options import settlement_allocation_options, settlement_invoice_options
 from .use_cases.settlements import (
     settlement_allocate_receipt,
     settlement_create_invoice,
@@ -86,6 +87,8 @@ __all__ = [
     "project_settlement_summary",
     "project_delivery_action",
     "settlement_invoices",
+    "settlement_invoice_options",
+    "settlement_allocation_options",
     "settlement_receipts",
     "settlement_receivables",
     "settlement_create_invoice",

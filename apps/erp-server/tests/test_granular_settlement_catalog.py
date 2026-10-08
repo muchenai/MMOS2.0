@@ -121,8 +121,8 @@ DEPENDENCIES = {
 @pytest.mark.django_db
 def test_catalog_extends_43_operations_without_automatic_grants():
     assert len(BUSINESS_CATALOG) == 69
-    assert sum(item.integration_status == "integrated" for item in BUSINESS_CATALOG.values()) == 53
-    assert sum(item.integration_status == "pending" for item in BUSINESS_CATALOG.values()) == 16
+    assert sum(item.integration_status == "integrated" for item in BUSINESS_CATALOG.values()) == 63
+    assert sum(item.integration_status == "pending" for item in BUSINESS_CATALOG.values()) == 6
     acceptance_integrated = {
         "view_acceptance",
         "create_acceptance",
@@ -134,6 +134,16 @@ def test_catalog_extends_43_operations_without_automatic_grants():
         "return_customer_acceptance",
         "void_acceptance",
         "view_acceptance_history",
+        "view_settlement_summary",
+        "view_settlement_invoice",
+        "view_settlement_receipt",
+        "view_settlement_receivable",
+        "create_settlement_invoice",
+        "reverse_settlement_invoice",
+        "create_settlement_receipt",
+        "allocate_settlement_receipt",
+        "reverse_settlement_receipt",
+        "reverse_settlement_allocation",
     }
     items = {item["code"]: item for item in catalog_items()}
     for key, name, object_name, action, owner in DEFINITIONS:

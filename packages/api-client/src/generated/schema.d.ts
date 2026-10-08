@@ -641,6 +641,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/settlement/allocation-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Allocation Options */
+        get: operations["modules_annotation_settlement_api_allocation_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/settlement/allocations/{allocation_id}/reverse": {
         parameters: {
             query?: never;
@@ -652,6 +669,23 @@ export interface paths {
         put?: never;
         /** Reverse Allocation */
         post: operations["modules_annotation_settlement_api_reverse_allocation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/settlement/invoice-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Invoice Options */
+        get: operations["modules_annotation_settlement_api_invoice_options"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3831,6 +3865,22 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** SettlementAllocationOption */
+        SettlementAllocationOption: {
+            /** Id */
+            id: number;
+            /** Label */
+            label: string;
+            /** Outstanding Amount */
+            outstanding_amount: string;
+        };
+        /** SettlementAllocationOptions */
+        SettlementAllocationOptions: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["SettlementAllocationOption"][];
+        };
         /** SettlementInvoiceCreate */
         SettlementInvoiceCreate: {
             /** Allocations */
@@ -3880,6 +3930,24 @@ export interface components {
             id: number;
             /** Receivable Id */
             receivable_id: number;
+        };
+        /** SettlementInvoiceOption */
+        SettlementInvoiceOption: {
+            /** Available Amount */
+            available_amount: string;
+            /** Id */
+            id: number;
+            /** Sequence */
+            sequence: number;
+            /** Title */
+            title: string;
+        };
+        /** SettlementInvoiceOptions */
+        SettlementInvoiceOptions: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["SettlementInvoiceOption"][];
         };
         /** SettlementInvoiceOut */
         SettlementInvoiceOut: {
@@ -7600,6 +7668,76 @@ export interface operations {
             };
         };
     };
+    modules_annotation_settlement_api_allocation_options: {
+        parameters: {
+            query: {
+                project_id: number;
+                search?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettlementAllocationOptions"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_annotation_settlement_api_reverse_allocation: {
         parameters: {
             query?: never;
@@ -7622,6 +7760,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SettlementReceiptOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_settlement_api_invoice_options: {
+        parameters: {
+            query: {
+                project_id: number;
+                search?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettlementInvoiceOptions"];
                 };
             };
             /** @description Unauthorized */

@@ -6,7 +6,9 @@ from . import services
 from .schemas import Limit, Offset
 from .settlement_schemas import (
     SettlementAllocate,
+    SettlementAllocationOptions,
     SettlementInvoiceCreate,
+    SettlementInvoiceOptions,
     SettlementInvoiceOut,
     SettlementInvoicePage,
     SettlementReceiptCreate,
@@ -17,6 +19,24 @@ from .settlement_schemas import (
 )
 
 router = Router(tags=["annotation-settlement"])
+
+
+@router.get("settlement/invoice-options", response={200: SettlementInvoiceOptions, **ERRORS})
+def invoice_options(
+    request, project_id: PositiveId, search: str = "", offset: Offset = 0, limit: Limit = 50
+):
+    return services.settlement_invoice_options(
+        request.auth, project_id=project_id, search=search, offset=offset, limit=limit
+    )
+
+
+@router.get("settlement/allocation-options", response={200: SettlementAllocationOptions, **ERRORS})
+def allocation_options(
+    request, project_id: PositiveId, search: str = "", offset: Offset = 0, limit: Limit = 50
+):
+    return services.settlement_allocation_options(
+        request.auth, project_id=project_id, search=search, offset=offset, limit=limit
+    )
 
 
 @router.get("settlement/invoices", response={200: SettlementInvoicePage, **ERRORS})

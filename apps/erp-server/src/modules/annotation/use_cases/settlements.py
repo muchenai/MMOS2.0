@@ -4,6 +4,7 @@ import hashlib
 import json
 from decimal import Decimal
 
+from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import DecimalField, F, OuterRef, Q, Subquery, Sum, Value
@@ -14,7 +15,7 @@ from ninja.errors import HttpError
 
 from erp_server.business import validated
 from modules.audit.services import record_business_operation
-from modules.iam.services import project_has_permission
+from modules.iam.services import business_permissions_enabled
 from modules.organization.services import lock_structure_mutation
 
 from ..models.settlement import (
@@ -32,6 +33,7 @@ from ..settlement_schemas import (
     SettlementReverse,
 )
 from .access import check_url, project_for_actor, visible_projects
+from .settlement_access import operation_allowed, operation_rows, require_operation
 
 ZERO = Decimal("0.00")
 FINANCIAL_PROJECT_STATUSES = {
@@ -47,15 +49,17 @@ def _sum(rows):
     return rows.aggregate(total=Sum("amount"))["total"] or ZERO
 
 
-def _permission(actor, project, permission="view_settlement"):
-    return project_has_permission(actor, f"annotation.{permission}", owner_person_id=project.pm_id)
+def _actor(actor):
+    actor = get_user_model().objects.filter(pk=actor.pk, is_active=True).first()
+    if actor is None:
+        raise PermissionDenied
+    return actor
 
 
-def _project(actor, project_id, permission):
+def _project(actor, project_id, permission_code):
     lock_structure_mutation()
     project = project_for_actor(actor, project_id, lock=True)
-    if not _permission(actor, project) or not _permission(actor, project, permission):
-        raise PermissionDenied
+    require_operation(actor, project, permission_code)
     if project.status not in FINANCIAL_PROJECT_STATUSES:
         raise HttpError(409, "仅报价、已立项、执行、最终验收或结算中的项目可登记或更正财务记录")
     return project
@@ -117,11 +121,9 @@ def _document(row):
     } | {"amount": str(row.amount), "currency": "CNY", "project_name": row.project.project_name}
 
 
-def _editable(actor, row, permission):
-    return (
-        row.project.status in FINANCIAL_PROJECT_STATUSES
-        and _permission(actor, row.project, permission)
-        and _permission(actor, row.project)
+def _editable(actor, row, permission_code):
+    return row.project.status in FINANCIAL_PROJECT_STATUSES and operation_allowed(
+        actor, row.project, permission_code
     )
 
 
@@ -135,7 +137,7 @@ def _invoice_out(actor, row):
         "issued_on": row.issued_on,
         "can_reverse": row.status == "ISSUED"
         and not paid
-        and _editable(actor, row, "manage_settlement"),
+        and _editable(actor, row, "annotation.reverse_settlement_invoice"),
         "allocations": [
             {
                 "id": line.pk,
@@ -151,7 +153,7 @@ def _invoice_out(actor, row):
 
 
 def _receipt_out(actor, row):
-    editable = _editable(actor, row, "record_receipt") and row.status == "POSTED"
+    posted = row.status == "POSTED"
     lines = list(
         row.allocations.select_related(
             "receivable__batch", "receivable__invoice_allocation__invoice"
@@ -161,8 +163,12 @@ def _receipt_out(actor, row):
         "reference": row.reference,
         "received_on": row.received_on,
         "unallocated_amount": str(_unallocated(row) if row.status == "POSTED" else ZERO),
-        "can_allocate": editable and _unallocated(row) > 0,
-        "can_reverse": editable and not any(line.status == "POSTED" for line in lines),
+        "can_allocate": posted
+        and _unallocated(row) > 0
+        and _editable(actor, row, "annotation.allocate_settlement_receipt"),
+        "can_reverse": posted
+        and not any(line.status == "POSTED" for line in lines)
+        and _editable(actor, row, "annotation.reverse_settlement_receipt"),
         "allocations": [
             {
                 "id": line.pk,
@@ -174,7 +180,9 @@ def _receipt_out(actor, row):
                 "version": line.version,
                 "reason": line.reason,
                 "evidence_url": line.evidence_url,
-                "can_reverse": editable and line.status == "POSTED",
+                "can_reverse": posted
+                and line.status == "POSTED"
+                and _editable(actor, row, "annotation.reverse_settlement_allocation"),
             }
             for line in lines
         ],
@@ -203,18 +211,13 @@ def _receivable_out(row):
     }
 
 
-def _list_rows(actor, model, search, project_id):
-    from .delivery import finance_project_filter
-
-    projects = visible_projects(actor).filter(finance_project_filter(actor))
-    if not project_has_permission(actor, "annotation.view_settlement"):
-        raise PermissionDenied
+def _list_rows(actor, model, search, project_id, permission_code):
+    projects = operation_rows(actor, visible_projects(actor), permission_code, "pm_id")
     # Scope intersection is intentional: finance privilege never widens project visibility.
     rows = model.objects.filter(project_id__in=projects.values("pk")).select_related("project")
     if project_id is not None:
         project = project_for_actor(actor, project_id)
-        if not _permission(actor, project):
-            raise PermissionDenied
+        require_operation(actor, project, permission_code)
         rows = rows.filter(project_id=project_id)
     if search.strip():
         query = Q(project__project_name__icontains=search.strip()) | Q(
@@ -232,7 +235,10 @@ def _list_rows(actor, model, search, project_id):
 
 
 def settlement_invoices(actor, *, search="", project_id=None, offset=0, limit=50):
-    rows = _list_rows(actor, SettlementInvoice, search, project_id)
+    actor = _actor(actor)
+    rows = _list_rows(
+        actor, SettlementInvoice, search, project_id, "annotation.view_settlement_invoice"
+    )
     return {
         "count": rows.count(),
         "items": [_invoice_out(actor, row) for row in rows[offset : offset + limit]],
@@ -240,7 +246,10 @@ def settlement_invoices(actor, *, search="", project_id=None, offset=0, limit=50
 
 
 def settlement_receipts(actor, *, search="", project_id=None, offset=0, limit=50):
-    rows = _list_rows(actor, SettlementReceipt, search, project_id)
+    actor = _actor(actor)
+    rows = _list_rows(
+        actor, SettlementReceipt, search, project_id, "annotation.view_settlement_receipt"
+    )
     return {
         "count": rows.count(),
         "items": [_receipt_out(actor, row) for row in rows[offset : offset + limit]],
@@ -250,8 +259,11 @@ def settlement_receipts(actor, *, search="", project_id=None, offset=0, limit=50
 def settlement_receivables(
     actor, *, search="", project_id=None, outstanding_only=False, offset=0, limit=50
 ):
+    actor = _actor(actor)
     rows = (
-        _list_rows(actor, SettlementReceivable, search, project_id)
+        _list_rows(
+            actor, SettlementReceivable, search, project_id, "annotation.view_settlement_receivable"
+        )
         .filter(invoice_allocation__invoice__status="ISSUED")
         .select_related("batch", "invoice_allocation__invoice")
     )
@@ -280,10 +292,11 @@ def settlement_receivables(
 def settlement_create_invoice(actor, data):
     from ..models.acceptance import AcceptanceBatch
 
+    actor = _actor(actor)
     data = validated(SettlementInvoiceCreate, data)
     if data["issued_on"] > timezone.localdate():
         raise HttpError(422, "开票日期不能晚于今天")
-    project = _project(actor, data["project_id"], "manage_settlement")
+    project = _project(actor, data["project_id"], "annotation.create_settlement_invoice")
     check_url(data["evidence_url"])
     replay = _replay(SettlementInvoice, actor, data)
     if replay:
@@ -348,10 +361,13 @@ def _allocate(actor, receipt, lines):
 
 @transaction.atomic
 def settlement_create_receipt(actor, data):
+    actor = _actor(actor)
     data = validated(SettlementReceiptCreate, data)
     if data["received_on"] > timezone.localdate():
         raise HttpError(422, "到账日期不能晚于今天")
-    project = _project(actor, data["project_id"], "record_receipt")
+    project = _project(actor, data["project_id"], "annotation.create_settlement_receipt")
+    if data["allocations"]:
+        require_operation(actor, project, "annotation.allocate_settlement_receipt")
     check_url(data["evidence_url"])
     replay = _replay(SettlementReceipt, actor, data)
     if replay:
@@ -374,9 +390,12 @@ def settlement_create_receipt(actor, data):
 
 @transaction.atomic
 def settlement_allocate_receipt(actor, receipt_id, data):
+    actor = _actor(actor)
     data = validated(SettlementAllocate, data)
-    reference = get_object_or_404(SettlementReceipt, pk=receipt_id)
-    _project(actor, reference.project_id, "record_receipt")
+    reference = _write_reference(
+        actor, SettlementReceipt, receipt_id, "annotation.view_settlement_receipt"
+    )
+    _project(actor, reference.project_id, "annotation.allocate_settlement_receipt")
     row = SettlementReceipt.objects.select_for_update().get(pk=receipt_id)
     _version(row, data["version"])
     _allocate(actor, row, data["allocations"])
@@ -384,6 +403,21 @@ def settlement_allocate_receipt(actor, receipt_id, data):
     row.save(update_fields=["version"])
     _audit(actor, row, "settlement.receipt_allocated")
     return _receipt_out(actor, row)
+
+
+def _write_reference(actor, model, pk, read_code):
+    # Keep legacy errors unchanged; granular hidden IDs look exactly like absent IDs.
+    lock_structure_mutation()
+    rows = model.objects.all()
+    if business_permissions_enabled():
+        relation = "receipt__project" if model is ReceiptAllocation else "project"
+        try:
+            rows = operation_rows(actor, rows, read_code, relation + "__pm_id").filter(
+                **{relation + "__is_legacy": False}
+            )
+        except PermissionDenied:
+            rows = rows.none()
+    return get_object_or_404(rows, pk=pk)
 
 
 def _reverse_document(actor, row, data):
@@ -401,9 +435,12 @@ def _reverse_document(actor, row, data):
 
 @transaction.atomic
 def settlement_reverse_invoice(actor, invoice_id, data):
+    actor = _actor(actor)
     data = validated(SettlementReverse, data)
-    reference = get_object_or_404(SettlementInvoice, pk=invoice_id)
-    _project(actor, reference.project_id, "manage_settlement")
+    reference = _write_reference(
+        actor, SettlementInvoice, invoice_id, "annotation.view_settlement_invoice"
+    )
+    _project(actor, reference.project_id, "annotation.reverse_settlement_invoice")
     row = SettlementInvoice.objects.select_for_update().get(pk=invoice_id)
     if ReceiptAllocation.objects.filter(
         receivable__invoice_allocation__invoice=row, status="POSTED", receipt__status="POSTED"
@@ -415,9 +452,12 @@ def settlement_reverse_invoice(actor, invoice_id, data):
 
 @transaction.atomic
 def settlement_reverse_receipt(actor, receipt_id, data):
+    actor = _actor(actor)
     data = validated(SettlementReverse, data)
-    reference = get_object_or_404(SettlementReceipt, pk=receipt_id)
-    _project(actor, reference.project_id, "record_receipt")
+    reference = _write_reference(
+        actor, SettlementReceipt, receipt_id, "annotation.view_settlement_receipt"
+    )
+    _project(actor, reference.project_id, "annotation.reverse_settlement_receipt")
     row = SettlementReceipt.objects.select_for_update().get(pk=receipt_id)
     if row.allocations.filter(status="POSTED").exists():
         raise HttpError(409, "请先冲销到账分配")
@@ -427,11 +467,12 @@ def settlement_reverse_receipt(actor, receipt_id, data):
 
 @transaction.atomic
 def settlement_reverse_allocation(actor, allocation_id, data):
+    actor = _actor(actor)
     data = validated(SettlementReverse, data)
-    reference = get_object_or_404(
-        ReceiptAllocation.objects.select_related("receipt"), pk=allocation_id
+    reference = _write_reference(
+        actor, ReceiptAllocation, allocation_id, "annotation.view_settlement_receipt"
     )
-    _project(actor, reference.receipt.project_id, "record_receipt")
+    _project(actor, reference.receipt.project_id, "annotation.reverse_settlement_allocation")
     receipt = SettlementReceipt.objects.select_for_update().get(pk=reference.receipt_id)
     row = ReceiptAllocation.objects.select_for_update().get(pk=allocation_id)
     _version(row, data["version"])

@@ -9,7 +9,12 @@ from ninja.errors import HttpError
 
 from erp_server.business import validated
 from modules.audit.services import record_business_operation
-from modules.iam.services import active_person_id, project_has_permission, project_permission_scope
+from modules.iam.services import (
+    active_person_id,
+    business_permissions_enabled,
+    project_has_permission,
+    project_permission_scope,
+)
 
 from ..delivery_schemas import DeliveryAction
 from ..models import AcceptanceBatch, AcceptanceStatus, ProjectStatusHistory
@@ -22,6 +27,7 @@ from ..models.settlement import (
 from ..project_status import ProjectStatus as PS
 from .acceptances import _result as acceptance_result
 from .access import check_url, check_version, manages_projects, project_for_actor, project_snapshot
+from .settlement_access import operation_allowed, require_operation
 
 ZERO = Decimal("0.00")
 PENDING = [
@@ -158,12 +164,27 @@ def lifecycle_actions(actor, project):
 
 def project_settlement_summary(actor, project_id):
     project = project_for_actor(actor, project_id)
+    granular = business_permissions_enabled()
+    if granular:
+        require_operation(actor, project, "annotation.view_settlement_summary")
     project = annotated_progress(type(project).objects.filter(pk=project.pk)).get()
     progress = project_progress(actor, project)
-    can_read = project_has_permission(
-        actor, "annotation.view_settlement", owner_person_id=project.pm_id
-    )
-    batches = list(project.acceptance_batches.all())
+    can_read = operation_allowed(actor, project, "annotation.view_settlement_summary")
+    can_acceptance = operation_allowed(actor, project, "annotation.view_acceptance")
+    if granular:
+        progress = {
+            "acceptance_summary": progress["acceptance_summary"] if can_acceptance else "不可见",
+            "invoice_status": _invoice_status(
+                project.settlement_declared, project.settlement_invoiced
+            ),
+            "receipt_status": _receipt_status(
+                project.settlement_invoiced, project.settlement_received
+            ),
+            "overdue_amount": max(
+                ZERO, project.settlement_overdue_due - project.settlement_overdue_paid
+            ),
+        }
+    batches = list(project.acceptance_batches.all()) if can_acceptance else []
     from .settlements import settlement_batch_totals
 
     totals = settlement_batch_totals(project) if can_read else {}
@@ -192,9 +213,7 @@ def project_settlement_summary(actor, project_id):
         can_view_finance=can_read,
         batches=result_batches,
         can_create_acceptance=project.status == PS.OPERATING
-        and project_has_permission(
-            actor, "annotation.change_project", owner_person_id=project.pm_id
-        ),
+        and operation_allowed(actor, project, "annotation.create_acceptance"),
         lifecycle_actions=lifecycle_actions(actor, project),
         accepted_amount=project.settlement_accepted if can_read else None,
         invoiced_amount=project.settlement_invoiced if can_read else None,

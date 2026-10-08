@@ -254,6 +254,16 @@ INTEGRATED_ANNOTATION_OPERATIONS = frozenset(
         "annotation.return_customer_acceptance",
         "annotation.void_acceptance",
         "annotation.view_acceptance_history",
+        "annotation.view_settlement_summary",
+        "annotation.view_settlement_invoice",
+        "annotation.view_settlement_receipt",
+        "annotation.view_settlement_receivable",
+        "annotation.create_settlement_invoice",
+        "annotation.reverse_settlement_invoice",
+        "annotation.create_settlement_receipt",
+        "annotation.allocate_settlement_receipt",
+        "annotation.reverse_settlement_receipt",
+        "annotation.reverse_settlement_allocation",
     }
 )
 INTEGRATED_HR_ORGANIZATION_OPERATIONS = frozenset(
