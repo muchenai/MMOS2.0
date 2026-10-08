@@ -212,7 +212,7 @@ def business_permission_dependencies(permission_code: str) -> tuple[str, ...]:
     return SETTLEMENT_READ_DEPENDENCIES.get(permission_code, ())
 
 
-# These 28 operations are enforced by annotation/approval services in GRANULAR mode.
+# These operations are enforced by annotation/approval services in GRANULAR mode.
 # New catalogue entries remain pending until their callers are explicitly integrated.
 INTEGRATED_ANNOTATION_OPERATIONS = frozenset(
     {
@@ -244,6 +244,16 @@ INTEGRATED_ANNOTATION_OPERATIONS = frozenset(
         "annotation.request_trial_recommendation",
         "annotation.request_trial_secondment",
         "annotation.request_trial_recruitment",
+        "annotation.view_acceptance",
+        "annotation.create_acceptance",
+        "annotation.edit_acceptance",
+        "annotation.submit_acceptance",
+        "annotation.approve_acceptance",
+        "annotation.return_acceptance",
+        "annotation.confirm_acceptance",
+        "annotation.return_customer_acceptance",
+        "annotation.void_acceptance",
+        "annotation.view_acceptance_history",
     }
 )
 INTEGRATED_HR_ORGANIZATION_OPERATIONS = frozenset(

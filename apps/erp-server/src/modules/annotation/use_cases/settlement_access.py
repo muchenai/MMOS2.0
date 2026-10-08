@@ -1,0 +1,121 @@
+"""Finite settlement authorization adapter; IAM decisions use public services."""
+
+from django.core.exceptions import PermissionDenied
+from django.db.models import QuerySet
+
+from modules.iam.services import (
+    active_person_id,
+    business_has_permission,
+    business_permission_dependencies,
+    business_permissions_enabled,
+    project_has_permission,
+    project_permission_scope,
+)
+
+from .access import manages_projects, scoped_rows
+
+_LEGACY_READS = {
+    "view_acceptance": ("view_project",),
+    "view_acceptance_history": ("view_project",),
+    "view_settlement_summary": ("view_project", "view_settlement"),
+    "view_settlement_invoice": ("view_project", "view_settlement"),
+    "view_settlement_receipt": ("view_project", "view_settlement"),
+    "view_settlement_receivable": ("view_project", "view_settlement"),
+}
+_PROJECT_WRITES = {
+    "create_acceptance",
+    "edit_acceptance",
+    "submit_acceptance",
+    "void_acceptance",
+    "start_project_execution",
+    "request_final_acceptance",
+    "reopen_project_execution",
+}
+_MANAGEMENT_WRITES = {
+    "approve_acceptance",
+    "return_acceptance",
+    "confirm_acceptance",
+    "return_customer_acceptance",
+    "establish_project",
+    "start_project_settlement",
+    "close_project",
+}
+_INVOICE_WRITES = {"create_settlement_invoice", "reverse_settlement_invoice"}
+_RECEIPT_WRITES = {
+    "create_settlement_receipt",
+    "allocate_settlement_receipt",
+    "reverse_settlement_receipt",
+    "reverse_settlement_allocation",
+}
+
+
+def _legacy_codes(permission_code):
+    if not permission_code.startswith("annotation."):
+        return ()
+    key = permission_code.removeprefix("annotation.")
+    if key in _LEGACY_READS:
+        codes = _LEGACY_READS[key]
+    elif key in _PROJECT_WRITES | _MANAGEMENT_WRITES:
+        codes = ("view_project", "change_project")
+    elif key in _INVOICE_WRITES:
+        codes = ("view_project", "view_settlement", "manage_settlement")
+    elif key in _RECEIPT_WRITES:
+        codes = ("view_project", "view_settlement", "record_receipt")
+    else:
+        return ()
+    return tuple("annotation." + code for code in codes)
+
+
+def legacy_operation_allowed(actor, project, permission_code: str) -> bool:
+    if business_permissions_enabled():
+        return False
+    codes = _legacy_codes(permission_code)
+    return (
+        bool(codes)
+        and all(
+            project_has_permission(actor, code, owner_person_id=project.pm_id) for code in codes
+        )
+        and (
+            permission_code.removeprefix("annotation.") not in _MANAGEMENT_WRITES
+            or manages_projects(actor)
+        )
+    )
+
+
+def operation_allowed(actor, project, permission_code: str) -> bool:
+    if business_permissions_enabled():
+        codes = (permission_code, *business_permission_dependencies(permission_code))
+        return all(
+            business_has_permission(actor, code, owner_person_id=project.pm_id) for code in codes
+        )
+    return legacy_operation_allowed(actor, project, permission_code)
+
+
+def require_operation(actor, project, permission_code: str) -> None:
+    if not operation_allowed(actor, project, permission_code):
+        raise PermissionDenied
+
+
+def operation_rows(actor, rows, permission_code: str, owner_field: str) -> QuerySet:
+    if business_permissions_enabled():
+        for code in (permission_code, *business_permission_dependencies(permission_code)):
+            if not business_has_permission(actor, code):
+                raise PermissionDenied
+            rows = scoped_rows(actor, rows, code, owner_field)
+        return rows
+    codes = _legacy_codes(permission_code)
+    if not codes or (
+        permission_code.removeprefix("annotation.") in _MANAGEMENT_WRITES
+        and not manages_projects(actor)
+    ):
+        raise PermissionDenied
+    person_id = active_person_id(actor)
+    for code in codes:
+        scope = project_permission_scope(actor, code)
+        if scope == "none":
+            raise PermissionDenied
+        if scope == "self":
+            rows = rows.filter(**{owner_field: person_id}) if person_id else rows.none()
+        elif scope == "all_except_self" and person_id:
+            rows = rows.exclude(**{owner_field: person_id})
+    return rows

@@ -1597,14 +1597,22 @@ export interface components {
             acceptance_id: number;
             /** Amount */
             amount: string;
+            /** Can Approve */
+            can_approve: boolean;
             /** Can Confirm */
             can_confirm: boolean;
+            /** Can Customer Return */
+            can_customer_return: boolean;
             /** Can Edit */
             can_edit: boolean;
+            /** Can Return */
+            can_return: boolean;
             /** Can Review */
             can_review: boolean;
             /** Can Submit */
             can_submit: boolean;
+            /** Can View History */
+            can_view_history: boolean;
             /** Can Void */
             can_void: boolean;
             /** Confirmed On */
@@ -2409,14 +2417,22 @@ export interface components {
             acceptance_id: number;
             /** Amount */
             amount: string;
+            /** Can Approve */
+            can_approve: boolean;
             /** Can Confirm */
             can_confirm: boolean;
+            /** Can Customer Return */
+            can_customer_return: boolean;
             /** Can Edit */
             can_edit: boolean;
+            /** Can Return */
+            can_return: boolean;
             /** Can Review */
             can_review: boolean;
             /** Can Submit */
             can_submit: boolean;
+            /** Can View History */
+            can_view_history: boolean;
             /** Can Void */
             can_void: boolean;
             /** Confirmed On */

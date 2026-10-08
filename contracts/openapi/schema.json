@@ -169,12 +169,24 @@
             "title": "Amount",
             "type": "string"
           },
+          "can_approve": {
+            "title": "Can Approve",
+            "type": "boolean"
+          },
           "can_confirm": {
             "title": "Can Confirm",
             "type": "boolean"
           },
+          "can_customer_return": {
+            "title": "Can Customer Return",
+            "type": "boolean"
+          },
           "can_edit": {
             "title": "Can Edit",
+            "type": "boolean"
+          },
+          "can_return": {
+            "title": "Can Return",
             "type": "boolean"
           },
           "can_review": {
@@ -183,6 +195,10 @@
           },
           "can_submit": {
             "title": "Can Submit",
+            "type": "boolean"
+          },
+          "can_view_history": {
+            "title": "Can View History",
             "type": "boolean"
           },
           "can_void": {
@@ -297,8 +313,12 @@
           "can_edit",
           "can_submit",
           "can_review",
+          "can_approve",
+          "can_return",
           "can_confirm",
+          "can_customer_return",
           "can_void",
+          "can_view_history",
           "revisions"
         ],
         "title": "AcceptanceOut",
@@ -2573,12 +2593,24 @@
             "title": "Amount",
             "type": "string"
           },
+          "can_approve": {
+            "title": "Can Approve",
+            "type": "boolean"
+          },
           "can_confirm": {
             "title": "Can Confirm",
             "type": "boolean"
           },
+          "can_customer_return": {
+            "title": "Can Customer Return",
+            "type": "boolean"
+          },
           "can_edit": {
             "title": "Can Edit",
+            "type": "boolean"
+          },
+          "can_return": {
+            "title": "Can Return",
             "type": "boolean"
           },
           "can_review": {
@@ -2587,6 +2619,10 @@
           },
           "can_submit": {
             "title": "Can Submit",
+            "type": "boolean"
+          },
+          "can_view_history": {
+            "title": "Can View History",
             "type": "boolean"
           },
           "can_void": {
@@ -2757,8 +2793,12 @@
           "can_edit",
           "can_submit",
           "can_review",
+          "can_approve",
+          "can_return",
           "can_confirm",
+          "can_customer_return",
           "can_void",
+          "can_view_history",
           "revisions",
           "invoice_status",
           "receipt_status"

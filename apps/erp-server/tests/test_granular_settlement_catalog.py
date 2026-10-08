@@ -121,14 +121,28 @@ DEPENDENCIES = {
 @pytest.mark.django_db
 def test_catalog_extends_43_operations_without_automatic_grants():
     assert len(BUSINESS_CATALOG) == 69
-    assert sum(item.integration_status == "integrated" for item in BUSINESS_CATALOG.values()) == 43
-    assert sum(item.integration_status == "pending" for item in BUSINESS_CATALOG.values()) == 26
+    assert sum(item.integration_status == "integrated" for item in BUSINESS_CATALOG.values()) == 53
+    assert sum(item.integration_status == "pending" for item in BUSINESS_CATALOG.values()) == 16
+    acceptance_integrated = {
+        "view_acceptance",
+        "create_acceptance",
+        "edit_acceptance",
+        "submit_acceptance",
+        "approve_acceptance",
+        "return_acceptance",
+        "confirm_acceptance",
+        "return_customer_acceptance",
+        "void_acceptance",
+        "view_acceptance_history",
+    }
     items = {item["code"]: item for item in catalog_items()}
     for key, name, object_name, action, owner in DEFINITIONS:
         item = items["annotation." + key]
         assert (item["name"], item["object"], item["action"]) == (name, object_name, action)
         assert item["supported_scopes"] == ["self", "all"]
-        assert item["integration_status"] == "pending"
+        assert item["integration_status"] == (
+            "integrated" if key in acceptance_integrated else "pending"
+        )
         assert not item["deprecated"]
         permissions = Permission.objects.filter(content_type__app_label="annotation", codename=key)
         assert list(permissions.values_list("content_type__model", flat=True)) == [owner]
