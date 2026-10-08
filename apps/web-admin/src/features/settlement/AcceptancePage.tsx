@@ -14,6 +14,7 @@ const labels: Record<string, string> = { DRAFT: "草稿", SUBMITTED: "待内部�
 export function AcceptanceTable({ items, navigate, onChanged, onDenied, projectScoped = false }: { items: Acceptance[]; navigate: (path: string) => void; onChanged: () => void; onDenied: (error: Error) => void; projectScoped?: boolean }) {
   const [selectedId, setSelectedId] = useState<number>();
   const selected = items.find((row) => row.acceptance_id === selectedId);
+  if (selectedId !== undefined && !selected) setSelectedId(undefined);
   return <><Table<Acceptance> rowKey="acceptance_id" dataSource={items} pagination={false} scroll={{ x: projectScoped ? 850 : 1100 }} columns={[
     ...(!projectScoped ? [{ title: "项目", render: (_: unknown, row: Acceptance) => <Button type="link" onClick={() => navigate(`/projects/${row.project_id}`)}>{row.project_name}</Button> }] : []),
     { title: "批次 / 提交次数", render: (_, row) => `第 ${row.sequence} 批 · 第 ${row.submission_number} 次提交` },
@@ -29,16 +30,17 @@ export function AcceptanceTable({ items, navigate, onChanged, onDenied, projectS
         { key: "evidence", label: "客户确认凭证", children: materialLink(selected.evidence_url) },
         { key: "date", label: "客户确认日期", children: selected.confirmed_on || "—" },
         { key: "final", label: "最终批次", children: selected.is_final ? "是" : "否" },
-      ]} /><Table aria-label="验收修订记录" rowKey="id" size="small" pagination={false} dataSource={selected.revisions} columns={[{ title: "动作", dataIndex: "action", render: (value: string) => actions[value] ?? value }, { title: "说明", dataIndex: "reason" }, { title: "时间", dataIndex: "recorded_at", render: formatDateTime }]} /></>}
+      ]} />{selected.can_view_history && <Table aria-label="验收修订记录" rowKey="id" size="small" pagination={false} dataSource={selected.revisions} columns={[{ title: "动作", dataIndex: "action", render: (value: string) => actions[value] ?? value }, { title: "说明", dataIndex: "reason" }, { title: "时间", dataIndex: "recorded_at", render: formatDateTime }]} />}</>}
     </Drawer>
   </>;
 }
-export function AcceptancePage({ navigate, canCreate }: { navigate: (path: string) => void; canCreate: boolean }) {
+export function AcceptancePage({ navigate, canCreate, canView = true }: { navigate: (path: string) => void; canCreate: boolean; canView?: boolean }) {
   const [page, setPage] = useState(1); const [search, setSearch] = useState(""); const [projectId, setProjectId] = useState<number>();
-  const state = useResource(useCallback((signal: AbortSignal) => settlementApi.acceptances({ search, project_id: projectId, offset: (page - 1) * 20, limit: 20 }, signal), [search, projectId, page]));
+  const state = useResource(useCallback((signal: AbortSignal) => canView ? settlementApi.acceptances({ search, project_id: projectId, offset: (page - 1) * 20, limit: 20 }, signal) : Promise.resolve(null), [search, projectId, page, canView]));
   return <EntityListPage title="验收管理" description="每批独立完成内部审核与客户确认；返工沿用批次编号并增加提交次数。">
-    <Space wrap style={{ marginBottom: 16 }}><Input.Search placeholder="搜索验收批次" onSearch={(v) => { setSearch(v); setPage(1); }} /><ProjectSelect value={projectId} onChange={(v) => { setProjectId(v); setPage(1); }} /><Button onClick={state.reload}>刷新</Button>
-      {canCreate && state.data && <AcceptanceEditor onChanged={state.reload} onDenied={state.deny} />}</Space>
-    {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <><AcceptanceTable items={state.data.items} navigate={navigate} onChanged={state.reload} onDenied={state.deny} /><Space><Button disabled={page === 1} onClick={() => setPage(page - 1)}>上一页</Button><span>第 {page} 页 · 共 {state.data.count} 条</span><Button disabled={page * 20 >= state.data.count} onClick={() => setPage(page + 1)}>下一页</Button></Space></>}
+    <Space wrap style={{ marginBottom: 16 }}>{canView && <><Input.Search placeholder="搜索验收批次" onSearch={(v) => { setSearch(v); setPage(1); }} /><ProjectSelect value={projectId} onChange={(v) => { setProjectId(v); setPage(1); }} /><Button onClick={state.reload}>刷新</Button></>}
+      {canCreate && !state.error && (!canView || state.data) && <AcceptanceEditor allowed={canCreate} onChanged={state.reload} onDenied={state.deny} />}</Space>
+    {canView && (!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <><AcceptanceTable items={state.data.items} navigate={navigate} onChanged={state.reload} onDenied={state.deny} /><Space><Button disabled={page === 1} onClick={() => setPage(page - 1)}>上一页</Button><span>第 {page} 页 · 共 {state.data.count} 条</span><Button disabled={page * 20 >= state.data.count} onClick={() => setPage(page + 1)}>下一页</Button></Space></>)}
+    {!canView && state.error && <ResourceState error={state.error} reload={state.reload} />}
   </EntityListPage>;
 }

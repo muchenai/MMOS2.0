@@ -50,6 +50,7 @@ export function PermissionManagementPage({ canManage, permissionsMode }: { canMa
   const [event, setEvent] = useState<State["events"][number]>();
   const [search, setSearch] = useState("");
   const [activeFilter, setActiveFilter] = useState<boolean>();
+  if (editor && !canManage) setEditor(undefined);
   const data = state.data;
   const create = (kind: Change["kind"]): Change => ({ kind, reason: "", name: "", description: "", include_descendants: false, is_active: true, permission_codes: [], scopes: [], target_type: "person", effect: "allow" });
   const roleDraft = (row: State["roles"][number]): Change => ({ ...create("role"), id: row.id, name: row.name, description: row.description, is_active: row.is_active, permission_codes: row.permission_codes });
@@ -90,7 +91,7 @@ export function PermissionManagementPage({ canManage, permissionsMode }: { canMa
       </> },
       { key: "events", label: "变更记录", children: <AuthorizationHistory kind="events" onEvent={setEvent} /> },
     ]} />}
-    {editor && data && <PermissionEditor initial={editor} data={data} onClose={() => setEditor(undefined)} onSaved={() => { setEditor(undefined); state.reload(); }} onDenied={(error) => { setEditor(undefined); state.deny(error); }} />}
+    {editor && data && canManage && <PermissionEditor initial={editor} data={data} onClose={() => setEditor(undefined)} onSaved={() => { setEditor(undefined); state.reload(); }} onDenied={(error) => { setEditor(undefined); state.deny(error); }} />}
     <Modal open={Boolean(event)} title="授权变更详情" onCancel={() => setEvent(undefined)} footer={null}><Typography.Title level={5}>变更前</Typography.Title><pre style={{ whiteSpace: "pre-wrap" }}>{JSON.stringify(event?.before, null, 2)}</pre><Typography.Title level={5}>变更后</Typography.Title><pre style={{ whiteSpace: "pre-wrap" }}>{JSON.stringify(event?.after, null, 2)}</pre></Modal>
   </EntityListPage>;
 }

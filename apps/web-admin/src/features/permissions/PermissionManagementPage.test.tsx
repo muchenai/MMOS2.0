@@ -207,3 +207,46 @@ it("keeps person exceptions single-operation across categories", async () => {
     { permission_code: "hr.manage_people", scope: "all", department_ids: [], person_ids: [] },
   ]);
 }, 30000);
+
+it("groups settlement operations by object and searches only the finance actions", async () => {
+  get.mockResolvedValue(ok({ ...base, catalog: [
+    { code: "annotation.view_settlement_invoice", name: "查看发票台账", module: "annotation", object: "settlement_invoice", action: "view", deprecated: false, supported_scopes: ["self", "all"], integration_status: "integrated" },
+    { code: "annotation.return_acceptance", name: "内部审核退回", module: "annotation", object: "acceptance", action: "return", deprecated: false, supported_scopes: ["self", "all"], integration_status: "integrated" },
+  ] }));
+  render(<AppProviders><PermissionManagementPage canManage permissionsMode="LEGACY" /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "新建角色" }));
+  const dialog = screen.getByRole("dialog");
+  fireEvent.change(within(dialog).getByRole("searchbox", { name: "搜索权限" }), { target: { value: "发票" } });
+  expect(within(dialog).getByRole("checkbox", { name: "选择开票与回款筛选结果" })).toBeInTheDocument();
+  expect(within(dialog).queryByRole("checkbox", { name: "内部审核退回" })).not.toBeInTheDocument();
+  expect(screen.getByText(/当前环境：LEGACY/)).toBeInTheDocument();
+});
+
+it("preserves the exact three historical finance set in a mixed role", async () => {
+  const old = ["annotation.view_settlement", "annotation.manage_settlement", "annotation.record_receipt"];
+  const names = ["历史财务查看", "历史发票维护", "历史回款登记"];
+  const codes = [old[0], old[2], "annotation.create_settlement_receipt"];
+  get.mockResolvedValue(ok({ ...base, catalog: [
+    ...old.map((code, index) => ({ code, name: names[index], module: "annotation", object: "settlement", action: "legacy", deprecated: true, supported_scopes: ["self", "all"], integration_status: "historical" })),
+    { code: codes[2], name: "登记回款", module: "annotation", object: "settlement_receipt", action: "create", deprecated: false, supported_scopes: ["self", "all"], integration_status: "integrated" },
+  ], roles: [{ id: 2, name: "混合财务", description: "", is_active: true, version: 1, permission_codes: codes }] }));
+  render(<AppProviders><PermissionManagementPage canManage permissionsMode="GRANULAR" /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: /^编\s*辑$/ }));
+  const dialog = screen.getByRole("dialog");
+  for (const name of names) expect(within(dialog).getByRole("checkbox", { name })).toBeDisabled();
+  expect(within(dialog).getByRole("checkbox", { name: names[0] })).toBeChecked();
+  expect(within(dialog).getByRole("checkbox", { name: names[1] })).not.toBeChecked();
+  expect(within(dialog).getByRole("checkbox", { name: names[2] })).toBeChecked();
+  fireEvent.change(within(dialog).getByLabelText("变更原因"), { target: { value: "保留原权限集合" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "预览影响" }));
+  await waitFor(() => expect(post).toHaveBeenCalled());
+  expect(post.mock.calls[0][1].body.permission_codes).toEqual(codes);
+});
+
+it("closes an open role editor when management permission is revoked", async () => {
+  const view = render(<AppProviders><PermissionManagementPage canManage /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "新建角色" }));
+  view.rerender(<AppProviders><PermissionManagementPage canManage={false} /></AppProviders>);
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(post).not.toHaveBeenCalled();
+});

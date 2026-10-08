@@ -41,6 +41,6 @@ export function ProjectStageContent(props: Props) {
     {stageKey === "acceptance" && <Button onClick={() => navigate(`/projects/${project.project_id}/acceptances`)}>查看验收批次</Button>}
     {stageKey === "settlement" && project.invoice_status !== "HIDDEN" && <Button onClick={() => navigate(`/projects/${project.project_id}/finance`)}>查看财务结算</Button>}
     {stageKey === "settlement" && <Button onClick={() => navigate(`/projects/${project.project_id}/stages/closure`)}>前往结项</Button>}
-    {actions.length > 0 && <ProjectLifecycle key={`${stageKey}-${project.version}`} projectId={project.project_id} actions={actions} onChanged={onChanged} onDenied={onDenied} />}
+    {actions.length > 0 && <ProjectLifecycle key={`${stageKey}-${project.version}`} projectId={project.project_id} projectVersion={project.version} actions={actions.filter((action) => project.lifecycle_actions.includes(action))} onChanged={onChanged} onDenied={onDenied} />}
   </Space>;
 }

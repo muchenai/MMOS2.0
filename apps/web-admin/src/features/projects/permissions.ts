@@ -20,6 +20,16 @@ export function hasBusinessAccess(capabilities: Capabilities, code: string): boo
     case "annotation.view_trial":
     case "annotation.view_project": return capabilities.can_view_projects;
     case "annotation.direct_create_project": return capabilities.can_direct_create_project;
+    case "annotation.view_acceptance":
+    case "annotation.view_acceptance_history": return capabilities.can_view_projects;
+    case "annotation.create_acceptance": return capabilities.can_view_projects && (capabilities.can_edit_projects || capabilities.manage_all_projects);
+    case "annotation.view_settlement_summary":
+    case "annotation.view_settlement_invoice":
+    case "annotation.view_settlement_receipt":
+    case "annotation.view_settlement_receivable": return capabilities.can_view_projects && capabilities.can_view_settlement;
+    case "annotation.create_settlement_invoice": return capabilities.can_view_projects && capabilities.can_view_settlement && capabilities.can_manage_settlement;
+    case "annotation.create_settlement_receipt":
+    case "annotation.allocate_settlement_receipt": return capabilities.can_view_projects && capabilities.can_view_settlement && capabilities.can_record_receipt;
     case "hr.view_people":
     case "hr.create_person":
     case "hr.edit_person":

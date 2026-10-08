@@ -3,6 +3,7 @@ import { render, screen } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import BusinessPages from "./BusinessPages";
 import type { Capabilities } from "./api";
+import { projectFixture } from "../../test/fixtures";
 
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get } }));
@@ -15,9 +16,9 @@ const capabilities: Capabilities = {
 beforeEach(() => { get.mockReset(); });
 
 it("opens a legacy stage URL inside the project detail shell", async () => {
-  get.mockImplementation(async (url: string) => ({ data: url.endsWith("/settlement-summary") ? { lifecycle_actions: [], project_version: 1, batches: [], can_create_acceptance: false } : url.endsWith("/history")
+  get.mockImplementation(async (url: string) => ({ data: url.endsWith("/acceptances") ? { count: 0, items: [] } : url.endsWith("/history")
     ? { application: { snapshot: {} }, statuses: [], operations: [] }
-    : { project_id: 12, project_code: "P-12", project_name: "语音质检", status: "TRIAL", customer_name: "客户甲", pm_name: "李四", key_progress: "等待样本反馈" }, response: new Response() }));
+    : { ...projectFixture, can_view_acceptance: true, project_id: 12, project_code: "P-12", project_name: "语音质检", status: "TRIAL", customer_name: "客户甲", pm_name: "李四", key_progress: "等待样本反馈" }, response: new Response() }));
   const navigate = vi.fn();
   render(<BusinessPages path="/projects/12/stages/acceptance" capabilities={capabilities} navigate={navigate} userId={7} />);
   expect(await screen.findByRole("heading", { name: "语音质检" })).toBeInTheDocument();

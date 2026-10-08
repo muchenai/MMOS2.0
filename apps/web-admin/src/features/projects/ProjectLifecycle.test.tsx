@@ -7,8 +7,8 @@ vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }))
 const ok = (data: unknown) => ({ data, response: new Response() });
 const summary = { project_version: 9, lifecycle_actions: ["ESTABLISH", "FINAL_REVIEW", "CLOSE"] };
 beforeEach(() => { vi.clearAllMocks(); get.mockResolvedValue(ok(summary)); post.mockResolvedValue(ok(summary)); });
-function mount() { const changed = vi.fn(); const denied = vi.fn(); render(<AppProviders><ProjectLifecycle projectId={12} onChanged={changed} onDenied={denied} /></AppProviders>); return { changed, denied }; }
-it("requires internal and customer quote evidence and uses the summary version", async () => {
+function mount() { const changed = vi.fn(); const denied = vi.fn(); render(<AppProviders><ProjectLifecycle projectId={12} projectVersion={9} actions={["ESTABLISH", "FINAL_REVIEW", "CLOSE"]} onChanged={changed} onDenied={denied} /></AppProviders>); return { changed, denied }; }
+it("requires internal and customer quote evidence and uses the current project version", async () => {
   const { changed } = mount(); fireEvent.click(await screen.findByText("登记报价确认"));
   fireEvent.change(screen.getByLabelText("操作说明"), { target: { value: "报价已核对" } });
   fireEvent.click(screen.getByRole("button", { name: "确 定" }));
@@ -36,8 +36,29 @@ it("requires archive evidence before closing", async () => {
   await screen.findByText("请填写资料链接"); expect(post).not.toHaveBeenCalled();
 });
 it("filters backend actions to the active stage without granting missing actions", async () => {
-  render(<AppProviders><ProjectLifecycle projectId={12} actions={["START", "CLOSE"]} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  render(<AppProviders><ProjectLifecycle projectId={12} projectVersion={9} actions={["CLOSE"]} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
   expect(await screen.findByRole("button", { name: "确认结项" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "登记报价确认" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "开始执行" })).not.toBeInTheDocument();
+});
+
+it("starts execution without loading settlement summary", async () => {
+  render(<AppProviders><ProjectLifecycle projectId={7} projectVersion={1} actions={["START"]} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "开始执行" }));
+  fireEvent.change(screen.getByLabelText("操作说明"), { target: { value: "开始交付" } });
+  post.mockResolvedValue(ok({ project_id: 7, project_status: "OPERATING", project_version: 2, lifecycle_actions: [] }));
+  fireEvent.click(screen.getByRole("button", { name: /^确\s*定$/ }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/annotation-projects/projects/{project_id}/delivery-action", expect.objectContaining({ body: expect.objectContaining({ action: "START", version: 1 }) })));
+  expect(get).not.toHaveBeenCalled();
+});
+
+it("closes an open confirmation after the server action is revoked", async () => {
+  get.mockResolvedValue(ok({ project_version: 1, lifecycle_actions: ["START"] }));
+  const props = { projectId: 7, projectVersion: 1, onChanged: vi.fn(), onDenied: vi.fn() };
+  const view = render(<AppProviders><ProjectLifecycle {...props} actions={["START"]} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "开始执行" }));
+  fireEvent.change(screen.getByLabelText("操作说明"), { target: { value: "开始交付" } });
+  view.rerender(<AppProviders><ProjectLifecycle {...props} actions={[]} /></AppProviders>);
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(post).not.toHaveBeenCalled();
 });

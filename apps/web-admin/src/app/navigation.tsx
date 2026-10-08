@@ -26,14 +26,14 @@ export function buildNavigation({
   }
   if (can("annotation.view_project")) {
     projectItems.push({ key: "/projects", label: "项目主库" });
-    if (capabilities.can_view_settlement) {
-      financeItems.push({ key: "/invoices", label: "开票台账" }, { key: "/receipts", label: "收款台账" });
-    }
+    if (can("annotation.view_settlement_invoice")) financeItems.push({ key: "/invoices", label: "开票台账" });
+    if (can("annotation.view_settlement_receipt") || can("annotation.view_settlement_receivable")) financeItems.push({ key: "/receipts", label: "收款台账" });
   }
   const management = [
     ...(can("annotation.view_application") ? [{ key: "/applications", label: "立项申请" }] : []),
     ...(can("annotation.view_trial") ? [{ key: "/trials", label: "试标管理" }] : []),
-    ...(can("annotation.view_project") ? [{ key: "/quotations", label: "报价管理" }, { key: "/acceptances", label: "验收管理" }] : []),
+    ...(can("annotation.view_project") ? [{ key: "/quotations", label: "报价管理" }] : []),
+    ...(can("annotation.view_project") && (can("annotation.view_acceptance") || can("annotation.create_acceptance")) ? [{ key: "/acceptances", label: "验收管理" }] : []),
   ];
   if (management.length) projectItems.push({
       key: "project-management",

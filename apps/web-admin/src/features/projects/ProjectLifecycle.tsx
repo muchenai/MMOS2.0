@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { Alert, App, Button, Checkbox, Form, Input, Modal, Space } from "antd";
 import { erpApi } from "../../shared/api/client";
 import { ApiError, result, type Schema } from "./api";
-import { useResource } from "./useResource";
 
 type Command = Schema["DeliveryAction"]["action"];
 const labels: Record<Command, string> = {
@@ -11,35 +10,29 @@ const labels: Record<Command, string> = {
 };
 const urlRules = [{ required: true, message: "请填写资料链接" }, { type: "url" as const, message: "请填写有效的 HTTP(S) 链接" }];
 
-export function ProjectLifecycle({ projectId, onChanged, onDenied, actions }: { actions?: readonly Command[]; projectId: number; onChanged: () => void; onDenied: (error: Error) => void }) {
-  const loader = useCallback((signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/projects/{project_id}/settlement-summary", { params: { path: { project_id: projectId } }, signal })), [projectId]);
-  const state = useResource(loader);
-  useEffect(() => {
-    if (state.error instanceof ApiError && [401, 403, 404].includes(state.error.status)) onDenied(state.error);
-  }, [state.error, onDenied]);
+export function ProjectLifecycle({ projectId, projectVersion, onChanged, onDenied, actions }: { actions: readonly Command[]; projectVersion: number; projectId: number; onChanged: () => void; onDenied: (error: Error) => void }) {
   const [command, setCommand] = useState<Command | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [form] = Form.useForm<Schema["DeliveryAction"]>();
   const { message } = App.useApp();
+  if (command && !actions.includes(command)) setCommand(null);
   const submit = async (values: Schema["DeliveryAction"]) => {
-    if (!command || !state.data || saving) return;
+    if (!command || !actions.includes(command) || saving) return;
     setSaving(true); setError("");
     try {
       await result(erpApi.POST("/api/v1/annotation-projects/projects/{project_id}/delivery-action", {
         params: { path: { project_id: projectId } },
-        body: { ...values, action: command, version: state.data.project_version },
+        body: { ...values, action: command, version: projectVersion },
       }));
-      message.success("项目状态已更新"); setCommand(null); state.reload(); onChanged();
+      message.success("项目状态已更新"); setCommand(null); onChanged();
     } catch (caught) {
-      if (caught instanceof ApiError && [401, 403, 404].includes(caught.status)) { state.deny(caught); onDenied(caught); setCommand(null); }
+      if (caught instanceof ApiError && [401, 403, 404].includes(caught.status)) { onDenied(caught); setCommand(null); }
       else setError(caught instanceof Error ? caught.message : "操作失败，请重试");
     } finally { setSaving(false); }
   };
-  if (!state.data) return state.error ? <Alert type="error" title="项目流转信息加载失败" action={<Button onClick={state.reload}>重试</Button>} /> : null;
   return <>
-    <Space wrap>{state.data.lifecycle_actions.filter((value) => !actions || actions.includes(value as Command)).map((value) => {
-      const action = value as Command;
+    <Space wrap>{actions.map((action) => {
       return labels[action] ? <Button key={action} onClick={() => { form.resetFields(); setError(""); setCommand(action); }}>{labels[action]}</Button> : null;
     })}</Space>
     <Modal title={command ? labels[command] : "项目流转"} open={Boolean(command)} onCancel={() => !saving && setCommand(null)} onOk={() => form.submit()} confirmLoading={saving} destroyOnHidden>

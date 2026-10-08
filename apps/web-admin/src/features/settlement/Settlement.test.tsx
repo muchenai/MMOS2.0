@@ -51,13 +51,13 @@ it("requires reversal reason and sends version with evidence", async () => {
 });
 
 it("allows allocating an existing advance to paginated same-project receivables", async () => {
-  get.mockResolvedValue(ok({ count: 1, items: [{ id: 22, invoice_no: "INV-22", batch_title: "首批", outstanding_amount: "200.00", due_date: "2026-09-30" }] }));
+  get.mockResolvedValue(ok({ count: 1, items: [{ id: 22, label: "INV-22 · 首批 · 到期 2026-09-30", outstanding_amount: "200.00" }] }));
   post.mockResolvedValue(ok({})); const changed = vi.fn();
   const receipt = { id: 6, project_id: 3, project_name: "项目", currency: "CNY" as const, amount: "100.00", status: "POSTED", version: 2, evidence_url: "https://example.com", reason: "", reversal_evidence_url: "", can_reverse: true, reference: "R-1", received_on: "2026-09-30", unallocated_amount: "100.00", can_allocate: true, allocations: [] };
   render(<FinanceEditor kind="receipt" receipt={receipt} onChanged={changed} onDenied={vi.fn()} />);
   fireEvent.click(screen.getByText("分配预收款")); fireEvent.click(screen.getByText("添加分配"));
   const source = await screen.findByRole("combobox", { name: "应收款" });
-  fireEvent.mouseDown(source); fireEvent.click(await screen.findByText("INV-22 · 首批 · 待收 CNY 200.00 · 到期 2026-09-30"));
+  fireEvent.mouseDown(source); fireEvent.click(await screen.findByText("INV-22 · 首批 · 到期 2026-09-30 · 待收 CNY 200.00"));
   fireEvent.change(screen.getByLabelText("本次分配金额（CNY）"), { target: { value: "120.00" } });
   fireEvent.click(screen.getByRole("button", { name: "保 存" }));
   await screen.findByText("分配合计不能超过可用收款金额"); expect(post).not.toHaveBeenCalled();

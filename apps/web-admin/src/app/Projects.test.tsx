@@ -408,7 +408,7 @@ it("lifecycle permission loss clears the entire parent project detail", async ()
   const base = get.getMockImplementation()!;
   get.mockImplementation(async (path: string, ...args: unknown[]) => {
     const response = await base(path, ...args);
-    return path.endsWith("/settlement-summary") ? ok({ ...response.data, project_version: 7, lifecycle_actions: ["START"] }) : path.endsWith("{project_id}") ? ok({ ...response.data, status: "ESTABLISHED" }) : response;
+    return path.endsWith("{project_id}") ? ok({ ...response.data, status: "ESTABLISHED", version: 7, lifecycle_actions: ["START"] }) : response;
   });
   post.mockResolvedValue({ error: { detail: "失去项目权限" }, response: new Response(null, { status: 403 }) });
   mount();
