@@ -27,6 +27,8 @@ const caps: Capabilities = {
   view_permission_management: false, manage_permission_management: false,
 };
 const project: Project = {
+  lifecycle_actions: [], can_view_acceptance: false, can_view_settlement_summary: false,
+  can_view_settlement_invoice: false, can_view_settlement_receipt: false, can_view_settlement_receivable: false,
   acceptance_summary: "尚无验收批次", invoice_status: "HIDDEN", receipt_status: "HIDDEN",
   project_id: 1, project_code: "AC1", project_name: "合成项目", requirement_id: 1, requirement_name: "需求",
   customer_id: 1, customer_name: "客户", pm_id: 1, pm_name: "PM", parent: null,

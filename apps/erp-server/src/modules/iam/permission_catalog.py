@@ -264,6 +264,12 @@ INTEGRATED_ANNOTATION_OPERATIONS = frozenset(
         "annotation.allocate_settlement_receipt",
         "annotation.reverse_settlement_receipt",
         "annotation.reverse_settlement_allocation",
+        "annotation.establish_project",
+        "annotation.start_project_execution",
+        "annotation.request_final_acceptance",
+        "annotation.reopen_project_execution",
+        "annotation.start_project_settlement",
+        "annotation.close_project",
     }
 )
 INTEGRATED_HR_ORGANIZATION_OPERATIONS = frozenset(

@@ -364,6 +364,12 @@ class ParentSummary(Schema):
 
 
 class ProjectOut(Schema):
+    lifecycle_actions: list[str]
+    can_view_acceptance: bool
+    can_view_settlement_summary: bool
+    can_view_settlement_invoice: bool
+    can_view_settlement_receipt: bool
+    can_view_settlement_receivable: bool
     acceptance_summary: str = "尚无验收批次"
     invoice_status: str = "HIDDEN"
     receipt_status: str = "HIDDEN"

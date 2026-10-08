@@ -112,6 +112,30 @@ DJANGO_ACTIONS = {
 }
 PROJECT_CODES = {VIEW, CHANGE, MANAGE, DIRECT}
 
+# This version certifies the implemented legacy mappings AND domain comparisons,
+# independently of the runtime callers' catalogue integration status. Extend only
+# when both conversion paths really cover the additional operations.
+CONVERTER_COVERAGE_VERSION = "legacy-43.v1"
+IMPLEMENTED_CONVERSION_OPERATIONS = frozenset(
+    (
+        *VIEW_ACTIONS,
+        *OWN_ACTIONS,
+        *CHANGE_ACTIONS,
+        *MANAGE_ACTIONS,
+        "annotation.view_available_requirements",
+        DIRECT,
+        *(operation for operations in DJANGO_ACTIONS.values() for operation in operations),
+    )
+)
+
+
+def converter_coverage():
+    return {
+        "version": CONVERTER_COVERAGE_VERSION,
+        "implemented_operations": sorted(IMPLEMENTED_CONVERSION_OPERATIONS),
+        "missing_operations": sorted(BUSINESS_CATALOG.keys() - IMPLEMENTED_CONVERSION_OPERATIONS),
+    }
+
 
 def require_admin(actor):
     user = User.objects.filter(
@@ -172,6 +196,7 @@ def configuration_fingerprint(now):
         User.objects.order_by("pk").values("id", "is_active", "is_superuser", "auth_version")
     )
     values["runtime"] = {
+        "converter_coverage": converter_coverage(),
         "client_id": settings.FEISHU_CLIENT_ID,
         "allowed_tenants": sorted(settings.FEISHU_ALLOWED_TENANT_KEYS),
         "local_date": str(timezone.localdate(now)),
@@ -211,6 +236,7 @@ def build_report(now):
     from modules.annotation.services import permission_conversion_blockers
 
     candidates, pending, blocked = [], [], permission_conversion_blockers()
+    coverage = converter_coverage()
     context = evaluation_context(now)
     scopes = list(
         PermissionScope.objects.select_related("permission__content_type", "binding__role")
@@ -401,6 +427,7 @@ def build_report(now):
         },
         pending_configurations=pending,
         blocked_reasons=blocked,
+        converter_coverage=coverage,
         differences=[dict(kind="blocked", **r) for r in blocked],
         pending_integrations=[
             c for c, d in BUSINESS_CATALOG.items() if d.integration_status != "integrated"
@@ -420,6 +447,8 @@ def build_report(now):
         report["comparisons"] = comparisons
         report["differences"].extend(differences)
         report["blocked_reasons"].extend(differences)
+    if coverage["missing_operations"]:
+        report["blocked_reasons"].append(dict(reason="converter_coverage_incomplete", **coverage))
     return report
 
 

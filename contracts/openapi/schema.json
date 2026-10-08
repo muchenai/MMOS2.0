@@ -3129,6 +3129,37 @@
         "title": "DeliveryAction",
         "type": "object"
       },
+      "DeliveryActionResult": {
+        "properties": {
+          "lifecycle_actions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Lifecycle Actions",
+            "type": "array"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "project_status": {
+            "title": "Project Status",
+            "type": "string"
+          },
+          "project_version": {
+            "title": "Project Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "project_id",
+          "project_status",
+          "project_version",
+          "lifecycle_actions"
+        ],
+        "title": "DeliveryActionResult",
+        "type": "object"
+      },
       "DepartmentOption": {
         "additionalProperties": false,
         "properties": {
@@ -4440,9 +4471,29 @@
             "title": "Can Update Progress",
             "type": "boolean"
           },
+          "can_view_acceptance": {
+            "title": "Can View Acceptance",
+            "type": "boolean"
+          },
           "can_view_history": {
             "default": false,
             "title": "Can View History",
+            "type": "boolean"
+          },
+          "can_view_settlement_invoice": {
+            "title": "Can View Settlement Invoice",
+            "type": "boolean"
+          },
+          "can_view_settlement_receipt": {
+            "title": "Can View Settlement Receipt",
+            "type": "boolean"
+          },
+          "can_view_settlement_receivable": {
+            "title": "Can View Settlement Receivable",
+            "type": "boolean"
+          },
+          "can_view_settlement_summary": {
+            "title": "Can View Settlement Summary",
             "type": "boolean"
           },
           "can_view_trial": {
@@ -4491,6 +4542,13 @@
           "key_progress": {
             "title": "Key Progress",
             "type": "string"
+          },
+          "lifecycle_actions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Lifecycle Actions",
+            "type": "array"
           },
           "management_document_url": {
             "title": "Management Document Url",
@@ -4595,6 +4653,12 @@
           }
         },
         "required": [
+          "lifecycle_actions",
+          "can_view_acceptance",
+          "can_view_settlement_summary",
+          "can_view_settlement_invoice",
+          "can_view_settlement_receipt",
+          "can_view_settlement_receivable",
           "project_id",
           "project_code",
           "project_name",
@@ -11606,7 +11670,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProjectSettlementSummary"
+                  "$ref": "#/components/schemas/DeliveryActionResult"
                 }
               }
             },

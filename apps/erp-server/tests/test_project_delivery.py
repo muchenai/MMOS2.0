@@ -127,7 +127,15 @@ def test_final_delivery_requires_full_scope_customer_acceptance_finance_and_arch
     closed = delivery(pmo, project, "CLOSE", archive_url="https://example.com/archive")
     assert closed.status_code == 200, closed.content
     assert closed.json()["project_status"] == "CLOSED"
-    assert closed.json()["outstanding_amount"] == "0.00"
+    assert set(closed.json()) == {
+        "project_id",
+        "project_status",
+        "project_version",
+        "lifecycle_actions",
+    }
+    summary = pmo.get(f"{ROOT}/projects/{project.pk}/settlement-summary")
+    assert summary.status_code == 200, summary.content
+    assert summary.json()["outstanding_amount"] == "0.00"
     assert (
         delivery(pmo, project, "CLOSE", archive_url="https://example.com/archive").status_code
         == 409

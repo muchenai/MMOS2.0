@@ -2680,6 +2680,17 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** DeliveryActionResult */
+        DeliveryActionResult: {
+            /** Lifecycle Actions */
+            lifecycle_actions: string[];
+            /** Project Id */
+            project_id: number;
+            /** Project Status */
+            project_status: string;
+            /** Project Version */
+            project_version: number;
+        };
         /** DepartmentOption */
         DepartmentOption: {
             /** Id */
@@ -3162,11 +3173,21 @@ export interface components {
              * @default false
              */
             can_update_progress: boolean;
+            /** Can View Acceptance */
+            can_view_acceptance: boolean;
             /**
              * Can View History
              * @default false
              */
             can_view_history: boolean;
+            /** Can View Settlement Invoice */
+            can_view_settlement_invoice: boolean;
+            /** Can View Settlement Receipt */
+            can_view_settlement_receipt: boolean;
+            /** Can View Settlement Receivable */
+            can_view_settlement_receivable: boolean;
+            /** Can View Settlement Summary */
+            can_view_settlement_summary: boolean;
             /**
              * Can View Trial
              * @default false
@@ -3194,6 +3215,8 @@ export interface components {
             invoice_status: string;
             /** Key Progress */
             key_progress: string;
+            /** Lifecycle Actions */
+            lifecycle_actions: string[];
             /** Management Document Url */
             management_document_url: string;
             /** Overdue Amount */
@@ -6787,7 +6810,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ProjectSettlementSummary"];
+                    "application/json": components["schemas"]["DeliveryActionResult"];
                 };
             };
             /** @description Unauthorized */

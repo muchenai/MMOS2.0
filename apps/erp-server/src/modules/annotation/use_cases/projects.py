@@ -31,9 +31,10 @@ from .access import (
     visible_projects,
 )
 from .creation import valid_pm
-from .delivery import annotated_progress, finance_project_filter
+from .delivery import annotated_progress, finance_project_filter, read_project_filter
 from .overview import PROJECT_STAGES
 from .preflight import downstream_blockers
+from .settlement_access import operation_allowed
 from .status import transition_project_status
 
 
@@ -60,7 +61,7 @@ def projects(
         raise HttpError(422, "日期区间的开始日期不能晚于结束日期")
     rows = annotated_progress(visible_projects(actor))
     if pending_acceptance:
-        rows = rows.filter(
+        rows = rows.filter(read_project_filter(actor, "annotation.view_acceptance")).filter(
             pk__in=AcceptanceBatch.objects.filter(
                 status__in=["SUBMITTED", "INTERNAL_APPROVED", "NEEDS_CHANGES"]
             ).values("project_id")
@@ -153,6 +154,92 @@ def project_detail(actor, project_id):
     return project_result(actor, project_for_actor(actor, project_id))
 
 
+def _protected_history(actor, project, operations, statuses):
+    """Project history is not a second ledger or a private acceptance history."""
+    from ..models.settlement import ReceiptAllocation, SettlementInvoice, SettlementReceipt
+
+    reads = {
+        kind: operation_allowed(actor, project, "annotation." + read)
+        for kind, read in (
+            ("SettlementInvoice", "view_settlement_invoice"),
+            ("SettlementReceipt", "view_settlement_receipt"),
+            ("ReceiptAllocation", "view_settlement_receipt"),
+        )
+    }
+    financial_types = {
+        "settlement.invoice_created": {"SettlementInvoice"},
+        "settlement.receipt_created": {"SettlementReceipt"},
+        "settlement.receipt_allocated": {"SettlementReceipt"},
+        "settlement.record_reversed": {"SettlementInvoice", "SettlementReceipt"},
+        "settlement.allocation_reversed": {"SettlementReceipt", "ReceiptAllocation"},
+    }
+    identities = {}
+    for kind, model in (
+        ("SettlementInvoice", SettlementInvoice),
+        ("SettlementReceipt", SettlementReceipt),
+        ("ReceiptAllocation", ReceiptAllocation),
+    ):
+        ids = [
+            row.after.get("record_id")
+            for row in operations
+            if row.action in financial_types
+            and row.after.get("record_type") == kind
+            and type(row.after.get("record_id")) is int
+            and row.after["record_id"] > 0
+        ]
+        project_field = "receipt__project_id" if kind == "ReceiptAllocation" else "project_id"
+        identities[kind] = (
+            set(
+                model.objects.filter(pk__in=ids, **{project_field: project.pk}).values_list(
+                    "pk", flat=True
+                )
+            )
+            if reads[kind]
+            else set()
+        )
+    can_acceptance_history = operation_allowed(actor, project, "annotation.view_acceptance_history")
+    can_trial = project_operation(actor, project, "view_trial")
+    private_rejections = set()
+    result = []
+    for row in operations:
+        if row.action.startswith("settlement."):
+            kind = row.after.get("record_type")
+            record_id = row.after.get("record_id")
+            if (
+                not isinstance(kind, str)
+                or kind not in financial_types.get(row.action, set())
+                or type(record_id) is not int
+                or record_id not in identities.get(kind, set())
+            ):
+                continue
+            safe = {"record_type", "record_id", "status", "version"}
+            row.before = {key: value for key, value in row.before.items() if key in safe}
+            row.after = {key: value for key, value in row.after.items() if key in safe}
+        if row.action.startswith("acceptance.") and not can_acceptance_history:
+            continue
+        if row.action.startswith("project.trial_") and not can_trial:
+            continue
+        evidence = row.after.get("evidence")
+        if (
+            row.action == "project.delivery"
+            and isinstance(evidence, dict)
+            and evidence.get("trigger") == "final_acceptance_rejected"
+            and not can_acceptance_history
+        ):
+            private_rejections.add((row.actor_id, row.reason))
+            continue
+        result.append(row)
+    for status in statuses:
+        if (
+            status.from_status == ProjectStatus.ACCEPTING
+            and status.to_status == ProjectStatus.OPERATING
+            and (status.changed_by_id, status.reason) in private_rejections
+        ):
+            status.reason = ""
+            status.changed_by_id = None
+    return result
+
+
 def project_history(actor, project_id):
     project = project_for_actor(actor, project_id)
     require_project_operation(actor, project, "view_project_history")
@@ -161,6 +248,9 @@ def project_history(actor, project_id):
     operations = list(
         business_operations_for_object(actor=actor, object_type="project", object_id=project.pk)
     )
+    statuses = list(project.status_history.order_by("history_id"))
+    if business_permissions_enabled():
+        operations = _protected_history(actor, project, operations, statuses)
     if not manages_projects(actor):
         snapshot["parent_id"] = None
         for operation in operations:
@@ -186,7 +276,7 @@ def project_history(actor, project_id):
         application_result = None
     return {
         "application": application_result,
-        "statuses": list(project.status_history.order_by("history_id")),
+        "statuses": statuses,
         "operations": operations,
     }
 

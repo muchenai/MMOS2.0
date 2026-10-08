@@ -1,5 +1,6 @@
 from decimal import Decimal
 
+from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import DecimalField, OuterRef, Q, Subquery, Sum, Value
@@ -10,10 +11,7 @@ from ninja.errors import HttpError
 from erp_server.business import validated
 from modules.audit.services import record_business_operation
 from modules.iam.services import (
-    active_person_id,
     business_permissions_enabled,
-    project_has_permission,
-    project_permission_scope,
 )
 
 from ..delivery_schemas import DeliveryAction
@@ -26,8 +24,8 @@ from ..models.settlement import (
 )
 from ..project_status import ProjectStatus as PS
 from .acceptances import _result as acceptance_result
-from .access import check_url, check_version, manages_projects, project_for_actor, project_snapshot
-from .settlement_access import operation_allowed, require_operation
+from .access import check_url, check_version, project_for_actor, project_snapshot, visible_projects
+from .settlement_access import operation_allowed, operation_rows, require_operation
 
 ZERO = Decimal("0.00")
 PENDING = [
@@ -35,18 +33,26 @@ PENDING = [
     AcceptanceStatus.INTERNAL_APPROVED,
     AcceptanceStatus.NEEDS_CHANGES,
 ]
+DELIVERY_PERMISSION_CODES = {
+    "ESTABLISH": "annotation.establish_project",
+    "START": "annotation.start_project_execution",
+    "FINAL_REVIEW": "annotation.request_final_acceptance",
+    "REOPEN": "annotation.reopen_project_execution",
+    "SETTLE": "annotation.start_project_settlement",
+    "CLOSE": "annotation.close_project",
+}
 
 
 def finance_project_filter(actor):
-    scope = project_permission_scope(actor, "annotation.view_settlement")
-    own = active_person_id(actor)
-    if scope == "all":
-        return Q()
-    if scope == "all_except_self":
-        return ~Q(pm_id=own) if own else Q()
-    if scope == "self" and own:
-        return Q(pm_id=own)
-    return Q(pk__in=[])
+    return read_project_filter(actor, "annotation.view_settlement_summary")
+
+
+def read_project_filter(actor, code):
+    try:
+        rows = operation_rows(actor, visible_projects(actor), code, "pm_id")
+    except PermissionDenied:
+        return Q(pk__in=[])
+    return Q(pk__in=rows.values("pk"))
 
 
 def _sum(query, group):
@@ -127,11 +133,12 @@ def project_progress(actor, project):
     if not hasattr(project, "settlement_declared"):
         project = annotated_progress(type(project).objects.filter(pk=project.pk)).get()
     batches = list(project.acceptance_batches.all())
-    can_read = project_has_permission(
-        actor, "annotation.view_settlement", owner_person_id=project.pm_id
-    )
+    can_read = operation_allowed(actor, project, "annotation.view_settlement_summary")
+    can_acceptance = operation_allowed(actor, project, "annotation.view_acceptance")
     return {
-        "acceptance_summary": acceptance_label(sorted(batches, key=lambda b: b.sequence)),
+        "acceptance_summary": acceptance_label(sorted(batches, key=lambda b: b.sequence))
+        if can_acceptance
+        else "不可见",
         "invoice_status": _invoice_status(project.settlement_declared, project.settlement_invoiced)
         if can_read
         else "HIDDEN",
@@ -147,19 +154,22 @@ def project_progress(actor, project):
 
 
 def lifecycle_actions(actor, project):
-    if not project_has_permission(
-        actor, "annotation.change_project", owner_person_id=project.pm_id
-    ):
-        return []
-    pmo = manages_projects(actor)
     actions = {
-        PS.QUOTING: ["ESTABLISH"] if pmo else [],
+        PS.QUOTING: ["ESTABLISH"],
         PS.ESTABLISHED: ["START"],
         PS.OPERATING: ["FINAL_REVIEW"],
-        PS.ACCEPTING: ["REOPEN"] + (["SETTLE"] if pmo else []),
-        PS.SETTLING: ["CLOSE"] if pmo else [],
+        PS.ACCEPTING: ["REOPEN", "SETTLE"],
+        PS.SETTLING: ["CLOSE"],
     }
-    return [] if project.is_legacy else actions.get(project.status, [])
+    return (
+        []
+        if project.is_legacy
+        else [
+            action
+            for action in actions.get(project.status, [])
+            if operation_allowed(actor, project, DELIVERY_PERMISSION_CODES[action])
+        ]
+    )
 
 
 def project_settlement_summary(actor, project_id):
@@ -264,15 +274,13 @@ def reopen_after_final_rejection(actor, project, reason):
 @transaction.atomic
 def project_delivery_action(actor, project_id, data):
     data = validated(DeliveryAction, data)
+    actor = get_user_model().objects.filter(pk=actor.pk, is_active=True).first()
+    if actor is None:
+        raise PermissionDenied
     project = project_for_actor(actor, project_id, lock=True)
-    check_version(project, data["version"])
-    if not project_has_permission(
-        actor, "annotation.change_project", owner_person_id=project.pm_id
-    ):
-        raise PermissionDenied
     action = data["action"]
-    if action in {"ESTABLISH", "SETTLE", "CLOSE"} and not manages_projects(actor):
-        raise PermissionDenied
+    require_operation(actor, project, DELIVERY_PERMISSION_CODES[action])
+    check_version(project, data["version"])
     if action not in lifecycle_actions(actor, project):
         raise HttpError(409, "当前项目状态不允许此操作")
     batches = list(AcceptanceBatch.objects.filter(project=project).exclude(status="VOIDED"))
@@ -330,4 +338,9 @@ def project_delivery_action(actor, project_id, data):
             )
         },
     )
-    return project_settlement_summary(actor, project.pk)
+    return dict(
+        project_id=project.pk,
+        project_status=project.status,
+        project_version=project.version,
+        lifecycle_actions=lifecycle_actions(actor, project),
+    )

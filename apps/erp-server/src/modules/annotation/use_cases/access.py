@@ -8,6 +8,7 @@ from modules.iam.services import (
     active_person_id,
     business_has_permission,
     business_permission_catalog,
+    business_permission_dependencies,
     business_permission_scope,
     business_permissions_enabled,
     directory_sync_eligible,
@@ -141,6 +142,16 @@ def operation_capabilities(actor):
         for code in ("approve_application", "return_application"):
             operations["annotation." + code] = project_reviewer_eligible(actor)
         operations["annotation.direct_create_project"] = bool(project_direct_eligibility(actor))
+        from .settlement_access import operation_capability_scopes
+
+        operations.update(
+            {
+                code: bool(allowed)
+                for code, allowed in operation_capability_scopes(
+                    actor, [code for code in catalog if business_permission_dependencies(code)]
+                ).items()
+            }
+        )
         return operations
     scopes = {code: business_permission_scope(actor, code) for code in catalog}
     owners = {
@@ -152,7 +163,7 @@ def operation_capabilities(actor):
     operations = {}
     for code, definition in catalog.items():
         allowed = owners[scopes[code]].copy()
-        dependencies = []
+        dependencies = list(business_permission_dependencies(code))
         if definition.object == "project" and code != "annotation.view_project":
             dependencies = ["annotation.view_project"]
         elif definition.object == "application" and code != "annotation.view_application":
@@ -335,13 +346,23 @@ def project_snapshot(project):
 
 
 def project_result(actor, project):
-    from .delivery import project_progress
+    from .delivery import lifecycle_actions, project_progress
+    from .settlement_access import operation_allowed
 
     result = project_snapshot(project)
     progress = project_progress(actor, project)
     if progress["overdue_amount"] is not None:
         progress["overdue_amount"] = str(progress["overdue_amount"])
     result.update(progress)
+    result["lifecycle_actions"] = lifecycle_actions(actor, project)
+    for read in (
+        "acceptance",
+        "settlement_summary",
+        "settlement_invoice",
+        "settlement_receipt",
+        "settlement_receivable",
+    ):
+        result["can_view_" + read] = operation_allowed(actor, project, "annotation.view_" + read)
     result.pop("parent_id")
     mutable = project.status not in TERMINAL_PROJECT_STATUSES and not project.is_legacy
     pmo = manages_projects(actor)

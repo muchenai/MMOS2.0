@@ -9,6 +9,8 @@ export const legacyCapabilities: Capabilities = {
   view_permission_management: false, manage_permission_management: false,
 };
 export const projectFixture: Project = {
+  lifecycle_actions: [], can_view_acceptance: false, can_view_settlement_summary: false,
+  can_view_settlement_invoice: false, can_view_settlement_receipt: false, can_view_settlement_receivable: false,
   acceptance_summary: "尚无验收批次", invoice_status: "HIDDEN", receipt_status: "HIDDEN",
   project_id: 1, project_code: "P1", project_name: "项目", requirement_id: 1, requirement_name: "需求",
   customer_id: 1, customer_name: "客户", pm_id: 1, pm_name: "PM", parent: null,
