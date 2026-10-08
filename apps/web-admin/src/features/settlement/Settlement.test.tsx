@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AcceptanceActions } from "./AcceptanceActions";
 import { AcceptancePage } from "./AcceptancePage";
@@ -10,6 +10,29 @@ vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PATC
 const ok = (data: unknown) => ({ data, response: new Response() });
 const batch: Acceptance = { acceptance_id: 1, project_id: 3, project_code: "P3", project_name: "验收项目", project_status: "ACCEPTING", sequence: 2, title: "音频第二批", delivery_scope: "100条", amount: "120.00", material_url: "", is_final: true, status: "INTERNAL_APPROVED", version: 4, submission_number: 2, evidence_url: "", confirmed_on: null, recorded_by_id: 1, created_at: "2026-09-30T00:00:00Z", updated_at: "2026-09-30T00:00:00Z", can_edit: false, can_submit: false, can_review: false, can_confirm: true, can_void: false, revisions: [], workflow_version: 1, acceptance_url: "", billing_error_code: "", can_retry_billing: false, can_withdraw: false, quantity_description: "", remarks: "", invoice_status: "NOT_APPLICABLE", receipt_status: "NOT_APPLICABLE" };
 beforeEach(() => { vi.clearAllMocks(); get.mockResolvedValue(ok({ count: 0, items: [] })); });
+it("filters acceptance workbench with server-wide counts and opens the project picker", async () => {
+  get.mockImplementation(async (path: string) => ok(path.endsWith("/acceptances") ? { count: 1, summary: { ALL: 40, SUBMITTED: 30, NEEDS_CHANGES: 5, ACCEPTED: 5 }, items: [batch] } : { count: 0, items: [] }));
+  render(<AcceptancePage navigate={vi.fn()} canCreate />);
+  expect(await screen.findByLabelText("待审核数量")).toHaveTextContent("30");
+  fireEvent.click(screen.getByRole("tab", { name: "待修改" }));
+  await waitFor(() => expect(get).toHaveBeenCalledWith(expect.stringContaining("/acceptances"), expect.objectContaining({ params: { query: expect.objectContaining({ stage: "CHANGES", offset: 0 }) }, signal: expect.any(AbortSignal) })));
+  fireEvent.click(screen.getByRole("button", { name: "发起验收" }));
+  const picker = await screen.findByRole("dialog");
+  expect(within(picker).getByText("选择验收项目")).toBeInTheDocument();
+  expect(within(picker).getByRole("combobox", { name: "项目" })).toBeInTheDocument();
+});
+
+it("keeps permission-filtered financial status in the new full-page acceptance detail", async () => {
+  const detail = { ...batch, workflow_version: 2, status: "PROCESSING", can_confirm: false, invoice_status: "HIDDEN", receipt_status: "PARTIAL", billing_error_code: "HANDOFF_FAILED" };
+  get.mockImplementation(async (path: string) => ok(path.endsWith("/{acceptance_id}") ? detail : { count: 1, items: [detail], summary: { ALL: 1 } }));
+  render(<AcceptancePage navigate={vi.fn()} canCreate={false} />);
+  fireEvent.click(await screen.findByRole("button", { name: "查看详情" }));
+  const screenDetail = screen.getByRole("region", { name: "验收详情" });
+  expect(await within(screenDetail).findByText("交接失败，请重试")).toBeInTheDocument();
+  expect(within(screenDetail).getByText("无权查看")).toBeInTheDocument();
+  expect(within(screenDetail).getByText("部分到账")).toBeInTheDocument();
+  expect(within(screenDetail).queryByText("客户确认日期")).not.toBeInTheDocument();
+});
 it("requires customer evidence and confirmation date before posting", async () => {
   const changed = vi.fn(); post.mockResolvedValue(ok(batch));
   render(<AcceptanceActions batch={batch} onChanged={changed} onDenied={vi.fn()} />);
@@ -38,7 +61,7 @@ it("reloads acceptance records after submit", async () => {
   await waitFor(() => expect(get.mock.calls.filter(([path]) => path.endsWith("/acceptances"))).toHaveLength(2));
 });
 it("does not expose invoice writes to read-only finance users", async () => {
-  render(<InvoiceLedger canManage={false} />); await screen.findByRole("columnheader", { name: "发票号码" });
+  render(<InvoiceLedger canManage={false} />); fireEvent.click(screen.getByRole("tab", { name: "真实发票" })); await screen.findByRole("columnheader", { name: "发票号码" });
   expect(screen.queryByText("登记发票")).not.toBeInTheDocument();
 });
 it("requires reversal reason and sends version with evidence", async () => {

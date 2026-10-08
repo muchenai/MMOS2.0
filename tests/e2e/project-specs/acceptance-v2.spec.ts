@@ -103,7 +103,26 @@ test("paused final acceptance completes delivery while existing stages continue 
     expect((await (await pm.request.get(`${base}projects/${id}`)).json()).status).toBe("DELIVERY_COMPLETED");
     const requests = await (await admin.request.get(`${base}billing-requests?project_id=${id}`)).json();
     const zero = requests.items.find((row: { acceptance_no: string }) => row.acceptance_no === submitted.acceptance_no);
-    const done = await write(admin, `${base}billing-requests/${zero.id}/complete-zero`, { reason: "合同无需开票" });
-    expect(done.status).toBe("COMPLETED");
+    await page.goto("/acceptances");
+    await page.getByRole("tab", { name: "已通过", exact: true }).click();
+    const acceptedRow = page.getByRole("row", { name: new RegExp(submitted.acceptance_no) });
+    await acceptedRow.getByRole("button", { name: "查看详情", exact: true }).click();
+    await expect(page.getByRole("region", { name: "验收详情", exact: true })).toBeVisible();
+    await page.screenshot({ path: resolve("../../.data/projectline-ui/acceptance-detail.png"), fullPage: true });
+    await page.getByRole("button", { name: "返回列表", exact: true }).click();
+    await expect(page.getByRole("tab", { name: "已通过", exact: true })).toHaveAttribute("aria-selected", "true");
+    const financePage = await admin.newPage();
+    await financePage.goto("/invoices");
+    const invoiceRow = financePage.getByRole("row", { name: new RegExp(submitted.acceptance_no) });
+    await invoiceRow.getByRole("button", { name: "查看详情", exact: true }).click();
+    await expect(financePage.getByRole("region", { name: "开票事项详情", exact: true })).toBeVisible();
+    await expect(financePage.getByRole("button", { name: "标记已到账", exact: true })).toHaveCount(0);
+    await financePage.screenshot({ path: resolve("../../.data/projectline-ui/billing-detail.png"), fullPage: true });
+    await financePage.getByRole("button", { name: "确认无需开票", exact: true }).click();
+    await financePage.getByLabel("处理原因", { exact: true }).fill("合同无需开票");
+    const zeroResponse = financePage.waitForResponse(response => response.url().endsWith(`/billing-requests/${zero.id}/complete-zero`));
+    await financePage.getByRole("dialog").getByRole("button", { name: /^确\s*定$/ }).click();
+    expect((await zeroResponse).status()).toBe(200);
+    await expect(financePage.getByText("无需开票", { exact: true })).toBeVisible();
   } finally { await Promise.all([admin.close(), pmo.close(), pm.close()]); }
 });

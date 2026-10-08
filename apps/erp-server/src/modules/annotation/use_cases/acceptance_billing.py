@@ -6,7 +6,7 @@ from decimal import Decimal
 
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Count, Q, Sum
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from ninja.errors import HttpError
@@ -156,7 +156,7 @@ def try_handoff(actor, batch_id):
         )
 
 
-def billing_requests(actor, *, project_id=None, offset=0, limit=50):
+def billing_requests(actor, *, project_id=None, offset=0, limit=50, search="", status=None):
     if not project_has_permission(actor, "annotation.view_settlement"):
         raise PermissionDenied
     from .delivery import finance_project_filter
@@ -167,8 +167,28 @@ def billing_requests(actor, *, project_id=None, offset=0, limit=50):
     )
     if project_id is not None:
         rows = rows.filter(project_id=project_id)
+    if search.strip():
+        term = search.strip()
+        rows = rows.filter(
+            Q(project_code__icontains=term)
+            | Q(project_name__icontains=term)
+            | Q(customer_name__icontains=term)
+            | Q(pm_name__icontains=term)
+            | Q(acceptance_no__icontains=term)
+        )
+    summary = dict(
+        rows.order_by().values("status").annotate(total=Count("pk")).values_list("status", "total")
+    )
+    summary["ALL"] = sum(summary.values())
+    if status is not None:
+        if status not in {"PENDING", "COMPLETED"}:
+            raise HttpError(422, "开票事项状态不合法")
+        rows = rows.filter(status=status)
+    if offset < 0 or not 1 <= limit <= 100:
+        raise HttpError(422, "分页参数不合法")
     return {
         "count": rows.count(),
+        "summary": summary,
         "items": [
             billing_request_out(row, actor) for row in rows.order_by("-pk")[offset : offset + limit]
         ],
@@ -179,6 +199,9 @@ def billing_request_out(row, actor):
     can_manage = project_has_permission(
         actor, "annotation.manage_settlement", owner_person_id=row.project.pm_id
     )
+    invoice_status, receipt_status = batch_finance_status(row.batch, row)
+    if row.amount == 0 and row.status == "COMPLETED":
+        invoice_status = "NO_INVOICE_REQUIRED"
     return {
         "id": row.pk,
         "batch_id": row.batch_id,
@@ -195,6 +218,8 @@ def billing_request_out(row, actor):
         "approved_at": row.approved_at,
         "evidence_file_id": row.evidence_file_id,
         "status": row.status,
+        "invoice_status": invoice_status,
+        "receipt_status": receipt_status,
         "can_complete_zero": can_manage and row.amount == 0 and row.status == "PENDING",
         "created_at": row.created_at,
         "completed_at": row.completed_at,

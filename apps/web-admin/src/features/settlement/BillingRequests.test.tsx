@@ -8,6 +8,19 @@ const ok = (data: unknown) => ({ data, response: new Response() });
 const request = { id: 7, project_id: 12, project_code: "P12", project_name: "项目", customer_name: "客户", pm_name: "PM", batch_id: 8, acceptance_no: "2610000001", amount: "0.00", is_final: false, period_start: "2026-10-01", period_end: "2026-10-07", approved_at: "2026-10-08T00:00:00Z", evidence_file_id: 31, status: "PENDING", created_at: "2026-10-08T00:00:00Z", completed_at: null, can_complete_zero: true };
 beforeEach(() => { vi.clearAllMocks(); get.mockResolvedValue(ok({ count: 1, items: [request] })); post.mockResolvedValue(ok({})); });
 
+it("uses server billing counts, filters and opens an immutable detail screen", async () => {
+  get.mockResolvedValue(ok({ count: 1, summary: { ALL: 20, PENDING: 12, COMPLETED: 8 }, items: [{ ...request, invoice_status: "PENDING", receipt_status: "UNPAID" }] }));
+  render(<BillingRequests />);
+  expect(await screen.findByLabelText("待开票数量")).toHaveTextContent("12");
+  fireEvent.click(screen.getByRole("tab", { name: "已处理" }));
+  await waitFor(() => expect(get).toHaveBeenCalledWith(expect.stringContaining("/billing-requests"), expect.objectContaining({ params: { query: expect.objectContaining({ status: "COMPLETED" }) } })));
+  fireEvent.click(screen.getByRole("button", { name: "查看详情" }));
+  expect(screen.getByRole("region", { name: "开票事项详情" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "标记已到账" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "返回列表" }));
+  expect(screen.getByRole("tab", { name: "已处理" })).toHaveAttribute("aria-selected", "true");
+});
+
 it("shows the frozen billing snapshot and records zero amount disposition", async () => {
   render(<BillingRequests projectId={12} />);
   expect(await screen.findByText("2610000001")).toBeInTheDocument();

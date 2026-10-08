@@ -1993,6 +1993,10 @@ export interface components {
             count: number;
             /** Items */
             items: components["schemas"]["AcceptanceOut"][];
+            /** Summary */
+            summary?: {
+                [key: string]: number;
+            };
         };
         /** AcceptanceReview */
         AcceptanceReview: {
@@ -2954,6 +2958,8 @@ export interface components {
             evidence_file_id: number | null;
             /** Id */
             id: number;
+            /** Invoice Status */
+            invoice_status: string;
             /** Is Final */
             is_final: boolean;
             /** Period End */
@@ -2968,6 +2974,8 @@ export interface components {
             project_id: number;
             /** Project Name */
             project_name: string;
+            /** Receipt Status */
+            receipt_status: string;
             /** Status */
             status: string;
         };
@@ -2977,6 +2985,10 @@ export interface components {
             count: number;
             /** Items */
             items: components["schemas"]["BillingRequestOut"][];
+            /** Summary */
+            summary: {
+                [key: string]: number;
+            };
         };
         /** CallbackUnavailable */
         CallbackUnavailable: {
@@ -5368,6 +5380,7 @@ export interface operations {
                 search?: string;
                 project_id?: number | null;
                 status?: components["schemas"]["AcceptanceStatus"] | null;
+                stage?: "ALL" | "REVIEW" | "CHANGES" | "ACCEPTED";
                 offset?: number;
                 limit?: number;
             };
@@ -6705,6 +6718,8 @@ export interface operations {
                 project_id?: number | null;
                 offset?: number;
                 limit?: number;
+                search?: string;
+                status?: ("PENDING" | "COMPLETED") | null;
             };
             header?: never;
             path?: never;

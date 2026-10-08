@@ -17,7 +17,14 @@ function useFilters(fixedProjectId?: number) {
   return { page, setPage, search, projectId, controls: <Space wrap style={{ marginBottom: 16 }}><Input.Search placeholder="搜索台账" onSearch={(v) => { setSearch(v); setPage(1); }} />{fixedProjectId === undefined && <ProjectSelect value={projectId} onChange={(v) => { setProjectId(v); setPage(1); }} />}</Space> };
 }
 const status = (value: string) => <Tag>{value === "POSTED" ? "已登记" : value === "REVERSED" ? "已冲销" : value}</Tag>;
-export function InvoiceLedger({ canManage, projectId, embedded = false, onChanged, onDenied }: ScopeProps & { canManage: boolean; embedded?: boolean }) {
+export function InvoiceLedger(props: ScopeProps & { canManage: boolean; embedded?: boolean }) {
+  if (props.embedded) return <InvoiceRecords {...props} />;
+  return <Tabs defaultActiveKey="requests" destroyOnHidden items={[
+    { key: "requests", label: "开票事项", children: <BillingRequests canManage={props.canManage} /> },
+    { key: "invoices", label: "真实发票", children: <EntityListPage title="真实发票" description="分批开票、分配与冲销均保留真实单据。"><InvoiceRecords {...props} /></EntityListPage> },
+  ]} />;
+}
+function InvoiceRecords({ canManage, projectId, onChanged, onDenied }: ScopeProps & { canManage: boolean }) {
   const filter = useFilters(projectId);
   const state = useResource(useCallback((signal: AbortSignal) => settlementApi.invoices({ search: filter.search, project_id: filter.projectId, offset: (filter.page - 1) * 20, limit: 20 }, signal), [filter.search, filter.projectId, filter.page]));
   useDenied(state.error, onDenied);
@@ -30,7 +37,7 @@ export function InvoiceLedger({ canManage, projectId, embedded = false, onChange
     ]} expandable={{ expandedRowRender: (row) => <><Descriptions items={[{ key: "evidence", label: "凭证", children: row.evidence_url }, { key: "reason", label: "冲销原因", children: row.reason || "—" }, { key: "reversal", label: "冲销凭证", children: row.reversal_evidence_url || "—" }]} /><Table rowKey="id" pagination={false} size="small" dataSource={row.allocations} columns={[{ title: "来源批次", dataIndex: "batch_title" }, { title: "金额（CNY）", dataIndex: "amount" }, { title: "到期日", dataIndex: "due_date" }, { title: "应收记录", dataIndex: "receivable_id" }]} /></> }} />
       <Pagination current={filter.page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={filter.setPage} /></>}
   </>;
-  return embedded ? content : <EntityListPage title="开票台账" description="查看验收交接事项及真实发票；零金额事项可确认无需开票。"><Tabs defaultActiveKey="invoices" destroyOnHidden items={[{ key: "invoices", label: "真实发票", children: content }, { key: "requests", label: "待开票事项", children: <BillingRequests /> }]} /></EntityListPage>;
+  return content;
 }
 export function ReceiptLedger({ canRecord }: { canRecord: boolean }) {
   return <EntityListPage title="收款台账" description="金额币种 CNY。收款与应收核销分别记录，预收款可在后续分配。"><Tabs items={[{ key: "receipts", label: "收款与预收款", children: <ReceiptList canRecord={canRecord} /> }, { key: "receivables", label: "应收与逾期", children: <ReceivableList /> }]} /></EntityListPage>;

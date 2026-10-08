@@ -5,6 +5,7 @@ import { safeLink } from "../projects/fieldDefinitions";
 import { useMutation } from "../projects/useResource";
 import { ControlledFileUpload } from "../../shared/components/ControlledFileUpload";
 import { settlementApi, type Acceptance } from "./api";
+import { AcceptanceReview } from "./AcceptanceReview";
 
 type Fields = Pick<Schema["AcceptanceCreate"], "title" | "delivery_scope" | "amount" | "material_url" | "is_final" | "period_start" | "period_end" | "quantity_description" | "acceptance_url" | "remarks">;
 type Props = { batch?: Acceptance; projectId: number; projectSource?: Pick<Project, "project_code" | "project_name" | "customer_name" | "pm_name" | "started_on" | "ended_on">; acceptanceSource?: Record<string, unknown>; onChanged: () => void; onDenied: (error: Error) => void };
@@ -67,6 +68,7 @@ export function AcceptanceV2Actions({ batch, onChanged, onDenied }: { batch: Acc
   const mutation = useMutation(onDenied);
   const act = (action: "submit" | "withdraw" | "retry-billing") => void mutation.run(() => action === "submit" ? settlementApi.submit(batch.acceptance_id, { version: batch.version }) : action === "withdraw" ? settlementApi.withdraw(batch.acceptance_id, { version: batch.version }) : settlementApi.retryBilling(batch.acceptance_id, { version: batch.version }), onChanged);
   return <Space wrap>
+    {batch.can_review && <AcceptanceReview batch={batch} onChanged={onChanged} onDenied={onDenied} />}
     {batch.can_edit && <AcceptanceV2Editor batch={batch} projectId={batch.project_id} acceptanceSource={batch.source} onChanged={onChanged} onDenied={onDenied} />}
     {batch.can_submit && <Button loading={mutation.pending} disabled={mutation.pending} onClick={() => act("submit")}>提交验收</Button>}
     {batch.can_withdraw && <Button loading={mutation.pending} disabled={mutation.pending} onClick={() => act("withdraw")}>撤回验收</Button>}

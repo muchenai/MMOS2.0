@@ -1,5 +1,6 @@
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Literal
 
 from ninja import Router, Schema
 
@@ -29,6 +30,7 @@ def acceptance_list(
     search: str = "",
     project_id: PositiveId | None = None,
     status: AcceptanceStatus | None = None,
+    stage: Literal["ALL", "REVIEW", "CHANGES", "ACCEPTED"] = "ALL",
     offset: Offset = 0,
     limit: Limit = 50,
 ):
@@ -37,6 +39,7 @@ def acceptance_list(
         search=search,
         project_id=project_id,
         status=status,
+        stage=stage,
         offset=offset,
         limit=limit,
     )
@@ -103,6 +106,8 @@ class BillingRequestOut(Schema):
     approved_at: datetime
     evidence_file_id: int | None
     status: str
+    invoice_status: str
+    receipt_status: str
     can_complete_zero: bool
     created_at: datetime
     completed_at: datetime | None
@@ -110,15 +115,26 @@ class BillingRequestOut(Schema):
 
 class BillingRequestPage(Schema):
     count: int
+    summary: dict[str, int]
     items: list[BillingRequestOut]
 
 
 @router.get("billing-requests", response={200: BillingRequestPage, **ERRORS})
 def billing_request_list(
-    request, project_id: PositiveId | None = None, offset: Offset = 0, limit: Limit = 50
+    request,
+    project_id: PositiveId | None = None,
+    offset: Offset = 0,
+    limit: Limit = 50,
+    search: str = "",
+    status: Literal["PENDING", "COMPLETED"] | None = None,
 ):
     return services.billing_requests(
-        request.auth, project_id=project_id, offset=offset, limit=limit
+        request.auth,
+        project_id=project_id,
+        offset=offset,
+        limit=limit,
+        search=search,
+        status=status,
     )
 
 

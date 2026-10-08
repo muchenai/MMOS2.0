@@ -1,4 +1,5 @@
 @import "./data/StageProgress.css";
+@import "./pages/commercial.css";
 
 * {
   box-sizing: border-box;

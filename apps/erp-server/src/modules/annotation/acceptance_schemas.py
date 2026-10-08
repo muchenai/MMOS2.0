@@ -152,4 +152,5 @@ class AcceptanceOut(Schema):
 
 class AcceptancePage(Schema):
     count: int
+    summary: dict[str, int] = Field(default_factory=dict)
     items: list[AcceptanceOut]

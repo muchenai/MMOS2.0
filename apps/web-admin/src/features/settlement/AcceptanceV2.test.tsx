@@ -11,6 +11,17 @@ const ok = (data: unknown) => ({ data, response: new Response() });
 const batch = { acceptance_id: 5, project_id: 12, workflow_version: 2, version: 3, title: "十月验收", delivery_scope: "一期数据", amount: "0.00", status: "DRAFT", sequence: 1, submission_number: 0, period_start: "2026-10-01", period_end: "2026-10-07", quantity_description: "一千条", evidence_file_id: 30, acceptance_file_id: null, acceptance_url: "", remarks: "", material_url: "", is_final: false, can_submit: true, can_edit: true, can_review: false, can_withdraw: false, can_retry_billing: false } as Acceptance;
 beforeEach(() => { vi.clearAllMocks(); post.mockResolvedValue(ok(batch)); patch.mockResolvedValue(ok(batch)); });
 
+it("reviews from the acceptance page with version and a required return reason", async () => {
+  render(<AppProviders><AcceptanceV2Actions batch={{ ...batch, status: "SUBMITTED", can_edit: false, can_submit: false, can_review: true }} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "审核验收" }));
+  fireEvent.click(screen.getByRole("button", { name: "退回验收" }));
+  await screen.findByText("请填写退回原因");
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("审核意见"), { target: { value: "补充材料" } });
+  fireEvent.click(screen.getByRole("button", { name: "退回验收" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/review"), expect.objectContaining({ body: { version: 3, approve: false, reason: "补充材料" } })));
+});
+
 it("requires a screenshot and period for V2 submission, while allowing zero amount", async () => {
   render(<AppProviders><AcceptanceV2Editor projectId={12} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
   fireEvent.click(screen.getByRole("button", { name: "新增验收批次" }));

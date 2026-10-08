@@ -567,6 +567,13 @@
             },
             "title": "Items",
             "type": "array"
+          },
+          "summary": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Summary",
+            "type": "object"
           }
         },
         "required": [
@@ -3410,6 +3417,10 @@
             "title": "Id",
             "type": "integer"
           },
+          "invoice_status": {
+            "title": "Invoice Status",
+            "type": "string"
+          },
           "is_final": {
             "title": "Is Final",
             "type": "boolean"
@@ -3454,6 +3465,10 @@
             "title": "Project Name",
             "type": "string"
           },
+          "receipt_status": {
+            "title": "Receipt Status",
+            "type": "string"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -3475,6 +3490,8 @@
           "approved_at",
           "evidence_file_id",
           "status",
+          "invoice_status",
+          "receipt_status",
           "can_complete_zero",
           "created_at",
           "completed_at"
@@ -3494,10 +3511,18 @@
             },
             "title": "Items",
             "type": "array"
+          },
+          "summary": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Summary",
+            "type": "object"
           }
         },
         "required": [
           "count",
+          "summary",
           "items"
         ],
         "title": "BillingRequestPage",
@@ -10036,6 +10061,22 @@
           },
           {
             "in": "query",
+            "name": "stage",
+            "required": false,
+            "schema": {
+              "default": "ALL",
+              "enum": [
+                "ALL",
+                "REVIEW",
+                "CHANGES",
+                "ACCEPTED"
+              ],
+              "title": "Stage",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "offset",
             "required": false,
             "schema": {
@@ -11967,6 +12008,36 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "PENDING",
+                    "COMPLETED"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
             }
           }
         ],

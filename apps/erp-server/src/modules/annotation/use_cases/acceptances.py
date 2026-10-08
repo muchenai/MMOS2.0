@@ -1,7 +1,7 @@
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import Max, Q, Sum
+from django.db.models import Count, Max, Q, Sum
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from ninja.errors import HttpError
@@ -163,27 +163,47 @@ def _result(actor, batch):
     }
 
 
-def acceptance_list(actor, *, search="", project_id=None, status=None, offset=0, limit=50):
+def acceptance_list(
+    actor, *, search="", project_id=None, status=None, stage="ALL", offset=0, limit=50
+):
     actor = _actor(actor)
     rows = AcceptanceBatch.objects.filter(project__in=visible_projects(actor)).select_related(
         "project"
     )
     if project_id is not None:
         rows = rows.filter(project_id=project_id)
-    if status is not None:
-        if status not in S.values:
-            raise HttpError(422, "验收状态不合法")
-        rows = rows.filter(status=status)
     if search.strip():
         rows = rows.filter(
             Q(title__icontains=search.strip())
             | Q(project__project_name__icontains=search.strip())
             | Q(project__project_code__icontains=search.strip())
+            | Q(acceptance_no__icontains=search.strip())
+            | Q(project__customer__customer_name__icontains=search.strip())
+            | Q(project__pm__name__icontains=search.strip())
         )
+    summary = dict(
+        rows.order_by().values("status").annotate(total=Count("pk")).values_list("status", "total")
+    )
+    summary["ALL"] = sum(summary.values())
+    stages = {
+        "ALL": None,
+        "REVIEW": [S.SUBMITTED, S.INTERNAL_APPROVED, S.PROCESSING],
+        "CHANGES": [S.DRAFT, S.NEEDS_CHANGES, S.WITHDRAWN],
+        "ACCEPTED": [S.ACCEPTED],
+    }
+    if stage not in stages:
+        raise HttpError(422, "验收分组不合法")
+    if stages[stage] is not None:
+        rows = rows.filter(status__in=stages[stage])
+    if status is not None:
+        if status not in S.values:
+            raise HttpError(422, "验收状态不合法")
+        rows = rows.filter(status=status)
     if offset < 0 or not 1 <= limit <= 100:
         raise HttpError(422, "分页参数不合法")
     return {
         "count": rows.count(),
+        "summary": summary,
         "items": [_result(actor, row) for row in rows.order_by("-id")[offset : offset + limit]],
     }
 

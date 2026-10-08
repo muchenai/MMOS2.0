@@ -13,6 +13,7 @@ import { refreshTodos } from "../todos/api";
 import { quotationApi, type Quote } from "./api";
 import { QuotationForm } from "./QuotationForm";
 import { QuotationActions } from "./QuotationActions";
+import { CommercialDetail } from "@mmos/ui";
 
 const actionLabels: Record<string, string> = { CREATE: "创建报价", EDIT: "修改草稿", SUBMIT: "提交报价", APPROVE: "通过报价", RETURN: "退回报价" };
 
@@ -80,4 +81,8 @@ function Content({ projectId, onChanged }: { projectId: number; onChanged: () =>
 
 export function QuotationDrawer({ projectId, onClose, onChanged }: { projectId: number; onClose: () => void; onChanged: () => void }) {
   return <Drawer title="项目报价" open onClose={onClose} size="min(760px, 100vw)" className="quotation-drawer" destroyOnHidden><Content key={projectId} projectId={projectId} onChanged={onChanged} /></Drawer>;
+}
+
+export function QuotationDetailPage({ projectId, onClose }: { projectId: number; onClose: () => void }) {
+  return <CommercialDetail title="项目报价" onBack={onClose}><Content key={projectId} projectId={projectId} onChanged={() => {}} /></CommercialDetail>;
 }

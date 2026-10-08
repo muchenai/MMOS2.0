@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
+import { useState } from "react";
 import type { Schema } from "../projects/api";
 import QuotationPage from "./QuotationPage";
 import { QuotationReadOnly } from "./QuotationDrawer";
@@ -21,8 +22,8 @@ beforeEach(() => {
   patch.mockResolvedValue(ok(quote));
 });
 const mount = (path = "/quotations") => render(<AppProviders><QuotationPage path={path} navigate={vi.fn()} /></AppProviders>);
-const open = async () => { mount("/quotations/12"); return screen.findByRole("dialog"); };
-const dialogButton = (name: string) => within(screen.getByRole("dialog")).getByRole("button", { name });
+const open = async () => { mount("/quotations/12"); return screen.findByRole("region", { name: "项目报价" }); };
+const dialogButton = (name: string) => within(screen.getByRole("region", { name: "项目报价" })).getByRole("button", { name });
 const fillPrice = async (price = "1.123456") => {
   fireEvent.mouseDown(screen.getByLabelText("计价方式"));
   const dropdown = document.querySelector(".ant-select-dropdown")!;
@@ -31,6 +32,27 @@ const fillPrice = async (price = "1.123456") => {
   fireEvent.click(choices[3]);
   fireEvent.change(screen.getByRole("spinbutton", { name: "单价" }), { target: { value: price } });
 };
+
+it("opens a dedicated quotation detail screen and returns to the list", async () => {
+  const navigate = vi.fn();
+  render(<AppProviders><QuotationPage path="/quotations/12" navigate={navigate} /></AppProviders>);
+  await screen.findByText("提交后生成");
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(screen.queryByRole("tab", { name: "待报价" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "返回列表" }));
+  expect(navigate).toHaveBeenCalledWith("/quotations");
+});
+
+it("keeps the selected list stage when returning from a project-name link", async () => {
+  function Flow() { const [path, navigate] = useState("/quotations"); return <QuotationPage path={path} navigate={navigate} />; }
+  render(<AppProviders><Flow /></AppProviders>);
+  await screen.findByText("报价项目");
+  fireEvent.click(screen.getByRole("tab", { name: "待报价" }));
+  fireEvent.click(await screen.findByRole("button", { name: "报价项目" }));
+  await screen.findByText("提交后生成");
+  fireEvent.click(screen.getByRole("button", { name: "返回列表" }));
+  expect(screen.getByRole("tab", { name: "待报价" })).toHaveAttribute("aria-selected", "true");
+});
 
 it("loads aggregate tabs and backend pagination", async () => {
   mount(); await screen.findByText("报价项目");
