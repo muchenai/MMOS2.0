@@ -14,6 +14,7 @@ from ..acceptance_schemas import (
     AcceptanceAction,
     AcceptanceConfirm,
     AcceptanceCreate,
+    AcceptanceInput,
     AcceptanceReview,
     AcceptanceUpdate,
     AcceptanceVoid,
@@ -122,6 +123,12 @@ def _result(actor, batch):
             "quantity_description": batch.quantity_description,
             "evidence_file_id": batch.evidence_file_id,
             "acceptance_file_id": batch.acceptance_file_id,
+            "evidence_file_name": batch.evidence_file.original_name
+            if batch.evidence_file_id
+            else "",
+            "acceptance_file_name": batch.acceptance_file.original_name
+            if batch.acceptance_file_id
+            else "",
             "acceptance_url": batch.acceptance_url,
             "remarks": batch.remarks,
             "submitted_by_id": batch.submitted_by_id,
@@ -168,7 +175,7 @@ def acceptance_list(
 ):
     actor = _actor(actor)
     rows = AcceptanceBatch.objects.filter(project__in=visible_projects(actor)).select_related(
-        "project"
+        "project", "evidence_file", "acceptance_file"
     )
     if project_id is not None:
         rows = rows.filter(project_id=project_id)
@@ -283,6 +290,9 @@ def acceptance_create(actor, data):
         "remarks",
     ):
         data.pop(key, None)
+    if data["material_url"] is None:
+        data.pop("material_url")
+    data = validated(AcceptanceInput, data)
     if data["amount"] <= 0:
         raise HttpError(422, "验收金额必须大于零")
     if not _editor(actor, project):
@@ -317,6 +327,11 @@ def acceptance_update(actor, acceptance_id, data):
         "remarks",
     ):
         data.pop(key, None)
+    version = data.pop("version")
+    if data["material_url"] is None:
+        data.pop("material_url")
+    data = validated(AcceptanceInput, data)
+    data["version"] = version
     if data["amount"] <= 0:
         raise HttpError(422, "验收金额必须大于零")
     batch = _locked(actor, acceptance_id, data.pop("version"))

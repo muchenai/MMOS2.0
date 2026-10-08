@@ -164,6 +164,9 @@ def acceptance_create_v2(actor, data):
     sequence = (
         AcceptanceBatch.objects.filter(project=project).aggregate(n=Max("sequence"))["n"] or 0
     ) + 1
+    data["title"] = data["title"] or f"第 {sequence} 批验收"
+    data["delivery_scope"] = data["delivery_scope"] or ""
+    data["material_url"] = data["material_url"] or ""
     batch = AcceptanceBatch.objects.create(
         project=project,
         sequence=sequence,
@@ -182,6 +185,10 @@ def acceptance_update_v2(actor, acceptance_id, data):
     data = validated(AcceptanceV2Update, data)
     batch = _locked(actor, acceptance_id, data.pop("version"))
     data.pop("project_id", None)
+    # Fields removed from the compact form must not erase historical values.
+    for key in ("title", "delivery_scope", "material_url"):
+        if data[key] is None:
+            data.pop(key)
     if batch.status not in EDITABLE:
         raise HttpError(409, "当前验收状态不可修改")
     _validate(data)

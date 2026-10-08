@@ -1800,7 +1800,7 @@ export interface components {
             /** Amount */
             amount: number | string;
             /** Delivery Scope */
-            delivery_scope: string;
+            delivery_scope?: string | null;
             /** Evidence File Id */
             evidence_file_id?: number | null;
             /**
@@ -1808,11 +1808,8 @@ export interface components {
              * @default false
              */
             is_final: boolean;
-            /**
-             * Material Url
-             * @default
-             */
-            material_url: string;
+            /** Material Url */
+            material_url?: string | null;
             /** Period End */
             period_end?: string | null;
             /** Period Start */
@@ -1830,7 +1827,7 @@ export interface components {
              */
             remarks: string;
             /** Title */
-            title: string;
+            title?: string | null;
             /** Workflow Version */
             workflow_version?: number | null;
         };
@@ -1862,6 +1859,11 @@ export interface components {
         AcceptanceOut: {
             /** Acceptance File Id */
             acceptance_file_id?: number | null;
+            /**
+             * Acceptance File Name
+             * @default
+             */
+            acceptance_file_name: string;
             /** Acceptance Id */
             acceptance_id: number;
             /** Acceptance No */
@@ -1917,6 +1919,11 @@ export interface components {
             effective_at?: string | null;
             /** Evidence File Id */
             evidence_file_id?: number | null;
+            /**
+             * Evidence File Name
+             * @default
+             */
+            evidence_file_name: string;
             /** Evidence Url */
             evidence_url: string;
             /**
@@ -2074,7 +2081,7 @@ export interface components {
             /** Amount */
             amount: number | string;
             /** Delivery Scope */
-            delivery_scope: string;
+            delivery_scope?: string | null;
             /** Evidence File Id */
             evidence_file_id?: number | null;
             /**
@@ -2082,11 +2089,8 @@ export interface components {
              * @default false
              */
             is_final: boolean;
-            /**
-             * Material Url
-             * @default
-             */
-            material_url: string;
+            /** Material Url */
+            material_url?: string | null;
             /** Period End */
             period_end?: string | null;
             /** Period Start */
@@ -2102,7 +2106,7 @@ export interface components {
              */
             remarks: string;
             /** Title */
-            title: string;
+            title?: string | null;
             /** Version */
             version: number;
         };
@@ -2803,6 +2807,11 @@ export interface components {
         BatchSettlementOut: {
             /** Acceptance File Id */
             acceptance_file_id?: number | null;
+            /**
+             * Acceptance File Name
+             * @default
+             */
+            acceptance_file_name: string;
             /** Acceptance Id */
             acceptance_id: number;
             /** Acceptance No */
@@ -2858,6 +2867,11 @@ export interface components {
             effective_at?: string | null;
             /** Evidence File Id */
             evidence_file_id?: number | null;
+            /**
+             * Evidence File Name
+             * @default
+             */
+            evidence_file_name: string;
             /** Evidence Url */
             evidence_url: string;
             /** Invoice Status */

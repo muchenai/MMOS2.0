@@ -1,13 +1,12 @@
 import { useRef, useState } from "react";
-import { Alert, Button, Checkbox, Descriptions, Form, Input, Modal, Space } from "antd";
-import type { Project, Schema } from "../projects/api";
-import { safeLink } from "../projects/fieldDefinitions";
+import { Alert, Button, Descriptions, Form, Modal, Space, Typography } from "antd";
+import dayjs from "dayjs";
+import type { Project } from "../projects/api";
 import { useMutation } from "../projects/useResource";
-import { ControlledFileUpload } from "../../shared/components/ControlledFileUpload";
+import { AcceptanceFormFields, type AcceptanceFields } from "./AcceptanceFormFields";
 import { settlementApi, type Acceptance } from "./api";
 import { AcceptanceReview } from "./AcceptanceReview";
 
-type Fields = Pick<Schema["AcceptanceCreate"], "title" | "delivery_scope" | "amount" | "material_url" | "is_final" | "period_start" | "period_end" | "quantity_description" | "acceptance_url" | "remarks">;
 type Props = { batch?: Acceptance; projectId: number; projectSource?: Pick<Project, "project_code" | "project_name" | "customer_name" | "pm_name" | "started_on" | "ended_on">; acceptanceSource?: Record<string, unknown>; onChanged: () => void; onDenied: (error: Error) => void };
 
 export function AcceptanceV2Editor({ batch, projectId, projectSource, acceptanceSource, onChanged, onDenied }: Props) {
@@ -18,20 +17,20 @@ export function AcceptanceV2Editor({ batch, projectId, projectSource, acceptance
   const [attachmentUploading, setAttachmentUploading] = useState(false);
   const uploading = evidenceUploading || attachmentUploading;
   const [missingEvidence, setMissingEvidence] = useState(false);
-  const [form] = Form.useForm<Fields>();
+  const [form] = Form.useForm<AcceptanceFields>();
   const mutation = useMutation(onDenied);
   const requireSubmit = useRef(false);
   const saved = useRef(batch);
   const save = async (submit: boolean) => {
     if (mutation.pending || uploading) return;
     requireSubmit.current = submit;
-    let values: Fields;
+    let values: AcceptanceFields;
     try { values = await form.validateFields(); } catch { return; }
     if (submit && evidenceId == null) { setMissingEvidence(true); return; }
-    const start = values.period_start || null;
-    const end = values.period_end || null;
-    if (start && end && end < start) { form.setFields([{ name: "period_end", errors: ["结束日期不能早于开始日期"] }]); return; }
-    const fields = { ...values, amount: String(values.amount ?? "0"), period_start: start, period_end: end, quantity_description: values.quantity_description || "", material_url: values.material_url || "", acceptance_url: values.acceptance_url || "", remarks: values.remarks || "", is_final: Boolean(values.is_final), evidence_file_id: evidenceId, acceptance_file_id: attachmentId };
+    const start = values.period?.[0]?.format("YYYY-MM-DD") || null;
+    const end = values.period?.[1]?.format("YYYY-MM-DD") || null;
+    if (start && end && end < start) { form.setFields([{ name: "period", errors: ["结束日期不能早于开始日期"] }]); return; }
+    const fields = { amount: String(values.amount), period_start: start, period_end: end, quantity_description: values.quantity_description?.trim() || "", acceptance_url: values.acceptance_url?.trim() || "", remarks: values.remarks || "", is_final: values.acceptance_type === "FINAL", evidence_file_id: evidenceId, acceptance_file_id: attachmentId };
     void mutation.run(async () => {
       saved.current = saved.current
         ? await settlementApi.updateAcceptance(saved.current.acceptance_id, { ...fields, version: saved.current.version })
@@ -40,26 +39,28 @@ export function AcceptanceV2Editor({ batch, projectId, projectSource, acceptance
       return settlementApi.submit(saved.current.acceptance_id, { version: saved.current.version });
     }, () => { setOpen(false); if (!batch) { saved.current = undefined; form.resetFields(); setEvidenceId(null); setAttachmentId(null); } onChanged(); });
   };
-  return <><Button onClick={() => { saved.current = batch; requireSubmit.current = false; setMissingEvidence(false); setEvidenceId(batch?.evidence_file_id ?? null); setAttachmentId(batch?.acceptance_file_id ?? null); form.resetFields(); form.setFieldsValue(batch ? { ...batch } : { amount: "0", is_final: false, period_start: projectSource?.started_on || undefined, period_end: projectSource?.ended_on || undefined }); setOpen(true); }}>{batch ? "编辑批次" : "新增验收批次"}</Button>
-    <Modal title={batch ? `编辑第 ${batch.sequence} 批验收` : "新增验收批次"} open={open} destroyOnHidden width="min(760px, 100vw)" footer={null} onCancel={() => !mutation.pending && setOpen(false)}>
+  const openEditor = () => {
+    saved.current = batch; requireSubmit.current = false; setMissingEvidence(false);
+    setEvidenceId(batch?.evidence_file_id ?? null); setAttachmentId(batch?.acceptance_file_id ?? null);
+    form.resetFields();
+    form.setFieldsValue(batch ? {
+      acceptance_type: batch.is_final ? "FINAL" : "STAGE", amount: String(batch.amount),
+      period: [batch.period_start ? dayjs(batch.period_start) : null, batch.period_end ? dayjs(batch.period_end) : null],
+      quantity_description: batch.quantity_description, acceptance_url: batch.acceptance_url, remarks: batch.remarks,
+    } : { amount: "0" });
+    setOpen(true);
+  };
+  return <><Button onClick={openEditor}>{batch ? "编辑批次" : "新增验收批次"}</Button>
+    <Modal title={batch ? `编辑第 ${batch.sequence} 批验收` : "发起验收"} open={open} destroyOnHidden width="min(1080px, calc(100vw - 32px))" footer={null} onCancel={() => !mutation.pending && !uploading && setOpen(false)}>
       {mutation.error && <Alert showIcon type="error" title={mutation.error.message} style={{ marginBottom: 12 }} />}
       {(projectSource || acceptanceSource) && <Descriptions size="small" column={{ xs: 1, sm: 2 }} items={[{ key: "project", label: "项目", children: `${String(acceptanceSource?.project_code ?? projectSource?.project_code ?? "") } · ${String(acceptanceSource?.project_name ?? projectSource?.project_name ?? "")}` }, { key: "customer", label: "客户", children: String(acceptanceSource?.customer_name ?? projectSource?.customer_name ?? "—") }, { key: "pm", label: "PM", children: String(acceptanceSource?.pm_name ?? projectSource?.pm_name ?? "—") }, { key: "pricing", label: "计价方式", children: String(acceptanceSource?.pricing_method || "—") }, { key: "unit-price", label: "报价单价", children: acceptanceSource?.unit_price == null ? "—" : `${String(acceptanceSource.unit_price)} ${String(acceptanceSource.currency || "CNY")}` }]} />}
-      <Form form={form} layout="vertical" disabled={mutation.pending} initialValues={batch ? { ...batch } : { amount: "0", is_final: false }}>
-        <Form.Item name="title" label="批次名称" rules={[{ required: true, whitespace: true }]}><Input maxLength={200} /></Form.Item>
-        <Form.Item name="delivery_scope" label="交付范围" rules={[{ required: true, whitespace: true }]}><Input.TextArea rows={2} /></Form.Item>
-        <Space wrap align="start">
-          <Form.Item name="period_start" label="开始日期" rules={[{ validator: (_, value) => !requireSubmit.current || value ? Promise.resolve() : Promise.reject(new Error("请填写开始日期")) }]}><Input type="date" /></Form.Item>
-          <Form.Item name="period_end" label="结束日期" rules={[{ validator: (_, value) => !requireSubmit.current || value ? Promise.resolve() : Promise.reject(new Error("请填写结束日期")) }]}><Input type="date" /></Form.Item>
-        </Space>
-        <Form.Item name="quantity_description" label="数据量描述" rules={[{ validator: (_, value: string | undefined) => !requireSubmit.current || value?.trim() ? Promise.resolve() : Promise.reject(new Error("请填写数据量描述")) }]}><Input.TextArea rows={2} maxLength={2000} /></Form.Item>
-        <Form.Item name="amount" label="验收金额（CNY）" rules={[{ required: true, message: "请填写验收金额" }, { validator: (_, value) => /^(?:0|[1-9]\d{0,15})(?:\.\d{1,2})?$/.test(String(value)) ? Promise.resolve() : Promise.reject(new Error("金额须为零或正数，最多两位小数")) }]}><Input inputMode="decimal" /></Form.Item>
-        <Form.Item label="验收截图" extra="提交验收前上传图片。"><ControlledFileUpload projectId={projectId} purpose="EVIDENCE" value={evidenceId} disabled={mutation.pending} onChange={(id) => { setEvidenceId(id); if (id != null) setMissingEvidence(false); }} onPendingChange={setEvidenceUploading} />{missingEvidence && evidenceId == null && <span role="alert" style={{ color: "#cf1322" }}>请上传验收截图</span>}</Form.Item>
-        <Form.Item label="验收文件（选填）"><ControlledFileUpload projectId={projectId} purpose="ACCEPTANCE" value={attachmentId} disabled={mutation.pending} onChange={setAttachmentId} onPendingChange={setAttachmentUploading} /></Form.Item>
-        <Form.Item name="acceptance_url" label="验收文件链接（选填）" rules={[{ validator: (_, value: string | undefined) => !value?.trim() || safeLink(value.trim()) ? Promise.resolve() : Promise.reject(new Error("请填写有效的 HTTP(S) 链接")) }]}><Input maxLength={2000} /></Form.Item>
-        <Form.Item name="material_url" label="交付资料链接（选填）" rules={[{ validator: (_, value: string | undefined) => !value?.trim() || safeLink(value.trim()) ? Promise.resolve() : Promise.reject(new Error("请填写有效的 HTTP(S) 链接")) }]}><Input maxLength={2000} /></Form.Item>
-        <Form.Item name="remarks" label="备注（选填）"><Input.TextArea rows={2} /></Form.Item>
-        <Form.Item name="is_final" valuePropName="checked"><Checkbox>最终验收批次</Checkbox></Form.Item>
-        <Space><Button onClick={() => void save(false)} loading={mutation.pending} disabled={uploading}>保存草稿</Button><Button type="primary" onClick={() => void save(true)} loading={mutation.pending} disabled={uploading}>保存并提交</Button></Space>
+      <Typography.Title level={5}>填写后提交</Typography.Title>
+      <Form form={form} layout="vertical" disabled={mutation.pending}>
+        <AcceptanceFormFields projectId={projectId} pending={mutation.pending} requireSubmit={requireSubmit}
+          evidenceId={evidenceId} attachmentId={attachmentId} evidenceName={batch?.evidence_file_name} attachmentName={batch?.acceptance_file_name}
+          missingEvidence={missingEvidence} onEvidenceChange={(id) => { setEvidenceId(id); if (id != null) setMissingEvidence(false); }}
+          onAttachmentChange={setAttachmentId} onEvidencePending={setEvidenceUploading} onAttachmentPending={setAttachmentUploading} />
+        <Space><Button type="primary" onClick={() => void save(true)} loading={mutation.pending} disabled={uploading}>提交验收</Button><Button onClick={() => void save(false)} loading={mutation.pending} disabled={uploading}>保存草稿</Button></Space>
       </Form>
     </Modal></>;
 }

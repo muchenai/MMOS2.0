@@ -184,7 +184,7 @@ it("attaches a newly uploaded controlled profit file to a quotation draft", asyn
   post.mockImplementation(async (path: string) => path === "/api/v1/integrations/files" ? ok({ file_id: 44, original_name: "profit.xlsx", purpose: "PROFIT", size: 20, content_type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }) : ok(quote));
   await open();
   fireEvent.change(screen.getByLabelText("上传受控文件"), { target: { files: [new File(["sheet"], "profit.xlsx")] } });
-  expect(await screen.findByRole("link", { name: /已关联附件 #44/ })).toBeInTheDocument();
+  expect(await screen.findByRole("link", { name: "profit.xlsx" })).toHaveAttribute("href", "/api/v1/integrations/files/44/download");
   fireEvent.click(dialogButton("保存草稿"));
   await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/annotation-projects/quotations", expect.objectContaining({ body: expect.objectContaining({ profit_file_id: 44, profit_url: "" }) })));
 });

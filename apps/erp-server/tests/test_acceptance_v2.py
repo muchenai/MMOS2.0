@@ -76,6 +76,37 @@ def action(client, row, name, **fields):
     )
 
 
+def test_compact_form_generates_title_and_preserves_hidden_history():
+    _, pm, project, original, payload = setup_v2(amount="0")
+    compact = {k: v for k, v in payload.items() if k not in {"title", "delivery_scope"}}
+    response = post(pm, BASE, compact)
+    assert response.status_code == 200, response.content
+    created = response.json()
+    assert created["title"] == "第 2 批验收"
+    assert created["delivery_scope"] == ""
+    assert action(pm, created, "submit").status_code == 200
+
+    old = AcceptanceBatch.objects.get(pk=original["acceptance_id"])
+    old.material_url = "https://example.com/historical-delivery"
+    old.save(update_fields=["material_url"])
+    compact.pop("project_id")
+    result = pm.patch(
+        f"{BASE}/{old.pk}",
+        {**compact, "version": original["version"], "remarks": "新表单更新"},
+        content_type="application/json",
+    )
+    assert result.status_code == 200, result.content
+    old.refresh_from_db()
+    assert old.title == "第一期"
+    assert old.delivery_scope == "样本交付"
+    assert old.material_url == "https://example.com/historical-delivery"
+    assert old.remarks == "新表单更新"
+
+    project.commercial_workflow_version = 1
+    project.save(update_fields=["commercial_workflow_version"])
+    assert post(pm, BASE, {**compact, "project_id": project.pk, "amount": "1"}).status_code == 422
+
+
 def test_v2_number_stable_after_return_and_handoff_snapshot():
     pmo, pm, project, row, _ = setup_v2()
     first = action(pm, row, "submit")

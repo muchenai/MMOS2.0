@@ -22,6 +22,9 @@ class AcceptanceInput(StrictSchema):
 
 
 class AcceptanceCreate(AcceptanceInput):
+    title: NonEmpty | None = Field(default=None, max_length=200)
+    delivery_scope: NonEmpty | None = None
+    material_url: str | None = Field(default=None, max_length=2000)
     project_id: PositiveId
     workflow_version: int | None = None
     period_start: date | None = None
@@ -34,6 +37,9 @@ class AcceptanceCreate(AcceptanceInput):
 
 
 class AcceptanceUpdate(AcceptanceInput):
+    title: NonEmpty | None = Field(default=None, max_length=200)
+    delivery_scope: NonEmpty | None = None
+    material_url: str | None = Field(default=None, max_length=2000)
     version: PositiveId
     period_start: date | None = None
     period_end: date | None = None
@@ -46,10 +52,10 @@ class AcceptanceUpdate(AcceptanceInput):
 
 class AcceptanceV2Create(StrictSchema):
     project_id: PositiveId
-    title: NonEmpty = Field(max_length=200)
-    delivery_scope: NonEmpty
+    title: NonEmpty | None = Field(default=None, max_length=200)
+    delivery_scope: NonEmpty | None = None
     amount: V2Amount
-    material_url: str = Field(default="", max_length=2000)
+    material_url: str | None = Field(default=None, max_length=2000)
     is_final: bool = False
     period_start: date | None = None
     period_end: date | None = None
@@ -135,6 +141,8 @@ class AcceptanceOut(Schema):
     quantity_description: str = ""
     evidence_file_id: int | None = None
     acceptance_file_id: int | None = None
+    evidence_file_name: str = ""
+    acceptance_file_name: str = ""
     acceptance_url: str = ""
     remarks: str = ""
     submitted_by_id: int | None = None

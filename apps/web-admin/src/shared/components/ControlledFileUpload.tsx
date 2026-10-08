@@ -1,22 +1,28 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Alert, Button, Space } from "antd";
 import { erpApi } from "../api/client";
 import { result } from "../../features/projects/api";
 
 type Purpose = "PROFIT" | "EVIDENCE" | "ACCEPTANCE";
 
-export function ControlledFileUpload({ projectId, purpose, value, onChange, disabled = false, onPendingChange }: {
+export function ControlledFileUpload({ projectId, purpose, value, originalName, onChange, disabled = false, onPendingChange }: {
   projectId: number;
   purpose: Purpose;
   value: number | null;
+  originalName?: string;
   onChange: (fileId: number | null) => void;
   disabled?: boolean;
   onPendingChange?: (pending: boolean) => void;
 }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  const [uploadedName, setUploadedName] = useState<{ id: number; name: string }>();
+  const filename = uploadedName?.id === value ? uploadedName.name : originalName;
   const upload = async (file: File) => {
     if (pending) return;
+    if (purpose === "EVIDENCE" && file.size > 2 * 1024 * 1024) { setError("验收依据截图不能超过 2MB"); return; }
+    if (purpose === "EVIDENCE" && !/\.(png|jpe?g|webp)$/i.test(file.name)) { setError("验收依据截图仅支持 PNG、JPG、WEBP"); return; }
     setPending(true); onPendingChange?.(true); setError("");
     const payload = new FormData();
     payload.append("file", file);
@@ -27,15 +33,17 @@ export function ControlledFileUpload({ projectId, purpose, value, onChange, disa
         body: { file: file.name, project_id: projectId, purpose },
         bodySerializer: () => payload,
       }));
+      setUploadedName({ id: uploaded.file_id, name: uploaded.original_name });
       onChange(uploaded.file_id);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "文件上传失败");
     } finally { setPending(false); onPendingChange?.(false); }
   };
   return <Space orientation="vertical" size="small">
-    <input aria-label="上传受控文件" type="file" disabled={disabled || pending} accept={purpose === "EVIDENCE" ? ".png,.jpg,.jpeg,.webp" : ".png,.jpg,.jpeg,.webp,.pdf,.xlsx,.docx"} onChange={(event) => { const file = event.target.files?.[0]; if (file) void upload(file); event.target.value = ""; }} />
+    <Button size="small" disabled={disabled || pending} onClick={() => input.current?.click()}>{purpose === "EVIDENCE" ? "上传截图" : "上传文件"}</Button>
+    <input ref={input} aria-label="上传受控文件" type="file" hidden style={{ display: "none" }} disabled={disabled || pending} accept={purpose === "EVIDENCE" ? ".png,.jpg,.jpeg,.webp" : ".png,.jpg,.jpeg,.webp,.pdf,.xlsx,.docx"} onChange={(event) => { const file = event.target.files?.[0]; if (file) void upload(file); event.target.value = ""; }} />
     {pending && <span role="status">正在上传文件…</span>}
-    {value != null && <Space><a href={`/api/v1/integrations/files/${value}/download`} target="_blank" rel="noreferrer">已关联附件 #{value}</a><Button size="small" disabled={disabled || pending} onClick={() => onChange(null)}>移除</Button></Space>}
+    {value != null && <Space wrap><a style={{ overflowWrap: "anywhere" }} href={`/api/v1/integrations/files/${value}/download`} target="_blank" rel="noreferrer">{filename || `已关联附件 #${value}`}</a><Button size="small" disabled={disabled || pending} onClick={() => onChange(null)}>移除</Button></Space>}
     {error && <Alert showIcon type="error" title={error} />}
   </Space>;
 }

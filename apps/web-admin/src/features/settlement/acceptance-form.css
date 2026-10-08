@@ -1,0 +1,15 @@
+@media (max-width: 767px) {
+  .acceptance-period-popup {
+    left: 16px !important;
+    max-width: calc(100vw - 32px);
+  }
+
+  .acceptance-period-popup .ant-picker-panel-container {
+    max-height: 65vh;
+    overflow: auto;
+  }
+
+  .acceptance-period-popup .ant-picker-panels {
+    flex-direction: column;
+  }
+}

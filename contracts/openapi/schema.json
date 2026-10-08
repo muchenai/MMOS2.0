@@ -94,9 +94,16 @@
             "title": "Amount"
           },
           "delivery_scope": {
-            "minLength": 1,
-            "title": "Delivery Scope",
-            "type": "string"
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Scope"
           },
           "evidence_file_id": {
             "anyOf": [
@@ -116,10 +123,16 @@
             "type": "boolean"
           },
           "material_url": {
-            "default": "",
-            "maxLength": 2000,
-            "title": "Material Url",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Material Url"
           },
           "period_end": {
             "anyOf": [
@@ -161,10 +174,17 @@
             "type": "string"
           },
           "title": {
-            "maxLength": 200,
-            "minLength": 1,
-            "title": "Title",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
           },
           "workflow_version": {
             "anyOf": [
@@ -179,8 +199,6 @@
           }
         },
         "required": [
-          "title",
-          "delivery_scope",
           "amount",
           "project_id"
         ],
@@ -245,6 +263,11 @@
               }
             ],
             "title": "Acceptance File Id"
+          },
+          "acceptance_file_name": {
+            "default": "",
+            "title": "Acceptance File Name",
+            "type": "string"
           },
           "acceptance_id": {
             "title": "Acceptance Id",
@@ -383,6 +406,11 @@
               }
             ],
             "title": "Evidence File Id"
+          },
+          "evidence_file_name": {
+            "default": "",
+            "title": "Evidence File Name",
+            "type": "string"
           },
           "evidence_url": {
             "title": "Evidence Url",
@@ -806,9 +834,16 @@
             "title": "Amount"
           },
           "delivery_scope": {
-            "minLength": 1,
-            "title": "Delivery Scope",
-            "type": "string"
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Scope"
           },
           "evidence_file_id": {
             "anyOf": [
@@ -828,10 +863,16 @@
             "type": "boolean"
           },
           "material_url": {
-            "default": "",
-            "maxLength": 2000,
-            "title": "Material Url",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Material Url"
           },
           "period_end": {
             "anyOf": [
@@ -868,10 +909,17 @@
             "type": "string"
           },
           "title": {
-            "maxLength": 200,
-            "minLength": 1,
-            "title": "Title",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
           },
           "version": {
             "exclusiveMinimum": 0,
@@ -880,8 +928,6 @@
           }
         },
         "required": [
-          "title",
-          "delivery_scope",
           "amount",
           "version"
         ],
@@ -3000,6 +3046,11 @@
             ],
             "title": "Acceptance File Id"
           },
+          "acceptance_file_name": {
+            "default": "",
+            "title": "Acceptance File Name",
+            "type": "string"
+          },
           "acceptance_id": {
             "title": "Acceptance Id",
             "type": "integer"
@@ -3137,6 +3188,11 @@
               }
             ],
             "title": "Evidence File Id"
+          },
+          "evidence_file_name": {
+            "default": "",
+            "title": "Evidence File Name",
+            "type": "string"
           },
           "evidence_url": {
             "title": "Evidence Url",

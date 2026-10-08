@@ -11,6 +11,50 @@ const ok = (data: unknown) => ({ data, response: new Response() });
 const batch = { acceptance_id: 5, project_id: 12, workflow_version: 2, version: 3, title: "十月验收", delivery_scope: "一期数据", amount: "0.00", status: "DRAFT", sequence: 1, submission_number: 0, period_start: "2026-10-01", period_end: "2026-10-07", quantity_description: "一千条", evidence_file_id: 30, acceptance_file_id: null, acceptance_url: "", remarks: "", material_url: "", is_final: false, can_submit: true, can_edit: true, can_review: false, can_withdraw: false, can_retry_billing: false } as Acceptance;
 beforeEach(() => { vi.clearAllMocks(); post.mockResolvedValue(ok(batch)); patch.mockResolvedValue(ok(batch)); });
 
+async function chooseStage() {
+  fireEvent.mouseDown(screen.getByLabelText("验收类型"));
+  fireEvent.click(await screen.findByText("阶段验收"));
+}
+
+function fillPeriod() {
+  const start = screen.getByPlaceholderText("开始日期");
+  fireEvent.change(start, { target: { value: "2026-10-01" } });
+  fireEvent.keyDown(start, { key: "Enter", code: "Enter" });
+  const end = screen.getByPlaceholderText("结束日期");
+  fireEvent.change(end, { target: { value: "2026-10-07" } });
+  fireEvent.keyDown(end, { key: "Enter", code: "Enter" });
+  fireEvent.blur(end);
+}
+
+it("shows the real uploaded filename and blocks oversized evidence before upload", async () => {
+  post.mockResolvedValue(ok({ file_id: 44, original_name: "验收依据.png", purpose: "EVIDENCE", size: 5, content_type: "image/png" }));
+  render(<AppProviders><AcceptanceV2Editor batch={batch} projectId={12} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "编辑批次" }));
+  const input = screen.getAllByLabelText("上传受控文件")[0];
+  fireEvent.change(input, { target: { files: [new File([new Uint8Array(2 * 1024 * 1024 + 1)], "large.png", { type: "image/png" })] } });
+  expect(await screen.findByText("验收依据截图不能超过 2MB")).toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.change(input, { target: { files: [new File(["image"], "验收依据.png", { type: "image/png" })] } });
+  expect(await screen.findByRole("link", { name: /验收依据.png/ })).toHaveAttribute("href", "/api/v1/integrations/files/44/download");
+});
+
+it("edits the compact form without sending hidden historical fields", async () => {
+  render(<AppProviders><AcceptanceV2Editor batch={batch} projectId={12} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "编辑批次" }));
+  expect(screen.getByLabelText("验收类型")).toBeInTheDocument();
+  expect(screen.queryByLabelText("批次名称")).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("交付范围")).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("验收数据量"), { target: { value: "2000条" } });
+  fireEvent.click(screen.getByRole("button", { name: "提交验收" }));
+  await waitFor(() => expect(patch).toHaveBeenCalled());
+  const body = patch.mock.calls[0][1].body;
+  expect(body).toMatchObject({ quantity_description: "2000条", amount: "0.00", is_final: false, period_start: "2026-10-01", period_end: "2026-10-07" });
+  expect(body).not.toHaveProperty("title");
+  expect(body).not.toHaveProperty("delivery_scope");
+  expect(body).not.toHaveProperty("material_url");
+  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/submit"), expect.objectContaining({ body: { version: 3 } })));
+});
+
 it("reviews from the acceptance page with version and a required return reason", async () => {
   render(<AppProviders><AcceptanceV2Actions batch={{ ...batch, status: "SUBMITTED", can_edit: false, can_submit: false, can_review: true }} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
   fireEvent.click(screen.getByRole("button", { name: "审核验收" }));
@@ -25,16 +69,15 @@ it("reviews from the acceptance page with version and a required return reason",
 it("requires a screenshot and period for V2 submission, while allowing zero amount", async () => {
   render(<AppProviders><AcceptanceV2Editor projectId={12} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
   fireEvent.click(screen.getByRole("button", { name: "新增验收批次" }));
-  fireEvent.change(screen.getByLabelText("批次名称"), { target: { value: "十月验收" } });
-  fireEvent.change(screen.getByLabelText("交付范围"), { target: { value: "一期数据" } });
-  fireEvent.change(screen.getByLabelText("验收金额（CNY）"), { target: { value: "0" } });
-  fireEvent.click(screen.getByRole("button", { name: "保存并提交" }));
-  expect(await screen.findByText("请填写开始日期")).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("验收金额"), { target: { value: "0" } });
+  fireEvent.click(screen.getByRole("button", { name: "提交验收" }));
+  expect(await screen.findByText("请选择验收类型")).toBeInTheDocument();
+  expect(await screen.findByText("请填写本批数据起止时间")).toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
-  fireEvent.change(screen.getByLabelText("开始日期"), { target: { value: "2026-10-01" } });
-  fireEvent.change(screen.getByLabelText("结束日期"), { target: { value: "2026-10-07" } });
-  fireEvent.change(screen.getByLabelText("数据量描述"), { target: { value: "一千条" } });
-  fireEvent.click(screen.getByRole("button", { name: "保存并提交" }));
+  await chooseStage();
+  fillPeriod();
+  fireEvent.change(screen.getByLabelText("验收数据量"), { target: { value: "一千条" } });
+  fireEvent.click(screen.getByRole("button", { name: "提交验收" }));
   expect(await screen.findByText("请上传验收截图")).toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
 });
@@ -42,13 +85,11 @@ it("requires a screenshot and period for V2 submission, while allowing zero amou
 it("creates a new batch after closing and reopening the new batch editor", async () => {
   render(<AppProviders><AcceptanceV2Editor projectId={12} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
   fireEvent.click(screen.getByRole("button", { name: "新增验收批次" }));
-  fireEvent.change(screen.getByLabelText("批次名称"), { target: { value: "首批" } });
-  fireEvent.change(screen.getByLabelText("交付范围"), { target: { value: "范围一" } });
+  await chooseStage();
   fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
   await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
   fireEvent.click(screen.getByRole("button", { name: "新增验收批次" }));
-  fireEvent.change(screen.getByLabelText("批次名称"), { target: { value: "次批" } });
-  fireEvent.change(screen.getByLabelText("交付范围"), { target: { value: "范围二" } });
+  await chooseStage();
   fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
   await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
   expect(patch).not.toHaveBeenCalled();
