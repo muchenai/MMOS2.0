@@ -1,11 +1,14 @@
 # Granular business permission cutover
 
-2026-09-30 release: all 43 business actions are integrated in code. This does not
+2026-10-08 integration: all 69 business actions are integrated in code and covered
+by explicit legacy mapping and domain comparison (`legacy-69.v1`). This does not
 mean a business environment has been converted. Read `permissions_mode` from the
 capabilities API or permission page. Development acceptance applies only to owned,
 random local test databases. No business cutover was performed by this task.
 The complete action catalog and per-action constraints are in the approved
 [business permission specification](../superpowers/specs/2026-09-30-granular-business-permissions-design.md#权限目录).
+The 26 acceptance, settlement and lifecycle actions follow the
+[settlement integration specification](../superpowers/specs/2026-10-08-granular-settlement-integration-design.md).
 
 The permission migrations only register definitions and conversion state. They do
 not grant granular actions or change the LEGACY mode. The conversion command is a
@@ -28,7 +31,9 @@ uv run python manage.py permission_cutover --actor-id ID --preview --output ABSO
 
 Review `candidate_sources`, `source_snapshot`, `comparisons`, `differences`,
 `blocked_reasons`, `pending_configurations`, `pending_integrations`, `fingerprint`
-and `revision`. The report contains a signed preview credential. Protect it as a
+and `revision`, plus `converter_coverage` (version and exact implemented/missing
+operations). Runtime integration alone does not certify conversion readiness;
+missing mapping/comparison coverage blocks protected apply. The report contains a signed preview credential. Protect it as a
 deployment artifact; do not commit it, paste it into audit reasons, or publish it.
 The command refuses an existing output file rather than replacing a reviewed
 report. A preview rolls back its candidate writes; it does not switch the mode.
@@ -78,6 +83,22 @@ across the source graph, so it can require manual resolution even for currently
 disjoint people. No temporal or departmental source becomes a permanent person
 snapshot to evade these blocks.
 
+Project view maps acceptance read/history; project edit maps acceptance
+create/edit/submit/void and START/FINAL_REVIEW/REOPEN. The actual manage/edit/view
+combination maps acceptance review/customer decisions and ESTABLISH/SETTLE/CLOSE.
+Acceptance management does not require an initiation-policy role. PMO names do
+not grant finance: old `view_settlement` maps only four financial reads,
+`manage_settlement` only invoice create/reverse, and `record_receipt` only receipt
+create/allocate/reverse and allocation reverse. Read and action sources preserve
+their independent windows/scopes; owning services intersect them with project
+view and the corresponding ledger read. Original DRAFT batch invoicing, minimal
+options, state, money and evidence rules remain in effect.
+
+All three old finance codes are archived sources and deprecated configuration
+inputs. Mixed roles must preserve their exact old-code set; archived sources and
+pending configurations cannot become new grants. Customer/IAM/audit live Group
+rights remain independent of the immutable conversion snapshot.
+
 Nonhistorical ACTIVE requirements block conversion: the historical arbitrary-PM
 `POST /projects` flow is incompatible with the supported own-application flow.
 GRANULAR returns 409 for that old creation endpoint. Inventory integrations before
@@ -85,7 +106,13 @@ cutover; separately authorize data remediation or integration migration. Never
 change requirement state simply to make a preview pass.
 
 Comparisons cover synthetic own/other records and the required view intersections;
-they do not rely on the number of current projects. Business callers must retain
+they sample both sides of scope/binding time boundaries and employment dates,
+including future grants, and do not rely on current project counts. Public V1
+projects require a PM and requirement; lawful nullable LEGACY projects are
+excluded from public project queries in both modes. Pure adapter `owner=None`
+capabilities must not be mistaken for access to a persisted public object.
+Unexplained or nonrepresentable scope/source intersections block conversion.
+Business callers must retain
 owner-only application writes, policy-role/superuser reviewer qualification,
 application-view/action intersections (no extra full-project-view requirement),
 no self-review, and the direct-create department condition. Conversion is

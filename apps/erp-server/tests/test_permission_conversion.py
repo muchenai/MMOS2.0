@@ -106,6 +106,15 @@ def test_pm_mapping_preserves_exact_operations_and_self_scope(admin, ready):
         "annotation.request_trial_recommendation",
         "annotation.request_trial_secondment",
         "annotation.request_trial_recruitment",
+        "annotation.view_acceptance",
+        "annotation.view_acceptance_history",
+        "annotation.create_acceptance",
+        "annotation.edit_acceptance",
+        "annotation.submit_acceptance",
+        "annotation.void_acceptance",
+        "annotation.start_project_execution",
+        "annotation.request_final_acceptance",
+        "annotation.reopen_project_execution",
     }
     assert not services.business_has_permission(
         actor, "annotation.update_project_progress", owner_person_id=person.pk + 1
@@ -360,6 +369,22 @@ def test_pmo_keeps_management_actions_but_review_still_requires_policy(admin, re
         "annotation.request_trial_recommendation",
         "annotation.request_trial_secondment",
         "annotation.request_trial_recruitment",
+        "annotation.view_acceptance",
+        "annotation.view_acceptance_history",
+        "annotation.create_acceptance",
+        "annotation.edit_acceptance",
+        "annotation.submit_acceptance",
+        "annotation.void_acceptance",
+        "annotation.approve_acceptance",
+        "annotation.return_acceptance",
+        "annotation.confirm_acceptance",
+        "annotation.return_customer_acceptance",
+        "annotation.establish_project",
+        "annotation.start_project_execution",
+        "annotation.request_final_acceptance",
+        "annotation.reopen_project_execution",
+        "annotation.start_project_settlement",
+        "annotation.close_project",
     }
     assert not services.project_reviewer_eligible(actor)
     assert not services.business_has_permission(actor, "annotation.direct_create_project")

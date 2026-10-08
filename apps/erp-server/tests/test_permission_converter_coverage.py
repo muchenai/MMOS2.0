@@ -22,6 +22,11 @@ pytestmark = pytest.mark.django_db
 
 
 def test_all_runtime_operations_integrated_still_blocks_real_apply(monkeypatch, settings):
+    monkeypatch.setattr(
+        conversion,
+        "IMPLEMENTED_CONVERSION_OPERATIONS",
+        conversion.IMPLEMENTED_CONVERSION_OPERATIONS - {"annotation.close_project"},
+    )
     for code, definition in list(BUSINESS_CATALOG.items()):
         monkeypatch.setitem(
             BUSINESS_CATALOG, code, replace(definition, integration_status="integrated")
@@ -40,8 +45,8 @@ def test_all_runtime_operations_integrated_still_blocks_real_apply(monkeypatch, 
     assert any(
         reason["reason"] == "converter_coverage_incomplete" for reason in report["blocked_reasons"]
     )
-    assert len(report["converter_coverage"]["implemented_operations"]) == 43
-    assert len(report["converter_coverage"]["missing_operations"]) == 26
+    assert len(report["converter_coverage"]["implemented_operations"]) == 68
+    assert report["converter_coverage"]["missing_operations"] == ["annotation.close_project"]
     with pytest.raises(HttpError) as refused:
         services.apply_permission_conversion(
             actor, preview_token=report["preview_token"], reason="must remain blocked"
@@ -66,7 +71,7 @@ def test_converter_version_and_coverage_are_fingerprint_inputs(monkeypatch):
     monkeypatch.setattr(
         conversion,
         "IMPLEMENTED_CONVERSION_OPERATIONS",
-        conversion.IMPLEMENTED_CONVERSION_OPERATIONS | {"annotation.close_project"},
+        conversion.IMPLEMENTED_CONVERSION_OPERATIONS - {"annotation.close_project"},
     )
     assert conversion.configuration_fingerprint(now) != changed
 
@@ -81,7 +86,7 @@ def test_existing_preview_invalidates_on_converter_change(monkeypatch, change):
         monkeypatch.setattr(
             conversion,
             "IMPLEMENTED_CONVERSION_OPERATIONS",
-            conversion.IMPLEMENTED_CONVERSION_OPERATIONS | {"annotation.close_project"},
+            conversion.IMPLEMENTED_CONVERSION_OPERATIONS - {"annotation.close_project"},
         )
     with pytest.raises(HttpError) as stale:
         services.apply_permission_conversion(

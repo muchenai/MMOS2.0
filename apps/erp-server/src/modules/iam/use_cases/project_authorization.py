@@ -35,9 +35,9 @@ PROJECT_PERMISSIONS = LEGACY_PMO_PERMISSIONS + (
 )
 
 
-def runtime_context(actor):
+def runtime_context(actor, *, now=None):
     user = User.objects.filter(pk=actor.pk, is_active=True).first() if actor else None
-    now = timezone.now()
+    now = now or timezone.now()
     link = UserPersonLink.objects.filter(user=user).first() if user else None
     context = evaluation_context(now, person_id=link.person_id if link else -1)
     person = Person.objects.filter(pk=link.person_id).first() if link else None
@@ -46,10 +46,10 @@ def runtime_context(actor):
     return user, person, assignment, info, context, now
 
 
-def project_permission_scope(actor, permission_code):
+def project_permission_scope(actor, permission_code, *, now=None):
     if permission_code not in PROJECT_PERMISSIONS:
         return "none"
-    user, person, assignment, info, context, now = runtime_context(actor)
+    user, person, assignment, info, context, now = runtime_context(actor, now=now)
     if not user:
         return "none"
     if user.is_superuser:
@@ -103,9 +103,9 @@ def project_reviewer_eligible(actor):
     return reviewer_qualified(actor, granular=business_permissions_enabled())
 
 
-def reviewer_qualified(actor, *, granular):
+def reviewer_qualified(actor, *, granular, now=None):
     """Policy qualification for runtime and transactional conversion simulation."""
-    user, person, assignment, info, context, now = runtime_context(actor)
+    user, person, assignment, info, context, now = runtime_context(actor, now=now)
     if not user:
         return False
     if user.is_superuser:
@@ -126,8 +126,8 @@ def reviewer_qualified(actor, *, granular):
         and (
             granular
             or (
-                project_has_permission(actor, "annotation.manage_all_projects")
-                and project_permission_scope(actor, "annotation.view_project") == "all"
+                project_permission_scope(actor, "annotation.manage_all_projects", now=now) != "none"
+                and project_permission_scope(actor, "annotation.view_project", now=now) == "all"
             )
         )
     )

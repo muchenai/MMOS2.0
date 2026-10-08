@@ -96,3 +96,48 @@ def test_mixed_role_rejects_deprecated_changes_in_preview_and_save(mixed, change
     assert rejected.status_code == 422
     role.refresh_from_db()
     assert role.group.name == "混合实时角色"
+
+
+@pytest.mark.parametrize("change", ["preserve", "add", "remove", "new"])
+def test_financial_legacy_set_is_exactly_immutable_in_mixed_roles(mixed, change):
+    client, role, member, body = mixed
+    financial = [
+        "annotation.view_settlement",
+        "annotation.manage_settlement",
+        "annotation.record_receipt",
+    ]
+    old = Permission.objects.filter(
+        content_type__app_label="annotation",
+        codename__in=[code.split(".")[1] for code in financial],
+    )
+    role.permissions.add(*old)
+    role.group.permissions.add(*old)
+    legal = {**body, "permission_codes": [*body["permission_codes"], *financial]}
+    response = client.post(
+        "/api/v1/iam/authorization/preview", legal, content_type="application/json"
+    )
+    assert response.status_code == 200
+    changed = dict(legal)
+    if change == "add":
+        changed["permission_codes"] = [*legal["permission_codes"], "annotation.change_project"]
+    elif change == "remove":
+        changed["permission_codes"] = [
+            code for code in legal["permission_codes"] if code != "annotation.record_receipt"
+        ]
+    elif change == "new":
+        changed["id"] = None
+    saved = client.post(
+        "/api/v1/iam/authorization/save",
+        {**changed, "preview_token": response.json()["preview_token"]},
+        content_type="application/json",
+    )
+    assert saved.status_code == (200 if change == "preserve" else 422)
+    assert set(role.permissions.values_list("codename", flat=True)) == {
+        "manage_all_projects",
+        "view_settlement",
+        "manage_settlement",
+        "record_receipt",
+        *(["view_project"] if change == "preserve" else []),
+    }
+    assert not services.business_has_permission(member, "annotation.create_settlement_invoice")
+    assert not services.business_has_permission(member, "annotation.create_settlement_receipt")

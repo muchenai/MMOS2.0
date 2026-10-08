@@ -7,6 +7,7 @@ expression (notably manage denies) are deliberately blocked for manual resolutio
 
 import hashlib
 import json
+from datetime import datetime, time, timedelta
 from uuid import uuid4
 
 from django.conf import settings
@@ -35,7 +36,7 @@ from ..models import (
     User,
     UserPersonLink,
 )
-from ..permission_catalog import BUSINESS_CATALOG
+from ..permission_catalog import BUSINESS_CATALOG, business_permission_dependencies
 from .authorization import active, code, encode, evaluation_context, revision
 from .business_authorization import business_explanation
 
@@ -44,12 +45,49 @@ VIEW = "annotation.view_project"
 CHANGE = "annotation.change_project"
 MANAGE = "annotation.manage_all_projects"
 DIRECT = "annotation.direct_create_project"
+NEW_VIEW_ACTIONS = ("annotation.view_acceptance", "annotation.view_acceptance_history")
+NEW_CHANGE_ACTIONS = (
+    "annotation.create_acceptance",
+    "annotation.edit_acceptance",
+    "annotation.submit_acceptance",
+    "annotation.void_acceptance",
+    "annotation.start_project_execution",
+    "annotation.request_final_acceptance",
+    "annotation.reopen_project_execution",
+)
+NEW_MANAGER_ACTIONS = (
+    "annotation.approve_acceptance",
+    "annotation.return_acceptance",
+    "annotation.confirm_acceptance",
+    "annotation.return_customer_acceptance",
+    "annotation.establish_project",
+    "annotation.start_project_settlement",
+    "annotation.close_project",
+)
+FINANCIAL_MAPPINGS = {
+    "annotation.view_settlement": (
+        "annotation.view_settlement_summary",
+        "annotation.view_settlement_invoice",
+        "annotation.view_settlement_receipt",
+        "annotation.view_settlement_receivable",
+    ),
+    "annotation.manage_settlement": (
+        "annotation.create_settlement_invoice",
+        "annotation.reverse_settlement_invoice",
+    ),
+    "annotation.record_receipt": (
+        "annotation.create_settlement_receipt",
+        "annotation.allocate_settlement_receipt",
+        "annotation.reverse_settlement_receipt",
+        "annotation.reverse_settlement_allocation",
+    ),
+}
 VIEW_ACTIONS = (
     VIEW,
     "annotation.view_project_history",
     "annotation.view_application",
     "annotation.view_trial",
-)
+) + NEW_VIEW_ACTIONS
 OWN_ACTIONS = (
     "annotation.claim_requirement",
     "annotation.edit_application",
@@ -63,7 +101,7 @@ CHANGE_ACTIONS = (
     "annotation.request_trial_recommendation",
     "annotation.request_trial_secondment",
     "annotation.request_trial_recruitment",
-)
+) + NEW_CHANGE_ACTIONS
 MANAGE_ACTIONS = (
     "annotation.view_all_requirements",
     "annotation.create_requirement",
@@ -77,14 +115,14 @@ MANAGE_ACTIONS = (
     "annotation.correct_trial_result",
     "annotation.approve_application",
     "annotation.return_application",
-)
+) + NEW_MANAGER_ACTIONS
 CHANGE_DEPENDENT = (
     "annotation.edit_project_basics",
     "annotation.reassign_project",
     "annotation.void_project",
     "annotation.start_trial_retrospective",
     "annotation.correct_trial_result",
-)
+) + NEW_MANAGER_ACTIONS
 DJANGO_ACTIONS = {
     "hr.manage_people": (
         "hr.view_people",
@@ -110,12 +148,12 @@ DJANGO_ACTIONS = {
         "organization.set_position_status",
     ),
 }
-PROJECT_CODES = {VIEW, CHANGE, MANAGE, DIRECT}
+PROJECT_CODES = {VIEW, CHANGE, MANAGE, DIRECT, *FINANCIAL_MAPPINGS}
 
 # This version certifies the implemented legacy mappings AND domain comparisons,
 # independently of the runtime callers' catalogue integration status. Extend only
 # when both conversion paths really cover the additional operations.
-CONVERTER_COVERAGE_VERSION = "legacy-43.v1"
+CONVERTER_COVERAGE_VERSION = "legacy-69.v1"
 IMPLEMENTED_CONVERSION_OPERATIONS = frozenset(
     (
         *VIEW_ACTIONS,
@@ -125,6 +163,7 @@ IMPLEMENTED_CONVERSION_OPERATIONS = frozenset(
         "annotation.view_available_requirements",
         DIRECT,
         *(operation for operations in DJANGO_ACTIONS.values() for operation in operations),
+        *(operation for operations in FINANCIAL_MAPPINGS.values() for operation in operations),
     )
 )
 
@@ -213,6 +252,8 @@ def configuration_fingerprint(now):
 
 
 def mapped_operations(key, scope, effect):
+    if key in FINANCIAL_MAPPINGS:
+        return [(c, scope) for c in FINANCIAL_MAPPINGS[key]]
     if key == VIEW:
         return (
             [(c, scope) for c in VIEW_ACTIONS]
@@ -257,6 +298,16 @@ def build_report(now):
     )
     for source in scopes:
         key = code(source.permission)
+        if source.is_legacy_source or source.binding_id and source.binding.is_legacy_source:
+            pending.append(
+                dict(
+                    source_type="scope",
+                    source_id=source.pk,
+                    permission_code=key,
+                    status="archived_source",
+                )
+            )
+            continue
         if key not in PROJECT_CODES:
             if key in DJANGO_ACTIONS or key in BUSINESS_CATALOG:
                 pending.append(
@@ -270,7 +321,10 @@ def build_report(now):
                 )
             continue
         if (
-            source.scope not in ({"self", "all"} if key in {VIEW, CHANGE} else {"all"})
+            source.scope
+            not in (
+                {"self", "all"} if key in {VIEW, CHANGE, "annotation.view_settlement"} else {"all"}
+            )
             or source.people.exists()
             or source.departments.exists()
         ):
@@ -439,6 +493,8 @@ def build_report(now):
             "owner_and_view_intersections_required",
             "review_requires_current_policy_role_and_application_action_view_intersection",
             "direct_requires_policy_department",
+            "public_v1_projects_require_pm_and_requirement",
+            "nullable_legacy_projects_excluded_from_public_project_queries",
         ],
     )
     report["comparisons"] = []
@@ -473,14 +529,18 @@ def _domain_projection(scopes, *, review_qualified, legacy=False):
     """Compare synthetic self/other objects, independent of existing row counts.
 
     These are the approved domain intersections, not additional runtime grants.
-    Business services must enforce them when their integration flag is enabled.
+    Public project queries exclude legacy records in both modes; lawful V1 rows
+    require a PM and requirement. A nullable legacy object is consequently not a
+    third public owner class. Its pure adapter decision is not a public ability.
     """
     result = dict(scopes)
     if not legacy:
         for operation, definition in BUSINESS_CATALOG.items():
             allowed = _owners(scopes.get(operation, "none"))
-            reads = []
-            if definition.object == "project" and operation != VIEW:
+            reads = list(business_permission_dependencies(operation))
+            if reads:
+                pass
+            elif definition.object == "project" and operation != VIEW:
                 reads = [VIEW]
             elif definition.object == "application" and operation != "annotation.view_application":
                 reads = ["annotation.view_application"]
@@ -525,9 +585,39 @@ def _domain_projection(scopes, *, review_qualified, legacy=False):
 
 
 def compare_candidates(candidates, now):
+    """Compare each finite source-time regime, including not-yet-active grants.
+
+    Time samples cover both sides of every binding/scope boundary. Sources remain
+    live copies; these samples are verification, never permanent grants.
+    """
+    boundaries = {
+        boundary
+        for model in (AuthorizationBinding, PermissionScope)
+        for start, end in model.objects.values_list("valid_from", "valid_until")
+        for boundary in (start, end)
+        if boundary is not None
+    }
+    boundaries.update(
+        timezone.make_aware(datetime.combine(day, time.min))
+        for start, end in EmploymentAssignment.objects.values_list("effective_from", "effective_to")
+        for day in (start, end)
+        if day is not None
+    )
+    future_boundaries = {boundary for boundary in boundaries if boundary >= now}
+    samples = sorted(
+        {now, *future_boundaries, *(b - timedelta(microseconds=1) for b in future_boundaries)}
+    )
+    comparisons, differences = [], []
+    for sample in samples:
+        rows, errors = _compare_at(candidates, sample)
+        comparisons.extend(rows)
+        differences.extend(errors)
+    return comparisons, differences
+
+
+def _compare_at(candidates, now):
     from .project_authorization import (
         project_permission_scope,
-        project_reviewer_eligible,
         reviewer_qualified,
     )
 
@@ -535,14 +625,15 @@ def compare_candidates(candidates, now):
     before, review = {}, {}
     for user in users:
         scopes = {}
+        legacy_scopes = {key: project_permission_scope(user, key, now=now) for key in PROJECT_CODES}
         for key in (VIEW, CHANGE, MANAGE, DIRECT):
-            old = project_permission_scope(user, key)
+            old = legacy_scopes[key]
             if old == "none":
                 continue
             for target, scope in mapped_operations(key, old, "allow"):
                 scopes[target] = _scope(_owners(scopes.get(target, "none")) | _owners(scope))
         # Expansion of manage is removed by explicit VIEW/CHANGE denies in old runtime.
-        view, change = project_permission_scope(user, VIEW), project_permission_scope(user, CHANGE)
+        view, change = legacy_scopes[VIEW], legacy_scopes[CHANGE]
         for key in VIEW_ACTIONS:
             scopes[key] = view
         for key in CHANGE_ACTIONS:
@@ -550,11 +641,19 @@ def compare_candidates(candidates, now):
         for key in OWN_ACTIONS:
             scopes[key] = "self" if "self" in _owners(view) else "none"
         for key in CHANGE_DEPENDENT:
-            scopes[key] = change if project_permission_scope(user, MANAGE) != "none" else "none"
+            scopes[key] = change if legacy_scopes[MANAGE] != "none" else "none"
+        # Actual legacy adapter combinations. Management here requires manage,
+        # edit and view, not the initiation application's policy qualification.
+        for source, operations in FINANCIAL_MAPPINGS.items():
+            permitted = _owners(legacy_scopes[source]) & _owners(view)
+            if source != "annotation.view_settlement":
+                permitted &= _owners(legacy_scopes["annotation.view_settlement"])
+            for operation in operations:
+                scopes[operation] = _scope(permitted)
         for key, operations in DJANGO_ACTIONS.items():
             if user.has_perm(key):
                 scopes.update({operation: "all" for operation in operations})
-        review[user.pk] = project_reviewer_eligible(user)
+        review[user.pk] = reviewer_qualified(user, granular=False, now=now)
         before[user.pk] = _domain_projection(scopes, review_qualified=review[user.pk], legacy=True)
     comparisons, differences = [], []
     with transaction.atomic():
@@ -571,17 +670,25 @@ def compare_candidates(candidates, now):
                 else {}
             )
             after = _domain_projection(
-                scopes, review_qualified=reviewer_qualified(user, granular=True)
+                scopes, review_qualified=reviewer_qualified(user, granular=True, now=now)
             )
             if any(value != "none" for value in before[user.pk].values()) or any(
                 value != "none" for value in after.values()
             ):
-                comparisons.append(dict(user_id=user.pk, before=before[user.pk], after=after))
+                comparisons.append(
+                    dict(
+                        user_id=user.pk,
+                        evaluated_at=now.isoformat(),
+                        before=before[user.pk],
+                        after=after,
+                    )
+                )
             for operation in BUSINESS_CATALOG:
                 if before[user.pk][operation] != after[operation]:
                     differences.append(
                         dict(
                             user_id=user.pk,
+                            evaluated_at=now.isoformat(),
                             permission_code=operation,
                             before=before[user.pk][operation],
                             after=after[operation],
