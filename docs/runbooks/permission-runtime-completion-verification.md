@@ -1,5 +1,22 @@
 # Permission runtime completion verification — 2026-10-09
 
+## Final development review outcome
+
+The whole-branch review of `54dc1e6..076c68c` identified two P2 defects:
+mounted permission consumers omitted invalidation, and LEGACY lifecycle projections
+advertised manager-only actions to ordinary editors. Both were repaired in
+`f6d7bb9a8e6729b559d9f9e3d30f1330a50476eb`. The single scoped rereview approved
+both repairs and found no new Critical/Important breakage in the fix. Its recorded
+covering evidence is 124 backend tests, 85 frontend tests, and the strengthened
+11-case mounted invalidation run. These are scoped results, not a fresh full-suite
+certificate. Earlier pending-review and failed-run descriptions below are historical
+checkpoints; the final repair sections record their resolution.
+
+Development implementation and review are complete on the pinned branch. Latest-main
+integration, unproven historical login/link migration preservation, protected target
+preview and explicitly authorized deployment/cutover remain release prerequisites.
+No real environment has been migrated or switched by this work.
+
 This is development evidence, not a business cutover authorization. Work was isolated
 to `codex/permission-runtime-readiness`, Task 3 base
 `18c783f3da8a8a1e5592c54eff01d6e9d15504f2`, PostgreSQL 18.6 and frozen dependencies.
