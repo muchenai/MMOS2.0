@@ -1,38 +1,61 @@
 import { personName } from "../../shared/presentation/personName";
 import { useCallback, useState } from "react";
-import { Button, Descriptions, Divider, Space, Table } from "antd";
-import { EntityListPage, ObjectDetailPage } from "@mmos/ui";
+import { Button, Descriptions, Divider, Select, Space, Table } from "antd";
+import { EntityListPage, FilterPanel, ObjectDetailPage } from "@mmos/ui";
 import { api, type Schema } from "./api";
 import { ResourceState } from "./ResourceState";
 import { useResource } from "./useResource";
 import { EnumTag } from "../../shared/presentation/EnumTag";
+import { enumLabel } from "../../shared/presentation/enumPresentation";
 import { CodeValue } from "../../shared/presentation/DataValue";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { TrialActions } from "./TrialActions";
 
 type TrialListItem = Schema["TrialListItem"];
+type TrialStatus = Schema["TrialStatus"];
+const trialStatuses: TrialStatus[] = ["IN_PROGRESS", "RETROSPECTIVE", "SUCCEEDED", "FAILED"];
 
 const shown = (value: string | null) => value || "—";
 const shownDate = formatDateTime;
 
 export function TrialsList({ navigate }: { navigate: (path: string) => void }) {
   const [page, setPage] = useState(1);
+  const [status, setStatus] = useState<TrialStatus>();
+  const changeStatus = (value: TrialStatus | undefined) => {
+    setStatus(value);
+    setPage(1);
+    state.reload();
+  };
   const loader = useCallback(
     (signal: AbortSignal) =>
-      api.trials({ offset: (page - 1) * 20, limit: 20 }, signal),
-    [page],
+      api.trials({ offset: (page - 1) * 20, limit: 20, ...(status ? { status } : {}) }, signal),
+    [page, status],
   );
   const state = useResource(loader);
 
   return (
-    <EntityListPage title="试标管理" description="查看权限范围内的试标记录与结果修订。">
+    <EntityListPage title="试标管理" description="查看权限范围内的试标记录与结果修订。"
+      filters={<FilterPanel onClear={() => changeStatus(undefined)}>
+        <Select<TrialStatus>
+          id="trial-status-filter"
+          aria-label="试标状态"
+          placeholder="全部状态"
+          value={status}
+          allowClear
+          virtual={false}
+          style={{ minWidth: 180 }}
+          options={trialStatuses.map((value) => ({ value, label: enumLabel("trial", value) }))}
+          onChange={changeStatus}
+        />
+      </FilterPanel>}
+    >
       {!state.data ? (
         <ResourceState error={state.error} reload={state.reload} />
       ) : (
         <Table<TrialListItem>
           rowKey="trial_id"
           dataSource={state.data.items}
-          locale={{ emptyText: "暂无试标" }}
+          locale={{ emptyText: status ? "没有符合条件的试标" : "暂无试标" }}
           scroll={{ x: 980 }}
           pagination={{
             current: page,

@@ -9972,6 +9972,16 @@
         "title": "TrialRetrospectiveStart",
         "type": "object"
       },
+      "TrialStatus": {
+        "enum": [
+          "IN_PROGRESS",
+          "RETROSPECTIVE",
+          "SUCCEEDED",
+          "FAILED"
+        ],
+        "title": "TrialStatus",
+        "type": "string"
+      },
       "UserOption": {
         "properties": {
           "display_name": {
@@ -17920,6 +17930,21 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/TrialStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           }
         ],

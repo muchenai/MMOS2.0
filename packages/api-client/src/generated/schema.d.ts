@@ -5447,6 +5447,11 @@ export interface components {
             /** Version */
             version: number;
         };
+        /**
+         * TrialStatus
+         * @enum {string}
+         */
+        TrialStatus: "IN_PROGRESS" | "RETROSPECTIVE" | "SUCCEEDED" | "FAILED";
         /** UserOption */
         UserOption: {
             /** Display Name */
@@ -10634,6 +10639,7 @@ export interface operations {
             query?: {
                 offset?: number;
                 limit?: number;
+                status?: components["schemas"]["TrialStatus"] | null;
             };
             header?: never;
             path?: never;

@@ -88,12 +88,16 @@ def _trial_result(trial, actor=None):
     }
 
 
-def trials(actor, *, offset=0, limit=50):
+def trials(actor, *, offset=0, limit=50, status=None):
     rows = (
         ProjectTrial.objects.filter(project__in=visible_projects(actor))
         .select_related("project")
         .order_by("-id")
     )
+    if status is not None:
+        if status not in TrialStatus.values:
+            raise HttpError(422, "试标状态不合法")
+        rows = rows.filter(status=status)
     return {
         "count": rows.count(),
         "items": [
