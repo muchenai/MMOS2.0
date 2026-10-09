@@ -122,7 +122,7 @@ export function AppShell({
           placement="left"
           open={mobileOpen}
           onClose={() => setMobileOpen(false)}
-          styles={{ body: { padding: 0, background: "#0f1b33" } }}
+          styles={{ body: { padding: 0, background: "linear-gradient(180deg, #171b2b, #202042)" } }}
         >
           <nav aria-label="移动端导航">{renderNavigation()}</nav>
         </Drawer>

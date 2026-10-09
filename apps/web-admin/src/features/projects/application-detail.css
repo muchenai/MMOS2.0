@@ -1,0 +1,32 @@
+.application-summary {
+  background: #fff;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.application-summary .ant-descriptions-item-content { overflow-wrap: anywhere; }
+.application-form-hint.ant-typography { margin: 0; font-size: 12px; line-height: 1.8; }
+.erp-workspace .application-detail-form {
+  max-width: 1180px;
+  width: 100%;
+  margin-block: 0;
+  padding: 24px;
+  background: #fff;
+  border: 1px solid #e2e5ec;
+  border-radius: 10px;
+  box-shadow: 0 4px 18px rgb(77 85 120 / 4%);
+  min-width: 0;
+}
+.application-fields-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 24px;
+}
+.application-fields-grid > .ant-form-item { min-width: 0; }
+.application-detail-form > .ant-btn { margin-top: 6px; }
+@media (max-width: 1199px) {
+  .application-fields-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .application-fields-grid { grid-template-columns: minmax(0, 1fr); }
+  .erp-workspace .application-detail-form { padding: 16px; }
+}

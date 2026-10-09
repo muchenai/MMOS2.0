@@ -1,0 +1,20 @@
+.project-master-page { min-width: 0; }
+.project-master-page .erp-table-region { padding: 0; }
+.project-master-page .erp-filter-panel {
+  border: 0;
+  border-bottom: 1px solid #edf0f5;
+  border-radius: 0;
+  padding: 14px 18px;
+}
+.project-master-page .erp-filter-panel > .ant-space { width: 100%; }
+.project-master-page .erp-filter-panel .ant-input-search { width: 320px; max-width: 100%; }
+.project-master-page .project-list-summary { padding: 12px 18px; margin: 0; font-size: 12px; }
+.project-master-page .project-master-table .ant-table-thead > tr > th { font-size: 12px; white-space: nowrap; }
+.project-master-page .project-master-table .ant-table-tbody > tr > td { font-weight: 400; }
+.project-master-page .project-master-table .ant-pagination { margin: 14px 18px; }
+@media (max-width: 600px) {
+  .project-master-page .erp-filter-panel { padding: 12px; }
+  .project-master-page .erp-filter-panel .ant-input-search { width: 250px; }
+  .project-master-page .erp-filter-panel > .ant-space > .ant-space-item { max-width: 100%; }
+  .project-master-page .project-list-summary { padding: 12px; }
+}

@@ -12,6 +12,7 @@ import { ProjectFilterSelect } from "./ProjectFilterSelect";
 import { defaultProjectColumnKeys, readProjectColumns, saveProjectColumns, type ProjectColumnKey } from "./projectColumnPreferences";
 import { ResourceState } from "./ResourceState";
 import { useResource } from "./useResource";
+import "./project-list.css";
 
 const projectPhases: Partial<Record<Project["status"], string>> = {
   WAITING_TRIAL: "试标准备阶段", TRIAL: "试标阶段", TRIAL_SUCCEEDED: "试标阶段",
@@ -122,7 +123,7 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
   ];
   const activeFilter = Boolean(search || Object.values(filters).some(Boolean) || dates?.[0] || dates?.[1]);
 
-  return <EntityListPage
+  return <div className="project-master-page"><EntityListPage
     title={quoting ? "报价管理" : "项目主库"}
     description={quoting ? "查看已通过试标、进入报价阶段的项目。" : "查看权限范围内的项目；每个项目保留独立编号与历史。"}
     actions={manageAll && !quoting && <Button type="primary" onClick={() => navigate("/projects/new")}>创建项目</Button>}
@@ -189,5 +190,5 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
       </Checkbox.Group>
       <Button type="link" onClick={() => setDraftKeys([...defaultProjectColumnKeys])}>恢复默认</Button>
     </Modal>}
-  </EntityListPage>;
+  </EntityListPage></div>;
 }

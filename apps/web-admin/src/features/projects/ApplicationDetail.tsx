@@ -8,6 +8,7 @@ import { useMutation, useResource } from "./useResource";
 import { ResourceState } from "./ResourceState";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import { CodeValue } from "../../shared/presentation/DataValue";
+import "./application-detail.css";
 
 type ApplicationFields = Omit<Schema["ApplicationUpdate"], "version">;
 
@@ -83,7 +84,7 @@ export function ApplicationDetail({ id, navigate }: { id: number; navigate: (pat
         )}>撤回申请</Button>}
       </Space>}
     >
-      <Descriptions bordered size="small" items={[
+      <Descriptions className="application-summary" bordered size="small" column={{ xs: 1, sm: 2, lg: 3, xl: 4 }} items={[
         { key: "status", label: "申请状态", children: <EnumTag domain="application" value={application.status} /> },
         { key: "method", label: "立项方式", children: <EnumTag domain="initiationMethod" value={application.initiation_method} /> },
         { key: "application", label: "立项申请编号", children: application.id },
@@ -96,17 +97,18 @@ export function ApplicationDetail({ id, navigate }: { id: number; navigate: (pat
       {typeof application.review?.reason === "string" && application.review.reason &&
         <Alert type="info" title={`审核意见：${application.review.reason}`} />}
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
-      <Typography.Paragraph type="secondary" style={{ marginTop: 20 }}>
+      <Typography.Paragraph type="secondary" className="application-form-hint">
         从需求带入的字段可在申请中调整；调整不会修改原需求。带 * 的字段在提交时必填。
       </Typography.Paragraph>
       <Form<ApplicationFields>
+        className="application-detail-form"
         key={`${application.id}-${application.version}`}
         form={form}
         layout="vertical"
         initialValues={initialValues}
         disabled={!editable || mutation.pending}
       >
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "0 16px" }}>
+        <div className="application-fields-grid">
           {textFields.slice(0, 2).map(({ name, label, required }) => (
             <Form.Item key={name} name={name} label={label} rules={required ? [{ required: true, whitespace: true }] : undefined}><Input /></Form.Item>
           ))}
