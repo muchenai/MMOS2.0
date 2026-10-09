@@ -64,7 +64,7 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
       {activeSection !== "overview" && <Button className="pd-back" icon={<ArrowLeftOutlined aria-hidden />} onClick={() => navigate(base)}>返回项目详情</Button>}
       {content}
     </div>
-    <Modal title={mode === "edit" ? "编辑项目资料" : mode === "reassign" ? "改派 PM" : "作废项目"} open={Boolean(mode)} footer={null} onCancel={() => setMode(null)} destroyOnHidden width={640}>
+    <Modal title={mode === "edit" ? "编辑项目资料" : mode === "reassign" ? "改派 PM" : "作废项目"} open={Boolean(mode)} footer={null} onCancel={() => setMode(null)} destroyOnHidden width={mode === "edit" ? 880 : 640}>
       {mode === "edit" ? <ProjectEdit project={project} manageAll={manageAll} onSaved={refresh} onDenied={state.deny} onCancel={() => setMode(null)} /> : mode && <ProjectAction project={project} action={mode} onSaved={refresh} onDenied={state.deny} onCancel={() => setMode(null)} />}
     </Modal>
   </div>;

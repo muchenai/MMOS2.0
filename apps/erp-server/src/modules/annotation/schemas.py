@@ -317,7 +317,14 @@ class ProjectCreate(StrictSchema):
 class ProjectUpdate(StrictSchema):
     version: PositiveId
     project_name: NonEmpty | None = Field(default=None, max_length=200)
-    purpose: NonEmpty | None = Field(default=None, max_length=1000)
+    terminal: str | None = Field(default=None, max_length=200)
+    customer_manager: str | None = Field(default=None, max_length=200)
+    project_tag: str | None = Field(default=None, max_length=1000)
+    risk_level: Literal["LOW", "MEDIUM", "HIGH", ""] | None = None
+    pa_id: PositiveId | None = None
+    qa_lead_id: PositiveId | None = None
+    deputy_pm_id: PositiveId | None = None
+    mentor_pm_id: PositiveId | None = None
     remarks: str | None = Field(default=None, max_length=4000)
     management_document_url: str | None = Field(default=None, max_length=2000)
     key_progress: str | None = Field(default=None, max_length=4000)
@@ -328,7 +335,15 @@ class ProjectUpdate(StrictSchema):
 
     @model_validator(mode="after")
     def disallow_explicit_null_strings(self):
-        for field in self.model_fields_set - {"started_on", "ended_on"}:
+        for field in self.model_fields_set - {
+            "started_on",
+            "ended_on",
+            "pa_id",
+            "qa_lead_id",
+            "deputy_pm_id",
+            "mentor_pm_id",
+            "risk_level",
+        }:
             if getattr(self, field) is None:
                 raise ValueError("非日期字段不可为空")
         return self
@@ -357,6 +372,17 @@ class ProjectStageHistory(Schema):
 
 
 class ProjectOut(Schema):
+    terminal: str = ""
+    customer_manager: str = ""
+    project_tag: str = ""
+    pa_id: int | None = None
+    qa_lead_id: int | None = None
+    deputy_pm_id: int | None = None
+    mentor_pm_id: int | None = None
+    pa_name: str = ""
+    qa_lead_name: str = ""
+    deputy_pm_name: str = ""
+    mentor_pm_name: str = ""
     stage_history: list[ProjectStageHistory] = Field(default_factory=list)
     commercial_workflow_version: int
     can_view_finance: bool = False

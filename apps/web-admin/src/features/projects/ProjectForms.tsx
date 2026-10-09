@@ -1,14 +1,13 @@
-import { useRef } from "react";
+import { useCallback, useRef } from "react";
 import { Alert, Button, Form, Input, Space } from "antd";
-import { api, type Project, type Schema } from "./api";
+import { api, type Project, type Schema, type OptionKind, type Query } from "./api";
 import { FieldInputs } from "./Fields";
-import { pickFields, progressFields, projectFields } from "./fieldDefinitions";
+import { pickFields, progressFields, projectFields, type Field } from "./fieldDefinitions";
 import { RemoteSelect } from "./RemoteSelect";
 import { useMutation } from "./useResource";
 
 export function ProjectEdit({
   project,
-  manageAll,
   onSaved,
   onDenied,
   onCancel,
@@ -20,9 +19,20 @@ export function ProjectEdit({
   onCancel: () => void;
 }) {
   const mutation = useMutation(onDenied);
-  const fields = manageAll
-    ? [...projectFields, ...progressFields]
-    : progressFields;
+  const fields: Field[] = [
+    ...projectFields.filter((field) => field.name !== "purpose"),
+    { name: "terminal", label: "终端", max: 200 },
+    { name: "customer_manager", label: "客户经理", max: 200 },
+    { name: "project_tag", label: "项目标签", max: 1000 },
+    { name: "risk_level", label: "风险等级", kind: "select", options: [
+      { value: "LOW", label: "低" }, { value: "MEDIUM", label: "中" }, { value: "HIGH", label: "高" },
+    ] }, ...progressFields,
+  ];
+  const roles = [
+    ["pa", "PA"], ["qa_lead", "QA 负责人"], ["deputy_pm", "代理 PM"], ["mentor_pm", "带教 PM"],
+  ] as const;
+  const loadPeople = useCallback((_kind: OptionKind, query: Query, signal: AbortSignal) =>
+    api.projectPeople(project.project_id, query, signal), [project.project_id]);
   return (
     <Form
       layout="vertical"
@@ -32,13 +42,19 @@ export function ProjectEdit({
           () =>
             api.update(project.project_id, {
               ...pickFields(fields, values),
+              ...Object.fromEntries(roles.map(([role]) => [`${role}_id`, values[`${role}_id`] ?? null])),
               version: project.version,
             }),
           onSaved,
         )
       }
     >
-      <FieldInputs fields={fields} />
+      <div className="requirement-fields-grid">
+      <FieldInputs fields={fields} compact />
+      {roles.map(([role, label]) => <Form.Item key={role} name={`${role}_id`} label={label}>
+        <RemoteSelect kind="people" initialLabel={project[`${role}_name`]} loadOptions={loadPeople} />
+      </Form.Item>)}
+      </div>
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
       <Space>
         <Button

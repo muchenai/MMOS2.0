@@ -24,6 +24,7 @@ from .access import (
     require_pmo,
     visible_projects,
 )
+from .application_people import role_snapshots
 from .creation import valid_pm
 from .delivery import annotated_progress, finance_project_filter
 from .overview import PROJECT_STAGES
@@ -108,7 +109,9 @@ def projects(
             rows = rows.filter(started_on__lte=date_to)
         if date_from:
             rows = rows.filter(Q(ended_on__gte=date_from) | Q(ended_on__isnull=True))
-    rows = rows.select_related("customer", "requirement", "pm", "parent")
+    rows = rows.select_related(
+        "customer", "requirement", "pm", "parent", "pa", "qa_lead", "deputy_pm", "mentor_pm"
+    )
     count = rows.count()
     page = list(rows.order_by("-project_id")[offset : offset + limit])
     # Scope history to the already-authorized page, with one query rather than one per row.
@@ -225,13 +228,8 @@ def update_project(actor, project_id, data):
     version = data.pop("version")
     if not data:
         raise HttpError(422, "至少修改一个字段")
-    if not manages_projects(actor) and set(data) - {
-        "remarks",
-        "management_document_url",
-        "key_progress",
-    }:
-        raise PermissionDenied
     check_version(project, version)
+    role_snapshots({key: value for key, value in data.items() if getattr(project, key) != value})
     check_dates(data.get("started_on", project.started_on), data.get("ended_on", project.ended_on))
     check_url(data.get("management_document_url", ""))
     before = project_snapshot(project)

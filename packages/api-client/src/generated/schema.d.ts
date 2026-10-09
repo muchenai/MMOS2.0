@@ -657,6 +657,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/projects/{project_id}/people-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project People Options */
+        get: operations["modules_annotation_api_project_people_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/projects/{project_id}/quotation-context": {
         parameters: {
             query?: never;
@@ -3851,8 +3868,20 @@ export interface components {
             created_at: string;
             /** Customer Id */
             customer_id: number;
+            /**
+             * Customer Manager
+             * @default
+             */
+            customer_manager: string;
             /** Customer Name */
             customer_name: string;
+            /** Deputy Pm Id */
+            deputy_pm_id?: number | null;
+            /**
+             * Deputy Pm Name
+             * @default
+             */
+            deputy_pm_name: string;
             /** Ended On */
             ended_on: string | null;
             /**
@@ -3864,8 +3893,22 @@ export interface components {
             key_progress: string;
             /** Management Document Url */
             management_document_url: string;
+            /** Mentor Pm Id */
+            mentor_pm_id?: number | null;
+            /**
+             * Mentor Pm Name
+             * @default
+             */
+            mentor_pm_name: string;
             /** Overdue Amount */
             overdue_amount?: string | null;
+            /** Pa Id */
+            pa_id?: number | null;
+            /**
+             * Pa Name
+             * @default
+             */
+            pa_name: string;
             parent: components["schemas"]["ParentSummary"] | null;
             /** Pm Id */
             pm_id: number;
@@ -3877,8 +3920,20 @@ export interface components {
             project_id: number;
             /** Project Name */
             project_name: string;
+            /**
+             * Project Tag
+             * @default
+             */
+            project_tag: string;
             /** Purpose */
             purpose: string;
+            /** Qa Lead Id */
+            qa_lead_id?: number | null;
+            /**
+             * Qa Lead Name
+             * @default
+             */
+            qa_lead_name: string;
             /**
              * Receipt Status
              * @default HIDDEN
@@ -3897,6 +3952,11 @@ export interface components {
             /** Started On */
             started_on: string | null;
             status: components["schemas"]["ProjectStatus"];
+            /**
+             * Terminal
+             * @default
+             */
+            terminal: string;
             /**
              * Updated At
              * Format: date-time
@@ -4030,20 +4090,34 @@ export interface components {
             business_type?: string | null;
             /** Confidentiality Level */
             confidentiality_level?: string | null;
+            /** Customer Manager */
+            customer_manager?: string | null;
+            /** Deputy Pm Id */
+            deputy_pm_id?: number | null;
             /** Ended On */
             ended_on?: string | null;
             /** Key Progress */
             key_progress?: string | null;
             /** Management Document Url */
             management_document_url?: string | null;
+            /** Mentor Pm Id */
+            mentor_pm_id?: number | null;
+            /** Pa Id */
+            pa_id?: number | null;
             /** Project Name */
             project_name?: string | null;
-            /** Purpose */
-            purpose?: string | null;
+            /** Project Tag */
+            project_tag?: string | null;
+            /** Qa Lead Id */
+            qa_lead_id?: number | null;
             /** Remarks */
             remarks?: string | null;
+            /** Risk Level */
+            risk_level?: ("LOW" | "MEDIUM" | "HIGH" | "") | null;
             /** Started On */
             started_on?: string | null;
+            /** Terminal */
+            terminal?: string | null;
             /** Version */
             version: number;
         };
@@ -8619,6 +8693,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OutputConfigurationOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_api_project_people_options: {
+        parameters: {
+            query?: {
+                search?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Options"];
                 };
             };
             /** @description Unauthorized */

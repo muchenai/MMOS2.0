@@ -52,6 +52,25 @@ class Project(models.Model):
     is_legacy = models.BooleanField(default=True)
     commercial_workflow_version = models.PositiveSmallIntegerField(default=1)
     execution_plan = models.TextField(blank=True)
+    terminal = models.CharField(max_length=200, blank=True)
+    customer_manager = models.CharField(max_length=200, blank=True)
+    project_tag = models.CharField(max_length=1000, blank=True)
+    pa = models.ForeignKey(
+        "hr.Person", null=True, blank=True, on_delete=models.PROTECT, related_name="pa_projects"
+    )
+    qa_lead = models.ForeignKey(
+        "hr.Person", null=True, blank=True, on_delete=models.PROTECT, related_name="qa_projects"
+    )
+    deputy_pm = models.ForeignKey(
+        "hr.Person", null=True, blank=True, on_delete=models.PROTECT, related_name="deputy_projects"
+    )
+    mentor_pm = models.ForeignKey(
+        "hr.Person",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="mentored_projects",
+    )
 
     class Meta:
         db_table = "project"

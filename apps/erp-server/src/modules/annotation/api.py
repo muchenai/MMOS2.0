@@ -361,6 +361,15 @@ def project_history(request, project_id: int):
     return services.project_history(request.auth, project_id)
 
 
+@router.get("projects/{project_id}/people-options", response={200: Options, **ERRORS})
+def project_people_options(
+    request, project_id: int, search: str = "", offset: Offset = 0, limit: Limit = 20
+):
+    return services.project_people_options(
+        request.auth, project_id, search=search, offset=offset, limit=limit
+    )
+
+
 @router.post("projects/{project_id}/reassign", response={200: ProjectOut, **ERRORS})
 def reassign_project(request, project_id: int, payload: ReassignInput):
     return services.reassign_project(request.auth, project_id, payload.model_dump())

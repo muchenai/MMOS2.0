@@ -198,6 +198,12 @@ __all__ = [
 ]
 
 
+def project_people_options(actor, project_id, **query):
+    from .use_cases.project_people import project_people_options as execute
+
+    return execute(actor, project_id, **query)
+
+
 def record_project_notification(*, actor, project_id, event, reason=""):
     from .use_cases.project_notifications import record_project_notification as execute
 

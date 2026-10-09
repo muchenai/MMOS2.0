@@ -5465,8 +5465,29 @@
             "title": "Customer Id",
             "type": "integer"
           },
+          "customer_manager": {
+            "default": "",
+            "title": "Customer Manager",
+            "type": "string"
+          },
           "customer_name": {
             "title": "Customer Name",
+            "type": "string"
+          },
+          "deputy_pm_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deputy Pm Id"
+          },
+          "deputy_pm_name": {
+            "default": "",
+            "title": "Deputy Pm Name",
             "type": "string"
           },
           "ended_on": {
@@ -5494,6 +5515,22 @@
             "title": "Management Document Url",
             "type": "string"
           },
+          "mentor_pm_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mentor Pm Id"
+          },
+          "mentor_pm_name": {
+            "default": "",
+            "title": "Mentor Pm Name",
+            "type": "string"
+          },
           "overdue_amount": {
             "anyOf": [
               {
@@ -5504,6 +5541,22 @@
               }
             ],
             "title": "Overdue Amount"
+          },
+          "pa_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pa Id"
+          },
+          "pa_name": {
+            "default": "",
+            "title": "Pa Name",
+            "type": "string"
           },
           "parent": {
             "anyOf": [
@@ -5535,8 +5588,29 @@
             "title": "Project Name",
             "type": "string"
           },
+          "project_tag": {
+            "default": "",
+            "title": "Project Tag",
+            "type": "string"
+          },
           "purpose": {
             "title": "Purpose",
+            "type": "string"
+          },
+          "qa_lead_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qa Lead Id"
+          },
+          "qa_lead_name": {
+            "default": "",
+            "title": "Qa Lead Name",
             "type": "string"
           },
           "receipt_status": {
@@ -5588,6 +5662,11 @@
           },
           "status": {
             "$ref": "#/components/schemas/ProjectStatus"
+          },
+          "terminal": {
+            "default": "",
+            "title": "Terminal",
+            "type": "string"
           },
           "updated_at": {
             "format": "date-time",
@@ -6023,6 +6102,30 @@
             ],
             "title": "Confidentiality Level"
           },
+          "customer_manager": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Manager"
+          },
+          "deputy_pm_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deputy Pm Id"
+          },
           "ended_on": {
             "anyOf": [
               {
@@ -6059,6 +6162,30 @@
             ],
             "title": "Management Document Url"
           },
+          "mentor_pm_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mentor Pm Id"
+          },
+          "pa_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pa Id"
+          },
           "project_name": {
             "anyOf": [
               {
@@ -6072,18 +6199,29 @@
             ],
             "title": "Project Name"
           },
-          "purpose": {
+          "project_tag": {
             "anyOf": [
               {
                 "maxLength": 1000,
-                "minLength": 1,
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Purpose"
+            "title": "Project Tag"
+          },
+          "qa_lead_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qa Lead Id"
           },
           "remarks": {
             "anyOf": [
@@ -6097,6 +6235,23 @@
             ],
             "title": "Remarks"
           },
+          "risk_level": {
+            "anyOf": [
+              {
+                "enum": [
+                  "LOW",
+                  "MEDIUM",
+                  "HIGH",
+                  ""
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk Level"
+          },
           "started_on": {
             "anyOf": [
               {
@@ -6108,6 +6263,18 @@
               }
             ],
             "title": "Started On"
+          },
+          "terminal": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terminal"
           },
           "version": {
             "exclusiveMinimum": 0,
@@ -15021,6 +15188,126 @@
         "tags": [
           "annotation-projects",
           "project-notifications"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/projects/{project_id}/people-options": {
+      "get": {
+        "operationId": "modules_annotation_api_project_people_options",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Options"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Project People Options",
+        "tags": [
+          "annotation-projects"
         ]
       }
     },

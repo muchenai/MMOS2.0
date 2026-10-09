@@ -44,7 +44,10 @@ const project = {
   management_document_url: "",
   key_progress: "进行中",
   business_type: "语音",
-  confidentiality_level: "内部",
+  confidentiality_level: "L2",
+  terminal: "", customer_manager: "", project_tag: "", risk_level: null,
+  pa_id: null, qa_lead_id: null, deputy_pm_id: null, mentor_pm_id: null,
+  pa_name: "", qa_lead_name: "", deputy_pm_name: "", mentor_pm_name: "",
   started_on: null,
   ended_on: null,
   status: "WAITING_TRIAL",
@@ -121,7 +124,7 @@ const findPageButton = (name: string | RegExp) =>
   screen.findByRole("button", { name }, { timeout: 10_000 });
 const PROJECT_PAGE_TEST_TIMEOUT = 60_000;
 
-it("PM detail exposes only three edit fields without privileged option requests", async () => {
+it("PM detail exposes editable basics and scoped role options without privileged options", async () => {
   mount();
   expect(
     (await screen.findAllByText("AC202609170001", {}, { timeout: 5_000 }))[0],
@@ -130,7 +133,10 @@ it("PM detail exposes only three edit fields without privileged option requests"
   expect(screen.getByLabelText("备注")).toBeInTheDocument();
   expect(screen.getByLabelText("管理文档")).toBeInTheDocument();
   expect(screen.getByLabelText("关键进展")).toBeInTheDocument();
-  expect(screen.queryByLabelText("项目名称")).not.toBeInTheDocument();
+  expect(screen.getByLabelText("项目名称")).toBeInTheDocument();
+  expect(screen.queryByLabelText("用途")).not.toBeInTheDocument();
+  for (const label of ["PA", "QA 负责人", "代理 PM", "带教 PM"])
+    expect(screen.getByRole("combobox", { name: label })).toBeInTheDocument();
   expect(
     get.mock.calls.some(([path]) => String(path).includes("options/")),
   ).toBe(false);
@@ -153,6 +159,10 @@ it("409 preserves current edits and requires explicit refresh without automatic 
   expect(screen.getByLabelText("备注")).toHaveValue("我的新备注");
   expect(patch).toHaveBeenCalledTimes(1);
   expect(patch.mock.calls[0][1].body).toEqual({
+    project_name: "语音项目", business_type: "语音", confidentiality_level: "L2",
+    terminal: "", customer_manager: "", project_tag: "", risk_level: "",
+    pa_id: null, qa_lead_id: null, deputy_pm_id: null, mentor_pm_id: null,
+    started_on: null, ended_on: null,
     version: 1,
     remarks: "我的新备注",
     management_document_url: "",
@@ -314,8 +324,8 @@ it("history renders server action names and before/after values as Chinese label
                 id: 1,
                 actor_id: 1,
                 action: "project.updated",
-                before: { key_progress: "未开始" },
-                after: { key_progress: "已交付" },
+                before: { key_progress: "未开始", pa_id: 1, pa_name: "同名人员" },
+                after: { key_progress: "已交付", pa_id: 2, pa_name: "同名人员" },
                 reason: "日常更新",
                 created_at: "2026-09-17T00:00:00Z",
               },
@@ -325,8 +335,9 @@ it("history renders server action names and before/after values as Chinese label
       : base(path, ...args),
   );
   mount();
-  expect(await screen.findByText("修改项目")).toBeInTheDocument();
+  expect(await screen.findByText("修改项目", {}, { timeout: 10_000 })).toBeInTheDocument();
   expect(screen.getByText("关键进展：未开始 → 已交付")).toBeInTheDocument();
+  expect(screen.getByText("PA：同名人员（人员 #1） → 同名人员（人员 #2）")).toBeInTheDocument();
 }, PROJECT_PAGE_TEST_TIMEOUT);
 
 it("reassign reloads the detail and clears access if the refreshed request is denied", async () => {
@@ -415,7 +426,10 @@ it("lifecycle permission loss clears the entire parent project detail", async ()
   expect(screen.queryByText("AC202609170001")).not.toBeInTheDocument();
   expect(screen.queryByText("内部备注")).not.toBeInTheDocument();
   expect(screen.queryByText("开始执行")).not.toBeInTheDocument();
-  expect(post).toHaveBeenCalledWith(expect.stringContaining("/delivery-action"), expect.objectContaining({ body: { action: "START", version: 7, reason: "客户确认完毕" } }));
+  expect(post).toHaveBeenCalledWith(expect.stringContaining("/delivery-action"), expect.objectContaining({ body: {
+    action: "START", version: 7, reason: "客户确认完毕", internal_approval_url: "", customer_confirmation_url: "",
+    archive_url: "", scope_complete: false, project_plan: "",
+  } }));
 }, PROJECT_PAGE_TEST_TIMEOUT);
 
 it("overview loads stage history but defers settlement data until its section is selected", async () => {

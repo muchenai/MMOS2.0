@@ -3,9 +3,10 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { ProjectDetail } from "./ProjectDetail";
 import type { Project } from "./api";
 
-const { get } = vi.hoisted(() => ({ get: vi.fn() }));
-vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get } }));
+const { get, patch } = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn() }));
+vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, PATCH: patch } }));
 const project: Project = {
+  terminal: "", customer_manager: "", project_tag: "", pa_name: "", qa_lead_name: "", deputy_pm_name: "", mentor_pm_name: "",
   project_id: 42, project_code: "P-0042", project_name: "真实语音项目", customer_id: 2,
   customer_name: "客户甲", pm_id: 8, pm_name: "李明", requirement_id: 9, requirement_name: "语音需求",
   purpose: "样本验证", business_type: "语音", confidentiality_level: "L2", risk_level: "LOW",
@@ -28,10 +29,33 @@ it.each([["OPERATING", "PAUSE", "项目暂停"], ["PAUSED", "RESUME", "项目恢
   expect(screen.queryByRole("button", { name: "项目流转" })).not.toBeInTheDocument();
 });
 beforeEach(() => {
+  patch.mockReset();
   get.mockReset();
   get.mockImplementation(async (path: string) => ({ data: path.endsWith("/history") ? {
     application: { id: 1, snapshot: {} }, operations: [], statuses: [{ history_id: 1, changed_at: "2026-10-02T00:00:00Z", from_status: "TRIAL", to_status: "WAITING_QUOTE", changed_by_name: "李明", reason: "样本通过" }],
   } : project, response: new Response() }));
+});
+
+it("lets the responsible PM edit basic fields and select named project roles without a purpose", async () => {
+  get.mockImplementation(async (path: string) => ({ data: path.endsWith("/people-options")
+    ? { count: 1, items: [{ id: 77, label: "人员甲 · E077" }] }
+    : path.endsWith("/history") ? { application: null, operations: [], statuses: [] }
+      : { ...project, can_edit: true }, response: new Response() }));
+  patch.mockResolvedValue({ data: project, response: new Response() });
+  render(<ProjectDetail id={42} manageAll={false} navigate={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "编辑资料" }));
+  expect(screen.queryByLabelText("用途")).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("项目名称"), { target: { value: "修改项目名称" } });
+  fireEvent.change(screen.getByLabelText("终端"), { target: { value: "平台A" } });
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "PA" }));
+  fireEvent.click(await screen.findByText("人员甲 · E077", { selector: ".ant-select-item-option-content" }));
+  for (const label of ["QA 负责人", "代理 PM", "带教 PM"])
+    expect(screen.getByRole("combobox", { name: label })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "保存项目" }));
+  await waitFor(() => expect(patch).toHaveBeenCalled());
+  const body = patch.mock.calls[0][1].body;
+  expect(body).toMatchObject({ project_name: "修改项目名称", terminal: "平台A", pa_id: 77, version: 3 });
+  expect(body).not.toHaveProperty("purpose");
 });
 
 it("uses real history milestones for green nodes and a yellow paused execution node", async () => {
