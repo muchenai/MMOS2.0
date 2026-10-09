@@ -66,8 +66,10 @@ export async function result<T>(
         ? error.detail
         : undefined,
     );
+    // Let all co-settled reads/mutations handle their own rejection first.
+    // This app-wide notification remains useful even if its initiating view unmounts.
     if (refreshOnDenied && response.status === 403)
-      window.dispatchEvent(new CustomEvent(PERMISSIONS_CHANGED_EVENT, { detail: { source: "request-denied", failure } }));
+      window.setTimeout(() => window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)), 0);
     throw failure;
   }
   return data;

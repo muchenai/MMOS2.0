@@ -1,8 +1,11 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { afterEach, expect, it } from "vitest";
 import { ApiError, result as apiResult } from "./api";
 import { useResource } from "./useResource";
 import { PERMISSIONS_CHANGED_EVENT } from "./permissions";
+
+// Drain app-wide denied-request notifications before another test mounts listeners.
+afterEach(async () => { await new Promise<void>((resolve) => setTimeout(resolve, 0)); });
 
 it("revoking access invalidates an already in-flight read even if transport ignores abort", async () => {
   let resolve: (value: string) => void = () => undefined;
@@ -85,6 +88,7 @@ it("another request's denial invalidates and refreshes this resource without mak
   const { result } = renderHook(() => useResource(loader, { refreshOnPermissionsChanged: true }));
   await act(async () => {
     await expect(apiResult(Promise.resolve({ response: new Response(null, { status: 403 }) }))).rejects.toBeInstanceOf(ApiError);
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
     resolvers[0]("stale record");
   });
   expect(result.current.data).toBeUndefined();
@@ -100,7 +104,7 @@ it.each([401, 403, 404].flatMap((status) => ["before replacement", "after replac
     const loader = (signal: AbortSignal) => new Promise<{ can_edit: boolean }>((resolve, reject) => pending.push({ resolve, reject, signal }));
     const { result } = renderHook(() => useResource(loader, { refreshOnPermissionsChanged: true }));
     await act(async () => {
-      await expect(apiResult(Promise.resolve({ response: new Response(null, { status: 403 }) }))).rejects.toBeInstanceOf(ApiError);
+      window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT));
       if (phase === "before replacement") {
         expect(pending[0].signal.aborted).toBe(false);
         pending[0].reject(new ApiError(status, "superseded failure"));
@@ -120,17 +124,68 @@ it.each([401, 403, 404].flatMap((status) => ["before replacement", "after replac
   },
 );
 
-it("a superseded result() 403 cannot claim its later broadcast as current authority", async () => {
+it("a superseded result() 403 cannot make the replacement terminal", async () => {
   const responses: ((response: { data?: string; response: Response }) => void)[] = [];
   const loader = () => apiResult<string>(new Promise((resolve) => responses.push(resolve)));
   const { result } = renderHook(() => useResource(loader, { refreshOnPermissionsChanged: true }));
   await act(async () => {
-    await expect(apiResult(Promise.resolve({ response: new Response(null, { status: 403 }) }))).rejects.toBeInstanceOf(ApiError);
+    window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT));
     responses[0]({ response: new Response(null, { status: 403 }) });
   });
   expect(result.current.error).toBeUndefined();
-  await waitFor(() => expect(responses).toHaveLength(2));
-  await act(async () => responses[1]({ data: "current authority", response: new Response() }));
+  await act(async () => { await new Promise<void>((resolve) => setTimeout(resolve, 0)); });
+  // Its delayed global notification may revalidate the replacement again, but cannot deny it.
+  await act(async () => responses.at(-1)!({ data: "current authority", response: new Response() }));
   expect(result.current.data).toBe("current authority");
   expect(result.current.error).toBeUndefined();
+});
+
+it("co-settled forbidden reads both become terminal without mutually reloading", async () => {
+  type Reply = { data?: string; response: Response };
+  const firstResponses: ((value: Reply) => void)[] = [];
+  const secondResponses: ((value: Reply) => void)[] = [];
+  const firstLoader = () => apiResult<string>(new Promise((resolve) => firstResponses.push(resolve)));
+  const secondLoader = () => apiResult<string>(new Promise((resolve) => secondResponses.push(resolve)));
+  const { result } = renderHook(() => ({
+    first: useResource(firstLoader, { refreshOnPermissionsChanged: true }),
+    second: useResource(secondLoader, { refreshOnPermissionsChanged: true }),
+  }));
+  await act(async () => {
+    firstResponses[0]({ response: new Response(null, { status: 403 }) });
+    secondResponses[0]({ response: new Response(null, { status: 403 }) });
+  });
+  expect(result.current.first.error).toBeInstanceOf(ApiError);
+  expect(result.current.second.error).toBeInstanceOf(ApiError);
+  await act(async () => { await new Promise<void>((resolve) => setTimeout(resolve, 0)); });
+  expect(firstResponses).toHaveLength(1);
+  expect(secondResponses).toHaveLength(1);
+  expect(result.current.first.loading).toBe(false);
+  expect(result.current.second.loading).toBe(false);
+  expect(result.current.first.error).toBeInstanceOf(ApiError);
+  expect(result.current.second.error).toBeInstanceOf(ApiError);
+});
+
+it("delayed denial notification survives owner unmount but only refreshes mounted listeners", async () => {
+  let finishDenied!: (value: { response: Response }) => void;
+  let deniedCalls = 0;
+  const deniedLoader = () => {
+    deniedCalls++;
+    return apiResult<string>(new Promise((resolve) => { finishDenied = resolve; }));
+  };
+  const peerResponses: ((value: string) => void)[] = [];
+  const peerLoader = () => new Promise<string>((resolve) => peerResponses.push(resolve));
+  const owner = renderHook(() => useResource(deniedLoader, { refreshOnPermissionsChanged: true }));
+  const peer = renderHook(() => useResource(peerLoader, { refreshOnPermissionsChanged: true }));
+  await act(async () => {
+    finishDenied({ response: new Response(null, { status: 403 }) });
+    await Promise.resolve();
+    owner.unmount();
+  });
+  await waitFor(() => expect(peerResponses).toHaveLength(2));
+  await act(async () => {
+    peerResponses[0]("stale peer");
+    peerResponses[1]("current peer");
+  });
+  expect(peer.result.current.data).toBe("current peer");
+  expect(deniedCalls).toBe(1);
 });

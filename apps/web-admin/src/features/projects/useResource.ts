@@ -11,7 +11,6 @@ export function useResource<T>(loader: (signal: AbortSignal) => Promise<T>, { pr
   const [revision, setRevision] = useState(0);
   const generation = useRef(0);
   const denied = useRef(false);
-  const requestDenial = useRef<{ failure: unknown; generation: number } | null>(null);
   const reload = useCallback(() => {
     denied.current = false;
     generation.current++;
@@ -25,33 +24,19 @@ export function useResource<T>(loader: (signal: AbortSignal) => Promise<T>, { pr
   }, []);
   useEffect(() => {
     if (!refreshOnPermissionsChanged) return;
-    let refreshTimer: number | undefined;
-    const refresh = (event: Event) => {
+    const refresh = () => {
       if (denied.current) return;
-      const fromDeniedRequest = event instanceof CustomEvent && event.detail?.source === "request-denied";
-      requestDenial.current = fromDeniedRequest ? { failure: event.detail.failure, generation: generation.current } : null;
       generation.current++;
       setState({ loading: true });
-      window.clearTimeout(refreshTimer);
-      if (fromDeniedRequest) {
-        // result() broadcasts before its promise rejects. Let the owning read/mutation
-        // enter terminal denial first; other resources still refresh next task.
-        refreshTimer = window.setTimeout(() => {
-          if (!denied.current) setRevision((n) => n + 1);
-        }, 0);
-      } else {
-        setRevision((n) => n + 1);
-      }
+      setRevision((n) => n + 1);
     };
     window.addEventListener(PERMISSIONS_CHANGED_EVENT, refresh);
     return () => {
-      window.clearTimeout(refreshTimer);
       window.removeEventListener(PERMISSIONS_CHANGED_EVENT, refresh);
     };
   }, [refreshOnPermissionsChanged]);
   useEffect(() => {
-    // A mutation's 403 can schedule a permission refresh before deny runs.
-    // Keep that denial terminal until an explicit retry instead of restoring stale data.
+    // Automatic permission events cannot clear terminal denial; only explicit retry can.
     if (denied.current) return;
     const controller = new AbortController();
     const token = ++generation.current;
@@ -61,18 +46,15 @@ export function useResource<T>(loader: (signal: AbortSignal) => Promise<T>, { pr
           setState({ loading: false, data });
       },
       (error: unknown) => {
-        // Only this request's exact error may cross the generation invalidation
-        // caused by its own synchronous result() broadcast. Other old failures stay stale.
-        const ownBroadcast = requestDenial.current?.failure === error && requestDenial.current?.generation === token && generation.current === token + 1;
-        if (!controller.signal.aborted && (token === generation.current || ownBroadcast) && refreshOnPermissionsChanged && error instanceof ApiError && [401, 403, 404].includes(error.status)) {
+        if (controller.signal.aborted || token !== generation.current) return;
+        if (refreshOnPermissionsChanged && error instanceof ApiError && [401, 403, 404].includes(error.status)) {
           deny(error);
           return;
         }
-        if (!controller.signal.aborted && token === generation.current)
-          setState({
-            loading: false,
-            error: error instanceof Error ? error : new Error("加载失败"),
-          });
+        setState({
+          loading: false,
+          error: error instanceof Error ? error : new Error("加载失败"),
+        });
       },
     );
     return () => {
