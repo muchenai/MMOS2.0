@@ -1,0 +1,73 @@
+import { readFileSync, mkdirSync } from "node:fs";
+import { resolve } from "node:path";
+import { expect, test, type Browser, type BrowserContext } from "@playwright/test";
+
+const identities = JSON.parse(readFileSync(process.env.PROJECT_E2E_FIXTURES!, "utf8"));
+const base = "/api/v1/annotation-projects/";
+const origin = `http://127.0.0.1:${process.env.PROJECT_E2E_WEB_PORT ?? "4175"}`;
+async function session(browser: Browser, role: string) {
+  const context = await browser.newContext({ storageState: identities[role].storage });
+  await context.route("**/*", route => new URL(route.request().url()).hostname === "127.0.0.1" ? route.continue() : route.abort());
+  await context.request.get("/api/v1/iam/session");
+  return context;
+}
+async function write(context: BrowserContext, path: string, data: unknown, method = "POST") {
+  const csrf = (await context.cookies()).find(cookie => cookie.name === "erp_csrftoken")!;
+  const response = await context.request.fetch(`${base}${path}`, { method, data, headers: { "X-CSRFToken": csrf.value, Origin: origin } });
+  expect(response.status(), await response.text()).toBe(200);
+  return response.json();
+}
+
+test("project detail reference layout uses real records, scoped navigation and responsive fields", async ({ browser }) => {
+  test.setTimeout(150_000);
+  const admin = await session(browser, "permission_admin");
+  const pmo = await session(browser, "pmo");
+  const pm = await session(browser, "pm1");
+  const other = await session(browser, "pm2");
+  try {
+    const name = `详情布局合成项目-${Date.now()}`;
+    const customer = await write(admin, "customers", { customer_name: `${name}客户` });
+    const requirement = await write(pmo, "requirements", { name, customer_id: customer.customer_id, business_type: "文本", pricing_method: "计件" });
+    const available = await write(pmo, `requirements/${requirement.id}/submit`, { version: requirement.version });
+    const draft = await write(pm, `requirements/${requirement.id}/claim`, { version: available.version, idempotency_key: name });
+    const prepared = await write(pm, `applications/${draft.id}`, { version: draft.version, project_name: name, task_type: "文本", start_date: "2026-10-01" }, "PATCH");
+    const submitted = await write(pm, `applications/${draft.id}/submit`, { version: prepared.version });
+    const approved = await write(pmo, `applications/${draft.id}/review`, { version: submitted.version, decision: "APPROVE" });
+    const id = approved.project_id;
+    const project = await (await pm.request.get(`${base}projects/${id}`)).json();
+    const page = await pm.newPage();
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.goto(`/projects/${id}`);
+    await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "项目状态节点" })).toBeVisible();
+    const fields = page.getByRole("region", { name: "按分类查看" });
+    await expect(fields.getByRole("region", { name: "项目识别", exact: true })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "成本与利润", exact: true })).toHaveCount(project.can_view_finance ? 1 : 0);
+    await page.getByRole("region", { name: "项目状态变更" }).scrollIntoViewIfNeeded();
+    await expect(page.locator(".pd-activity li").first()).toBeVisible();
+    const captures = resolve("../../.data/project-detail-ui");
+    mkdirSync(captures, { recursive: true });
+    await page.screenshot({ path: resolve(captures, "detail-desktop.png"), fullPage: true });
+    await page.getByRole("tab", { name: "产量与出勤", exact: true }).click();
+    await expect(fields.getByText("内部产量", { exact: true })).toBeVisible();
+    await expect(fields.getByText("暂未接入")).toHaveCount(6);
+    await expect(fields.getByText("项目名称", { exact: true })).toHaveCount(0);
+    await page.getByRole("tab", { name: "全部", exact: true }).click();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.locator(".pd-field-groups")).toHaveCSS("grid-template-columns", /^\d+(?:\.\d+)?px$/);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.screenshot({ path: resolve(captures, "detail-mobile.png"), fullPage: true });
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.getByRole("navigation", { name: "项目状态节点" }).getByRole("button", { name: /报价/ }).click();
+    await expect(page).toHaveURL(new RegExp(`/quotations/${id}$`));
+    await page.goto(`/projects/${id}`);
+    await page.getByRole("button", { name: "查看需求快照", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/projects/${id}/history$`));
+    await page.getByRole("button", { name: "创建申请快照", exact: true }).click();
+    await expect(page.getByText("以下资料保留创建时的原始内容，与当前项目资料独立。")).toBeVisible();
+    const deniedPage = await other.newPage();
+    await deniedPage.goto(`/projects/${id}`);
+    await expect(deniedPage.getByText("当前无权访问或记录不存在，已清除页面资料。")).toBeVisible();
+    await expect(deniedPage.getByRole("heading", { name, exact: true })).toHaveCount(0);
+  } finally { await Promise.all([admin.close(), pmo.close(), pm.close(), other.close()]); }
+});

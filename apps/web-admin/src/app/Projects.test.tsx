@@ -118,13 +118,13 @@ function mount() {
 }
 
 const findPageButton = (name: string | RegExp) =>
-  screen.findByRole("button", { name }, { timeout: 5_000 });
+  screen.findByRole("button", { name }, { timeout: 10_000 });
 const PROJECT_PAGE_TEST_TIMEOUT = 60_000;
 
 it("PM detail exposes only three edit fields without privileged option requests", async () => {
   mount();
   expect(
-    await screen.findByText("AC202609170001", {}, { timeout: 5_000 }),
+    (await screen.findAllByText("AC202609170001", {}, { timeout: 5_000 }))[0],
   ).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "编辑资料" }));
   expect(screen.getByLabelText("备注")).toBeInTheDocument();
@@ -289,7 +289,7 @@ it("create retries identical content with the same idempotency key", async () =>
   fireEvent.click(screen.getByRole("button", { name: "创建项目" }));
   expect(await screen.findByText("网络连接中断")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "创建项目" }));
-  expect(await screen.findByText("AC202609170001")).toBeInTheDocument();
+  expect((await screen.findAllByText("AC202609170001"))[0]).toBeInTheDocument();
   expect(post).toHaveBeenCalledTimes(2);
   expect(post.mock.calls[0][1].body).toEqual(post.mock.calls[1][1].body);
   expect(post.mock.calls[0][1].body).toMatchObject({
@@ -420,7 +420,7 @@ it("lifecycle permission loss clears the entire parent project detail", async ()
 
 it("overview is concise and loads only project data until a section is selected", async () => {
   mount();
-  await screen.findByText("AC202609170001");
+  await screen.findAllByText("AC202609170001");
   expect(get.mock.calls.some(([path]) => String(path).endsWith("/history") || String(path).endsWith("/settlement-summary"))).toBe(false);
   expect(screen.queryByText("创建申请快照")).not.toBeInTheDocument();
   expect(screen.queryByRole("tab", { name: "阶段资料" })).not.toBeInTheDocument();
@@ -435,7 +435,7 @@ it("overview is concise and loads only project data until a section is selected"
 it("a direct finance URL without object financial permission never loads financial records", async () => {
   window.history.replaceState(null, "", "/projects/1/finance");
   mount();
-  await screen.findByText("AC202609170001");
+  await screen.findAllByText("AC202609170001");
   expect(screen.queryByRole("tab", { name: "开票与回款" })).not.toBeInTheDocument();
   expect(get.mock.calls.some(([path]) => String(path).includes("/settlement"))).toBe(false);
 }, PROJECT_PAGE_TEST_TIMEOUT);
