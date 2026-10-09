@@ -51,7 +51,7 @@ export function AppRoutes({
   if (path === "/permissions") {
     if (!capabilities) return <PageState state={capabilitiesFailed ? "error" : "loading"} />;
     return capabilities.view_permission_management
-      ? <PermissionManagementPage canManage={Boolean(capabilities.manage_permission_management)} />
+      ? <PermissionManagementPage canManage={Boolean(capabilities.manage_permission_management)} permissionsMode={capabilities.permissions_mode} />
       : <PageState state="forbidden" />;
   }
 

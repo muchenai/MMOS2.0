@@ -21,12 +21,14 @@ from ..models import (
 )
 from .authorization import active, current_assignment, evaluation_context, explanation, matches
 
-PROJECT_PERMISSIONS = (
+LEGACY_PMO_PERMISSIONS = (
     "annotation.view_project",
     "annotation.change_project",
     "annotation.manage_all_projects",
     "annotation.manage_customers",
     "annotation.direct_create_project",
+)
+PROJECT_PERMISSIONS = LEGACY_PMO_PERMISSIONS + (
     "annotation.view_settlement",
     "annotation.manage_settlement",
     "annotation.record_receipt",
@@ -36,9 +38,9 @@ PROJECT_PERMISSIONS = (
 )
 
 
-def runtime_context(actor):
+def runtime_context(actor, *, now=None):
     user = User.objects.filter(pk=actor.pk, is_active=True).first() if actor else None
-    now = timezone.now()
+    now = now or timezone.now()
     link = UserPersonLink.objects.filter(user=user).first() if user else None
     context = evaluation_context(now, person_id=link.person_id if link else -1)
     person = Person.objects.filter(pk=link.person_id).first() if link else None
@@ -47,10 +49,10 @@ def runtime_context(actor):
     return user, person, assignment, info, context, now
 
 
-def project_permission_scope(actor, permission_code):
+def project_permission_scope(actor, permission_code, *, now=None):
     if permission_code not in PROJECT_PERMISSIONS:
         return "none"
-    user, person, assignment, info, context, now = runtime_context(actor)
+    user, person, assignment, info, context, now = runtime_context(actor, now=now)
     return permission_scope_from_context(
         user, person, info, legacy_permissions(user), permission_code
     )
@@ -147,7 +149,14 @@ def project_has_permission(actor, permission_code, *, owner_person_id=None):
 
 
 def project_reviewer_eligible(actor):
-    user, person, assignment, info, context, now = runtime_context(actor)
+    from .business_authorization import business_permissions_enabled
+
+    return reviewer_qualified(actor, granular=business_permissions_enabled())
+
+
+def reviewer_qualified(actor, *, granular, now=None):
+    """Policy qualification for runtime and transactional conversion simulation."""
+    user, person, assignment, info, context, now = runtime_context(actor, now=now)
     if not user:
         return False
     if user.is_superuser:
@@ -159,17 +168,36 @@ def project_reviewer_eligible(actor):
         and info["login_ready"]
         and any(
             binding.role_id == policy.role_id
+            and (not granular or not binding.is_legacy_source)
             and binding.role.is_active
             and active(binding, now)
             and matches(binding, person, assignment, context)
             for binding in context["bindings"]
         )
-        and project_has_permission(actor, "annotation.manage_all_projects")
-        and project_permission_scope(actor, "annotation.view_project") == "all"
+        and (
+            granular
+            or (
+                project_permission_scope(actor, "annotation.manage_all_projects", now=now) != "none"
+                and project_permission_scope(actor, "annotation.view_project", now=now) == "all"
+            )
+        )
     )
 
 
 def project_direct_eligibility(actor):
+    from .business_authorization import business_has_permission, business_permissions_enabled
+
+    if business_permissions_enabled():
+        user, person, assignment, info, context, now = runtime_context(actor)
+        policy = ProjectAuthorizationPolicy.objects.filter(pk=1).first()
+        return direct_eligibility_from_context(
+            user,
+            person,
+            assignment,
+            info,
+            policy,
+            business_has_permission(actor, "annotation.direct_create_project"),
+        )
     return project_authorization_summary(actor)["direct_eligibility"]
 
 
@@ -202,9 +230,15 @@ def initialize_pmo_policy(*, department_id, role_id, actor):
     policy = ProjectAuthorizationPolicy.objects.filter(pk=1).first()
     if policy and (policy.department_id != department_id or policy.role_id != role_id):
         raise ValueError("PMO policy already configured with different IDs")
+    from .business_authorization import business_permissions_enabled
+
+    if business_permissions_enabled():
+        if not policy:
+            raise ValueError("Configure policy explicitly before permission cutover")
+        return policy
     permissions = [
         Permission.objects.get(content_type__app_label="annotation", codename=k.split(".")[1])
-        for k in (*PROJECT_PERMISSIONS[:5], *PROJECT_PERMISSIONS[8:])
+        for k in (*LEGACY_PMO_PERMISSIONS, *PROJECT_PERMISSIONS[8:])
         if k != "annotation.manage_customers"
     ]
     role.permissions.set(permissions)

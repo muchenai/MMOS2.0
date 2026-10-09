@@ -23,7 +23,31 @@ class AuthorizationRevision(models.Model):
         return f"AuthorizationRevision:{self.version}"
 
 
+class BusinessPermissionCutover(models.Model):
+    class Mode(models.TextChoices):
+        LEGACY = "LEGACY", "Legacy"
+        GRANULAR = "GRANULAR", "Granular"
+
+    mode = models.CharField(max_length=8, choices=Mode.choices, default=Mode.LEGACY)
+    batch_id = models.UUIDField(null=True, blank=True, unique=True)
+    preview_digest = models.CharField(max_length=64, blank=True)
+    applied_revision = models.PositiveBigIntegerField(null=True, blank=True)
+    mapping = models.JSONField(default=dict)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(id=1), name="iam_business_cutover_singleton"),
+            models.CheckConstraint(
+                condition=Q(mode__in=["LEGACY", "GRANULAR"]), name="iam_business_cutover_mode"
+            ),
+        ]
+
+    def __str__(self):
+        return f"BusinessPermissionCutover:{self.mode}"
+
+
 class AuthorizationBinding(models.Model):
+    is_legacy_source = models.BooleanField(default=False)
     role = models.ForeignKey(RoleProfile, on_delete=models.PROTECT)
     target_type = models.CharField(max_length=32)
     department = models.ForeignKey(
@@ -83,6 +107,7 @@ class AuthorizationBinding(models.Model):
 
 
 class PermissionScope(models.Model):
+    is_legacy_source = models.BooleanField(default=False)
     binding = models.ForeignKey(
         AuthorizationBinding, null=True, blank=True, on_delete=models.CASCADE, related_name="scopes"
     )

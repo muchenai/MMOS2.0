@@ -23,7 +23,8 @@ export function hasTrialDetail(status: Project["status"]) {
   return ["TRIAL", "TRIAL_SUCCEEDED", "TRIAL_FAILED", "RETROSPECTIVE", "QUOTING", "WAITING_QUOTE", "ENDED"].includes(status);
 }
 
-function stageItemsForStatus(project: Pick<Project, "project_id" | "status">): StageProgressItem[] {
+type StageProject = Pick<Project, "project_id" | "status"> & Partial<Pick<Project, "can_view_trial">>;
+function stageItemsForStatus(project: StageProject): StageProgressItem[] {
   const { project_id: id, status } = project;
   return projectStages.map(({ key, label }): StageProgressItem => {
     let tone: StageProgressItem["tone"] = "pending";
@@ -46,7 +47,7 @@ function stageItemsForStatus(project: Pick<Project, "project_id" | "status">): S
     if (key === "execution" && ["ACCEPTING", "DELIVERY_COMPLETED", "SETTLING"].includes(status)) { tone = "complete"; stateLabel = "已完成"; }
     if (key === "acceptance" && ["DELIVERY_COMPLETED", "SETTLING"].includes(status)) { tone = "complete"; stateLabel = "已完成"; }
     return { key, label, tone, stateLabel,
-      href: key === "quotation" ? `/quotations/${id}` : key === "acceptance" ? `/projects/${id}/acceptances` : key === "settlement" ? `/projects/${id}/finance` : key === "trial" && hasTrialDetail(status) ? `/trials/${id}` : key === "initiation" ? `/projects/${id}/history` : `/projects/${id}`,
+      href: key === "quotation" ? `/quotations/${id}` : key === "acceptance" ? `/projects/${id}/acceptances` : key === "settlement" ? `/projects/${id}/finance` : key === "trial" && project.can_view_trial !== false && hasTrialDetail(status) ? `/trials/${id}` : key === "trial" ? `/projects/${id}/stages/trial` : key === "initiation" ? `/projects/${id}/history` : `/projects/${id}`,
     };
   });
 }
@@ -54,7 +55,7 @@ function stageItemsForStatus(project: Pick<Project, "project_id" | "status">): S
 type StageHistory = { history_id: number; from_status: string; to_status: string };
 
 /** Preserve explicit milestones, never infer completion from the position of a stage. */
-export function projectStageItems(project: Pick<Project, "project_id" | "status">, history: readonly StageHistory[] = []): StageProgressItem[] {
+export function projectStageItems(project: StageProject, history: readonly StageHistory[] = []): StageProgressItem[] {
   const evidence = new Map<string, StageProgressItem>();
   for (const row of [...history].sort((a, b) => a.history_id - b.history_id)) {
     for (const status of [row.from_status, row.to_status]) {

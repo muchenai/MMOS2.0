@@ -1,0 +1,161 @@
+"""Uncached granular decisions, isolated from all legacy Django grants."""
+
+from django.core.exceptions import PermissionDenied
+from django.utils import timezone
+
+from modules.hr.models import Person
+
+from ..models import BusinessPermissionCutover, User, UserPersonLink
+from ..permission_catalog import BUSINESS_CATALOG
+from .authorization import active, code, current_assignment, evaluation_context, matches, scope_data
+
+
+def business_permission_catalog():
+    """Registered business metadata for owning-module capability projections."""
+    return dict(BUSINESS_CATALOG)
+
+
+def business_permissions_enabled() -> bool:
+    return BusinessPermissionCutover.objects.filter(pk=1, mode="GRANULAR").exists()
+
+
+def effective_scope(allows, denies) -> str:
+    if not allows or "all" in denies:
+        return "none"
+    if "all" in allows:
+        return "all_except_self" if "self" in denies else "all"
+    return "none" if "self" in denies else "self"
+
+
+def business_explanation(person, now=None, context=None):
+    """Explain configured granular sources without Django permission expansion."""
+    now = now or timezone.now()
+    context = context if context is not None else evaluation_context(now, person_id=person.pk)
+    link = context["links"].get(person.pk)
+    grant = context["grants"].get(link.user_id) if link else None
+    from django.conf import settings
+
+    ready = bool(
+        link
+        and link.user.is_active
+        and grant
+        and grant.is_active
+        and grant.tenant_key in settings.FEISHU_ALLOWED_TENANT_KEYS
+        and grant.employee_no == person.employee_no
+        and person.status == "ACTIVE"
+        and person.person_type == "INTERNAL"
+        and (link.user_id, grant.tenant_key, person.employee_no) in context["identities"]
+    )
+    if link and link.user.is_active and link.user.is_superuser:
+        return dict(
+            login_ready=ready,
+            operations=[
+                dict(
+                    permission_code=key,
+                    effective_scope="all",
+                    allows=[
+                        dict(
+                            scope="all",
+                            department_ids=[],
+                            person_ids=[],
+                            source="超级管理员特殊主体（不参与普通禁止）",
+                            valid_until=None,
+                        )
+                    ],
+                    denies=[],
+                )
+                for key in BUSINESS_CATALOG
+            ],
+        )
+    assignment = current_assignment(person, context) if ready else None
+    rows = []
+    if ready:
+        for binding in context["bindings"]:
+            if not (
+                binding.role.is_active
+                and not binding.is_legacy_source
+                and active(binding, now)
+                and matches(binding, person, assignment, context)
+            ):
+                continue
+            allowed = {p.pk for p in binding.role.permissions.all()}
+            rows.extend(
+                (scope, f"{binding.target_type} → {binding.role.group.name}", binding.valid_until)
+                for scope in binding.scopes.all()
+                if not scope.is_legacy_source
+                and scope.permission_id in allowed
+                and active(scope, now)
+            )
+    rows.extend(
+        (scope, "人员明确禁止" if scope.effect == "deny" else "人员额外授予", scope.valid_until)
+        for scope in context["exceptions"]
+        if not scope.is_legacy_source
+        and scope.person_id == person.pk
+        and active(scope, now)
+        and (ready or scope.effect == "deny")
+    )
+    operations = {}
+    for scope, source, binding_until in rows:
+        key = code(scope.permission)
+        definition = BUSINESS_CATALOG.get(key)
+        if not definition or scope.scope not in definition.supported_scopes:
+            continue
+        item = operations.setdefault(key, dict(permission_code=key, allows=[], denies=[]))
+        data = scope_data(scope)
+        data.pop("permission_code")
+        periods = [until for until in (scope.valid_until, binding_until) if until is not None]
+        data.update(source=source, valid_until=min(periods) if periods else None)
+        item["denies" if scope.effect == "deny" else "allows"].append(data)
+    for item in operations.values():
+        item["effective_scope"] = effective_scope(
+            {row["scope"] for row in item["allows"]}, {row["scope"] for row in item["denies"]}
+        )
+    return dict(login_ready=ready, operations=list(operations.values()))
+
+
+def _decision(actor, permission_code):
+    if permission_code not in BUSINESS_CATALOG or not business_permissions_enabled():
+        return "none", None
+    user = User.objects.filter(pk=getattr(actor, "pk", None), is_active=True).first()
+    if not user:
+        return "none", None
+    if user.is_superuser:
+        return "all", None
+    link = UserPersonLink.objects.filter(user_id=user.pk).first()
+    person = Person.objects.filter(pk=link.person_id).first() if link else None
+    if not person:
+        return "none", None
+    info = business_explanation(person)
+    if not info["login_ready"]:
+        return "none", None
+    operation = next(
+        (item for item in info["operations"] if item["permission_code"] == permission_code), None
+    )
+    return operation["effective_scope"] if operation else "none", person.pk
+
+
+def business_permission_scope(actor, permission_code: str) -> str:
+    """LEGACY always denies; callers choose one complete mode before evaluating."""
+    return _decision(actor, permission_code)[0]
+
+
+def business_has_permission(
+    actor, permission_code: str, *, owner_person_id: int | None = None
+) -> bool:
+    """The owner is provided by the domain (PM/responsible PM/claimant as appropriate).
+
+    Without an owner this asks for functional capability, not object access.
+    Business state and required view intersections remain the caller's responsibility.
+    """
+    scope, person_id = _decision(actor, permission_code)
+    if owner_person_id is None:
+        return scope != "none"
+    own = person_id is not None and person_id == owner_person_id
+    return scope == "all" or scope == "self" and own or scope == "all_except_self" and not own
+
+
+def require_business_permission(
+    actor, permission_code: str, *, owner_person_id: int | None = None
+) -> None:
+    if not business_has_permission(actor, permission_code, owner_person_id=owner_person_id):
+        raise PermissionDenied

@@ -23,12 +23,12 @@ from ..models import (
     TrialStatus,
 )
 from ..project_status import ProjectStatus
-from .access import project_for_actor
 from .trial_resource_access import (
     acquire_idempotency_lock,
     lock_active_trial,
     payload_fingerprint,
     require_trial_resource_editor,
+    require_trial_resource_operation,
 )
 
 TRIAL_PARTICIPANT_ROLE = "TRIAL_PARTICIPANT"
@@ -54,7 +54,7 @@ def _result(row):
 
 @transaction.atomic
 def create_secondment_request(actor, trial_id, data):
-    require_trial_resource_editor(actor)
+    require_trial_resource_editor(actor, "request_trial_secondment")
     payload = validated(SecondmentRequestInput, data)
     fingerprint = payload_fingerprint(
         {
@@ -71,10 +71,12 @@ def create_secondment_request(actor, trial_id, data):
     if previous:
         if previous.request_hash != fingerprint:
             raise HttpError(409, "幂等键已用于其他借调请求")
-        project_for_actor(actor, previous.trial.project_id)
+        require_trial_resource_operation(
+            actor, previous.trial.project_id, "request_trial_secondment"
+        )
         return _result(previous)
 
-    _project, trial = lock_active_trial(actor, trial_id)
+    _project, trial = lock_active_trial(actor, trial_id, "request_trial_secondment")
     candidate = None
     recruitment_person = None
     source_project = None

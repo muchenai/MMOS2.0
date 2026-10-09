@@ -1,4 +1,4 @@
-"""Project permissions are integrated; other modules remain configuration only."""
+"""Business operations are integrated; unconverted modules retain their own checks."""
 
 import hashlib
 import json
@@ -33,29 +33,13 @@ from ..models import (
     User,
     UserPersonLink,
 )
+from ..permission_catalog import BUSINESS_CATALOG, CATALOG, LEGACY_CATALOG, catalog_items
 from .display_names import attach_user_names, user_display_names
 
-NOTICE = "项目权限已接入运行时；其他模块仍为拟生效配置。"
-CATALOG = {
-    "annotation.direct_create_project": ("直接立项", ["all"]),
-    "annotation.view_project": ("查看本人项目", ["self", "all"]),
-    "annotation.change_project": ("编辑本人项目", ["self", "all"]),
-    "annotation.manage_all_projects": ("管理全部项目与立项", ["all"]),
-    "annotation.manage_customers": ("管理客户", ["all"]),
-    "annotation.view_settlement": ("查看开票回款进度", ["self", "all"]),
-    "annotation.manage_settlement": ("登记和更正发票", ["all"]),
-    "annotation.record_receipt": ("登记和分配回款", ["all"]),
-    "annotation.view_quotation": ("查看报价", ["self", "all"]),
-    "annotation.change_quotation": ("编辑提交报价", ["self", "all"]),
-    "annotation.review_quotation": ("审核报价", ["all"]),
-    "hr.manage_people": ("维护人员", ["all"]),
-    "hr.manage_assignment": ("维护主任职", ["all"]),
-    "organization.manage_structure": ("维护组织职位", ["all"]),
-    "iam.manage_person_links": ("关联人员账号", ["all"]),
-    "iam.view_permission_management": ("查看权限配置", ["all"]),
-    "audit.view_auditevent": ("查看本人安全日志", ["self", "all"]),
-    "audit.view_all_audit_events": ("查看全部安全日志", ["all"]),
-}
+NOTICE = (
+    "已接入的细粒度业务权限及待接入项以目录为准；当前环境是否启用以 LEGACY/GRANULAR 模式为准。"
+    "客户、身份关联与安全审计仍沿用各自现有校验。"
+)
 
 
 def require(actor, write=False):
@@ -126,6 +110,7 @@ def role_data(role):
 def binding_data(binding):
     return dict(
         kind="binding",
+        is_legacy_source=binding.is_legacy_source,
         id=binding.pk,
         role_id=binding.role_id,
         target_type=binding.target_type,
@@ -144,6 +129,7 @@ def binding_data(binding):
 def exception_data(scope):
     return dict(
         kind="exception",
+        is_legacy_source=scope.is_legacy_source,
         id=scope.pk,
         person_id=scope.person_id,
         is_active=scope.is_active,
@@ -163,16 +149,7 @@ def authorization_state(actor):
         .first()
         or 0,
         notice=NOTICE + " 历史授权与变更记录支持分页查询；人员可按姓名或工号搜索。",
-        catalog=[
-            dict(
-                code=k,
-                name=v[0],
-                module=k.split(".")[0],
-                supported_scopes=v[1],
-                integration_status="integrated" if k.startswith("annotation.") else "pending",
-            )
-            for k, v in CATALOG.items()
-        ],
+        catalog=catalog_items(),
         roles=[role_data(r) for r in RoleProfile.objects.select_related("group").all()],
         bindings=[binding_data(b) for b in AuthorizationBinding.objects.all()],
         exceptions=[exception_data(s) for s in PermissionScope.objects.filter(binding=None)],
@@ -331,6 +308,9 @@ def matches(binding, person, assignment, context):
 
 
 def explanation(person, now, context=None):
+    from .business_authorization import business_explanation, business_permissions_enabled
+
+    granular = business_permissions_enabled()
     context = context or evaluation_context(now)
     link = context["links"].get(person.pk)
     grant = context["grants"].get(link.user_id) if link else None
@@ -389,7 +369,7 @@ def explanation(person, now, context=None):
         }
         if "annotation.manage_all_projects" in legacy:
             legacy.update(["annotation.view_project", "annotation.change_project"])
-        for key in legacy.intersection(CATALOG):
+        for key in legacy.intersection(LEGACY_CATALOG):
             item = operations.setdefault(key, dict(permission_code=key, allows=[], denies=[]))
             own = (
                 key in {"annotation.view_project", "annotation.change_project"}
@@ -433,6 +413,12 @@ def explanation(person, now, context=None):
             if "self" in denies
             else "self"
         )
+    if granular:
+        # Explain migrated actions using the same sources as the runtime decision.
+        # Historical and unconverted permissions keep their separate explanation.
+        business = business_explanation(person, now, context)
+        operations = {key: item for key, item in operations.items() if key not in BUSINESS_CATALOG}
+        operations.update({item["permission_code"]: item for item in business["operations"]})
     return dict(
         person_id=person.pk,
         name=person.name,
@@ -451,6 +437,40 @@ def authorization_explain(actor, person_id):
 
 def validate_change(data):
     data = validated(AuthorizationChange, data)
+    from ..permission_catalog import PERMISSION_CATALOG
+    from .business_authorization import business_permissions_enabled
+
+    if business_permissions_enabled():
+        owner_model = {"binding": AuthorizationBinding, "exception": PermissionScope}.get(
+            data["kind"]
+        )
+        if (
+            owner_model
+            and data["id"]
+            and owner_model.objects.filter(pk=data["id"], is_legacy_source=True).exists()
+        ):
+            raise HttpError(422, "迁移历史来源只读，请修改新授权")
+        selected = (
+            data["permission_codes"]
+            if data["kind"] == "role"
+            else [s["permission_code"] for s in data["scopes"]]
+        )
+        deprecated = {
+            c for c in selected if PERMISSION_CATALOG.get(c) and PERMISSION_CATALOG[c].deprecated
+        }
+        if data["kind"] == "role" and data["id"]:
+            # Preview/save already hold the structure and authorization revision locks.
+            # A live mixed role remains maintainable, but its historical code set is immutable.
+            role = get_object_or_404(RoleProfile, pk=data["id"])
+            existing = {
+                code(p)
+                for p in role.permissions.select_related("content_type")
+                if PERMISSION_CATALOG.get(code(p)) and PERMISSION_CATALOG[code(p)].deprecated
+            }
+            if deprecated != existing:
+                raise HttpError(422, "历史权限集合只读，不能新增或移除")
+        elif deprecated:
+            raise HttpError(422, "历史权限只读，不能新增授权")
     if (
         data["valid_from"]
         and timezone.is_naive(data["valid_from"])
@@ -547,7 +567,9 @@ def mutate(data):
         obj.save()
         selected = [permission(c) for c in data["permission_codes"]]
         obj.permissions.set(selected)
-        PermissionScope.objects.filter(binding__role=obj).exclude(permission__in=selected).delete()
+        PermissionScope.objects.filter(binding__role=obj, is_legacy_source=False).exclude(
+            permission__in=selected
+        ).delete()
         after = role_data(obj)
         after["bindings"] = [binding_data(b) for b in AuthorizationBinding.objects.filter(role=obj)]
         return obj.pk, before, after

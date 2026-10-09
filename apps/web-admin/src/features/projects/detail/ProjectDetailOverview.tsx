@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Collapse } from "antd";
 import { FileTextOutlined, LinkOutlined, TeamOutlined, RightOutlined } from "@ant-design/icons";
-import type { Project } from "../api";
+import type { Capabilities, Project } from "../api";
 import { projectStageItems } from "../projectStages";
 import { safeLink } from "../fieldDefinitions";
 import { ProjectOutputConfig } from "../ProjectOutputConfig";
@@ -11,9 +11,9 @@ import { ProjectRecentActivity } from "./ProjectRecentActivity";
 import { useProjectHistory } from "../useProjectHistory";
 import { ResourceState } from "../ResourceState";
 
-export function ProjectDetailOverview({ project, navigate, onDenied, manageAll }: { project: Project; navigate: (path: string) => void; onDenied: (error: Error) => void; manageAll: boolean }) {
+export function ProjectDetailOverview({ project, capabilities, navigate, onDenied, manageAll }: { project: Project; capabilities?: Capabilities; navigate: (path: string) => void; onDenied: (error: Error) => void; manageAll: boolean }) {
   const [configKeys, setConfigKeys] = useState<string[]>([]);
-  const history = useProjectHistory(project.project_id, onDenied);
+  const history = useProjectHistory(project.project_id, onDenied, project.can_view_history);
   const stages = projectStageItems(project, history.data?.statuses).map(item => ({ ...item, label: ({ initiation: "立项申请", execution: "项目运行", settlement: "开票与回款", closure: "项目结束" } as Record<string, string>)[item.key] ?? item.label }));
   const sourcePath = manageAll ? `/requirements/${project.requirement_id}` : `/projects/${project.project_id}/history`;
   return <>
@@ -21,7 +21,7 @@ export function ProjectDetailOverview({ project, navigate, onDenied, manageAll }
       <header className="pd-section-heading"><div><small>项目流程</small><h2>状态节点</h2></div><div className="pd-legend"><span>已完成</span><span>进行中</span><span className="pd-legend-error">失败</span><span className="pd-legend-paused">暂停</span><span>未开始</span></div></header>
       {history.error && <ResourceState error={history.error} reload={history.reload} />}
       <nav className="pd-stage-flow" aria-label="项目状态节点">{stages.map(item => <div className={`pd-stage pd-stage--${item.tone}`} key={item.key}>
-        {item.key === "settlement" && !project.can_view_finance ? <span className="pd-stage-body" title="暂无财务查看权限"><i /><span>{item.label}</span><small>无查看权限</small></span> : <button type="button" aria-label={`${item.label}：${item.stateLabel}`} onClick={() => navigate(item.href)}><i /><span>{item.label}</span><small>{item.stateLabel}</small></button>}
+        {(item.key === "settlement" && !project.can_view_settlement_summary && !project.can_view_settlement_invoice && !project.can_view_settlement_receipt && !project.can_view_settlement_receivable) || (item.key === "acceptance" && !project.can_view_acceptance) || (item.key === "initiation" && !project.can_view_history) ? <span className="pd-stage-body"><i /><span>{item.label}</span><small>无查看权限</small></span> : <button type="button" aria-label={`${item.label}：${item.stateLabel}`} onClick={() => navigate(item.href)}><i /><span>{item.label}</span><small>{item.stateLabel}</small></button>}
       </div>)}</nav>
     </section>
     <ProjectDetailFields project={project} navigate={navigate} sourcePath={sourcePath} manageAll={manageAll} />
@@ -33,10 +33,10 @@ export function ProjectDetailOverview({ project, navigate, onDenied, manageAll }
         {safeLink(project.management_document_url) ? <a href={project.management_document_url} target="_blank" rel="noreferrer"><LinkOutlined /><span><strong>项目管理文档</strong><small>打开关联文档</small></span><RightOutlined /></a> : <div className="pd-related-empty"><LinkOutlined /><span><strong>项目管理文档</strong><small>尚未填写</small></span></div>}
       </div>
       <Collapse className="pd-config" activeKey={configKeys} onChange={setConfigKeys} items={[
-        { key: "recruitment", label: "执行招聘", children: <ProjectRecruitment projectId={project.project_id} canEdit={project.can_edit} operating={project.status === "OPERATING"} /> },
+        { key: "recruitment", label: "执行招聘", children: <ProjectRecruitment projectId={project.project_id} canEdit={capabilities?.permissions_mode !== "GRANULAR" && project.can_edit} operating={project.status === "OPERATING"} /> },
         { key: "output", label: "产出数据配置", children: <ProjectOutputConfig projectId={project.project_id} /> },
       ]} />
     </section>
-    <ProjectRecentActivity projectId={project.project_id} onDenied={onDenied} navigate={navigate} />
+    {project.can_view_history && <ProjectRecentActivity projectId={project.project_id} onDenied={onDenied} navigate={navigate} />}
   </>;
 }

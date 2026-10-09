@@ -8,7 +8,7 @@ const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PATCH: vi.fn() } }));
 const ok = (data: unknown) => ({ data, response: new Response() });
 beforeEach(() => vi.clearAllMocks());
-const batch = { acceptance_id: 1, project_id: 3, project_name: "项目", sequence: 2, title: "第二批", delivery_scope: "私有交付范围", amount: "120.00", status: "ACCEPTED", submission_number: 2, material_url: "https://example.com/material", evidence_url: "https://example.com/evidence", confirmed_on: "2026-09-30", revisions: [{ id: 1, action: "CONFIRM", reason: "客户书面确认", recorded_at: "2026-09-30" }] } as Acceptance;
+const batch = { acceptance_id: 1, project_id: 3, project_name: "项目", sequence: 2, title: "第二批", delivery_scope: "私有交付范围", amount: "120.00", status: "ACCEPTED", submission_number: 2, material_url: "https://example.com/material", evidence_url: "https://example.com/evidence", confirmed_on: "2026-09-30", can_view_history: true, revisions: [{ id: 1, action: "CONFIRM", reason: "客户书面确认", recorded_at: "2026-09-30" }] } as Acceptance;
 it("shows scope and revision history only after opening the batch drawer", () => {
   render(<AcceptanceTable items={[batch]} navigate={vi.fn()} onChanged={vi.fn()} onDenied={vi.fn()} />);
   expect(screen.queryByText("私有交付范围")).not.toBeInTheDocument();
@@ -17,22 +17,22 @@ it("shows scope and revision history only after opening the batch drawer", () =>
   expect(screen.getByRole("dialog")).toHaveTextContent("客户书面确认");
 });
 
-it("loads only the project summary and keeps finance out of the acceptance tab", async () => {
-  get.mockResolvedValue(ok({ batches: [batch], can_create_acceptance: false, can_view_finance: true, invoiced_amount: "90000.00" }));
+it("loads only project acceptances and keeps finance out of the acceptance tab", async () => {
+  get.mockResolvedValue(ok({ count: 1, items: [batch] }));
   render(<ProjectAcceptances projectId={3} navigate={vi.fn()} onChanged={vi.fn()} onDenied={vi.fn()} />);
   await screen.findByText("第二批");
   expect(get).toHaveBeenCalledTimes(1);
-  expect(get).toHaveBeenCalledWith(expect.stringContaining("settlement-summary"), expect.objectContaining({ params: { path: { project_id: 3 } } }));
+  expect(get).toHaveBeenCalledWith(expect.stringContaining("/acceptances"), expect.objectContaining({ params: { query: { project_id: 3, offset: 0, limit: 20 } } }));
   expect(screen.queryByRole("columnheader", { name: "项目" })).not.toBeInTheDocument();
   expect(screen.queryByText("90000.00")).not.toBeInTheDocument();
   expect(screen.queryByText("新增验收批次")).not.toBeInTheDocument();
 });
 
 it("refreshes parent and project batches after a command", async () => {
-  get.mockResolvedValue(ok({ batches: [{ ...batch, can_submit: true }], can_create_acceptance: true }));
+  get.mockResolvedValue(ok({ count: 1, items: [{ ...batch, can_submit: true }] }));
   post.mockResolvedValue(ok(batch));
   const changed = vi.fn();
-  render(<ProjectAcceptances projectId={3} navigate={vi.fn()} onChanged={changed} onDenied={vi.fn()} />);
+  render(<ProjectAcceptances projectId={3} canCreate navigate={vi.fn()} onChanged={changed} onDenied={vi.fn()} />);
   fireEvent.click(await screen.findByText("提交验收"));
   await waitFor(() => expect(changed).toHaveBeenCalledOnce());
   await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
@@ -40,7 +40,7 @@ it("refreshes parent and project batches after a command", async () => {
 });
 
 it("clears an open drawer and notifies the parent after access is lost", async () => {
-  get.mockResolvedValue(ok({ batches: [batch], can_create_acceptance: false }));
+  get.mockResolvedValue(ok({ count: 1, items: [batch] }));
   const denied = vi.fn();
   const { rerender } = render(<ProjectAcceptances projectId={3} navigate={vi.fn()} onChanged={vi.fn()} onDenied={denied} />);
   fireEvent.click(await screen.findByText("查看详情"));

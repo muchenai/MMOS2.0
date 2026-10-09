@@ -3,6 +3,7 @@
 from .use_cases.assignment import (
     apply_assignment_approval,
     assignment_history,
+    assignment_options,
     change_primary_assignment,
 )
 from .use_cases.display_names import person_display_names
@@ -32,6 +33,7 @@ __all__ = [
     "person_display_names",
     "apply_assignment_approval",
     "assignment_history",
+    "assignment_options",
     "change_primary_assignment",
     "apply_lifecycle_approval",
     "apply_probation_approval",

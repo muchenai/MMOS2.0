@@ -1,0 +1,380 @@
+"""Registered configuration and granular operations; no implicit role expansion."""
+
+from dataclasses import dataclass, replace
+
+
+@dataclass(frozen=True)
+class PermissionDefinition:
+    name: str
+    object: str
+    action: str
+    supported_scopes: tuple[str, ...]
+    integration_status: str = "pending"
+    deprecated: bool = False
+
+
+LEGACY_CATALOG = {
+    "annotation.direct_create_project": ("直接立项", ["all"]),
+    "annotation.view_project": ("查看本人项目", ["self", "all"]),
+    "annotation.change_project": ("编辑本人项目", ["self", "all"]),
+    "annotation.manage_all_projects": ("管理全部项目与立项", ["all"]),
+    "annotation.manage_customers": ("管理客户", ["all"]),
+    "annotation.view_settlement": ("查看开票回款进度", ["self", "all"]),
+    "annotation.manage_settlement": ("登记和更正发票", ["all"]),
+    "annotation.record_receipt": ("登记和分配回款", ["all"]),
+    "annotation.view_quotation": ("查看报价", ["self", "all"]),
+    "annotation.change_quotation": ("编辑提交报价", ["self", "all"]),
+    "annotation.review_quotation": ("审核报价", ["all"]),
+    "hr.manage_people": ("维护人员", ["all"]),
+    "hr.manage_assignment": ("维护主任职", ["all"]),
+    "organization.manage_structure": ("维护组织职位", ["all"]),
+    "iam.manage_person_links": ("关联人员账号", ["all"]),
+    "iam.view_permission_management": ("查看权限配置", ["all"]),
+    "audit.view_auditevent": ("查看本人安全日志", ["self", "all"]),
+    "audit.view_all_audit_events": ("查看全部安全日志", ["all"]),
+}
+
+# Granular integration remains pending until owning business callers are migrated.
+BUSINESS_CATALOG = {
+    "annotation.view_available_requirements": PermissionDefinition(
+        "查看可承接需求", "requirement", "view_available", ("all",)
+    ),
+    "annotation.view_all_requirements": PermissionDefinition(
+        "查看全部需求", "requirement", "view_all", ("all",)
+    ),
+    "annotation.create_requirement": PermissionDefinition(
+        "新建需求", "requirement", "create", ("all",)
+    ),
+    "annotation.edit_requirement": PermissionDefinition(
+        "编辑需求", "requirement", "edit", ("all",)
+    ),
+    "annotation.submit_requirement": PermissionDefinition(
+        "提交需求", "requirement", "submit", ("all",)
+    ),
+    "annotation.claim_requirement": PermissionDefinition(
+        "承接需求", "requirement", "claim", ("self",)
+    ),
+    "annotation.view_application": PermissionDefinition(
+        "查看申请", "application", "view", ("self", "all")
+    ),
+    "annotation.edit_application": PermissionDefinition(
+        "编辑申请", "application", "edit", ("self", "all")
+    ),
+    "annotation.submit_application": PermissionDefinition(
+        "提交审核", "application", "submit", ("self", "all")
+    ),
+    "annotation.withdraw_application": PermissionDefinition(
+        "撤回本人申请", "application", "withdraw", ("self", "all")
+    ),
+    "annotation.force_withdraw_application": PermissionDefinition(
+        "强制撤回申请", "application", "force_withdraw", ("self", "all")
+    ),
+    "annotation.approve_application": PermissionDefinition(
+        "审核通过", "application", "approve", ("self", "all")
+    ),
+    "annotation.return_application": PermissionDefinition(
+        "审核退回", "application", "return", ("self", "all")
+    ),
+    "annotation.direct_create_project": PermissionDefinition(
+        "直接立项", "application", "direct_create_project", ("all",)
+    ),
+    "annotation.view_project": PermissionDefinition("查看项目", "project", "view", ("self", "all")),
+    "annotation.view_project_history": PermissionDefinition(
+        "查看项目历史", "project", "view_history", ("self", "all")
+    ),
+    "annotation.edit_project_basics": PermissionDefinition(
+        "维护基础资料", "project", "edit_basics", ("self", "all")
+    ),
+    "annotation.update_project_progress": PermissionDefinition(
+        "更新项目进展", "project", "update_progress", ("self", "all")
+    ),
+    "annotation.reassign_project": PermissionDefinition(
+        "改派 PM", "project", "reassign", ("self", "all")
+    ),
+    "annotation.void_project": PermissionDefinition("作废项目", "project", "void", ("self", "all")),
+    "annotation.view_trial": PermissionDefinition("查看试标", "trial", "view", ("self", "all")),
+    "annotation.record_trial_result": PermissionDefinition(
+        "登记试标结果", "trial", "record_result", ("self", "all")
+    ),
+    "annotation.start_trial_retrospective": PermissionDefinition(
+        "启动试标复盘", "trial", "start_retrospective", ("self", "all")
+    ),
+    "annotation.complete_trial_retrospective": PermissionDefinition(
+        "提交失败复盘", "trial", "complete_retrospective", ("self", "all")
+    ),
+    "annotation.correct_trial_result": PermissionDefinition(
+        "更正试标结果", "trial", "correct_result", ("self", "all")
+    ),
+    "annotation.request_trial_recommendation": PermissionDefinition(
+        "申请人员推荐", "trial", "request_recommendation", ("self", "all")
+    ),
+    "annotation.request_trial_secondment": PermissionDefinition(
+        "申请人员借调", "trial", "request_secondment", ("self", "all")
+    ),
+    "annotation.request_trial_recruitment": PermissionDefinition(
+        "申请人员招聘", "trial", "request_recruitment", ("self", "all")
+    ),
+    "hr.view_people": PermissionDefinition("查看人员", "person", "view", ("all",)),
+    "hr.create_person": PermissionDefinition("新增人员", "person", "create", ("all",)),
+    "hr.edit_person": PermissionDefinition("编辑人员资料", "person", "edit", ("all",)),
+    "hr.set_person_status": PermissionDefinition("启停人员", "person", "set_status", ("all",)),
+    "hr.view_assignment_history": PermissionDefinition(
+        "查看任职历史", "assignment", "view_history", ("all",)
+    ),
+    "hr.change_primary_assignment": PermissionDefinition(
+        "变更主任职", "assignment", "change_primary", ("all",)
+    ),
+    "organization.view_departments": PermissionDefinition(
+        "查看部门", "department", "view", ("all",)
+    ),
+    "organization.create_department": PermissionDefinition(
+        "新增部门", "department", "create", ("all",)
+    ),
+    "organization.edit_department": PermissionDefinition(
+        "编辑部门资料", "department", "edit", ("all",)
+    ),
+    "organization.reparent_department": PermissionDefinition(
+        "调整部门层级", "department", "reparent", ("all",)
+    ),
+    "organization.set_department_status": PermissionDefinition(
+        "启停部门", "department", "set_status", ("all",)
+    ),
+    "organization.view_positions": PermissionDefinition("查看职位", "position", "view", ("all",)),
+    "organization.create_position": PermissionDefinition(
+        "新增职位", "position", "create", ("all",)
+    ),
+    "organization.edit_position": PermissionDefinition(
+        "编辑职位资料", "position", "edit", ("all",)
+    ),
+    "organization.set_position_status": PermissionDefinition(
+        "启停职位", "position", "set_status", ("all",)
+    ),
+}
+
+SETTLEMENT_DEFINITIONS = (
+    ("view_acceptance", "查看验收", "acceptance", "view"),
+    ("create_acceptance", "新建验收", "acceptance", "create"),
+    ("edit_acceptance", "编辑验收", "acceptance", "edit"),
+    ("submit_acceptance", "提交验收", "acceptance", "submit"),
+    ("approve_acceptance", "内部审核通过", "acceptance", "approve"),
+    ("return_acceptance", "内部审核退回", "acceptance", "return"),
+    ("confirm_acceptance", "登记客户通过", "acceptance", "confirm"),
+    ("return_customer_acceptance", "登记客户退回", "acceptance", "customer_return"),
+    ("void_acceptance", "作废验收", "acceptance", "void"),
+    ("view_acceptance_history", "查看验收历史", "acceptance", "view_history"),
+    ("view_settlement_summary", "查看财务汇总", "settlement_summary", "view"),
+    ("view_settlement_invoice", "查看发票台账", "settlement_invoice", "view"),
+    ("view_settlement_receipt", "查看回款台账", "settlement_receipt", "view"),
+    ("view_settlement_receivable", "查看应收台账", "settlement_receivable", "view"),
+    ("create_settlement_invoice", "登记发票", "settlement_invoice", "create"),
+    ("reverse_settlement_invoice", "冲销发票", "settlement_invoice", "reverse"),
+    ("create_settlement_receipt", "登记回款", "settlement_receipt", "create"),
+    ("allocate_settlement_receipt", "分配回款", "settlement_receipt", "allocate"),
+    ("reverse_settlement_receipt", "冲销回款", "settlement_receipt", "reverse"),
+    ("reverse_settlement_allocation", "冲销回款分配", "settlement_allocation", "reverse"),
+    ("establish_project", "确认立项", "project", "establish"),
+    ("start_project_execution", "开始执行", "project", "start_execution"),
+    ("request_final_acceptance", "发起最终验收", "project", "request_final_acceptance"),
+    ("reopen_project_execution", "退回执行", "project", "reopen_execution"),
+    ("start_project_settlement", "进入结算", "project", "start_settlement"),
+    ("close_project", "结项", "project", "close"),
+)
+
+
+def settlement_dependencies(key, object_name):
+    reads = ["annotation.view_project"]
+    if object_name == "acceptance" and key not in {"view_acceptance", "create_acceptance"}:
+        reads.append("annotation.view_acceptance")
+    if key in {"create_settlement_invoice", "reverse_settlement_invoice"}:
+        reads.append("annotation.view_settlement_invoice")
+    if key in {
+        "create_settlement_receipt",
+        "allocate_settlement_receipt",
+        "reverse_settlement_receipt",
+        "reverse_settlement_allocation",
+    }:
+        reads.append("annotation.view_settlement_receipt")
+    return tuple(reads)
+
+
+SETTLEMENT_OPERATIONS = {
+    "annotation." + key: PermissionDefinition(
+        name, object_name, action, ("self", "all"), integration_status="pending"
+    )
+    for key, name, object_name, action in SETTLEMENT_DEFINITIONS
+}
+SETTLEMENT_READ_DEPENDENCIES: dict[str, tuple[str, ...]] = {
+    "annotation." + key: settlement_dependencies(key, object_name)
+    for key, _, object_name, _ in SETTLEMENT_DEFINITIONS
+}
+BUSINESS_CATALOG.update(SETTLEMENT_OPERATIONS)
+
+
+def business_permission_dependencies(permission_code: str) -> tuple[str, ...]:
+    """New settlement prerequisites; existing operations keep their owning rules."""
+    return SETTLEMENT_READ_DEPENDENCIES.get(permission_code, ())
+
+
+# These operations are enforced by annotation/approval services in GRANULAR mode.
+# New catalogue entries remain pending until their callers are explicitly integrated.
+INTEGRATED_ANNOTATION_OPERATIONS = frozenset(
+    {
+        "annotation.view_available_requirements",
+        "annotation.view_all_requirements",
+        "annotation.create_requirement",
+        "annotation.edit_requirement",
+        "annotation.submit_requirement",
+        "annotation.claim_requirement",
+        "annotation.view_application",
+        "annotation.edit_application",
+        "annotation.submit_application",
+        "annotation.withdraw_application",
+        "annotation.force_withdraw_application",
+        "annotation.approve_application",
+        "annotation.return_application",
+        "annotation.direct_create_project",
+        "annotation.view_project",
+        "annotation.view_project_history",
+        "annotation.edit_project_basics",
+        "annotation.update_project_progress",
+        "annotation.reassign_project",
+        "annotation.void_project",
+        "annotation.view_trial",
+        "annotation.record_trial_result",
+        "annotation.start_trial_retrospective",
+        "annotation.complete_trial_retrospective",
+        "annotation.correct_trial_result",
+        "annotation.request_trial_recommendation",
+        "annotation.request_trial_secondment",
+        "annotation.request_trial_recruitment",
+        "annotation.view_acceptance",
+        "annotation.create_acceptance",
+        "annotation.edit_acceptance",
+        "annotation.submit_acceptance",
+        "annotation.approve_acceptance",
+        "annotation.return_acceptance",
+        "annotation.confirm_acceptance",
+        "annotation.return_customer_acceptance",
+        "annotation.void_acceptance",
+        "annotation.view_acceptance_history",
+        "annotation.view_settlement_summary",
+        "annotation.view_settlement_invoice",
+        "annotation.view_settlement_receipt",
+        "annotation.view_settlement_receivable",
+        "annotation.create_settlement_invoice",
+        "annotation.reverse_settlement_invoice",
+        "annotation.create_settlement_receipt",
+        "annotation.allocate_settlement_receipt",
+        "annotation.reverse_settlement_receipt",
+        "annotation.reverse_settlement_allocation",
+        "annotation.establish_project",
+        "annotation.start_project_execution",
+        "annotation.request_final_acceptance",
+        "annotation.reopen_project_execution",
+        "annotation.start_project_settlement",
+        "annotation.close_project",
+    }
+)
+INTEGRATED_HR_ORGANIZATION_OPERATIONS = frozenset(
+    {
+        "hr.view_people",
+        "hr.create_person",
+        "hr.edit_person",
+        "hr.set_person_status",
+        "hr.view_assignment_history",
+        "hr.change_primary_assignment",
+        "organization.view_departments",
+        "organization.create_department",
+        "organization.edit_department",
+        "organization.reparent_department",
+        "organization.set_department_status",
+        "organization.view_positions",
+        "organization.create_position",
+        "organization.edit_position",
+        "organization.set_position_status",
+    }
+)
+BUSINESS_CATALOG = {
+    code: replace(definition, integration_status="integrated")
+    if code in INTEGRATED_ANNOTATION_OPERATIONS | INTEGRATED_HR_ORGANIZATION_OPERATIONS
+    else definition
+    for code, definition in BUSINESS_CATALOG.items()
+}
+
+PERMISSION_CATALOG = {
+    "annotation.view_settlement": PermissionDefinition(
+        "查看开票回款进度（历史）",
+        "settlement_summary",
+        "legacy_view",
+        ("self", "all"),
+        "integrated",
+        True,
+    ),
+    "annotation.manage_settlement": PermissionDefinition(
+        "登记和更正发票（历史）",
+        "settlement_invoice",
+        "legacy_manage",
+        ("all",),
+        "integrated",
+        True,
+    ),
+    "annotation.record_receipt": PermissionDefinition(
+        "登记和分配回款（历史）",
+        "settlement_receipt",
+        "legacy_record",
+        ("all",),
+        "integrated",
+        True,
+    ),
+    "annotation.change_project": PermissionDefinition(
+        "编辑本人项目（历史）", "project", "legacy_change", ("self", "all"), "integrated", True
+    ),
+    "annotation.manage_all_projects": PermissionDefinition(
+        "管理全部项目与立项（历史）", "project", "legacy_manage_all", ("all",), "integrated", True
+    ),
+    "annotation.manage_customers": PermissionDefinition(
+        "管理客户", "customer", "manage", ("all",), "integrated"
+    ),
+    "hr.manage_people": PermissionDefinition(
+        "维护人员（历史）", "person", "legacy_manage", ("all",), deprecated=True
+    ),
+    "hr.manage_assignment": PermissionDefinition(
+        "维护主任职（历史）", "assignment", "legacy_manage", ("all",), deprecated=True
+    ),
+    "organization.manage_structure": PermissionDefinition(
+        "维护组织职位（历史）", "organization", "legacy_manage", ("all",), deprecated=True
+    ),
+    "iam.manage_person_links": PermissionDefinition(
+        "关联人员账号", "person_link", "manage", ("all",)
+    ),
+    "iam.view_permission_management": PermissionDefinition(
+        "查看权限配置", "authorization", "view", ("all",)
+    ),
+    "audit.view_auditevent": PermissionDefinition(
+        "查看本人安全日志", "audit_event", "view", ("self", "all")
+    ),
+    "audit.view_all_audit_events": PermissionDefinition(
+        "查看全部安全日志", "audit_event", "view_all", ("all",)
+    ),
+    **BUSINESS_CATALOG,
+}
+
+CATALOG = {
+    key: (item.name, list(item.supported_scopes)) for key, item in PERMISSION_CATALOG.items()
+}
+
+
+def catalog_items():
+    return [
+        dict(
+            code=key,
+            name=item.name,
+            module=key.split(".")[0],
+            object=item.object,
+            action=item.action,
+            deprecated=item.deprecated,
+            supported_scopes=list(item.supported_scopes),
+            integration_status=item.integration_status,
+        )
+        for key, item in PERMISSION_CATALOG.items()
+    ]

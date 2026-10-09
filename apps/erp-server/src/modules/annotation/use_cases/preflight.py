@@ -41,6 +41,27 @@ def downstream_blockers(project):
     )
 
 
+def permission_conversion_blockers():
+    """Read-only domain differences requiring an explicit workflow resolution."""
+    ids = list(
+        models.ProjectRequirement.objects.filter(is_legacy=False, status="ACTIVE")
+        .order_by("pk")
+        .values_list("pk", flat=True)
+    )
+    if not ids:
+        return []
+    return [
+        {
+            "reason": "legacy_project_creation_requires_resolution",
+            "requirement_ids": ids,
+            "message": (
+                "非历史 ACTIVE 需求仍支持旧直接创建接口；"
+                "须明确处理旧流程依赖后重新预览，转换不会修改需求状态。"
+            ),
+        }
+    ]
+
+
 def project_v1_preflight():
     result = {"schema_ready": False, "issues": []}
     with connection.cursor() as cursor:

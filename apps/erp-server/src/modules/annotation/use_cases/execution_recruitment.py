@@ -4,7 +4,7 @@ from django.shortcuts import get_object_or_404
 from ninja.errors import HttpError
 
 from modules.hr import services as hr_services
-from modules.iam.services import project_has_permission
+from modules.iam.services import business_permissions_enabled, project_has_permission
 
 from ..models import ProjectInitiationRequest
 from ..project_status import ProjectStatus
@@ -13,6 +13,8 @@ from .access import project_for_actor
 
 def _editable_project(actor, project_id, *, lock=False):
     project = project_for_actor(actor, project_id, lock=lock)
+    if business_permissions_enabled():
+        raise PermissionDenied
     if not project_has_permission(
         actor, "annotation.change_project", owner_person_id=project.pm_id
     ):

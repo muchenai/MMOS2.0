@@ -17,6 +17,8 @@ class Capabilities(Schema):
     can_view_settlement: bool = False
     can_manage_settlement: bool = False
     can_record_receipt: bool = False
+    operations: dict[str, bool] = Field(default_factory=dict)
+    permissions_mode: Literal["LEGACY", "GRANULAR"] = "LEGACY"
     can_direct_create_project: bool = False
     can_view_projects: bool
     can_edit_projects: bool
@@ -101,6 +103,9 @@ class RequirementUpdate(RequirementInput):
 
 
 class RequirementOut(RequirementFields):
+    can_edit: bool = False
+    can_submit: bool = False
+    can_claim: bool = False
     id: int
     requirement_code: str | None
     version: int
@@ -108,6 +113,9 @@ class RequirementOut(RequirementFields):
 
 
 class RequirementListItem(Schema):
+    can_edit: bool = False
+    can_submit: bool = False
+    can_claim: bool = False
     id: int
     requirement_code: str | None
     name: str
@@ -133,6 +141,9 @@ class RequirementClaim(StrictSchema):
 
 
 class InitiationApplicationOut(Schema):
+    can_approve: bool = False
+    can_return: bool = False
+    can_force_withdraw: bool = False
     can_edit: bool
     can_withdraw: bool
     can_review: bool
@@ -254,6 +265,10 @@ class TrialResultRevisionOut(Schema):
 
 
 class TrialOut(Schema):
+    can_correct_result: bool = False
+    can_request_recommendation: bool = False
+    can_request_secondment: bool = False
+    can_request_recruitment: bool = False
     trial_id: int
     project_id: int
     project_status: str
@@ -357,10 +372,20 @@ class ProjectOut(Schema):
     stage_history: list[ProjectStageHistory] = Field(default_factory=list)
     commercial_workflow_version: int
     can_view_finance: bool = False
+    lifecycle_actions: list[str]
+    can_view_acceptance: bool
+    can_view_settlement_summary: bool
+    can_view_settlement_invoice: bool
+    can_view_settlement_receipt: bool
+    can_view_settlement_receivable: bool
     acceptance_summary: str = "尚无验收批次"
     invoice_status: str = "HIDDEN"
     receipt_status: str = "HIDDEN"
     overdue_amount: str | None = None
+    can_view_history: bool = False
+    can_view_trial: bool = False
+    can_edit_basics: bool = False
+    can_update_progress: bool = False
     project_id: int
     project_code: str
     project_name: str
@@ -490,4 +515,4 @@ class ApplicationOut(Schema):
 class ProjectHistory(Schema):
     statuses: list[StatusEntry]
     operations: list[OperationEntry]
-    application: ApplicationOut
+    application: ApplicationOut | None

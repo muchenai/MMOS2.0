@@ -6,6 +6,7 @@ import { PRODUCT_NAME } from "../shared/brand";
 import type { useAuthSession } from "../features/auth/useAuthSession";
 import { todoApi, TODO_CHANGED } from "../features/todos/api";
 import { api } from "../features/projects/api";
+import { EMPTY_CAPABILITIES, PERMISSIONS_CHANGED_EVENT } from "../features/projects/permissions";
 import { useResource } from "../features/projects/useResource";
 import { buildNavigation } from "./navigation";
 import { buildBreadcrumbs } from "./breadcrumbs";
@@ -17,8 +18,14 @@ export function AuthenticatedApp({
 }: {
   auth: ReturnType<typeof useAuthSession>;
 }) {
-  const capabilities = useResource(api.capabilities);
+  // Keep the route mounted during refresh so an object-level denial cannot retry
+  // itself merely because global menu capabilities stayed unchanged.
+  const capabilities = useResource(api.capabilities, { preserveDataOnReload: true });
   const todos = useResource(todoApi.count);
+  useEffect(() => {
+    window.addEventListener(PERMISSIONS_CHANGED_EVENT, capabilities.reload);
+    return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, capabilities.reload);
+  }, [capabilities.reload]);
   useEffect(() => {
     window.addEventListener(TODO_CHANGED, todos.reload);
     window.addEventListener("focus", todos.reload);
@@ -47,16 +54,7 @@ export function AuthenticatedApp({
   };
   const canReadAudit = user.permissions.includes("audit.view_auditevent");
   const items = buildNavigation({
-    capabilities: capabilities.data ?? {
-      can_direct_create_project: false,
-      can_view_projects: false,
-      can_edit_projects: false,
-      manage_all_projects: false,
-      manage_customers: false,
-      manage_people: false,
-      manage_person_links: false,
-      person_id: null,
-    },
+    capabilities: capabilities.data ?? EMPTY_CAPABILITIES,
     canReadAudit,
   });
 

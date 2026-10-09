@@ -6,7 +6,11 @@ from pydantic import ValidationError
 
 from erp_server.business import validated
 from modules.audit.services import business_operations_for_object, record_business_operation
-from modules.iam.services import project_has_permission
+from modules.iam.services import (
+    business_has_permission,
+    business_permissions_enabled,
+    project_has_permission,
+)
 from modules.organization.services import lock_structure_mutation
 
 from ..models import AcceptanceBatch, ProjectStatusHistory
@@ -19,15 +23,18 @@ from .access import (
     filter_project_list_search,
     manages_projects,
     project_for_actor,
+    project_operation,
     project_result,
     project_snapshot,
     require_pmo,
+    require_project_operation,
     visible_projects,
 )
 from .creation import valid_pm
-from .delivery import annotated_progress, finance_project_filter
+from .delivery import annotated_progress, finance_project_filter, read_project_filter
 from .overview import PROJECT_STAGES
 from .preflight import downstream_blockers
+from .settlement_access import operation_allowed
 from .status import transition_project_status
 
 
@@ -54,7 +61,7 @@ def projects(
         raise HttpError(422, "日期区间的开始日期不能晚于结束日期")
     rows = annotated_progress(visible_projects(actor))
     if pending_acceptance:
-        rows = rows.filter(
+        rows = rows.filter(read_project_filter(actor, "annotation.view_acceptance")).filter(
             pk__in=AcceptanceBatch.objects.filter(
                 status__in=["SUBMITTED", "INTERNAL_APPROVED", "NEEDS_CHANGES"]
             ).values("project_id")
@@ -155,17 +162,106 @@ def project_detail(actor, project_id):
     return project_result(actor, project_for_actor(actor, project_id))
 
 
+def _protected_history(actor, project, operations, statuses):
+    """Project history is not a second ledger or a private acceptance history."""
+    from ..models.settlement import ReceiptAllocation, SettlementInvoice, SettlementReceipt
+
+    reads = {
+        kind: operation_allowed(actor, project, "annotation." + read)
+        for kind, read in (
+            ("SettlementInvoice", "view_settlement_invoice"),
+            ("SettlementReceipt", "view_settlement_receipt"),
+            ("ReceiptAllocation", "view_settlement_receipt"),
+        )
+    }
+    financial_types = {
+        "settlement.invoice_created": {"SettlementInvoice"},
+        "settlement.receipt_created": {"SettlementReceipt"},
+        "settlement.receipt_allocated": {"SettlementReceipt"},
+        "settlement.record_reversed": {"SettlementInvoice", "SettlementReceipt"},
+        "settlement.allocation_reversed": {"SettlementReceipt", "ReceiptAllocation"},
+    }
+    identities = {}
+    for kind, model in (
+        ("SettlementInvoice", SettlementInvoice),
+        ("SettlementReceipt", SettlementReceipt),
+        ("ReceiptAllocation", ReceiptAllocation),
+    ):
+        ids = [
+            row.after.get("record_id")
+            for row in operations
+            if row.action in financial_types
+            and row.after.get("record_type") == kind
+            and type(row.after.get("record_id")) is int
+            and row.after["record_id"] > 0
+        ]
+        project_field = "receipt__project_id" if kind == "ReceiptAllocation" else "project_id"
+        identities[kind] = (
+            set(
+                model.objects.filter(pk__in=ids, **{project_field: project.pk}).values_list(
+                    "pk", flat=True
+                )
+            )
+            if reads[kind]
+            else set()
+        )
+    can_acceptance_history = operation_allowed(actor, project, "annotation.view_acceptance_history")
+    can_trial = project_operation(actor, project, "view_trial")
+    private_rejections = set()
+    result = []
+    for row in operations:
+        if row.action.startswith("settlement."):
+            kind = row.after.get("record_type")
+            record_id = row.after.get("record_id")
+            if (
+                not isinstance(kind, str)
+                or kind not in financial_types.get(row.action, set())
+                or type(record_id) is not int
+                or record_id not in identities.get(kind, set())
+            ):
+                continue
+            safe = {"record_type", "record_id", "status", "version"}
+            row.before = {key: value for key, value in row.before.items() if key in safe}
+            row.after = {key: value for key, value in row.after.items() if key in safe}
+        if row.action.startswith("acceptance.") and not can_acceptance_history:
+            continue
+        if row.action.startswith("project.trial_") and not can_trial:
+            continue
+        evidence = row.after.get("evidence")
+        if (
+            row.action == "project.delivery"
+            and isinstance(evidence, dict)
+            and evidence.get("trigger") == "final_acceptance_rejected"
+            and not can_acceptance_history
+        ):
+            private_rejections.add((row.actor_id, row.reason))
+            continue
+        result.append(row)
+    for status in statuses:
+        if (
+            status.from_status == ProjectStatus.ACCEPTING
+            and status.to_status == ProjectStatus.OPERATING
+            and (status.changed_by_id, status.reason) in private_rejections
+        ):
+            status.reason = ""
+            status.changed_by_id = None
+    return result
+
+
 def project_history(actor, project_id):
     from modules.hr.services import person_display_names
     from modules.iam.services import attach_user_names, user_display_names
 
     project = project_for_actor(actor, project_id)
+    require_project_operation(actor, project, "view_project_history")
     application = project.initiation
     snapshot = dict(application.snapshot)
     operations = list(
         business_operations_for_object(actor=actor, object_type="project", object_id=project.pk)
     )
     statuses = list(project.status_history.order_by("history_id"))
+    if business_permissions_enabled():
+        operations = _protected_history(actor, project, operations, statuses)
     reviews = [dict(row) for row in application.details.get("review_history", [])]
     names = user_display_names(
         [application.actor_id]
@@ -193,18 +289,27 @@ def project_history(actor, project_id):
         for operation in operations:
             operation.before = {k: v for k, v in operation.before.items() if k != "parent_id"}
             operation.after = {k: v for k, v in operation.after.items() if k != "parent_id"}
+    application_result = {
+        "id": application.pk,
+        "actor_id": application.actor_id,
+        "actor_name": names[application.actor_id],
+        "created_at": application.created_at,
+        "source": "ERP_WEB",
+        "status": application.status,
+        "version": application.version,
+        "snapshot": snapshot,
+        "reviews": reviews,
+    }
+    if business_permissions_enabled() and (
+        not application.responsible_pm_id
+        or not application.requirement_id
+        or not business_has_permission(
+            actor, "annotation.view_application", owner_person_id=application.responsible_pm_id
+        )
+    ):
+        application_result = None
     return {
-        "application": {
-            "id": application.pk,
-            "actor_id": application.actor_id,
-            "actor_name": names[application.actor_id],
-            "created_at": application.created_at,
-            "source": "ERP_WEB",
-            "status": application.status,
-            "version": application.version,
-            "snapshot": snapshot,
-            "reviews": reviews,
-        },
+        "application": application_result,
         "statuses": statuses,
         "operations": operations,
     }
@@ -214,7 +319,7 @@ def project_history(actor, project_id):
 def update_project(actor, project_id, data):
     lock_structure_mutation()
     project = project_for_actor(actor, project_id, lock=True)
-    if not project_has_permission(
+    if not business_permissions_enabled() and not project_has_permission(
         actor, "annotation.change_project", owner_person_id=project.pm_id
     ):
         raise PermissionDenied
@@ -225,7 +330,19 @@ def update_project(actor, project_id, data):
     version = data.pop("version")
     if not data:
         raise HttpError(422, "至少修改一个字段")
-    if not manages_projects(actor) and set(data) - {
+    if business_permissions_enabled():
+        changed = {key for key, value in data.items() if getattr(project, key) != value}
+        progress = {"remarks", "management_document_url", "key_progress"}
+        if changed & progress:
+            require_project_operation(actor, project, "update_project_progress")
+        if changed - progress:
+            require_project_operation(actor, project, "edit_project_basics")
+        if not changed and not any(
+            project_operation(actor, project, op)
+            for op in ("edit_project_basics", "update_project_progress")
+        ):
+            raise PermissionDenied
+    elif not manages_projects(actor) and set(data) - {
         "remarks",
         "management_document_url",
         "key_progress",
@@ -253,14 +370,12 @@ def update_project(actor, project_id, data):
 @transaction.atomic
 def reassign_project(actor, project_id, data):
     lock_structure_mutation()
-    require_pmo(actor)
+    if not business_permissions_enabled():
+        require_pmo(actor)
     data = validated(ReassignInput, data)
     pm = valid_pm(data["pm_id"])
     project = project_for_actor(actor, project_id, lock=True)
-    if not project_has_permission(
-        actor, "annotation.change_project", owner_person_id=project.pm_id
-    ):
-        raise PermissionDenied
+    require_project_operation(actor, project, "reassign_project")
     check_version(project, data["version"])
     if project.pm_id == pm.pk:
         raise HttpError(422, "新 PM 与当前 PM 相同")
@@ -283,13 +398,11 @@ def reassign_project(actor, project_id, data):
 @transaction.atomic
 def void_project(actor, project_id, data):
     lock_structure_mutation()
-    require_pmo(actor)
+    if not business_permissions_enabled():
+        require_pmo(actor)
     data = validated(VoidInput, data)
     project = project_for_actor(actor, project_id, lock=True)
-    if not project_has_permission(
-        actor, "annotation.change_project", owner_person_id=project.pm_id
-    ):
-        raise PermissionDenied
+    require_project_operation(actor, project, "void_project")
     check_version(project, data["version"])
     if project.status != ProjectStatus.WAITING_TRIAL:
         raise HttpError(409, "仅待试标项目可以作废")

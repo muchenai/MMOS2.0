@@ -37,6 +37,9 @@ class SettlementInvoice(SettlementDocument):
             ("view_settlement", "查看开票回款进度"),
             ("manage_settlement", "登记和更正发票"),
             ("record_receipt", "登记和分配回款"),
+            ("view_settlement_invoice", "查看发票台账"),
+            ("create_settlement_invoice", "登记发票"),
+            ("reverse_settlement_invoice", "冲销发票"),
         ]
         constraints = [
             models.UniqueConstraint(
@@ -88,6 +91,7 @@ class SettlementReceivable(models.Model):
     due_date = models.DateField()
 
     class Meta:
+        permissions = [("view_settlement_receivable", "查看应收台账")]
         constraints = [
             models.CheckConstraint(
                 condition=models.Q(amount__gt=0), name="settlement_receivable_positive"
@@ -104,6 +108,12 @@ class SettlementReceipt(SettlementDocument):
     status = models.CharField(max_length=16, default="POSTED")
 
     class Meta:
+        permissions = [
+            ("view_settlement_receipt", "查看回款台账"),
+            ("create_settlement_receipt", "登记回款"),
+            ("allocate_settlement_receipt", "分配回款"),
+            ("reverse_settlement_receipt", "冲销回款"),
+        ]
         constraints = [
             models.UniqueConstraint(
                 fields=["project", "reference"], name="settlement_receipt_reference_uq"
@@ -144,6 +154,7 @@ class ReceiptAllocation(models.Model):
     reversed_at = models.DateTimeField(null=True)
 
     class Meta:
+        permissions = [("reverse_settlement_allocation", "冲销回款分配")]
         constraints = [
             models.CheckConstraint(
                 condition=models.Q(amount__gt=0), name="settlement_receipt_line_positive"

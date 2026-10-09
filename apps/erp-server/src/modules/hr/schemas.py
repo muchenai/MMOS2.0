@@ -12,6 +12,23 @@ class PersonInput(StrictSchema):
     status: Literal["ACTIVE", "INACTIVE"] = "ACTIVE"
 
 
+class PersonUpdateInput(StrictSchema):
+    employee_no: NonEmpty = Field(default=None, max_length=64)
+    name: NonEmpty = Field(default=None, max_length=128)
+    status: Literal["ACTIVE", "INACTIVE"] = Field(default=None)
+
+
+class MinimalOption(StrictSchema):
+    id: int
+    name: str
+
+
+class AssignmentOptions(StrictSchema):
+    departments: list[MinimalOption]
+    positions: list[MinimalOption]
+    managers: list[MinimalOption]
+
+
 class PersonOut(PersonInput):
     person_id: int
     person_type: str

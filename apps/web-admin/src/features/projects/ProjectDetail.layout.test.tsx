@@ -2,10 +2,13 @@ import { fireEvent, render, screen, within, waitFor } from "@testing-library/rea
 import { beforeEach, expect, it, vi } from "vitest";
 import { ProjectDetail } from "./ProjectDetail";
 import type { Project } from "./api";
+import { projectFixture } from "../../test/fixtures";
 
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get } }));
 const project: Project = {
+  ...projectFixture,
+  can_view_history: true, can_view_trial: true,
   project_id: 42, project_code: "P-0042", project_name: "真实语音项目", customer_id: 2,
   customer_name: "客户甲", pm_id: 8, pm_name: "李明", requirement_id: 9, requirement_name: "语音需求",
   purpose: "样本验证", business_type: "语音", confidentiality_level: "L2", risk_level: "LOW",

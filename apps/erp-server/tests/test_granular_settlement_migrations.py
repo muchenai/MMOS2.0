@@ -1,0 +1,230 @@
+"""Upgrade both applied branches without replacing permissions or business facts."""
+
+from datetime import date
+from importlib import import_module
+
+import pytest
+from django.db import connection
+from django.db.migrations.executor import MigrationExecutor
+
+from test_granular_settlement_catalog import DEFINITIONS
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(
+    "annotation_start,iam_start",
+    [
+        ("0035_staged_acceptance_settlement", "0008_safe_pm_project_scope"),
+        ("0035_granular_business_permissions", "0010_permission_conversion_state"),
+    ],
+)
+def test_upgrade_from_each_existing_branch_keeps_project_permissions_and_source_ids(
+    annotation_start,
+    iam_start,
+):
+    assert str(connection.settings_dict["NAME"]).startswith("test_mmos_granular_")
+    executor = MigrationExecutor(connection)
+    latest = executor.loader.graph.leaf_nodes()
+    assert ("iam", "0011_register_settlement_permissions") in latest
+    common = [("annotation", "0034_requirement_code"), ("iam", "0008_safe_pm_project_scope")]
+    origin = [("annotation", annotation_start), ("iam", iam_start)]
+    try:
+        executor.migrate(common)
+        executor = MigrationExecutor(connection)
+        executor.migrate(origin)
+        old_apps = executor.loader.project_state(origin).apps
+        permissions = old_apps.get_model("auth", "Permission").objects
+        # Reverse migrations keep definition rows. Remove only these new test-only
+        # definitions so registration is exercised as an actual branch upgrade.
+        permissions.filter(
+            content_type__app_label="annotation", codename__in=[row[0] for row in DEFINITIONS]
+        ).delete()
+        old_ids = dict(permissions.values_list("pk", "codename"))
+        old_content_types = dict(
+            (pk, (app, model))
+            for pk, app, model in old_apps.get_model(
+                "contenttypes", "ContentType"
+            ).objects.values_list("pk", "app_label", "model")
+        )
+        customer = old_apps.get_model("annotation", "Customer").objects.create(
+            customer_code="upgrade-branch", customer_name="迁移测试客户"
+        )
+        project = old_apps.get_model("annotation", "Project").objects.create(
+            project_code="upgrade-project", project_name="迁移测试项目", customer_id=customer.pk
+        )
+        user = old_apps.get_model("iam", "User").objects.create(username="upgrade-actor")
+        person = old_apps.get_model("hr", "Person").objects.create(
+            employee_no="upgrade-person", name="迁移测试人员"
+        )
+        group = old_apps.get_model("auth", "Group").objects.create(name="原角色")
+        role = old_apps.get_model("iam", "RoleProfile").objects.create(group_id=group.pk)
+        permission = permissions.get(
+            content_type__app_label="annotation", codename="change_project"
+        )
+        role.permissions.add(permission)
+        group.permissions.add(permission)
+        user.user_permissions.add(permission)
+        user.groups.add(group)
+        binding = old_apps.get_model("iam", "AuthorizationBinding").objects.create(
+            role_id=role.pk, target_type="person", person_id=person.pk, reason="原授权"
+        )
+        bound = old_apps.get_model("iam", "PermissionScope").objects.create(
+            binding_id=binding.pk, permission_id=permission.pk, scope="self", reason="原范围"
+        )
+        exception = old_apps.get_model("iam", "PermissionScope").objects.create(
+            person_id=person.pk,
+            permission_id=permission.pk,
+            effect="deny",
+            scope="self",
+            reason="原禁止",
+        )
+        records = {}
+        if annotation_start == "0035_staged_acceptance_settlement":
+            batch = old_apps.get_model("annotation", "AcceptanceBatch").objects.create(
+                project_id=project.pk,
+                sequence=1,
+                title="原批次",
+                delivery_scope="原交付",
+                amount="100.00",
+                recorded_by_id=user.pk,
+            )
+            invoice = old_apps.get_model("annotation", "SettlementInvoice").objects.create(
+                project_id=project.pk,
+                amount="100.00",
+                actor_id=user.pk,
+                evidence_url="https://example.test/invoice",
+                idempotency_key="old-invoice",
+                request_hash="a" * 64,
+                invoice_no="OLD-INV",
+                issued_on=date(2026, 10, 1),
+            )
+            line = old_apps.get_model("annotation", "InvoiceAllocation").objects.create(
+                invoice_id=invoice.pk,
+                batch_id=batch.pk,
+                amount="100.00",
+            )
+            receivable = old_apps.get_model("annotation", "SettlementReceivable").objects.create(
+                project_id=project.pk,
+                batch_id=batch.pk,
+                invoice_allocation_id=line.pk,
+                amount="100.00",
+                due_date=date(2026, 10, 8),
+            )
+            receipt = old_apps.get_model("annotation", "SettlementReceipt").objects.create(
+                project_id=project.pk,
+                amount="40.00",
+                actor_id=user.pk,
+                evidence_url="https://example.test/receipt",
+                idempotency_key="old-receipt",
+                request_hash="b" * 64,
+                reference="OLD-REC",
+                received_on=date(2026, 10, 2),
+            )
+            allocation = old_apps.get_model("annotation", "ReceiptAllocation").objects.create(
+                receipt_id=receipt.pk,
+                receivable_id=receivable.pk,
+                amount="40.00",
+                actor_id=user.pk,
+            )
+            for model in (batch, invoice, line, receivable, receipt, allocation):
+                records[model._meta.model_name] = (
+                    model.pk,
+                    dict(model.__class__.objects.values().get(pk=model.pk)),
+                )
+        MigrationExecutor(connection).migrate(latest)
+        final_apps = MigrationExecutor(connection).loader.project_state(latest).apps
+        kept = final_apps.get_model("annotation", "Project").objects.get(pk=project.pk)
+        assert (
+            dict(
+                (pk, (app, model))
+                for pk, app, model in final_apps.get_model("contenttypes", "ContentType")
+                .objects.filter(pk__in=old_content_types)
+                .values_list("pk", "app_label", "model")
+            )
+            == old_content_types
+        )
+        from modules.iam.permission_catalog import BUSINESS_CATALOG
+
+        assert len(BUSINESS_CATALOG) == 69
+        assert all(row.integration_status == "integrated" for row in BUSINESS_CATALOG.values())
+        assert (kept.project_code, kept.customer_id) == ("upgrade-project", customer.pk)
+        assert (
+            dict(
+                final_apps.get_model("auth", "Permission")
+                .objects.filter(pk__in=old_ids)
+                .values_list("pk", "codename")
+            )
+            == old_ids
+        )
+        assert list(
+            final_apps.get_model("iam", "RoleProfile")
+            .objects.get(pk=role.pk)
+            .permissions.values_list("pk", flat=True)
+        ) == [permission.pk]
+        assert list(
+            final_apps.get_model("auth", "Group")
+            .objects.get(pk=group.pk)
+            .permissions.values_list("pk", flat=True)
+        ) == [permission.pk]
+        kept_user = final_apps.get_model("iam", "User").objects.get(pk=user.pk)
+        assert list(kept_user.user_permissions.values_list("pk", flat=True)) == [permission.pk]
+        assert list(kept_user.groups.values_list("pk", flat=True)) == [group.pk]
+        kept_binding = final_apps.get_model("iam", "AuthorizationBinding").objects.get(
+            pk=binding.pk
+        )
+        assert (kept_binding.role_id, kept_binding.person_id, kept_binding.reason) == (
+            role.pk,
+            person.pk,
+            "原授权",
+        )
+        scopes = final_apps.get_model("iam", "PermissionScope").objects
+        assert (scopes.get(pk=bound.pk).scope, scopes.get(pk=bound.pk).permission_id) == (
+            "self",
+            permission.pk,
+        )
+        assert (scopes.get(pk=exception.pk).effect, scopes.get(pk=exception.pk).reason) == (
+            "deny",
+            "原禁止",
+        )
+        assert (
+            final_apps.get_model("iam", "BusinessPermissionCutover").objects.get(pk=1).mode
+            == "LEGACY"
+        )
+        for key, _, _, _, owner in DEFINITIONS:
+            assert (
+                final_apps.get_model("auth", "Permission")
+                .objects.filter(
+                    content_type__app_label="annotation", content_type__model=owner, codename=key
+                )
+                .count()
+                == 1
+            )
+        for model_name, (pk, fields) in records.items():
+            assert (
+                final_apps.get_model("annotation", model_name).objects.values().get(pk=pk) == fields
+            )
+    finally:
+        MigrationExecutor(connection).migrate(latest)
+
+
+@pytest.mark.django_db
+def test_registration_is_idempotent_invalidates_previews_and_does_not_grant():
+    from django.contrib.auth.models import Permission
+
+    from modules.iam.models import AuthorizationBinding, AuthorizationRevision, PermissionScope
+
+    module_name = "modules.iam.migrations.0011_register_settlement_permissions"
+    from importlib import util
+
+    assert util.find_spec(module_name) is not None, "Missing append-only settlement registration"
+    executor = MigrationExecutor(connection)
+    apps = executor.loader.project_state(executor.loader.graph.leaf_nodes()).apps
+    old_ids = dict(Permission.objects.values_list("pk", "codename"))
+    before = AuthorizationRevision.objects.get(pk=1).version
+    with connection.schema_editor(atomic=False) as editor:
+        register = import_module(module_name).register_permissions
+        register(apps, editor)
+        register(apps, editor)
+    assert dict(Permission.objects.values_list("pk", "codename")) == old_ids
+    assert AuthorizationRevision.objects.get(pk=1).version == before + 2
+    assert AuthorizationBinding.objects.count() == PermissionScope.objects.count() == 0

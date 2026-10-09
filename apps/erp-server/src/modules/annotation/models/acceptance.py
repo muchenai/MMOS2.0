@@ -85,6 +85,18 @@ class AcceptanceBatch(models.Model):
 
     class Meta:
         db_table = "acceptance_batch"
+        permissions = [
+            ("view_acceptance", "查看验收"),
+            ("create_acceptance", "新建验收"),
+            ("edit_acceptance", "编辑验收"),
+            ("submit_acceptance", "提交验收"),
+            ("approve_acceptance", "内部审核通过"),
+            ("return_acceptance", "内部审核退回"),
+            ("confirm_acceptance", "登记客户通过"),
+            ("return_customer_acceptance", "登记客户退回"),
+            ("void_acceptance", "作废验收"),
+            ("view_acceptance_history", "查看验收历史"),
+        ]
         constraints = [
             models.UniqueConstraint(
                 fields=["project", "sequence"], name="acceptance_project_sequence_uq"

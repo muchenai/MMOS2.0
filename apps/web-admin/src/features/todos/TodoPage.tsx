@@ -71,6 +71,8 @@ function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => 
   const task = state.data;
   if (isAcceptance(task)) return <AcceptanceTodo task={task} navigate={navigate} reload={state.reload} deny={state.deny} />;
   const quotationTask = isQuotation(task);
+  const canApprove = isQuotation(task) || task.application.can_approve;
+  const canReturn = isQuotation(task) || task.application.can_return;
   const subjectVersion = isQuotation(task) ? task.quotation.version : task.application.version;
   const records = isQuotation(task) ? task.quotation.events.filter(event => ["APPROVE", "RETURN"].includes(event.action)).map(event => ({ round: task.round, decided_at: event.recorded_at, decision: event.action === "APPROVE" ? "APPROVED" : "RETURNED", reviewer_id: event.actor_id, reviewer_name: event.actor_name, reason: event.reason })) : task.application.review_history;
   const snapshotLabels: Record<string, string> = { ...labels, ...(quotationTask ? { pricing_method: "计价方式", unit_price: "单价（CNY）", project_plan: "项目计划", theoretical_output: "理论产值", profit_url: "理论利润测算表", profit_file_id: "理论利润测算表附件" } : {}) };
@@ -104,9 +106,9 @@ function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => 
       { title: "原因", dataIndex: "reason" },
     ]} />
     {mutation.error && <Alert type="error" showIcon title={mutation.error.message} />}
-    {task.can_review && <Form form={form} layout="vertical" disabled={mutation.pending}>
+    {task.can_review && (canApprove || canReturn) && <Form form={form} layout="vertical" disabled={mutation.pending}>
       <Form.Item name="reason" label="处理原因" extra="退回时必填；通过时可填写审核意见。"><Input.TextArea rows={3} maxLength={1000} /></Form.Item>
-      <Space><Button type="primary" loading={mutation.pending} disabled={mutation.pending} onClick={() => review("APPROVE")}>{quotationTask ? "通过报价" : "通过并立项"}</Button><Button danger loading={mutation.pending} disabled={mutation.pending} onClick={() => review("RETURN")}>{quotationTask ? "退回报价" : "退回申请"}</Button></Space>
+      <Space>{canApprove && <Button type="primary" loading={mutation.pending} disabled={mutation.pending} onClick={() => review("APPROVE")}>{quotationTask ? "通过报价" : "通过并立项"}</Button>}{canReturn && <Button danger loading={mutation.pending} disabled={mutation.pending} onClick={() => review("RETURN")}>{quotationTask ? "退回报价" : "退回申请"}</Button>}</Space>
     </Form>}
   </ObjectDetailPage>;
 }

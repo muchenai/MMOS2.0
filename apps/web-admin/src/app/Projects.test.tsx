@@ -1,3 +1,4 @@
+import { legacyCapabilities, projectFixture } from "../test/fixtures";
 import {
   act,
   fireEvent,
@@ -20,6 +21,7 @@ vi.mock("../shared/api/client", () => ({
 }));
 const ok = (data: unknown) => ({ data, response: new Response() });
 const capabilities = {
+  ...legacyCapabilities,
   can_view_projects: true,
   can_edit_projects: true,
   manage_all_projects: false,
@@ -29,6 +31,8 @@ const capabilities = {
   person_id: 1,
 };
 const project = {
+  ...projectFixture,
+  can_update_progress: true, can_view_history: true,
   project_id: 1,
   project_code: "AC202609170001",
   project_name: "语音项目",
@@ -126,7 +130,7 @@ it("PM detail exposes only three edit fields without privileged option requests"
   expect(
     (await screen.findAllByText("AC202609170001", {}, { timeout: 5_000 }))[0],
   ).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "编辑资料" }));
+  fireEvent.click(screen.getByRole("button", { name: "更新项目进展" }));
   expect(screen.getByLabelText("备注")).toBeInTheDocument();
   expect(screen.getByLabelText("管理文档")).toBeInTheDocument();
   expect(screen.getByLabelText("关键进展")).toBeInTheDocument();
@@ -142,7 +146,7 @@ it("409 preserves current edits and requires explicit refresh without automatic 
     response: new Response(null, { status: 409 }),
   });
   mount();
-  fireEvent.click(await findPageButton("编辑资料"));
+  fireEvent.click(await findPageButton("更新项目进展"));
   fireEvent.change(screen.getByLabelText("备注"), {
     target: { value: "我的新备注" },
   });
@@ -168,7 +172,7 @@ it.each([403, 404])(
       response: new Response(null, { status }),
     });
     mount();
-    fireEvent.click(await findPageButton("编辑资料"));
+    fireEvent.click(await findPageButton("更新项目进展"));
     fireEvent.click(screen.getByRole("button", { name: "保存项目" }));
     await waitFor(() =>
       expect(screen.queryByText("AC202609170001")).not.toBeInTheDocument(),
@@ -404,7 +408,7 @@ it("lifecycle permission loss clears the entire parent project detail", async ()
   const base = get.getMockImplementation()!;
   get.mockImplementation(async (path: string, ...args: unknown[]) => {
     const response = await base(path, ...args);
-    return path.endsWith("/settlement-summary") ? ok({ ...response.data, project_version: 7, lifecycle_actions: ["START"] }) : path.endsWith("{project_id}") ? ok({ ...response.data, status: "ESTABLISHED" }) : response;
+    return path.endsWith("{project_id}") ? ok({ ...response.data, status: "ESTABLISHED", version: 7, lifecycle_actions: ["START"] }) : response;
   });
   post.mockResolvedValue({ error: { detail: "失去项目权限" }, response: new Response(null, { status: 403 }) });
   mount();

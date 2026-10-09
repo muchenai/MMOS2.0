@@ -21,18 +21,9 @@ from modules.organization.models import FeishuDepartmentMapping, Organization, P
 
 
 def _require_hr_admin(actor):
-    if (
-        not actor
-        or not actor.is_active
-        or not all(
-            actor.has_perm(permission)
-            for permission in (
-                "hr.manage_people",
-                "hr.manage_assignment",
-                "organization.manage_structure",
-            )
-        )
-    ):
+    from modules.iam.services import directory_sync_eligible
+
+    if not directory_sync_eligible(actor):
         raise PermissionDenied
 
 
@@ -256,8 +247,8 @@ def confirm_directory_accounts(actor, batch_id):
     from modules.hr import services as hr_services
     from modules.iam import services as iam_services
 
-    _require_hr_admin(actor)
     organization_services.lock_structure_mutation()
+    _require_hr_admin(actor)
     batch = get_object_or_404(
         IntegrationSyncBatch.objects.select_for_update(), pk=batch_id, tenant_key=_tenant_key()
     )
@@ -468,8 +459,8 @@ def resolve_directory_department(actor, batch_id, external_id, *, action, organi
 def confirm_directory_batch(actor, batch_id):
     from modules.hr import services as hr_services
 
-    _require_hr_admin(actor)
     organization_services.lock_structure_mutation()
+    _require_hr_admin(actor)
     batch = get_object_or_404(
         IntegrationSyncBatch.objects.select_for_update(), pk=batch_id, tenant_key=_tenant_key()
     )

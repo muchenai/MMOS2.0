@@ -13,7 +13,7 @@ from ninja.errors import HttpError
 
 from erp_server.business import validated
 from modules.audit.services import record_business_operation
-from modules.iam.services import project_has_permission
+from modules.iam.services import business_permissions_enabled, project_has_permission
 
 from ..acceptance_schemas import AcceptanceZeroComplete
 from ..models.acceptance import AcceptanceBatch, AcceptanceEvent, AcceptanceStatus
@@ -157,11 +157,15 @@ def try_handoff(actor, batch_id):
 
 
 def billing_requests(actor, *, project_id=None, offset=0, limit=50, search="", status=None):
-    if not project_has_permission(actor, "annotation.view_settlement"):
+    if not business_permissions_enabled() and not project_has_permission(
+        actor, "annotation.view_settlement"
+    ):
         raise PermissionDenied
-    from .delivery import finance_project_filter
+    from .delivery import read_project_filter
 
-    projects = visible_projects(actor).filter(finance_project_filter(actor))
+    projects = visible_projects(actor).filter(
+        read_project_filter(actor, "annotation.view_settlement_invoice")
+    )
     rows = AcceptanceBillingRequest.objects.filter(project__in=projects).select_related(
         "batch", "project"
     )
@@ -196,9 +200,9 @@ def billing_requests(actor, *, project_id=None, offset=0, limit=50, search="", s
 
 
 def billing_request_out(row, actor):
-    can_manage = project_has_permission(
-        actor, "annotation.manage_settlement", owner_person_id=row.project.pm_id
-    )
+    from .settlement_access import operation_allowed
+
+    can_manage = operation_allowed(actor, row.project, "annotation.create_settlement_invoice")
     invoice_status, receipt_status = batch_finance_status(row.batch, row)
     if row.amount == 0 and row.status == "COMPLETED":
         invoice_status = "NO_INVOICE_REQUIRED"
@@ -231,12 +235,9 @@ def complete_zero_request(actor, request_id, data):
     payload = validated(AcceptanceZeroComplete, data)
     reference = get_object_or_404(AcceptanceBillingRequest, pk=request_id)
     project = project_for_actor(actor, reference.project_id, lock=True)
-    if not project_has_permission(
-        actor, "annotation.manage_settlement", owner_person_id=project.pm_id
-    ) or not project_has_permission(
-        actor, "annotation.view_settlement", owner_person_id=project.pm_id
-    ):
-        raise PermissionDenied
+    from .settlement_access import require_operation
+
+    require_operation(actor, project, "annotation.create_settlement_invoice")
     row = AcceptanceBillingRequest.objects.select_for_update().get(pk=request_id)
     if row.amount != 0 or row.status != "PENDING":
         raise HttpError(409, "仅待处理的零金额事项可确认无需开票")

@@ -50,22 +50,24 @@ function PersonQuery({ data }: { data: State }) {
       { key: "login", label: "登录关联", children: state.data.login_ready ? "已关联" : "已配置，尚未生效：未完成有效登录关联" },
       { key: "superuser", label: "特殊主体", children: state.data.is_superuser ? "超级管理员不参与普通禁止规则" : "普通主体" },
     ]} /><OperationTable rows={state.data.operations} data={data} /></> : !personId && <Empty description="选择人员查看权限与各授权来源" />}
-    <Collapse items={[{ key: "legacy", label: "历史授权（当前实际授权，只读盘点）", children: <AuthorizationHistory kind="legacy" /> }]} />
+    <Collapse items={[{ key: "legacy", label: "当前兼容授权（实时 Django 授权，只读盘点）", children: <><Alert type="info" title="此列表是当前 Group 和直接授权；迁移批次来源快照才是切换前历史依据。客户、身份关联和审计继续使用各自现有规则。" /><AuthorizationHistory kind="legacy" /></> }]} />
   </Space>;
 }
 
-export function PermissionManagementPage({ canManage }: { canManage: boolean }) {
+export function PermissionManagementPage({ canManage, permissionsMode }: { canManage: boolean; permissionsMode?: Schema["Capabilities"]["permissions_mode"] }) {
   const state = useResource(permissionApi.state);
   const [editor, setEditor] = useState<Change>();
   const [event, setEvent] = useState<State["events"][number]>();
   const [search, setSearch] = useState("");
   const [activeFilter, setActiveFilter] = useState<boolean>();
+  if (editor && !canManage) setEditor(undefined);
   const data = state.data;
   const create = (kind: Change["kind"]): Change => ({ kind, reason: "", name: "", description: "", include_descendants: false, is_active: true, permission_codes: [], scopes: [], target_type: "person", effect: "allow" });
   const roleDraft = (row: State["roles"][number]): Change => ({ ...create("role"), id: row.id, name: row.name, description: row.description, is_active: row.is_active, permission_codes: row.permission_codes });
-  const editRole = (row: State["roles"][number], copy = false) => setEditor({ ...roleDraft(row), id: copy ? null : row.id, name: copy ? `${row.name}（副本）` : row.name });
+  const editRole = (row: State["roles"][number], copy = false) => setEditor({ ...roleDraft(row), id: copy ? null : row.id, name: copy ? `${row.name}（副本）` : row.name, permission_codes: copy ? row.permission_codes.filter((code) => !data?.catalog.find((item) => item.code === code)?.deprecated) : row.permission_codes });
   const target = (row: Change) => [data?.departments.find((item) => item.id === row.department_id)?.name, data?.positions.find((item) => item.id === row.position_id)?.name, data?.people.find((item) => item.id === row.person_id)?.name].filter(Boolean).join(" / ") || "名称未维护";
   return <EntityListPage title="权限管理">
+    <Alert type="info" title={permissionsMode === "GRANULAR" ? "当前环境：GRANULAR · 已使用细粒度业务权限" : permissionsMode === "LEGACY" ? "当前环境：LEGACY · 仍使用兼容业务权限" : "当前权限模式尚未读取"} description="目录中的“已接入”表示该动作已实现；是否生效以当前环境模式为准。新权限默认未选中。" style={{ marginBottom: 16 }} />
     {data?.notice && <Alert type="info" title={data.notice} style={{ marginBottom: 16 }} />}
     {!data ? <ResourceState error={state.error} reload={state.reload} /> : <Tabs items={[
       { key: "roles", label: "角色管理", children: <>
@@ -88,7 +90,8 @@ export function PermissionManagementPage({ canManage }: { canManage: boolean }) 
           { title: "逐操作范围", render: (_, row) => row.scopes?.map((scope) => <div key={scope.permission_code}>{data.catalog.find((item) => item.code === scope.permission_code)?.name ?? scope.permission_code}：{scopeLabels[scope.scope]}</div>) },
           { title: "有效期", render: (_, row) => `${row.valid_from ? formatDateTime(row.valid_from) : "立即"} — ${row.valid_until ? formatDateTime(row.valid_until) : "长期"}` },
           { title: "状态", render: (_, row) => <EnumTag domain="permissionConfig" value={row.is_active ? "ACTIVE" : "INACTIVE"} /> },
-          ...(canManage ? [{ title: "操作", render: (_: unknown, row: Change) => <Button onClick={() => setEditor(row)}>管理授权</Button> }] : []),
+          { title: "迁移来源", render: (_, row) => row.is_legacy_source ? "只读迁移来源" : "当前授权配置" },
+          ...(canManage ? [{ title: "操作", render: (_: unknown, row: State["bindings"][number]) => row.is_legacy_source ? <Typography.Text type="secondary">历史来源只读</Typography.Text> : <Button onClick={() => setEditor(row)}>管理授权</Button> }] : []),
         ]} />
       </> },
       { key: "people", label: "人员权限查询", children: <PersonQuery data={data} /> },
@@ -98,7 +101,7 @@ export function PermissionManagementPage({ canManage }: { canManage: boolean }) 
       </> },
       { key: "events", label: "变更记录", children: <AuthorizationHistory kind="events" onEvent={setEvent} /> },
     ]} />}
-    {editor && data && <PermissionEditor initial={editor} data={data} onClose={() => setEditor(undefined)} onSaved={() => { setEditor(undefined); state.reload(); }} onDenied={state.deny} />}
+    {editor && data && canManage && <PermissionEditor initial={editor} data={data} onClose={() => setEditor(undefined)} onSaved={() => { setEditor(undefined); state.reload(); }} onDenied={(error) => { setEditor(undefined); state.deny(error); }} />}
     <Modal open={Boolean(event)} title="授权变更详情" onCancel={() => setEvent(undefined)} footer={null}><Typography.Title level={5}>变更前</Typography.Title><pre style={{ whiteSpace: "pre-wrap" }}>{JSON.stringify(namedConfiguration(event?.before, event?.person_names ?? {}), null, 2)}</pre><Typography.Title level={5}>变更后</Typography.Title><pre style={{ whiteSpace: "pre-wrap" }}>{JSON.stringify(namedConfiguration(event?.after, event?.person_names ?? {}), null, 2)}</pre></Modal>
   </EntityListPage>;
 }

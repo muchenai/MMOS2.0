@@ -3,7 +3,15 @@ from ninja import Router
 from erp_server.business import ERRORS
 
 from . import services
-from .schemas import OrganizationInput, OrganizationOut, PositionInput, PositionOut
+from .schemas import (
+    DepartmentOption,
+    OrganizationInput,
+    OrganizationOut,
+    OrganizationUpdateInput,
+    PositionInput,
+    PositionOut,
+    PositionUpdateInput,
+)
 
 router = Router(tags=["organization"])
 
@@ -13,14 +21,21 @@ def departments(request):
     return services.list_organizations(request.auth)
 
 
+@router.get("department-options", response={200: list[DepartmentOption], **ERRORS})
+def department_options(request):
+    return services.department_options(request.auth)
+
+
 @router.post("departments", response={200: OrganizationOut, **ERRORS})
 def create_department(request, payload: OrganizationInput):
     return services.save_organization(request.auth, payload.model_dump())
 
 
 @router.patch("departments/{organization_id}", response={200: OrganizationOut, **ERRORS})
-def update_department(request, organization_id: int, payload: OrganizationInput):
-    return services.save_organization(request.auth, payload.model_dump(), organization_id)
+def update_department(request, organization_id: int, payload: OrganizationUpdateInput):
+    return services.save_organization(
+        request.auth, payload.model_dump(exclude_unset=True), organization_id
+    )
 
 
 @router.get("positions", response={200: list[PositionOut], **ERRORS})
@@ -34,5 +49,5 @@ def create_position(request, payload: PositionInput):
 
 
 @router.patch("positions/{position_id}", response={200: PositionOut, **ERRORS})
-def update_position(request, position_id: int, payload: PositionInput):
-    return services.save_position(request.auth, payload.model_dump(), position_id)
+def update_position(request, position_id: int, payload: PositionUpdateInput):
+    return services.save_position(request.auth, payload.model_dump(exclude_unset=True), position_id)

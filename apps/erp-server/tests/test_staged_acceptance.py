@@ -261,3 +261,108 @@ def test_quoting_trial_correction_requires_prepayment_reversal():
     corrected = pmo.post(route, payload, content_type="application/json")
     assert corrected.status_code == 200, corrected.content
     assert corrected.json()["project_status"] == "RETROSPECTIVE"
+
+
+@pytest.mark.parametrize("mode", ["LEGACY", "GRANULAR"])
+def test_both_modes_keep_amount_version_sequence_submission_and_append_only_history(settings, mode):
+    from granular_helpers import grant_operation
+    from granular_settlement_helpers import create_settlement_context
+    from modules.annotation import services
+    from modules.iam.models import BusinessPermissionCutover
+
+    ctx = create_settlement_context(settings)
+    BusinessPermissionCutover.objects.filter(pk=1).update(mode=mode)
+    codes = (
+        ("change_project", "manage_all_projects")
+        if mode == "LEGACY"
+        else (
+            "view_acceptance",
+            "view_acceptance_history",
+            "create_acceptance",
+            "edit_acceptance",
+            "submit_acceptance",
+            "approve_acceptance",
+            "return_acceptance",
+            "confirm_acceptance",
+            "void_acceptance",
+        )
+    )
+    for code in codes:
+        grant_operation(ctx.person, "annotation." + code)
+    # The legacy actual manager is qualified without an initiation-policy role.
+    submitted = services.acceptance_submit(ctx.actor, ctx.batch.pk, {"version": 1})
+    assert submitted["submission_number"] == 1
+    with pytest.raises(HttpError) as error:
+        services.acceptance_submit(ctx.actor, ctx.batch.pk, {"version": 1})
+    assert error.value.status_code == 409
+    rejected = services.acceptance_review(
+        ctx.actor,
+        ctx.batch.pk,
+        {
+            "version": 2,
+            "approve": False,
+            "reason": "更正范围",
+        },
+    )
+    resubmitted = services.acceptance_submit(ctx.actor, ctx.batch.pk, {"version": 3})
+    assert (resubmitted["sequence"], resubmitted["submission_number"]) == (1, 2)
+    approved = services.acceptance_review(ctx.actor, ctx.batch.pk, {"version": 4, "approve": True})
+    with pytest.raises(HttpError) as error:
+        services.acceptance_confirm(ctx.actor, ctx.batch.pk, {"version": 5, "accepted": True})
+    assert error.value.status_code == 422
+    accepted = services.acceptance_confirm(
+        ctx.actor,
+        ctx.batch.pk,
+        {
+            "version": 5,
+            "accepted": True,
+            "evidence_url": "https://example.com/proof",
+            "confirmed_on": timezone.localdate().isoformat(),
+        },
+    )
+    assert (rejected["status"], approved["status"], accepted["status"], accepted["version"]) == (
+        "NEEDS_CHANGES",
+        "INTERNAL_APPROVED",
+        "ACCEPTED",
+        6,
+    )
+    assert accepted["amount"] == "100.00"
+    assert [row["action"] for row in accepted["revisions"]] == [
+        "SUBMIT",
+        "REJECT",
+        "SUBMIT",
+        "APPROVE",
+        "CONFIRM",
+    ]
+    with pytest.raises(ValueError):
+        AcceptanceEvent.objects.filter(batch=ctx.batch).first().save()
+    created = services.acceptance_create(
+        ctx.actor,
+        {
+            "project_id": ctx.project.pk,
+            "title": "第二期",
+            "delivery_scope": "范围",
+            "amount": "12.34",
+        },
+    )
+    assert (created["sequence"], created["amount"], created["version"]) == (2, "12.34", 1)
+    with pytest.raises(HttpError) as error:
+        services.acceptance_create(
+            ctx.actor,
+            {
+                "project_id": ctx.project.pk,
+                "title": "错误金额",
+                "delivery_scope": "范围",
+                "amount": "1.001",
+            },
+        )
+    assert error.value.status_code == 422
+    voided = services.acceptance_void(
+        ctx.actor,
+        created["acceptance_id"],
+        {
+            "version": 1,
+            "reason": "撤销",
+        },
+    )
+    assert (voided["status"], voided["sequence"]) == ("VOIDED", 2)

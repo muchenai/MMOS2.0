@@ -15,7 +15,7 @@ from modules.approval.services import (
     open_business_task,
     record_business_review,
 )
-from modules.iam.services import project_has_permission
+from modules.iam.services import business_permissions_enabled, project_has_permission
 from modules.integration.services import validate_file_reference
 
 from ..acceptance_schemas import (
@@ -31,6 +31,7 @@ from .acceptance_eligibility import creation_status_allowed
 from .acceptance_numbering import next_acceptance_number
 from .acceptances import _event, _result, _snapshot
 from .access import check_url, manages_projects, project_for_actor, visible_projects
+from .settlement_access import operation_rows, require_operation
 
 EDITABLE = {S.DRAFT, S.NEEDS_CHANGES, S.WITHDRAWN}
 OPERABLE = {"OPERATING", "PAUSED", "DELIVERY_COMPLETED"}
@@ -59,6 +60,23 @@ def acceptance_source(project):
 
 
 def acceptance_task_scope(actor, *, review):
+    if business_permissions_enabled():
+        from ..models import Project
+
+        projects = Project.objects.filter(is_legacy=False)
+        rows = AcceptanceBatch.objects.filter(project__in=projects, workflow_version=2)
+        try:
+            rows = operation_rows(actor, rows, "annotation.view_acceptance", "project__pm_id")
+            if review:
+                from .delivery import read_project_filter
+
+                rows = rows.filter(
+                    read_project_filter(actor, "annotation.approve_acceptance")
+                    | read_project_filter(actor, "annotation.return_acceptance")
+                )
+            return rows.values("pk")
+        except PermissionDenied:
+            return rows.none().values("pk")
     projects = visible_projects(actor)
     if review:
         if not manages_projects(actor):
@@ -74,12 +92,16 @@ def _actor(actor):
     return user
 
 
-def _eligible(actor, project, *, review=False):
-    if not project_has_permission(
+def _eligible(actor, project, *, review=False, operation=None):
+    if business_permissions_enabled():
+        if operation is None:
+            raise PermissionDenied
+        require_operation(actor, project, "annotation." + operation)
+    elif not project_has_permission(
         actor, "annotation.change_project", owner_person_id=project.pm_id
     ):
         raise PermissionDenied
-    if review and not manages_projects(actor):
+    if not business_permissions_enabled() and review and not manages_projects(actor):
         raise PermissionDenied
     if (
         project.is_legacy
@@ -89,10 +111,10 @@ def _eligible(actor, project, *, review=False):
         raise HttpError(409, "当前项目不支持新版验收")
 
 
-def _locked(actor, acceptance_id, version, *, review=False):
+def _locked(actor, acceptance_id, version, *, review=False, operation=None):
     pointer = get_object_or_404(AcceptanceBatch.objects.only("project_id"), pk=acceptance_id)
     project = project_for_actor(actor, pointer.project_id, lock=True)
-    _eligible(actor, project, review=review)
+    _eligible(actor, project, review=review, operation=operation)
     batch = get_object_or_404(
         AcceptanceBatch.objects.select_for_update(),
         pk=acceptance_id,
@@ -150,7 +172,7 @@ def acceptance_create_v2(actor, data):
     actor = _actor(actor)
     data = validated(AcceptanceV2Create, data)
     project = project_for_actor(actor, data.pop("project_id"), lock=True)
-    _eligible(actor, project)
+    _eligible(actor, project, operation="create_acceptance")
     if not creation_status_allowed(project):
         raise HttpError(409, "业务已完成，不可新增验收批次")
     if (
@@ -184,7 +206,7 @@ def acceptance_create_v2(actor, data):
 def acceptance_update_v2(actor, acceptance_id, data):
     actor = _actor(actor)
     data = validated(AcceptanceV2Update, data)
-    batch = _locked(actor, acceptance_id, data.pop("version"))
+    batch = _locked(actor, acceptance_id, data.pop("version"), operation="edit_acceptance")
     data.pop("project_id", None)
     # Fields removed from the compact form must not erase historical values.
     for key in ("title", "delivery_scope", "material_url"):
@@ -215,7 +237,7 @@ def acceptance_update_v2(actor, acceptance_id, data):
 def acceptance_submit_v2(actor, acceptance_id, data):
     actor = _actor(actor)
     payload = validated(AcceptanceAction, data)
-    batch = _locked(actor, acceptance_id, payload["version"])
+    batch = _locked(actor, acceptance_id, payload["version"], operation="submit_acceptance")
     if batch.status not in EDITABLE:
         raise HttpError(409, "当前验收状态不可提交")
     if batch.project.status == "DELIVERY_COMPLETED" and batch.is_final:
@@ -287,7 +309,13 @@ def acceptance_review_v2(actor, acceptance_id, data, *, task_id=None):
     actor = _actor(actor)
     payload = validated(AcceptanceReview, data)
     with transaction.atomic():
-        batch = _locked(actor, acceptance_id, payload["version"], review=True)
+        batch = _locked(
+            actor,
+            acceptance_id,
+            payload["version"],
+            review=True,
+            operation="approve_acceptance" if payload["approve"] else "return_acceptance",
+        )
         if batch.status != S.SUBMITTED:
             raise HttpError(409, "当前验收状态不可审核")
         if batch.submitted_by_id == actor.pk:

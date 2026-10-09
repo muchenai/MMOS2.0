@@ -1,0 +1,823 @@
+"""Explicit, fail-closed conversion. No startup hook or migration applies grants.
+
+Source scopes are copied, never collapsed into an effective person snapshot. The
+finite supported mappings distribute over unions; combinations needing a policy
+expression (notably manage denies) are deliberately blocked for manual resolution.
+"""
+
+import hashlib
+import json
+from datetime import datetime, time, timedelta
+from uuid import uuid4
+
+from django.conf import settings
+from django.contrib.auth.models import Group, Permission
+from django.contrib.contenttypes.models import ContentType
+from django.core import signing
+from django.core.exceptions import PermissionDenied
+from django.db import connection, transaction
+from django.utils import timezone
+from ninja.errors import HttpError
+
+from modules.audit.services import record_business_operation
+from modules.hr.models import EmploymentAssignment, Person
+from modules.organization.models import Organization, Position
+from modules.organization.services import lock_structure_mutation
+
+from ..models import (
+    AuthorizationBinding,
+    AuthorizationRevision,
+    BusinessPermissionCutover,
+    FeishuIdentity,
+    LoginGrant,
+    PermissionScope,
+    ProjectAuthorizationPolicy,
+    RoleProfile,
+    User,
+    UserPersonLink,
+)
+from ..permission_catalog import BUSINESS_CATALOG, business_permission_dependencies
+from .authorization import active, code, encode, evaluation_context, revision
+from .business_authorization import business_explanation
+
+SALT = "iam.permission-conversion.v1"
+VIEW = "annotation.view_project"
+CHANGE = "annotation.change_project"
+MANAGE = "annotation.manage_all_projects"
+DIRECT = "annotation.direct_create_project"
+NEW_VIEW_ACTIONS = ("annotation.view_acceptance", "annotation.view_acceptance_history")
+NEW_CHANGE_ACTIONS = (
+    "annotation.create_acceptance",
+    "annotation.edit_acceptance",
+    "annotation.submit_acceptance",
+    "annotation.void_acceptance",
+    "annotation.start_project_execution",
+    "annotation.request_final_acceptance",
+    "annotation.reopen_project_execution",
+)
+NEW_MANAGER_ACTIONS = (
+    "annotation.approve_acceptance",
+    "annotation.return_acceptance",
+    "annotation.confirm_acceptance",
+    "annotation.return_customer_acceptance",
+    "annotation.establish_project",
+    "annotation.start_project_settlement",
+    "annotation.close_project",
+)
+FINANCIAL_MAPPINGS = {
+    "annotation.view_settlement": (
+        "annotation.view_settlement_summary",
+        "annotation.view_settlement_invoice",
+        "annotation.view_settlement_receipt",
+        "annotation.view_settlement_receivable",
+    ),
+    "annotation.manage_settlement": (
+        "annotation.create_settlement_invoice",
+        "annotation.reverse_settlement_invoice",
+    ),
+    "annotation.record_receipt": (
+        "annotation.create_settlement_receipt",
+        "annotation.allocate_settlement_receipt",
+        "annotation.reverse_settlement_receipt",
+        "annotation.reverse_settlement_allocation",
+    ),
+}
+VIEW_ACTIONS = (
+    VIEW,
+    "annotation.view_project_history",
+    "annotation.view_application",
+    "annotation.view_trial",
+) + NEW_VIEW_ACTIONS
+OWN_ACTIONS = (
+    "annotation.claim_requirement",
+    "annotation.edit_application",
+    "annotation.submit_application",
+    "annotation.withdraw_application",
+)
+CHANGE_ACTIONS = (
+    "annotation.update_project_progress",
+    "annotation.record_trial_result",
+    "annotation.complete_trial_retrospective",
+    "annotation.request_trial_recommendation",
+    "annotation.request_trial_secondment",
+    "annotation.request_trial_recruitment",
+) + NEW_CHANGE_ACTIONS
+MANAGE_ACTIONS = (
+    "annotation.view_all_requirements",
+    "annotation.create_requirement",
+    "annotation.edit_requirement",
+    "annotation.submit_requirement",
+    "annotation.force_withdraw_application",
+    "annotation.edit_project_basics",
+    "annotation.reassign_project",
+    "annotation.void_project",
+    "annotation.start_trial_retrospective",
+    "annotation.correct_trial_result",
+    "annotation.approve_application",
+    "annotation.return_application",
+) + NEW_MANAGER_ACTIONS
+CHANGE_DEPENDENT = (
+    "annotation.edit_project_basics",
+    "annotation.reassign_project",
+    "annotation.void_project",
+    "annotation.start_trial_retrospective",
+    "annotation.correct_trial_result",
+) + NEW_MANAGER_ACTIONS
+DJANGO_ACTIONS = {
+    "hr.manage_people": (
+        "hr.view_people",
+        "hr.create_person",
+        "hr.edit_person",
+        "hr.set_person_status",
+    ),
+    "hr.manage_assignment": (
+        "hr.view_assignment_history",
+        "hr.change_primary_assignment",
+        "organization.view_departments",
+        "organization.view_positions",
+    ),
+    "organization.manage_structure": (
+        "organization.view_departments",
+        "organization.create_department",
+        "organization.edit_department",
+        "organization.reparent_department",
+        "organization.set_department_status",
+        "organization.view_positions",
+        "organization.create_position",
+        "organization.edit_position",
+        "organization.set_position_status",
+    ),
+}
+PROJECT_CODES = {VIEW, CHANGE, MANAGE, DIRECT, *FINANCIAL_MAPPINGS}
+
+# This version certifies the implemented legacy mappings AND domain comparisons,
+# independently of the runtime callers' catalogue integration status. Extend only
+# when both conversion paths really cover the additional operations.
+CONVERTER_COVERAGE_VERSION = "legacy-69.v1"
+IMPLEMENTED_CONVERSION_OPERATIONS = frozenset(
+    (
+        *VIEW_ACTIONS,
+        *OWN_ACTIONS,
+        *CHANGE_ACTIONS,
+        *MANAGE_ACTIONS,
+        "annotation.view_available_requirements",
+        DIRECT,
+        *(operation for operations in DJANGO_ACTIONS.values() for operation in operations),
+        *(operation for operations in FINANCIAL_MAPPINGS.values() for operation in operations),
+    )
+)
+
+
+def converter_coverage():
+    return {
+        "version": CONVERTER_COVERAGE_VERSION,
+        "implemented_operations": sorted(IMPLEMENTED_CONVERSION_OPERATIONS),
+        "missing_operations": sorted(BUSINESS_CATALOG.keys() - IMPLEMENTED_CONVERSION_OPERATIONS),
+    }
+
+
+def require_admin(actor):
+    user = User.objects.filter(
+        pk=getattr(actor, "pk", None), is_active=True, is_superuser=True
+    ).first()
+    if not user:
+        raise PermissionDenied
+    return user
+
+
+def configuration_models():
+    return [
+        AuthorizationRevision,
+        BusinessPermissionCutover,
+        Group,
+        ContentType,
+        Permission,
+        Group.permissions.through,
+        User.groups.through,
+        User.user_permissions.through,
+        RoleProfile,
+        RoleProfile.permissions.through,
+        AuthorizationBinding,
+        PermissionScope,
+        PermissionScope.departments.through,
+        PermissionScope.people.through,
+        UserPersonLink,
+        LoginGrant,
+        FeishuIdentity,
+        ProjectAuthorizationPolicy,
+        Organization,
+        Position,
+        Person,
+        EmploymentAssignment,
+    ]
+
+
+def lock_configuration():
+    # Structure lock first, as used by all ERP authorization/identity writers.
+    # Table locks also cover legacy Django M2M writes that don't take that lock,
+    # including inserts and phantom memberships. Release at transaction end.
+    lock_structure_mutation()
+    tables = sorted({m._meta.db_table for m in [User, *configuration_models()]})
+    with connection.cursor() as cursor:
+        cursor.execute("SET LOCAL lock_timeout = '5s'")
+        cursor.execute(
+            "LOCK TABLE "
+            + ", ".join(connection.ops.quote_name(t) for t in tables)
+            + " IN SHARE ROW EXCLUSIVE MODE"
+        )
+
+
+def configuration_fingerprint(now):
+    values = {
+        m._meta.label: list(m.objects.order_by("pk").values()) for m in configuration_models()
+    }
+    values["users"] = list(
+        User.objects.order_by("pk").values("id", "is_active", "is_superuser", "auth_version")
+    )
+    values["runtime"] = {
+        "converter_coverage": converter_coverage(),
+        "client_id": settings.FEISHU_CLIENT_ID,
+        "allowed_tenants": sorted(settings.FEISHU_ALLOWED_TENANT_KEYS),
+        "local_date": str(timezone.localdate(now)),
+        "periods": [
+            [m._meta.label, row.pk, active(row, now)]
+            for m in [AuthorizationBinding, PermissionScope]
+            for row in m.objects.order_by("pk")
+        ],
+        "catalog": [
+            (c, d.supported_scopes, d.integration_status) for c, d in BUSINESS_CATALOG.items()
+        ],
+    }
+    return hashlib.sha256(json.dumps(encode(values), sort_keys=True).encode()).hexdigest()
+
+
+def mapped_operations(key, scope, effect):
+    if key in FINANCIAL_MAPPINGS:
+        return [(c, scope) for c in FINANCIAL_MAPPINGS[key]]
+    if key == VIEW:
+        return (
+            [(c, scope) for c in VIEW_ACTIONS]
+            + [(c, "self") for c in OWN_ACTIONS]
+            + [("annotation.view_available_requirements", "all")]
+        )
+    if key == CHANGE:
+        return [(c, scope) for c in CHANGE_ACTIONS + (CHANGE_DEPENDENT if effect == "deny" else ())]
+    if key == MANAGE:
+        return (
+            [(c, "all") for c in (*VIEW_ACTIONS, *CHANGE_ACTIONS, *MANAGE_ACTIONS)]
+            + [(c, "self") for c in OWN_ACTIONS]
+            + [("annotation.view_available_requirements", "all")]
+        )
+    if key == DIRECT:
+        return [(DIRECT, "all")]
+    return [(c, "all") for c in DJANGO_ACTIONS.get(key, ())]
+
+
+def build_report(now):
+    from modules.annotation.services import permission_conversion_blockers
+
+    candidates, pending, blocked = [], [], permission_conversion_blockers()
+    coverage = converter_coverage()
+    context = evaluation_context(now)
+    scopes = list(
+        PermissionScope.objects.select_related("permission__content_type", "binding__role")
+        .prefetch_related("people", "departments")
+        .order_by("pk")
+    )
+    has_manage = any(code(s.permission) == MANAGE and s.effect == "allow" for s in scopes)
+    has_manage = (
+        has_manage
+        or Permission.objects.filter(codename="manage_all_projects")
+        .filter(
+            pk__in=list(
+                User.user_permissions.through.objects.values_list("permission_id", flat=True)
+            )
+            + list(Group.permissions.through.objects.values_list("permission_id", flat=True))
+        )
+        .exists()
+    )
+    for source in scopes:
+        key = code(source.permission)
+        if source.is_legacy_source or source.binding_id and source.binding.is_legacy_source:
+            pending.append(
+                dict(
+                    source_type="scope",
+                    source_id=source.pk,
+                    permission_code=key,
+                    status="archived_source",
+                )
+            )
+            continue
+        if key not in PROJECT_CODES:
+            if key in DJANGO_ACTIONS or key in BUSINESS_CATALOG:
+                pending.append(
+                    dict(
+                        source_type="scope",
+                        source_id=source.pk,
+                        permission_code=key,
+                        effect=source.effect,
+                        status="pending_confirmation",
+                    )
+                )
+            continue
+        if (
+            source.scope
+            not in (
+                {"self", "all"} if key in {VIEW, CHANGE, "annotation.view_settlement"} else {"all"}
+            )
+            or source.people.exists()
+            or source.departments.exists()
+        ):
+            blocked.append(dict(source_id=source.pk, reason="unsupported_legacy_scope"))
+            continue
+        if source.effect == "deny" and (
+            key == MANAGE or key == VIEW and (source.scope == "self" or has_manage)
+        ):
+            blocked.append(
+                dict(source_id=source.pk, reason="conditional_denial_requires_explicit_resolution")
+            )
+            continue
+        if (
+            source.binding_id
+            and not source.binding.role.permissions.filter(pk=source.permission_id).exists()
+        ):
+            # Dormant scopes must not become active just because another source expands the role.
+            pending.append(
+                dict(
+                    source_type="scope",
+                    source_id=source.pk,
+                    permission_code=key,
+                    effect=source.effect,
+                    status="unselected_role_permission",
+                )
+            )
+            continue
+        candidates.append(
+            dict(
+                source_type="scope",
+                source_id=source.pk,
+                permission_code=key,
+                binding_id=source.binding_id,
+                person_id=source.person_id,
+                effect=source.effect,
+                scope=source.scope,
+                is_active=source.is_active,
+                valid_from=source.valid_from,
+                valid_until=source.valid_until,
+                binding_target=(
+                    dict(
+                        role_id=source.binding.role_id,
+                        target_type=source.binding.target_type,
+                        department_id=source.binding.department_id,
+                        position_id=source.binding.position_id,
+                        person_id=source.binding.person_id,
+                        include_descendants=source.binding.include_descendants,
+                        is_active=source.binding.is_active,
+                        valid_from=source.binding.valid_from,
+                        valid_until=source.binding.valid_until,
+                    )
+                    if source.binding_id
+                    else None
+                ),
+                operations=[
+                    dict(permission_code=c, scope=s)
+                    for c, s in mapped_operations(key, source.scope, source.effect)
+                ],
+            )
+        )
+    permissions = {p.pk: code(p) for p in Permission.objects.select_related("content_type")}
+    groups = {}
+    for row in Group.permissions.through.objects.order_by("pk").values():
+        groups.setdefault(row["group_id"], []).append(row["permission_id"])
+    django_sources = []
+    for row in User.user_permissions.through.objects.order_by("pk").values():
+        django_sources.append((row["user_id"], row["permission_id"], "django_direct", row["id"]))
+    for row in User.groups.through.objects.order_by("pk").values():
+        for permission_id in groups.get(row["group_id"], []):
+            django_sources.append((row["user_id"], permission_id, "django_group", row["group_id"]))
+    users = {u.pk: u for u in User.objects.all()}
+    links = {link.user_id: link for link in context["links"].values()}
+    people = {p.pk: p for p in Person.objects.all()}
+    for user_id, permission_id, source_type, source_id in django_sources:
+        key = permissions[permission_id]
+        if key not in PROJECT_CODES | DJANGO_ACTIONS.keys():
+            continue
+        user = users[user_id]
+        if user.is_superuser:
+            continue
+        link = links.get(user_id)
+        person = people.get(link.person_id) if link else None
+        if not person or not business_explanation(person, now, context)["login_ready"]:
+            blocked.append(
+                dict(
+                    user_id=user_id,
+                    source_type=source_type,
+                    source_id=source_id,
+                    reason="legacy_account_without_ready_person_identity",
+                )
+            )
+            continue
+        scope = "self" if key in {VIEW, CHANGE} else "all"
+        candidates.append(
+            dict(
+                source_type=source_type,
+                source_id=source_id,
+                user_id=user_id,
+                person_id=person.pk,
+                binding_id=None,
+                permission_code=key,
+                scope=scope,
+                effect="allow",
+                is_active=True,
+                valid_from=None,
+                valid_until=None,
+                operations=[
+                    dict(permission_code=c, scope=s)
+                    for c, s in mapped_operations(key, scope, "allow")
+                ],
+            )
+        )
+    # Trace role-only proposed configurations, even when no binding currently uses them.
+    for role in RoleProfile.objects.prefetch_related("permissions__content_type").order_by("pk"):
+        for p in role.permissions.all():
+            key = code(p)
+            if key in DJANGO_ACTIONS or key in BUSINESS_CATALOG and key not in PROJECT_CODES:
+                pending.append(
+                    dict(
+                        source_type="role",
+                        source_id=role.pk,
+                        permission_code=key,
+                        status="pending_confirmation",
+                    )
+                )
+    report = dict(
+        candidate_sources=encode(candidates),
+        # Live mixed groups still serve customer/IAM/audit. Preserve the original
+        # source graph here, rather than freezing their unrelated administration.
+        source_snapshot={
+            name: list(model.objects.order_by("pk").values(*fields))
+            for name, model, fields in [
+                ("groups", Group, ("id", "name")),
+                ("permissions", Permission, ("id", "content_type_id", "codename")),
+                ("content_types", ContentType, ("id", "app_label", "model")),
+                (
+                    "group_permissions",
+                    Group.permissions.through,
+                    ("id", "group_id", "permission_id"),
+                ),
+                ("group_memberships", User.groups.through, ("id", "user_id", "group_id")),
+                (
+                    "direct_permissions",
+                    User.user_permissions.through,
+                    ("id", "user_id", "permission_id"),
+                ),
+                ("roles", RoleProfile, ("id", "group_id", "is_active", "version")),
+                (
+                    "role_permissions",
+                    RoleProfile.permissions.through,
+                    ("id", "roleprofile_id", "permission_id"),
+                ),
+            ]
+        },
+        pending_configurations=pending,
+        blocked_reasons=blocked,
+        converter_coverage=coverage,
+        differences=[dict(kind="blocked", **r) for r in blocked],
+        pending_integrations=[
+            c for c, d in BUSINESS_CATALOG.items() if d.integration_status != "integrated"
+        ],
+        enumerated_users=len(users),
+        enumerated_people=len(people),
+        invariants=[
+            "source_target_role_and_windows_preserved",
+            "owner_and_view_intersections_required",
+            "review_requires_current_policy_role_and_application_action_view_intersection",
+            "direct_requires_policy_department",
+            "public_v1_projects_require_pm_and_requirement",
+            "nullable_legacy_projects_excluded_from_public_project_queries",
+        ],
+    )
+    report["comparisons"] = []
+    if not blocked:
+        comparisons, differences = compare_candidates(candidates, now)
+        report["comparisons"] = comparisons
+        report["differences"].extend(differences)
+        report["blocked_reasons"].extend(differences)
+    if coverage["missing_operations"]:
+        report["blocked_reasons"].append(dict(reason="converter_coverage_incomplete", **coverage))
+    return report
+
+
+def _owners(scope):
+    return {
+        "all": {"self", "other"},
+        "self": {"self"},
+        "all_except_self": {"other"},
+        "none": set(),
+    }[scope]
+
+
+def _scope(owners):
+    return (
+        "all"
+        if len(owners) == 2
+        else next(iter(owners), "none").replace("other", "all_except_self")
+    )
+
+
+def _domain_projection(scopes, *, review_qualified, legacy=False):
+    """Compare synthetic self/other objects, independent of existing row counts.
+
+    These are the approved domain intersections, not additional runtime grants.
+    Public project queries exclude legacy records in both modes; lawful V1 rows
+    require a PM and requirement. A nullable legacy object is consequently not a
+    third public owner class. Its pure adapter decision is not a public ability.
+    """
+    result = dict(scopes)
+    if not legacy:
+        for operation, definition in BUSINESS_CATALOG.items():
+            allowed = _owners(scopes.get(operation, "none"))
+            reads = list(business_permission_dependencies(operation))
+            if reads:
+                pass
+            elif definition.object == "project" and operation != VIEW:
+                reads = [VIEW]
+            elif definition.object == "application" and operation != "annotation.view_application":
+                reads = ["annotation.view_application"]
+            elif definition.object == "trial":
+                reads = [VIEW]
+                if operation != "annotation.view_trial":
+                    reads.append("annotation.view_trial")
+            elif operation in {"annotation.edit_requirement", "annotation.submit_requirement"}:
+                reads = ["annotation.view_all_requirements"]
+            for read in reads:
+                allowed &= _owners(scopes.get(read, "none"))
+            if (
+                operation in {"annotation.approve_application", "annotation.return_application"}
+                and not review_qualified
+            ):
+                allowed.clear()
+            if operation == "annotation.claim_requirement":
+                allowed &= _owners(scopes.get("annotation.view_application", "none")) & {"self"}
+                if not any(
+                    scopes.get(code, "none") != "none"
+                    for code in (
+                        "annotation.view_available_requirements",
+                        "annotation.view_all_requirements",
+                    )
+                ):
+                    allowed.clear()
+            result[operation] = _scope(allowed)
+        return result
+    for operation in (*CHANGE_ACTIONS, *CHANGE_DEPENDENT):
+        result[operation] = _scope(
+            _owners(scopes.get(operation, "none")) & _owners(scopes.get(VIEW, "none"))
+        )
+    for operation in OWN_ACTIONS:
+        result[operation] = "self" if "self" in _owners(scopes.get(operation, "none")) else "none"
+    for operation in ("annotation.approve_application", "annotation.return_application"):
+        result[operation] = (
+            scopes.get(operation, "none")
+            if review_qualified and scopes.get(VIEW) == "all"
+            else "none"
+        )
+    return {key: result.get(key, "none") for key in BUSINESS_CATALOG}
+
+
+def compare_candidates(candidates, now):
+    """Compare each finite source-time regime, including not-yet-active grants.
+
+    Time samples cover both sides of every binding/scope boundary. Sources remain
+    live copies; these samples are verification, never permanent grants.
+    """
+    boundaries = {
+        boundary
+        for model in (AuthorizationBinding, PermissionScope)
+        for start, end in model.objects.values_list("valid_from", "valid_until")
+        for boundary in (start, end)
+        if boundary is not None
+    }
+    boundaries.update(
+        timezone.make_aware(datetime.combine(day, time.min))
+        for start, end in EmploymentAssignment.objects.values_list("effective_from", "effective_to")
+        for day in (start, end)
+        if day is not None
+    )
+    future_boundaries = {boundary for boundary in boundaries if boundary >= now}
+    samples = sorted(
+        {now, *future_boundaries, *(b - timedelta(microseconds=1) for b in future_boundaries)}
+    )
+    comparisons, differences = [], []
+    for sample in samples:
+        rows, errors = _compare_at(candidates, sample)
+        comparisons.extend(rows)
+        differences.extend(errors)
+    return comparisons, differences
+
+
+def _compare_at(candidates, now):
+    from .project_authorization import (
+        project_permission_scope,
+        reviewer_qualified,
+    )
+
+    users = list(User.objects.filter(is_active=True, is_superuser=False))
+    before, review = {}, {}
+    for user in users:
+        scopes = {}
+        legacy_scopes = {key: project_permission_scope(user, key, now=now) for key in PROJECT_CODES}
+        for key in (VIEW, CHANGE, MANAGE, DIRECT):
+            old = legacy_scopes[key]
+            if old == "none":
+                continue
+            for target, scope in mapped_operations(key, old, "allow"):
+                scopes[target] = _scope(_owners(scopes.get(target, "none")) | _owners(scope))
+        # Expansion of manage is removed by explicit VIEW/CHANGE denies in old runtime.
+        view, change = legacy_scopes[VIEW], legacy_scopes[CHANGE]
+        for key in VIEW_ACTIONS:
+            scopes[key] = view
+        for key in CHANGE_ACTIONS:
+            scopes[key] = change
+        for key in OWN_ACTIONS:
+            scopes[key] = "self" if "self" in _owners(view) else "none"
+        for key in CHANGE_DEPENDENT:
+            scopes[key] = change if legacy_scopes[MANAGE] != "none" else "none"
+        # Actual legacy adapter combinations. Management here requires manage,
+        # edit and view, not the initiation application's policy qualification.
+        for source, operations in FINANCIAL_MAPPINGS.items():
+            permitted = _owners(legacy_scopes[source]) & _owners(view)
+            if source != "annotation.view_settlement":
+                permitted &= _owners(legacy_scopes["annotation.view_settlement"])
+            for operation in operations:
+                scopes[operation] = _scope(permitted)
+        for key, operations in DJANGO_ACTIONS.items():
+            if user.has_perm(key):
+                scopes.update({operation: "all" for operation in operations})
+        review[user.pk] = reviewer_qualified(user, granular=False, now=now)
+        before[user.pk] = _domain_projection(scopes, review_qualified=review[user.pk], legacy=True)
+    comparisons, differences = [], []
+    with transaction.atomic():
+        materialize(candidates)
+        context = evaluation_context(now)
+        people = {p.pk: p for p in Person.objects.all()}
+        links = {link.user_id: link for link in context["links"].values()}
+        for user in users:
+            link = links.get(user.pk)
+            info = business_explanation(people[link.person_id], now, context) if link else None
+            scopes = (
+                {item["permission_code"]: item["effective_scope"] for item in info["operations"]}
+                if info and info["login_ready"]
+                else {}
+            )
+            after = _domain_projection(
+                scopes, review_qualified=reviewer_qualified(user, granular=True, now=now)
+            )
+            if any(value != "none" for value in before[user.pk].values()) or any(
+                value != "none" for value in after.values()
+            ):
+                comparisons.append(
+                    dict(
+                        user_id=user.pk,
+                        evaluated_at=now.isoformat(),
+                        before=before[user.pk],
+                        after=after,
+                    )
+                )
+            for operation in BUSINESS_CATALOG:
+                if before[user.pk][operation] != after[operation]:
+                    differences.append(
+                        dict(
+                            user_id=user.pk,
+                            evaluated_at=now.isoformat(),
+                            permission_code=operation,
+                            before=before[user.pk][operation],
+                            after=after[operation],
+                            reason="effective_runtime_difference",
+                        )
+                    )
+        transaction.set_rollback(True)
+    return comparisons, differences
+
+
+@transaction.atomic
+def preview_permission_conversion(actor):
+    actor = require_admin(actor)
+    lock_configuration()
+    require_admin(actor)
+    state = BusinessPermissionCutover.objects.get(pk=1)
+    if state.mode != "LEGACY":
+        raise HttpError(409, "业务权限已经切换")
+    now = timezone.now()
+    report = build_report(now)
+    fingerprint = configuration_fingerprint(now)
+    version = revision().version
+    report.update(fingerprint=fingerprint, revision=version, mode=state.mode)
+    report["preview_token"] = signing.dumps(
+        dict(actor_id=actor.pk, fingerprint=fingerprint, revision=version, batch_id=str(uuid4())),
+        salt=SALT,
+    )
+    return report
+
+
+def materialize(candidates):
+    permissions = {code(p): p for p in Permission.objects.select_related("content_type")}
+    # Keep old sources intact and read-only. Only explicit copies participate in new decisions.
+    PermissionScope.objects.filter(
+        permission__in=[
+            permissions[c] for c in PROJECT_CODES | DJANGO_ACTIONS.keys() | BUSINESS_CATALOG.keys()
+        ]
+    ).update(is_legacy_source=True)
+    AuthorizationBinding.objects.filter(scopes__is_legacy_source=True).update(is_legacy_source=True)
+    for item in candidates:
+        origin = f"{item['source_type']}:{item['source_id']}"
+        binding = None
+        source = (
+            PermissionScope.objects.get(pk=item["source_id"])
+            if item["source_type"] == "scope"
+            else None
+        )
+        if source and source.binding_id:
+            original = source.binding
+            binding = AuthorizationBinding.objects.create(
+                role=original.role,
+                target_type=original.target_type,
+                department_id=original.department_id,
+                position_id=original.position_id,
+                person_id=original.person_id,
+                include_descendants=original.include_descendants,
+                is_active=original.is_active,
+                valid_from=original.valid_from,
+                valid_until=original.valid_until,
+                reason=f"Permission conversion of binding {original.pk}, scope {source.pk}",
+            )
+        for operation in item["operations"]:
+            permission = permissions[operation["permission_code"]]
+            if binding:
+                binding.role.permissions.add(permission)
+            PermissionScope.objects.create(
+                binding=binding,
+                person_id=None if binding else item["person_id"],
+                permission=permission,
+                scope=operation["scope"],
+                effect=item["effect"],
+                is_active=item["is_active"],
+                valid_from=source.valid_from if source else None,
+                valid_until=source.valid_until if source else None,
+                reason=f"Converted {origin} {item['permission_code']}",
+            )
+
+
+@transaction.atomic
+def apply_permission_conversion(actor, *, preview_token: str, reason: str):
+    actor = require_admin(actor)
+    if not isinstance(reason, str) or not reason.strip() or len(reason) > 1000:
+        raise HttpError(422, "切换原因必填且不超过1000字")
+    try:
+        payload = signing.loads(preview_token, salt=SALT)
+    except signing.BadSignature:
+        raise HttpError(409, "预览已失效，请重新预览") from None
+    if payload.get("actor_id") != actor.pk:
+        raise HttpError(409, "预览操作者不匹配")
+    lock_configuration()
+    require_admin(actor)
+    state = BusinessPermissionCutover.objects.select_for_update().get(pk=1)
+    digest = hashlib.sha256(preview_token.encode()).hexdigest()
+    if state.mode == "GRANULAR":
+        if state.preview_digest == digest:
+            return dict(
+                batch_id=str(state.batch_id), revision=state.applied_revision, mode=state.mode
+            )
+        raise HttpError(409, "业务权限已经由其他批次切换")
+    try:
+        signing.loads(preview_token, salt=SALT, max_age=300)
+    except signing.BadSignature:
+        raise HttpError(409, "预览已失效，请重新预览") from None
+    now = timezone.now()
+    rev = revision()
+    if (
+        payload.get("fingerprint") != configuration_fingerprint(now)
+        or payload.get("revision") != rev.version
+    ):
+        raise HttpError(409, "配置、身份、任职、策略或有效期已变化，请重新预览")
+    report = build_report(now)
+    if report["blocked_reasons"] or report["pending_integrations"]:
+        raise HttpError(409, "存在无法等价的授权或尚未接入的业务操作，禁止切换")
+    materialize(report["candidate_sources"])
+    rev.version += 1
+    rev.save(update_fields=["version"])
+    state.mode = "GRANULAR"
+    state.batch_id = payload["batch_id"]
+    state.preview_digest = digest
+    state.applied_revision = rev.version
+    state.mapping = report
+    state.save()
+    result = dict(batch_id=str(state.batch_id), revision=rev.version, mode=state.mode)
+    record_business_operation(
+        actor=actor,
+        action="authorization.permissions_converted",
+        object_type="authorization",
+        object_id=1,
+        after={"configuration": result},
+        reason=reason.strip(),
+    )
+    return result

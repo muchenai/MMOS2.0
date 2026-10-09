@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
+import { legacyCapabilities } from "../../test/fixtures";
 
 vi.mock("./ProjectDetail", () => {
   throw new Error("Requirement navigation must not import the project detail page");
@@ -13,6 +14,7 @@ vi.mock("../../shared/api/client", () => ({
 it("opens the requirement list without loading project detail code", async () => {
   const { default: BusinessPages } = await import("./BusinessPages");
   render(<BusinessPages path="/requirements" navigate={vi.fn()} userId={1} capabilities={{
+    ...legacyCapabilities,
     can_view_projects: true,
     can_edit_projects: false,
     can_direct_create_project: false,

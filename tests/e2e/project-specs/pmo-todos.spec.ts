@@ -13,7 +13,7 @@ async function session(browser: Browser, role: string) {
 
 async function write(context: BrowserContext, path: string, data: unknown, method = "POST") {
   const csrf = (await context.cookies()).find((cookie) => cookie.name === "erp_csrftoken")!;
-  const response = await context.request.fetch(path, { method, data, headers: { "X-CSRFToken": csrf.value, Origin: `http://127.0.0.1:${process.env.PROJECT_E2E_WEB_PORT ?? "4175"}` } });
+  const response = await context.request.fetch(path, { method, data, headers: { "X-CSRFToken": csrf.value, Origin: `http://127.0.0.1:${process.env.PROJECT_E2E_FRONTEND_PORT}` } });
   expect(response.status(), await response.text()).toBe(200);
   return response.json();
 }
@@ -155,7 +155,14 @@ test("PM review, failed trial retrospective, and PMO direct initiation", async (
     await expect.poll(async () =>
       (await (await pmo.request.get(`${base}projects/${directResult.project_id}`)).json()).status
     ).toBe("QUOTING");
+    const quotationsLoaded = pmoPage.waitForResponse(response => {
+      const url = new URL(response.url());
+      return url.pathname === `${base}projects` && url.searchParams.get("status") === "QUOTING" && response.request().method() === "GET";
+    });
     await pmoPage.goto("/quotations");
+    const quotationsResponse = await quotationsLoaded;
+    expect(quotationsResponse.status()).toBe(200);
+    await quotationsResponse.finished();
     await expect(pmoPage.getByText("PMO直接立项验收项目")).toBeVisible();
     const initiated = await (await pmo.request.get("/api/v1/approvals/todos?tab=INITIATED")).json();
     expect(initiated.items.some((row: { application_id: number }) => row.application_id === direct.id)).toBe(false);

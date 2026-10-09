@@ -1,3 +1,4 @@
+import { legacyCapabilities } from "../test/fixtures";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
@@ -20,6 +21,7 @@ const authorized = {
   },
 };
 const pmCapabilities = {
+  ...legacyCapabilities,
   can_view_projects: true,
   can_edit_projects: true,
   manage_all_projects: false,

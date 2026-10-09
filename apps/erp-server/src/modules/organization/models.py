@@ -15,7 +15,14 @@ class Organization(models.Model):
 
     class Meta:
         db_table = "organization"
-        permissions = [("manage_structure", "维护组织和职位结构")]
+        permissions = [
+            ("manage_structure", "维护组织和职位结构"),
+            ("view_departments", "查看部门"),
+            ("create_department", "新增部门"),
+            ("edit_department", "编辑部门资料"),
+            ("reparent_department", "调整部门层级"),
+            ("set_department_status", "启停部门"),
+        ]
 
     def __str__(self):
         return f"{self.organization_code} {self.organization_name}"
@@ -32,6 +39,14 @@ class Position(models.Model):
     status = models.CharField(max_length=16, default="ACTIVE")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        permissions = [
+            ("view_positions", "查看职位"),
+            ("create_position", "新增职位"),
+            ("edit_position", "编辑职位资料"),
+            ("set_position_status", "启停职位"),
+        ]
 
     def __str__(self):
         return f"{self.position_code} {self.position_name}"

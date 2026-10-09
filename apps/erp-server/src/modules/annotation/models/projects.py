@@ -58,6 +58,18 @@ class Project(models.Model):
         permissions = [
             ("manage_all_projects", "PMO 全量管理项目和需求"),
             ("direct_create_project", "直接立项"),
+            ("view_project_history", "查看项目历史"),
+            ("edit_project_basics", "维护基础资料"),
+            ("update_project_progress", "更新项目进展"),
+            ("reassign_project", "改派 PM"),
+            ("void_project", "作废项目"),
+            ("view_settlement_summary", "查看财务汇总"),
+            ("establish_project", "确认立项"),
+            ("start_project_execution", "开始执行"),
+            ("request_final_acceptance", "发起最终验收"),
+            ("reopen_project_execution", "退回执行"),
+            ("start_project_settlement", "进入结算"),
+            ("close_project", "结项"),
         ]
         constraints = [
             models.CheckConstraint(
@@ -136,6 +148,14 @@ class ProjectRequirement(models.Model):
 
     class Meta:
         db_table = "project_requirement"
+        permissions = [
+            ("view_available_requirements", "查看可承接需求"),
+            ("view_all_requirements", "查看全部需求"),
+            ("create_requirement", "新建需求"),
+            ("edit_requirement", "编辑需求"),
+            ("submit_requirement", "提交需求"),
+            ("claim_requirement", "承接需求"),
+        ]
 
     def __str__(self):
         return f"ProjectRequirement:{self.pk}"
@@ -172,6 +192,15 @@ class ProjectInitiationRequest(models.Model):
 
     class Meta:
         db_table = "project_initiation_request"
+        permissions = [
+            ("view_application", "查看申请"),
+            ("edit_application", "编辑申请"),
+            ("submit_application", "提交审核"),
+            ("withdraw_application", "撤回本人申请"),
+            ("force_withdraw_application", "强制撤回申请"),
+            ("approve_application", "审核通过"),
+            ("return_application", "审核退回"),
+        ]
         constraints = [
             models.UniqueConstraint(
                 fields=["actor", "idempotency_key"], name="project_creation_actor_key_uq"

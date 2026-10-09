@@ -1,0 +1,103 @@
+"""Scoped minimum candidates for invoice registration and receipt allocation."""
+
+from django.db.models import DecimalField, F, OuterRef, Q, Subquery, Sum, Value
+from django.db.models.functions import Coalesce
+from django.shortcuts import get_object_or_404
+from ninja.errors import HttpError
+
+from ..models.acceptance import AcceptanceBatch
+from ..models.settlement import InvoiceAllocation, ReceiptAllocation, SettlementReceivable
+from .access import visible_projects
+from .settlement_access import operation_rows
+from .settlements import FINANCIAL_PROJECT_STATUSES, ZERO, _actor
+
+
+def _project(actor, project_id, action, offset, limit):
+    if project_id <= 0 or offset < 0 or not 1 <= limit <= 100:
+        raise HttpError(422, "项目、分页参数无效")
+    rows = operation_rows(actor, visible_projects(actor), "annotation." + action, "pm_id")
+    return get_object_or_404(rows, pk=project_id)
+
+
+def _amount(query, group):
+    money = DecimalField(max_digits=18, decimal_places=2)
+    total = query.order_by().values(group).annotate(total=Sum("amount")).values("total")
+    return Coalesce(Subquery(total, output_field=money), Value(ZERO), output_field=money)
+
+
+def _sequence(text):
+    # A PositiveIntegerField uses PostgreSQL's signed 32-bit integer range.
+    if not text.isdecimal() or len(text) > 10:
+        return None
+    sequence = int(text)
+    return sequence if sequence <= 2147483647 else None
+
+
+def settlement_invoice_options(actor, *, project_id, search="", offset=0, limit=50):
+    actor = _actor(actor)
+    project = _project(actor, project_id, "create_settlement_invoice", offset, limit)
+    rows = AcceptanceBatch.objects.filter(
+        project=project, project__status__in=FINANCIAL_PROJECT_STATUSES
+    ).exclude(status="VOIDED")
+    billed = InvoiceAllocation.objects.filter(batch_id=OuterRef("pk"), invoice__status="ISSUED")
+    rows = rows.annotate(allocated_amount=_amount(billed, "batch_id")).filter(
+        amount__gt=F("allocated_amount")
+    )
+    if search.strip():
+        query = Q(title__icontains=search.strip())
+        sequence = _sequence(search.strip())
+        if sequence is not None:
+            query |= Q(sequence=sequence)
+        rows = rows.filter(query)
+    rows = rows.order_by("sequence", "pk")
+    return {
+        "count": rows.count(),
+        "items": [
+            {
+                "id": row.pk,
+                "sequence": row.sequence,
+                "title": row.title,
+                "available_amount": str(row.amount - row.allocated_amount),
+            }
+            for row in rows[offset : offset + limit]
+        ],
+    }
+
+
+def settlement_allocation_options(actor, *, project_id, search="", offset=0, limit=50):
+    actor = _actor(actor)
+    project = _project(actor, project_id, "allocate_settlement_receipt", offset, limit)
+    rows = SettlementReceivable.objects.filter(
+        project=project,
+        project__status__in=FINANCIAL_PROJECT_STATUSES,
+        invoice_allocation__invoice__status="ISSUED",
+    ).select_related("batch", "invoice_allocation__invoice")
+    paid = ReceiptAllocation.objects.filter(
+        receivable_id=OuterRef("pk"), status="POSTED", receipt__status="POSTED"
+    )
+    rows = rows.annotate(paid_amount=_amount(paid, "receivable_id")).filter(
+        amount__gt=F("paid_amount")
+    )
+    if search.strip():
+        query = Q(batch__title__icontains=search.strip()) | Q(
+            invoice_allocation__invoice__invoice_no__icontains=search.strip()
+        )
+        sequence = _sequence(search.strip())
+        if sequence is not None:
+            query |= Q(batch__sequence=sequence)
+        rows = rows.filter(query)
+    rows = rows.order_by("pk")
+    return {
+        "count": rows.count(),
+        "items": [
+            {
+                "id": row.pk,
+                "label": (
+                    f"{row.invoice_allocation.invoice.invoice_no} · "
+                    f"第{row.batch.sequence}期 {row.batch.title}"
+                ),
+                "outstanding_amount": str(row.amount - row.paid_amount),
+            }
+            for row in rows[offset : offset + limit]
+        ],
+    }

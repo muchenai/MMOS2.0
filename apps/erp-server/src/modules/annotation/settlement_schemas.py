@@ -149,3 +149,26 @@ class SettlementReceiptPage(Schema):
 class SettlementReceivablePage(Schema):
     count: int
     items: list[SettlementReceivableOut]
+
+
+class SettlementInvoiceOption(Schema):
+    id: int
+    sequence: int
+    title: str
+    available_amount: str
+
+
+class SettlementInvoiceOptions(Schema):
+    count: int
+    items: list[SettlementInvoiceOption]
+
+
+class SettlementAllocationOption(Schema):
+    id: int
+    label: str
+    outstanding_amount: str
+
+
+class SettlementAllocationOptions(Schema):
+    count: int
+    items: list[SettlementAllocationOption]

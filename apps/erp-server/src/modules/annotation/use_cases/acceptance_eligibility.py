@@ -3,7 +3,12 @@
 from django.core.exceptions import PermissionDenied
 from django.db.models import Q
 
-from modules.iam.services import active_person_id, project_has_permission, project_permission_scope
+from modules.iam.services import (
+    active_person_id,
+    business_permissions_enabled,
+    project_has_permission,
+    project_permission_scope,
+)
 
 from .access import search_projects, visible_projects
 
@@ -17,6 +22,12 @@ def creation_status_allowed(project):
 
 
 def can_create_acceptance(actor, project):
+    if business_permissions_enabled():
+        from .settlement_access import operation_allowed
+
+        return creation_status_allowed(project) and operation_allowed(
+            actor, project, "annotation.create_acceptance"
+        )
     return creation_status_allowed(project) and project_has_permission(
         actor, "annotation.change_project", owner_person_id=project.pm_id
     )
@@ -24,7 +35,13 @@ def can_create_acceptance(actor, project):
 
 def acceptance_project_options(actor, *, search="", offset=0, limit=20):
     rows = visible_projects(actor)
-    scope = project_permission_scope(actor, "annotation.change_project")
+    if business_permissions_enabled():
+        from .settlement_access import operation_rows
+
+        rows = operation_rows(actor, rows, "annotation.create_acceptance", "pm_id")
+        scope = "all"
+    else:
+        scope = project_permission_scope(actor, "annotation.change_project")
     person_id = active_person_id(actor)
     if scope == "none":
         raise PermissionDenied

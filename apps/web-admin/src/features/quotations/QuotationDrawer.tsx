@@ -68,7 +68,7 @@ function Content({ projectId, onChanged }: { projectId: number; onChanged: () =>
     {canWrite && (!quote || editing || quote.status === "DRAFT") ? <section><Typography.Title level={5}>报价内容</Typography.Title><QuotationForm key={`${quote?.quote_id ?? "new"}-${quote?.version ?? 0}`} context={context} onChanged={changed} onDenied={state.deny} onCancel={quote && quote.status !== "DRAFT" ? () => setEditing(false) : undefined} /></section> : quote && <section>
       <Typography.Title level={5}>当前报价</Typography.Title><QuotationReadOnly quote={quote} />
       <QuotationActions quote={quote} onChanged={changed} onDenied={state.deny} />
-      {quote.status === "SUCCEEDED" && project.status === "ESTABLISHED" && <ProjectLifecycle projectId={projectId} actions={["START", "UPDATE_PLAN"]} onChanged={changed} onDenied={state.deny} />}
+      {quote.status === "SUCCEEDED" && project.status === "ESTABLISHED" && <ProjectLifecycle projectId={projectId} projectVersion={project.version} actions={project.lifecycle_actions as Schema["DeliveryAction"]["action"][]} onChanged={changed} onDenied={state.deny} />}
     </section>}
     {context.history.length > 0 && <section><Typography.Title level={5}>历史报价</Typography.Title>
       <Table<Schema["QuotationHistoryOut"]> size="small" rowKey="id" pagination={false} scroll={{ x: 600 }} dataSource={context.history} columns={[

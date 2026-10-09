@@ -8,7 +8,7 @@ import type { Acceptance } from "./api";
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PATCH: vi.fn() } }));
 const ok = (data: unknown) => ({ data, response: new Response() });
-const batch: Acceptance = { acceptance_id: 1, project_id: 3, project_code: "P3", project_name: "验收项目", project_status: "ACCEPTING", sequence: 2, title: "音频第二批", delivery_scope: "100条", amount: "120.00", material_url: "", is_final: true, status: "INTERNAL_APPROVED", version: 4, submission_number: 2, evidence_url: "", confirmed_on: null, recorded_by_id: 1, recorded_by_name: "测试人员", evidence_file_name: "", acceptance_file_name: "", created_at: "2026-09-30T00:00:00Z", updated_at: "2026-09-30T00:00:00Z", can_edit: false, can_submit: false, can_review: false, can_confirm: true, can_void: false, revisions: [], workflow_version: 1, acceptance_url: "", billing_error_code: "", can_retry_billing: false, can_withdraw: false, quantity_description: "", remarks: "", invoice_status: "NOT_APPLICABLE", receipt_status: "NOT_APPLICABLE" };
+const batch: Acceptance = { acceptance_id: 1, project_id: 3, project_code: "P3", project_name: "验收项目", project_status: "ACCEPTING", sequence: 2, title: "音频第二批", delivery_scope: "100条", amount: "120.00", material_url: "", is_final: true, status: "INTERNAL_APPROVED", version: 4, submission_number: 2, evidence_url: "", confirmed_on: null, recorded_by_id: 1, recorded_by_name: "测试人员", evidence_file_name: "", acceptance_file_name: "", created_at: "2026-09-30T00:00:00Z", updated_at: "2026-09-30T00:00:00Z", can_edit: false, can_submit: false, can_review: false, can_approve: false, can_return: false, can_customer_return: true, can_view_history: true, can_confirm: true, can_void: false, revisions: [], workflow_version: 1, acceptance_url: "", billing_error_code: "", can_retry_billing: false, can_withdraw: false, quantity_description: "", remarks: "", invoice_status: "NOT_APPLICABLE", receipt_status: "NOT_APPLICABLE" };
 beforeEach(() => { vi.clearAllMocks(); get.mockResolvedValue(ok({ count: 0, items: [] })); });
 it("filters acceptance workbench with server-wide counts and opens the project picker", async () => {
   get.mockImplementation(async (path: string) => ok(path.endsWith("/acceptances") ? { count: 1, summary: { ALL: 40, SUBMITTED: 30, NEEDS_CHANGES: 5, ACCEPTED: 5 }, items: [batch] } : { count: 0, items: [] }));
@@ -74,13 +74,13 @@ it("requires reversal reason and sends version with evidence", async () => {
 });
 
 it("allows allocating an existing advance to paginated same-project receivables", async () => {
-  get.mockResolvedValue(ok({ count: 1, items: [{ id: 22, invoice_no: "INV-22", batch_title: "首批", outstanding_amount: "200.00", due_date: "2026-09-30" }] }));
+  get.mockResolvedValue(ok({ count: 1, items: [{ id: 22, label: "INV-22 · 首批 · 到期 2026-09-30", outstanding_amount: "200.00" }] }));
   post.mockResolvedValue(ok({})); const changed = vi.fn();
   const receipt = { id: 6, project_id: 3, project_name: "项目", currency: "CNY" as const, amount: "100.00", status: "POSTED", version: 2, evidence_url: "https://example.com", reason: "", reversal_evidence_url: "", can_reverse: true, reference: "R-1", received_on: "2026-09-30", unallocated_amount: "100.00", can_allocate: true, allocations: [] };
   render(<FinanceEditor kind="receipt" receipt={receipt} onChanged={changed} onDenied={vi.fn()} />);
   fireEvent.click(screen.getByText("分配预收款")); fireEvent.click(screen.getByText("添加分配"));
   const source = await screen.findByRole("combobox", { name: "应收款" });
-  fireEvent.mouseDown(source); fireEvent.click(await screen.findByText("INV-22 · 首批 · 待收 CNY 200.00 · 到期 2026-09-30"));
+  fireEvent.mouseDown(source); fireEvent.click(await screen.findByText("INV-22 · 首批 · 到期 2026-09-30 · 待收 CNY 200.00"));
   fireEvent.change(screen.getByLabelText("本次分配金额（CNY）"), { target: { value: "120.00" } });
   fireEvent.click(screen.getByRole("button", { name: "保 存" }));
   await screen.findByText("分配合计不能超过可用收款金额"); expect(post).not.toHaveBeenCalled();

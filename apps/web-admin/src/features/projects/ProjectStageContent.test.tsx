@@ -3,10 +3,11 @@ import { beforeEach, expect, it, vi } from "vitest";
 import type { Project } from "./api";
 import { ProjectStageContent } from "./ProjectStageContent";
 import { ProjectHistoryPanel } from "./ProjectHistoryPanel";
-const { get } = vi.hoisted(() => ({ get: vi.fn() }));
+import { projectFixture } from "../../test/fixtures";
+const { get, lifecycle } = vi.hoisted(() => ({ get: vi.fn(), lifecycle: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get } }));
-vi.mock("./ProjectLifecycle", () => ({ ProjectLifecycle: ({ actions }: { actions: string[] }) => <div>{actions.join(",")}</div> }));
-const project = { project_id: 12, project_name: "当前项目名", status: "CLOSED", version: 5, key_progress: "已交付", invoice_status: "HIDDEN" } as Project;
+vi.mock("./ProjectLifecycle", () => ({ ProjectLifecycle: (props: { actions: string[]; projectVersion: number }) => { lifecycle(props); return <div>{props.actions.join(",")}</div>; } }));
+const project: Project = { ...projectFixture, project_id: 12, project_name: "当前项目名", status: "CLOSED", version: 5, key_progress: "已交付", invoice_status: "HIDDEN", lifecycle_actions: ["ESTABLISH"] };
 const history = { application: { snapshot: { project_name: "原始项目名" }, created_at: "2026-01-01T00:00:00Z", actor_id: 1 }, statuses: [{ history_id: 1, from_status: "TRIAL", to_status: "QUOTING", changed_at: "2026-01-02T00:00:00Z", reason: "试标成功" }], operations: [{ id: 1, action: "project.delivery", created_at: "2026-01-03T00:00:00Z", before: {}, after: { evidence: { internal_approval_url: "https://example.com/internal", customer_confirmation_url: "https://example.com/customer", archive_url: "https://example.com/archive" } } }] };
 beforeEach(() => { vi.clearAllMocks(); get.mockResolvedValue({ data: history, response: new Response() }); });
 function mount(stageKey: Parameters<typeof ProjectStageContent>[0]["stageKey"]) { const navigate = vi.fn(); const onDenied = vi.fn(); render(<ProjectStageContent project={project} stageKey={stageKey} navigate={navigate} onChanged={vi.fn()} onDenied={onDenied} />); return { navigate, onDenied }; }
@@ -41,4 +42,11 @@ it("propagates history authorization denial to the detail shell", async () => {
   get.mockResolvedValue({ error: { detail: "Forbidden" }, response: new Response(null, { status: 403 }) });
   const { onDenied } = mount("quotation");
   await screen.findByText("当前无权访问或记录不存在，已清除页面资料。"); expect(onDenied).toHaveBeenCalled();
+});
+
+it("passes current project version and only stage actions also granted on the project", () => {
+  render(<ProjectStageContent project={{ ...project, lifecycle_actions: ["START", "CLOSE"] }} stageKey="execution" navigate={vi.fn()} onChanged={vi.fn()} onDenied={vi.fn()} />);
+  expect(lifecycle).toHaveBeenCalledWith(expect.objectContaining({ projectId: 12, projectVersion: 5, actions: ["START"] }));
+  expect(screen.queryByText("FINAL_REVIEW")).not.toBeInTheDocument();
+  expect(screen.queryByText("CLOSE")).not.toBeInTheDocument();
 });

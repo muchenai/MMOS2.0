@@ -24,6 +24,10 @@ def initialize_project_roles():
             "annotation.manage_customers",
         ),
     }
+    from .business_authorization import business_permissions_enabled
+
+    if business_permissions_enabled():
+        return list(roles)
     for name, permissions in roles.items():
         group, _ = Group.objects.get_or_create(name=name)
         for label in permissions:
