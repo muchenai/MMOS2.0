@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Button, Descriptions, Input, Pagination, Space, Table, Tag, Tabs } from "antd";
+import { Descriptions, Input, Pagination, Space, Table, Tag, Tabs } from "antd";
 import { EntityListPage } from "@mmos/ui";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
@@ -30,7 +30,7 @@ function InvoiceRecords({ canManage, projectId, onChanged, onDenied }: ScopeProp
   useDenied(state.error, onDenied);
   const changed = () => { state.reload(); onChanged?.(); };
   const deny = (error: Error) => { state.deny(error); onDenied?.(error); };
-  const content = <>{filter.controls}<Space><Button onClick={state.reload}>刷新</Button>{canManage && state.data && <FinanceEditor projectId={projectId} kind="invoice" onChanged={changed} onDenied={deny} />}</Space>
+  const content = <>{filter.controls}<Space>{canManage && state.data && <FinanceEditor projectId={projectId} kind="invoice" onChanged={changed} onDenied={deny} />}</Space>
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <><Table<Invoice> rowKey="id" dataSource={state.data.items} pagination={false} scroll={{ x: 960 }} columns={[
       { title: "项目", dataIndex: "project_name" }, { title: "发票号码", dataIndex: "invoice_no" }, { title: "开票日期", dataIndex: "issued_on" }, { title: "金额（CNY）", dataIndex: "amount" }, { title: "状态", dataIndex: "status", render: status },
       { title: "操作", render: (_, row) => canManage && row.can_reverse && <ReverseButton kind="invoice" id={row.id} version={row.version} onChanged={changed} onDenied={deny} /> },
@@ -48,7 +48,7 @@ export function ReceiptList({ canRecord, projectId, onChanged, onDenied }: Scope
   useDenied(state.error, onDenied);
   const changed = () => { state.reload(); onChanged?.(); };
   const deny = (error: Error) => { state.deny(error); onDenied?.(error); };
-  return <>{filter.controls}<Space><Button onClick={state.reload}>刷新</Button>{canRecord && state.data && <FinanceEditor projectId={projectId} kind="receipt" onChanged={changed} onDenied={deny} />}</Space>
+  return <>{filter.controls}<Space>{canRecord && state.data && <FinanceEditor projectId={projectId} kind="receipt" onChanged={changed} onDenied={deny} />}</Space>
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <><Table<Receipt> rowKey="id" dataSource={state.data.items} pagination={false} scroll={{ x: 1050 }} columns={[
       { title: "项目", dataIndex: "project_name" }, { title: "流水号", dataIndex: "reference" }, { title: "收款日期", dataIndex: "received_on" }, { title: "实收金额（CNY）", dataIndex: "amount" }, { title: "未分配（CNY）", dataIndex: "unallocated_amount" }, { title: "状态", dataIndex: "status", render: status },
       { title: "操作", render: (_, row) => <Space>{canRecord && row.can_allocate && <FinanceEditor projectId={projectId} kind="receipt" receipt={row} onChanged={changed} onDenied={deny} />}{canRecord && row.can_reverse && <ReverseButton kind="receipt" id={row.id} version={row.version} onChanged={changed} onDenied={deny} />}</Space> },
@@ -60,7 +60,7 @@ export function ReceivableList({ projectId, onDenied }: ScopeProps = {}) {
   const filter = useFilters(projectId);
   const state = useResource(useCallback((signal: AbortSignal) => settlementApi.receivables({ search: filter.search, project_id: filter.projectId, offset: (filter.page - 1) * 20, limit: 20 }, signal), [filter.search, filter.projectId, filter.page]));
   useDenied(state.error, onDenied);
-  return <>{filter.controls}<Button onClick={state.reload}>刷新</Button>{!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <><Table<Receivable> rowKey="id" dataSource={state.data.items} pagination={false} scroll={{ x: 1100 }} columns={[
+  return <>{filter.controls}{!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <><Table<Receivable> rowKey="id" dataSource={state.data.items} pagination={false} scroll={{ x: 1100 }} columns={[
     { title: "项目", dataIndex: "project_name" }, { title: "发票", dataIndex: "invoice_no" }, { title: "批次", dataIndex: "batch_title" }, { title: "到期日", dataIndex: "due_date" }, { title: "应收（CNY）", dataIndex: "amount" }, { title: "已核销（CNY）", dataIndex: "received_amount" }, { title: "待收（CNY）", dataIndex: "outstanding_amount" }, { title: "逾期（CNY）", dataIndex: "overdue_amount", render: (value, row) => <Tag color={row.is_overdue ? "red" : "default"}>{value}</Tag> },
   ]} /><Pagination current={filter.page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={filter.setPage} /></>}</>;
 }

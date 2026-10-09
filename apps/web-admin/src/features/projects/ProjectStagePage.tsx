@@ -34,7 +34,7 @@ export function ProjectStagePage({ id, stageKey, navigate }: {
     actions={<Space wrap>
       <Button onClick={() => navigate("/projects")}>返回项目主库</Button>
       <Button onClick={() => navigate(`/projects/${id}`)}>项目详情</Button>
-      <Button onClick={state.reload}>刷新</Button>
+
     </Space>}
   >
     <div className="project-stage-navigation">

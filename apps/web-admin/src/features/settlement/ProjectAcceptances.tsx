@@ -1,5 +1,5 @@
 import { useCallback, useEffect } from "react";
-import { Button, Space } from "antd";
+import { Space } from "antd";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
 import { ApiError, type Project } from "../projects/api";
@@ -14,7 +14,7 @@ export function ProjectAcceptances({ projectId, workflowVersion = 1, projectSour
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   const refresh = () => { state.reload(); onChanged(); };
   return <><Space wrap style={{ marginBottom: 16 }}>
-    <Button onClick={state.reload}>刷新验收</Button>
+
     {state.data.can_create_acceptance && (workflowVersion === 2 ? <AcceptanceV2Editor projectId={projectId} projectSource={projectSource} acceptanceSource={state.data.acceptance_source} onChanged={refresh} onDenied={state.deny} /> : <AcceptanceEditor projectId={projectId} onChanged={refresh} onDenied={state.deny} />)}
   </Space><AcceptanceTable projectScoped items={state.data.batches} navigate={navigate} onChanged={refresh} onDenied={state.deny} /></>;
 }

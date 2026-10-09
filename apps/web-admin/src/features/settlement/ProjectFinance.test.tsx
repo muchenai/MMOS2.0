@@ -63,12 +63,12 @@ it("locks invoice project for both allocation candidates and the submitted invoi
   expect(get).toHaveBeenCalledWith(expect.stringContaining("/acceptances"), expect.objectContaining({ params: { query: expect.objectContaining({ project_id: 7 }) } }));
 });
 
-it("keeps the selected ledger after refreshing totals", async () => {
-  render(<ProjectFinance projectId={7} />);
+it("keeps the selected ledger while loading another project", async () => {
+  const { rerender } = render(<ProjectFinance projectId={7} />);
   await screen.findByText("345.67");
   fireEvent.click(screen.getByRole("tab", { name: "收款台账" }));
   await screen.findByRole("columnheader", { name: "流水号" });
-  fireEvent.click(screen.getByText("刷新财务汇总"));
+  rerender(<ProjectFinance projectId={8} />);
   await screen.findByRole("columnheader", { name: "流水号" });
   expect(screen.getByRole("tab", { name: "收款台账" })).toHaveAttribute("aria-selected", "true");
 });

@@ -206,7 +206,7 @@ it.each([
 
     // A subsequent successful read must not resurrect the discarded editor copy.
     denied = false;
-    fireEvent.click(screen.getByRole("button", { name: /^刷\s*新$/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^重\s*试$/ }));
     expect(
       await screen.findByRole("button", { name: kind === "customers" ? "管理客户" : "编辑人员" }),
     ).toBeInTheDocument();

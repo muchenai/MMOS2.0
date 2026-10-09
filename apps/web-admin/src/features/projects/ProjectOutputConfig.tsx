@@ -15,7 +15,7 @@ export function ProjectOutputConfig({ projectId }: { projectId: number }) {
     <Form key={config.version} layout="vertical" initialValues={{ table_url: config.table_url }} onFinish={(values: { table_url: string }) => void mutation.run(() => result(erpApi.PUT("/api/v1/annotation-projects/projects/{project_id}/output-config", { params: { path: { project_id: projectId } }, body: { version: config.version, table_url: values.table_url || "" } })), state.reload)}>
       <Form.Item name="table_url" label="飞书产出表格链接" rules={[{ max: 2000, message: "链接不能超过 2000 字" }]}><Input disabled={!config.can_edit || mutation.pending} placeholder="https://…feishu.cn/base/…" /></Form.Item>
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
-      <Space>{config.can_edit && <Button htmlType="submit" loading={mutation.pending}>保存产出配置</Button>}<Button onClick={state.reload}>刷新配置</Button></Space>
+      <Space>{config.can_edit && <Button htmlType="submit" loading={mutation.pending}>保存产出配置</Button>}</Space>
     </Form>
   </Card>;
 }

@@ -12,7 +12,7 @@ function NotificationTable({ navigate }: { navigate: (path: string) => void }) {
   const mutation = useMutation(state.deny);
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   return <Space orientation="vertical" style={{ width: "100%" }}>
-    <Button onClick={state.reload}>刷新通知（{state.data.unread_count} 条未读）</Button>
+    <span>{state.data.unread_count} 条未读通知</span>
     {mutation.error && <Alert type="error" title={mutation.error.message} />}
     <Table rowKey="id" dataSource={state.data.items} scroll={{ x: 700 }} pagination={{ current: page, pageSize: 20, total: state.data.count, onChange: setPage, showSizeChanger: false }} columns={[
       { title: "项目", dataIndex: "project_name" },

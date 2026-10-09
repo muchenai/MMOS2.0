@@ -69,7 +69,7 @@ export function RequirementsList({
             state.reload();
           }}
         />
-        <Button onClick={state.reload}>刷新列表</Button>
+
       </FilterPanel>
       {!state.data ? (
         state.loading ? <RequirementTableLoading readOnly={readOnly} /> :

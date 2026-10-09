@@ -159,7 +159,7 @@ it("clears loaded form on 403", async () => {
 
 it("retries failed loading and renders empty state", async () => {
   get.mockRejectedValueOnce(new Error("列表加载失败")); get.mockResolvedValue(ok({ count: 0, summary: {}, items: [] }));
-  mount(); await screen.findByText("列表加载失败"); fireEvent.click(screen.getByRole("button", { name: /^刷\s*新$/ })); expect(await screen.findByText("暂无报价项目")).toBeInTheDocument();
+  mount(); await screen.findByText("列表加载失败"); fireEvent.click(screen.getByRole("button", { name: /^重\s*试$/ })); expect(await screen.findByText("暂无报价项目")).toBeInTheDocument();
 });
 
 it("saves an incomplete draft", async () => {

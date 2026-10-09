@@ -19,7 +19,7 @@ export function ResourceState({
           ? "当前无权访问或记录不存在，已清除页面资料。"
           : error.message
       }
-      action={<Button onClick={reload}>刷新</Button>}
+      action={<Button onClick={reload}>重试</Button>}
     />
   );
 }

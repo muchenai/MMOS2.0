@@ -260,14 +260,7 @@ function LoadedMasterDataPage({
           defaultValue={search}
           onSearch={onSearch}
         />
-        <Button
-          onClick={() => {
-            setEdit(undefined);
-            state.reload();
-          }}
-        >
-          刷新列表
-        </Button>
+
       </FilterPanel>
       <Table<Row>
         rowKey="id"

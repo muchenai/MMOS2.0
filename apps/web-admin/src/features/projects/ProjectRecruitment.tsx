@@ -16,7 +16,7 @@ export function ProjectRecruitment({ projectId, canEdit, operating }: {
   const [form] = Form.useForm<{ headcount: number; requirement_text: string }>();
   const attempt = useRef<{ content: string; key: string } | null>(null);
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
-  return <Card title="执行招聘" size="small" extra={<Button onClick={state.reload}>刷新</Button>}>
+  return <Card title="执行招聘" size="small" >
     <Alert type="info" showIcon title="招聘需求同步" description="需求先保存在系统中，是否发送以投递状态为准；外部接口未配置时显示“未配置”。" />
     {canEdit && operating && <Form form={form} layout="vertical" onFinish={(values) => {
       const content = JSON.stringify(values);

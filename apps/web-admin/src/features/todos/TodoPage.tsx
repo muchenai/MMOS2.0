@@ -38,7 +38,7 @@ function AcceptanceTodo({ task, navigate, reload, deny }: { task: Schema["Accept
     const period = start !== (task.acceptance.period_start || "") || end !== (task.acceptance.period_end || "") ? { period_start: start || null, period_end: end || null } : {};
     void mutation.run(() => todoApi.review(task.id, task.acceptance.version, decision, reason, period), () => { refreshTodos(); reload(); });
   };
-  return <ObjectDetailPage title={task.title} description="验收审核 · 以本次提交快照为准" actions={<Space><Button onClick={() => navigate("/todos")}>返回待办中心</Button><Button onClick={reload}>刷新待办</Button>{task.project_id && <Button onClick={() => navigate(`/projects/${task.project_id}/acceptances`)}>查看项目验收</Button>}</Space>}>
+  return <ObjectDetailPage title={task.title} description="验收审核 · 以本次提交快照为准" actions={<Space><Button onClick={() => navigate("/todos")}>返回待办中心</Button>{task.project_id && <Button onClick={() => navigate(`/projects/${task.project_id}/acceptances`)}>查看项目验收</Button>}</Space>}>
     <Descriptions bordered items={[{ key: "status", label: "待办状态", children: <EnumTag domain="todo" value={task.status} /> }, { key: "initiator", label: "发起人", children: task.initiator_name }, { key: "created", label: "提交时间", children: date(task.created_at) }, { key: "handled", label: "处理时间", children: date(task.handled_at) }]} />
     <Typography.Title level={4}>提交快照</Typography.Title>
     <Descriptions bordered column={2} items={[
@@ -85,7 +85,7 @@ function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => 
       () => { refreshTodos(); state.reload(); },
     );
   };
-  return <ObjectDetailPage title={task.title} description={`${quotationTask ? "报价审核" : "立项审核"} · 第 ${task.round} 次提交`} actions={<Space><Button onClick={() => navigate("/todos")}>返回待办中心</Button><Button onClick={state.reload}>刷新待办</Button>{quotationTask && task.project_id && <Button onClick={() => navigate(`/quotations/${task.project_id}`)}>查看项目报价</Button>}</Space>}>
+  return <ObjectDetailPage title={task.title} description={`${quotationTask ? "报价审核" : "立项审核"} · 第 ${task.round} 次提交`} actions={<Space><Button onClick={() => navigate("/todos")}>返回待办中心</Button>{quotationTask && task.project_id && <Button onClick={() => navigate(`/quotations/${task.project_id}`)}>查看项目报价</Button>}</Space>}>
     <Descriptions bordered items={[
       { key: "status", label: "待办状态", children: <EnumTag domain="todo" value={task.status} /> },
       { key: "initiator", label: "发起人", children: task.initiator_name },
@@ -117,7 +117,7 @@ function TodoList({ navigate }: { navigate: (path: string) => void }) {
   const state = useResource(useCallback((signal: AbortSignal) => tab === "NOTIFICATIONS" ? Promise.resolve({ count: 0, items: [] }) : todoApi.list(tab, (page - 1) * 20, signal), [tab, page]));
   return <EntityListPage title="待办中心" description="查看立项、报价、验收审核及项目通知。">
     <Tabs activeKey={tab} onChange={(value) => { setTab(value as TodoTab | "NOTIFICATIONS"); setPage(1); }} items={[{ key: "PENDING", label: "待我处理" }, { key: "HANDLED", label: "我已处理" }, { key: "INITIATED", label: "我发起的" }, { key: "NOTIFICATIONS", label: "项目通知" }]} />
-    {tab === "NOTIFICATIONS" ? <ProjectNotifications navigate={navigate} /> : <><Button onClick={() => { state.reload(); refreshTodos(); }} style={{ marginBottom: 16 }}>刷新列表</Button>
+    {tab === "NOTIFICATIONS" ? <ProjectNotifications navigate={navigate} /> : <>
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table rowKey="id" dataSource={state.data.items} scroll={{ x: 700 }} pagination={{ current: page, pageSize: 20, total: state.data.count, showSizeChanger: false, onChange: setPage }} columns={[
       { title: "项目名称", dataIndex: "title" },
       { title: "类型", render: (_, row) => <ValueTag label={row.type === "PROJECT_QUOTATION" ? "报价审核" : row.type === "PROJECT_ACCEPTANCE" ? "验收审核" : "立项审核"} /> },

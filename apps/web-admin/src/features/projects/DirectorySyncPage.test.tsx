@@ -52,7 +52,7 @@ it("syncs Feishu accounts from the latest complete preview", async () => {
   ));
 });
 
-it("pages a large personnel preview and keeps it usable after refresh", async () => {
+it("pages a large personnel preview in both directions without a refresh control", async () => {
   const largeBatch = { ...batch, items: Array.from({ length: 45 }, (_, index) => ({
     open_id: `open-${index}`, employee_no: `E${index}`, name: `人员${index}`, job_title: "", department_ids: [], classification: "MATCH", decision: "KEEP", chosen_department_id: null, chosen_position_id: null, chosen_position_name: null, person_id: index, status: "ACTIVE",
   })) };
@@ -64,7 +64,10 @@ it("pages a large personnel preview and keeps it usable after refresh", async ()
   expect(screen.queryByText("人员44")).not.toBeInTheDocument();
   fireEvent.click(screen.getByTitle("3"));
   expect(await screen.findByText("人员44")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "刷新批次" }));
+  expect(screen.queryByRole("button", { name: /刷新/ })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByTitle("1"));
+  expect(await screen.findByText("人员0")).toBeInTheDocument();
+  fireEvent.click(screen.getByTitle("3"));
   expect(await screen.findByText("人员44")).toBeInTheDocument();
 });
 

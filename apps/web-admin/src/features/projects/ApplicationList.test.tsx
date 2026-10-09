@@ -164,7 +164,7 @@ it("clears stale rows and offers retry when the next page fails", async () => {
   await act(async () => failSecondPage?.(new Error("第二页加载失败")));
   expect(await screen.findByText("第二页加载失败")).toBeInTheDocument();
   expect(screen.queryByText("语音标注试点")).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: /刷\s*新/ }));
+  fireEvent.click(screen.getByRole("button", { name: /重\s*试/ }));
   expect(await screen.findByText("重试后的项目")).toBeInTheDocument();
   expect(get).toHaveBeenCalledWith(
     "/api/v1/annotation-projects/applications/candidates",
@@ -183,6 +183,6 @@ it("offers retry after a failed request", async () => {
   render(<ApplicationList navigate={vi.fn()} />);
 
   expect(await screen.findByText("网络中断")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: /刷\s*新/ }));
+  fireEvent.click(screen.getByRole("button", { name: /重\s*试/ }));
   expect(await screen.findByText("语音标注试点")).toBeInTheDocument();
 });

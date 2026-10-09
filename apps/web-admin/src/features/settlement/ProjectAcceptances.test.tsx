@@ -42,11 +42,11 @@ it("refreshes parent and project batches after a command", async () => {
 it("clears an open drawer and notifies the parent after access is lost", async () => {
   get.mockResolvedValue(ok({ batches: [batch], can_create_acceptance: false }));
   const denied = vi.fn();
-  render(<ProjectAcceptances projectId={3} navigate={vi.fn()} onChanged={vi.fn()} onDenied={denied} />);
+  const { rerender } = render(<ProjectAcceptances projectId={3} navigate={vi.fn()} onChanged={vi.fn()} onDenied={denied} />);
   fireEvent.click(await screen.findByText("查看详情"));
   expect(screen.getByRole("dialog")).toHaveTextContent("私有交付范围");
   get.mockResolvedValue({ error: { detail: "无权限" }, response: new Response(null, { status: 403 }) });
-  fireEvent.click(screen.getByText("刷新验收"));
+  rerender(<ProjectAcceptances projectId={4} navigate={vi.fn()} onChanged={vi.fn()} onDenied={denied} />);
   await waitFor(() => expect(denied).toHaveBeenCalledOnce());
   expect(screen.queryByText("私有交付范围")).not.toBeInTheDocument();
   expect(screen.queryByText("第二批")).not.toBeInTheDocument();

@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { Alert, Button, Descriptions, Divider, Space, Table } from "antd";
+import { Alert, Descriptions, Divider, Space, Table } from "antd";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
 import { settlementApi } from "./api";
@@ -13,7 +13,7 @@ export function ProjectSettlement({ projectId, navigate, onChanged, onDenied }: 
   const data = state.data;
   const refresh = () => { state.reload(); onChanged(); };
   const pending = data.batches.filter((row) => row.status === "SUBMITTED" || row.status === "INTERNAL_APPROVED").map((row) => row.sequence);
-  return <><Divider titlePlacement="left">分批验收与结算</Divider><Space wrap><Button onClick={state.reload}>刷新验收与结算</Button>{data.can_create_acceptance && <AcceptanceEditor projectId={projectId} onChanged={refresh} onDenied={deny} />}</Space>
+  return <><Divider titlePlacement="left">分批验收与结算</Divider><Space wrap>{data.can_create_acceptance && <AcceptanceEditor projectId={projectId} onChanged={refresh} onDenied={deny} />}</Space>
     <Alert type="info" title={`验收：${data.acceptance_summary}；当前待处理批次：${pending.length ? pending.join("、") : "无"}`} />
     {data.can_view_finance && <Descriptions bordered column={3} items={[
       { key: "invoice", label: "开票状态", children: labels[data.invoice_status] ?? data.invoice_status }, { key: "receipt", label: "收款状态", children: labels[data.receipt_status] ?? data.receipt_status },

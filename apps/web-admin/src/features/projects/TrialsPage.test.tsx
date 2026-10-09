@@ -233,15 +233,16 @@ it("records a failure from the trial detail before retrospective material", asyn
   ));
 });
 
-it.each([403, 404, 500])("clears old detail when refresh returns %s", async (status) => {
+it.each([403, 404, 500])("clears old detail when a newly opened trial returns %s", async (status) => {
   get.mockResolvedValueOnce(ok(trial)).mockResolvedValueOnce({
     error: { detail: "不可访问" },
     response: new Response(null, { status }),
   });
-  render(<TrialDetail id={12} navigate={vi.fn()} />);
+  const { rerender } = render(<TrialDetail id={12} navigate={vi.fn()} />);
 
   expect(await screen.findByText("复核后更正")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "刷新试标" }));
+  expect(screen.queryByRole("button", { name: "刷新试标" })).not.toBeInTheDocument();
+  rerender(<TrialDetail id={13} navigate={vi.fn()} />);
   await waitFor(() => expect(screen.queryByText("复核后更正")).not.toBeInTheDocument());
   expect(await screen.findByRole("alert")).toBeInTheDocument();
   expect(screen.queryByText("复核后更正")).not.toBeInTheDocument();

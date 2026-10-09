@@ -33,7 +33,7 @@ export function QuotationForm({ context, onChanged, onDenied, onCancel }: { cont
     void mutation.run(async () => {
       if (!saved.current) return quotationApi.create({ ...fields, project_id: context.project_id, submit, idempotency_key: request.current.key });
       if (submitting.current) {
-        if (submitting.current.content !== content) throw new ApiError(409, "上次提交结果尚未确认，请先刷新报价");
+        if (submitting.current.content !== content) throw new ApiError(409, "上次提交结果尚未确认，请重新打开报价页面核实");
         return quotationApi.submit(saved.current.quote_id, submitting.current.version, submitting.current.key);
       }
       saved.current = await quotationApi.update(saved.current.quote_id, { ...fields, version: saved.current.version });

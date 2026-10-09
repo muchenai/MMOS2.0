@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Button, Descriptions, Table, Tabs } from "antd";
+import { Descriptions, Table, Tabs } from "antd";
 import { ApiError } from "../projects/api";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
@@ -22,7 +22,7 @@ export function ProjectFinance({ projectId, canManage = false, canRecord = false
   const data = state.data;
   const scope = { projectId, onDenied: deny, onChanged: state.reload };
   return <>
-    <Button onClick={state.reload}>刷新财务汇总</Button>
+
     <Descriptions bordered column={3} items={[
       { key: "invoice", label: "开票状态", children: labels[data.invoice_status] ?? data.invoice_status },
       { key: "receipt", label: "收款状态", children: labels[data.receipt_status] ?? data.receipt_status },

@@ -55,7 +55,7 @@ function Content({ projectId, onChanged }: { projectId: number; onChanged: () =>
   const canWrite = context.capabilities.can_create || context.capabilities.can_edit || context.capabilities.can_requote;
   const source = context.source;
   return <Space orientation="vertical" size="large" style={{ width: "100%" }}>
-    <Space wrap><Button onClick={() => { setEditing(false); setHistoryId(null); state.reload(); }}>刷新报价</Button>{canWrite && quote && quote.status !== "DRAFT" && !editing && <Button type="primary" onClick={() => { setHistoryId(null); setEditing(true); }}>提交项目报价</Button>}</Space>
+    <Space wrap>{canWrite && quote && quote.status !== "DRAFT" && !editing && <Button type="primary" onClick={() => { setHistoryId(null); setEditing(true); }}>提交项目报价</Button>}</Space>
     <section aria-label="项目关联字段">
       <Typography.Title level={5}>项目关联字段</Typography.Title>
       <dl className="quotation-source-grid">{[

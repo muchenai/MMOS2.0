@@ -91,7 +91,7 @@ test("quotation drafts, immutable returns, independent review and planned start 
     await pmoPage.getByLabel("处理原因", { exact: true }).fill("补充执行计划");
     const returned = pmoPage.waitForResponse(response => response.url().endsWith(`/quotations/${first.quote_id}/review`));
     await review.getByRole("button", { name: "退回报价", exact: true }).click(); expect((await returned).status()).toBe(200);
-    await pmPage.getByRole("button", { name: "刷新报价", exact: true }).click();
+    await pmPage.reload();
     await drawer.getByRole("button", { name: "提交项目报价", exact: true }).click();
     await expect(pmPage.getByLabel("项目计划", { exact: true })).toHaveValue("分两期执行的合成计划");
     await pmPage.getByLabel("单价", { exact: true }).fill("2.000001");
@@ -103,12 +103,13 @@ test("quotation drafts, immutable returns, independent review and planned start 
     await expect(pmoPage.getByText("2.000001", { exact: true })).toBeVisible();
     const approved = pmoPage.waitForResponse(response => /\/todos\/\d+\/review$/.test(new URL(response.url()).pathname));
     await pmoPage.getByRole("button", { name: "通过报价", exact: true }).click(); expect((await approved).status()).toBe(200);
-    await pmPage.getByRole("button", { name: "刷新报价", exact: true }).click();
+    await pmPage.reload();
     await drawer.getByRole("button", { name: "开始执行", exact: true }).click();
     await pmPage.getByLabel("操作说明", { exact: true }).fill("计划确认后执行");
     await pmPage.locator(".ant-modal").getByRole("button", { name: /^确\s*定$/ }).click();
     await expect(drawer.getByText("进行中", { exact: true })).toBeVisible();
-    await pmPage.getByRole("button", { name: "返回列表", exact: true }).click(); await expect(pmPage.getByRole("tab", { name: "待报价", exact: true })).toHaveAttribute("aria-selected", "true");
+    // Browser reload remounts the list with its default filter.
+    await pmPage.getByRole("button", { name: "返回列表", exact: true }).click(); await expect(pmPage.getByRole("tab", { name: "全部", exact: true })).toHaveAttribute("aria-selected", "true");
     await pmPage.goto(`/projects/${id}/stages/quotation`); await expect(pmPage.getByRole("button", { name: "登记报价确认", exact: true })).toHaveCount(0);
     await pmPage.goto("/projects");
     const stages = pmPage.getByRole("navigation", { name: `${title}的项目阶段`, exact: true });
@@ -125,13 +126,13 @@ test("quotation success without a plan starts execution automatically and revoke
     const id = await candidate(admin, pmo, pm, `无计划报价合成-${Date.now()}`);
     const page = await pm.newPage(); await page.goto(`/quotations/${id}`); await price(page, "3.5"); const quotation = await submit(page);
     const reviewed = await write(pmo, `${base}quotations/${quotation.quote_id}/review`, { version: quotation.version, decision: "APPROVE", reason: "合成审核" }); expect(reviewed.project_status).toBe("OPERATING");
-    await page.getByRole("button", { name: "刷新报价", exact: true }).click(); await expect(page.getByRole("region", { name: "项目报价", exact: true }).getByText("进行中", { exact: true })).toBeVisible();
+    await page.reload(); await expect(page.getByRole("region", { name: "项目报价", exact: true }).getByText("进行中", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "开始执行", exact: true })).toHaveCount(0);
     const project = await (await admin.request.get(`${base}projects/${id}`)).json();
     await write(admin, `${base}projects/${id}/reassign`, { version: project.version, pm_id: identities.pm2.person_id, reason: "合成权限收回" });
-    await page.getByRole("button", { name: "刷新报价", exact: true }).click(); await expect(page.getByText(/已清除页面资料/)).toBeVisible();
+    await page.reload(); await expect(page.getByText(/已清除页面资料/)).toBeVisible();
     await expect(page.getByRole("region", { name: "项目报价", exact: true }).getByText("项目关联字段", { exact: true })).toHaveCount(0);
-    await pm.clearCookies(); await page.getByRole("region", { name: "项目报价", exact: true }).getByRole("button", { name: /^刷\s*新$/ }).click();
+    await pm.clearCookies(); await page.getByRole("region", { name: "项目报价", exact: true }).getByRole("button", { name: /^重\s*试$/ }).click();
     await expect(page.getByRole("button", { name: "使用飞书登录", exact: true })).toBeVisible();
   } finally { await Promise.all([admin, pmo, pm].map(context => context.close())); }
 });

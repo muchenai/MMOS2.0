@@ -28,7 +28,7 @@ export function RequirementsListLoading({ readOnly = true }: { readOnly?: boolea
       <FilterPanel>
         {!readOnly && <Select disabled value="ALL" style={{ minWidth: 160 }} options={[{ value: "ALL", label: "全部状态" }]} />}
         <Input.Search disabled placeholder="搜索需求名称或需求 ID" />
-        <Button disabled>刷新列表</Button>
+
       </FilterPanel>
       <RequirementTableLoading readOnly={readOnly} />
     </EntityListPage>

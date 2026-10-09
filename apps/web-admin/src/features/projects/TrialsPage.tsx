@@ -106,7 +106,7 @@ export function TrialDetail({
       actions={
         <Space wrap>
           <Button onClick={() => navigate("/trials")}>返回试标列表</Button>
-          <Button onClick={state.reload}>刷新试标</Button>
+
           <TrialActions trial={trial} onChanged={state.reload} onDenied={state.deny} />
         </Space>
       }

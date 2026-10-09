@@ -140,7 +140,7 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
         <Button icon={<FilterOutlined aria-hidden />} aria-label="筛选" aria-expanded={showFilters} onClick={() => setShowFilters((current) => !current)}>筛选</Button>
         <Button icon={<SlidersOutlined rotate={90} aria-hidden />} onClick={() => { setDraftKeys(visibleKeys); setColumnsOpen(true); }}>列配置</Button>
       </>}
-      <Button onClick={state.reload}>刷新列表</Button>
+
     </FilterPanel>
     {!quoting && showFilters && <FilterPanel onClear={clear}>
       <Checkbox checked={filters.pending_acceptance ?? false} onChange={(e) => updateFilter("pending_acceptance", e.target.checked)}>有待处理验收</Checkbox>

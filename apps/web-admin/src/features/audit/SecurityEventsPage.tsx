@@ -59,7 +59,7 @@ export function SecurityEventsPage() {
     <EntityListPage
       title="安全审计"
       description="登录与授权操作记录，仅展示权限范围内的事件。"
-      actions={<Button onClick={reload}>刷新</Button>}
+
     >
       {state !== "ready" ? (
         <PageState
