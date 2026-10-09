@@ -198,6 +198,12 @@ __all__ = [
 ]
 
 
+def project_personnel(actor, project_id):
+    from .use_cases.project_personnel import project_personnel as execute
+
+    return execute(actor, project_id)
+
+
 def project_people_options(actor, project_id, **query):
     from .use_cases.project_people import project_people_options as execute
 

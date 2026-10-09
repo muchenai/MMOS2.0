@@ -76,6 +76,10 @@ export async function result<T>(
   return data;
 }
 export const api = {
+  projectPersonnel: (project_id: number, signal: AbortSignal) =>
+    result(erpApi.GET("/api/v1/annotation-projects/projects/{project_id}/personnel", {
+      params: { path: { project_id } }, signal,
+    })),
   projectPeople: (project_id: number, query: Query, signal: AbortSignal) =>
     result(erpApi.GET("/api/v1/annotation-projects/projects/{project_id}/people-options", {
       params: { path: { project_id }, query }, signal,

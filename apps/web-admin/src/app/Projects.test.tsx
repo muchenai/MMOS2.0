@@ -108,6 +108,7 @@ beforeEach(() => {
     if (path.endsWith("capabilities")) return ok(capabilities);
     if (path.endsWith("/settlement-summary")) return ok({ project_id: 1, project_status: "WAITING_TRIAL", project_version: 1, acceptance_summary: "无验收批次", invoice_status: "HIDDEN", receipt_status: "HIDDEN", accepted_amount: null, invoiced_amount: null, received_amount: null, outstanding_amount: null, overdue_amount: null, unallocated_amount: null, batches: [], can_view_finance: false, can_create_acceptance: false, lifecycle_actions: [] });
     if (path.endsWith("/history")) return ok(history);
+    if (path.endsWith("/personnel")) return ok([]);
     if (path.endsWith("{project_id}")) return ok(project);
     return ok({ count: 0, items: [] });
   });

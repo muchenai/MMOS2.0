@@ -14,6 +14,8 @@ import { ProjectHistoryPanel } from "./ProjectHistoryPanel";
 import { ProjectAcceptances } from "../settlement/ProjectAcceptances";
 import { ProjectFinance } from "../settlement/ProjectFinance";
 import { ProjectDetailOverview } from "./detail/ProjectDetailOverview";
+import { ProjectCompactStages } from "./detail/ProjectCompactStages";
+import { projectRisk } from "./detail/projectDetailGroups";
 import "./detail/project-detail.css";
 
 export type ProjectSection = "overview" | "stages" | "acceptances" | "finance" | "history";
@@ -35,17 +37,16 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
     ...(project.can_reassign ? [{ key: "reassign", label: "改派 PM" }] : []),
     ...(project.can_void ? [{ key: "void", label: "作废项目", danger: true }] : []),
   ];
-  const content = activeSection === "overview" ? <ProjectDetailOverview project={project} navigate={navigate} onDenied={state.deny} manageAll={manageAll} />
+  const content = activeSection === "overview" ? <ProjectDetailOverview project={project} navigate={navigate} manageAll={manageAll} onDenied={state.deny} />
     : activeSection === "acceptances" ? <ProjectAcceptances projectId={id} workflowVersion={project.commercial_workflow_version} projectSource={project} navigate={navigate} onChanged={refresh} onDenied={state.deny} />
     : activeSection === "finance" ? canViewFinance ? <ProjectFinance projectId={id} canManage={Boolean(capabilities?.can_manage_settlement)} canRecord={Boolean(capabilities?.can_record_receipt)} onDenied={state.deny} /> : <PageState state="forbidden" />
     : <ProjectHistoryPanel projectId={id} onDenied={state.deny} />;
-  const risk = ({ LOW: "低", MEDIUM: "中", HIGH: "高" } as Record<string, string>)[project.risk_level ?? ""] ?? project.risk_level ?? "—";
   return <div className="project-detail-page pd-screen">
     <header className="pd-screen-bar">
       <div className="pd-screen-main">
         <Button className="pd-back" icon={<ArrowLeftOutlined aria-hidden />} onClick={() => navigate("/projects")}>返回项目列表</Button>
         <div className="pd-kicker">项目主库 · <CodeValue value={project.project_code} /></div>
-        <h1 id="page-title" tabIndex={-1}>{project.project_name}</h1>
+        <div className="pd-title-row"><h1 id="page-title" tabIndex={-1}>{project.project_name}</h1><EnumTag domain="project" value={project.status} />{activeSection === "overview" && <ProjectCompactStages project={project} navigate={navigate} onDenied={state.deny} />}</div>
       </div>
       <Space wrap className="pd-screen-actions">
         {canUseLifecycle && ["OPERATING", "PAUSED"].includes(project.status) && <ProjectLifecycle key={project.version} projectId={id} actions={["PAUSE", "RESUME"]} onChanged={refresh} onDenied={state.deny} />}
@@ -56,8 +57,8 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
       </Space>
     </header>
     <section className="pd-hero" aria-label="项目摘要">
-      <div className="pd-hero-head"><div><div className="pd-customer">{project.customer_name} · <EnumTag domain="businessType" value={project.business_type} /> · <EnumTag domain="security" value={project.confidentiality_level} /></div><p>主项目：{project.parent ? `${project.parent.project_code} · ${project.parent.project_name}` : "—"}</p></div><EnumTag domain="project" value={project.status} /></div>
-      <dl className="pd-stats"><div><dt>PM</dt><dd>{project.pm_name || "—"}</dd></div><div><dt>开始日期</dt><dd>{project.started_on || "—"}</dd></div><div><dt>风险等级</dt><dd>{risk}</dd></div><div><dt>人效</dt><dd className="pd-unavailable">暂未接入</dd></div></dl>
+      <div className="pd-hero-head"><div><div className="pd-customer"><strong>{project.customer_name}</strong><EnumTag domain="businessType" value={project.business_type} /><EnumTag domain="security" value={project.confidentiality_level} /></div><p>主项目：{project.parent ? `${project.parent.project_code} · ${project.parent.project_name}` : "无主项目"}</p></div></div>
+      <dl className="pd-stats"><div><dt>PM</dt><dd>{project.pm_name || "未填写"}</dd></div><div><dt>开始日期</dt><dd>{project.started_on || "未填写"}</dd></div><div><dt>风险等级</dt><dd>{projectRisk(project.risk_level)}</dd></div><div><dt>人效</dt><dd className="pd-unavailable">暂未接入</dd></div></dl>
     </section>
     {canUseLifecycle && (project.commercial_workflow_version === 1 || !["OPERATING", "PAUSED"].includes(project.status)) && <div className="pd-lifecycle"><ProjectLifecycle key={project.version} projectId={id} actions={["START", "FINAL_REVIEW", "REOPEN", "SETTLE", "CLOSE", "UPDATE_PLAN"]} onChanged={refresh} onDenied={state.deny} /></div>}
     <div className="pd-page-content">

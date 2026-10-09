@@ -10,6 +10,7 @@ from .acceptance_api import router as acceptance_router
 from .delivery_api import router as delivery_router
 from .execution_recruitment_api import router as execution_recruitment_router
 from .notification_api import router as notification_router
+from .personnel_schemas import ProjectPersonnelOut
 from .project_status import ProjectStatus
 from .quotation_api import router as quotation_router
 from .schemas import (
@@ -368,6 +369,11 @@ def project_people_options(
     return services.project_people_options(
         request.auth, project_id, search=search, offset=offset, limit=limit
     )
+
+
+@router.get("projects/{project_id}/personnel", response={200: list[ProjectPersonnelOut], **ERRORS})
+def project_personnel(request, project_id: int):
+    return services.project_personnel(request.auth, project_id)
 
 
 @router.post("projects/{project_id}/reassign", response={200: ProjectOut, **ERRORS})

@@ -40,10 +40,16 @@ test("project detail reference layout uses real records, scoped navigation and r
     await page.goto(`/projects/${id}`);
     await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
     await expect(page.getByRole("navigation", { name: "项目状态节点" })).toBeVisible();
+    const compactStages = page.locator(".pd-title-row").getByRole("navigation", { name: "项目状态节点" });
+    await expect(compactStages).toBeVisible();
+    expect((await compactStages.boundingBox())!.height).toBeLessThan(55);
+    await compactStages.getByRole("button", { name: /报价/ }).hover();
+    await expect(page.getByRole("tooltip")).toContainText("报价");
+    await page.getByRole("heading", { name, exact: true }).hover();
     await expect(page.getByRole("tab", { name: "概况", exact: true })).toHaveCount(0);
     await expect(page.getByRole("tablist")).toHaveCount(1);
     const fields = page.getByRole("region", { name: "按分类查看" });
-    await expect(fields.getByRole("region", { name: "项目识别", exact: true })).toBeVisible();
+    await expect(fields.getByRole("region", { name: "基本信息", exact: true })).toBeVisible();
     await expect(page.getByRole("tab", { name: "成本与利润", exact: true })).toHaveCount(project.can_view_finance ? 1 : 0);
     await expect(page.getByText("最近动态", { exact: true })).toHaveCount(0);
     const people = await (await pm.request.get(`${base}projects/${id}/people-options`)).json();
@@ -70,9 +76,32 @@ test("project detail reference layout uses real records, scoped navigation and r
     mkdirSync(captures, { recursive: true });
     await page.screenshot({ path: resolve(captures, "detail-desktop.png"), fullPage: true });
     await page.getByRole("tab", { name: "产量与出勤", exact: true }).click();
+    const contentWidth = await fields.boundingBox();
+    const categoryWidth = await fields.getByRole("region", { name: "产量与出勤", exact: true }).boundingBox();
+    expect(categoryWidth!.width).toBeGreaterThan(contentWidth!.width * 0.9);
     await expect(fields.getByText("内部产量", { exact: true })).toBeVisible();
     await expect(fields.getByText("暂未接入")).toHaveCount(6);
     await expect(fields.getByText("项目名称", { exact: true })).toHaveCount(0);
+    for (const category of ["基本信息", "项目人员", "生命周期与风险", "验收与回款", "客户侧标识", "规则与经营", "文档与附件"]) {
+      await page.getByRole("tab", { name: category, exact: true }).click();
+      await expect(fields.getByRole("region")).toHaveCount(1);
+      await expect(fields.getByRole("region")).toHaveCSS("border-top-width", "0px");
+      await expect(fields.getByRole("region").getByRole("heading")).toHaveCount(0);
+      const box = await fields.getByRole("region", { name: category, exact: true }).boundingBox();
+      expect(box!.width).toBeGreaterThan(contentWidth!.width * 0.9);
+    }
+    await page.getByRole("tab", { name: "项目人员", exact: true }).click();
+    const personnel = fields.getByRole("region", { name: "项目人员", exact: true });
+    await expect(personnel.getByRole("heading")).toHaveCount(0);
+    await expect(personnel).toHaveCSS("border-top-width", "0px");
+    await expect(personnel).toHaveCSS("border-radius", "0px");
+    for (const column of ["员工编号", "姓名", "职位", "岗位"])
+      await expect(personnel.getByRole("columnheader", { name: column, exact: true })).toBeVisible();
+    await expect(personnel.getByText(edited.pm_name, { exact: true })).toBeVisible();
+    await expect(personnel.getByText(edited.pa_name, { exact: true })).toBeVisible();
+    await page.screenshot({ path: resolve(captures, "detail-people.png"), fullPage: true });
+    await page.getByRole("tab", { name: "验收与回款", exact: true }).click();
+    await page.screenshot({ path: resolve(captures, "detail-category.png"), fullPage: true });
     await page.getByRole("tab", { name: "全部", exact: true }).click();
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.locator(".pd-field-groups")).toHaveCSS("grid-template-columns", /^\d+(?:\.\d+)?px$/);

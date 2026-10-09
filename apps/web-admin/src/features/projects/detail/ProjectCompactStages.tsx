@@ -1,0 +1,27 @@
+import { Tooltip } from "antd";
+import type { Project } from "../api";
+import { projectStageItems } from "../projectStages";
+import { useProjectHistory } from "../useProjectHistory";
+import { ResourceState } from "../ResourceState";
+
+const labels: Record<string, string> = { initiation: "立项申请", execution: "项目运行", settlement: "开票与回款", closure: "项目结束" };
+const shortLabels: Record<string, string> = { initiation: "立项", execution: "运行", settlement: "开票回款", closure: "结束" };
+
+export function ProjectCompactStages({ project, navigate, onDenied }: { project: Project; navigate: (path: string) => void; onDenied: (error: Error) => void }) {
+  const history = useProjectHistory(project.project_id, onDenied);
+  const stages = projectStageItems(project, history.data?.statuses);
+  return <div className="pd-compact-stages">
+    <nav className="pd-stage-flow" aria-label="项目状态节点">{stages.map(item => {
+      const label = labels[item.key] ?? item.label;
+      const denied = item.key === "settlement" && !project.can_view_finance;
+      const description = `${label}：${denied ? "无查看权限" : item.stateLabel}`;
+      return <div className={`pd-stage pd-stage--${item.tone}`} key={item.key}>
+        <Tooltip title={description} trigger={["hover", "focus"]}>
+          {denied ? <span className="pd-stage-body" aria-label={description} tabIndex={0}><i aria-hidden /><span>{shortLabels[item.key] ?? item.label}</span></span>
+            : <button type="button" aria-label={description} onClick={() => navigate(item.href)}><i aria-hidden /><span>{shortLabels[item.key] ?? item.label}</span></button>}
+        </Tooltip>
+      </div>;
+    })}</nav>
+    {history.error && <ResourceState error={history.error} reload={history.reload} />}
+  </div>;
+}
