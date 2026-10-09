@@ -10,6 +10,16 @@ const task: Schema["TodoDetail"] = { id: 5, application_id: 9, type: "PROJECT_IN
 const ok = (data: unknown) => ({ data, response: new Response() });
 beforeEach(() => { vi.resetAllMocks(); get.mockResolvedValue(ok(task)); post.mockResolvedValue(ok({})); });
 
+it.each([true, false])("acceptance todo only offers its allowed decision (approve=%s)", async (approve) => {
+  get.mockResolvedValue(ok({ ...task, type: "PROJECT_ACCEPTANCE", acceptance: { acceptance_id: 30, version: 4, title: "验收", amount: "0.00", revisions: [], can_approve: approve, can_return: !approve } }));
+  render(<TodoPage path="/todos/5" navigate={vi.fn()} />);
+  await screen.findByRole("button", { name: approve ? "通过验收" : "退回验收" });
+  expect(screen.queryByRole("button", { name: approve ? "退回验收" : "通过验收" })).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("处理原因"), { target: { value: "精确处理" } });
+  fireEvent.click(screen.getByRole("button", { name: approve ? "通过验收" : "退回验收" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/review"), expect.objectContaining({ body: { version: 4, decision: approve ? "APPROVE" : "RETURN", reason: "精确处理" } })));
+});
+
 it("reviews the immutable submission with a required return reason and refreshes the header count", async () => {
   const refreshed = vi.fn();
   window.addEventListener("erp:todos-changed", refreshed);
@@ -72,7 +82,7 @@ it("shows a quotation snapshot attachment as a read-only association", async () 
 });
 
 it("routes V2 acceptance approval through the unified todo", async () => {
-  get.mockResolvedValue(ok({ ...task, type: "PROJECT_ACCEPTANCE", project_id: 12, acceptance_id: 30, submitted_snapshot: { title: "十月验收", acceptance_no: "2610000001", amount: "0.00" }, acceptance: { acceptance_id: 30, version: 4, workflow_version: 2, revisions: [], period_start: "2026-10-01", period_end: "2026-10-07", evidence_file_id: 31 } }));
+  get.mockResolvedValue(ok({ ...task, type: "PROJECT_ACCEPTANCE", project_id: 12, acceptance_id: 30, submitted_snapshot: { title: "十月验收", acceptance_no: "2610000001", amount: "0.00" }, acceptance: { acceptance_id: 30, version: 4, workflow_version: 2, revisions: [], period_start: "2026-10-01", period_end: "2026-10-07", evidence_file_id: 31, can_approve: true, can_return: true } }));
   render(<TodoPage path="/todos/5" navigate={vi.fn()} />);
   expect(await screen.findByText("2610000001")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "通过验收" }));

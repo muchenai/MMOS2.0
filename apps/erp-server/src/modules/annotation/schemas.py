@@ -369,6 +369,7 @@ class ProjectStageHistory(Schema):
 
 
 class ProjectOut(Schema):
+    execution_plan: str = ""
     stage_history: list[ProjectStageHistory] = Field(default_factory=list)
     commercial_workflow_version: int
     can_view_finance: bool = False

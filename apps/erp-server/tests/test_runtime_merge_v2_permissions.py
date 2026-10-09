@@ -104,3 +104,87 @@ def test_controlled_files_do_not_fall_back_to_old_project_rights(settings, write
     )
     with pytest.raises(PermissionDenied):
         services.project_file_access(ctx.actor, ctx.project.pk, write=write)
+
+
+def test_v2_todos_scope_projects_not_colliding_batch_primary_keys(settings):
+    ctx = context(settings)
+    from modules.annotation.models import Project
+    from modules.approval import services as approvals
+    from modules.approval.services import open_business_task
+
+    def project(pk, pm):
+        return Project.objects.create(
+            project_id=pk,
+            project_code=f"scope-{pk}",
+            project_name="范围项目",
+            customer=ctx.project.customer,
+            requirement=ctx.project.requirement,
+            pm=pm,
+            status="OPERATING",
+            commercial_workflow_version=2,
+            is_legacy=False,
+        )
+
+    own = project(50000, ctx.person)
+    other = project(50001, ctx.other_person)
+    grant_operation(ctx.person, "annotation.view_acceptance", "all")
+    grant_operation(ctx.person, "annotation.return_acceptance", "self")
+    tasks = []
+    for pk, owner, sequence in [(51000, own, 1), (51001, own, 2), (50000, other, 1)]:
+        row = AcceptanceBatch.objects.create(
+            id=pk,
+            project=owner,
+            sequence=sequence,
+            title="范围批次",
+            delivery_scope="范围",
+            amount="100.00",
+            workflow_version=2,
+            status="SUBMITTED",
+            recorded_by=ctx.other,
+            submitted_by=ctx.other,
+        )
+        tasks.append(
+            open_business_task(
+                approval_type="PROJECT_ACCEPTANCE",
+                object_type="acceptance_batch",
+                object_id=row.pk,
+                initiator_id=ctx.other.pk,
+                round=1,
+                snapshot={"project_id": owner.pk},
+            )
+        )
+    pending = approvals.todos(ctx.actor)
+    assert pending["count"] == 2
+    assert {row["id"] for row in pending["items"]} == {tasks[0].pk, tasks[1].pk}
+    assert all(row["can_review"] for row in pending["items"])
+    assert approvals.todo_count(ctx.actor) == {"count": 2}
+    assert approvals.todo_detail(ctx.actor, tasks[1].pk)["can_review"]
+    with pytest.raises(PermissionDenied):
+        approvals.todo_detail(ctx.actor, tasks[2].pk)
+    for task in [tasks[0], tasks[2]]:
+        task.status = "RETURNED"
+        task.handled_by = ctx.actor
+        task.save(update_fields=["status", "handled_by"])
+    handled = approvals.todos(ctx.actor, tab="HANDLED")
+    assert handled["count"] == 1
+    assert [row["id"] for row in handled["items"]] == [tasks[0].pk]
+    assert not handled["items"][0]["can_review"]
+    assert not approvals.todo_detail(ctx.actor, tasks[0].pk)["can_review"]
+    assert approvals.todo_count(ctx.actor) == {"count": 1}
+
+
+def test_project_plan_projection_does_not_expose_quote_or_finance(settings):
+    ctx = context(settings)
+    ctx.project.execution_plan = "授权可读执行计划"
+    ctx.project.save(update_fields=["execution_plan"])
+    row = services.project_detail(ctx.actor, ctx.project.pk)
+    assert row["execution_plan"] == "授权可读执行计划"
+    assert not row["can_view_finance"]
+    assert row["invoice_status"] == "HIDDEN"
+    assert row["overdue_amount"] is None
+    assert (
+        not {"unit_price", "pricing_method", "profit_url", "profit_file_id", "quotation"}
+        & row.keys()
+    )
+    with pytest.raises(PermissionDenied):
+        services.project_detail(ctx.other, ctx.project.pk)

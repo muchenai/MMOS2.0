@@ -339,7 +339,7 @@ def project_snapshot(project):
 
 
 def project_result(actor, project):
-    from .delivery import lifecycle_actions, project_progress
+    from .delivery import execution_plan, lifecycle_actions, project_progress
     from .settlement_access import operation_allowed
 
     result = project_snapshot(project)
@@ -348,6 +348,7 @@ def project_result(actor, project):
         progress["overdue_amount"] = str(progress["overdue_amount"])
     result.update(progress)
     result["lifecycle_actions"] = lifecycle_actions(actor, project)
+    result["execution_plan"] = execution_plan(project)
     for read in (
         "acceptance",
         "settlement_summary",

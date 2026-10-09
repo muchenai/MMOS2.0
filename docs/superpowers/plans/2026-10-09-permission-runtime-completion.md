@@ -32,7 +32,7 @@
 
 ## Task 2: Complete retained permissions and conversion
 
-**Files:** `apps/erp-server/src/modules/iam/permission_catalog.py`, `use_cases/business_authorization.py`, `use_cases/permission_conversion.py`, `use_cases/authorization.py`, `use_cases/person_links.py`, `use_cases/project_authorization.py`, public `services.py`; owning quotation/customer use cases; `modules/audit/services.py`; frontend capability/menu/permission consumers; additive IAM migration as needed; new `tests/test_granular_retained_permissions.py` and conversion tests; generated OpenAPI/client.
+**Files:** `apps/erp-server/src/modules/iam/permission_catalog.py`, `use_cases/business_authorization.py`, `use_cases/permission_conversion.py`, `use_cases/authorization.py`, `use_cases/person_links.py`, `use_cases/project_authorization.py`, public `services.py`; owning quotation/customer/acceptance/delivery/execution-recruitment/file-access use cases; `modules/integration/use_cases/controlled_files.py` via annotation public service; `modules/audit/services.py`; frontend capability/menu/permission consumers and affected quotation/acceptance/lifecycle/recruitment controls; additive permission migrations as needed; new `tests/test_granular_retained_permissions.py`, main-only action/file and conversion tests; generated OpenAPI/client.
 
 **Interfaces:** Consume Task 1 public mode/decision/conversion APIs. Produce integrated current codes for customer, quotation, IAM and audit with default LEGACY and explicitly applied conversion; retain existing endpoint/permission-code meanings.
 

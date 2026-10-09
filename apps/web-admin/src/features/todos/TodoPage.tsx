@@ -30,6 +30,7 @@ function AcceptanceTodo({ task, navigate, reload, deny }: { task: Schema["Accept
   const attachmentId = Number(snapshot.acceptance_file_id ?? task.acceptance.acceptance_file_id ?? 0);
   const documentUrl = value("acceptance_url", task.acceptance.acceptance_url || "");
   const review = (decision: "APPROVE" | "RETURN") => {
+    if (!task.can_review || !(decision === "APPROVE" ? task.acceptance.can_approve : task.acceptance.can_return)) return;
     const reason = (form.getFieldValue("reason") || "").trim();
     if (decision === "RETURN" && !reason) { form.setFields([{ name: "reason", errors: ["请填写退回原因"] }]); return; }
     const start = form.getFieldValue("period_start") || "";
@@ -55,10 +56,10 @@ function AcceptanceTodo({ task, navigate, reload, deny }: { task: Schema["Accept
     <Typography.Title level={4}>处理记录</Typography.Title>
     <Table rowKey="id" size="small" pagination={false} dataSource={task.acceptance.revisions} columns={[{ title: "时间", dataIndex: "recorded_at", render: date }, { title: "动作", dataIndex: "action" }, { title: "原因", dataIndex: "reason" }]} />
     {mutation.error && <Alert type="error" showIcon title={mutation.error.message} />}
-    {task.can_review && <Form form={form} layout="vertical" initialValues={{ period_start: task.acceptance.period_start || "", period_end: task.acceptance.period_end || "" }} disabled={mutation.pending}>
+    {task.can_review && (task.acceptance.can_approve || task.acceptance.can_return) && <Form form={form} layout="vertical" initialValues={{ period_start: task.acceptance.period_start || "", period_end: task.acceptance.period_end || "" }} disabled={mutation.pending}>
       <Space wrap><Form.Item name="period_start" label="审核调整开始日期"><Input type="date" /></Form.Item><Form.Item name="period_end" label="审核调整结束日期"><Input type="date" /></Form.Item></Space>
       <Form.Item name="reason" label="处理原因" extra="退回时必填；修改周期时请说明原因。"><Input.TextArea rows={3} maxLength={1000} /></Form.Item>
-      <Space><Button type="primary" loading={mutation.pending} disabled={mutation.pending} onClick={() => review("APPROVE")}>通过验收</Button><Button danger loading={mutation.pending} disabled={mutation.pending} onClick={() => review("RETURN")}>退回验收</Button></Space>
+      <Space>{task.acceptance.can_approve && <Button type="primary" loading={mutation.pending} disabled={mutation.pending} onClick={() => review("APPROVE")}>通过验收</Button>}{task.acceptance.can_return && <Button danger loading={mutation.pending} disabled={mutation.pending} onClick={() => review("RETURN")}>退回验收</Button>}</Space>
     </Form>}
   </ObjectDetailPage>;
 }

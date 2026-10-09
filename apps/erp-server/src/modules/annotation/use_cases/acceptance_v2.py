@@ -70,10 +70,11 @@ def acceptance_task_scope(actor, *, review):
             if review:
                 from .delivery import read_project_filter
 
-                rows = rows.filter(
+                projects = projects.filter(
                     read_project_filter(actor, "annotation.approve_acceptance")
                     | read_project_filter(actor, "annotation.return_acceptance")
                 )
+                rows = rows.filter(project_id__in=projects.values("pk"))
             return rows.values("pk")
         except PermissionDenied:
             return rows.none().values("pk")

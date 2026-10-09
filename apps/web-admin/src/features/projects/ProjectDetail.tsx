@@ -35,7 +35,7 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
   const currentRead = (granted: boolean, code: string) => granted && (!capabilities || can(code));
   const legacy = capabilities?.permissions_mode !== "GRANULAR";
   const canViewAcceptance = currentRead(project.can_view_acceptance, "annotation.view_acceptance");
-  const canCreateAcceptance = can("annotation.create_acceptance") && project.status === "OPERATING";
+  const canCreateAcceptance = can("annotation.create_acceptance") && (project.status === "OPERATING" || (project.commercial_workflow_version === 2 && project.status === "PAUSED"));
   const financePermissions = {
     can_view_settlement_summary: currentRead(project.can_view_settlement_summary, "annotation.view_settlement_summary"),
     can_view_settlement_invoice: currentRead(project.can_view_settlement_invoice, "annotation.view_settlement_invoice"),
@@ -53,7 +53,7 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
     ...(project.can_void ? [{ key: "void", label: "作废项目", danger: true }] : []),
   ];
   const content = activeSection === "overview" ? <ProjectDetailOverview project={project} capabilities={capabilities} navigate={navigate} onDenied={state.deny} manageAll={manageAll} />
-    : activeSection === "acceptances" ? canViewAcceptance || canCreateAcceptance ? <ProjectAcceptances capabilities={capabilities} canCreate={canCreateAcceptance} projectId={id} workflowVersion={project.commercial_workflow_version} projectSource={project} navigate={navigate} onChanged={refresh} onDenied={state.deny} /> : <PageState state="forbidden" />
+    : activeSection === "acceptances" ? canViewAcceptance || canCreateAcceptance ? <ProjectAcceptances capabilities={capabilities} canView={canViewAcceptance} canCreate={canCreateAcceptance} projectId={id} workflowVersion={project.commercial_workflow_version} projectSource={project} navigate={navigate} onChanged={refresh} onDenied={state.deny} /> : <PageState state="forbidden" />
     : activeSection === "finance" ? canViewFinance ? <ProjectFinance projectId={id} capabilities={capabilities} permissions={financePermissions} canManage={can("annotation.create_settlement_invoice")} canRecord={can("annotation.create_settlement_receipt")} canAllocate={can("annotation.allocate_settlement_receipt")} onDenied={state.deny} /> : <PageState state="forbidden" />
     : project.can_view_history ? <ProjectHistoryPanel projectId={id} onDenied={state.deny} /> : <PageState state="forbidden" />;
   const risk = ({ LOW: "低", MEDIUM: "中", HIGH: "高" } as Record<string, string>)[project.risk_level ?? ""] ?? project.risk_level ?? "—";
@@ -78,7 +78,7 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
       <div className="pd-hero-head"><div><div className="pd-customer">{project.customer_name} · {project.business_type || "未填写任务类型"} · {project.confidentiality_level || "未填写密级"}</div><p>主项目：{project.parent ? `${project.parent.project_code} · ${project.parent.project_name}` : "—"}</p></div><EnumTag domain="project" value={project.status} /></div>
       <dl className="pd-stats"><div><dt>PM</dt><dd>{project.pm_name || "—"}</dd></div><div><dt>开始日期</dt><dd>{project.started_on || "—"}</dd></div><div><dt>风险等级</dt><dd>{risk}</dd></div><div><dt>人效</dt><dd className="pd-unavailable">暂未接入</dd></div></dl>
     </section>
-    {canUseLifecycle && (section === "stages" || showLifecycle || !legacy || !capabilities) && <div className="pd-lifecycle"><ProjectLifecycle projectId={id} projectVersion={project.version} actions={lifecycleActions} onChanged={refresh} onDenied={state.deny} /></div>}
+    {canUseLifecycle && (section === "stages" || showLifecycle || !legacy || !capabilities) && <div className="pd-lifecycle"><ProjectLifecycle projectId={id} projectVersion={project.version} executionPlan={project.execution_plan} actions={lifecycleActions} onChanged={refresh} onDenied={state.deny} /></div>}
     <div className="pd-page-content">
       {activeSection !== "overview" && <Button className="pd-back" icon={<ArrowLeftOutlined aria-hidden />} onClick={() => navigate(base)}>返回项目详情</Button>}
       {content}

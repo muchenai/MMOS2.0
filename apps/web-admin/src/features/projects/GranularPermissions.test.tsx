@@ -27,6 +27,7 @@ const caps: Capabilities = {
   view_permission_management: false, manage_permission_management: false,
 };
 const project: Project = {
+  execution_plan: "",
   commercial_workflow_version: 1, can_view_finance: false,
   lifecycle_actions: [], can_view_acceptance: false, can_view_settlement_summary: false,
   can_view_settlement_invoice: false, can_view_settlement_receipt: false, can_view_settlement_receivable: false,

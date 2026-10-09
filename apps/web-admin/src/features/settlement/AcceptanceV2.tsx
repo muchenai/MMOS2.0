@@ -7,9 +7,10 @@ import { AcceptanceFormFields, type AcceptanceFields } from "./AcceptanceFormFie
 import { settlementApi, type Acceptance } from "./api";
 import { AcceptanceReview } from "./AcceptanceReview";
 
-type Props = { batch?: Acceptance; projectId: number; projectSource?: Pick<Project, "project_code" | "project_name" | "customer_name" | "pm_name" | "started_on" | "ended_on">; acceptanceSource?: Record<string, unknown>; onChanged: () => void; onDenied: (error: Error) => void };
+type Props = { batch?: Acceptance; canSubmit?: boolean; projectId: number; projectSource?: Pick<Project, "project_code" | "project_name" | "customer_name" | "pm_name" | "started_on" | "ended_on">; acceptanceSource?: Record<string, unknown>; onChanged: () => void; onDenied: (error: Error) => void };
 
-export function AcceptanceV2Editor({ batch, projectId, projectSource, acceptanceSource, onChanged, onDenied }: Props) {
+export function AcceptanceV2Editor({ batch, canSubmit = true, projectId, projectSource, acceptanceSource, onChanged, onDenied }: Props) {
+  const submitAllowed = batch ? batch.can_submit : canSubmit;
   const [open, setOpen] = useState(false);
   const [evidenceId, setEvidenceId] = useState<number | null>(batch?.evidence_file_id ?? null);
   const [attachmentId, setAttachmentId] = useState<number | null>(batch?.acceptance_file_id ?? null);
@@ -22,7 +23,7 @@ export function AcceptanceV2Editor({ batch, projectId, projectSource, acceptance
   const requireSubmit = useRef(false);
   const saved = useRef(batch);
   const save = async (submit: boolean) => {
-    if (mutation.pending || uploading) return;
+    if (mutation.pending || uploading || (submit && !submitAllowed)) return;
     requireSubmit.current = submit;
     let values: AcceptanceFields;
     try { values = await form.validateFields(); } catch { return; }
@@ -35,7 +36,7 @@ export function AcceptanceV2Editor({ batch, projectId, projectSource, acceptance
       saved.current = saved.current
         ? await settlementApi.updateAcceptance(saved.current.acceptance_id, { ...fields, version: saved.current.version })
         : await settlementApi.createAcceptance({ ...fields, project_id: projectId, workflow_version: 2 });
-      if (!submit) return saved.current;
+      if (!submit || !saved.current.can_submit) return saved.current;
       return settlementApi.submit(saved.current.acceptance_id, { version: saved.current.version });
     }, () => { setOpen(false); if (!batch) { saved.current = undefined; form.resetFields(); setEvidenceId(null); setAttachmentId(null); } onChanged(); });
   };
@@ -54,13 +55,13 @@ export function AcceptanceV2Editor({ batch, projectId, projectSource, acceptance
     <Modal title={batch ? `编辑第 ${batch.sequence} 批验收` : "发起验收"} open={open} destroyOnHidden width="min(1080px, calc(100vw - 32px))" footer={null} onCancel={() => !mutation.pending && !uploading && setOpen(false)}>
       {mutation.error && <Alert showIcon type="error" title={mutation.error.message} style={{ marginBottom: 12 }} />}
       {(projectSource || acceptanceSource) && <Descriptions size="small" column={{ xs: 1, sm: 2 }} items={[{ key: "project", label: "项目", children: `${String(acceptanceSource?.project_code ?? projectSource?.project_code ?? "") } · ${String(acceptanceSource?.project_name ?? projectSource?.project_name ?? "")}` }, { key: "customer", label: "客户", children: String(acceptanceSource?.customer_name ?? projectSource?.customer_name ?? "—") }, { key: "pm", label: "PM", children: String(acceptanceSource?.pm_name ?? projectSource?.pm_name ?? "—") }, { key: "pricing", label: "计价方式", children: String(acceptanceSource?.pricing_method || "—") }, { key: "unit-price", label: "报价单价", children: acceptanceSource?.unit_price == null ? "—" : `${String(acceptanceSource.unit_price)} ${String(acceptanceSource.currency || "CNY")}` }]} />}
-      <Typography.Title level={5}>填写后提交</Typography.Title>
+      <Typography.Title level={5}>{submitAllowed ? "填写后提交" : "填写后保存草稿"}</Typography.Title>
       <Form form={form} layout="vertical" disabled={mutation.pending}>
         <AcceptanceFormFields projectId={projectId} pending={mutation.pending} requireSubmit={requireSubmit}
           evidenceId={evidenceId} attachmentId={attachmentId} evidenceName={batch?.evidence_file_name} attachmentName={batch?.acceptance_file_name}
           missingEvidence={missingEvidence} onEvidenceChange={(id) => { setEvidenceId(id); if (id != null) setMissingEvidence(false); }}
           onAttachmentChange={setAttachmentId} onEvidencePending={setEvidenceUploading} onAttachmentPending={setAttachmentUploading} />
-        <Space><Button type="primary" onClick={() => void save(true)} loading={mutation.pending} disabled={uploading}>提交验收</Button><Button onClick={() => void save(false)} loading={mutation.pending} disabled={uploading}>保存草稿</Button></Space>
+        <Space>{submitAllowed && <Button type="primary" onClick={() => void save(true)} loading={mutation.pending} disabled={uploading}>提交验收</Button>}<Button onClick={() => void save(false)} loading={mutation.pending} disabled={uploading}>保存草稿</Button></Space>
       </Form>
     </Modal></>;
 }

@@ -4029,6 +4029,11 @@ export interface components {
             /** Ended On */
             ended_on: string | null;
             /**
+             * Execution Plan
+             * @default
+             */
+            execution_plan: string;
+            /**
              * Invoice Status
              * @default HIDDEN
              */

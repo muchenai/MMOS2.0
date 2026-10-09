@@ -36,6 +36,23 @@ const receipt: Receipt = {
 };
 beforeEach(() => { vi.clearAllMocks(); get.mockResolvedValue(ok({ count: 0, items: [] })); post.mockResolvedValue(ok(batch)); });
 
+it.each(["OPERATING", "PAUSED"] as const)("V2 project %s permits scoped creation without loading a forbidden acceptance list", async (status) => {
+  get.mockImplementation((path: string) => Promise.resolve(path.endsWith("{project_id}") ? ok({ ...projectFixture, commercial_workflow_version: 2, status, can_view_acceptance: false }) : { error: { detail: "无权限" }, response: new Response(null, { status: 403 }) }));
+  render(<AppProviders><ProjectDetail id={7} section="acceptances" manageAll={false} navigate={vi.fn()} capabilities={{ ...EMPTY_CAPABILITIES, operations: { "annotation.view_project": true, "annotation.create_acceptance": true } }} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "新增验收批次" }));
+  expect(screen.getByRole("dialog")).toBeInTheDocument();
+  expect(get.mock.calls.map(([path]) => path)).toEqual(["/api/v1/annotation-projects/projects/{project_id}"]);
+  expect(screen.queryByRole("button", { name: "提交验收" })).not.toBeInTheDocument();
+});
+
+it("prefills current project execution plan without finance or quotation detail reads", async () => {
+  get.mockResolvedValue(ok({ ...projectFixture, commercial_workflow_version: 2, status: "ESTABLISHED", lifecycle_actions: ["UPDATE_PLAN"], execution_plan: "已有执行计划" }));
+  render(<AppProviders><ProjectDetail id={7} section="stages" stageKey="execution" manageAll={false} navigate={vi.fn()} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "补充执行计划" }));
+  expect(screen.getByLabelText("执行计划")).toHaveValue("已有执行计划");
+  expect(get.mock.calls.map(([path]) => path)).toEqual(["/api/v1/annotation-projects/projects/{project_id}"]);
+});
+
 it("offers only internal return when approve is denied despite union can_review", async () => {
   render(<AppProviders><AcceptanceActions batch={{ ...batch, can_review: true, can_return: true }} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
   expect(screen.queryByRole("button", { name: "内部审核通过" })).not.toBeInTheDocument();
