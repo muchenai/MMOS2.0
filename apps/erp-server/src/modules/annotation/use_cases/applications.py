@@ -31,6 +31,7 @@ from ..schemas import (
     ApplicationWithdraw,
     RequirementClaim,
 )
+from .application_people import eligible_people, role_snapshots
 from .creation import create_project_from_application
 
 
@@ -318,6 +319,26 @@ def applications(actor, *, offset=0, limit=50, search="", stage=None, pm_id=None
     }
 
 
+def application_people_options(actor, application_id, *, search="", offset=0, limit=20):
+    application = _application_for_actor(actor, application_id)
+    if application.actor_id != actor.pk:
+        raise PermissionDenied
+    if application.status not in {"EDITING", "RETURNED"}:
+        raise HttpError(409, "当前申请不可编辑")
+    query = (
+        eligible_people()
+        .filter(Q(name__icontains=search) | Q(employee_no__icontains=search))
+        .order_by("person_id")
+    )
+    return {
+        "count": query.count(),
+        "items": [
+            {"id": person.pk, "label": f"{person.name} · {person.employee_no}"}
+            for person in query[offset : offset + limit]
+        ],
+    }
+
+
 @transaction.atomic
 def save_application(actor, application_id, data):
     lock_structure_mutation()
@@ -331,6 +352,7 @@ def save_application(actor, application_id, data):
     if application.version != payload["version"]:
         raise HttpError(409, "申请已更新，请刷新后重试")
     changes = {field: payload[field] for field in provided}
+    changes.update(role_snapshots(changes))
     if "customer_id" in changes and changes["customer_id"] is not None:
         customer = get_object_or_404(Customer, pk=changes["customer_id"])
         if customer.status != "ACTIVE" or not customer.project_prefix:
@@ -365,6 +387,7 @@ def submit_application(actor, application_id, data):
         "task_type": "任务类型",
         "start_date": "起始日期",
     }
+    role_snapshots(application.snapshot)
     missing = [
         label
         for field, label in required.items()
@@ -482,6 +505,7 @@ def direct_initiate_application(actor, application_id, data):
         "SUBMITTED",
     }:
         raise HttpError(409, "申请已更新或当前不可直接立项")
+    role_snapshots(application.snapshot)
     if any(
         (not application.snapshot.get(field) or not str(application.snapshot.get(field)).strip())
         for field in ("project_name", "customer_id", "task_type", "start_date")

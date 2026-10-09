@@ -1,7 +1,7 @@
 import { useCallback } from "react";
-import { Alert, Button, Descriptions, Form, Input, Popconfirm, Select, Space, Typography } from "antd";
+import { Alert, Button, Descriptions, Form, Input, Popconfirm, Space, Typography } from "antd";
 import { ObjectDetailPage } from "@mmos/ui";
-import { api, type Schema } from "./api";
+import { api, type Schema, type OptionKind, type Query } from "./api";
 import { refreshTodos } from "../todos/api";
 import { RemoteSelect } from "./RemoteSelect";
 import { useMutation, useResource } from "./useResource";
@@ -18,15 +18,19 @@ const textFields: { name: keyof ApplicationFields; label: string; required?: boo
   { name: "task_type", label: "任务类型", required: true },
   { name: "terminal", label: "终端" },
   { name: "security_level", label: "密级" },
-  { name: "pa", label: "PA" },
-  { name: "qa_lead", label: "QA 负责人" },
-  { name: "deputy_pm", label: "代理 PM" },
-  { name: "mentor_pm", label: "带教 PM" },
   { name: "project_tag", label: "项目标记" },
 ];
 
+const personRoles = [
+  { name: "pa_id", snapshot: "pa", label: "PA" },
+  { name: "qa_lead_id", snapshot: "qa_lead", label: "QA 负责人" },
+  { name: "deputy_pm_id", snapshot: "deputy_pm", label: "代理 PM" },
+  { name: "mentor_pm_id", snapshot: "mentor_pm", label: "带教 PM" },
+] as const;
+
 export function ApplicationDetail({ id, navigate }: { id: number; navigate: (path: string) => void }) {
   const state = useResource(useCallback((signal: AbortSignal) => api.application(id, signal), [id]));
+  const loadPeople = useCallback((_kind: OptionKind, query: Query, signal: AbortSignal) => api.applicationPeople(id, query, signal), [id]);
   const mutation = useMutation(state.deny);
   const [form] = Form.useForm<ApplicationFields>();
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
@@ -36,8 +40,8 @@ export function ApplicationDetail({ id, navigate }: { id: number; navigate: (pat
   const changed = () => { refreshTodos(); state.reload(); };
   const initialValues = Object.fromEntries(
     ["project_name", "main_project_name", "customer_id", "customer_manager", "task_type",
-      "start_date", "terminal", "security_level", "pa", "qa_lead", "deputy_pm", "mentor_pm",
-      "risk_level", "project_tag", "purpose"].map((field) => [
+      "start_date", "terminal", "security_level", "pa_id", "qa_lead_id", "deputy_pm_id", "mentor_pm_id",
+      "project_tag"].map((field) => [
       field, snapshot[field] ?? (field === "project_name" ? snapshot.name : undefined),
     ]),
   ) as ApplicationFields;
@@ -46,6 +50,9 @@ export function ApplicationDetail({ id, navigate }: { id: number; navigate: (pat
       ...values,
       customer_id: values.customer_id ?? null,
       start_date: values.start_date || null,
+      ...Object.fromEntries(personRoles
+        .filter(({ name }) => values[name] !== undefined || snapshot[name] != null || form.isFieldTouched(name))
+        .map(({ name }) => [name, values[name] ?? null])),
       version: application.version,
     });
   const submit = (direct = false) => {
@@ -67,7 +74,6 @@ export function ApplicationDetail({ id, navigate }: { id: number; navigate: (pat
       description={`申请 #${application.id} · 来源需求 #${application.requirement_id}`}
       actions={<Space wrap>
         <Button onClick={() => navigate("/applications")}>返回立项申请</Button>
-        <Button onClick={state.reload}>刷新申请</Button>
         {editable && application.can_direct_initiate && <Popconfirm title="确认直接立项？" description="将保存当前申请并创建项目，记录本次直接立项依据。" onConfirm={() => submit(true)} okText="确认立项" cancelText="取消"><Button type="primary" loading={mutation.pending}>确认立项</Button></Popconfirm>}
         {editable && application.can_submit && !application.can_direct_initiate && <Button type="primary" loading={mutation.pending} onClick={() => submit()}>提交审核</Button>}
         {application.can_convert_to_direct && <Popconfirm title="转为直接立项？" description="将取消当前审核待办，并按已提交资料直接创建项目。" onConfirm={() => mutation.run(() => api.directInitiate(id, application.version), changed)} okText="确认转换" cancelText="取消"><Button type="primary" loading={mutation.pending}>转为直接立项</Button></Popconfirm>}
@@ -114,17 +120,13 @@ export function ApplicationDetail({ id, navigate }: { id: number; navigate: (pat
           {textFields.slice(4, 6).map(({ name, label, required }) => (
             <Form.Item key={name} name={name} label={label} rules={required ? [{ required: true, whitespace: true }] : undefined}><Input /></Form.Item>
           ))}
-          {textFields.slice(6, 10).map(({ name, label }) => (
-            <Form.Item key={name} name={name} label={label}><Input /></Form.Item>
+          {personRoles.map(({ name, snapshot: field, label }) => (
+            <Form.Item key={name} name={editable ? name : undefined} label={label} extra={editable && !snapshot[name] && snapshot[field] ? `历史记录：${String(snapshot[field])}（尚未关联人员，请重新选择）` : undefined}>
+              {editable ? <RemoteSelect kind="people" loadOptions={loadPeople} initialLabel={snapshot[name] ? `${String(snapshot[field] ?? "姓名未维护")} · ${String(snapshot[`${field}_employee_no`] ?? "")}` : undefined} /> : <Input readOnly value={String(snapshot[field] ?? "—")} />}
+            </Form.Item>
           ))}
-          <Form.Item name="risk_level" label="风险等级">
-            <Select allowClear options={["低", "中", "高"].map((value) => ({ label: value, value }))} placeholder="选择风险等级" />
-          </Form.Item>
           <Form.Item name="project_tag" label="项目标记"><Input /></Form.Item>
         </div>
-        <Form.Item name="purpose" label="创建用途">
-          <Input.TextArea rows={3} maxLength={1000} />
-        </Form.Item>
         {editable && <Button loading={mutation.pending} onClick={() => void mutation.run(
           () => save(form.getFieldsValue()), state.reload,
         )}>保存草稿</Button>}

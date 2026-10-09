@@ -108,6 +108,10 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
     await pm1.page.getByRole("button", { name: "发起立项申请" }).click();
     await expect(pm1.page).toHaveURL(/\/applications\/\d+$/);
     const applicationId = Number(new URL(pm1.page.url()).pathname.split("/").pop());
+    const roleOptions = await pm1.context.request.get(`${base}applications/${applicationId}/people-options?search=ROLE-E2E`);
+    expect(roleOptions.status()).toBe(200);
+    const rolePerson = (await roleOptions.json()).items[0];
+    expect(rolePerson.label).toBe("合成角色人员 · ROLE-E2E");
     const application = await (await pm1.context.request.get(`${base}applications/${applicationId}`)).json();
     expect(application.requirement_id).toBe(applicationRequirementId);
     expect(application.status).toBe("EDITING");
@@ -116,12 +120,27 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
     await pm1.page.getByLabel("项目名称", { exact: true }).fill("合成申请调整项目");
     await pm1.page.getByLabel("起始日期", { exact: true }).fill("2026-10-01");
     await pm1.page.getByLabel("密级", { exact: true }).fill("L2");
-    await choose(pm1.page, "风险等级", "低");
-    await pm1.page.getByLabel("创建用途", { exact: true }).fill("合成试标");
+    await expect(pm1.page.getByLabel("风险等级", { exact: true })).toHaveCount(0);
+    await expect(pm1.page.getByLabel("创建用途", { exact: true })).toHaveCount(0);
+    for (const label of ["PA", "QA 负责人", "代理 PM", "带教 PM"]) {
+      const selector = pm1.page.getByRole("combobox", { name: label, exact: true });
+      await selector.click({ timeout: 10_000 });
+      await selector.fill("ROLE-E2E", { timeout: 10_000 });
+      const listId = await selector.getAttribute("aria-controls");
+      expect(listId).toBeTruthy();
+      await pm1.page.locator(".ant-select-dropdown")
+        .filter({ has: pm1.page.locator(`[id="${listId}"]`) })
+        .locator(".ant-select-item-option-content")
+        .filter({ hasText: "合成角色人员 · ROLE-E2E" }).click({ timeout: 10_000 });
+    }
     await pm1.page.getByRole("button", { name: "提交审核" }).click();
     await expect(pm1.page.getByRole("button", { name: "提交审核" })).toHaveCount(0);
     const submittedApplication = await (await pm1.context.request.get(`${base}applications/${applicationId}`)).json();
     expect(submittedApplication.status).toBe("SUBMITTED");
+    for (const role of ["pa", "qa_lead", "deputy_pm", "mentor_pm"]) {
+      expect(submittedApplication.snapshot[`${role}_id`]).toBe(rolePerson.id);
+      expect(submittedApplication.snapshot[role]).toBe("合成角色人员");
+    }
     expect(submittedApplication.snapshot.project_name).toBe("合成申请调整项目");
     const sourceAfterApplication = await (await pmo.context.request.get(`${base}requirements/${applicationRequirementId}`)).json();
     expect(sourceAfterApplication.name).toBe("合成立项申请需求");

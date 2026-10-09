@@ -1265,17 +1265,17 @@
             ],
             "title": "Customer Manager"
           },
-          "deputy_pm": {
+          "deputy_pm_id": {
             "anyOf": [
               {
-                "maxLength": 200,
-                "type": "string"
+                "exclusiveMinimum": 0,
+                "type": "integer"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Deputy Pm"
+            "title": "Deputy Pm Id"
           },
           "main_project_name": {
             "anyOf": [
@@ -1289,29 +1289,29 @@
             ],
             "title": "Main Project Name"
           },
-          "mentor_pm": {
+          "mentor_pm_id": {
             "anyOf": [
               {
-                "maxLength": 200,
-                "type": "string"
+                "exclusiveMinimum": 0,
+                "type": "integer"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Mentor Pm"
+            "title": "Mentor Pm Id"
           },
-          "pa": {
+          "pa_id": {
             "anyOf": [
               {
-                "maxLength": 200,
-                "type": "string"
+                "exclusiveMinimum": 0,
+                "type": "integer"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Pa"
+            "title": "Pa Id"
           },
           "project_name": {
             "anyOf": [
@@ -1337,41 +1337,17 @@
             ],
             "title": "Project Tag"
           },
-          "purpose": {
+          "qa_lead_id": {
             "anyOf": [
               {
-                "maxLength": 1000,
-                "type": "string"
+                "exclusiveMinimum": 0,
+                "type": "integer"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Purpose"
-          },
-          "qa_lead": {
-            "anyOf": [
-              {
-                "maxLength": 200,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Qa Lead"
-          },
-          "risk_level": {
-            "anyOf": [
-              {
-                "maxLength": 100,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Risk Level"
+            "title": "Qa Lead Id"
           },
           "security_level": {
             "anyOf": [
@@ -11839,6 +11815,126 @@
           }
         ],
         "summary": "Force Withdraw Application",
+        "tags": [
+          "annotation-projects"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/applications/{application_id}/people-options": {
+      "get": {
+        "operationId": "modules_annotation_api_application_people_options",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "application_id",
+            "required": true,
+            "schema": {
+              "title": "Application Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Options"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Application People Options",
         "tags": [
           "annotation-projects"
         ]

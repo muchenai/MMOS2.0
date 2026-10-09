@@ -135,6 +135,10 @@ def seed(fixtures):
     output["pmo"]["role_id"] = pmo_role.pk
     output["pmo"]["department_id"] = department.pk
     # Historical V1 must be exercised without downgrading a newly created V2 project.
+    # Role selection fixtures exist only in the runner-owned disposable database.
+    Person.objects.create(
+        employee_no="ROLE-E2E", name="合成角色人员", employment_status="EMPLOYED"
+    )
     # This fixture exists only in the runner-owned disposable database.
     from django.utils import timezone
     from modules.annotation.models import (

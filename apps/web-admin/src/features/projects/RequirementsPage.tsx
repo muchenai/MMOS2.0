@@ -320,7 +320,6 @@ export function RequirementDetail({
           <Button onClick={() => navigate("/requirements")}>
             返回需求列表
           </Button>
-          <Button onClick={refresh}>刷新需求</Button>
           {!readOnly && row.status !== "AVAILABLE" && row.status !== "CLAIMED" && (
             <Button
               loading={submitting}

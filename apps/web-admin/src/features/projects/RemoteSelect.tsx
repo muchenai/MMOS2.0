@@ -11,6 +11,7 @@ export function RemoteSelect({
   initialLabel,
   disabled,
   excludeId,
+  loadOptions,
 }: {
   kind: OptionKind;
   value?: number;
@@ -19,14 +20,15 @@ export function RemoteSelect({
   initialLabel?: string;
   disabled?: boolean;
   excludeId?: number;
+  loadOptions?: typeof options;
 }) {
   const [search, setSearch] = useState("");
   const [offset, setOffset] = useState(0);
   const [selectedLabel, setSelectedLabel] = useState<{ id: number; label: string }>();
   const loader = useCallback(
     (signal: AbortSignal) =>
-      options(kind, { search, offset, limit: 20 }, signal),
-    [kind, search, offset],
+      (loadOptions ?? options)(kind, { search, offset, limit: 20 }, signal),
+    [kind, search, offset, loadOptions],
   );
   const state = useResource(loader);
   const rows = state.data?.items ?? [];

@@ -22,6 +22,7 @@ const application = {
     customer_name: "来源客户",
     task_type: "标注",
     security_level: "L2",
+    risk_level: "低",
     pm_name: "张 PM",
   },
 };
@@ -40,6 +41,12 @@ beforeEach(() => {
 it("shows copied fields and saves an incomplete draft without changing system fields", async () => {
   render(<ApplicationDetail id={9} navigate={vi.fn()} />);
   expect(await screen.findByDisplayValue("来源需求")).toBeInTheDocument();
+  expect(screen.queryByLabelText("风险等级")).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("创建用途")).not.toBeInTheDocument();
+  for (const name of ["PA", "QA 负责人", "代理 PM", "带教 PM"]) {
+    expect(screen.getByRole("combobox", { name })).toBeInTheDocument();
+  }
+  expect(screen.queryByRole("button", { name: "刷新申请" })).not.toBeInTheDocument();
   expect(screen.getByText("草稿").closest(".erp-value-tag")).not.toBeNull();
   expect(screen.getByDisplayValue("标注")).toBeInTheDocument();
   expect(screen.getByText("张 PM")).toBeInTheDocument();
@@ -54,6 +61,7 @@ it("shows copied fields and saves an incomplete draft without changing system fi
     }),
   ));
   expect(post).not.toHaveBeenCalled();
+  expect(patch.mock.calls[0][1].body).not.toHaveProperty("risk_level");
 });
 
 it("returns from the application detail to the three-stage application page", async () => {

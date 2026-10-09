@@ -615,10 +615,8 @@ def test_pm_claims_available_requirement_into_private_application_without_mutati
         {
             "version": body["version"],
             "project_name": "申请项目名",
-            "purpose": "试标用途",
             "start_date": "2026-10-01",
             "security_level": "L2",
-            "risk_level": "低",
         },
         content_type="application/json",
     )
@@ -873,10 +871,8 @@ def test_pmo_can_force_withdraw_submitted_application_and_release_requirement():
         {
             "version": claimed["version"],
             "project_name": "强撤回项目",
-            "purpose": "暂停验证",
             "start_date": "2026-10-01",
             "security_level": "L2",
-            "risk_level": "低",
         },
         content_type="application/json",
     ).json()

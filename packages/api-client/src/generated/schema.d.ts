@@ -245,6 +245,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/applications/{application_id}/people-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Application People Options */
+        get: operations["modules_annotation_api_application_people_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/applications/{application_id}/review": {
         parameters: {
             query?: never;
@@ -2265,24 +2282,20 @@ export interface components {
             customer_id?: number | null;
             /** Customer Manager */
             customer_manager?: string | null;
-            /** Deputy Pm */
-            deputy_pm?: string | null;
+            /** Deputy Pm Id */
+            deputy_pm_id?: number | null;
             /** Main Project Name */
             main_project_name?: string | null;
-            /** Mentor Pm */
-            mentor_pm?: string | null;
-            /** Pa */
-            pa?: string | null;
+            /** Mentor Pm Id */
+            mentor_pm_id?: number | null;
+            /** Pa Id */
+            pa_id?: number | null;
             /** Project Name */
             project_name?: string | null;
             /** Project Tag */
             project_tag?: string | null;
-            /** Purpose */
-            purpose?: string | null;
-            /** Qa Lead */
-            qa_lead?: string | null;
-            /** Risk Level */
-            risk_level?: string | null;
+            /** Qa Lead Id */
+            qa_lead_id?: number | null;
             /** Security Level */
             security_level?: string | null;
             /** Start Date */
@@ -6563,6 +6576,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InitiationApplicationOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_api_application_people_options: {
+        parameters: {
+            query?: {
+                search?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                application_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Options"];
                 };
             };
             /** @description Unauthorized */

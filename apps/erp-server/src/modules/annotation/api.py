@@ -365,6 +365,15 @@ def people_options(request, search: str = "", offset: Offset = 0, limit: Limit =
     return services.options(request.auth, "people", search=search, offset=offset, limit=limit)
 
 
+@router.get("applications/{application_id}/people-options", response={200: Options, **ERRORS})
+def application_people_options(
+    request, application_id: int, search: str = "", offset: Offset = 0, limit: Limit = 20
+):
+    return services.application_people_options(
+        request.auth, application_id, search=search, offset=offset, limit=limit
+    )
+
+
 @router.get("options/customers", response={200: Options, **ERRORS})
 def customer_options(request, search: str = "", offset: Offset = 0, limit: Limit = 50):
     return services.options(request.auth, "customers", search=search, offset=offset, limit=limit)

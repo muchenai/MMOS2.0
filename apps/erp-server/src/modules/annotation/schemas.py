@@ -193,13 +193,11 @@ class ApplicationUpdate(StrictSchema):
     start_date: date | None = None
     terminal: str | None = Field(default=None, max_length=200)
     security_level: str | None = Field(default=None, max_length=100)
-    pa: str | None = Field(default=None, max_length=200)
-    qa_lead: str | None = Field(default=None, max_length=200)
-    deputy_pm: str | None = Field(default=None, max_length=200)
-    mentor_pm: str | None = Field(default=None, max_length=200)
-    risk_level: str | None = Field(default=None, max_length=100)
+    pa_id: PositiveId | None = None
+    qa_lead_id: PositiveId | None = None
+    deputy_pm_id: PositiveId | None = None
+    mentor_pm_id: PositiveId | None = None
     project_tag: str | None = Field(default=None, max_length=200)
-    purpose: str | None = Field(default=None, max_length=1000)
 
 
 class ApplicationAction(StrictSchema):

@@ -21,6 +21,7 @@ from .use_cases.access import capabilities
 from .use_cases.application_candidates import application_candidates
 from .use_cases.applications import (
     application_detail,
+    application_people_options,
     applications,
     claim_requirement,
     direct_initiate_application,
@@ -150,6 +151,7 @@ __all__ = [
     "create_project",
     "claim_requirement",
     "application_detail",
+    "application_people_options",
     "direct_initiate_application",
     "applications",
     "application_candidates",

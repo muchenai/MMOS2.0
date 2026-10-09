@@ -18,6 +18,98 @@ from modules.iam.services import provision_access
 pytestmark = pytest.mark.django_db
 
 
+def test_application_people_search_is_minimal_and_scoped_to_owner():
+    pmo, pm, application_id, _ = _submitted_application()
+    ProjectInitiationRequest.objects.filter(pk=application_id).update(status="RETURNED")
+    person = Person.objects.create(
+        employee_no="ROLE-1", name="同名人员", employment_status="EMPLOYED"
+    )
+    Person.objects.create(employee_no="ROLE-2", name="同名人员", employment_status="LEFT")
+    Person.objects.create(
+        employee_no="ROLE-3", name="同名人员", person_type="EXTERNAL", employment_status="EMPLOYED"
+    )
+    Person.objects.create(employee_no="ROLE-4", name="同名人员")
+    url = f"/api/v1/annotation-projects/applications/{application_id}/people-options"
+    for search in ("同名人员", "ROLE-"):
+        response = pm.get(url, {"search": search})
+        assert response.status_code == 200
+        assert response.json() == {
+            "count": 1,
+            "items": [{"id": person.pk, "label": "同名人员 · ROLE-1"}],
+        }
+    assert pmo.get(url).status_code == 403
+    assert Client().get(url).status_code == 401
+    assert pm.get("/api/v1/annotation-projects/options/people").status_code == 403
+
+
+@pytest.mark.parametrize("role", ["pa", "qa_lead", "deputy_pm", "mentor_pm"])
+def test_application_role_ids_validate_save_clear_and_preserve_history(role):
+    _, pm, application_id, submitted = _submitted_application()
+    row = ProjectInitiationRequest.objects.get(pk=application_id)
+    row.status = "RETURNED"
+    row.snapshot.update({role: "历史同名人员", "purpose": "历史用途"})
+    row.save()
+    person = Person.objects.create(
+        employee_no="ROLE-OK", name="历史同名人员", employment_status="EMPLOYED"
+    )
+    url = f"/api/v1/annotation-projects/applications/{application_id}"
+    unchanged = pm.patch(
+        url,
+        {"version": submitted["version"], "project_name": "新名称"},
+        content_type="application/json",
+    )
+    assert unchanged.status_code == 200
+    assert unchanged.json()["snapshot"][role] == "历史同名人员"
+    assert f"{role}_id" not in unchanged.json()["snapshot"]
+    saved = pm.patch(
+        url,
+        {"version": unchanged.json()["version"], f"{role}_id": person.pk},
+        content_type="application/json",
+    )
+    assert saved.status_code == 200, saved.content
+    assert saved.json()["snapshot"][f"{role}_id"] == person.pk
+    assert saved.json()["snapshot"][f"{role}_employee_no"] == "ROLE-OK"
+    assert saved.json()["snapshot"]["purpose"] == "历史用途"
+    person.employment_status = "LEFT"
+    person.save()
+    denied = pm.post(
+        url + "/submit", {"version": saved.json()["version"]}, content_type="application/json"
+    )
+    assert denied.status_code == 422
+    cleared = pm.patch(
+        url,
+        {"version": saved.json()["version"], f"{role}_id": None},
+        content_type="application/json",
+    )
+    assert cleared.status_code == 200
+    assert cleared.json()["snapshot"][role] == ""
+    assert cleared.json()["snapshot"][f"{role}_id"] is None
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"status": "INACTIVE", "employment_status": "EMPLOYED"},
+        {"person_type": "EXTERNAL", "employment_status": "EMPLOYED"},
+        {"employment_status": "LEFT"},
+        {"employment_status": "LEAVING"},
+        {"employment_status": None},
+    ],
+)
+def test_application_rejects_ineligible_person_without_changing_snapshot(changes):
+    _, pm, application_id, submitted = _submitted_application()
+    ProjectInitiationRequest.objects.filter(pk=application_id).update(status="RETURNED")
+    person = Person.objects.create(employee_no="INVALID-ROLE", name="不可选人员", **changes)
+    url = f"/api/v1/annotation-projects/applications/{application_id}"
+    response = pm.patch(
+        url, {"version": submitted["version"], "pa_id": person.pk}, content_type="application/json"
+    )
+    assert response.status_code == 422
+    row = ProjectInitiationRequest.objects.get(pk=application_id)
+    assert row.version == submitted["version"]
+    assert "pa_id" not in row.snapshot
+
+
 def _actor(employee_no, *, admin=False, permissions=()):
     from django.contrib.auth.models import Permission
 
@@ -110,13 +202,9 @@ def _submitted_application(*, change_customer=False, include_optional=True, clea
             "project_name": "审核项目",
             "start_date": "2026-10-01",
             **(
-                {"purpose": None, "security_level": None, "risk_level": None}
+                {"security_level": None}
                 if clear_optional
-                else (
-                    {"purpose": "审核用途", "security_level": "L2", "risk_level": "低"}
-                    if include_optional
-                    else {}
-                )
+                else ({"security_level": "L2"} if include_optional else {})
             ),
             **(
                 {"customer_id": alternate_customer["customer_id"], "task_type": "质检"}
@@ -266,7 +354,6 @@ def test_returned_application_can_be_resubmitted_and_approved_as_second_round():
         {
             "version": returned["version"],
             "project_name": "二轮审核项目",
-            "purpose": "已补充范围",
         },
         content_type="application/json",
     )
@@ -320,10 +407,10 @@ def test_pmo_approval_creates_project_once_and_records_status_history():
     assert project.status == "TRIAL"
     assert str(project.started_on) == "2026-10-01"
     assert project.confidentiality_level == "L2"
-    assert project.risk_level == "低"
+    assert project.risk_level is None
     listed = pmo.get("/api/v1/annotation-projects/projects")
     assert listed.status_code == 200, listed.content
-    assert listed.json()["items"][0]["risk_level"] == "低"
+    assert listed.json()["items"][0]["risk_level"] is None
     assert ProjectInitiationRequest.objects.get(pk=application_id).project_id == body["project_id"]
     assert ProjectStatusHistory.objects.filter(project_id=body["project_id"]).count() == 1
     trial = ProjectTrial.objects.get(project_id=body["project_id"])

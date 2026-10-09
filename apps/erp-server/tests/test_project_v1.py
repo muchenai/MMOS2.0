@@ -546,10 +546,8 @@ def test_old_create_rejects_available_claimed_and_submitted_intake_states(admin,
         {
             "version": claimed.json()["version"],
             "project_name": "申请项目",
-            "purpose": "申请用途",
             "start_date": "2026-10-01",
             "security_level": "L2",
-            "risk_level": "低",
         },
         content_type="application/json",
     )
