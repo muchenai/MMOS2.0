@@ -33,6 +33,7 @@ media/
 *.sqlite3
 
 # Runtime data
+/scratch/
 .tmp/
 .data/
 .worktrees/
