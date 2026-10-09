@@ -68,13 +68,15 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
       .getByRole("button", { name: "创建需求", exact: true })
       .click();
     await expect(pmo.page).toHaveURL(/\/requirements\/\d+$/);
+    await pmo.page.getByRole("button", { name: "原始需求文字", exact: true }).click();
     await expect(pmo.page.getByText(sourceText, { exact: true })).toBeVisible();
     await expect(pmo.page.getByText(/需求 ID REQ-SYNTH-001/)).toBeVisible();
-    await expect(pmo.page.getByRole("cell", { name: "计件", exact: true })).toBeVisible();
+    await expect(pmo.page.getByRole("region", { name: "需求概况" }).getByText("计件", { exact: true })).toBeVisible();
     await pmo.page.getByRole("button", { name: "编辑需求", exact: true }).click();
     await choose(pmo.page, "计价方式", "包月");
     await pmo.page.getByRole("button", { name: "保存需求", exact: true }).click();
-    await expect(pmo.page.getByRole("cell", { name: "包月", exact: true })).toBeVisible();
+    await expect(pmo.page.getByRole("region", { name: "需求概况" }).getByText("包月", { exact: true })).toBeVisible();
+    await pmo.page.getByRole("button", { name: "原始需求文字", exact: true }).click();
     await expect(pmo.page.getByText(sourceText, { exact: true })).toBeVisible();
     await pmo.page.goto("/requirements");
     await expect(pmo.page.getByRole("row", { name: /合成语料需求/ })).toContainText("REQ-SYNTH-001");
@@ -139,7 +141,7 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
         .click();
       await expect(pmo.page).toHaveURL(/\/projects\/\d+$/);
       await expect(
-        pmo.page.getByRole("tab", { name: "变更记录", exact: true }),
+        pmo.page.getByRole("button", { name: "状态记录", exact: true }),
       ).toBeVisible();
       const id = Number(new URL(pmo.page.url()).pathname.split("/").pop());
       const response = await pmo.context.request.get(`${base}projects/${id}`);
@@ -445,6 +447,7 @@ test("PM starts an editing application from a separate available requirement", a
     await pmo.page.getByRole("button", { name: "创建需求", exact: true }).click();
     await expect(pmo.page).toHaveURL(/\/requirements\/\d+$/);
     const requirementId = Number(new URL(pmo.page.url()).pathname.split("/").pop());
+    await pmo.page.getByRole("button", { name: "原始需求文字", exact: true }).click();
     await expect(pmo.page.getByText(source, { exact: true })).toBeVisible();
     const submitted = pmo.page.waitForResponse((response) =>
       response.url().endsWith(`/requirements/${requirementId}/submit`) &&
