@@ -24,18 +24,18 @@
 .pd-section-heading h2 { margin: 0; color: #555964; font-size: 15px; font-weight: 700; }
 .pd-section-heading .ant-btn { font-size: 12px; }
 .pd-legend { display: flex; gap: 13px; font-size: 10px; color: #848d9b; flex-wrap: wrap; }
-.pd-legend span::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 5px; border-radius: 50%; background: #b6bdcc; }
-.pd-legend span:first-child::before { background: #57b488; }
-.pd-legend span:nth-child(2)::before { background: #6496e8; }
-.pd-legend .pd-legend-error::before { background: #d97575; }
-.pd-legend .pd-legend-paused::before { background: #e5b343; }
+.pd-legend span::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 5px; border-radius: 50%; background: var(--status-neutral-text); }
+.pd-legend span:first-child::before { background: var(--status-green-text); }
+.pd-legend span:nth-child(2)::before { background: var(--status-blue-text); }
+.pd-legend .pd-legend-error::before { background: var(--status-red-text); }
+.pd-legend .pd-legend-paused::before { background: var(--status-amber-text); }
 .pd-stage-flow { display: flex; overflow-x: auto; border: 1px solid #e7e9ef; border-radius: 8px; background: #fff; padding: 18px 10px 13px; }
-.pd-stage { position: relative; flex: 1; min-width: 106px; --stage-color: #b6bdcc; }
+.pd-stage { position: relative; flex: 1; min-width: 106px; --stage-color: var(--status-neutral-text); }
 .pd-stage:not(:last-child)::after { content: ''; position: absolute; height: 1px; width: calc(100% - 32px); background: #dfe3ea; left: calc(50% + 16px); top: 13px; }
-.pd-stage--complete { --stage-color: #57b488; }
-.pd-stage--active { --stage-color: #6496e8; }
-.pd-stage--error { --stage-color: #d97575; }
-.pd-stage--paused { --stage-color: #e5b343; }
+.pd-stage--complete { --stage-color: var(--status-green-text); }
+.pd-stage--active { --stage-color: var(--status-blue-text); }
+.pd-stage--error { --stage-color: var(--status-red-text); }
+.pd-stage--paused { --stage-color: var(--status-amber-text); }
 .pd-stage button, .pd-stage-body { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 6px; border: 0; background: transparent; color: #747c8b; padding: 0 5px; font: inherit; font-size: 12px; }
 .pd-stage button { cursor: pointer; }
 .pd-stage button:hover { color: #6555d2; }
