@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, Collapse, Tabs } from "antd";
+import { Collapse } from "antd";
 import { FileTextOutlined, LinkOutlined, TeamOutlined, RightOutlined } from "@ant-design/icons";
 import type { Project } from "../api";
 import { projectStageItems } from "../projectStages";
@@ -8,29 +8,23 @@ import { ProjectOutputConfig } from "../ProjectOutputConfig";
 import { ProjectRecruitment } from "../ProjectRecruitment";
 import { ProjectDetailFields } from "./ProjectDetailFields";
 import { ProjectRecentActivity } from "./ProjectRecentActivity";
+import { useProjectHistory } from "../useProjectHistory";
+import { ResourceState } from "../ResourceState";
 
 export function ProjectDetailOverview({ project, navigate, onDenied, manageAll }: { project: Project; navigate: (path: string) => void; onDenied: (error: Error) => void; manageAll: boolean }) {
-  const [stage, setStage] = useState("initiation");
   const [configKeys, setConfigKeys] = useState<string[]>([]);
-  const stages = projectStageItems(project).map(item => ({ ...item, label: ({ initiation: "立项申请", execution: "项目运行", settlement: "开票与回款", closure: "项目结束" } as Record<string, string>)[item.key] ?? item.label }));
-  const records = stages.filter(item => item.key !== "closure" && (item.key !== "settlement" || project.can_view_finance));
-  const current = records.find(item => item.key === stage) ?? records[0];
+  const history = useProjectHistory(project.project_id, onDenied);
+  const stages = projectStageItems(project, history.data?.statuses).map(item => ({ ...item, label: ({ initiation: "立项申请", execution: "项目运行", settlement: "开票与回款", closure: "项目结束" } as Record<string, string>)[item.key] ?? item.label }));
   const sourcePath = manageAll ? `/requirements/${project.requirement_id}` : `/projects/${project.project_id}/history`;
   return <>
     <section className="pd-section">
-      <header className="pd-section-heading"><div><small>项目流程</small><h2>状态节点</h2></div><div className="pd-legend"><span>已完成</span><span>进行中</span><span>未完成 / 未知</span></div></header>
+      <header className="pd-section-heading"><div><small>项目流程</small><h2>状态节点</h2></div><div className="pd-legend"><span>已完成</span><span>执行中</span><span className="pd-legend-error">失败</span><span className="pd-legend-paused">暂停</span><span>未开始</span></div></header>
+      {history.error && <ResourceState error={history.error} reload={history.reload} />}
       <nav className="pd-stage-flow" aria-label="项目状态节点">{stages.map(item => <div className={`pd-stage pd-stage--${item.tone}`} key={item.key}>
         {item.key === "settlement" && !project.can_view_finance ? <span className="pd-stage-body" title="暂无财务查看权限"><i /><span>{item.label}</span><small>无查看权限</small></span> : <button type="button" aria-label={`${item.label}：${item.stateLabel}`} onClick={() => navigate(item.href)}><i /><span>{item.label}</span><small>{item.stateLabel}</small></button>}
       </div>)}</nav>
     </section>
     <ProjectDetailFields project={project} navigate={navigate} sourcePath={sourcePath} manageAll={manageAll} />
-    <section className="pd-section" aria-label="阶段记录入口">
-      <header className="pd-section-heading"><div><small>业务记录</small><h2>阶段记录入口</h2></div></header>
-      <div className="pd-records"><Tabs activeKey={current.key} onChange={setStage} items={records.map(item => ({ key: item.key, label: <span>{item.label} <RightOutlined /></span> }))} />
-        <div className="pd-stage-record"><span>{current.stateLabel}</span><Button type="link" onClick={() => navigate(current.href)}>进入{current.label}管理 <RightOutlined /></Button></div>
-        <p className="pd-note">查看当前项目的真实记录，不改变项目状态。项目编号：{project.project_code}</p>
-      </div>
-    </section>
     <section className="pd-section" aria-label="关联记录">
       <header className="pd-section-heading"><div><small>项目需求来源</small><h2>关联记录</h2></div></header>
       <div className="pd-related">

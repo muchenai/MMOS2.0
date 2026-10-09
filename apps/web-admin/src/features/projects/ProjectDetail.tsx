@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Button, Dropdown, Modal, Space, Tabs } from "antd";
+import { Button, Dropdown, Modal, Space } from "antd";
 import { ArrowLeftOutlined, EditOutlined, HistoryOutlined, MoreOutlined, ReloadOutlined } from "@ant-design/icons";
 import { PageState } from "@mmos/ui";
 import { api, type Capabilities } from "./api";
@@ -40,7 +40,6 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
     : activeSection === "acceptances" ? <ProjectAcceptances projectId={id} workflowVersion={project.commercial_workflow_version} projectSource={project} navigate={navigate} onChanged={refresh} onDenied={state.deny} />
     : activeSection === "finance" ? canViewFinance ? <ProjectFinance projectId={id} canManage={Boolean(capabilities?.can_manage_settlement)} canRecord={Boolean(capabilities?.can_record_receipt)} onDenied={state.deny} /> : <PageState state="forbidden" />
     : <ProjectHistoryPanel projectId={id} onDenied={state.deny} />;
-  const tabs = [{ key: "overview", label: "概况" }, { key: "acceptances", label: "分期验收" }, ...(canViewFinance ? [{ key: "finance", label: "开票与回款" }] : []), { key: "history", label: "变更记录" }];
   const risk = ({ LOW: "低", MEDIUM: "中", HIGH: "高" } as Record<string, string>)[project.risk_level ?? ""] ?? project.risk_level ?? "—";
   return <div className="project-detail-page pd-screen">
     <header className="pd-screen-bar">
@@ -63,8 +62,10 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
       <dl className="pd-stats"><div><dt>PM</dt><dd>{project.pm_name || "—"}</dd></div><div><dt>开始日期</dt><dd>{project.started_on || "—"}</dd></div><div><dt>风险等级</dt><dd>{risk}</dd></div><div><dt>人效</dt><dd className="pd-unavailable">暂未接入</dd></div></dl>
     </section>
     {canUseLifecycle && (section === "stages" || showLifecycle) && <div className="pd-lifecycle"><ProjectLifecycle projectId={id} onChanged={refresh} onDenied={state.deny} /></div>}
-    <Tabs className="pd-page-tabs" activeKey={activeSection} onChange={key => navigate(paths[key as ProjectSection])} items={tabs.map(tab => ({ ...tab, children: tab.key === activeSection ? content : null }))} />
-    {activeSection === "finance" && !canViewFinance && <PageState state="forbidden" />}
+    <div className="pd-page-content">
+      {activeSection !== "overview" && <Button className="pd-back" icon={<ArrowLeftOutlined aria-hidden />} onClick={() => navigate(base)}>返回项目详情</Button>}
+      {content}
+    </div>
     <Modal title={mode === "edit" ? "编辑项目资料" : mode === "reassign" ? "改派 PM" : "作废项目"} open={Boolean(mode)} footer={null} onCancel={() => setMode(null)} destroyOnHidden width={640}>
       {mode === "edit" ? <ProjectEdit project={project} manageAll={manageAll} onSaved={refresh} onDenied={state.deny} onCancel={() => setMode(null)} /> : mode && <ProjectAction project={project} action={mode} onSaved={refresh} onDenied={state.deny} onCancel={() => setMode(null)} />}
     </Modal>

@@ -23,7 +23,7 @@ export function hasTrialDetail(status: Project["status"]) {
   return ["TRIAL", "TRIAL_SUCCEEDED", "TRIAL_FAILED", "RETROSPECTIVE", "QUOTING", "WAITING_QUOTE", "ENDED"].includes(status);
 }
 
-export function projectStageItems(project: Pick<Project, "project_id" | "status">): StageProgressItem[] {
+function stageItemsForStatus(project: Pick<Project, "project_id" | "status">): StageProgressItem[] {
   const { project_id: id, status } = project;
   return projectStages.map(({ key, label }): StageProgressItem => {
     let tone: StageProgressItem["tone"] = "pending";
@@ -41,8 +41,33 @@ export function projectStageItems(project: Pick<Project, "project_id" | "status"
       }
     }
     if (key === "closure" && status === "CLOSED") { tone = "complete"; stateLabel = "已结项"; }
+    if (key === "quotation" && status === "ESTABLISHED") { tone = "complete"; stateLabel = "已完成"; }
+    if (key === "execution" && status === "PAUSED") { tone = "paused"; stateLabel = "已暂停"; }
+    if (key === "execution" && ["ACCEPTING", "DELIVERY_COMPLETED", "SETTLING"].includes(status)) { tone = "complete"; stateLabel = "已完成"; }
+    if (key === "acceptance" && ["DELIVERY_COMPLETED", "SETTLING"].includes(status)) { tone = "complete"; stateLabel = "已完成"; }
     return { key, label, tone, stateLabel,
       href: key === "quotation" ? `/quotations/${id}` : key === "acceptance" ? `/projects/${id}/acceptances` : key === "settlement" ? `/projects/${id}/finance` : key === "trial" && hasTrialDetail(status) ? `/trials/${id}` : key === "initiation" ? `/projects/${id}/history` : `/projects/${id}`,
     };
+  });
+}
+
+type StageHistory = { history_id: number; from_status: string; to_status: string };
+
+/** Preserve explicit milestones, never infer completion from the position of a stage. */
+export function projectStageItems(project: Pick<Project, "project_id" | "status">, history: readonly StageHistory[] = []): StageProgressItem[] {
+  const evidence = new Map<string, StageProgressItem>();
+  for (const row of [...history].sort((a, b) => a.history_id - b.history_id)) {
+    for (const status of [row.from_status, row.to_status]) {
+      for (const item of stageItemsForStatus({ ...project, status: status as Project["status"] })) {
+        if (["complete", "error", "active", "paused"].includes(item.tone)) evidence.set(item.key, item);
+      }
+    }
+    if (row.from_status === "SETTLING" && row.to_status === "CLOSED") {
+      evidence.set("settlement", { key: "settlement", label: "结算", tone: "complete", stateLabel: "已完成", href: `/projects/${project.project_id}/finance` });
+    }
+  }
+  return stageItemsForStatus(project).map(item => {
+    const previous = evidence.get(item.key);
+    return item.tone === "pending" && previous && ["complete", "error"].includes(previous.tone) ? previous : item;
   });
 }

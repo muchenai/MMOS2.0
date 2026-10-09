@@ -1,6 +1,25 @@
 import { expect, it } from "vitest";
 import { projectStageItems } from "./projectStages";
 
+it("preserves completed trial and quotation from history while execution is paused", () => {
+  const items = projectStageItems({ project_id: 8, status: "PAUSED" }, [
+    { history_id: 2, from_status: "QUOTING", to_status: "ESTABLISHED" },
+    { history_id: 1, from_status: "TRIAL", to_status: "QUOTING" },
+    { history_id: 3, from_status: "ESTABLISHED", to_status: "OPERATING" },
+  ]);
+  expect(items.find(item => item.key === "trial")?.tone).toBe("complete");
+  expect(items.find(item => item.key === "quotation")?.tone).toBe("complete");
+  expect(items.find(item => item.key === "execution")).toMatchObject({ tone: "paused", stateLabel: "已暂停" });
+  expect(items.find(item => item.key === "acceptance")?.tone).toBe("pending");
+});
+
+it("marks final acceptance complete but does not invent settled invoices", () => {
+  const items = projectStageItems({ project_id: 8, status: "DELIVERY_COMPLETED" });
+  expect(items.find(item => item.key === "execution")?.tone).toBe("complete");
+  expect(items.find(item => item.key === "acceptance")?.tone).toBe("complete");
+  expect(items.find(item => item.key === "settlement")?.tone).toBe("pending");
+});
+
 it("does not claim earlier phases are complete just because a project is closed", () => {
   const items = projectStageItems({ project_id: 8, status: "CLOSED" });
   expect(items.filter((item) => item.tone === "complete").map((item) => item.key)).toEqual(["initiation", "closure"]);

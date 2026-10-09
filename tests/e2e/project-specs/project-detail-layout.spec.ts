@@ -40,6 +40,8 @@ test("project detail reference layout uses real records, scoped navigation and r
     await page.goto(`/projects/${id}`);
     await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
     await expect(page.getByRole("navigation", { name: "项目状态节点" })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "概况", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("tablist")).toHaveCount(1);
     const fields = page.getByRole("region", { name: "按分类查看" });
     await expect(fields.getByRole("region", { name: "项目识别", exact: true })).toBeVisible();
     await expect(page.getByRole("tab", { name: "成本与利润", exact: true })).toHaveCount(project.can_view_finance ? 1 : 0);
@@ -65,6 +67,9 @@ test("project detail reference layout uses real records, scoped navigation and r
     await expect(page).toHaveURL(new RegExp(`/projects/${id}/history$`));
     await page.getByRole("button", { name: "创建申请快照", exact: true }).click();
     await expect(page.getByText("以下资料保留创建时的原始内容，与当前项目资料独立。")).toBeVisible();
+    await page.getByRole("button", { name: "返回项目详情", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/projects/${id}$`));
+    await expect(page.getByRole("tab", { name: "全部", exact: true })).toBeVisible();
     const deniedPage = await other.newPage();
     await deniedPage.goto(`/projects/${id}`);
     await expect(deniedPage.getByText("当前无权访问或记录不存在，已清除页面资料。")).toBeVisible();

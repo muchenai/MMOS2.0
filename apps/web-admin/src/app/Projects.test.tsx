@@ -425,7 +425,7 @@ it("overview is concise and loads only project data until a section is selected"
   expect(screen.queryByText("创建申请快照")).not.toBeInTheDocument();
   expect(screen.queryByRole("tab", { name: "阶段资料" })).not.toBeInTheDocument();
   expect(screen.queryByRole("tab", { name: "开票与回款" })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("tab", { name: "变更记录" }));
+  fireEvent.click(screen.getByRole("button", { name: "状态记录" }));
   await waitFor(() => expect(get.mock.calls.some(([path]) => String(path).endsWith("/history"))).toBe(true));
   expect(window.location.pathname).toBe("/projects/1/history");
   expect(await screen.findByText("创建申请快照")).toBeInTheDocument();
