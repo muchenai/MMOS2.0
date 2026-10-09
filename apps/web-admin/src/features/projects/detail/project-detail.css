@@ -61,11 +61,6 @@
 .pd-related strong { display: block; color: #5a5f70; font-size: 12px; overflow-wrap: anywhere; }
 .pd-related small { display: block; color: #929aa8; font-size: 11px; margin-top: 4px; }
 .pd-config { margin-top: 12px; }
-.pd-activity { list-style: none; border-left: 1px solid #dfe3eb; margin: 0 0 0 5px; padding-left: 18px; }
-.pd-activity li { position: relative; padding: 0 0 17px; }
-.pd-activity li::before { content: ''; position: absolute; width: 7px; height: 7px; border-radius: 50%; background: #6656d5; left: -22px; top: 7px; }
-.pd-activity li > div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: #848d9b; font-size: 11px; }
-.pd-activity p { font-size: 12px; color: #747c8a; margin: 5px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 900px) {
   .pd-screen-bar { flex-direction: column; gap: 12px; }
   .pd-screen-actions { max-width: 100%; padding-top: 0; justify-content: flex-start; }

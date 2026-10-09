@@ -3924,8 +3924,8 @@
             "type": "string"
           },
           "reason": {
+            "default": "",
             "maxLength": 2000,
-            "minLength": 1,
             "title": "Reason",
             "type": "string"
           },
@@ -3942,8 +3942,7 @@
         },
         "required": [
           "version",
-          "action",
-          "reason"
+          "action"
         ],
         "title": "DeliveryAction",
         "type": "object"

@@ -45,8 +45,11 @@ test("project detail reference layout uses real records, scoped navigation and r
     const fields = page.getByRole("region", { name: "按分类查看" });
     await expect(fields.getByRole("region", { name: "项目识别", exact: true })).toBeVisible();
     await expect(page.getByRole("tab", { name: "成本与利润", exact: true })).toHaveCount(project.can_view_finance ? 1 : 0);
-    await page.getByRole("region", { name: "项目状态变更" }).scrollIntoViewIfNeeded();
-    await expect(page.locator(".pd-activity li").first()).toBeVisible();
+    await expect(page.getByText("最近动态", { exact: true })).toHaveCount(0);
+    await page.getByRole("button", { name: "状态记录", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/projects/${id}/history$`));
+    await page.getByRole("button", { name: "返回项目详情", exact: true }).click();
+    await expect(page.getByRole("tab", { name: "全部", exact: true })).toBeVisible();
     const captures = resolve("../../.data/project-detail-ui");
     mkdirSync(captures, { recursive: true });
     await page.screenshot({ path: resolve(captures, "detail-desktop.png"), fullPage: true });

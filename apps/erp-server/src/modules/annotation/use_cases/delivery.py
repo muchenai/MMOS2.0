@@ -332,8 +332,6 @@ def project_delivery_action(actor, project_id, data):
     elif action == "START":
         target = PS.OPERATING
     elif action == "PAUSE":
-        if not data["reason"].strip():
-            raise HttpError(422, "暂停原因不能为空")
         target = PS.PAUSED
     elif action == "RESUME":
         target = PS.OPERATING

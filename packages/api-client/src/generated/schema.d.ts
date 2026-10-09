@@ -3276,7 +3276,10 @@ export interface components {
              * @default
              */
             project_plan: string;
-            /** Reason */
+            /**
+             * Reason
+             * @default
+             */
             reason: string;
             /**
              * Scope Complete

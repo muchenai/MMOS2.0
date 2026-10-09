@@ -7,7 +7,6 @@ import { safeLink } from "../fieldDefinitions";
 import { ProjectOutputConfig } from "../ProjectOutputConfig";
 import { ProjectRecruitment } from "../ProjectRecruitment";
 import { ProjectDetailFields } from "./ProjectDetailFields";
-import { ProjectRecentActivity } from "./ProjectRecentActivity";
 import { useProjectHistory } from "../useProjectHistory";
 import { ResourceState } from "../ResourceState";
 
@@ -37,6 +36,5 @@ export function ProjectDetailOverview({ project, navigate, onDenied, manageAll }
         { key: "output", label: "产出数据配置", children: <ProjectOutputConfig projectId={project.project_id} /> },
       ]} />
     </section>
-    <ProjectRecentActivity projectId={project.project_id} onDenied={onDenied} navigate={navigate} />
   </>;
 }

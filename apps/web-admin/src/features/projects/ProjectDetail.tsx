@@ -23,7 +23,6 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
 }) {
   const state = useResource(useCallback((signal: AbortSignal) => api.project(id, signal), [id]));
   const [mode, setMode] = useState<"edit" | "reassign" | "void" | null>(null);
-  const [showLifecycle, setShowLifecycle] = useState(false);
   const refresh = () => { setMode(null); state.reload(); };
   if (!state.data) return <ResourceState error={state.error} reload={refresh} />;
   const project = state.data;
@@ -49,7 +48,7 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
         <h1 id="page-title" tabIndex={-1}>{project.project_name}</h1>
       </div>
       <Space wrap className="pd-screen-actions">
-        {canUseLifecycle && section !== "stages" && <Button onClick={() => setShowLifecycle(current => !current)}>项目流转</Button>}
+        {canUseLifecycle && ["OPERATING", "PAUSED"].includes(project.status) && <ProjectLifecycle key={project.version} projectId={id} actions={["PAUSE", "RESUME"]} onChanged={refresh} onDenied={state.deny} />}
         {["WAITING_QUOTE", "QUOTING"].includes(project.status) && <Button onClick={() => navigate(`/quotations/${id}`)}>{project.can_edit ? "提交项目报价" : "查看项目报价"}</Button>}
         <Button icon={<HistoryOutlined aria-hidden />} onClick={() => navigate(paths.history)}>状态记录</Button>
         {project.can_edit && <Button type="primary" icon={<EditOutlined aria-hidden />} onClick={() => setMode("edit")}>编辑资料</Button>}
@@ -60,7 +59,7 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
       <div className="pd-hero-head"><div><div className="pd-customer">{project.customer_name} · <EnumTag domain="businessType" value={project.business_type} /> · <EnumTag domain="security" value={project.confidentiality_level} /></div><p>主项目：{project.parent ? `${project.parent.project_code} · ${project.parent.project_name}` : "—"}</p></div><EnumTag domain="project" value={project.status} /></div>
       <dl className="pd-stats"><div><dt>PM</dt><dd>{project.pm_name || "—"}</dd></div><div><dt>开始日期</dt><dd>{project.started_on || "—"}</dd></div><div><dt>风险等级</dt><dd>{risk}</dd></div><div><dt>人效</dt><dd className="pd-unavailable">暂未接入</dd></div></dl>
     </section>
-    {canUseLifecycle && (section === "stages" || showLifecycle) && <div className="pd-lifecycle"><ProjectLifecycle projectId={id} onChanged={refresh} onDenied={state.deny} /></div>}
+    {canUseLifecycle && (project.commercial_workflow_version === 1 || !["OPERATING", "PAUSED"].includes(project.status)) && <div className="pd-lifecycle"><ProjectLifecycle key={project.version} projectId={id} actions={["START", "FINAL_REVIEW", "REOPEN", "SETTLE", "CLOSE", "UPDATE_PLAN"]} onChanged={refresh} onDenied={state.deny} /></div>}
     <div className="pd-page-content">
       {activeSection !== "overview" && <Button className="pd-back" icon={<ArrowLeftOutlined aria-hidden />} onClick={() => navigate(base)}>返回项目详情</Button>}
       {content}

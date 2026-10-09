@@ -15,6 +15,18 @@ const project: Project = {
   can_edit: false, can_reassign: false, can_void: false, can_view_finance: false, commercial_workflow_version: 2,
   acceptance_summary: "尚无验收批次", invoice_status: "HIDDEN", receipt_status: "HIDDEN", overdue_amount: null,
 };
+
+it.each([["OPERATING", "PAUSE", "项目暂停"], ["PAUSED", "RESUME", "项目恢复"]])("shows the permitted %s action once in the detail header", async (status, action, label) => {
+  get.mockImplementation(async (path: string) => ({ data: path.endsWith("/settlement-summary")
+    ? { project_version: 3, lifecycle_actions: [action] }
+    : path.endsWith("/history") ? { application: null, statuses: [], operations: [] }
+      : { ...project, can_edit: true, status }, response: new Response() }));
+  render(<ProjectDetail id={42} manageAll={false} navigate={vi.fn()} />);
+  const button = await screen.findByRole("button", { name: label });
+  expect(button.closest(".pd-screen-actions")).not.toBeNull();
+  expect(screen.getAllByRole("button", { name: label })).toHaveLength(1);
+  expect(screen.queryByRole("button", { name: "项目流转" })).not.toBeInTheDocument();
+});
 beforeEach(() => {
   get.mockReset();
   get.mockImplementation(async (path: string) => ({ data: path.endsWith("/history") ? {
@@ -86,12 +98,15 @@ it("stage navigation opens the real quotation detail without changing business s
   expect(screen.queryByRole("button", { name: "编辑资料" })).not.toBeInTheDocument();
 });
 
-it("loads actual recent changes on demand, keeping initial render lightweight", async () => {
-  render(<ProjectDetail id={42} manageAll={false} navigate={vi.fn()} />);
+it("uses the status-record button instead of a recent-activity section", async () => {
+  const navigate = vi.fn();
+  render(<ProjectDetail id={42} manageAll={false} navigate={navigate} />);
   await screen.findByRole("heading", { name: "真实语音项目" });
   expect(screen.queryByText("样本通过")).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "加载最近动态" }));
-  expect(await screen.findByText("样本通过")).toBeInTheDocument();
+  expect(screen.queryByText("最近动态")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "加载最近动态" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "状态记录" }));
+  expect(navigate).toHaveBeenLastCalledWith("/projects/42/history");
 });
 
 it("retains existing invoice and receipt status for a financially authorized viewer", async () => {
@@ -116,15 +131,16 @@ it("configuration panels open and close independently", async () => {
   expect(recruitment).toHaveAttribute("aria-expanded", "false");
 });
 
-it("clears the whole detail and edit copy if recent history access is revoked", async () => {
+it("clears the whole detail and edit copy if milestone history access is revoked", async () => {
+  let revoke!: (value: unknown) => void;
+  const pendingHistory = new Promise(resolve => { revoke = resolve; });
   get.mockImplementation(async (path: string) => path.endsWith("/history")
-    ? { data: { application: { id: 1, snapshot: {} }, operations: [], statuses: [] }, response: new Response() }
+    ? pendingHistory
     : { data: { ...project, can_edit: true }, response: new Response() });
   render(<ProjectDetail id={42} manageAll={false} navigate={vi.fn()} />);
   fireEvent.click(await screen.findByRole("button", { name: "编辑资料" }));
   expect(screen.getByLabelText("备注")).toHaveValue("真实备注");
-  get.mockResolvedValue({ error: { detail: "Forbidden" }, response: new Response(null, { status: 403 }) });
-  fireEvent.click(screen.getByRole("button", { name: "加载最近动态" }));
+  revoke({ error: { detail: "Forbidden" }, response: new Response(null, { status: 403 }) });
   expect(await screen.findByText("当前无权访问或记录不存在，已清除页面资料。")).toBeInTheDocument();
   expect(screen.queryByDisplayValue("真实备注")).not.toBeInTheDocument();
   expect(screen.queryByRole("heading", { name: "真实语音项目" })).not.toBeInTheDocument();
