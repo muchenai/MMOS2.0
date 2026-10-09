@@ -67,7 +67,7 @@ export async function result<T>(
         : undefined,
     );
     if (refreshOnDenied && response.status === 403)
-      window.dispatchEvent(new CustomEvent(PERMISSIONS_CHANGED_EVENT, { detail: { source: "request-denied" } }));
+      window.dispatchEvent(new CustomEvent(PERMISSIONS_CHANGED_EVENT, { detail: { source: "request-denied", failure } }));
     throw failure;
   }
   return data;

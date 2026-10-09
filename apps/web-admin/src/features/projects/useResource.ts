@@ -11,6 +11,7 @@ export function useResource<T>(loader: (signal: AbortSignal) => Promise<T>, { pr
   const [revision, setRevision] = useState(0);
   const generation = useRef(0);
   const denied = useRef(false);
+  const requestDenial = useRef<{ failure: unknown; generation: number } | null>(null);
   const reload = useCallback(() => {
     denied.current = false;
     generation.current++;
@@ -27,10 +28,12 @@ export function useResource<T>(loader: (signal: AbortSignal) => Promise<T>, { pr
     let refreshTimer: number | undefined;
     const refresh = (event: Event) => {
       if (denied.current) return;
+      const fromDeniedRequest = event instanceof CustomEvent && event.detail?.source === "request-denied";
+      requestDenial.current = fromDeniedRequest ? { failure: event.detail.failure, generation: generation.current } : null;
       generation.current++;
       setState({ loading: true });
       window.clearTimeout(refreshTimer);
-      if (event instanceof CustomEvent && event.detail?.source === "request-denied") {
+      if (fromDeniedRequest) {
         // result() broadcasts before its promise rejects. Let the owning read/mutation
         // enter terminal denial first; other resources still refresh next task.
         refreshTimer = window.setTimeout(() => {
@@ -58,7 +61,10 @@ export function useResource<T>(loader: (signal: AbortSignal) => Promise<T>, { pr
           setState({ loading: false, data });
       },
       (error: unknown) => {
-        if (!controller.signal.aborted && refreshOnPermissionsChanged && error instanceof ApiError && [401, 403, 404].includes(error.status)) {
+        // Only this request's exact error may cross the generation invalidation
+        // caused by its own synchronous result() broadcast. Other old failures stay stale.
+        const ownBroadcast = requestDenial.current?.failure === error && requestDenial.current?.generation === token && generation.current === token + 1;
+        if (!controller.signal.aborted && (token === generation.current || ownBroadcast) && refreshOnPermissionsChanged && error instanceof ApiError && [401, 403, 404].includes(error.status)) {
           deny(error);
           return;
         }
