@@ -7,6 +7,7 @@ export type Receipt = Schema["SettlementReceiptOut"];
 export type Receivable = Schema["SettlementReceivableOut"];
 export type ListQuery = { search?: string; project_id?: number; status?: Schema["AcceptanceStatus"]; stage?: "ALL" | "REVIEW" | "CHANGES" | "ACCEPTED"; offset: number; limit: number };
 export const settlementApi = {
+  acceptanceProjects: (query: { search?: string; offset: number; limit: number }, signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/acceptances/project-options", { params: { query }, signal })),
   acceptances: (query: ListQuery, signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/acceptances", { params: { query }, signal })),
   acceptanceDetail: (acceptance_id: number, signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/acceptances/{acceptance_id}", { params: { path: { acceptance_id } }, signal })),
   createAcceptance: (body: Schema["AcceptanceCreate"]) => result(erpApi.POST("/api/v1/annotation-projects/acceptances", { body })),

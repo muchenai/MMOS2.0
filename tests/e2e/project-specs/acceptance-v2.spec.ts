@@ -99,6 +99,19 @@ test("paused final acceptance completes delivery while existing stages continue 
     const completed = await (await pm.request.get(`${base}projects/${id}`)).json();
     expect(completed.status).toBe("DELIVERY_COMPLETED");
     expect(completed.ended_on).toBeTruthy();
+    const pickerPage = await pm.newPage();
+    await pickerPage.goto("/acceptances");
+    await pickerPage.getByRole("button", { name: "发起验收", exact: true }).click();
+    const picker = pickerPage.getByRole("dialog", { name: "选择验收项目" });
+    const candidateResponse = pickerPage.waitForResponse(response =>
+      new URL(response.url()).pathname.endsWith("/acceptances/project-options")
+      && new URL(response.url()).searchParams.get("search") === title);
+    await picker.getByRole("combobox", { name: "项目", exact: true }).fill(title);
+    const candidates = await candidateResponse;
+    expect(candidates.status()).toBe(200);
+    expect((await candidates.json()).items).toEqual([]);
+    await expect(pickerPage.locator(".ant-select-dropdown:visible .ant-select-item-option")).toHaveCount(0);
+    await pickerPage.close();
     await page.reload();
     await expect(page.getByRole("button", { name: "新增验收批次", exact: true })).toHaveCount(0);
     const existing = page.getByRole("row", { name: /待补一期/ });

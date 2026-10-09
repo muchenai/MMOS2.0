@@ -1,0 +1,45 @@
+"""New acceptance candidates; historical query access remains unchanged."""
+
+from django.core.exceptions import PermissionDenied
+from django.db.models import Q
+
+from modules.iam.services import active_person_id, project_has_permission, project_permission_scope
+
+from .access import search_projects, visible_projects
+
+CREATION_STATES = {1: {"OPERATING"}, 2: {"OPERATING", "PAUSED"}}
+
+
+def creation_status_allowed(project):
+    return not project.is_legacy and project.status in CREATION_STATES.get(
+        project.commercial_workflow_version, set()
+    )
+
+
+def can_create_acceptance(actor, project):
+    return creation_status_allowed(project) and project_has_permission(
+        actor, "annotation.change_project", owner_person_id=project.pm_id
+    )
+
+
+def acceptance_project_options(actor, *, search="", offset=0, limit=20):
+    rows = visible_projects(actor)
+    scope = project_permission_scope(actor, "annotation.change_project")
+    person_id = active_person_id(actor)
+    if scope == "none":
+        raise PermissionDenied
+    if scope == "all_except_self":
+        rows = rows.exclude(pm_id=person_id) if person_id else rows
+    elif scope != "all":
+        rows = rows.filter(pm_id=person_id) if person_id else rows.none()
+    allowed = Q(pk__in=[])
+    for version, states in CREATION_STATES.items():
+        allowed |= Q(commercial_workflow_version=version, status__in=states)
+    rows = search_projects(rows.filter(allowed), search).order_by("project_id")
+    return {
+        "count": rows.count(),
+        "items": [
+            {"id": row.pk, "label": f"{row.project_code} · {row.project_name}"}
+            for row in rows[offset : offset + limit]
+        ],
+    }

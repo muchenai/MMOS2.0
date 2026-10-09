@@ -27,6 +27,7 @@ from ..acceptance_schemas import (
 from ..models.acceptance import AcceptanceBatch
 from ..models.acceptance import AcceptanceStatus as S
 from .acceptance_billing import _allocated, try_handoff
+from .acceptance_eligibility import creation_status_allowed
 from .acceptance_numbering import next_acceptance_number
 from .acceptances import _event, _result, _snapshot
 from .access import check_url, manages_projects, project_for_actor, visible_projects
@@ -150,7 +151,7 @@ def acceptance_create_v2(actor, data):
     data = validated(AcceptanceV2Create, data)
     project = project_for_actor(actor, data.pop("project_id"), lock=True)
     _eligible(actor, project)
-    if project.status == "DELIVERY_COMPLETED":
+    if not creation_status_allowed(project):
         raise HttpError(409, "业务已完成，不可新增验收批次")
     if (
         data["is_final"]

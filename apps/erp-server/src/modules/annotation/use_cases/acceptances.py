@@ -22,6 +22,7 @@ from ..acceptance_schemas import (
 from ..models.acceptance import AcceptanceBatch, AcceptanceEvent
 from ..models.acceptance import AcceptanceStatus as S
 from ..project_status import ProjectStatus
+from .acceptance_eligibility import creation_status_allowed
 from .access import check_url, manages_projects, project_for_actor, visible_projects
 
 EDITABLE = {S.DRAFT, S.NEEDS_CHANGES}
@@ -323,7 +324,7 @@ def acceptance_create(actor, data):
         raise PermissionDenied
     check_url(data["material_url"])
     batch = AcceptanceBatch(project=project, recorded_by=actor, **data)
-    if project.is_legacy or project.status != ProjectStatus.OPERATING:
+    if not creation_status_allowed(project):
         raise HttpError(409, "当前项目状态不可创建验收批次")
     batch.sequence = (
         AcceptanceBatch.objects.filter(project=project).aggregate(n=Max("sequence"))["n"] or 0

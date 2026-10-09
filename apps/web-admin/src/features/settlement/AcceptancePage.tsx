@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Button, Descriptions, Drawer, Input, Modal, Pagination, Select, Space, Table, Tag } from "antd";
+import { Alert, Button, Descriptions, Drawer, Input, Modal, Pagination, Select, Space, Table, Tag } from "antd";
 import { CommercialWorkbench } from "@mmos/ui";
 import { FileTextOutlined, PlusOutlined } from "@ant-design/icons";
 import { useResource } from "../projects/useResource";
@@ -60,7 +60,7 @@ export function AcceptanceTable({ items, navigate, onChanged, onDenied, projectS
 function CreateForSelectedProject({ projectId, onChanged, onDenied }: { projectId: number; onChanged: () => void; onDenied: (error: Error) => void }) {
   const state = useResource(useCallback(async (signal: AbortSignal) => { const [project, summary] = await Promise.all([api.project(projectId, signal), settlementApi.summary(projectId, signal)]); return { project, summary }; }, [projectId]));
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
-  if (!state.data.summary.can_create_acceptance) return null;
+  if (!state.data.summary.can_create_acceptance) return <Alert type="warning" title="该项目当前不可发起验收，请重新选择项目。" />;
   return state.data.project.commercial_workflow_version === 2 ? <AcceptanceV2Editor projectId={projectId} projectSource={state.data.project} acceptanceSource={state.data.summary.acceptance_source} onChanged={onChanged} onDenied={onDenied} /> : <AcceptanceEditor projectId={projectId} onChanged={onChanged} onDenied={onDenied} />;
 }
 export function AcceptancePage({ navigate, canCreate }: { navigate: (path: string) => void; canCreate: boolean }) {
@@ -74,11 +74,11 @@ export function AcceptancePage({ navigate, canCreate }: { navigate: (path: strin
   const sum = (...keys: string[]) => summary ? keys.reduce((total, key) => total + (summary[key] ?? 0), 0) : undefined;
   if (selected !== undefined) return <AcceptanceDetailPage id={selected} onBack={() => { setSelected(undefined); state.reload(); }} onDenied={state.deny} />;
   return <CommercialWorkbench title="验收管理" description="发起阶段或最终验收，审核生效后生成开票事项。阶段验收不改变项目执行状态。"
-    actions={canCreate && state.data && <Button type="primary" icon={<PlusOutlined aria-hidden />} onClick={() => { setCreateProject(projectId); setCreating(true); }}>发起验收</Button>}
+    actions={canCreate && state.data && <Button type="primary" icon={<PlusOutlined aria-hidden />} onClick={() => { setCreateProject(undefined); setCreating(true); }}>发起验收</Button>}
     stats={[{ label: "待审核", value: sum("SUBMITTED", "INTERNAL_APPROVED", "PROCESSING") }, { label: "待修改", value: sum("DRAFT", "NEEDS_CHANGES", "WITHDRAWN") }, { label: "已通过", value: sum("ACCEPTED") }]}
     tabs={{ activeKey: stage, onChange: key => { setStage(key as typeof stage); setStatus(undefined); setPage(1); }, items: [{ key: "ALL", label: "全部" }, { key: "REVIEW", label: "待审核" }, { key: "CHANGES", label: "待修改" }, { key: "ACCEPTED", label: "已通过" }] }}
     toolbar={<><Input.Search placeholder="搜索验收编号、项目、客户、PM" allowClear onSearch={(v) => { setSearch(v.trim()); setPage(1); }} /><ProjectSelect value={projectId} onChange={(v) => { setProjectId(v); setPage(1); }} /><Select aria-label="验收状态" placeholder="全部状态" allowClear value={status} style={{ minWidth: 140 }} onChange={(value) => { setStatus(value); setStage("ALL"); setPage(1); }} options={Object.entries(labels).map(([value, label]) => ({ value, label }))} /><Button onClick={state.reload}>刷新</Button></>}>
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <><AcceptanceTable items={state.data.items} navigate={navigate} onChanged={state.reload} onDenied={state.deny} onSelect={setSelected} /><Pagination current={page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={setPage} /></>}
-    <Modal title="选择验收项目" open={creating && !!state.data} onCancel={() => setCreating(false)} footer={null} destroyOnHidden><Space orientation="vertical"><ProjectSelect value={createProject} onChange={setCreateProject} />{createProject && <CreateForSelectedProject key={createProject} projectId={createProject} onChanged={() => { setCreating(false); state.reload(); }} onDenied={state.deny} />}</Space></Modal>
+    <Modal title="选择验收项目" open={creating && !!state.data} onCancel={() => setCreating(false)} footer={null} destroyOnHidden><Space orientation="vertical"><ProjectSelect purpose="acceptance" value={createProject} onChange={setCreateProject} />{createProject && <CreateForSelectedProject key={createProject} projectId={createProject} onChanged={() => { setCreating(false); state.reload(); }} onDenied={state.deny} />}</Space></Modal>
   </CommercialWorkbench>;
 }

@@ -1,6 +1,7 @@
 """标注项目全流程的用例、事务、权限校验和跨模块公开服务。"""
 
 from .use_cases.acceptance_billing import billing_requests, complete_zero_request
+from .use_cases.acceptance_eligibility import acceptance_project_options
 from .use_cases.acceptance_v2 import (
     acceptance_retry_billing_v2,
     acceptance_review_v2,
@@ -132,6 +133,7 @@ __all__ = [
     "settlement_reverse_receipt",
     "settlement_reverse_allocation",
     "acceptance_list",
+    "acceptance_project_options",
     "acceptance_detail",
     "acceptance_create",
     "acceptance_update",

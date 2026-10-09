@@ -19,7 +19,7 @@ from .acceptance_schemas import (
     AcceptanceZeroComplete,
 )
 from .models.acceptance import AcceptanceStatus
-from .schemas import Limit, Offset
+from .schemas import Limit, Offset, Options
 
 router = Router(tags=["annotation-acceptances"])
 
@@ -42,6 +42,13 @@ def acceptance_list(
         stage=stage,
         offset=offset,
         limit=limit,
+    )
+
+
+@router.get("acceptances/project-options", response={200: Options, **ERRORS})
+def acceptance_project_options(request, search: str = "", offset: Offset = 0, limit: Limit = 20):
+    return services.acceptance_project_options(
+        request.auth, search=search, offset=offset, limit=limit
     )
 
 

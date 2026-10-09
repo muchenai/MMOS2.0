@@ -26,6 +26,7 @@ from ..models.settlement import (
     SettlementReceivable,
 )
 from ..project_status import ProjectStatus as PS
+from .acceptance_eligibility import can_create_acceptance
 from .acceptances import _result as acceptance_result
 from .access import check_url, check_version, manages_projects, project_for_actor, project_snapshot
 
@@ -235,15 +236,7 @@ def project_settlement_summary(actor, project_id):
         currency="CNY",
         can_view_finance=can_read,
         batches=result_batches,
-        can_create_acceptance=project.status
-        in (
-            {PS.OPERATING, PS.PAUSED}
-            if project.commercial_workflow_version == 2
-            else {PS.OPERATING}
-        )
-        and project_has_permission(
-            actor, "annotation.change_project", owner_person_id=project.pm_id
-        ),
+        can_create_acceptance=can_create_acceptance(actor, project),
         lifecycle_actions=lifecycle_actions(actor, project),
         acceptance_source=acceptance_source(project)
         if project.commercial_workflow_version == 2

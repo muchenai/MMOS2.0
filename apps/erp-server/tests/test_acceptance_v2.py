@@ -76,6 +76,67 @@ def action(client, row, name, **fields):
     )
 
 
+@pytest.mark.parametrize("workflow_version", [1, 2])
+def test_acceptance_project_options_match_create_status_and_keep_history(workflow_version):
+    _, pm, project, _, _ = setup_v2()
+    project.commercial_workflow_version = workflow_version
+    project.save(update_fields=["commercial_workflow_version"])
+    payload = {
+        "project_id": project.pk,
+        "title": "状态校验",
+        "delivery_scope": "交付",
+        "amount": "1",
+        "is_final": False,
+    }
+    for status in [
+        "OPERATING",
+        "PAUSED",
+        "ENDED",
+        "CLOSED",
+        "DELIVERY_COMPLETED",
+        "VOIDED",
+        "CANCELLED",
+        "TRIAL",
+        "WAITING_QUOTE",
+        "QUOTING",
+        "ESTABLISHED",
+        "ACCEPTING",
+        "SETTLING",
+    ]:
+        Project.objects.filter(pk=project.pk).update(status=status)
+        allowed = status == "OPERATING" or (workflow_version == 2 and status == "PAUSED")
+        options = pm.get(BASE + "/project-options", {"search": project.project_code})
+        assert options.status_code == 200, options.content
+        assert options.json()["count"] == int(allowed)
+        assert [item["id"] for item in options.json()["items"]] == ([project.pk] if allowed else [])
+        if not allowed:
+            before = AcceptanceBatch.objects.count()
+            assert post(pm, BASE, payload).status_code == 409
+            assert AcceptanceBatch.objects.count() == before
+    # Ended projects stay available for historical acceptance queries.
+    assert pm.get(BASE, {"project_id": project.pk}).json()["count"] == 1
+
+
+def test_acceptance_options_require_edit_access_and_support_paging():
+    from django.test import Client
+    from tests.test_project_review import _actor
+
+    _, pm, project, _, _ = setup_v2()
+    url = BASE + "/project-options"
+    assert Client().get(url).status_code == 401
+    reader = _actor("ACCEPTANCE-READER", permissions=("annotation.view_project",))
+    assert reader.get(url).status_code == 403
+    outsider = _actor(
+        "ACCEPTANCE-OTHER", permissions=("annotation.view_project", "annotation.change_project")
+    )
+    assert outsider.get(url).json()["items"] == []
+    assert pm.get(url, {"search": "not-a-project"}).json()["count"] == 0
+    assert pm.get(url, {"offset": 1, "limit": 1}).json() == {"count": 1, "items": []}
+    assert pm.get(url, {"search": project.project_code}).json()["items"] == [
+        {"id": project.pk, "label": f"{project.project_code} · {project.project_name}"}
+    ]
+
+
 def test_compact_form_generates_title_and_preserves_hidden_history():
     _, pm, project, original, payload = setup_v2(amount="0")
     compact = {k: v for k, v in payload.items() if k not in {"title", "delivery_scope"}}
