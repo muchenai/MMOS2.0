@@ -14,7 +14,7 @@ function Picker() {
     <RemoteSelect kind="people" id="picker" value={value} onChange={setValue} />
   );
 }
-it("reaches subsequent option pages and preserves the selected person's label", async () => {
+it("searches all candidates without pagination and preserves the selected person's label", async () => {
   get.mockImplementation(
     async (
       _path: string,
@@ -24,8 +24,8 @@ it("reaches subsequent option pages and preserves the selected person's label", 
         count: 40,
         items: [
           {
-            id: params.query.offset + 1,
-            label: params.query.offset ? "第二页人员" : "第一页人员",
+            id: params.query.search ? 21 : 1,
+            label: params.query.search ? "工号E021人员" : "第一页人员",
           },
         ],
       },
@@ -35,19 +35,20 @@ it("reaches subsequent option pages and preserves the selected person's label", 
   render(<Picker />);
   fireEvent.mouseDown(screen.getByRole("combobox"));
   fireEvent.click(await screen.findByText("第一页人员"));
-  fireEvent.click(screen.getByRole("button", { name: "下一页选项" }));
+  expect(screen.queryByRole("button", { name: "下一页选项" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "上一页选项" })).not.toBeInTheDocument();
+  fireEvent.change(screen.getByRole("combobox"), { target: { value: "E021" } });
   await waitFor(() =>
     expect(get.mock.calls.at(-1)?.[1].params.query).toEqual({
-      search: "",
-      offset: 20,
+      search: "E021",
+      offset: 0,
       limit: 20,
     }),
   );
-  await screen.findByText("21–21 / 40");
   expect(screen.getByRole("combobox").parentElement).toHaveAttribute("title", "第一页人员");
   fireEvent.mouseDown(screen.getByRole("combobox"));
-  fireEvent.click(await screen.findByText("第二页人员"));
-  expect(screen.getAllByText("第二页人员").length).toBeGreaterThan(0);
+  fireEvent.click(await screen.findByText("工号E021人员"));
+  expect(screen.getAllByText("工号E021人员").length).toBeGreaterThan(0);
 });
 
 it("omits an excluded person from supervisor choices", async () => {

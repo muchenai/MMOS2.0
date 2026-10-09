@@ -23,12 +23,11 @@ export function RemoteSelect({
   loadOptions?: typeof options;
 }) {
   const [search, setSearch] = useState("");
-  const [offset, setOffset] = useState(0);
   const [selectedLabel, setSelectedLabel] = useState<{ id: number; label: string }>();
   const loader = useCallback(
     (signal: AbortSignal) =>
-      (loadOptions ?? options)(kind, { search, offset, limit: 20 }, signal),
-    [kind, search, offset, loadOptions],
+      (loadOptions ?? options)(kind, { search, offset: 0, limit: 20 }, signal),
+    [kind, search, loadOptions],
   );
   const state = useResource(loader);
   const rows = state.data?.items ?? [];
@@ -54,7 +53,6 @@ export function RemoteSelect({
           filterOption: false,
           onSearch: (term) => {
             setSearch(term);
-            setOffset(0);
             state.reload();
           },
         }}
@@ -69,31 +67,6 @@ export function RemoteSelect({
           action={<Button onClick={state.reload}>重试选项</Button>}
         />
       )}
-      <Space size="small">
-        <Button
-          size="small"
-          disabled={offset === 0 || state.loading}
-          onClick={() => {
-            setOffset((n) => Math.max(0, n - 20));
-            state.reload();
-          }}
-        >
-          上一页选项
-        </Button>
-        <span>
-          {offset + 1}–{offset + rows.length} / {state.data?.count ?? 0}
-        </span>
-        <Button
-          size="small"
-          disabled={state.loading || offset + 20 >= (state.data?.count ?? 0)}
-          onClick={() => {
-            setOffset((n) => n + 20);
-            state.reload();
-          }}
-        >
-          下一页选项
-        </Button>
-      </Space>
     </Space>
   );
 }
