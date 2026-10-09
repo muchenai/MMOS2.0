@@ -109,7 +109,11 @@ test("administrator previews role scopes, recipient writes own progress, then UI
     expect((await pmo.request.get(`${base}projects/${own.project_id}`)).status()).toBe(200);
     const employee = await recipient.newPage();
     employee.on("pageerror", (error) => errors.push(error.message));
+    const ownLoaded = employee.waitForResponse(response => new URL(response.url()).pathname === `${base}projects/${own.project_id}` && response.request().method() === "GET");
     await employee.goto(`/projects/${own.project_id}`);
+    const ownResponse = await ownLoaded;
+    expect(ownResponse.status()).toBe(200);
+    await ownResponse.finished();
     await expect(employee.getByRole("heading", { name: "细权限本人项目", exact: true })).toBeVisible();
     await expect(employee.getByRole("button", { name: "维护基础资料" })).toHaveCount(0);
     await expect(employee.getByText("创建申请快照", { exact: true })).toHaveCount(0);
@@ -127,7 +131,11 @@ test("administrator previews role scopes, recipient writes own progress, then UI
     await page.getByRole("row", { name: /合成细权浏览器角色/ }).getByRole("button", { name: /编\s*辑/ }).click();
     await page.getByRole("checkbox", { name: labels["annotation.update_project_progress"], exact: true }).uncheck();
     await savePreview(page, "浏览器撤回单独进展动作");
+    const revokedProjectLoaded = employee.waitForResponse(response => new URL(response.url()).pathname === `${base}projects/${own.project_id}` && response.request().method() === "GET");
     await employee.reload();
+    const revokedProjectResponse = await revokedProjectLoaded;
+    expect(revokedProjectResponse.status()).toBe(200);
+    await revokedProjectResponse.finished();
     await expect(employee.getByRole("heading", { name: "细权限本人项目", exact: true })).toBeVisible();
     await expect(employee.getByRole("button", { name: "更新项目进展", exact: true })).toHaveCount(0);
     expect((await request(recipient, `${base}projects/${own.project_id}`, { version: updated.version, remarks: "已撤权" }, "PATCH")).status()).toBe(403);

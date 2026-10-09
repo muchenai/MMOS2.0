@@ -77,6 +77,7 @@ test("authorized layout navigates and logs out", async ({ page }, testInfo) => {
   await page.route("**/api/v1/annotation-projects/capabilities", (route) =>
     route.fulfill({
       json: {
+        permissions_mode: "LEGACY", operations: {},
         can_view_projects: true,
         can_edit_projects: true,
         manage_all_projects: true,
@@ -162,6 +163,7 @@ test("mobile shell and unauthorized audit route", async ({ page }) => {
   await page.route("**/api/v1/annotation-projects/capabilities", (route) =>
     route.fulfill({
       json: {
+        permissions_mode: "LEGACY", operations: {},
         can_view_projects: false,
         can_edit_projects: false,
         manage_all_projects: false,

@@ -6,7 +6,7 @@ test("breadcrumbs return through real parent routes after deep links, refresh an
     const path = new URL(route.request().url()).pathname;
     let json: unknown;
     if (path.endsWith("/iam/session")) json = { authenticated: true, configured: true, sso_enabled: true, user: { id: 1, display_name: "测试 PM", employee_no: "E001", permissions: [] } };
-    else if (path.endsWith("/capabilities")) json = { can_view_projects: true, can_edit_projects: false, manage_all_projects: false, can_direct_create_project: false, manage_customers: false, manage_people: false, manage_person_links: false, person_id: 7 };
+    else if (path.endsWith("/capabilities")) json = { permissions_mode: "LEGACY", operations: {}, can_view_projects: true, can_edit_projects: false, manage_all_projects: false, can_direct_create_project: false, manage_customers: false, manage_people: false, manage_person_links: false, person_id: 7 };
     else if (path.endsWith("/todos/count")) json = { count: 0 };
     else if (path.endsWith("/projects/12/settlement-summary")) json = { batches: [], lifecycle_actions: [], can_create_acceptance: false, can_view_finance: false };
     else if (path.endsWith("/projects/12/history")) json = { application: { actor_id: 1, created_at: "2026-09-30T00:00:00Z", snapshot: {}, reviews: [] }, statuses: [], operations: [] };

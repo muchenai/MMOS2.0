@@ -22,6 +22,7 @@ async function authorizeHr(page: Page) {
   await page.route("**/api/v1/annotation-projects/capabilities", (route) =>
     route.fulfill({
       json: {
+        permissions_mode: "LEGACY", operations: {},
         can_view_projects: false,
         can_edit_projects: false,
         manage_all_projects: false,
@@ -47,6 +48,9 @@ test("HR administrator can adjust an assignment in the personnel dialog", async 
   );
   await page.route("**/api/v1/organization/positions", (route) =>
     route.fulfill({ json: [{ position_id: 3, position_code: "P00003", position_name: "工程师", organization_id: 2, status: "ACTIVE" }] }),
+  );
+  await page.route((url) => url.pathname === "/api/v1/hr/assignment-options", (route) =>
+    route.fulfill({ json: { departments: [{ id: 2, name: "研发部" }], positions: [{ id: 3, name: "工程师" }], managers: [] } }),
   );
   let savedAssignment: unknown;
   await page.route("**/api/v1/hr/people/10/assignments", async (route) => {

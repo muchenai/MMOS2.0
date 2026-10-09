@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
 import { App } from "../../app/App";
@@ -234,8 +234,9 @@ async function mountAuthorityRoute(path: string, operations: Record<string, bool
   });
   window.history.replaceState(null, "", path);
   render(<AppProviders><App /></AppProviders>);
-  await screen.findByRole("columnheader", { name: path === "/invoices" ? "发票号码" : path.includes("acceptances") ? "名称" : "流水号" }, { timeout: 10000 });
+  const header = await screen.findByRole("columnheader", { name: path === "/invoices" ? "发票号码" : path.includes("acceptances") ? "名称" : "流水号" }, { timeout: 10000 });
   return {
+    table: header.closest("table")!,
     capabilityReads: () => capabilityReads,
     refresh: (next: Record<string, boolean> = currentOperations) => { currentOperations = next; fireEvent(window, new Event(PERMISSIONS_CHANGED_EVENT)); },
   };
@@ -251,23 +252,26 @@ it.each([
   const operations = { "annotation.view_project": true, "annotation.view_settlement_receipt": true, "annotation.view_settlement_invoice": true, [operation]: true };
   const retainedReceipt = { ...receipt, can_allocate: operation === "annotation.allocate_settlement_receipt", can_reverse: operation === "annotation.reverse_settlement_receipt", allocations: operation === "annotation.reverse_settlement_allocation" ? [allocation] : [] };
   const app = await mountAuthorityRoute(path, operations, { receipt: retainedReceipt });
-  if (operation === "annotation.reverse_settlement_allocation") fireEvent.click(await screen.findByRole("button", { name: /^(Expand row|展开行)$/ }));
-  fireEvent.click(await screen.findByRole("button", { name: button === "冲销" ? /^冲\s*销$/ : button }));
+  let ledger = within(app.table);
+  if (operation === "annotation.reverse_settlement_allocation") fireEvent.click(await ledger.findByRole("button", { name: /^(Expand row|展开行)$/ }));
+  fireEvent.click(await ledger.findByRole("button", { name: button === "冲销" ? /^冲\s*销$/ : button }));
+  const dialog = within(screen.getByRole("dialog"));
   if (button === "冲销") {
-    fireEvent.change(screen.getByLabelText("冲销原因"), { target: { value: "撤权测试" } });
-    fireEvent.change(screen.getByLabelText("冲销凭证链接"), { target: { value: "https://example.com/evidence" } });
+    fireEvent.change(dialog.getByLabelText("冲销原因"), { target: { value: "撤权测试" } });
+    fireEvent.change(dialog.getByLabelText("冲销凭证链接"), { target: { value: "https://example.com/evidence" } });
   } else {
-    fireEvent.click(screen.getByText("添加分配"));
-    fireEvent.mouseDown(screen.getByLabelText("应收款"));
+    fireEvent.click(dialog.getByText("添加分配"));
+    fireEvent.mouseDown(dialog.getByLabelText("应收款"));
     fireEvent.click(await screen.findByText("发票5 · 首批 · 待收 CNY 10.00"));
-    fireEvent.change(screen.getByLabelText("本次分配金额（CNY）"), { target: { value: "10.00" } });
+    fireEvent.change(dialog.getByLabelText("本次分配金额（CNY）"), { target: { value: "10.00" } });
   }
-  const submit = screen.getByRole("button", { name: button === "冲销" ? "确认冲销" : /^保\s*存$/ });
+  const submit = dialog.getByRole("button", { name: button === "冲销" ? "确认冲销" : /^保\s*存$/ });
   app.refresh({ ...operations, [operation]: false });
   await waitFor(() => expect(app.capabilityReads()).toBe(2));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-  await screen.findByRole("columnheader", { name: path === "/invoices" ? "发票号码" : "流水号" });
-  if (operation === "annotation.reverse_settlement_allocation") fireEvent.click(screen.getByRole("button", { name: /^(Expand row|展开行)$/ }));
+  const currentHeader = await screen.findByRole("columnheader", { name: path === "/invoices" ? "发票号码" : "流水号" });
+  ledger = within(currentHeader.closest("table")!);
+  if (operation === "annotation.reverse_settlement_allocation") fireEvent.click(ledger.getByRole("button", { name: /^(Expand row|展开行)$/ }));
   expect(screen.queryByRole("button", { name: button === "冲销" ? /^冲\s*销$/ : button })).not.toBeInTheDocument();
   fireEvent.click(submit);
   expect(post).not.toHaveBeenCalled();

@@ -40,6 +40,12 @@ def test_upgrade_from_each_existing_branch_keeps_project_permissions_and_source_
             content_type__app_label="annotation", codename__in=[row[0] for row in DEFINITIONS]
         ).delete()
         old_ids = dict(permissions.values_list("pk", "codename"))
+        old_content_types = dict(
+            (pk, (app, model))
+            for pk, app, model in old_apps.get_model(
+                "contenttypes", "ContentType"
+            ).objects.values_list("pk", "app_label", "model")
+        )
         customer = old_apps.get_model("annotation", "Customer").objects.create(
             customer_code="upgrade-branch", customer_name="迁移测试客户"
         )
@@ -128,6 +134,19 @@ def test_upgrade_from_each_existing_branch_keeps_project_permissions_and_source_
         MigrationExecutor(connection).migrate(latest)
         final_apps = MigrationExecutor(connection).loader.project_state(latest).apps
         kept = final_apps.get_model("annotation", "Project").objects.get(pk=project.pk)
+        assert (
+            dict(
+                (pk, (app, model))
+                for pk, app, model in final_apps.get_model("contenttypes", "ContentType")
+                .objects.filter(pk__in=old_content_types)
+                .values_list("pk", "app_label", "model")
+            )
+            == old_content_types
+        )
+        from modules.iam.permission_catalog import BUSINESS_CATALOG
+
+        assert len(BUSINESS_CATALOG) == 69
+        assert all(row.integration_status == "integrated" for row in BUSINESS_CATALOG.values())
         assert (kept.project_code, kept.customer_id) == ("upgrade-project", customer.pk)
         assert (
             dict(
