@@ -31,6 +31,22 @@ def delivery(client, project, command, **extra):
     )
 
 
+@pytest.mark.parametrize(
+    ("status", "pm_actions", "pmo_actions"),
+    [("ACCEPTING", ["REOPEN"], ["REOPEN", "SETTLE"]), ("SETTLING", [], ["CLOSE"])],
+)
+def test_legacy_lifecycle_projection_requires_manager_for_settle_and_close(
+    status, pm_actions, pmo_actions
+):
+    pmo, pm, project, _, _ = setup_batch()
+    project.status = status
+    project.save(update_fields=["status"])
+    for client, expected in [(pm, pm_actions), (pmo, pmo_actions)]:
+        response = client.get(f"{ROOT}/projects/{project.pk}")
+        assert response.status_code == 200, response.content
+        assert response.json()["lifecycle_actions"] == expected
+
+
 def approve(pmo, pm, row):
     row = action(pm, row, "submit").json()
     row = action(pmo, row, "review", approve=True).json()

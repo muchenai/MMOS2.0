@@ -172,7 +172,7 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
     },
     [kind, search, page],
   );
-  const state = useResource<{ count: number; items: Row[] }>(loader);
+  const state = useResource<{ count: number; items: Row[] }>(loader, { refreshOnPermissionsChanged: true });
   if (!state.data)
     return (
       <EntityListPage title={kind === "people" ? "人员主库" : "客户管理"}>
@@ -232,6 +232,9 @@ function LoadedMasterDataPage({
   const [category, setCategory] = useState<"data" | "status">("data");
   const title = kind === "people" ? "人员" : "客户";
   const can = (code: string) => hasBusinessAccess(capabilities, `hr.${code}`);
+  const editorAllowed = kind === "customers" || edit === undefined || can(edit === null
+    ? "create_person" : category === "status" ? "set_person_status" : "edit_person");
+  if (edit !== undefined && !editorAllowed) setEdit(undefined);
   const canHistory = can("view_assignment_history");
   const canAssignment = can("change_primary_assignment") || (capabilities.permissions_mode === "LEGACY" && manageAssignments);
   return (
@@ -244,7 +247,7 @@ function LoadedMasterDataPage({
         {kind === "people" && manageDirectorySync && <Button href="/directory-sync">飞书通讯录导入</Button>}
       </Space>}
     >
-      {edit !== undefined && (
+      {edit !== undefined && editorAllowed && (
         <MasterForm
           key={edit?.id ?? "new"}
           kind={kind}

@@ -30,7 +30,7 @@ const personRoles = [
 ] as const;
 
 export function ApplicationDetail({ id, navigate }: { id: number; navigate: (path: string) => void }) {
-  const state = useResource(useCallback((signal: AbortSignal) => api.application(id, signal), [id]));
+  const state = useResource(useCallback((signal: AbortSignal) => api.application(id, signal), [id]), { refreshOnPermissionsChanged: true });
   const loadPeople = useCallback((_kind: OptionKind, query: Query, signal: AbortSignal) => api.applicationPeople(id, query, signal), [id]);
   const mutation = useMutation(state.deny);
   const [form] = Form.useForm<ApplicationFields>();

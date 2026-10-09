@@ -203,8 +203,8 @@ def lifecycle_actions(actor, project):
         else [],
         PS.ESTABLISHED: ["START"],
         PS.OPERATING: ["FINAL_REVIEW"],
-        PS.ACCEPTING: ["REOPEN", "SETTLE"],
-        PS.SETTLING: ["CLOSE"],
+        PS.ACCEPTING: ["REOPEN", "SETTLE"] if granular or manages_projects(actor) else ["REOPEN"],
+        PS.SETTLING: ["CLOSE"] if granular or manages_projects(actor) else [],
     }
     if project.commercial_workflow_version == 2:
         actions[PS.ESTABLISHED] = ["START", "UPDATE_PLAN"]

@@ -65,7 +65,7 @@ function AcceptanceTodo({ task, navigate, reload, deny }: { task: Schema["Accept
 }
 
 function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => void }) {
-  const state = useResource(useCallback((signal: AbortSignal) => todoApi.detail(id, signal), [id]));
+  const state = useResource(useCallback((signal: AbortSignal) => todoApi.detail(id, signal), [id]), { refreshOnPermissionsChanged: true });
   const mutation = useMutation(state.deny);
   const [form] = Form.useForm<{ reason: string }>();
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
@@ -117,7 +117,7 @@ function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => 
 function TodoList({ navigate }: { navigate: (path: string) => void }) {
   const [tab, setTab] = useState<TodoTab | "NOTIFICATIONS">("PENDING");
   const [page, setPage] = useState(1);
-  const state = useResource(useCallback((signal: AbortSignal) => tab === "NOTIFICATIONS" ? Promise.resolve({ count: 0, items: [] }) : todoApi.list(tab, (page - 1) * 20, signal), [tab, page]));
+  const state = useResource(useCallback((signal: AbortSignal) => tab === "NOTIFICATIONS" ? Promise.resolve({ count: 0, items: [] }) : todoApi.list(tab, (page - 1) * 20, signal), [tab, page]), { refreshOnPermissionsChanged: true });
   return <EntityListPage title="待办中心" description="查看立项、报价、验收审核及项目通知。">
     <Tabs activeKey={tab} onChange={(value) => { setTab(value as TodoTab | "NOTIFICATIONS"); setPage(1); }} items={[{ key: "PENDING", label: "待我处理" }, { key: "HANDLED", label: "我已处理" }, { key: "INITIATED", label: "我发起的" }, { key: "NOTIFICATIONS", label: "项目通知" }]} />
     {tab === "NOTIFICATIONS" ? <ProjectNotifications navigate={navigate} /> : <>

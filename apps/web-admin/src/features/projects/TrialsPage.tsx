@@ -23,7 +23,7 @@ export function TrialsList({ navigate }: { navigate: (path: string) => void }) {
       api.trials({ offset: (page - 1) * 20, limit: 20 }, signal),
     [page],
   );
-  const state = useResource(loader);
+  const state = useResource(loader, { refreshOnPermissionsChanged: true });
 
   return (
     <EntityListPage variant="commercial" title="试标管理" description="查看权限范围内的试标记录与结果修订。">
@@ -95,6 +95,7 @@ export function TrialDetail({
 }) {
   const state = useResource(
     useCallback((signal: AbortSignal) => api.trial(id, signal), [id]),
+    { refreshOnPermissionsChanged: true },
   );
   if (!state.data)
     return <ResourceState error={state.error} reload={state.reload} />;

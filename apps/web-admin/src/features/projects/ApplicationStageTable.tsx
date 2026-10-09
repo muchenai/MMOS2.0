@@ -28,7 +28,7 @@ export function ApplicationStageTable({
       api.applications({ stage, search, pm_id: pmId, offset: (page - 1) * 20, limit: 20 }, signal),
     [stage, search, pmId, page],
   );
-  const state = useResource(loader);
+  const state = useResource(loader, { refreshOnPermissionsChanged: true });
 
   if (!state.data)
     return <ResourceState error={state.error} reload={state.reload} />;

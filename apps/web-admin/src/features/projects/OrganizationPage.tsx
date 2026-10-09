@@ -24,13 +24,18 @@ export function OrganizationPage({ capabilities = EMPTY_CAPABILITIES }: { capabi
   const state = useResource(useCallback(async (signal: AbortSignal) => {
     const [departments, positions] = await Promise.all([viewDepartments ? api.departments(signal) : Promise.resolve([]), viewPositions ? api.positions(signal) : Promise.resolve([])]);
     return { departments, positions };
-  }, [viewDepartments, viewPositions]));
+  }, [viewDepartments, viewPositions]), { refreshOnPermissionsChanged: true });
   const [editor, setEditor] = useState<Editor>();
+  const editorAllowed = !editor || can(editor.category === "status"
+    ? `set_${editor.kind}_status`
+    : editor.category === "parent" ? "reparent_department"
+    : `${editor.row ? "edit" : "create"}_${editor.kind}`);
   const [selectedDepartment, setSelectedDepartment] = useState<number | undefined>(() => {
     const value = Number(new URLSearchParams(window.location.search).get("department"));
     return Number.isSafeInteger(value) && value > 0 ? value : undefined;
   });
   const [positionDepartment, setPositionDepartment] = useState<number>();
+  if (editor && (!editorAllowed || !state.data)) setEditor(undefined);
   const departments = state.data?.departments ?? [];
   const positions = state.data?.positions ?? [];
   const open = (value: Editor) => setEditor(value);

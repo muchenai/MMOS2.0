@@ -297,3 +297,49 @@ and independently verified its owned DB absent. No business DB/real grants/main
 integration/push/deploy occurred. Minor 3 proof is deliberately narrowed above:
 historical login/identity/person-link preservation still needs separate applied-history
 evidence before that claim can be made; this bounded repair did not expand verifier scope.
+
+## Final review P2 repair — base `076c68c`
+
+Both final-review P2 findings have focused repairs. Application candidate/stage lists,
+application detail, trial list/detail and todo list/detail opt into the existing
+permission-event resource generation/terminal-denial behavior. Organization and
+master-data lists also invalidate; an open organization/person create/edit/status/
+hierarchy editor is discarded when its exact action disappears. Conditional state
+reset follows the existing detail-page pattern; no permission framework or retry
+loop was introduced. LEGACY lifecycle projection again requires manager authority
+for SETTLE/CLOSE; GRANULAR retains independent action checks.
+
+Backend commands from `apps/erp-server`:
+
+- `$env:POSTGRES_DB='mmos_runtime_finalfix_red_20261009'; uv run pytest -o addopts='--strict-markers' -q tests/test_project_delivery.py -k legacy_lifecycle_projection`: expected **2 failed/6 deselected**, 15.25s. PM incorrectly advertised SETTLE in ACCEPTING and CLOSE in SETTLING.
+- `$env:POSTGRES_DB='mmos_runtime_finalfix_green_20261009'; uv run pytest -o addopts='--strict-markers' -q tests/test_project_delivery.py tests/test_granular_project_operations.py`: **71 passed**, 50.63s, including PM versus PMO projections in both states.
+- `$env:POSTGRES_DB='mmos_runtime_finalfix_lifecycle_20261009'; uv run pytest -o addopts='--strict-markers' -q tests/test_granular_project_delivery.py`: **53 passed**, 24.52s, including action-only SETTLE/CLOSE without legacy edit/manager authority and unchanged atomic denials/evidence/version guards.
+- `uv run ruff check .` / `uv run ruff format --check .`: passed; **417 files already formatted**. Initial exact-file format check failed on mixed newlines/one expression; exact-file mechanical formatting fixed it.
+
+From repository root,
+`uv run --project apps/erp-server python tests/e2e/verify-runtime-migrations.py --origins fresh`
+used existing ownership safeguards and a verified-absent PostgreSQL 18 database
+`mmos_runtime_verify_27e57d59ebda4a7a8fb36650d12d39fe`: full graph applied,
+`python manage.py check` **0 issues**, `makemigrations --check --dry-run` **no changes**,
+LEGACY default/no grants; exact owned database dropped and verified absent.
+This is fresh-origin evidence only and adds no historical identity preservation proof.
+
+Frontend commands from repository root:
+
+- `pnpm --filter @mmos/web-admin exec vitest run src/features/projects/MountedPermissionInvalidation.test.tsx --reporter=dot`: first **11 failed**, 26.41s. Ten exposed missing event/editor handling; the shell case first missed lazy initial readiness. A bounded `-t 'shell edit'` diagnostic again failed initial readiness (6.46s); waiting for its actual detail request, without changing timeouts, then gave the expected RED (7.77s): revoked application field remained editable. First GREEN **11 passed**, 19.49s.
+- `pnpm --filter @mmos/web-admin exec vitest run src/features/projects/MountedPermissionInvalidation.test.tsx src/features/projects/ApplicationDetail.test.tsx src/features/projects/ApplicationList.test.tsx src/features/projects/TrialsPage.test.tsx src/features/projects/OrganizationPage.test.tsx src/features/projects/MasterDataPage.test.tsx src/features/projects/useResource.test.tsx src/features/todos/TodoPage.test.tsx --reporter=dot`: **85 passed/8 files**, 65.22s. This includes existing draft, force-confirmation, list, editor and co-settled-403 hook behaviors.
+- The final two detail cases were strengthened to prove already-displayed data, an in-flight old refresh, then narrowing with the same global view boolean, terminal403 and late old result discard. Temporarily removing only the two detail subscriptions and running the same file with `-t 'all-to-self'` gave **2 failed/9 skipped**, 8.15s; its application fake initially counted option reads. Correcting the fake to isolate detail reads gave the expected **2 failed/9 skipped**, 7.82s (both stayed at one read). Restored production subscriptions, final full new-file command: **11 passed**, 20.39s.
+- `pnpm --filter @mmos/web-admin lint` and `pnpm --filter @mmos/web-admin exec tsc --noEmit`: passed finally. The first lint caught two newly added effect-state updates; conditional render reset fixed them. No suppression/dependency/timeout changes.
+- `git diff --check`: passed. Vitest continues to print unsuppressed AntD/jsdom CSS warnings; failed pnpm executions also print their misleading trailing “vitest not found” wrapper after Vitest's actual failure report. These were not installation failures.
+
+All Pytest base names and their SHA256-derived test names were independently checked
+absent before use, on PostgreSQL **180006**. Final read-only exact-name cleanup query
+proved all seven names absent: the three bases above,
+`test_mmos_granular_3bd256896c0e5bde1617`,
+`test_mmos_granular_78262e6d208689ed52da`,
+`test_mmos_granular_d96041dc2195748c4e96`, and the fresh verifier database above.
+No business DB, 4175 server, real grants, main integration, push/deploy/cutover or
+reviewer dispatch. These are bounded repair results, not a new full-suite or real
+browser certificate. Original full failures, editor timing margin and warning debt
+remain qualified; historical LoginGrant/FeishuIdentity/LegacyFeishuIdentity/
+UserPersonLink migration preservation remains unproven by the existing verifier.
