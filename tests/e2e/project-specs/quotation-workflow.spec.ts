@@ -107,9 +107,14 @@ test("quotation drafts, immutable returns, independent review and planned start 
     await drawer.getByRole("button", { name: "开始执行", exact: true }).click();
     await pmPage.getByLabel("操作说明", { exact: true }).fill("计划确认后执行");
     await pmPage.locator(".ant-modal").getByRole("button", { name: /^确\s*定$/ }).click();
-    await expect(drawer.getByText("执行中", { exact: true })).toBeVisible();
+    await expect(drawer.getByText("进行中", { exact: true })).toBeVisible();
     await pmPage.getByRole("button", { name: "返回列表", exact: true }).click(); await expect(pmPage.getByRole("tab", { name: "待报价", exact: true })).toHaveAttribute("aria-selected", "true");
     await pmPage.goto(`/projects/${id}/stages/quotation`); await expect(pmPage.getByRole("button", { name: "登记报价确认", exact: true })).toHaveCount(0);
+    await pmPage.goto("/projects");
+    const stages = pmPage.getByRole("navigation", { name: `${title}的项目阶段`, exact: true });
+    await expect(stages.getByRole("link", { name: "试标：已完成", exact: true })).toHaveClass(/erp-stage-tone--complete/);
+    await expect(stages.getByRole("link", { name: "报价：已完成", exact: true })).toHaveClass(/erp-stage-tone--complete/);
+    await expect(stages.getByRole("link", { name: "执行：进行中", exact: true })).toHaveClass(/erp-stage-tone--active/);
   } finally { await Promise.all([admin, pmo, pm, other].map(context => context.close())); }
 });
 
@@ -120,7 +125,7 @@ test("quotation success without a plan starts execution automatically and revoke
     const id = await candidate(admin, pmo, pm, `无计划报价合成-${Date.now()}`);
     const page = await pm.newPage(); await page.goto(`/quotations/${id}`); await price(page, "3.5"); const quotation = await submit(page);
     const reviewed = await write(pmo, `${base}quotations/${quotation.quote_id}/review`, { version: quotation.version, decision: "APPROVE", reason: "合成审核" }); expect(reviewed.project_status).toBe("OPERATING");
-    await page.getByRole("button", { name: "刷新报价", exact: true }).click(); await expect(page.getByRole("region", { name: "项目报价", exact: true }).getByText("执行中", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "刷新报价", exact: true }).click(); await expect(page.getByRole("region", { name: "项目报价", exact: true }).getByText("进行中", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "开始执行", exact: true })).toHaveCount(0);
     const project = await (await admin.request.get(`${base}projects/${id}`)).json();
     await write(admin, `${base}projects/${id}/reassign`, { version: project.version, pm_id: identities.pm2.person_id, reason: "合成权限收回" });

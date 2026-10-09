@@ -7,6 +7,14 @@ from modules.annotation.project_status import (
 )
 
 
+def test_operating_project_display_uses_current_label_without_changing_code():
+    from modules.annotation.models import Project
+
+    project = Project(status="OPERATING")
+    assert project.get_status_display() == "进行中"
+    assert project.status == "OPERATING"
+
+
 def test_project_status_matrix_contains_only_frozen_states():
     assert set(ProjectStatus) == {
         ProjectStatus.WAITING_TRIAL,

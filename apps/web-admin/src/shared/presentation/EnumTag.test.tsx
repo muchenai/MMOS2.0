@@ -4,6 +4,11 @@ import { EnumTag } from "./EnumTag";
 import { enumPresentation } from "./enumPresentation";
 
 describe("business value presentation", () => {
+  it("renders operating projects as 进行中 with the processing tone", () => {
+    render(<EnumTag domain="project" value="OPERATING" />);
+    expect(screen.getByText("进行中")).toBeInTheDocument();
+    expect(enumPresentation("project", "OPERATING").tone).toBe("processing");
+  });
   it("keeps project history and current trial outcomes distinct", () => {
     expect(enumPresentation("project", "TRIAL_SUCCEEDED")).toMatchObject({ label: "试标成功", tone: "success" });
     expect(enumPresentation("project", "TRIAL_FAILED")).toMatchObject({ label: "试标失败", tone: "error" });

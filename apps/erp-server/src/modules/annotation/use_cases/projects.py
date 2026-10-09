@@ -9,7 +9,7 @@ from modules.audit.services import business_operations_for_object, record_busine
 from modules.iam.services import project_has_permission
 from modules.organization.services import lock_structure_mutation
 
-from ..models import AcceptanceBatch
+from ..models import AcceptanceBatch, ProjectStatusHistory
 from ..project_status import ProjectStatus
 from ..schemas import ProjectUpdate, ReassignInput, VoidInput
 from .access import (
@@ -109,11 +109,19 @@ def projects(
         if date_from:
             rows = rows.filter(Q(ended_on__gte=date_from) | Q(ended_on__isnull=True))
     rows = rows.select_related("customer", "requirement", "pm", "parent")
+    count = rows.count()
+    page = list(rows.order_by("-project_id")[offset : offset + limit])
+    # Scope history to the already-authorized page, with one query rather than one per row.
+    histories = {project.pk: [] for project in page}
+    for history in (
+        ProjectStatusHistory.objects.filter(project_id__in=histories)
+        .order_by("history_id")
+        .values("project_id", "history_id", "from_status", "to_status")
+    ):
+        histories[history.pop("project_id")].append(history)
     return {
-        "count": rows.count(),
-        "items": [
-            project_result(actor, p) for p in rows.order_by("-project_id")[offset : offset + limit]
-        ],
+        "count": count,
+        "items": [{**project_result(actor, p), "stage_history": histories[p.pk]} for p in page],
     }
 
 

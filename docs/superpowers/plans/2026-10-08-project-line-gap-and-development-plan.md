@@ -41,7 +41,7 @@
 
 - apps/erp-server/src/modules/annotation/use_cases/quotation_reviews.py：审核通过后 ESTABLISHED；无计划再进入 OPERATING；禁止自审。
 - apps/erp-server/src/modules/annotation/acceptance_schemas.py：当前 Amount 使用 gt=0，未输出 V2 主要字段。
-- apps/erp-server/src/modules/annotation/use_cases/acceptances.py：仅执行中创建；审核通过进入 INTERNAL_APPROVED；客户确认后 ACCEPTED。
+- apps/erp-server/src/modules/annotation/use_cases/acceptances.py：仅进行中创建；审核通过进入 INTERNAL_APPROVED；客户确认后 ACCEPTED。
 - apps/erp-server/src/modules/annotation/models/acceptance.py：V2 字段、WITHDRAWN、PROCESSING 及编号序列表已存在。
 - apps/erp-server/src/modules/annotation/models/billing_requests.py：待开票交接对象及验收一对一约束。
 - apps/erp-server/src/modules/annotation/use_cases/delivery.py：现有最终验收/结算/关账流程。
@@ -149,7 +149,7 @@
 - 用户授权按建议顺序开发；不包含自动提交、推送或部署。
 - 产出后续从每个项目独立配置的飞书多维表格读取；本批先提供配置入口，字段映射/外部采集待后续接入，界面明确未连接，不伪报同步完成。
 - 7 天按自然日计算，项目无产出时从开始执行日期起算。
-- 最终验收允许先通过，已有未办结阶段批次继续处理。覆盖前文“阻止最终生效”的推荐；最终生效后禁止新建批次，但已有阶段批次仍可修改、提交、审核及交接，不能使项目回到执行中。
+- 最终验收允许先通过，已有未办结阶段批次继续处理。覆盖前文“阻止最终生效”的推荐；最终生效后禁止新建批次，但已有阶段批次仍可修改、提交、审核及交接，不能使项目回到进行中。
 - 执行招聘沿用需求人数与人员要求说明两个字段，到位日期可写在说明中。
 
 ## 实施结果与交付边界

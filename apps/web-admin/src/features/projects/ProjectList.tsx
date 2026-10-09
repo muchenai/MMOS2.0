@@ -109,7 +109,7 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
     { key: "risk_level", title: "风险等级", dataIndex: "risk_level", render: (value: string | null) => <ValueTag label={value || "—"} detail={value || undefined} /> },
     { key: "started_on", title: "起始日期", dataIndex: "started_on", render: (value: string | null) => value || "—" },
     { key: "ended_on", title: "结束日期", dataIndex: "ended_on", render: (value: string | null) => value || "—" },
-    { key: "phase", title: "项目阶段", width: 200, render: (_: unknown, row: Project) => <StageProgress items={projectStageItems(row)} onNavigate={navigate} label={`${row.project_name}的项目阶段`} /> },
+    { key: "phase", title: "项目阶段", width: 200, render: (_: unknown, row: Project) => <StageProgress items={projectStageItems(row, row.stage_history)} onNavigate={navigate} label={`${row.project_name}的项目阶段`} /> },
   ];
   const quoteColumns: NonNullable<TableProps<Project>["columns"]> = [
     { key: "project_code", title: "项目编号", dataIndex: "project_code", render: (value: string) => <CodeValue value={value} /> },

@@ -3827,6 +3827,8 @@ export interface components {
             requirement_name: string;
             /** Risk Level */
             risk_level: string | null;
+            /** Stage History */
+            stage_history?: components["schemas"]["ProjectStageHistory"][];
             /** Started On */
             started_on: string | null;
             status: components["schemas"]["ProjectStatus"];
@@ -3942,6 +3944,15 @@ export interface components {
             received_amount?: string | null;
             /** Unallocated Amount */
             unallocated_amount?: string | null;
+        };
+        /** ProjectStageHistory */
+        ProjectStageHistory: {
+            /** From Status */
+            from_status: string;
+            /** History Id */
+            history_id: number;
+            /** To Status */
+            to_status: string;
         };
         /**
          * ProjectStatus

@@ -347,7 +347,14 @@ class ParentSummary(Schema):
     project_name: str
 
 
+class ProjectStageHistory(Schema):
+    history_id: int
+    from_status: str
+    to_status: str
+
+
 class ProjectOut(Schema):
+    stage_history: list[ProjectStageHistory] = Field(default_factory=list)
     commercial_workflow_version: int
     can_view_finance: bool = False
     acceptance_summary: str = "尚无验收批次"

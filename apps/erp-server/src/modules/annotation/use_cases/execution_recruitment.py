@@ -18,7 +18,7 @@ def _editable_project(actor, project_id, *, lock=False):
     ):
         raise PermissionDenied
     if project.status != ProjectStatus.OPERATING:
-        raise HttpError(409, "只有执行中的项目可以申请招聘")
+        raise HttpError(409, "只有进行中的项目可以申请招聘")
     return project
 
 

@@ -133,7 +133,7 @@ SSO使用`app_id+tenant_key+open_id`定位飞书身份，再得到`employment_id
 | --- | --- | --- | --- | --- |
 | employee_status | EMPLOYEE_STATUS | PENDING_ONBOARD待入职、ACTIVE在职、SUSPENDED停职、TERMINATING离职中、TERMINATED已离职 | 允许扩展 | PENDING_ONBOARD→ACTIVE→TERMINATING→TERMINATED；SUSPENDED可回ACTIVE |
 | employment_type | EMPLOYMENT_TYPE | INTERN实习、FULL_TIME全职、PART_TIME兼职、CONTRACTOR外包/劳务 | 允许扩展 | 通过生命周期单据变更；员工编号不变 |
-| project_status | PROJECT_STATUS | APPLYING申请中、TRIAL试标、QUOTING报价、ESTABLISHED已立项、OPERATING执行中、ACCEPTING验收中、SETTLING结算中、CLOSED已结项、CANCELLED已取消 | 不允许随意扩展 | 由G1-G6阶段门推进；验收通过不等于结项 |
+| project_status | PROJECT_STATUS | APPLYING申请中、TRIAL试标、QUOTING报价、ESTABLISHED已立项、OPERATING进行中、ACCEPTING验收中、SETTLING结算中、CLOSED已结项、CANCELLED已取消 | 不允许随意扩展 | 由G1-G6阶段门推进；验收通过不等于结项 |
 | contract_status | CONTRACT_STATUS | DRAFT草稿、REVIEWING评审中、SIGNED已签署、EFFECTIVE生效、EXPIRED到期、TERMINATED终止、VOID作废 | 受控扩展 | DRAFT→REVIEWING→SIGNED→EFFECTIVE；终态不可覆盖历史 |
 | acceptance_status | ACCEPTANCE_STATUS | DRAFT草稿、SUBMITTED已提交、CUSTOMER_REVIEW客户验收、ACCEPTED已通过、REJECTED驳回、VOID作废 | 受控扩展 | ACCEPTED后以新批次/调整记录修正 |
 | invoice_status | INVOICE_STATUS | PENDING待开、ISSUED已开、VOID作废、RED_OFFSET红冲、PARTIALLY_PAID部分回款、PAID已回款 | 受控扩展 | 红冲新增红字发票并关联原票 |

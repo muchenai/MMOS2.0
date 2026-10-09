@@ -18,7 +18,7 @@ const catalog = {
     RETROSPECTIVE: attention("复盘中"), ENDED: neutral("项目结束"),
     QUOTING: processing("报价中"), ESTABLISHED: success("已立项"),
     WAITING_QUOTE: attention("待报价"),
-    OPERATING: processing("执行中"), PAUSED: attention("已暂停"), DELIVERY_COMPLETED: success("业务交付完成"), ACCEPTING: attention("最终验收中"),
+    OPERATING: processing("进行中"), PAUSED: attention("已暂停"), DELIVERY_COMPLETED: success("业务交付完成"), ACCEPTING: attention("最终验收中"),
     SETTLING: processing("结算中"), CLOSED: success("已结项"),
     VOIDED: error("已作废"), CANCELLED: neutral("已取消"),
   },

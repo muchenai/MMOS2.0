@@ -5540,6 +5540,13 @@
             ],
             "title": "Risk Level"
           },
+          "stage_history": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectStageHistory"
+            },
+            "title": "Stage History",
+            "type": "array"
+          },
           "started_on": {
             "anyOf": [
               {
@@ -5913,6 +5920,29 @@
           "lifecycle_actions"
         ],
         "title": "ProjectSettlementSummary",
+        "type": "object"
+      },
+      "ProjectStageHistory": {
+        "properties": {
+          "from_status": {
+            "title": "From Status",
+            "type": "string"
+          },
+          "history_id": {
+            "title": "History Id",
+            "type": "integer"
+          },
+          "to_status": {
+            "title": "To Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "history_id",
+          "from_status",
+          "to_status"
+        ],
+        "title": "ProjectStageHistory",
         "type": "object"
       },
       "ProjectStatus": {

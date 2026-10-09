@@ -7,6 +7,24 @@ vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get } }));
 
 beforeEach(() => { get.mockReset(); localStorage.clear(); });
 
+it("keeps completed trial and quotation green after a project starts operating", async () => {
+  get.mockResolvedValue({ data: { count: 1, items: [{
+    project_id: 8, project_code: "PRJ-008", project_name: "进行中的项目", status: "OPERATING",
+    stage_history: [
+      { history_id: 1, from_status: "TRIAL", to_status: "QUOTING" },
+      { history_id: 2, from_status: "QUOTING", to_status: "ESTABLISHED" },
+      { history_id: 3, from_status: "ESTABLISHED", to_status: "OPERATING" },
+    ],
+  }] }, response: new Response() });
+  render(<ProjectList manageAll navigate={vi.fn()} userId={7} />);
+  await screen.findByText("进行中的项目");
+  const row = screen.getByRole("row", { name: /PRJ-008/ });
+  expect(within(row).getByRole("link", { name: "试标：已完成" })).toBeInTheDocument();
+  expect(within(row).getByRole("link", { name: "报价：已完成" })).toBeInTheDocument();
+  expect(within(row).getByRole("link", { name: "执行：进行中" })).toBeInTheDocument();
+  expect(within(row).getByRole("link", { name: "验收：未开始或暂无完成记录" })).toBeInTheDocument();
+});
+
 it("shows the requested project master columns, current phase and sticky identifiers", async () => {
   get.mockResolvedValue({
     data: {

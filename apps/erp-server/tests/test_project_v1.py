@@ -135,6 +135,43 @@ def setup_project(admin):
     return pm, user, person, payload
 
 
+def test_project_list_returns_only_visible_page_stage_evidence(admin, setup_project):
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    from modules.annotation.models import Project, ProjectStatusHistory
+
+    pm, _, _, payload = setup_project
+    project_id = post(admin, BASE + "projects", payload).json()["project_id"]
+    Project.objects.filter(pk=project_id).update(status="OPERATING")
+    for old, new in [
+        ("TRIAL", "QUOTING"),
+        ("QUOTING", "ESTABLISHED"),
+        ("ESTABLISHED", "OPERATING"),
+    ]:
+        ProjectStatusHistory.objects.create(project_id=project_id, from_status=old, to_status=new)
+    second_id = post(admin, BASE + "projects", {**payload, "idempotency_key": "second"}).json()[
+        "project_id"
+    ]
+    with CaptureQueriesContext(connection) as queries:
+        response = pm.get(BASE + "projects")
+    assert response.status_code == 200
+    items = {row["project_id"]: row for row in response.json()["items"]}
+    history = items[project_id]["stage_history"]
+    assert [(row["from_status"], row["to_status"]) for row in history][-3:] == [
+        ("TRIAL", "QUOTING"),
+        ("QUOTING", "ESTABLISHED"),
+        ("ESTABLISHED", "OPERATING"),
+    ]
+    assert all(set(row) == {"history_id", "from_status", "to_status"} for row in history)
+    assert len(items[second_id]["stage_history"]) == 1
+    assert sum('FROM "project_status_history"' in q["sql"] for q in queries) == 1
+    page = pm.get(BASE + "projects?limit=1").json()
+    assert [row["project_id"] for row in page["items"]] == [second_id]
+    outsider, _ = actor("STAGE-OUTSIDER", permissions=("annotation.view_project",))
+    assert outsider.get(BASE + "projects").json()["items"] == []
+
+
 def test_capabilities_require_real_sso_and_show_explicit_roles(admin):
     assert Client().get(BASE + "capabilities").status_code == 401
     response = admin.get(BASE + "capabilities")

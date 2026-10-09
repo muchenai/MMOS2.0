@@ -18,7 +18,7 @@ export function ProjectDetailOverview({ project, navigate, onDenied, manageAll }
   const sourcePath = manageAll ? `/requirements/${project.requirement_id}` : `/projects/${project.project_id}/history`;
   return <>
     <section className="pd-section">
-      <header className="pd-section-heading"><div><small>项目流程</small><h2>状态节点</h2></div><div className="pd-legend"><span>已完成</span><span>执行中</span><span className="pd-legend-error">失败</span><span className="pd-legend-paused">暂停</span><span>未开始</span></div></header>
+      <header className="pd-section-heading"><div><small>项目流程</small><h2>状态节点</h2></div><div className="pd-legend"><span>已完成</span><span>进行中</span><span className="pd-legend-error">失败</span><span className="pd-legend-paused">暂停</span><span>未开始</span></div></header>
       {history.error && <ResourceState error={history.error} reload={history.reload} />}
       <nav className="pd-stage-flow" aria-label="项目状态节点">{stages.map(item => <div className={`pd-stage pd-stage--${item.tone}`} key={item.key}>
         {item.key === "settlement" && !project.can_view_finance ? <span className="pd-stage-body" title="暂无财务查看权限"><i /><span>{item.label}</span><small>无查看权限</small></span> : <button type="button" aria-label={`${item.label}：${item.stateLabel}`} onClick={() => navigate(item.href)}><i /><span>{item.label}</span><small>{item.stateLabel}</small></button>}

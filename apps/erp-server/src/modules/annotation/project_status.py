@@ -11,7 +11,7 @@ class ProjectStatus(models.TextChoices):
     WAITING_QUOTE = "WAITING_QUOTE", "待报价"
     QUOTING = "QUOTING", "报价中"
     ESTABLISHED = "ESTABLISHED", "已立项"
-    OPERATING = "OPERATING", "执行中"
+    OPERATING = "OPERATING", "进行中"
     PAUSED = "PAUSED", "已暂停"
     DELIVERY_COMPLETED = "DELIVERY_COMPLETED", "交付完成"
     ACCEPTING = "ACCEPTING", "最终验收中"
