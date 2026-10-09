@@ -4,7 +4,11 @@ import { ApplicationList } from "./ApplicationList";
 import type { Schema } from "./api";
 
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
-vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get } }));
+vi.mock("../../shared/api/client", () => ({ erpApi: { GET: (path: string, ...args: unknown[]) =>
+  path.endsWith("/applications/summary")
+    ? Promise.resolve({ data: { visible: 1, pending: 0, my_drafts: 1, my_returned: 0 }, response: new Response() })
+    : get(path, ...args),
+} }));
 
 const application = {
   can_edit: true, can_withdraw: true, can_review: false, can_submit: true,

@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { Alert, Button, Table } from "antd";
-import { ValueTag } from "@mmos/ui";
+import { EnumTag } from "../../shared/presentation/EnumTag";
 import { CodeValue } from "../../shared/presentation/DataValue";
 import { api, type Schema } from "./api";
 import { ResourceState } from "./ResourceState";
@@ -46,7 +46,7 @@ function ClaimableRequirements({
         { title: "需求 ID", dataIndex: "requirement_code", render: (value: string | null, row) => <CodeValue value={value ?? row.id} /> },
         { title: "项目名称", dataIndex: "name" },
         { title: "客户编号", dataIndex: "customer_id", render: (value: number | null) => <CodeValue value={value} /> },
-        { title: "任务类型", dataIndex: "business_type", render: (value: string) => <ValueTag label={value || "—"} detail={value || undefined} /> },
+        { title: "任务类型", dataIndex: "business_type", render: (value: string) => <EnumTag domain="businessType" value={value} /> },
         {
           title: "操作",
           key: "action",

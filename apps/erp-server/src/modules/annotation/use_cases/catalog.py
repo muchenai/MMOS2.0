@@ -102,8 +102,10 @@ def requirements(actor, *, search="", offset=0, limit=50, status=None):
         or (project_has_permission(actor, "annotation.view_project") and active_person_id(actor))
     ):
         raise PermissionDenied
-    rows = ProjectRequirement.objects.filter(is_legacy=False).filter(
-        Q(name__icontains=search) | Q(requirement_code__icontains=search)
+    rows = (
+        ProjectRequirement.objects.select_related("customer")
+        .filter(is_legacy=False)
+        .filter(Q(name__icontains=search) | Q(requirement_code__icontains=search))
     )
     if not is_pmo:
         rows = rows.filter(status="AVAILABLE", customer__status="ACTIVE")

@@ -105,9 +105,9 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
     projectNameColumn,
     { key: "customer_name", title: "客户", dataIndex: "customer_name" },
     { key: "pm_name", title: "PM", dataIndex: "pm_name" },
-    { key: "business_type", title: "任务类型", dataIndex: "business_type", render: (value: string) => <ValueTag label={value || "—"} detail={value || undefined} /> },
+    { key: "business_type", title: "任务类型", dataIndex: "business_type", render: (value: string) => <EnumTag domain="businessType" value={value} /> },
     { key: "status", title: "项目状态", dataIndex: "status", render: (value: string) => <EnumTag domain="project" value={value} /> },
-    { key: "confidentiality_level", title: "密级", dataIndex: "confidentiality_level", render: (value: string) => <ValueTag label={value || "—"} detail={value ? "密级仅作标记，不控制访问权限" : undefined} /> },
+    { key: "confidentiality_level", title: "密级", dataIndex: "confidentiality_level", render: (value: string) => <EnumTag domain="security" value={value} /> },
     { key: "risk_level", title: "风险等级", dataIndex: "risk_level", render: (value: string | null) => <ValueTag label={value || "—"} detail={value || undefined} /> },
     { key: "started_on", title: "起始日期", dataIndex: "started_on", render: (value: string | null) => value || "—" },
     { key: "ended_on", title: "结束日期", dataIndex: "ended_on", render: (value: string | null) => value || "—" },
@@ -118,8 +118,8 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
     { ...projectNameColumn, fixed: undefined },
     { key: "customer_name", title: "客户", dataIndex: "customer_name" },
     { key: "pm_name", title: "PM", dataIndex: "pm_name" },
-    { key: "business_type", title: "业务类型", dataIndex: "business_type", render: (value: string) => <ValueTag label={value || "—"} detail={value || undefined} /> },
-    { key: "confidentiality_level", title: "密级标记", dataIndex: "confidentiality_level", render: (value: string) => <ValueTag label={value || "—"} detail={value ? "密级仅作标记，不控制访问权限" : undefined} /> },
+    { key: "business_type", title: "业务类型", dataIndex: "business_type", render: (value: string) => <EnumTag domain="businessType" value={value} /> },
+    { key: "confidentiality_level", title: "密级标记", dataIndex: "confidentiality_level", render: (value: string) => <EnumTag domain="security" value={value} /> },
     { key: "status", title: "状态", dataIndex: "status", render: (value: string) => <EnumTag domain="project" value={value} /> },
   ];
   const activeFilter = Boolean(search || Object.values(filters).some(Boolean) || dates?.[0] || dates?.[1]);

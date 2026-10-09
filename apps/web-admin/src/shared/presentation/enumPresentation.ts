@@ -8,6 +8,13 @@ const success = (label: string): Entry => ({ label, tone: "success" });
 const error = (label: string): Entry => ({ label, tone: "error" });
 
 const catalog = {
+  security: { L1: processing("L1"), L2: { label: "L2", tone: "purple" }, L3: attention("L3"), L4: error("L4") },
+  businessType: {},
+  acceptance: {
+    DRAFT: neutral("草稿"), SUBMITTED: attention("待审核"), INTERNAL_APPROVED: attention("待客户确认"),
+    NEEDS_CHANGES: error("待修改"), WITHDRAWN: neutral("已撤回"), PROCESSING: processing("财务交接中"),
+    ACCEPTED: success("已通过"), VOIDED: error("已作废"),
+  },
   requirement: {
     ACTIVE: neutral("草稿"), DRAFT: neutral("草稿"), INCOMPLETE: attention("待补充"),
     AVAILABLE: processing("可承接"), CLAIMED: neutral("已承接"),
@@ -28,18 +35,18 @@ const catalog = {
   },
   trialResult: { SUCCESS: success("成功"), FAILURE: error("失败") },
   application: {
-    EDITING: neutral("草稿"), RETURNED: attention("已退回"),
+    EDITING: neutral("草稿"), RETURNED: error("已退回"),
     SUBMITTED: attention("待审核"), APPROVED: success("申请通过"),
     WITHDRAWN: neutral("已撤回"),
   },
   initiationMethod: { DIRECT: neutral("直接立项"), REVIEW: neutral("审核立项") },
   todo: {
     PENDING: attention("待处理"), APPROVED: success("已通过"),
-    RETURNED: attention("已退回"), CANCELLED: neutral("已取消"),
+    RETURNED: error("已退回"), CANCELLED: neutral("已取消"),
   },
   quotation: {
     WAITING_QUOTE: attention("待报价"), DRAFT: neutral("草稿"),
-    SUBMITTED: attention("待审核"), RETURNED: attention("已退回"),
+    SUBMITTED: attention("待审核"), RETURNED: error("已退回"),
     SUCCEEDED: success("报价成功"), LEGACY: neutral("历史流程"),
   },
   person: {
@@ -91,6 +98,12 @@ export function enumPresentation(domain: EnumDomain, value: string | null | unde
   if (value == null || value === "") return neutral("—");
   const known = (catalog[domain] as Record<string, Entry>)[value];
   if (known) return known;
+  if (domain === "security") return { ...neutral(value), rawValue: "历史密级，请编辑时重新选择 L1–L4；密级不控制访问权限" };
+  if (domain === "businessType") {
+    const palette: ValueTone[] = ["processing", "purple", "cyan", "attention", "success"];
+    const hash = Array.from(value).reduce((total, char) => (total * 31 + char.codePointAt(0)!) >>> 0, 0);
+    return { label: value, tone: palette[hash % palette.length] };
+  }
   if (domain === "auditOutcome") return { ...error("未完成"), rawValue: value };
   const unknownLabel = domain === "initiationMethod" || domain === "directoryMode"
     ? "未知类型"

@@ -12,6 +12,8 @@ export {
 export { enterpriseTheme } from "./theme/tokens";
 export { ValueTag } from "./data/ValueTag";
 export { ProjectNameCell } from "./data/ProjectNameCell";
+export { SummaryCards } from "./data/SummaryCards";
+export type { SummaryCard } from "./data/SummaryCards";
 export type { ValueTone } from "./data/ValueTag";
 export { StageProgress, StageProgressLegend } from "./data/StageProgress";
 export type { StageProgressItem, StageTone } from "./data/StageProgress";

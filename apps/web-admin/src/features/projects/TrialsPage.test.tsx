@@ -11,7 +11,10 @@ const { get, post, patch } = vi.hoisted(() => ({
   patch: vi.fn(),
 }));
 vi.mock("../../shared/api/client", () => ({
-  erpApi: { GET: get, POST: post, PATCH: patch },
+  erpApi: { GET: (path: string, ...args: unknown[]) =>
+    path.endsWith("/trials/summary")
+      ? Promise.resolve({ data: { in_progress: 1, retrospective: 0, succeeded: 0, failed: 0 }, response: new Response() })
+      : get(path, ...args), POST: post, PATCH: patch },
 }));
 
 const ok = (data: unknown) => ({ data, response: new Response() });
@@ -95,7 +98,8 @@ it("shows a scoped trial row and opens its project trial detail", async () => {
   render(<TrialsList navigate={navigate} />);
 
   expect(await screen.findByText("合成试标项目")).toBeInTheDocument();
-  expect(screen.getAllByText("试标中")).toHaveLength(2);
+  expect(screen.getByLabelText("试标中数量")).toHaveTextContent("1");
+  expect(screen.getByRole("table")).toHaveTextContent("试标中");
   expect(get).toHaveBeenCalledWith(
     "/api/v1/annotation-projects/trials",
     expect.objectContaining({ params: { query: { offset: 0, limit: 20 } } }),

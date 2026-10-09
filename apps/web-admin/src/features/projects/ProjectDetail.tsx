@@ -57,7 +57,7 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
       </Space>
     </header>
     <section className="pd-hero" aria-label="项目摘要">
-      <div className="pd-hero-head"><div><div className="pd-customer">{project.customer_name} · {project.business_type || "未填写任务类型"} · {project.confidentiality_level || "未填写密级"}</div><p>主项目：{project.parent ? `${project.parent.project_code} · ${project.parent.project_name}` : "—"}</p></div><EnumTag domain="project" value={project.status} /></div>
+      <div className="pd-hero-head"><div><div className="pd-customer">{project.customer_name} · <EnumTag domain="businessType" value={project.business_type} /> · <EnumTag domain="security" value={project.confidentiality_level} /></div><p>主项目：{project.parent ? `${project.parent.project_code} · ${project.parent.project_name}` : "—"}</p></div><EnumTag domain="project" value={project.status} /></div>
       <dl className="pd-stats"><div><dt>PM</dt><dd>{project.pm_name || "—"}</dd></div><div><dt>开始日期</dt><dd>{project.started_on || "—"}</dd></div><div><dt>风险等级</dt><dd>{risk}</dd></div><div><dt>人效</dt><dd className="pd-unavailable">暂未接入</dd></div></dl>
     </section>
     {canUseLifecycle && (section === "stages" || showLifecycle) && <div className="pd-lifecycle"><ProjectLifecycle projectId={id} onChanged={refresh} onDenied={state.deny} /></div>}

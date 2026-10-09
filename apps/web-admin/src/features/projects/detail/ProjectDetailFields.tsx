@@ -17,7 +17,7 @@ export function ProjectDetailFields({ project: p, navigate, sourcePath, manageAl
   const quoteLink = <Button type="link" onClick={() => navigate(`/quotations/${p.project_id}`)}>查看报价记录</Button>;
   const financeLink = <Button type="link" onClick={() => navigate(`/projects/${p.project_id}/finance`)}>查看开票与回款</Button>;
   const definitions: Group[] = [
-    { title: "项目识别", fields: [["项目编号", p.project_code], ["项目名称", p.project_name], ["主项目", p.parent ? `${p.parent.project_code} · ${p.parent.project_name}` : "—"], ["客户", p.customer_name], ["任务类型", p.business_type], ["密级", p.confidentiality_level], ["创建用途", p.purpose], ...pending(["终端", "项目标签"]), ...(p.can_view_finance ? [["计价方式 / 单价", quoteLink] as Field] : [])] },
+    { title: "项目识别", fields: [["项目编号", p.project_code], ["项目名称", p.project_name], ["主项目", p.parent ? `${p.parent.project_code} · ${p.parent.project_name}` : "—"], ["客户", p.customer_name], ["任务类型", <EnumTag domain="businessType" value={p.business_type} />], ["密级", <EnumTag domain="security" value={p.confidentiality_level} />], ["创建用途", p.purpose], ...pending(["终端", "项目标签"]), ...(p.can_view_finance ? [["计价方式 / 单价", quoteLink] as Field] : [])] },
     { title: "项目角色", fields: [["PM", p.pm_name], ...pending(["副 PM", "PA", "QA", "导师 PM", "客户经理"])] },
     { title: "生命周期与风险", fields: [["项目状态", <EnumTag domain="project" value={p.status} />], ["风险等级", riskLabel(p.risk_level)], ["开始日期", p.started_on], ["结束日期", p.ended_on], ["登记时间", formatDateTime(p.created_at)], ["更新时间", formatDateTime(p.updated_at)], ["关键进展", p.key_progress], ["备注", p.remarks]] },
     { title: "产量与出勤", fields: pending(["内部产量", "外部产量", "总产量", "人效", "内部工时", "外部工时"]) },

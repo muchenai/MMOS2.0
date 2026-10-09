@@ -12,6 +12,18 @@ pytestmark = pytest.mark.django_db
 CANDIDATES = "/api/v1/annotation-projects/applications/candidates"
 
 
+def test_requirement_list_returns_customer_business_identity():
+    pmo = _actor("CUSTOMER-DISPLAY", admin=True)
+    customer = Customer.objects.create(customer_code="KH-REAL", customer_name="真实客户")
+    ProjectRequirement.objects.create(name="客户展示需求", customer=customer, is_legacy=False)
+    response = pmo.get("/api/v1/annotation-projects/requirements")
+    assert response.status_code == 200, response.content
+    row = response.json()["items"][0]
+    assert row["customer_name"] == "真实客户"
+    assert row["customer_code"] == "KH-REAL"
+    assert row["customer_id"] == customer.pk
+
+
 @pytest.fixture
 def pricing_context():
     pmo = _actor("PMO-PRICING", admin=True)

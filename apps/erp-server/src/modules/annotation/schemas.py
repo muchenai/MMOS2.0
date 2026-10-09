@@ -83,6 +83,7 @@ class RequirementFields(StrictSchema):
 
 
 class RequirementInput(RequirementFields):
+    confidentiality_level: str = Field(default="", pattern=r"^(L[1-4])?$")
     # 空值仅兼容未提交草稿；读取历史记录仍使用 RequirementFields 的 str。
     pricing_method: PricingMethod | Literal[""] = ""
     requirement_code: str | None = Field(
@@ -112,6 +113,8 @@ class RequirementListItem(Schema):
     requirement_code: str | None
     name: str
     customer_id: int | None
+    customer_name: str | None = Field(None, alias="customer.customer_name")
+    customer_code: str | None = Field(None, alias="customer.customer_code")
     business_type: str
     confidentiality_level: str
     status: str
@@ -192,7 +195,7 @@ class ApplicationUpdate(StrictSchema):
     task_type: str | None = Field(default=None, max_length=100)
     start_date: date | None = None
     terminal: str | None = Field(default=None, max_length=200)
-    security_level: str | None = Field(default=None, max_length=100)
+    security_level: str | None = Field(default=None, pattern=r"^(L[1-4])?$")
     pa_id: PositiveId | None = None
     qa_lead_id: PositiveId | None = None
     deputy_pm_id: PositiveId | None = None
@@ -319,7 +322,7 @@ class ProjectUpdate(StrictSchema):
     management_document_url: str | None = Field(default=None, max_length=2000)
     key_progress: str | None = Field(default=None, max_length=4000)
     business_type: NonEmpty | None = Field(default=None, max_length=100)
-    confidentiality_level: NonEmpty | None = Field(default=None, max_length=100)
+    confidentiality_level: str | None = Field(default=None, pattern=r"^(L[1-4])?$")
     started_on: date | None = None
     ended_on: date | None = None
 

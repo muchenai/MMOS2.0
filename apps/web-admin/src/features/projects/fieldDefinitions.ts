@@ -2,6 +2,7 @@ import { enumLabel } from "../../shared/presentation/enumPresentation";
 import type { Schema } from "./api";
 
 export const pricingMethods: Schema["PricingMethod"][] = ["包时", "包天", "包月", "计件"];
+export const securityOptions = ["L1", "L2", "L3", "L4"].map((value) => ({ value, label: value }));
 
 export type Field = {
   name: string;
@@ -30,8 +31,8 @@ export const projectFields: Field[] = [
   {
     name: "confidentiality_level",
     label: "密级标记",
-    required: true,
-    max: 100,
+    kind: "select",
+    options: securityOptions,
   },
   { name: "started_on", label: "开始日期", kind: "date" },
   { name: "ended_on", label: "结束日期", kind: "date" },
@@ -52,7 +53,8 @@ export const requirementGroups: { title: string; fields: Field[] }[] = [
       {
         name: "confidentiality_level",
         label: "密级标记",
-        max: 100,
+        kind: "select",
+        options: securityOptions,
       },
       { name: "business_tags", label: "业务标签", max: 1000 },
       { name: "domain_knowledge", label: "领域知识", max: 2000, kind: "long" },

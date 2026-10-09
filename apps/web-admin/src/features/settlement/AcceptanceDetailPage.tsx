@@ -1,6 +1,7 @@
 import { personName } from "../../shared/presentation/personName";
 import { useCallback, useEffect } from "react";
-import { Descriptions, Space, Table, Tag } from "antd";
+import { Descriptions, Space, Table } from "antd";
+import { EnumTag } from "../../shared/presentation/EnumTag";
 import { CommercialDetail } from "@mmos/ui";
 import { ApiError } from "../projects/api";
 import { useResource } from "../projects/useResource";
@@ -11,7 +12,6 @@ import { settlementApi } from "./api";
 import { AcceptanceActions } from "./AcceptanceActions";
 import { AcceptanceV2Actions } from "./AcceptanceV2";
 
-const statuses: Record<string, string> = { DRAFT: "草稿", SUBMITTED: "待审核", INTERNAL_APPROVED: "待客户确认", NEEDS_CHANGES: "待修改", WITHDRAWN: "已撤回", PROCESSING: "财务交接中", ACCEPTED: "已通过", VOIDED: "已作废" };
 const actions: Record<string, string> = { CREATE: "创建", UPDATE: "修改", SUBMIT: "提交", APPROVE: "审核通过", REJECT: "退回", CONFIRM: "客户确认", CUSTOMER_REJECT: "客户退回", VOID: "作废", WITHDRAW: "撤回", HANDOFF: "财务交接", RETRY_BILLING: "重试财务交接" };
 const invoiceLabels: Record<string, string> = { NOT_APPLICABLE: "未产生开票事项", PENDING: "待开票", UNINVOICED: "待开票", PARTIAL: "部分开票", COMPLETED: "已处理", INVOICED: "已开票", NO_INVOICE_REQUIRED: "无需开票", HIDDEN: "无权查看" };
 const receiptLabels: Record<string, string> = { NOT_APPLICABLE: "暂无应收", UNPAID: "未到账", PARTIAL: "部分到账", PAID: "已到账", HIDDEN: "无权查看" };
@@ -25,7 +25,7 @@ export function AcceptanceDetailPage({ id, onBack, onDenied }: { id: number; onB
   return <CommercialDetail title="验收详情" onBack={onBack}>{!row ? <ResourceState error={state.error} reload={state.reload} /> : <Space orientation="vertical" size="large" style={{ width: "100%" }}>
     <Descriptions bordered column={{ xs: 1, sm: 2, lg: 3 }} items={[
       { key: "project", label: "项目名称", children: row.project_name }, { key: "code", label: "项目编号", children: row.project_code }, { key: "no", label: "验收编号", children: row.acceptance_no || `第 ${row.sequence} 批` },
-      { key: "title", label: "批次名称", children: row.title }, { key: "type", label: "验收类型", children: row.is_final ? "最终验收" : "阶段验收" }, { key: "status", label: "申请状态", children: <Tag>{statuses[row.status] || row.status}</Tag> },
+      { key: "title", label: "批次名称", children: row.title }, { key: "type", label: "验收类型", children: row.is_final ? "最终验收" : "阶段验收" }, { key: "status", label: "申请状态", children: <EnumTag domain="acceptance" value={row.status} /> },
       { key: "period", label: "验收周期", children: `${row.period_start || "—"} 至 ${row.period_end || "—"}` }, { key: "amount", label: "验收金额（CNY）", children: row.amount }, { key: "quantity", label: "数据量", children: row.quantity_description || "—" },
       { key: "scope", label: "交付范围", children: row.delivery_scope }, { key: "remarks", label: "备注", children: row.remarks || "—" },
       { key: "evidence", label: "验收截图", children: row.evidence_file_id ? <a href={`/api/v1/integrations/files/${row.evidence_file_id}/download`} target="_blank" rel="noreferrer">查看截图</a> : link(row.evidence_url) },

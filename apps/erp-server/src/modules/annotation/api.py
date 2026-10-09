@@ -53,6 +53,7 @@ from .schemas import (
 )
 from .settlement_api import router as settlement_router
 from .trial_resources_api import router as trial_resources_router
+from .workflow_summary_schemas import ApplicationSummary, TrialSummary
 
 router = Router(tags=["annotation-projects"])
 router.add_router("", trial_resources_router)
@@ -135,6 +136,16 @@ def claim_requirement(request, requirement_id: int, payload: RequirementClaim):
 @router.get("applications/candidates", response={200: ApplicationCandidatePage, **ERRORS})
 def application_candidates(request, search: str = "", offset: Offset = 0, limit: Limit = 50):
     return services.application_candidates(request.auth, search=search, offset=offset, limit=limit)
+
+
+@router.get("applications/summary", response={200: ApplicationSummary, **ERRORS})
+def application_summary(request):
+    return services.application_summary(request.auth)
+
+
+@router.get("trials/summary", response={200: TrialSummary, **ERRORS})
+def trial_summary(request):
+    return services.trial_summary(request.auth)
 
 
 @router.get("applications/{application_id}", response={200: InitiationApplicationOut, **ERRORS})

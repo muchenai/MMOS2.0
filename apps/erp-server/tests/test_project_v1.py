@@ -121,7 +121,7 @@ def setup_project(admin):
             "name": "语料需求",
             "customer_id": customer.json()["customer_id"],
             "business_type": "文本",
-            "confidentiality_level": "内部",
+            "confidentiality_level": "L2",
         },
     )
     assert requirement.status_code == 200, requirement.content

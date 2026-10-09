@@ -104,8 +104,11 @@ from .use_cases.trials import (
     trial_detail,
     trials,
 )
+from .use_cases.workflow_summaries import application_summary, trial_summary
 
 __all__ = [
+    "application_summary",
+    "trial_summary",
     "acceptance_review_v2",
     "acceptance_withdraw_v2",
     "acceptance_task_scope",

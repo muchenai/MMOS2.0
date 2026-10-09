@@ -3,6 +3,7 @@ import { Input } from "antd";
 import { CommercialWorkbench } from "@mmos/ui";
 import { ApplicationStageTable } from "./ApplicationStageTable";
 import { ApplicationCandidatesTable } from "./ApplicationCandidatesTable";
+import { ApplicationSummary } from "./WorkflowSummary";
 
 export function ApplicationList({
   navigate,
@@ -19,6 +20,7 @@ export function ApplicationList({
       title="立项申请"
       description="从可承接需求发起申请，跟踪待审核及已通过项目。"
       stats={[]}
+      summary={<ApplicationSummary />}
       toolbar={
         <Input.Search
           aria-label="搜索立项申请"

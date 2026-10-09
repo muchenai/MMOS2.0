@@ -1238,6 +1238,34 @@
         "title": "ApplicationReview",
         "type": "object"
       },
+      "ApplicationSummary": {
+        "properties": {
+          "my_drafts": {
+            "title": "My Drafts",
+            "type": "integer"
+          },
+          "my_returned": {
+            "title": "My Returned",
+            "type": "integer"
+          },
+          "pending": {
+            "title": "Pending",
+            "type": "integer"
+          },
+          "visible": {
+            "title": "Visible",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "visible",
+          "pending",
+          "my_drafts",
+          "my_returned"
+        ],
+        "title": "ApplicationSummary",
+        "type": "object"
+      },
       "ApplicationUpdate": {
         "additionalProperties": false,
         "properties": {
@@ -1352,7 +1380,7 @@
           "security_level": {
             "anyOf": [
               {
-                "maxLength": 100,
+                "pattern": "^(L[1-4])?$",
                 "type": "string"
               },
               {
@@ -5987,8 +6015,7 @@
           "confidentiality_level": {
             "anyOf": [
               {
-                "maxLength": 100,
-                "minLength": 1,
+                "pattern": "^(L[1-4])?$",
                 "type": "string"
               },
               {
@@ -7399,7 +7426,7 @@
           },
           "confidentiality_level": {
             "default": "",
-            "maxLength": 100,
+            "pattern": "^(L[1-4])?$",
             "title": "Confidentiality Level",
             "type": "string"
           },
@@ -7562,6 +7589,17 @@
             "title": "Confidentiality Level",
             "type": "string"
           },
+          "customer_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Code"
+          },
           "customer_id": {
             "anyOf": [
               {
@@ -7572,6 +7610,17 @@
               }
             ],
             "title": "Customer Id"
+          },
+          "customer_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Name"
           },
           "id": {
             "title": "Id",
@@ -7890,7 +7939,7 @@
           },
           "confidentiality_level": {
             "default": "",
-            "maxLength": 100,
+            "pattern": "^(L[1-4])?$",
             "title": "Confidentiality Level",
             "type": "string"
           },
@@ -9972,6 +10021,34 @@
         "title": "TrialRetrospectiveStart",
         "type": "object"
       },
+      "TrialSummary": {
+        "properties": {
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "in_progress": {
+            "title": "In Progress",
+            "type": "integer"
+          },
+          "retrospective": {
+            "title": "Retrospective",
+            "type": "integer"
+          },
+          "succeeded": {
+            "title": "Succeeded",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "in_progress",
+          "retrospective",
+          "succeeded",
+          "failed"
+        ],
+        "title": "TrialSummary",
+        "type": "object"
+      },
       "UserOption": {
         "properties": {
           "display_name": {
@@ -11581,6 +11658,83 @@
           }
         ],
         "summary": "Application Candidates",
+        "tags": [
+          "annotation-projects"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/applications/summary": {
+      "get": {
+        "operationId": "modules_annotation_api_application_summary",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationSummary"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Application Summary",
         "tags": [
           "annotation-projects"
         ]
@@ -17991,6 +18145,83 @@
           }
         ],
         "summary": "Trials",
+        "tags": [
+          "annotation-projects"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/trials/summary": {
+      "get": {
+        "operationId": "modules_annotation_api_trial_summary",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrialSummary"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Trial Summary",
         "tags": [
           "annotation-projects"
         ]
