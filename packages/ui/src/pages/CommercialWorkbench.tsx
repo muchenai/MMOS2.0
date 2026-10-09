@@ -9,7 +9,7 @@ export function CommercialWorkbench({ title, description, actions, stats, toolba
 }) {
   return <section className="erp-workspace commercial-page">
     <PageHeader title={title} description={description} actions={actions} />
-    <div className="commercial-stats">{stats.map(({ label, value }) => <div className="commercial-stat" key={label}><span>{label}</span><strong aria-label={`${label}数量`}>{value ?? "—"}</strong></div>)}</div>
+    {stats.length > 0 && <div className="commercial-stats">{stats.map(({ label, value }) => <div className="commercial-stat" key={label}><span>{label}</span><strong aria-label={`${label}数量`}>{value ?? "—"}</strong></div>)}</div>}
     <section className="commercial-work-card" aria-label={`${title}表格区`}>
       <div className="commercial-toolbar">{toolbar}</div>
       <Tabs {...tabs} className="commercial-tabs" />

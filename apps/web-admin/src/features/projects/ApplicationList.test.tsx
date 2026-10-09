@@ -54,6 +54,15 @@ it("offers the three approved application stages", async () => {
   expect(screen.getByRole("tab", { name: "申请通过项目" })).toBeInTheDocument();
 });
 
+it("opens requirements and drafts from their project name without creating an application", async () => {
+  const navigate = vi.fn();
+  render(<ApplicationList navigate={navigate} />);
+  fireEvent.click(await screen.findByRole("button", { name: "开放需求" }));
+  expect(navigate).toHaveBeenLastCalledWith("/requirements/2");
+  fireEvent.click(screen.getByRole("button", { name: "语音标注试点" }));
+  expect(navigate).toHaveBeenLastCalledWith("/applications/9");
+});
+
 it("shows submitted applications separately from approved projects", async () => {
   const navigate = vi.fn();
   get.mockImplementation((path, config) => Promise.resolve(ok(
@@ -69,11 +78,15 @@ it("shows submitted applications separately from approved projects", async () =>
 
   fireEvent.click(screen.getByRole("tab", { name: "待审核" }));
   expect(await screen.findByText("待审项目")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "待审项目" }));
+  expect(navigate).toHaveBeenLastCalledWith("/applications/9");
   fireEvent.click(screen.getByRole("button", { name: "查看申请" }));
   expect(navigate).toHaveBeenCalledWith("/applications/9");
 
   fireEvent.click(screen.getByRole("tab", { name: "申请通过项目" }));
   expect(await screen.findByText("通过项目")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "通过项目" }));
+  expect(navigate).toHaveBeenLastCalledWith("/projects/42");
   expect(screen.getByText("P0042")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "查看项目" }));
   expect(navigate).toHaveBeenCalledWith("/projects/42");

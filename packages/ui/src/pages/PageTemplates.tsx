@@ -52,10 +52,11 @@ export function EntityListPage({
   description,
   actions,
   filters,
+  variant,
   children,
-}: PageProps & { filters?: ReactNode }) {
+}: PageProps & { filters?: ReactNode; variant?: "commercial" }) {
   return (
-    <section className="erp-workspace">
+    <section className={`erp-workspace${variant === "commercial" ? " commercial-page commercial-entity-list" : ""}`}>
       <PageHeader title={title} description={description} actions={actions} />
       {filters}
       <section className="erp-table-region" aria-label={`${title}表格区`}>

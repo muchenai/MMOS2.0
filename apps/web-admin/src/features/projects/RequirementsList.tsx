@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { Alert, Button, Input, Select, Table } from "antd";
-import { EntityListPage, FilterPanel, ValueTag } from "@mmos/ui";
+import { EntityListPage, FilterPanel, ProjectNameCell, ValueTag } from "@mmos/ui";
+import { FileTextOutlined } from "@ant-design/icons";
 import { api, type Schema } from "./api";
 import { ResourceState } from "./ResourceState";
 import { useMutation, useResource } from "./useResource";
@@ -34,6 +35,7 @@ export function RequirementsList({
   const statusOf = (value?: string) => (value === "ACTIVE" ? "DRAFT" : (value ?? "DRAFT"));
   return (
     <EntityListPage
+      variant="commercial"
       title={title}
       actions={
         !readOnly && (
@@ -76,10 +78,11 @@ export function RequirementsList({
         <ResourceState error={state.error} reload={state.reload} />
       ) : (
         <Table
+          size="small"
           style={{ minHeight: 360 }}
           rowKey="id"
           dataSource={state.data.items}
-          scroll={{ x: 600 }}
+          scroll={{ x: 1050 }}
           locale={{ emptyText: "暂无需求" }}
           pagination={{
             current: page,
@@ -92,17 +95,15 @@ export function RequirementsList({
             },
           }}
           columns={[
-            { title: "需求 ID", dataIndex: "requirement_code", render: (value: string | null, row) => <CodeValue value={value ?? row.id} /> },
+            { title: "需求 ID", width: 220, dataIndex: "requirement_code", render: (value: string | null, row) => <CodeValue value={value ?? row.id} /> },
             {
               title: "需求名称",
+              width: 280,
               dataIndex: "name",
               render: (value: string, row) => (
-                <Button
-                  type="link"
+                <ProjectNameCell name={value} subtitle={row.business_type || undefined} icon={<FileTextOutlined />}
                   onClick={() => navigate(`/requirements/${row.id}`)}
-                >
-                  {value}
-                </Button>
+                />
               ),
             },
             { title: "客户编号", dataIndex: "customer_id", render: (value: number | null) => <CodeValue value={value} /> },

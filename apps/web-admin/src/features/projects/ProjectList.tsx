@@ -1,8 +1,8 @@
 import { useCallback, useState } from "react";
-import { FilterOutlined, SlidersOutlined } from "@ant-design/icons";
+import { FileTextOutlined, FilterOutlined, SlidersOutlined } from "@ant-design/icons";
 import { Button, Checkbox, DatePicker, Input, Modal, Select, Table, Typography, type TableProps } from "antd";
 import type { Dayjs } from "dayjs";
-import { EntityListPage, FilterPanel, StageProgress, StageProgressLegend, ValueTag } from "@mmos/ui";
+import { EntityListPage, FilterPanel, ProjectNameCell, StageProgress, StageProgressLegend, ValueTag } from "@mmos/ui";
 import { projectStageItems } from "./projectStages";
 import { api, type Project } from "./api";
 import { EnumTag } from "../../shared/presentation/EnumTag";
@@ -93,7 +93,8 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
 
   const projectNameColumn = {
     key: "project_name", title: "项目名称", dataIndex: "project_name", fixed: "left" as const,
-    render: (value: string, row: Project) => <Button type="link" onClick={() => navigate(`/projects/${row.project_id}`)}>{value}</Button>,
+    width: 280,
+    render: (value: string, row: Project) => <ProjectNameCell name={value} subtitle={row.customer_name} icon={<FileTextOutlined />} onClick={() => navigate(`/projects/${row.project_id}`)} />,
   };
   const masterColumns: NonNullable<TableProps<Project>["columns"]> = [
     { key: "acceptance_summary", title: "验收进度", dataIndex: "acceptance_summary", render: (value: string) => value || "尚无验收批次" },
@@ -124,6 +125,7 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
   const activeFilter = Boolean(search || Object.values(filters).some(Boolean) || dates?.[0] || dates?.[1]);
 
   return <div className="project-master-page"><EntityListPage
+    variant="commercial"
     title={quoting ? "报价管理" : "项目主库"}
     description={quoting ? "查看已通过试标、进入报价阶段的项目。" : "查看权限范围内的项目；每个项目保留独立编号与历史。"}
     actions={manageAll && !quoting && <Button type="primary" onClick={() => navigate("/projects/new")}>创建项目</Button>}
@@ -166,6 +168,7 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
         ]} />
       </div>}
       <Table<Project>
+        size="small"
         className="project-master-table"
         rowKey="project_id"
         dataSource={state.data.items}

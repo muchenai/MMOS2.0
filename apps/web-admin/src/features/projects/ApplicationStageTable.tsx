@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { Button, Space, Table, Typography } from "antd";
-import { ValueTag } from "@mmos/ui";
+import { ProjectNameCell, ValueTag } from "@mmos/ui";
+import { FileTextOutlined } from "@ant-design/icons";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import { CodeValue } from "../../shared/presentation/DataValue";
 import { formatDateTime } from "../../shared/presentation/dateTime";
@@ -34,10 +35,11 @@ export function ApplicationStageTable({
 
   return (
     <Table<Application>
+      size="small"
       rowKey="id"
       dataSource={state.data.items}
       locale={{ emptyText: stage === "ACTIONABLE" ? "暂无待完善申请" : "暂无申请" }}
-      scroll={{ x: 900 }}
+      scroll={{ x: 1350 }}
       pagination={{
         current: page,
         pageSize: 20,
@@ -49,19 +51,22 @@ export function ApplicationStageTable({
         },
       }}
       columns={[
-        { title: "项目编号", key: "project_code", render: (_, row) => <CodeValue value={row.project_code} /> },
+        { title: "项目编号", width: 220, key: "project_code", render: (_, row) => <CodeValue value={row.project_code} /> },
         {
           title: "项目名称",
+          width: 260,
           key: "project_name",
-          render: (_, row) => String(row.snapshot.project_name ?? row.snapshot.name ?? "—"),
+          render: (_, row) => <ProjectNameCell name={String(row.snapshot.project_name ?? row.snapshot.name ?? "—")} subtitle={String(row.snapshot.customer_name ?? "—")} icon={<FileTextOutlined />} onClick={() => navigate(stage === "APPROVED" && row.project_id ? `/projects/${row.project_id}` : `/applications/${row.id}`)} />,
         },
-        { title: "客户", key: "customer", render: (_, row) => String(row.snapshot.customer_name ?? "—") },
-        { title: "PM", key: "pm", render: (_, row) => String(row.snapshot.pm_name ?? "姓名未维护") },
-        { title: "任务类型", key: "task_type", render: (_, row) => row.snapshot.task_type ? <ValueTag label={String(row.snapshot.task_type)} detail={String(row.snapshot.task_type)} /> : <Typography.Text type="secondary">—</Typography.Text> },
-        { title: "申请状态", dataIndex: "status", render: (value: string) => <EnumTag domain="application" value={value} /> },
-        { title: "更新时间", dataIndex: "updated_at", render: formatDateTime },
+        { title: "客户", width: 140, key: "customer", render: (_, row) => String(row.snapshot.customer_name ?? "—") },
+        { title: "PM", width: 100, key: "pm", render: (_, row) => String(row.snapshot.pm_name ?? "姓名未维护") },
+        { title: "任务类型", width: 100, key: "task_type", render: (_, row) => row.snapshot.task_type ? <ValueTag label={String(row.snapshot.task_type)} detail={String(row.snapshot.task_type)} /> : <Typography.Text type="secondary">—</Typography.Text> },
+        { title: "申请状态", width: 100, dataIndex: "status", render: (value: string) => <EnumTag domain="application" value={value} /> },
+        { title: "更新时间", width: 160, dataIndex: "updated_at", render: formatDateTime },
         {
           title: "操作",
+          width: 270,
+          fixed: "right",
           key: "action",
           render: (_, row) => (
             <Space><Button

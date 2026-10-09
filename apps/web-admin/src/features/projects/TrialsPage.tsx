@@ -1,7 +1,8 @@
 import { personName } from "../../shared/presentation/personName";
 import { useCallback, useState } from "react";
 import { Button, Descriptions, Divider, Space, Table } from "antd";
-import { EntityListPage, ObjectDetailPage } from "@mmos/ui";
+import { EntityListPage, ObjectDetailPage, ProjectNameCell } from "@mmos/ui";
+import { FileTextOutlined } from "@ant-design/icons";
 import { api, type Schema } from "./api";
 import { ResourceState } from "./ResourceState";
 import { useResource } from "./useResource";
@@ -25,15 +26,16 @@ export function TrialsList({ navigate }: { navigate: (path: string) => void }) {
   const state = useResource(loader);
 
   return (
-    <EntityListPage title="试标管理" description="查看权限范围内的试标记录与结果修订。">
+    <EntityListPage variant="commercial" title="试标管理" description="查看权限范围内的试标记录与结果修订。">
       {!state.data ? (
         <ResourceState error={state.error} reload={state.reload} />
       ) : (
         <Table<TrialListItem>
+          size="small"
           rowKey="trial_id"
           dataSource={state.data.items}
           locale={{ emptyText: "暂无试标" }}
-          scroll={{ x: 980 }}
+          scroll={{ x: 1350 }}
           pagination={{
             current: page,
             pageSize: 20,
@@ -45,15 +47,14 @@ export function TrialsList({ navigate }: { navigate: (path: string) => void }) {
             },
           }}
           columns={[
-            { title: "项目编号", dataIndex: "project_code", render: (value: string) => <CodeValue value={value} /> },
-            { title: "项目 ID", dataIndex: "project_id" },
+            { title: "项目编号", width: 220, dataIndex: "project_code", render: (value: string) => <CodeValue value={value} /> },
+            { title: "项目 ID", width: 90, dataIndex: "project_id" },
             {
               title: "项目名称",
+              width: 260,
               dataIndex: "project_name",
               render: (value: string, row) => (
-                <Button type="link" onClick={() => navigate(`/trials/${row.project_id}`)}>
-                  {value}
-                </Button>
+                <ProjectNameCell name={value} icon={<FileTextOutlined />} onClick={() => navigate(`/trials/${row.project_id}`)} />
               ),
             },
             {
@@ -71,8 +72,8 @@ export function TrialsList({ navigate }: { navigate: (path: string) => void }) {
               dataIndex: "result",
               render: (value: string) => <EnumTag domain="trialResult" value={value} />,
             },
-            { title: "开始时间", dataIndex: "started_at", render: shownDate },
-            { title: "更新时间", dataIndex: "updated_at", render: shownDate },
+            { title: "开始时间", width: 160, dataIndex: "started_at", render: shownDate },
+            { title: "更新时间", width: 160, dataIndex: "updated_at", render: shownDate },
             {
               title: "操作",
               key: "actions",

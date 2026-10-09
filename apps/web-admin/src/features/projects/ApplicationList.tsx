@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Input, Tabs } from "antd";
-import { EntityListPage } from "@mmos/ui";
+import { Input } from "antd";
+import { CommercialWorkbench } from "@mmos/ui";
 import { ApplicationStageTable } from "./ApplicationStageTable";
 import { ApplicationCandidatesTable } from "./ApplicationCandidatesTable";
 
@@ -15,22 +15,19 @@ export function ApplicationList({
   const [search, setSearch] = useState("");
 
   return (
-    <EntityListPage
+    <CommercialWorkbench
       title="立项申请"
       description="从可承接需求发起申请，跟踪待审核及已通过项目。"
-    >
-      <div className="application-list-search">
+      stats={[]}
+      toolbar={
         <Input.Search
           aria-label="搜索立项申请"
           placeholder="搜索项目名称、客户、PM 或项目编号"
           allowClear
           onSearch={(value) => setSearch(value.trim())}
         />
-      </div>
-      <Tabs
-        activeKey={activeStage}
-        onChange={setActiveStage}
-        items={[
+      }
+      tabs={{ activeKey: activeStage, onChange: setActiveStage, items: [
           {
             key: "available",
             label: "可申请的项目",
@@ -78,8 +75,9 @@ export function ApplicationList({
               </div>
             ),
           },
-        ]}
-      />
-    </EntityListPage>
+        ] }}
+    >
+      {null}
+    </CommercialWorkbench>
   );
 }
