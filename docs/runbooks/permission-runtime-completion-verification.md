@@ -1,0 +1,228 @@
+# Permission runtime completion verification — 2026-10-09
+
+This is development evidence, not a business cutover authorization. Work was isolated
+to `codex/permission-runtime-readiness`, Task 3 base
+`18c783f3da8a8a1e5592c54eff01d6e9d15504f2`, PostgreSQL 18.6 and frozen dependencies.
+The release integrates pinned main `54dc1e6d60c4bd8b919dcb20599dba43863f7293`
+and permission source `f496a19302c0106ca181c8f8ac841e8e86e5b01f`.
+Moving main was **not** merged: the read-only observed main SHA subsequently became
+`39039272dcd55e2028b86885e47263e1b979151e`. A separately authorized integration,
+review and affected verification of that growth is a release prerequisite.
+
+## Runtime coverage and operator preconditions
+
+The exact business catalog contains 86 integrated operations: annotation 67, HR 6,
+organization 9, IAM 2 and audit 2. Eight historical read-only definitions make 94
+catalog entries. Converter coverage is the exact business-code set, version
+`retained-execution-files.v3`, not a count-only bypass. Fresh/full migrations remain
+LEGACY and create no roles/bindings/scopes. They preserve ContentType/Permission IDs,
+historical grants, login bindings and business records; no old migration was edited.
+
+GRANULAR enforces quotation, customer maintenance, permission-read/person-link,
+audit self/full, execution/output configuration, recruitment/retry, controlled-file
+purpose and ownership, HR/organization, acceptance/settlement/lifecycle independently.
+Permission publication and conversion remain active-superuser only. Operation grants
+do not bypass current assignment, scope, status/version/money/evidence, independent
+review, direct-create department or self-review checks. Audit allows across both view
+codes are unioned before all denies are subtracted; audit self is the caller's actor ID.
+
+Historical project-only and finance-only grants can genuinely differ on controlled
+file purposes. These differences block conversion. Do not globally pregrant quotation,
+edit source data, remove deny assertions or set the mode table to obtain green output.
+Pending/dormant configurations do not automatically become effective.
+
+Before a real release: approve a matching code/contract/client/frontend SHA, protected
+backup and tested restoration, complete migration graph, stopped/controlled writers
+and workers, reviewed identities/assignments/policy/legacy source graph, and a current
+unblocked signed preview. Follow [cutover procedure](granular-permission-cutover.md).
+The CLI creates its output exclusively but does not enforce private parent ACLs.
+Independently verify a private, non-reparse operator-controlled parent outside every
+checkout **before** invoking it; verify file ACLs afterwards. Reports contain a signed
+credential: no logs, screenshots, shell transcripts/history, public artifacts or Git.
+Protect apply-token argument collection or use a protected operator Python session.
+Keep a sanitized evidence summary separate from the protected report.
+
+## Commands and immutable full-run evidence
+
+Commands below ran from this worktree; backend commands use `apps/erp-server` unless
+prefixed `--project`. Full gates ran once; subsequent checks were affected cohorts,
+not blind full-suite repetition. `uv` was
+`C:/Users/Administrator/.local/bin/uv.exe`; Git was `D:/软件/Git/cmd/git.exe`.
+
+| Gate | Actual result |
+| --- | --- |
+| `uv run ruff check src tests` | Passed. |
+| `uv run ruff format --check src tests` | Initial three test-file CRLF/LF formatting failures; mechanically formatted only test files. Final check: 414 files already formatted. |
+| `POSTGRES_DB=mmos_runtime_task3_full_20261009 uv run pytest -q` | Completed 100%, exit 1, seven failures. Collect-only proved 1,238 original tests; 1,231 passes inferred from collection minus failures, not a printed full-run pass total. No full rerun. |
+| `uv run pytest --collect-only -o addopts='--strict-markers' -q` | 1,238 original tests collected; no database writes. Later three new regression tests are separate. |
+| `pnpm lint`, `pnpm typecheck` | Passed; repeated after affected test changes, passed. |
+| `pnpm test:web` | 434 passed, 7 failed, 441 tests; 45 passed/5 failed files; 601.27s. No full rerun. |
+| `pnpm build:web` | Passed separately despite test-chain failure; Vite 3,245 modules, 7.96s. |
+| `pnpm contracts:check` | Passed: OpenAPI and generated client up to date; no DTO/route change. |
+| `uv run --project apps/erp-server python tests/e2e/test_runner_safety.py` | 9 passed initially in 4.223s; final affected discovery/ACL rerun 9 passed in 3.704s. |
+| `pnpm test:e2e` | Initial smoke 12 passed/3 failed, 15 tests, 18.1s. |
+| `uv run --project apps/erp-server python tests/e2e/run-project-e2e.py` | Initial owned real suites: LEGACY 4 passed/3 failed (7 tests, 3.7m); GRANULAR 6 passed/9 failed (15 tests, 6.2m). |
+
+Do not present the original full gates as green. Focused results below establish the
+specific repairs, but are not a second full gate certificate.
+
+## Backend failure-to-repair correspondence
+
+Original failures: `test_granular_business_catalog_is_integrated_after_hr_organization_callers`
+had obsolete annotation count 54 (actual 67); coverage-incomplete regression had
+obsolete 68 after deliberately removing one operation (actual 85 of 86); both
+historical migration parametrizations expected obsolete IAM leaf 0011 (actual 0014);
+two settlement history tests exposed a valid nullable initiation actor raising
+`KeyError: None`; capability budget saw 630 queries against unchanged limit 35.
+
+Repairs retain exact coverage/missing-operation assertions and all historical fields,
+PKs and edges, while allowing additive V2 columns. Nullable history uses the existing
+`系统/未认证` display convention; GRANULAR still conceals an unowned application.
+Capability evaluation reuses one fresh call-local IAM context, not a global/session
+cache. The new GRANULAR budget test was first RED: 1,361 queries/1.613s. GREEN:
+22 queries/0.035s and the next call after revocation 20 queries/0.024s; budget remains
+35. Audit union/deny removal, revocation and exact `valid_until` boundary are checked.
+
+Affected backend commands/results:
+
+- `POSTGRES_DB=mmos_runtime_task3_focused_20261009 uv run pytest -o addopts='--strict-markers' -q tests/test_project_authorization_runtime.py tests/test_granular_settlement_projections.py tests/test_permission_converter_coverage.py tests/test_granular_settlement_migrations.py tests/test_granular_project_operations.py`: 93 passed/2 failed, 95 tests, 106.68s. The two failures were a newly incorrect assertion on intentionally hidden application data and exact old/new column-set equality; both corrected narrowly.
+- `POSTGRES_DB=mmos_runtime_task3_history_20261009 uv run pytest -o addopts='--strict-markers' -q tests/test_granular_settlement_projections.py tests/test_granular_settlement_migrations.py`: 17 passed, 75.73s, including nullable-history regression.
+- `POSTGRES_DB=mmos_runtime_task3_budget_red_20261009 uv run pytest -o addopts='--strict-markers' -qs tests/test_capability_evaluation_budget.py::test_granular_capability_budget_and_next_call_revocation`: 1 failed, 11.96s (expected RED).
+- `POSTGRES_DB=mmos_runtime_task3_budget_green_20261009 uv run pytest -o addopts='--strict-markers' -qs tests/test_capability_evaluation_budget.py tests/test_project_authorization_runtime.py`: 14 passed, 14.47s; same-user next-call revoke and audit/time-boundary cases passed.
+- `POSTGRES_DB=mmos_runtime_task3_capabilities_20261009 uv run pytest -o addopts='--strict-markers' -q tests/test_granular_retained_permissions.py tests/test_directory_accounts.py tests/test_granular_project_operations.py`: 104 passed, 53.30s.
+
+Each Pytest cohort used a distinct uncreated synthetic base name and the test-settings
+SHA256-derived `test_mmos_granular_…` database. Never reuse a business or another
+cohort's database. Pytest cleanup is checked separately before handoff.
+
+## Applied migration proof
+
+`tests/e2e/verify-runtime-migrations.py` creates exact absent randomly named owned
+local databases, validates PostgreSQL 18 first, and drops only its own database
+after proving current ownership. It reads migration targets from pinned Git trees,
+uses the full final leaf graph, and asserts old model fields/IDs, Permission and
+ContentType IDs, role/group/direct grant edges, bindings/scopes, login/person links
+and historical business facts survive. MigrationExecutor omits `post_migrate`;
+the verifier explicitly creates historical model permissions as an actual baseline
+`migrate` command would, before capturing IDs/data and upgrading.
+
+Fresh origin passed check/drift/default LEGACY/no grants on
+`mmos_runtime_verify_ec357f84196846d4b95a71d605c690ca`.
+`MMOS_GIT=D:/软件/Git/cmd/git.exe uv run --project apps/erp-server python tests/e2e/verify-runtime-migrations.py --origins main source`
+passed for main database `mmos_runtime_verify_d542d7c636d743cb860425be1a3b5c37`
+and source `mmos_runtime_verify_d65c25148d6b4badad6abe328351f039`.
+Each reported `check` with zero issues, `makemigrations --check --dry-run` with no
+changes, and verified owned database absence after cleanup. Earlier verifier setup
+failures (replaced migration target, omitted model permissions, custom primary-key
+name) are preserved as failed-run provenance; none changed historical migrations.
+
+## Frontend failures, warnings and focused evidence
+
+The seven full Vitest failures were: two stale assertions excluding main's refresh
+buttons (ApplicationDetail/RequirementsPage), plus five 15s timeouts (permission
+editor, three creation-success cases, mounted settlement allocation validator).
+The unchanged timeout cohort ran with
+`pnpm exec vitest run src/features/permissions/PermissionManagementPage.test.tsx src/features/projects/GranularPermissions.test.tsx src/features/settlement/GranularSettlement.test.tsx -t 'does not send output flags|keeps .* success readable|blocks deferred real form completion after mounted allocation' --reporter=dot`:
+4 passed/1 failed/84 skipped, 38.80s. This does not prove the failures were flaky.
+Corrected refresh cases passed (2 passed/43 skipped in the three-file focused run).
+The editor was diagnosed and scoped to its real dialog; wrong named/stale-node
+attempts failed and were retained. Final focused original-name test passed without
+increasing 15s: 1 passed/16 skipped, test 12.31s (16.37s run). Margin remains small.
+
+Warnings were not suppressed or dependencies changed:
+
+- jsdom 27.4.0/@acemir CSSOM rejects AntD Tabs generated empty custom properties
+  `--ant-tabs-horizontal-item-margin:;` and `--ant-tabs-horizontal-item-margin-rtl:;`:
+  diagnostic causes `Unexpected ;` at line 1 chars 552/591. A temporary additive
+  jsdom error listener preserved the original errors and identified the CSS.
+- AntD quotation `Input.TextArea autoSize` uses `@rc-component/input`
+  `calculateNodeHeight`; jsdom has no layout, empty computed padding/border values
+  become `parseFloat(...)` NaN. An isolated DOM diagnostic reproduced the warning.
+  Real LEGACY quotation tests checked finite textarea heights greater than 20 and
+  no CSS/NaN browser console errors. This is not a claim that jsdom measures layout.
+- TOS dependency emitted `SyntaxWarning: invalid escape sequence '\d'` in `tos/utils.py:1155`.
+- Vite emitted its standard >500k chunk warning (largest 806.76k); browser runners
+  emitted NO_COLOR/FORCE_COLOR precedence warnings. No warning was hidden.
+
+Smoke failed because mocked capabilities omitted mode/new audit operations and the
+stage-denial mock returned success. Corrected only those fixtures: three-file run
+2 passed/1 failed (14.2s); remaining main denial text/breadcrumb assertion corrected,
+one-test run passed (9.2s). Real assertions, not mocked API responses, cover permissions
+in the owned browser suite.
+
+## Real browser evidence and final limits
+
+The new retained spec is explicitly included in GRANULAR `testMatch`; so are existing
+V2 quotation and acceptance cases. Four finance/return/lifecycle fixtures are explicit
+lawful **V1 origins** in the owned database, matching the existing staged V1 seed.
+New V2 project creation/approval is never downgraded or forced past WAITING_QUOTE.
+Historical finance fixture quotation-read grants are explicit and narrow to mirror
+equivalent old file-purpose access; newly granular financial operators receive only
+their tested action set. Separate validation actors avoid cascading grants after a
+failed test. API status/assertion failures include response details.
+
+First affected BOTH run selected quotation/staged/retained/PMO/granular-settlement/V2:
+LEGACY 3 passed/1 failed (4 tests, 1.7m); GRANULAR 5 passed/7 failed (12 tests, 8.4m).
+Observed repairs: actual list/detail GET waits, mode-specific exact lifecycle response
+fields, main's `已退回` label, and GRANULAR acceptance drawer. LEGACY lifecycle returns
+the allowed full summary; GRANULAR returns only four mutation-receipt fields.
+The LEGACY failed staged case then passed alone (39.8s test, 44.0s run).
+
+After the call-local performance repair, the seven-case GRANULAR run finished
+3 passed/4 failed (5.3m): both quotation cases and return-only passed. No timeout
+was increased. V2 and retained had concrete remaining test-target issues (default
+billing tab and overlapping dropdown options) and were rechecked separately.
+
+Two existing cases remain explicitly **not passed** and were not repeatedly retried:
+
+- `tests/e2e/project-specs/pmo-todos.spec.ts:118`: after the independent PMO
+  `POST /api/v1/approvals/todos/6/review` returned 200, expected `已通过`; actual
+  page snapshot remained the main loading skeleton. The previous detail GET returned
+  200, but no subsequent completed detail GET was recorded before assertion failure.
+- `tests/e2e/project-specs/staged-settlement.spec.ts:66`: after
+  `POST /api/v1/annotation-projects/acceptances/4/review` returned 200, expected the
+  row's `待客户确认`; actual acceptance workbench remained loading (empty statistic
+  placeholders, loading project selector and skeleton instead of rows). The review
+  response succeeded; the subsequent list render was not proven complete.
+
+These are unresolved integrated browser limits, not proven flaky tests or proven
+domain authorization failures. Final review must assess the loading/response sequence
+and readiness before release; passed API mutations do not substitute for these UI
+assertions. Individual request durations were not instrumented in that run, so only
+the displayed assertion timeout is claimed (5s), not a fabricated endpoint duration.
+
+Final seven-case command was
+`uv run --project apps/erp-server python tests/e2e/run-project-e2e.py --mode GRANULAR acceptance-v2.spec.ts granular-settlement.spec.ts pmo-todos.spec.ts quotation-workflow.spec.ts retained-permissions.spec.ts staged-settlement.spec.ts -g 'paused final|return-only|PM review|quotation |retained IAM|staged acceptance'`:
+3 passed/4 failed (5.3m). After the two specific target corrections,
+`uv run --project apps/erp-server python tests/e2e/run-project-e2e.py --mode GRANULAR acceptance-v2.spec.ts retained-permissions.spec.ts`
+passed **2/2** (1.5m): V2 test 1.1m, retained test 21.1s. Retained proves real admin
+role/binding preview/save, ordinary read-only configuration, person-link save,
+audit self/full/deny-self union semantics, role removal and four direct API403s.
+V2 proves controlled uploads, actual quotation approval, submit/independent review,
+delivery completion, continued prior-stage approval, and real UI `complete-zero`200.
+PMO/staged remain the two explicitly unresolved cases above; the browser suite is
+not all green. V2 billing does have a frontend entry:
+`InvoiceLedger` defaults to real invoices in GRANULAR and offers the existing
+`开票事项` tab; that tab contains `BillingRequests`/zero-amount processing. Earlier
+missing-UI suspicion was disproved by bounded source inspection, without UI/domain
+changes. The V2 case retains real UI zero-finance completion, not an API substitute.
+
+Every browser run creates new owned synthetic DBs/offline sessions, refuses existing
+DBs/nonlocal hosts/4175, disables traces/video, redacts request query strings, removes
+credentials and verifies the exact owned database absent. Screenshots contain only
+synthetic UI data. Runner ACL checks prove its synthetic fixture parent/file privacy;
+they do not prove privacy of an arbitrary operator preview parent.
+
+Read-only final cleanup checked exactly 21 completed cohort names (six uncreated
+Pytest bases, six SHA256-derived test DBs, three migration DBs, six completed browser
+DBs), all absent. The final two-case database
+`erp_e2e_3b91b2fca3e742f5adab0d0b394ead63` was then removed and verified absent by
+the runner. Temporary warning diagnostics were removed; no business database,
+real grant, historical migration, 4175 server, other checkout/index, push or deployment
+was touched. Final backend Ruff: all checks passed/414 files formatted; runner
+files separately all checks passed/three files formatted; `git diff --check` passed.
+
+Handoff is **verified development artifacts with two browser readiness limits**, not
+a completed release/cutover gate. Final read-only review and resolution/acceptance of
+those limits, moving-main integration and protected target-environment preview are
+required before any real deployment or cutover.

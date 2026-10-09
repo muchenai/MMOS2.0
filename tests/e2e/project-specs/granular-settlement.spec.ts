@@ -15,7 +15,7 @@ async function session(browser: Browser, role: string) {
 async function write(context: BrowserContext, path: string, data: unknown, expected = 200, method = "POST") {
   const csrf = (await context.cookies()).find(cookie => cookie.name === "erp_csrftoken")!;
   const response = await context.request.fetch(path, { method, data, headers: { "X-CSRFToken": csrf.value, Origin: `http://127.0.0.1:${process.env.PROJECT_E2E_FRONTEND_PORT}` } });
-  expect(response.status()).toBe(expected);
+  expect(response.status(), await response.text()).toBe(expected);
   return response.json();
 }
 async function choose(page: Page, label: string, name: string) {
@@ -41,18 +41,16 @@ async function save(page: Page, reason: string) {
   expect((await saved).status()).toBe(200); expect((await loaded).status()).toBe(200);
   await expect(page.getByRole("dialog")).toHaveCount(0);
 }
-async function createProject(admin: BrowserContext, pm: BrowserContext, pmo: BrowserContext, suffix: string) {
-  const customer = await write(admin, `${base}customers`, { customer_name: `细粒度结算客户-${suffix}` });
-  const requirement = await write(pmo, `${base}requirements`, { name: `细粒度结算项目-${suffix}`, customer_id: customer.customer_id, business_type: "文本", pricing_method: "计件" });
-  const available = await write(pmo, `${base}requirements/${requirement.id}/submit`, { version: requirement.version });
-  const draft = await write(pm, `${base}requirements/${requirement.id}/claim`, { version: available.version, idempotency_key: `claim-${suffix}` });
-  const ready = await write(pm, `${base}applications/${draft.id}`, { version: draft.version, start_date: today() }, 200, "PATCH");
-  const submitted = await write(pm, `${base}applications/${draft.id}/submit`, { version: ready.version });
-  const approved = await write(pmo, `${base}applications/${draft.id}/review`, { version: submitted.version, decision: "APPROVE" });
-  const trials = await (await pm.request.get(`${base}trials?search=${encodeURIComponent(`细粒度结算项目-${suffix}`)}`)).json();
-  const trial = trials.items.find((row: { project_id: number }) => row.project_id === approved.project_id);
-  await write(pm, `${base}trials/${trial.trial_id}/result`, { version: trial.version, result: "SUCCESS" });
-  return approved.project_id as number;
+async function createProject(admin: BrowserContext, _pm: BrowserContext, _pmo: BrowserContext, suffix: string) {
+  const titles = ["ordinary finance operator", "real form validation", "return-only", "independent lifecycle"];
+  const index = titles.findIndex(title => test.info().title.startsWith(title));
+  expect(index).toBeGreaterThanOrEqual(0);
+  const id = identities.legacy_granular_projects[index] as number;
+  expect(id).toBeTruthy();
+  const source = await project(admin, id);
+  expect(source.commercial_workflow_version).toBe(1);
+  await write(admin, `${base}projects/${id}`, { version: source.version, project_name: `细粒度结算项目-${suffix}` }, 200, "PATCH");
+  return id;
 }
 async function configure(admin: BrowserContext, change: Record<string, unknown>) {
   const preview = await write(admin, `${auth}preview`, change);
@@ -71,6 +69,7 @@ async function delivery(admin: BrowserContext, id: number, action: string, extra
   return write(admin, `${base}projects/${id}/delivery-action`, { version: (await project(admin, id)).version, action, reason: "隔离场景合法推进", ...extra });
 }
 async function start(admin: BrowserContext, id: number) {
+  if ((await project(admin, id)).status === "OPERATING") return;
   await delivery(admin, id, "ESTABLISH", { internal_approval_url: "https://example.com/approved", customer_confirmation_url: "https://example.com/confirmed" });
   await delivery(admin, id, "START");
 }
@@ -136,7 +135,10 @@ test("ordinary finance operator receives a UI role, records unallocated cash, th
       await choose(page, `${labels[`annotation.${code}`]}数据范围`, "全部");
     }
     await save(page, "独立财务明确授权");
-    const employee = await recipient.newPage(); await employee.goto(`/projects/${projectId}/finance`);
+    const employee = await recipient.newPage();
+    const financeLoaded = employee.waitForResponse(response => response.url().includes(`${base}settlement/receipts?`) && response.request().method() === "GET");
+    await employee.goto(`/projects/${projectId}/finance`);
+    expect((await financeLoaded).status()).toBe(200);
     await expect(employee.getByRole("heading", { name: `细粒度结算项目-${suffix}`, exact: true })).toBeVisible();
     await expect(employee.getByRole("tab", { name: "分批进度", exact: true })).toHaveCount(0);
     await employee.getByRole("button", { name: "登记收款", exact: true }).click();
@@ -166,12 +168,12 @@ test("ordinary finance operator receives a UI role, records unallocated cash, th
 
 test("real form validation finishing after authority unmount cannot post a revoked receipt", async ({ browser }) => {
   test.setTimeout(180_000);
-  const admin = await session(browser, "permission_admin"); const pm = await session(browser, "pm1"); const pmo = await session(browser, "pmo"); const recipient = await session(browser, "financial_operator");
+  const admin = await session(browser, "permission_admin"); const pm = await session(browser, "pm1"); const pmo = await session(browser, "pmo"); const recipient = await session(browser, "validation_operator");
   let page: Page | undefined; let instrumented = false;
   const suffix = `${Date.now()}`;
   try {
     const id = await createProject(admin, pm, pmo, suffix);
-    const binding = await grant(admin, "financial_operator", ["view_project", "view_settlement_receipt", "create_settlement_receipt"], suffix);
+    const binding = await grant(admin, "validation_operator", ["view_project", "view_settlement_receipt", "create_settlement_receipt"], suffix);
     page = await recipient.newPage(); let posts = 0;
     page.on("request", request => { if (new URL(request.url()).pathname === `${base}settlement/receipts` && request.method() === "POST") posts++; });
     const loaded = page.waitForResponse(response => response.url().includes(`${base}settlement/receipts?`) && response.request().method() === "GET");
@@ -244,7 +246,7 @@ test("return-only and customer-return-only preserve final batch side effects, hi
     await page.getByRole("dialog").getByLabel("说明 / 退回原因", { exact: true }).fill("只允许退回的合法操作");
     const returned = page.waitForResponse(response => response.url().endsWith(`/acceptances/${current.acceptance_id}/review`) && response.request().method() === "POST");
     await page.getByRole("dialog").getByRole("button", { name: /^确\s*认$/ }).click(); expect((await returned).status()).toBe(200);
-    await expect(row.getByText("返工中", { exact: true })).toBeVisible(); expect((await project(admin, id)).status).toBe("OPERATING");
+    await expect(row.getByText("已退回", { exact: true })).toBeVisible(); expect((await project(admin, id)).status).toBe("OPERATING");
     await row.getByRole("button", { name: "查看详情", exact: true }).click();
     await expect(page.getByRole("dialog").getByRole("table", { name: "验收修订记录", exact: true })).toBeVisible();
     binding = { ...binding, scopes: binding.scopes.filter(scope => scope.permission_code !== "annotation.view_acceptance_history"), reason: "撤回独立历史查看" };
@@ -269,7 +271,7 @@ test("return-only and customer-return-only preserve final batch side effects, hi
     await client.getByRole("dialog").getByLabel("说明 / 退回原因", { exact: true }).fill("客户退回独立权限");
     const customerReturned = client.waitForResponse(response => response.url().endsWith(`/acceptances/${current.acceptance_id}/confirm`) && response.request().method() === "POST");
     await client.getByRole("dialog").getByRole("button", { name: /^确\s*认$/ }).click(); expect((await customerReturned).status()).toBe(200);
-    await expect(customerRow.getByText("返工中", { exact: true })).toBeVisible(); expect((await project(admin, id)).status).toBe("OPERATING");
+    await expect(customerRow.getByText("已退回", { exact: true })).toBeVisible(); expect((await project(admin, id)).status).toBe("OPERATING");
     current = (await (await admin.request.get(`${base}acceptances?project_id=${id}`)).json()).items[0];
     current = await write(admin, `${base}acceptances/${current.acceptance_id}`, { version: current.version, title: current.title, delivery_scope: current.delivery_scope, amount: current.amount, material_url: current.material_url, is_final: true }, 200, "PATCH");
     current = await write(admin, `${base}acceptances/${current.acceptance_id}/submit`, { version: current.version });

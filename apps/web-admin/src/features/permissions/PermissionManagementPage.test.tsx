@@ -97,10 +97,12 @@ it("does not send output flags in preview or save for a live authorization recor
   render(<AppProviders><PermissionManagementPage canManage /></AppProviders>);
   fireEvent.click(await screen.findByRole("tab", { name: "授权管理" }));
   fireEvent.click(screen.getByRole("button", { name: "管理授权" }));
-  fireEvent.click(screen.getByRole("button", { name: "预览影响" }));
-  await waitFor(() => expect(screen.getByRole("button", { name: "确认保存配置" })).toBeEnabled());
+  const editor = within(await screen.findByRole("dialog"));
+  expect(editor.getByText("人员例外配置", { exact: true })).toBeInTheDocument();
+  fireEvent.click(editor.getByRole("button", { name: "预览影响" }));
+  await waitFor(() => expect(editor.getByRole("button", { name: "确认保存配置" })).toBeEnabled());
   expect(post.mock.calls[0][1].body).not.toHaveProperty("is_legacy_source");
-  fireEvent.click(screen.getByRole("button", { name: "确认保存配置" }));
+  fireEvent.click(editor.getByRole("button", { name: "确认保存配置" }));
   await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
   expect(post.mock.calls[1][1].body).not.toHaveProperty("is_legacy_source");
   expect(post.mock.calls[1][1].body).toMatchObject({ kind: "exception", id: 1, person_id: 1, preview_token: "token", scopes: [{ permission_code: "annotation.view_project", scope: "all", department_ids: [], person_ids: [] }] });

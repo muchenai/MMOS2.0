@@ -25,7 +25,9 @@ spec.loader.exec_module(runner)
 class RunnerSafetyTests(unittest.TestCase):
     def test_postgresql_major_guard_rejects_an_incompatible_server(self):
         guard = getattr(runner, "require_postgresql18", None)
-        self.assertIsNotNone(guard, "runner must reject incompatible database major versions")
+        self.assertIsNotNone(
+            guard, "runner must reject incompatible database major versions"
+        )
         connection = unittest.mock.Mock()
         connection.execute.return_value.fetchone.return_value = ("170006",)
         with self.assertRaisesRegex(RuntimeError, "PostgreSQL 18"):
@@ -45,22 +47,24 @@ class RunnerSafetyTests(unittest.TestCase):
                         shutil.which("pwsh") or "powershell",
                         "-NoProfile",
                         "-Command",
-                        "$ErrorActionPreference='Stop'; "
-                        "$paths=@($env:TASK7_ACL_DIRECTORY,$env:TASK7_ACL_FILE); "
-                        "$sidType=[System.Security.Principal.SecurityIdentifier]; "
-                        "$items=foreach($path in $paths){$acl=Get-Acl -LiteralPath $path; "
-                        "@{owner=$acl.Owner; owner_sid=$acl.GetOwner($sidType).Value; "
-                        "protected=$acl.AreAccessRulesProtected; "
-                        "rules=@($acl.Access | ForEach-Object {@{"
-                        "sid=$_.IdentityReference.Translate($sidType).Value; "
-                        "type=$_.AccessControlType.ToString(); "
-                        "inherited=$_.IsInherited; "
-                        "inheritance_flags=$_.InheritanceFlags.ToString(); "
-                        "rights=$_.FileSystemRights.ToString()}})}}; "
-                        "$currentSid=[System.Security.Principal.WindowsIdentity]::"
-                        "GetCurrent().User.Value; "
-                        "ConvertTo-Json -Depth 5 -InputObject "
-                        "@{current_sid=$currentSid; items=@($items)}",
+                        (
+                            "$ErrorActionPreference='Stop'; "
+                            "$paths=@($env:TASK7_ACL_DIRECTORY,$env:TASK7_ACL_FILE); "
+                            "$sidType=[System.Security.Principal.SecurityIdentifier]; "
+                            "$items=foreach($path in $paths){$acl=Get-Acl -LiteralPath $path; "
+                            "@{owner=$acl.Owner; owner_sid=$acl.GetOwner($sidType).Value; "
+                            "protected=$acl.AreAccessRulesProtected; "
+                            "rules=@($acl.Access | ForEach-Object {@{"
+                            "sid=$_.IdentityReference.Translate($sidType).Value; "
+                            "type=$_.AccessControlType.ToString(); "
+                            "inherited=$_.IsInherited; "
+                            "inheritance_flags=$_.InheritanceFlags.ToString(); "
+                            "rights=$_.FileSystemRights.ToString()}})}}; "
+                            "$currentSid=[System.Security.Principal.WindowsIdentity]::"
+                            "GetCurrent().User.Value; "
+                            "ConvertTo-Json -Depth 5 -InputObject "
+                            "@{current_sid=$currentSid; items=@($items)}"
+                        ),
                     ],
                     env={
                         **os.environ,
@@ -88,12 +92,19 @@ class RunnerSafetyTests(unittest.TestCase):
                     self.assertTrue(
                         all(
                             rule["sid"]
-                            in {metadata["current_sid"], "S-1-3-4", "S-1-5-18", "S-1-5-32-544"}
+                            in {
+                                metadata["current_sid"],
+                                "S-1-3-4",
+                                "S-1-5-18",
+                                "S-1-5-32-544",
+                            }
                             for rule in item["rules"]
                             if rule["type"] == "Allow"
                         )
                     )
-                self.assertTrue(all(rule["inherited"] for rule in metadata["items"][1]["rules"]))
+                self.assertTrue(
+                    all(rule["inherited"] for rule in metadata["items"][1]["rules"])
+                )
                 print(
                     "Synthetic directory/file ACL: "
                     "no Everyone/AuthenticatedUsers/ordinary Users allow rule"
@@ -106,13 +117,20 @@ class RunnerSafetyTests(unittest.TestCase):
         pnpm = shutil.which("pnpm.cmd" if os.name == "nt" else "pnpm")
         self.assertIsNotNone(pnpm, "pnpm is required for the real discovery check")
         required = {
-            "LEGACY": {"project-workflow.spec.ts", "staged-settlement.spec.ts"},
+            "LEGACY": {
+                "project-workflow.spec.ts",
+                "staged-settlement.spec.ts",
+                "quotation-workflow.spec.ts",
+            },
             "GRANULAR": {
                 "pmo-todos.spec.ts",
                 "permission-management.spec.ts",
                 "granular-permissions.spec.ts",
                 "staged-settlement.spec.ts",
                 "granular-settlement.spec.ts",
+                "retained-permissions.spec.ts",
+                "acceptance-v2.spec.ts",
+                "quotation-workflow.spec.ts",
             },
         }
 
@@ -165,9 +183,13 @@ class RunnerSafetyTests(unittest.TestCase):
                         timeout=60,
                         check=False,
                     )
-                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertEqual(
+                        result.returncode, 0, result.stdout + result.stderr
+                    )
                     files = discovered_files(json.loads(result.stdout)["suites"])
-                    print(f"{mode} discovered baseline files: {', '.join(sorted(files))}")
+                    print(
+                        f"{mode} discovered baseline files: {', '.join(sorted(files))}"
+                    )
                     self.assertTrue(
                         baseline_files <= files,
                         f"{mode} omitted baseline specs: {sorted(baseline_files - files)}",
@@ -175,7 +197,9 @@ class RunnerSafetyTests(unittest.TestCase):
 
     def test_smoke_runner_normalizes_color_environment_and_forwards_result(self):
         smoke_path = Path(__file__).with_name("run-smoke-e2e.py")
-        self.assertTrue(smoke_path.exists(), "smoke runner must normalize its child environment")
+        self.assertTrue(
+            smoke_path.exists(), "smoke runner must normalize its child environment"
+        )
         smoke_spec = importlib.util.spec_from_file_location("smoke_runner", smoke_path)
         smoke_runner = importlib.util.module_from_spec(smoke_spec)
         smoke_spec.loader.exec_module(smoke_runner)
@@ -243,13 +267,19 @@ class RunnerSafetyTests(unittest.TestCase):
 
     def test_rejects_remote_database_before_creating_any_resources(self):
         with (
-            patch.dict(os.environ, {"E2E_BASE_URL": "", "POSTGRES_HOST": "example.invalid"}),
+            patch.dict(
+                os.environ, {"E2E_BASE_URL": "", "POSTGRES_HOST": "example.invalid"}
+            ),
             self.assertRaisesRegex(SystemExit, "local PostgreSQL"),
         ):
             runner.main("LEGACY", [])
 
     def test_existing_database_is_refused_and_never_removed(self):
-        if os.environ.get("POSTGRES_HOST", "127.0.0.1") not in {"127.0.0.1", "localhost", "::1"}:
+        if os.environ.get("POSTGRES_HOST", "127.0.0.1") not in {
+            "127.0.0.1",
+            "localhost",
+            "::1",
+        }:
             self.fail("Safety integration check accepts a local PostgreSQL server only")
         run_id = uuid.uuid4()
         dbname = "erp_e2e_" + run_id.hex
@@ -269,12 +299,16 @@ class RunnerSafetyTests(unittest.TestCase):
                         "SELECT 1 FROM pg_database WHERE datname = %s", [dbname]
                     ).fetchone()
                 )
-                connection.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(dbname)))
+                connection.execute(
+                    sql.SQL("CREATE DATABASE {}").format(sql.Identifier(dbname))
+                )
                 owned = True
                 with (
                     patch.dict(os.environ, {"E2E_BASE_URL": ""}),
                     patch.object(runner.uuid, "uuid4", return_value=run_id),
-                    self.assertRaisesRegex(RuntimeError, "Refusing an existing database"),
+                    self.assertRaisesRegex(
+                        RuntimeError, "Refusing an existing database"
+                    ),
                 ):
                     runner.main("LEGACY", [])
                 self.assertEqual(
@@ -286,7 +320,9 @@ class RunnerSafetyTests(unittest.TestCase):
                 self.assertFalse((runner.ROOT / ".tmp" / dbname).exists())
             finally:
                 if owned:
-                    connection.execute(sql.SQL("DROP DATABASE {}").format(sql.Identifier(dbname)))
+                    connection.execute(
+                        sql.SQL("DROP DATABASE {}").format(sql.Identifier(dbname))
+                    )
                     self.assertIsNone(
                         connection.execute(
                             "SELECT 1 FROM pg_database WHERE datname = %s", [dbname]

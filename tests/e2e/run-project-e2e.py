@@ -65,11 +65,18 @@ def seed(fixtures):
         RoleProfile,
         User,
     )
-    from modules.iam.services import initialize_pmo_policy, link_person, provision_access
+    from modules.iam.services import (
+        initialize_pmo_policy,
+        link_person,
+        provision_access,
+    )
     from modules.organization.services import save_organization, save_position
 
     database = settings.DATABASES["default"]["NAME"]
-    if not re.fullmatch(r"erp_e2e_[0-9a-f]{32}", database) or fixtures.parent.name != database:
+    if (
+        not re.fullmatch(r"erp_e2e_[0-9a-f]{32}", database)
+        or fixtures.parent.name != database
+    ):
         raise RuntimeError("Seeding requires this runner's exact owned database")
 
     roles = {
@@ -80,9 +87,11 @@ def seed(fixtures):
         "outsider": ("合成非项目人员", None),
         "permission_admin": ("合成权限管理员", None),
         "recipient": ("合成细权接收人", None),
+        "retained_recipient": ("合成账号审计接收人", None),
         "assignment_only": ("合成任职维护员", None),
         "organization_only": ("合成组织维护员", None),
         "financial_operator": ("合成独立财务人员", None),
+        "validation_operator": ("合成延迟校验财务人员", None),
         "legacy_financial_source": ("合成旧财务来源人员", None),
         "return_operator": ("合成独立退回人员", None),
         "customer_return_operator": ("合成客户退回人员", None),
@@ -131,13 +140,16 @@ def seed(fixtures):
                     content_type__app_label="annotation",
                     codename__in=(
                         "view_project",
+                        # This synthetic historical source already had profit-file read.
+                        # Quote read explicitly preserves it; no quote write is synthesized.
+                        "view_quotation",
                         "view_settlement",
                         "manage_settlement",
                         "record_receipt",
                     ),
                 )
             )
-            assert len(finance_permissions) == 4
+            assert len(finance_permissions) == 5
             historical_role = RoleProfile.objects.create(
                 group=Group.objects.create(name=f"合成旧财务来源-{role}")
             )
@@ -261,17 +273,64 @@ def seed(fixtures):
         "id": legacy_project.pk,
         "name": legacy_project.project_name,
     }
+    # Historical V1 scenarios keep their original domain flow. They never
+    # downgrade a project created by today's V2 approval/quotation workflow.
+    output["legacy_granular_projects"] = []
+    for index, status in enumerate(("OPERATING", "OPERATING", "QUOTING", "QUOTING")):
+        requirement = ProjectRequirement.objects.create(
+            name=f"合成历史细权需求-{index}",
+            customer=legacy_customer,
+            status="AVAILABLE",
+            is_legacy=False,
+        )
+        project = Project.objects.create(
+            project_code=f"SYNTH-V1-GRANULAR-{index}",
+            project_name=f"合成历史细权项目-{index}",
+            customer=legacy_customer,
+            requirement=requirement,
+            pm_id=output["pm1"]["person_id"],
+            status=status,
+            is_legacy=False,
+            commercial_workflow_version=1,
+            started_on=timezone.localdate() if status == "OPERATING" else None,
+        )
+        ProjectInitiationRequest.objects.create(
+            project=project,
+            requirement=requirement,
+            responsible_pm_id=output["pm1"]["person_id"],
+            actor_id=output["pm1"]["user_id"],
+            status="APPROVED",
+            snapshot={"project_name": project.project_name},
+        )
+        output["legacy_granular_projects"].append(project.pk)
+    from modules.audit.models import AuditEvent
+
+    AuditEvent.objects.create(
+        action="logout", actor_id=output["retained_recipient"]["user_id"]
+    )
+    AuditEvent.objects.create(
+        action="logout",
+        actor_id=output["pm2"]["user_id"],
+        target_user_id=output["retained_recipient"]["user_id"],
+    )
     if os.environ["PROJECT_E2E_MODE"] == "GRANULAR":
-        from modules.iam.services import apply_permission_conversion, preview_permission_conversion
+        from modules.iam.services import (
+            apply_permission_conversion,
+            preview_permission_conversion,
+        )
 
         preview = preview_permission_conversion(policy_admin)
         assert not preview["blocked_reasons"], preview["blocked_reasons"]
         assert not preview["pending_integrations"]
         converted = apply_permission_conversion(
-            policy_admin, preview_token=preview["preview_token"], reason="隔离合成验收切换"
+            policy_admin,
+            preview_token=preview["preview_token"],
+            reason="隔离合成验收切换",
         )
         assert converted["mode"] == "GRANULAR"
-        print("Signed public conversion completed on owned synthetic database", flush=True)
+        print(
+            "Signed public conversion completed on owned synthetic database", flush=True
+        )
     # Credentials stay only in ignored temporary files, never stdout or test traces.
     write_private_json(fixtures, output)
 
@@ -320,7 +379,10 @@ def main(mode, arguments):
     try:
         with psycopg.connect(**parameters, autocommit=True) as connection:
             require_postgresql18(connection)
-            print("Verified local PostgreSQL 18 before owned database creation", flush=True)
+            print(
+                "Verified local PostgreSQL 18 before owned database creation",
+                flush=True,
+            )
             if connection.execute(
                 "SELECT 1 FROM pg_database WHERE datname = %s", [dbname]
             ).fetchone():
@@ -366,10 +428,16 @@ def main(mode, arguments):
             RoleProfile,
         )
         from modules.iam.permission_catalog import BUSINESS_CATALOG
+        from modules.iam.use_cases.permission_conversion import converter_coverage
 
         assert BusinessPermissionCutover.objects.get(pk=1).mode == "LEGACY"
-        assert len(BUSINESS_CATALOG) == 69
-        assert all(row.integration_status == "integrated" for row in BUSINESS_CATALOG.values())
+        assert len(BUSINESS_CATALOG) == 86
+        coverage = converter_coverage()
+        assert not coverage["missing_operations"]
+        assert set(coverage["implemented_operations"]) == set(BUSINESS_CATALOG)
+        assert all(
+            row.integration_status == "integrated" for row in BUSINESS_CATALOG.values()
+        )
         assert all(
             Permission.objects.filter(
                 content_type__app_label=code.split(".")[0], codename=code.split(".")[1]
@@ -385,7 +453,7 @@ def main(mode, arguments):
             == 0
         )
         print(
-            "Fresh migrated origin: default LEGACY, exact catalog 69, "
+            "Fresh migrated origin: default LEGACY, exact business catalog 86, "
             "no generated roles/bindings/scopes",
             flush=True,
         )
@@ -468,7 +536,9 @@ def run_modes(arguments):
         finally:
             if child.poll() is None:
                 # Ask this exact child runner to enter its credential/database finally block.
-                child.send_signal(signal.CTRL_BREAK_EVENT if os.name == "nt" else signal.SIGTERM)
+                child.send_signal(
+                    signal.CTRL_BREAK_EVENT if os.name == "nt" else signal.SIGTERM
+                )
                 child.wait(timeout=30)
     return next((result for result in results if result), 0)
 

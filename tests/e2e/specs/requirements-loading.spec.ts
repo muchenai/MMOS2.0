@@ -12,7 +12,7 @@ test("requirement navigation loads only its page and preserves the loading layou
       body = { authenticated: true, configured: true, sso_enabled: true,
         user: { id: 1, display_name: "测试 PMO", employee_no: "TEST-001", permissions: [] } };
     } else if (path.endsWith("/capabilities")) {
-      body = { can_view_projects: true, can_edit_projects: true, manage_all_projects: true,
+      body = { permissions_mode: "LEGACY", operations: {}, can_view_projects: true, can_edit_projects: true, manage_all_projects: true,
         can_direct_create_project: false, manage_customers: false, manage_people: false,
         manage_person_links: false, person_id: 1 };
     } else if (path.endsWith("/requirements")) {

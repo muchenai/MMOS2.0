@@ -23,6 +23,16 @@ def history_context(settings):
     return ctx
 
 
+def test_historical_nullable_initiation_actor_is_readable_in_legacy(settings):
+    ctx = history_context(settings)
+    BusinessPermissionCutover.objects.filter(pk=1).update(mode="LEGACY")
+    ctx.actor.is_superuser = True
+    ctx.actor.save(update_fields=["is_superuser"])
+    application = services.project_history(ctx.actor, ctx.project.pk)["application"]
+    assert application["actor_id"] is None
+    assert application["actor_name"] == "系统/未认证"
+
+
 def test_project_detail_list_and_acceptance_filter_hide_private_facts(settings):
     ctx = create_settlement_context(settings)
     ctx.batch.status = "SUBMITTED"
@@ -110,7 +120,9 @@ def test_financial_history_is_exact_read_and_trusted_type_only(settings):
             after={} if kind is None else {"record_type": kind, "record_id": invoice.pk},
             reason="untrusted-secret",
         )
-    assert services.project_history(ctx.actor, ctx.project.pk)["operations"] == []
+    history = services.project_history(ctx.actor, ctx.project.pk)
+    assert history["application"] is None
+    assert history["operations"] == []
     grant_operation(ctx.person, "annotation.view_settlement_invoice", "self")
     operations = services.project_history(ctx.actor, ctx.project.pk)["operations"]
     assert [row.action for row in operations] == ["settlement.invoice_created"]

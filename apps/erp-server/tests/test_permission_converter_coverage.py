@@ -45,7 +45,10 @@ def test_all_runtime_operations_integrated_still_blocks_real_apply(monkeypatch, 
     assert any(
         reason["reason"] == "converter_coverage_incomplete" for reason in report["blocked_reasons"]
     )
-    assert len(report["converter_coverage"]["implemented_operations"]) == 68
+    assert len(report["converter_coverage"]["implemented_operations"]) == 85
+    assert set(report["converter_coverage"]["implemented_operations"]) == set(BUSINESS_CATALOG) - {
+        "annotation.close_project"
+    }
     assert report["converter_coverage"]["missing_operations"] == ["annotation.close_project"]
     with pytest.raises(HttpError) as refused:
         services.apply_permission_conversion(

@@ -33,11 +33,13 @@ DIRECTORY_SYNC_OPERATIONS = (
 )
 
 
-def directory_sync_eligible(actor) -> bool:
+def directory_sync_eligible(actor, *, scopes=None) -> bool:
     """Shared exact migrated conjunction; no legacy grants in granular mode."""
     if business_permissions_enabled():
         return all(
-            business_permission_scope(actor, code) == "all" for code in DIRECTORY_SYNC_OPERATIONS
+            (scopes[code] if scopes is not None else business_permission_scope(actor, code))
+            == "all"
+            for code in DIRECTORY_SYNC_OPERATIONS
         )
     return bool(
         actor

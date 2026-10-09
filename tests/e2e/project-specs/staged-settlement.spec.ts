@@ -86,9 +86,10 @@ test("staged acceptance keeps delivery independent from invoices and receipts un
     adminPage.on("request", request => { if (request.url().includes(base)) requests.push(request.url()); });
     await adminPage.goto(`/projects/${projectId}`);
     await expect(adminPage.getByRole("heading", { name: title, exact: true })).toBeVisible();
-    await expect(adminPage.getByRole("tab", { name: "概况", exact: true })).toHaveAttribute("aria-selected", "true");
-    expect(requests.filter(url => /history|settlement-summary|settlement\/(invoices|receipts|receivables)/.test(url))).toEqual([]);
-    await adminPage.getByRole("tab", { name: "分期验收", exact: true }).click();
+    await expect(adminPage.getByRole("navigation", { name: "项目状态节点", exact: true })).toBeVisible();
+    // Main's overview shows recent activity; finance remains lazy until selected.
+    expect(requests.filter(url => /settlement-summary|settlement\/(invoices|receipts|receivables)/.test(url))).toEqual([]);
+    await adminPage.getByRole("button", { name: /^验收：/ }).click();
     await expect(adminPage).toHaveURL(new RegExp(`/projects/${projectId}/acceptances$`));
     const batchRow = adminPage.getByRole("row", { name: new RegExp(`第一期-${suffix}`) });
     await expect(batchRow).toBeVisible();
@@ -103,15 +104,16 @@ test("staged acceptance keeps delivery independent from invoices and receipts un
     await adminPage.keyboard.press("Escape");
     await expect(drawer).toHaveCount(0);
     await adminPage.reload();
-    await expect(adminPage.getByRole("tab", { name: "分期验收", exact: true })).toHaveAttribute("aria-selected", "true");
-    await adminPage.getByRole("tab", { name: "变更记录", exact: true }).click();
+    await expect(adminPage.getByRole("row", { name: new RegExp(`第一期-${suffix}`) })).toBeVisible();
+    await adminPage.getByRole("button", { name: "状态记录", exact: true }).click();
     await expect(adminPage.getByText("操作记录", { exact: true })).toBeVisible();
     await expect(adminPage.getByText("以下资料保留创建时的原始内容，与当前项目资料独立。", { exact: true })).toHaveCount(0);
     await adminPage.getByRole("button", { name: "创建申请快照", exact: true }).click();
     await expect(adminPage.getByText("以下资料保留创建时的原始内容，与当前项目资料独立。", { exact: true })).toBeVisible();
     await adminPage.goBack();
     await expect(adminPage).toHaveURL(new RegExp(`/projects/${projectId}/acceptances$`));
-    await adminPage.getByRole("tab", { name: "开票与回款", exact: true }).click();
+    await adminPage.getByRole("button", { name: "返回项目详情", exact: true }).click();
+    await adminPage.getByRole("button", { name: /^开票与回款：/ }).click();
     await expect(adminPage).toHaveURL(new RegExp(`/projects/${projectId}/finance$`));
     await expect(adminPage.getByText("待收金额（CNY）", { exact: true })).toBeVisible();
     await expect(adminPage.getByText("160.00", { exact: true }).first()).toBeVisible();
@@ -128,7 +130,11 @@ test("staged acceptance keeps delivery independent from invoices and receipts un
     const closed = await delivery("CLOSE", { archive_url: "https://example.com/archive" });
     expect(closed.project_id).toBe(projectId);
     expect(closed.project_status).toBe("CLOSED");
-    expect(Object.keys(closed).sort()).toEqual(["lifecycle_actions", "project_id", "project_status", "project_version"]);
+    if (process.env.PROJECT_E2E_MODE === "GRANULAR") {
+      expect(Object.keys(closed).sort()).toEqual(["lifecycle_actions", "project_id", "project_status", "project_version"]);
+    } else {
+      expect(Object.keys(closed).sort()).toEqual(["acceptance_source", "acceptance_summary", "accepted_amount", "batches", "can_create_acceptance", "can_view_finance", "currency", "execution_plan", "invoice_status", "invoiced_amount", "lifecycle_actions", "outstanding_amount", "overdue_amount", "project_id", "project_status", "project_version", "receipt_status", "received_amount", "unallocated_amount"]);
+    }
     const finished = { ...closed, ...(await summary()) };
     expect(finished.project_status).toBe("CLOSED");
     expect(finished.outstanding_amount).toBe("0.00");
@@ -158,6 +164,9 @@ test("ordinary explicit historical finance source retains real receipt entry whi
     const trials = await (await pm.request.get(`${base}trials?search=${encodeURIComponent(title)}`)).json();
     const trial = trials.items.find((row: { project_id: number }) => row.project_id === projectId);
     await write(pm, `${base}trials/${trial.trial_id}/result`, { version: trial.version, result: "SUCCESS" });
+    const quotation = await write(pm, `${base}quotations`, { project_id: projectId, pricing_method: "计件", unit_price: "1.00", submit: true, idempotency_key: `source-quote-${suffix}` });
+    const quoted = await write(pmo, `${base}quotations/${quotation.quote_id}/review`, { version: quotation.version, decision: "APPROVE", reason: "合成合法完成报价" });
+    expect(quoted.project_status).toBe("OPERATING");
     const pmoCapabilities = await (await pmo.request.get(`${base}capabilities`)).json();
     expect(pmoCapabilities.can_record_receipt).toBe(false);
     const pmoReceipt = { project_id: projectId, reference: `PMO-DENIED-${suffix}`, amount: "10.00", received_on: date, evidence_url: "https://example.com/test-proof", idempotency_key: `pmo-source-denied-${suffix}`, allocations: [] };
@@ -175,7 +184,7 @@ test("ordinary explicit historical finance source retains real receipt entry whi
     await dialog.getByLabel("收款金额（CNY）", { exact: true }).fill("10.00");
     await dialog.getByLabel("凭证链接", { exact: true }).fill("https://example.com/test-proof");
     const posted = page.waitForResponse(response => response.url().endsWith(`${base}settlement/receipts`) && response.request().method() === "POST");
-    await dialog.getByRole("button", { name: /^保\s*存$/ }).click(); expect((await posted).status()).toBe(200);
+    await dialog.getByRole("button", { name: /^保\s*存$/ }).click(); const receiptResponse = await posted; expect(receiptResponse.status(), await receiptResponse.text()).toBe(200);
     await expect(dialog).toHaveCount(0); await expect(page.getByRole("row", { name: new RegExp(`SOURCE-${suffix}`) })).toContainText("10.00");
   } finally { await Promise.allSettled([admin, pmo, pm, finance].map(context => context.close())); }
 });

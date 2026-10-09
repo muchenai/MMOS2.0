@@ -25,7 +25,8 @@ def test_upgrade_from_each_existing_branch_keeps_project_permissions_and_source_
     assert str(connection.settings_dict["NAME"]).startswith("test_mmos_granular_")
     executor = MigrationExecutor(connection)
     latest = executor.loader.graph.leaf_nodes()
-    assert ("iam", "0011_register_settlement_permissions") in latest
+    assert ("iam", "0014_register_project_configuration_permissions") in latest
+    assert ("iam", "0011_register_settlement_permissions") in executor.loader.graph.nodes
     common = [("annotation", "0034_requirement_code"), ("iam", "0008_safe_pm_project_scope")]
     origin = [("annotation", annotation_start), ("iam", iam_start)]
     try:
@@ -200,9 +201,10 @@ def test_upgrade_from_each_existing_branch_keeps_project_permissions_and_source_
                 == 1
             )
         for model_name, (pk, fields) in records.items():
-            assert (
-                final_apps.get_model("annotation", model_name).objects.values().get(pk=pk) == fields
-            )
+            upgraded = final_apps.get_model("annotation", model_name).objects.values().get(pk=pk)
+            # Additive main migrations register V2 fields; every historical
+            # field and its value must still survive exactly, with the same PK.
+            assert {key: upgraded[key] for key in fields} == fields
     finally:
         MigrationExecutor(connection).migrate(latest)
 

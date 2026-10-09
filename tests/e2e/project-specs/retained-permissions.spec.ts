@@ -1,0 +1,119 @@
+import { readFileSync } from "node:fs";
+import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
+
+const identities = JSON.parse(readFileSync(process.env.PROJECT_E2E_FIXTURES!, "utf8"));
+const auth = "/api/v1/iam/authorization/";
+const codes = ["iam.manage_person_links", "iam.view_permission_management", "audit.view_auditevent", "audit.view_all_audit_events"];
+
+async function session(browser: Browser, role: string) {
+  const context = await browser.newContext({ storageState: identities[role].storage });
+  await context.route("**/*", route => new URL(route.request().url()).hostname === "127.0.0.1" ? route.continue() : route.abort());
+  await context.request.get("/api/v1/iam/session");
+  return context;
+}
+
+async function post(context: BrowserContext, path: string, data: unknown) {
+  const csrf = (await context.cookies()).find(cookie => cookie.name === "erp_csrftoken")!;
+  return context.request.post(path, { data, headers: { "X-CSRFToken": csrf.value, Origin: `http://127.0.0.1:${process.env.PROJECT_E2E_FRONTEND_PORT}` } });
+}
+
+async function choose(page: Page, label: string, name: string) {
+  await page.getByLabel(label, { exact: true }).click();
+  const exact = label === "已开通账号" ? "SYNTH-PM2 · 合成PM二（已关联）" : label === "关联人员" ? "合成PM二 · SYNTH-PM2" : undefined;
+  const choices = page.locator(".ant-select-dropdown:visible .ant-select-item-option-content");
+  await (exact ? choices.getByText(exact, { exact: true }) : choices.filter({ hasText: name })).click();
+}
+
+async function save(page: Page, reason: string) {
+  await page.getByLabel("变更原因", { exact: true }).fill(reason);
+  await page.getByRole("button", { name: "预览影响", exact: true }).click();
+  await expect(page.getByRole("button", { name: "确认保存配置", exact: true })).toBeEnabled();
+  const saved = page.waitForResponse(response => response.url().endsWith(`${auth}save`) && response.request().method() === "POST");
+  await page.getByRole("button", { name: "确认保存配置", exact: true }).click();
+  expect((await saved).status()).toBe(200);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+}
+
+test("retained IAM and audit rights use real UI preview, scoped access, explicit denial and revocation", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const admin = await session(browser, "permission_admin");
+  const ordinary = await session(browser, "retained_recipient");
+  const foreign = await session(browser, "pm2");
+  try {
+    for (const path of [`${auth}state`, "/api/v1/iam/person-link-options", "/api/v1/audit/security-events"]) {
+      expect((await ordinary.request.get(path)).status()).toBe(403);
+    }
+    const page = await admin.newPage();
+    await page.goto("/permissions");
+    const state = await (await admin.request.get(`${auth}state`)).json();
+    expect(state.catalog).toHaveLength(94);
+    const labels = Object.fromEntries(state.catalog.map((row: { code: string; name: string }) => [row.code, row.name]));
+    const roleName = "合成账号审计浏览器角色";
+    await page.getByRole("button", { name: "新建角色", exact: true }).click();
+    await page.getByLabel("角色名称", { exact: true }).fill(roleName);
+    for (const code of codes) await page.getByRole("checkbox", { name: labels[code], exact: true }).check();
+    await save(page, "合成账号审计角色预览保存");
+    await page.getByRole("tab", { name: "授权管理", exact: true }).click();
+    await page.getByRole("button", { name: "新增授权", exact: true }).click();
+    await choose(page, "角色", roleName);
+    await choose(page, "授权人员", "合成账号审计接收人");
+    for (const code of codes.filter(code => code !== "audit.view_all_audit_events")) {
+      await page.getByRole("checkbox", { name: labels[code], exact: true }).check();
+    }
+    await save(page, "合成配置只读与本人审计授权");
+    expect((await ordinary.request.get(`${auth}state`)).status()).toBe(200);
+    expect((await post(ordinary, `${auth}preview`, { kind: "role", name: "越权角色", reason: "合成拒绝测试", permission_codes: [] })).status()).toBe(403);
+    expect((await ordinary.request.get("/api/v1/iam/person-link-options")).status()).toBe(200);
+    expect((await ordinary.request.get("/api/v1/hr/people")).status()).toBe(403);
+    const self = await (await ordinary.request.get("/api/v1/audit/security-events")).json();
+    expect(self.total).toBeGreaterThan(0);
+    expect(self.items.every((row: { actor_id: number }) => row.actor_id === identities.retained_recipient.user_id)).toBe(true);
+    const employee = await ordinary.newPage();
+    await employee.goto("/permissions");
+    await expect(employee.getByRole("heading", { name: "权限管理", exact: true })).toBeVisible();
+    await expect(employee.getByRole("button", { name: "新建角色", exact: true })).toHaveCount(0);
+    const linkOptions = employee.waitForResponse(response => new URL(response.url()).pathname === "/api/v1/iam/user-options" && response.request().method() === "GET");
+    await employee.goto("/person-links");
+    expect((await linkOptions).status()).toBe(200);
+    await expect(employee.getByRole("heading", { name: "身份关联", exact: true })).toBeVisible();
+    await choose(employee, "已开通账号", "合成PM二");
+    await choose(employee, "关联人员", "合成PM二");
+    const linked = employee.waitForResponse(response => response.url().endsWith("/iam/person-links") && response.request().method() === "POST");
+    await employee.getByRole("button", { name: "保存身份关联", exact: true }).click();
+    expect((await linked).status()).toBe(200);
+    await expect(employee.getByText("身份关联已保存", { exact: true })).toBeVisible();
+    expect((await foreign.request.get("/api/v1/iam/session")).status()).toBe(200);
+    const auditLoaded = employee.waitForResponse(response => new URL(response.url()).pathname === "/api/v1/audit/security-events" && response.request().method() === "GET");
+    await employee.goto("/audit");
+    expect((await auditLoaded).status()).toBe(200);
+    await expect(employee.getByRole("heading", { name: "安全审计", exact: true })).toBeVisible();
+    await expect(employee.getByRole("cell", { name: "合成账号审计接收人", exact: true }).first()).toBeVisible();
+
+    await page.getByRole("tab", { name: "授权管理", exact: true }).click();
+    await page.getByLabel("搜索授权对象或角色", { exact: true }).fill(roleName);
+    await page.getByRole("row", { name: /合成账号审计接收人/ }).getByRole("button", { name: "管理授权", exact: true }).click();
+    await page.getByRole("checkbox", { name: labels["audit.view_all_audit_events"], exact: true }).check();
+    await save(page, "合成审计全量查看授权");
+    const full = await (await ordinary.request.get("/api/v1/audit/security-events")).json();
+    expect(full.total).toBeGreaterThan(self.total);
+    expect(full.items.some((row: { actor_id: number }) => row.actor_id !== identities.retained_recipient.user_id)).toBe(true);
+    const deny = { kind: "exception", person_id: identities.retained_recipient.person_id, effect: "deny", scopes: [{ permission_code: "audit.view_auditevent", scope: "self" }], reason: "合成禁止本人审计" };
+    const preview = await (await post(admin, `${auth}preview`, deny)).json();
+    expect((await post(admin, `${auth}save`, { ...deny, preview_token: preview.preview_token })).status()).toBe(200);
+    const deniedSelf = await (await ordinary.request.get("/api/v1/audit/security-events")).json();
+    expect(deniedSelf.items.every((row: { actor_id: number }) => row.actor_id !== identities.retained_recipient.user_id)).toBe(true);
+    await page.getByRole("tab", { name: "角色管理", exact: true }).click();
+    await page.getByRole("row", { name: new RegExp(roleName) }).getByRole("button", { name: /编\s*辑/ }).click();
+    for (const code of codes) await page.getByRole("checkbox", { name: labels[code], exact: true }).uncheck();
+    await save(page, "合成撤回全部账号审计权限");
+    for (const path of [`${auth}state`, "/api/v1/iam/person-link-options", "/api/v1/audit/security-events"]) {
+      expect((await ordinary.request.get(path)).status()).toBe(403);
+    }
+    expect((await post(ordinary, "/api/v1/iam/person-links", { user_id: identities.pm2.user_id, person_id: identities.pm2.person_id })).status()).toBe(403);
+    await employee.reload();
+    await expect(employee.getByRole("heading", { name: "安全审计", exact: true })).toHaveCount(0);
+    await expect(employee.getByRole("menuitem", { name: "安全审计", exact: true })).toHaveCount(0);
+  } finally {
+    await admin.close(); await ordinary.close(); await foreign.close();
+  }
+});

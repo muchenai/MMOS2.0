@@ -48,7 +48,7 @@ it("shows copied fields and saves an incomplete draft without changing system fi
   for (const name of ["PA", "QA 负责人", "代理 PM", "带教 PM"]) {
     expect(screen.getByRole("combobox", { name })).toBeInTheDocument();
   }
-  expect(screen.queryByRole("button", { name: "刷新申请" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "刷新申请" })).toBeEnabled();
   expect(screen.getByText("草稿").closest(".erp-value-tag")).not.toBeNull();
   expect(screen.getByDisplayValue("标注")).toBeInTheDocument();
   expect(screen.getByText("张 PM")).toBeInTheDocument();

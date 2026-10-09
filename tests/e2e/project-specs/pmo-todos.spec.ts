@@ -100,14 +100,18 @@ test("PM review, failed trial retrospective, and PMO direct initiation", async (
     await pmoPage.goto("/todos");
     await pmoPage.getByRole("row", { name: /待办审核验收项目/ }).getByRole("button", { name: "处理", exact: true }).click();
     await pmoPage.getByLabel("处理原因", { exact: true }).fill("请补充后重新提交");
+    const returnRefresh = pmoPage.waitForResponse(response => /\/todos\/\d+$/.test(new URL(response.url()).pathname) && response.request().method() === "GET");
     await pmoPage.getByRole("button", { name: "退回申请", exact: true }).click();
+    expect((await returnRefresh).status()).toBe(200);
     await expect(pmoPage.getByText("已退回", { exact: true }).first()).toBeVisible();
     const returned = await (await pm.request.get(`${base}applications/${draft.id}`)).json();
     expect(returned.status).toBe("RETURNED");
     await write(pm, `${base}applications/${draft.id}/submit`, { version: returned.version });
     await pmoPage.goto("/todos");
     await pmoPage.getByRole("row", { name: /待办审核验收项目/ }).getByRole("button", { name: "处理", exact: true }).click();
+    const approvalRefresh = pmoPage.waitForResponse(response => /\/todos\/\d+$/.test(new URL(response.url()).pathname) && response.request().method() === "GET");
     await pmoPage.getByRole("button", { name: "通过并立项", exact: true }).click();
+    expect((await approvalRefresh).status()).toBe(200);
     await expect(pmoPage.getByText("已通过", { exact: true }).first()).toBeVisible();
     const approved = await (await pm.request.get(`${base}applications/${draft.id}`)).json();
     expect(approved.status).toBe("APPROVED");
@@ -157,9 +161,9 @@ test("PM review, failed trial retrospective, and PMO direct initiation", async (
     ).toBe("QUOTING");
     const quotationsLoaded = pmoPage.waitForResponse(response => {
       const url = new URL(response.url());
-      return url.pathname === `${base}projects` && url.searchParams.get("status") === "QUOTING" && response.request().method() === "GET";
+      return url.pathname === `${base}projects` && response.request().method() === "GET";
     });
-    await pmoPage.goto("/quotations");
+    await pmoPage.goto("/projects");
     const quotationsResponse = await quotationsLoaded;
     expect(quotationsResponse.status()).toBe(200);
     await quotationsResponse.finished();

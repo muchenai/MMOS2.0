@@ -120,17 +120,55 @@ def permission_scope_from_context(user, person, info, legacy, permission_code):
     return "none" if "self" in denies else "self"
 
 
-def project_authorization_summary(actor):
+def project_authorization_summary(actor, *, granular=False):
     """Evaluate one call's project capabilities; never retain a cross-request cache."""
     user, person, assignment, info, context, now = runtime_context(actor)
-    legacy = legacy_permissions(user)
-    scopes = {
-        code: permission_scope_from_context(user, person, info, legacy, code)
-        for code in PROJECT_PERMISSIONS
-    }
+    audit_scope = "none"
+    if granular:
+        from ..permission_catalog import BUSINESS_CATALOG
+        from .business_authorization import business_explanation, effective_scope
+
+        business_info = business_explanation(person, now, context) if person else None
+        operations = {
+            row["permission_code"]: row
+            for row in (
+                business_info["operations"]
+                if business_info and business_info["login_ready"]
+                else []
+            )
+        }
+        scopes = {
+            code: "all"
+            if user and user.is_superuser
+            else operations.get(code, {}).get("effective_scope", "none")
+            for code in (*BUSINESS_CATALOG, *PROJECT_PERMISSIONS)
+        }
+        audit_rows = [
+            row
+            for code, row in operations.items()
+            if code in {"audit.view_auditevent", "audit.view_all_audit_events"}
+        ]
+        audit_scope = (
+            "all"
+            if user and user.is_superuser
+            else effective_scope(
+                {scope["scope"] for row in audit_rows for scope in row["allows"]},
+                {scope["scope"] for row in audit_rows for scope in row["denies"]},
+            )
+        )
+    else:
+        legacy = legacy_permissions(user)
+        scopes = {
+            code: permission_scope_from_context(user, person, info, legacy, code)
+            for code in PROJECT_PERMISSIONS
+        }
     policy = ProjectAuthorizationPolicy.objects.filter(pk=1).first()
     return {
         "scopes": scopes,
+        "audit_scope": audit_scope,
+        "reviewer_eligible": reviewer_from_context(
+            user, person, assignment, info, context, now, policy, granular, scopes
+        ),
         "direct_eligibility": direct_eligibility_from_context(
             user,
             person,
@@ -166,6 +204,24 @@ def reviewer_qualified(actor, *, granular, now=None):
     if user.is_superuser:
         return True
     policy = ProjectAuthorizationPolicy.objects.filter(pk=1).first()
+    scopes = (
+        {}
+        if granular
+        else {
+            code: permission_scope_from_context(user, person, info, legacy_permissions(user), code)
+            for code in ("annotation.manage_all_projects", "annotation.view_project")
+        }
+    )
+    return reviewer_from_context(
+        user, person, assignment, info, context, now, policy, granular, scopes
+    )
+
+
+def reviewer_from_context(user, person, assignment, info, context, now, policy, granular, scopes):
+    if not user:
+        return False
+    if user.is_superuser:
+        return True
     return bool(
         policy
         and info
@@ -181,8 +237,8 @@ def reviewer_qualified(actor, *, granular, now=None):
         and (
             granular
             or (
-                project_permission_scope(actor, "annotation.manage_all_projects", now=now) != "none"
-                and project_permission_scope(actor, "annotation.view_project", now=now) == "all"
+                scopes["annotation.manage_all_projects"] != "none"
+                and scopes["annotation.view_project"] == "all"
             )
         )
     )

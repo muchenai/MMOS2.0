@@ -22,7 +22,7 @@ test("project stage dots navigate by mouse and keyboard, preserve context and su
       { ...project, project_id: 14, project_code: "ZJ20260912006", project_name: "语音质检专项", status: "RETROSPECTIVE" },
       { ...project, project_id: 15, project_code: "ZJ20260913041", project_name: "数字 OCR 试标项目", status: "WAITING_TRIAL" },
     ] };
-    else if (path.endsWith("/projects/12/settlement-summary")) json = { batches: [], lifecycle_actions: [], can_create_acceptance: false, can_view_finance: true };
+    else if (path.endsWith("/projects/12/settlement-summary")) return route.fulfill({ status: 404, json: { detail: "Not found" } });
     else if (path.endsWith("/acceptances") && new URL(route.request().url()).searchParams.get("project_id") === "12") json = { count: 0, items: [] };
     else if (path.endsWith("/projects/12/history")) json = { application: { actor_id: 1, created_at: project.created_at, snapshot: {}, reviews: [] }, statuses: [], operations: [] };
     else if (path.endsWith("/projects/12/trial")) json = { project_id: 12, trial_id: 1, version: 1, project_status: "QUOTING", status: "SUCCEEDED", result: "SUCCESS", revisions: [], can_record_result: false, can_correct_result: false, can_start_retrospective: false, can_complete_retrospective: false };
@@ -62,9 +62,9 @@ test("project stage dots navigate by mouse and keyboard, preserve context and su
   await page.screenshot({ path: testInfo.outputPath("project-stages-mobile.png"), fullPage: true });
   await row.getByRole("link", { name: /结算/ }).click();
   await expect(page).toHaveURL(/\/projects\/12\/finance$/);
-  await expect(page.getByText("对象不存在或当前账号无权访问")).toBeVisible();
+  await expect(page.getByText("当前无权访问或记录不存在，已清除页面资料。")).toBeVisible();
   await expect(page.getByRole("tab", { name: "阶段资料" })).toHaveCount(0);
-  await page.getByRole("button", { name: "返回项目详情" }).click();
+  await page.getByRole("link", { name: "项目详情", exact: true }).click();
   await expect(page).toHaveURL(/\/projects\/12$/);
   await expect(page.getByText(project.key_progress)).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("project-stage-detail-mobile.png"), fullPage: true });

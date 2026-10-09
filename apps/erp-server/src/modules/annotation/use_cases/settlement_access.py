@@ -92,7 +92,9 @@ def legacy_operation_allowed(actor, project, permission_code: str) -> bool:
     )
 
 
-def operation_capability_scopes(actor, permission_codes) -> dict[str, set[str]]:
+def operation_capability_scopes(
+    actor, permission_codes, *, authorization=None
+) -> dict[str, set[str]]:
     """Request-local functional intersections, using the same finite adapter rules."""
     granular = business_permissions_enabled()
     requirements = {
@@ -100,17 +102,27 @@ def operation_capability_scopes(actor, permission_codes) -> dict[str, set[str]]:
         for code in permission_codes
     }
     scope_service = business_permission_scope if granular else project_permission_scope
-    scopes = {
-        code: scope_service(actor, code)
-        for code in {code for codes in requirements.values() for code in codes}
-    }
+    scopes = (
+        authorization["scopes"]
+        if authorization is not None and not granular
+        else {
+            code: scope_service(actor, code)
+            for code in {code for codes in requirements.values() for code in codes}
+        }
+    )
     owners = {
         "all": {"self", "other"},
         "self": {"self"},
         "all_except_self": {"other"},
         "none": set(),
     }
-    manager = manages_projects(actor) if not granular else False
+    manager = (
+        scopes["annotation.manage_all_projects"] != "none"
+        if authorization is not None and not granular
+        else manages_projects(actor)
+        if not granular
+        else False
+    )
     result = {}
     for code, dependencies in requirements.items():
         allowed = {"self", "other"} if dependencies else set()

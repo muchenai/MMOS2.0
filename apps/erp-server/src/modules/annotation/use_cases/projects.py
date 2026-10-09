@@ -292,7 +292,9 @@ def project_history(actor, project_id):
     application_result = {
         "id": application.pk,
         "actor_id": application.actor_id,
-        "actor_name": names[application.actor_id],
+        "actor_name": names.get(application.actor_id, "姓名未维护")
+        if application.actor_id is not None
+        else "系统/未认证",
         "created_at": application.created_at,
         "source": "ERP_WEB",
         "status": application.status,

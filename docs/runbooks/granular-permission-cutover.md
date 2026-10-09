@@ -1,7 +1,8 @@
 # Granular business permission cutover
 
-2026-10-08 integration: all 69 business actions are integrated in code and covered
-by explicit legacy mapping and domain comparison (`legacy-69.v1`). This does not
+2026-10-09 integrated runtime: all 86 business actions are integrated in code and covered
+by explicit legacy mapping and domain comparison (`retained-execution-files.v3`).
+The catalog retains eight read-only historical definitions (94 total). This does not
 mean a business environment has been converted. Read `permissions_mode` from the
 capabilities API or permission page. Development acceptance applies only to owned,
 random local test databases. No business cutover was performed by this task.
@@ -23,7 +24,7 @@ Use the full graph from a fresh empty database, the original
 applied 0035 migration or stop at an intermediate state. Upgrade preserves old
 ContentType and Permission primary keys, role bindings/scopes/denials and financial
 rows; new definitions may add ContentTypes but never clear old identities.
-After migration, the runtime catalog contains exactly 69 integrated actions and
+After migration, the runtime catalog contains exactly 86 integrated actions and
 the mode remains LEGACY. Fresh migration creates no automatic role, binding or
 scope grants. Conversion requires the separate protected preview/apply below.
 Definition drift checked against an uncreated or empty base is not applied-history
@@ -38,6 +39,15 @@ application fail even if the source mapping itself is equivalent.
 Take a protected database backup and record the matching code version. Install the
 complete migration graph before serving requests. Use an active superuser ID and
 store preview reports outside **every** Git checkout:
+
+Before invoking the command, independently verify that the existing parent directory
+is private and operator-controlled (POSIX mode 0700 or an equivalent protected Windows
+DACL allowing only the operator and trusted administrative/system principals). Refuse
+a shared, inherited world/group-readable, symlink/reparse-point or unverified parent.
+The CLI validates the checkout boundary and exclusively creates the output file; it
+does **not** enforce parent privacy or set restrictive ACLs. Exclusive creation is not
+confidentiality. Use a fresh filename, verify the file ACL before review, and retain,
+redact or remove reports under the protected deployment-artifact policy.
 
 ```powershell
 uv run python manage.py permission_cutover --actor-id ID --preview --output ABSOLUTE_EXTERNAL_PATH
@@ -80,8 +90,8 @@ Non-expiring Django direct/group rights become explicit linked-person grants wit
 source IDs. The batch stores a whitelist snapshot of groups, group permission
 edges, memberships, direct permission edges, roles and role permission edges.
 That immutable batch snapshot is the historical source of truth. Live Django
-groups remain available for unmigrated customer, identity and audit management;
-changing a live mixed group's membership neither grants nor revokes granular
+groups remain historical input, not a GRANULAR fallback for customer, identity-link,
+permission-read or audit management; changing a live mixed group's membership neither grants nor revokes granular
 operations. Manage granular grants through the IAM editor after conversion.
 
 Pending HR/organization RoleProfile configurations and previously unused granular
@@ -110,8 +120,16 @@ options, state, money and evidence rules remain in effect.
 
 All three old finance codes are archived sources and deprecated configuration
 inputs. Mixed roles must preserve their exact old-code set; archived sources and
-pending configurations cannot become new grants. Customer/IAM/audit live Group
-rights remain independent of the immutable conversion snapshot.
+pending configurations cannot become new grants. Retained customer/IAM/audit rights
+use explicit GRANULAR sources. Audit permissions union both view-code allows before
+subtracting all denies; self means the audit actor is the caller, not a project PM.
+
+Execution actions, output configuration, quotation and controlled-file purposes are
+independently enforced. Upload/download compares the exact purpose and owning
+object/action intersection; a project-only or finance-only historical source can
+have a real file-purpose difference and must remain blocked. Do not add quotation
+or file grants to real accounts solely to make conversion pass. Resolve each source
+under a separately reviewed authorization decision, then obtain a new preview.
 
 Nonhistorical ACTIVE requirements block conversion: the historical arbitrary-PM
 `POST /projects` flow is incompatible with the supported own-application flow.
@@ -140,7 +158,7 @@ automatic reverse cutover.
 ## Release rulings and operator limits
 
 1. Immutable conversion source snapshots are the historical authority for mixed
-   Django sources; live Group membership remains editable for customer/IAM/audit.
+   Django sources; live Group membership cannot change GRANULAR authorization.
 2. Qualified application-only reviewers need the application view/action
    intersection, with no self-review. Project view does not grant application review.
 3. GRANULAR rejects historical arbitrary-PM creation. Incompatible existing states
@@ -152,14 +170,16 @@ automatic reverse cutover.
    bindings/scopes remain read-only. Old codes never bypass granular denials.
 
 The isolated default browser command executes two separate owned databases:
-LEGACY retains `project-workflow` and shared staged settlement; GRANULAR retains
+LEGACY retains `project-workflow`, real V2 quotation and shared staged settlement; GRANULAR retains
 `pmo-todos`, `permission-management`, `granular-permissions`, the same staged
-settlement assertions and new independent settlement cases. Ordinary historical
+settlement assertions, real V2 quotation/acceptance, retained IAM/audit grant/revoke
+and new independent settlement cases. Ordinary historical
 finance source behavior runs in both modes; independent return-only/customer-return
 and UI grant/revoke cases run only in GRANULAR because LEGACY has no such rights.
 This proves supported modes, not compatibility of removed creation with GRANULAR.
 
-Use [release verification](granular-permission-verification.md) for exact evidence.
+Use [runtime completion verification](permission-runtime-completion-verification.md)
+for current evidence; earlier verification is historical provenance only.
 Review backup access controls, stopped writers/workers, release SHA, the full graph,
 preview blockers and the post-cutover browser/API checks before resuming service.
 Preview is an authorization comparison, not proof that every external integration

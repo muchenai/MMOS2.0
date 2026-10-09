@@ -9,7 +9,7 @@ test("security audit displays names and keeps user primary keys out of the table
         user: { id: 10001, display_name: "管理员姓名", employee_no: "TEST-001",
           permissions: ["audit.view_auditevent"] } };
     } else if (path.endsWith("/capabilities")) {
-      body = { can_view_projects: true, can_edit_projects: false, manage_all_projects: false,
+      body = { permissions_mode: "LEGACY", operations: { "audit.view_auditevent": true }, can_view_projects: true, can_edit_projects: false, manage_all_projects: false,
         can_direct_create_project: false, manage_customers: false, manage_people: false,
         manage_person_links: false, person_id: 1 };
     } else if (path.endsWith("/security-events")) {

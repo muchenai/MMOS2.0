@@ -758,7 +758,7 @@ def test_granular_business_catalog_is_integrated_after_hr_organization_callers(c
     # Readiness must reflect services actually switched in this task.
     report = preview_permission_conversion(ctx.actor)
     assert all(not code.startswith("annotation.") for code in report["pending_integrations"])
-    assert len([code for code in BUSINESS_CATALOG if code.startswith("annotation.")]) == 54
+    assert len([code for code in BUSINESS_CATALOG if code.startswith("annotation.")]) == 67
     assert report["pending_integrations"] == []
 
 
