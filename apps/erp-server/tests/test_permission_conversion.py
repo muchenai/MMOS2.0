@@ -84,13 +84,30 @@ def allowed(actor):
 
 def test_pm_mapping_preserves_exact_operations_and_self_scope(admin, ready):
     actor, person = ready
-    role_source(person, {"annotation.view_project": "self", "annotation.change_project": "self"})
+    role_source(
+        person,
+        {
+            "annotation.view_project": "self",
+            "annotation.change_project": "self",
+            "annotation.view_quotation": "self",
+            "annotation.change_quotation": "self",
+        },
+    )
     report = preview(admin)
     assert report["blocked_reasons"] == []
     # Release acceptance consumes real integrated metadata, without the task-2 simulation.
     assert report["pending_integrations"] == []
     apply(admin, report)
     assert allowed(actor) == {
+        "annotation.view_quotation",
+        "annotation.change_quotation",
+        "annotation.request_execution_recruitment",
+        "annotation.retry_execution_recruitment",
+        "annotation.withdraw_acceptance",
+        "annotation.pause_project_execution",
+        "annotation.resume_project_execution",
+        "annotation.update_project_execution_plan",
+        "annotation.manage_project_output_configuration",
         "annotation.view_project",
         "annotation.view_project_history",
         "annotation.view_application",
@@ -235,7 +252,10 @@ def test_expiring_department_sources_remain_live_sources(admin, ready, integrate
     actor, person = ready
     until = timezone.now() + timedelta(hours=1)
     role, binding = role_source(
-        person, {"annotation.view_project": "self"}, target="department", until=until
+        person,
+        {"annotation.view_project": "self", "annotation.view_quotation": "self"},
+        target="department",
+        until=until,
     )
     apply(admin, preview(admin))
     assert services.business_has_permission(actor, "annotation.claim_requirement")
@@ -317,7 +337,14 @@ def test_only_current_active_superuser_can_confirm_and_reason_required(admin, re
 
 def test_initializers_do_not_reset_granular_roles_or_regrant_bindings(admin, ready, integrated):
     _, person = ready
-    role, binding = role_source(person, {"annotation.manage_all_projects": "all"})
+    role, binding = role_source(
+        person,
+        {
+            "annotation.manage_all_projects": "all",
+            "annotation.view_quotation": "all",
+            "annotation.change_quotation": "all",
+        },
+    )
     ProjectAuthorizationPolicy.objects.create(pk=1, role=role, department=person.organization)
     apply(admin, preview(admin))
     role.permissions.remove(perm("annotation.edit_project_basics"))
@@ -334,7 +361,14 @@ def test_initializers_do_not_reset_granular_roles_or_regrant_bindings(admin, rea
 
 def test_pmo_keeps_management_actions_but_review_still_requires_policy(admin, ready, integrated):
     actor, person = ready
-    role, binding = role_source(person, {"annotation.manage_all_projects": "all"})
+    role, binding = role_source(
+        person,
+        {
+            "annotation.manage_all_projects": "all",
+            "annotation.view_quotation": "all",
+            "annotation.change_quotation": "all",
+        },
+    )
     report = preview(admin)
     assert report["comparisons"]
     assert report["differences"] == []
@@ -342,6 +376,17 @@ def test_pmo_keeps_management_actions_but_review_still_requires_policy(admin, re
     assert services.business_permission_scope(actor, "annotation.edit_project_basics") == "all"
     assert services.business_has_permission(actor, "annotation.force_withdraw_application")
     assert allowed(actor) == {
+        "annotation.view_quotation",
+        "annotation.change_quotation",
+        "annotation.request_execution_recruitment",
+        "annotation.retry_execution_recruitment",
+        "annotation.withdraw_acceptance",
+        "annotation.retry_acceptance_billing",
+        "annotation.pause_project_execution",
+        "annotation.resume_project_execution",
+        "annotation.update_project_execution_plan",
+        "annotation.manage_project_output_configuration",
+        "annotation.view_project_notifications",
         "annotation.view_available_requirements",
         "annotation.view_all_requirements",
         "annotation.create_requirement",
@@ -392,8 +437,11 @@ def test_pmo_keeps_management_actions_but_review_still_requires_policy(admin, re
 
 def test_source_binding_and_exception_are_read_only_after_switch(admin, ready, integrated):
     _, person = ready
-    _, binding = role_source(person, {"annotation.view_project": "self"})
+    _, binding = role_source(
+        person, {"annotation.view_project": "self", "annotation.view_quotation": "self"}
+    )
     exception = grant_operation(person, "annotation.change_project", "self")
+    grant_operation(person, "annotation.change_quotation", "self")
     apply(admin, preview(admin))
     for data in [
         {
@@ -468,7 +516,11 @@ def test_role_deactivation_and_job_change_revoke_converted_department_source(
     from modules.hr.models import EmploymentAssignment
 
     actor, person = ready
-    role, _ = role_source(person, {"annotation.view_project": "self"}, target="department")
+    role, _ = role_source(
+        person,
+        {"annotation.view_project": "self", "annotation.view_quotation": "self"},
+        target="department",
+    )
     apply(admin, preview(admin))
     role.is_active = False
     role.save()
@@ -494,7 +546,7 @@ def test_expiring_scope_deny_is_not_flattened_into_permanent_denial(
     admin, ready, integrated, monkeypatch
 ):
     actor, person = ready
-    role_source(person, {"annotation.view_project": "self"})
+    role_source(person, {"annotation.view_project": "self", "annotation.view_quotation": "self"})
     until = timezone.now() + timedelta(hours=1)
     grant_operation(person, "annotation.view_project", "all", effect="deny", valid_until=until)
     apply(admin, preview(admin))
@@ -522,7 +574,7 @@ def test_preview_retains_scope_and_binding_windows_and_does_not_persist_copies(a
     assert not PermissionScope.objects.filter(is_legacy_source=True).exists()
 
 
-def test_mixed_group_remains_live_for_customers_while_conversion_snapshot_is_immutable(
+def test_mixed_group_is_only_historical_after_customer_conversion(
     admin, ready, integrated, settings
 ):
     actor, _ = ready
@@ -535,13 +587,13 @@ def test_mixed_group_remains_live_for_customers_while_conversion_snapshot_is_imm
     saved = BusinessPermissionCutover.objects.get(pk=1).mapping["source_snapshot"]
     actor.groups.remove(group)
     assert services.business_has_permission(actor, "hr.edit_person")
-    assert not services.project_has_permission(actor, "annotation.manage_customers")
+    assert services.project_has_permission(actor, "annotation.manage_customers")
     actor.groups.add(group)
     assert services.project_has_permission(actor, "annotation.manage_customers")
     assert BusinessPermissionCutover.objects.get(pk=1).mapping["source_snapshot"] == saved
     later, _ = create_ready_actor(settings, suffix="later")
     later.groups.add(group)
-    assert services.project_has_permission(later, "annotation.manage_customers")
+    assert not services.project_has_permission(later, "annotation.manage_customers")
     assert not services.business_has_permission(later, "hr.edit_person")
 
 

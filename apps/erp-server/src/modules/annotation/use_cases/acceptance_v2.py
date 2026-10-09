@@ -290,7 +290,7 @@ def acceptance_submit_v2(actor, acceptance_id, data):
 def acceptance_withdraw_v2(actor, acceptance_id, data):
     actor = _actor(actor)
     payload = validated(AcceptanceAction, data)
-    batch = _locked(actor, acceptance_id, payload["version"])
+    batch = _locked(actor, acceptance_id, payload["version"], operation="withdraw_acceptance")
     if batch.status != S.SUBMITTED or batch.submitted_by_id != actor.pk:
         raise HttpError(409, "仅提交人可撤回待审核验收")
     before = _snapshot(batch)
@@ -397,7 +397,13 @@ def acceptance_retry_billing_v2(actor, acceptance_id, data):
     actor = _actor(actor)
     payload = validated(AcceptanceAction, data)
     with transaction.atomic():
-        batch = _locked(actor, acceptance_id, payload["version"], review=True)
+        batch = _locked(
+            actor,
+            acceptance_id,
+            payload["version"],
+            review=True,
+            operation="retry_acceptance_billing",
+        )
         if batch.status != S.PROCESSING:
             raise HttpError(409, "仅待财务交接验收可重试")
     try_handoff(actor, batch.pk)

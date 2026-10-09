@@ -8,7 +8,7 @@ import { formatDateTime } from "../../shared/presentation/dateTime";
 
 function NotificationTable({ navigate }: { navigate: (path: string) => void }) {
   const [page, setPage] = useState(1);
-  const state = useResource(useCallback((signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/project-notifications", { params: { query: { offset: (page - 1) * 20, limit: 20 } }, signal })), [page]));
+  const state = useResource(useCallback((signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/project-notifications", { params: { query: { offset: (page - 1) * 20, limit: 20 } }, signal })), [page]), { refreshOnPermissionsChanged: true });
   const mutation = useMutation(state.deny);
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   return <Space orientation="vertical" style={{ width: "100%" }}>
@@ -26,7 +26,7 @@ function NotificationTable({ navigate }: { navigate: (path: string) => void }) {
   </Space>;
 }
 export function ProjectNotifications({ navigate }: { navigate: (path: string) => void }) {
-  const permissions = useResource(useCallback((signal: AbortSignal) => api.capabilities(signal), []));
+  const permissions = useResource(useCallback((signal: AbortSignal) => api.capabilities(signal), []), { refreshOnPermissionsChanged: true });
   if (!permissions.data) return <ResourceState error={permissions.error} reload={permissions.reload} />;
-  return permissions.data.manage_all_projects ? <NotificationTable navigate={navigate} /> : <Alert type="info" title="项目暂停及恢复通知由 PMO 查看。" />;
+  return (permissions.data.permissions_mode === "LEGACY" ? permissions.data.manage_all_projects : permissions.data.operations?.["annotation.view_project_notifications"]) ? <NotificationTable navigate={navigate} /> : <Alert type="info" title="暂无项目通知查看权限。" />;
 }

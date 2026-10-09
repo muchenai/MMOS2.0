@@ -317,6 +317,18 @@ def record_security_event(action, outcome="ok", *, actor=None, target_user=None,
 
 def visible_security_events(actor):
     """权限和范围必须在 count、分页和明细查询之前应用。"""
+    from modules.iam.services import audit_permission_scope, business_permissions_enabled
+
+    if business_permissions_enabled():
+        scope = audit_permission_scope(actor)
+        if scope == "none":
+            raise PermissionDenied
+        query = AuditEvent.objects.order_by("-created_at", "-id")
+        if scope == "self":
+            return query.filter(actor_id=actor.pk)
+        if scope == "all_except_self":
+            return query.exclude(actor_id=actor.pk)
+        return query
     if not actor.is_active or not actor.has_perm("audit.view_auditevent"):
         raise PermissionDenied
     query = AuditEvent.objects.order_by("-created_at", "-id")

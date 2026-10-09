@@ -6,7 +6,7 @@ import { useResource, useMutation } from "./useResource";
 import { ResourceState } from "./ResourceState";
 
 export function ProjectOutputConfig({ projectId }: { projectId: number }) {
-  const state = useResource(useCallback((signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/projects/{project_id}/output-config", { params: { path: { project_id: projectId } }, signal })), [projectId]));
+  const state = useResource(useCallback((signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/projects/{project_id}/output-config", { params: { path: { project_id: projectId } }, signal })), [projectId]), { refreshOnPermissionsChanged: true });
   const mutation = useMutation(state.deny);
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   const config = state.data;

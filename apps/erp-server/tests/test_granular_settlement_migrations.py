@@ -145,7 +145,7 @@ def test_upgrade_from_each_existing_branch_keeps_project_permissions_and_source_
         )
         from modules.iam.permission_catalog import BUSINESS_CATALOG
 
-        assert len(BUSINESS_CATALOG) == 69
+        assert len(BUSINESS_CATALOG) == 86
         assert all(row.integration_status == "integrated" for row in BUSINESS_CATALOG.values())
         assert (kept.project_code, kept.customer_id) == ("upgrade-project", customer.pk)
         assert (

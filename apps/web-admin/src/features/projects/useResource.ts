@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError } from "./api";
+import { PERMISSIONS_CHANGED_EVENT } from "./permissions";
 
-export function useResource<T>(loader: (signal: AbortSignal) => Promise<T>, { preserveDataOnReload = false }: { preserveDataOnReload?: boolean } = {}) {
+export function useResource<T>(loader: (signal: AbortSignal) => Promise<T>, { preserveDataOnReload = false, refreshOnPermissionsChanged = false }: { preserveDataOnReload?: boolean; refreshOnPermissionsChanged?: boolean } = {}) {
   const [state, setState] = useState<{
     data?: T;
     error?: Error;
@@ -9,16 +10,27 @@ export function useResource<T>(loader: (signal: AbortSignal) => Promise<T>, { pr
   }>({ loading: true });
   const [revision, setRevision] = useState(0);
   const generation = useRef(0);
+  const denied = useRef(false);
   const reload = useCallback(() => {
+    denied.current = false;
     generation.current++;
     setState((current) => ({ loading: true, data: preserveDataOnReload ? current.data : undefined }));
     setRevision((n) => n + 1);
   }, [preserveDataOnReload]);
   const deny = useCallback((error: Error) => {
+    denied.current = true;
     generation.current++;
     setState({ loading: false, error });
   }, []);
   useEffect(() => {
+    if (!refreshOnPermissionsChanged || !state.data) return;
+    window.addEventListener(PERMISSIONS_CHANGED_EVENT, reload);
+    return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, reload);
+  }, [refreshOnPermissionsChanged, state.data, reload]);
+  useEffect(() => {
+    // A mutation's 403 can schedule a permission refresh before deny runs.
+    // Keep that denial terminal until an explicit retry instead of restoring stale data.
+    if (denied.current) return;
     const controller = new AbortController();
     const token = ++generation.current;
     void loader(controller.signal).then(

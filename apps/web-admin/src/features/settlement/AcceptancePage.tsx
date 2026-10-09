@@ -64,7 +64,7 @@ function CreateForSelectedProject({ projectId, capabilities, onChanged, onDenied
   const granular = capabilities?.permissions_mode === "GRANULAR";
   const state = useResource(useCallback(async (signal: AbortSignal) => { const [project, summary] = await Promise.all([api.project(projectId, signal), granular ? Promise.resolve(null) : settlementApi.summary(projectId, signal)]); return { project, summary }; }, [projectId, granular]));
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
-  if (!(granular ? capabilities?.operations?.["annotation.create_acceptance"] && (state.data.project.status === "OPERATING" || (state.data.project.commercial_workflow_version === 2 && state.data.project.status === "PAUSED")) : state.data.summary?.can_create_acceptance)) return <Alert type="warning" title="该项目当前不可发起验收，请重新选择项目。" />;
+  if (!(granular ? capabilities?.operations?.["annotation.create_acceptance"] && state.data.project.can_create_acceptance : state.data.summary?.can_create_acceptance)) return <Alert type="warning" title="该项目当前不可发起验收，请重新选择项目。" />;
   return state.data.project.commercial_workflow_version === 2 ? <AcceptanceV2Editor canSubmit={!granular || capabilities?.operations?.["annotation.submit_acceptance"] === true} projectId={projectId} projectSource={state.data.project} acceptanceSource={state.data.summary?.acceptance_source} onChanged={onChanged} onDenied={onDenied} /> : <AcceptanceEditor projectId={projectId} onChanged={onChanged} onDenied={onDenied} />;
 }
 export function AcceptancePage({ capabilities, navigate, canCreate, canView = true }: { capabilities?: Capabilities; canView?: boolean; navigate: (path: string) => void; canCreate: boolean }) {

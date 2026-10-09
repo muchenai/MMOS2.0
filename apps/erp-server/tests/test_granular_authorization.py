@@ -321,7 +321,7 @@ def test_catalogue_exposes_actual_status_and_operation_metadata():
     assert not item["deprecated"]
     assert catalog["annotation.change_project"]["deprecated"]
     assert catalog["annotation.manage_customers"]["integration_status"] == "integrated"
-    assert catalog["iam.manage_person_links"]["integration_status"] == "pending"
+    assert catalog["iam.manage_person_links"]["integration_status"] == "integrated"
     AuthorizationState.model_validate(state)
 
 

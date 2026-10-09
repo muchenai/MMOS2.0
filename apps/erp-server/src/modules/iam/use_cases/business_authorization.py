@@ -139,6 +139,28 @@ def business_permission_scope(actor, permission_code: str) -> str:
     return _decision(actor, permission_code)[0]
 
 
+def audit_permission_scope(actor):
+    """Union all audit allows, then subtract every deny, across both view codes."""
+    user = User.objects.filter(pk=getattr(actor, "pk", None), is_active=True).first()
+    if not user or not business_permissions_enabled():
+        return "none"
+    if user.is_superuser:
+        return "all"
+    link = UserPersonLink.objects.select_related("person").filter(user=user).first()
+    info = business_explanation(link.person) if link else None
+    if not info or not info["login_ready"]:
+        return "none"
+    rows = [
+        row
+        for row in info["operations"]
+        if row["permission_code"] in {"audit.view_auditevent", "audit.view_all_audit_events"}
+    ]
+    return effective_scope(
+        {s["scope"] for row in rows for s in row["allows"]},
+        {s["scope"] for row in rows for s in row["denies"]},
+    )
+
+
 def business_has_permission(
     actor, permission_code: str, *, owner_person_id: int | None = None
 ) -> bool:

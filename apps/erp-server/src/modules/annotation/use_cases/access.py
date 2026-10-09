@@ -153,6 +153,31 @@ def operation_capabilities(actor):
                 ).items()
             }
         )
+        for code in (
+            "annotation.manage_customers",
+            "annotation.view_quotation",
+            "annotation.change_quotation",
+            "annotation.review_quotation",
+        ):
+            codes = (code, *business_permission_dependencies(code))
+            scope_owners = {
+                "all": {"self", "other"},
+                "self": {"self"},
+                "all_except_self": {"other"},
+                "none": set(),
+            }
+            allowed = {"self", "other"}
+            for required in codes:
+                allowed &= scope_owners[project_permission_scope(actor, required)]
+            operations[code] = bool(allowed) and (code != "annotation.review_quotation" or manager)
+        for code in ("iam.manage_person_links", "iam.view_permission_management"):
+            operations[code] = actor.is_active and actor.has_perm(code)
+        operations["audit.view_auditevent"] = actor.is_active and actor.has_perm(
+            "audit.view_auditevent"
+        )
+        operations["audit.view_all_audit_events"] = operations[
+            "audit.view_auditevent"
+        ] and actor.has_perm("audit.view_all_audit_events")
         return operations
     scopes = {code: business_permission_scope(actor, code) for code in catalog}
     owners = {
@@ -192,6 +217,10 @@ def operation_capabilities(actor):
         operations[code] &= project_reviewer_eligible(actor)
     operations["annotation.direct_create_project"] &= bool(project_direct_eligibility(actor))
     person_id = active_person_id(actor)
+    from modules.iam.services import audit_permission_scope
+
+    for code in ("audit.view_auditevent", "audit.view_all_audit_events"):
+        operations[code] = audit_permission_scope(actor) != "none"
     operations["annotation.claim_requirement"] &= (
         bool(person_id)
         and business_has_permission(actor, "annotation.view_application", owner_person_id=person_id)
@@ -234,6 +263,11 @@ def capabilities(actor):
     result["permissions_mode"] = "GRANULAR" if granular else "LEGACY"
     result["operations"] = operation_capabilities(actor)
     if granular:
+        result["manage_customers"] = result["operations"]["annotation.manage_customers"]
+        result["manage_person_links"] = result["operations"]["iam.manage_person_links"]
+        result["view_permission_management"] = result["operations"][
+            "iam.view_permission_management"
+        ]
         result["can_view_projects"] = business_has_permission(actor, "annotation.view_project")
         result["can_edit_projects"] = any(
             result["operations"]["annotation." + op]
@@ -349,6 +383,17 @@ def project_result(actor, project):
     result.update(progress)
     result["lifecycle_actions"] = lifecycle_actions(actor, project)
     result["execution_plan"] = execution_plan(project)
+    result["can_create_acceptance"] = operation_allowed(
+        actor, project, "annotation.create_acceptance"
+    ) and (
+        project.status == "OPERATING"
+        or project.commercial_workflow_version == 2
+        and project.status == "PAUSED"
+    )
+    for op in ("request_execution_recruitment", "retry_execution_recruitment"):
+        result["can_" + op] = project.status == "OPERATING" and operation_allowed(
+            actor, project, "annotation." + op
+        )
     for read in (
         "acceptance",
         "settlement_summary",

@@ -25,7 +25,7 @@ function QuotationList({ navigate, filters, onFilter }: { navigate: (path: strin
   const setStage = (stage: QuoteStage) => onFilter({ stage });
   const setSearch = (search: string) => onFilter({ search });
   const setPage = (page: number) => onFilter({ page });
-  const state = useResource(useCallback((signal: AbortSignal) => quotationApi.list(search, stage, (page - 1) * 20, signal), [search, stage, page]));
+  const state = useResource(useCallback((signal: AbortSignal) => quotationApi.list(search, stage, (page - 1) * 20, signal), [search, stage, page]), { refreshOnPermissionsChanged: true });
   const summary = state.data?.summary;
   const counts = [(summary?.WAITING_QUOTE ?? 0) + (summary?.DRAFT ?? 0) + (summary?.RETURNED ?? 0), summary?.SUBMITTED ?? 0, summary?.SUCCEEDED ?? 0];
   return <CommercialWorkbench title="报价管理" description="试标成功后提交项目报价，由有权限的审核人完成内部审核。"

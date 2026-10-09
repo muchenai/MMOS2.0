@@ -10,7 +10,7 @@ from modules.approval.services import (
     record_business_review,
 )
 from modules.audit.services import record_business_operation
-from modules.iam.services import project_has_permission
+from modules.iam.services import business_permissions_enabled, project_has_permission
 from modules.organization.services import lock_structure_mutation
 
 from ..quotation_schemas import QuotationReview
@@ -31,7 +31,9 @@ def quotation_review(actor, quote_id, data, *, task_id=None):
     lock_structure_mutation()
     payload = validated(QuotationReview, data)
     project, quote = locked_quote(actor, quote_id, write=False)
-    if not manages_projects(actor) or not project_has_permission(
+    if (
+        not business_permissions_enabled() and not manages_projects(actor)
+    ) or not project_has_permission(
         actor, "annotation.review_quotation", owner_person_id=project.pm_id
     ):
         raise PermissionDenied

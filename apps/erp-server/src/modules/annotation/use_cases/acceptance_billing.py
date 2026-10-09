@@ -206,6 +206,10 @@ def billing_request_out(row, actor):
     invoice_status, receipt_status = batch_finance_status(row.batch, row)
     if row.amount == 0 and row.status == "COMPLETED":
         invoice_status = "NO_INVOICE_REQUIRED"
+    if business_permissions_enabled() and not operation_allowed(
+        actor, row.project, "annotation.view_settlement_receipt"
+    ):
+        receipt_status = "HIDDEN"
     return {
         "id": row.pk,
         "batch_id": row.batch_id,

@@ -50,6 +50,10 @@ def runtime_context(actor, *, now=None):
 
 
 def project_permission_scope(actor, permission_code, *, now=None):
+    from .business_authorization import business_permission_scope, business_permissions_enabled
+
+    if business_permissions_enabled():
+        return business_permission_scope(actor, permission_code)
     if permission_code not in PROJECT_PERMISSIONS:
         return "none"
     user, person, assignment, info, context, now = runtime_context(actor, now=now)

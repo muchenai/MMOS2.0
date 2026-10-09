@@ -38,11 +38,22 @@ from .display_names import attach_user_names, user_display_names
 
 NOTICE = (
     "已接入的细粒度业务权限及待接入项以目录为准；当前环境是否启用以 LEGACY/GRANULAR 模式为准。"
-    "客户、身份关联与安全审计仍沿用各自现有校验。"
+    "客户、报价、身份关联和安全审计已接入统一决策；发布仍仅限有效超级管理员。"
 )
 
 
 def require(actor, write=False):
+    from .business_authorization import business_has_permission, business_permissions_enabled
+
+    if business_permissions_enabled():
+        user = User.objects.filter(pk=getattr(actor, "pk", None), is_active=True).first()
+        if user and (
+            user.is_superuser
+            or not write
+            and business_has_permission(user, "iam.view_permission_management")
+        ):
+            return
+        raise PermissionDenied
     if (
         not actor
         or not actor.is_active

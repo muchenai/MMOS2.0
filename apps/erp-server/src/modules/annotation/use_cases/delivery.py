@@ -49,6 +49,9 @@ PENDING = [
     AcceptanceStatus.NEEDS_CHANGES,
 ]
 DELIVERY_PERMISSION_CODES = {
+    "PAUSE": "annotation.pause_project_execution",
+    "RESUME": "annotation.resume_project_execution",
+    "UPDATE_PLAN": "annotation.update_project_execution_plan",
     "ESTABLISH": "annotation.establish_project",
     "START": "annotation.start_project_execution",
     "FINAL_REVIEW": "annotation.request_final_acceptance",
@@ -388,7 +391,14 @@ def project_delivery_action(actor, project_id, data):
             after=project_snapshot(project) | {"evidence": {"execution_plan": plan}},
             reason=data["reason"],
         )
-        return project_settlement_summary(actor, project.pk)
+        if not business_permissions_enabled():
+            return project_settlement_summary(actor, project.pk)
+        return dict(
+            project_id=project.pk,
+            project_status=project.status,
+            project_version=project.version,
+            lifecycle_actions=lifecycle_actions(actor, project),
+        )
     batches = list(AcceptanceBatch.objects.filter(project=project).exclude(status="VOIDED"))
     if action == "ESTABLISH":
         for key in ("internal_approval_url", "customer_confirmation_url"):

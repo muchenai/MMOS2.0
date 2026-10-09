@@ -35,7 +35,7 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
   const currentRead = (granted: boolean, code: string) => granted && (!capabilities || can(code));
   const legacy = capabilities?.permissions_mode !== "GRANULAR";
   const canViewAcceptance = currentRead(project.can_view_acceptance, "annotation.view_acceptance");
-  const canCreateAcceptance = can("annotation.create_acceptance") && (project.status === "OPERATING" || (project.commercial_workflow_version === 2 && project.status === "PAUSED"));
+  const canCreateAcceptance = can("annotation.create_acceptance") && (capabilities?.permissions_mode === "GRANULAR" ? project.can_create_acceptance === true : project.status === "OPERATING" || (project.commercial_workflow_version === 2 && project.status === "PAUSED"));
   const financePermissions = {
     can_view_settlement_summary: currentRead(project.can_view_settlement_summary, "annotation.view_settlement_summary"),
     can_view_settlement_invoice: currentRead(project.can_view_settlement_invoice, "annotation.view_settlement_invoice"),
@@ -43,7 +43,7 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
     can_view_settlement_receivable: currentRead(project.can_view_settlement_receivable, "annotation.view_settlement_receivable"),
   };
   const canViewFinance = Object.values(financePermissions).some(Boolean);
-  const lifecycleCodes: Partial<Record<Schema["DeliveryAction"]["action"], string>> = { ESTABLISH: "annotation.establish_project", START: "annotation.start_project_execution", FINAL_REVIEW: "annotation.request_final_acceptance", REOPEN: "annotation.reopen_project_execution", SETTLE: "annotation.start_project_settlement", CLOSE: "annotation.close_project" };
+  const lifecycleCodes: Record<Schema["DeliveryAction"]["action"], string> = { ESTABLISH: "annotation.establish_project", START: "annotation.start_project_execution", FINAL_REVIEW: "annotation.request_final_acceptance", REOPEN: "annotation.reopen_project_execution", SETTLE: "annotation.start_project_settlement", CLOSE: "annotation.close_project", PAUSE: "annotation.pause_project_execution", RESUME: "annotation.resume_project_execution", UPDATE_PLAN: "annotation.update_project_execution_plan" };
   const lifecycleActions = (project.lifecycle_actions ?? []).filter((action): action is Schema["DeliveryAction"]["action"] => (!capabilities || capabilities.permissions_mode === "LEGACY" || Boolean(lifecycleCodes[action as Schema["DeliveryAction"]["action"]] && can(lifecycleCodes[action as Schema["DeliveryAction"]["action"]]!))));
   const canUseLifecycle = lifecycleActions.length > 0;
   const activeSection = section === "stages" ? (stageKey === "acceptance" ? "acceptances" : stageKey === "settlement" ? "finance" : stageKey === "initiation" ? "history" : "overview") : section;

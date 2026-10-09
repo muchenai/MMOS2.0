@@ -5700,6 +5700,11 @@
             "title": "Business Type",
             "type": "string"
           },
+          "can_create_acceptance": {
+            "default": false,
+            "title": "Can Create Acceptance",
+            "type": "boolean"
+          },
           "can_edit": {
             "title": "Can Edit",
             "type": "boolean"
@@ -5711,6 +5716,16 @@
           },
           "can_reassign": {
             "title": "Can Reassign",
+            "type": "boolean"
+          },
+          "can_request_execution_recruitment": {
+            "default": false,
+            "title": "Can Request Execution Recruitment",
+            "type": "boolean"
+          },
+          "can_retry_execution_recruitment": {
+            "default": false,
+            "title": "Can Retry Execution Recruitment",
             "type": "boolean"
           },
           "can_update_progress": {

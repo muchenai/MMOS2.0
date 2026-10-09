@@ -5,6 +5,7 @@ import { useState } from "react";
 import type { Schema } from "../projects/api";
 import QuotationPage from "./QuotationPage";
 import { QuotationReadOnly } from "./QuotationDrawer";
+import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 
 const { get, post, patch } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PATCH: patch } }));
@@ -32,6 +33,15 @@ const fillPrice = async (price = "1.123456") => {
   fireEvent.click(choices[3]);
   fireEvent.change(screen.getByRole("spinbutton", { name: "单价" }), { target: { value: price } });
 };
+
+it("refreshes object quotation capabilities when write authorization is revoked", async () => {
+  await open();
+  await screen.findByRole("button", { name: "提交项目报价" });
+  current = { ...current, capabilities: { ...caps, can_create: false } };
+  fireEvent(window, new Event(PERMISSIONS_CHANGED_EVENT));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "提交项目报价" })).not.toBeInTheDocument());
+  expect(post).not.toHaveBeenCalled();
+});
 
 it("opens a dedicated quotation detail screen and returns to the list", async () => {
   const navigate = vi.fn();
@@ -207,7 +217,7 @@ it("retries a lost draft-submit response directly with the same version and key"
 it("offers controlled start after successful quotation with a plan", async () => {
   current = { ...context, latest_quote: { ...quote, status: "SUCCEEDED", stage: "SUCCEEDED", project_status: "ESTABLISHED" }, capabilities: quote.capabilities };
   const baseGet = get.getMockImplementation()!;
-  get.mockImplementation((path: string, ...args: unknown[]) => path.endsWith("projects/{project_id}") ? Promise.resolve(ok({ status: "ESTABLISHED" })) : path.endsWith("settlement-summary") ? Promise.resolve(ok({ project_version: 8, lifecycle_actions: ["START"] })) : baseGet(path, ...args));
+  get.mockImplementation((path: string, ...args: unknown[]) => path.endsWith("projects/{project_id}") ? Promise.resolve(ok({ status: "ESTABLISHED", version: 8, execution_plan: "计划", lifecycle_actions: ["START"] })) : baseGet(path, ...args));
   await open(); expect(await screen.findByRole("button", { name: "开始执行" })).toBeInTheDocument();
 });
 

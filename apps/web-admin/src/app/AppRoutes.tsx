@@ -46,7 +46,7 @@ export function AppRoutes({
   if (path === "/audit" && canReadAudit) return <SecurityEventsPage />;
   if (/^\/quotations(?:\/|$)/.test(path)) {
     if (!capabilities) return <PageState state={capabilitiesFailed ? "error" : "loading"} />;
-    return capabilities.can_view_projects ? <QuotationPage path={path} navigate={navigate} /> : <PageState state="forbidden" />;
+    return (capabilities.permissions_mode === "LEGACY" ? capabilities.can_view_projects : capabilities.operations?.["annotation.view_quotation"]) ? <QuotationPage path={path} navigate={navigate} /> : <PageState state="forbidden" />;
   }
   if (path === "/permissions") {
     if (!capabilities) return <PageState state={capabilitiesFailed ? "error" : "loading"} />;

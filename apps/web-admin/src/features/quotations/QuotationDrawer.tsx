@@ -36,7 +36,7 @@ export function QuotationReadOnly({ quote }: { quote: Quote }) {
 }
 
 function HistoricQuote({ id, onDenied }: { id: number; onDenied: (error: Error) => void }) {
-  const state = useResource(useCallback((signal: AbortSignal) => quotationApi.detail(id, signal), [id]));
+  const state = useResource(useCallback((signal: AbortSignal) => quotationApi.detail(id, signal), [id]), { refreshOnPermissionsChanged: true });
   useEffect(() => { if (state.error instanceof ApiError && [401, 403, 404].includes(state.error.status)) onDenied(state.error); }, [state.error, onDenied]);
   return state.data ? <QuotationReadOnly quote={state.data} /> : <ResourceState error={state.error} reload={state.reload} />;
 }
@@ -45,7 +45,7 @@ function Content({ projectId, onChanged }: { projectId: number; onChanged: () =>
   const state = useResource(useCallback(async (signal: AbortSignal) => {
     const [context, project] = await Promise.all([quotationApi.context(projectId, signal), api.project(projectId, signal)]);
     return { context, project };
-  }, [projectId]));
+  }, [projectId]), { refreshOnPermissionsChanged: true });
   const [editing, setEditing] = useState(false);
   const [historyId, setHistoryId] = useState<number | null>(null);
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;

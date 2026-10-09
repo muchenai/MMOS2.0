@@ -12,7 +12,6 @@ from modules.audit.services import record_business_operation
 from modules.iam.services import (
     attach_user_names,
     business_permissions_enabled,
-    project_has_permission,
     user_display_names,
 )
 
@@ -29,7 +28,7 @@ from ..models.acceptance import AcceptanceBatch, AcceptanceEvent
 from ..models.acceptance import AcceptanceStatus as S
 from ..project_status import ProjectStatus
 from .acceptance_eligibility import creation_status_allowed
-from .access import check_url, manages_projects, project_for_actor, visible_projects
+from .access import check_url, project_for_actor, visible_projects
 from .settlement_access import operation_allowed, operation_rows, require_operation
 
 EDITABLE = {S.DRAFT, S.NEEDS_CHANGES}
@@ -132,12 +131,18 @@ def _result(actor, batch, *, names=None, created=False):
         history = not created and operation_allowed(
             actor, batch.project, "annotation.view_acceptance_history"
         )
-        legacy_editor = project_has_permission(
-            actor, "annotation.change_project", owner_person_id=batch.project.pm_id
-        )
-        pmo = editable and legacy_editor and manages_projects(actor)
         request = getattr(batch, "billing_request", None)
         invoice_status, receipt_status = batch_finance_status(batch, request)
+        can_read_invoice = not business_permissions_enabled() or operation_allowed(
+            actor, batch.project, "annotation.view_settlement_invoice"
+        )
+        can_read_receipt = not business_permissions_enabled() or operation_allowed(
+            actor, batch.project, "annotation.view_settlement_receipt"
+        )
+        if not can_read_invoice:
+            invoice_status = "HIDDEN"
+        if not can_read_receipt:
+            receipt_status = "HIDDEN"
         return _snapshot(batch) | {
             "acceptance_id": batch.pk,
             "project_id": batch.project_id,
@@ -169,12 +174,11 @@ def _result(actor, batch, *, names=None, created=False):
             "can_confirm": False,
             "can_void": False,
             "can_withdraw": editable
-            and legacy_editor
-            and not business_permissions_enabled()
+            and operation_allowed(actor, batch.project, "annotation.withdraw_acceptance")
             and batch.status == S.SUBMITTED
             and batch.submitted_by_id == actor.pk,
-            "can_retry_billing": not business_permissions_enabled()
-            and pmo
+            "can_retry_billing": editable
+            and operation_allowed(actor, batch.project, "annotation.retry_acceptance_billing")
             and batch.status == S.PROCESSING,
             "workflow_version": 2,
             "acceptance_no": batch.acceptance_no,
@@ -197,7 +201,7 @@ def _result(actor, batch, *, names=None, created=False):
             "approved_at": batch.approved_at,
             "effective_at": batch.effective_at,
             "billing_error_code": batch.billing_error_code,
-            "billing_request_status": request.status if request else None,
+            "billing_request_status": request.status if request and can_read_invoice else None,
             "invoice_status": invoice_status,
             "receipt_status": receipt_status,
             "revisions": events if history else [],

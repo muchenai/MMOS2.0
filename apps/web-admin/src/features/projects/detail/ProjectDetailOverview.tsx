@@ -10,6 +10,7 @@ import { ProjectDetailFields } from "./ProjectDetailFields";
 import { ProjectRecentActivity } from "./ProjectRecentActivity";
 import { useProjectHistory } from "../useProjectHistory";
 import { ResourceState } from "../ResourceState";
+import { canUseObjectAction } from "../permissions";
 
 export function ProjectDetailOverview({ project, capabilities, navigate, onDenied, manageAll }: { project: Project; capabilities?: Capabilities; navigate: (path: string) => void; onDenied: (error: Error) => void; manageAll: boolean }) {
   const [configKeys, setConfigKeys] = useState<string[]>([]);
@@ -33,7 +34,7 @@ export function ProjectDetailOverview({ project, capabilities, navigate, onDenie
         {safeLink(project.management_document_url) ? <a href={project.management_document_url} target="_blank" rel="noreferrer"><LinkOutlined /><span><strong>项目管理文档</strong><small>打开关联文档</small></span><RightOutlined /></a> : <div className="pd-related-empty"><LinkOutlined /><span><strong>项目管理文档</strong><small>尚未填写</small></span></div>}
       </div>
       <Collapse className="pd-config" activeKey={configKeys} onChange={setConfigKeys} items={[
-        { key: "recruitment", label: "执行招聘", children: <ProjectRecruitment projectId={project.project_id} canEdit={capabilities?.permissions_mode !== "GRANULAR" && project.can_edit} operating={project.status === "OPERATING"} /> },
+        { key: "recruitment", label: "执行招聘", children: <ProjectRecruitment projectId={project.project_id} canEdit={canUseObjectAction(capabilities, "annotation.request_execution_recruitment", project.can_request_execution_recruitment ?? false)} canRetry={canUseObjectAction(capabilities, "annotation.retry_execution_recruitment", project.can_retry_execution_recruitment ?? false)} operating={project.status === "OPERATING"} /> },
         { key: "output", label: "产出数据配置", children: <ProjectOutputConfig projectId={project.project_id} /> },
       ]} />
     </section>

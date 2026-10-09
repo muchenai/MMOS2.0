@@ -47,6 +47,13 @@ MANAGE = "annotation.manage_all_projects"
 DIRECT = "annotation.direct_create_project"
 NEW_VIEW_ACTIONS = ("annotation.view_acceptance", "annotation.view_acceptance_history")
 NEW_CHANGE_ACTIONS = (
+    "annotation.manage_project_output_configuration",
+    "annotation.request_execution_recruitment",
+    "annotation.retry_execution_recruitment",
+    "annotation.withdraw_acceptance",
+    "annotation.pause_project_execution",
+    "annotation.resume_project_execution",
+    "annotation.update_project_execution_plan",
     "annotation.create_acceptance",
     "annotation.edit_acceptance",
     "annotation.submit_acceptance",
@@ -56,6 +63,7 @@ NEW_CHANGE_ACTIONS = (
     "annotation.reopen_project_execution",
 )
 NEW_MANAGER_ACTIONS = (
+    "annotation.retry_acceptance_billing",
     "annotation.approve_acceptance",
     "annotation.return_acceptance",
     "annotation.confirm_acceptance",
@@ -103,6 +111,7 @@ CHANGE_ACTIONS = (
     "annotation.request_trial_recruitment",
 ) + NEW_CHANGE_ACTIONS
 MANAGE_ACTIONS = (
+    "annotation.view_project_notifications",
     "annotation.view_all_requirements",
     "annotation.create_requirement",
     "annotation.edit_requirement",
@@ -124,6 +133,10 @@ CHANGE_DEPENDENT = (
     "annotation.correct_trial_result",
 ) + NEW_MANAGER_ACTIONS
 DJANGO_ACTIONS = {
+    "iam.manage_person_links": ("iam.manage_person_links",),
+    "iam.view_permission_management": ("iam.view_permission_management",),
+    "audit.view_auditevent": ("audit.view_auditevent",),
+    "audit.view_all_audit_events": ("audit.view_all_audit_events",),
     "hr.manage_people": (
         "hr.view_people",
         "hr.create_person",
@@ -148,12 +161,18 @@ DJANGO_ACTIONS = {
         "organization.set_position_status",
     ),
 }
-PROJECT_CODES = {VIEW, CHANGE, MANAGE, DIRECT, *FINANCIAL_MAPPINGS}
+RETAINED_PROJECT_CODES = {
+    "annotation.manage_customers",
+    "annotation.view_quotation",
+    "annotation.change_quotation",
+    "annotation.review_quotation",
+}
+PROJECT_CODES = {VIEW, CHANGE, MANAGE, DIRECT, *FINANCIAL_MAPPINGS, *RETAINED_PROJECT_CODES}
 
 # This version certifies the implemented legacy mappings AND domain comparisons,
 # independently of the runtime callers' catalogue integration status. Extend only
 # when both conversion paths really cover the additional operations.
-CONVERTER_COVERAGE_VERSION = "legacy-69.v1"
+CONVERTER_COVERAGE_VERSION = "retained-execution-files.v3"
 IMPLEMENTED_CONVERSION_OPERATIONS = frozenset(
     (
         *VIEW_ACTIONS,
@@ -162,6 +181,7 @@ IMPLEMENTED_CONVERSION_OPERATIONS = frozenset(
         *MANAGE_ACTIONS,
         "annotation.view_available_requirements",
         DIRECT,
+        *RETAINED_PROJECT_CODES,
         *(operation for operations in DJANGO_ACTIONS.values() for operation in operations),
         *(operation for operations in FINANCIAL_MAPPINGS.values() for operation in operations),
     )
@@ -252,6 +272,8 @@ def configuration_fingerprint(now):
 
 
 def mapped_operations(key, scope, effect):
+    if key in RETAINED_PROJECT_CODES or key.startswith("audit."):
+        return [(key, scope)]
     if key in FINANCIAL_MAPPINGS:
         return [(c, scope) for c in FINANCIAL_MAPPINGS[key]]
     if key == VIEW:
@@ -323,7 +345,16 @@ def build_report(now):
         if (
             source.scope
             not in (
-                {"self", "all"} if key in {VIEW, CHANGE, "annotation.view_settlement"} else {"all"}
+                {"self", "all"}
+                if key
+                in {
+                    VIEW,
+                    CHANGE,
+                    "annotation.view_settlement",
+                    "annotation.view_quotation",
+                    "annotation.change_quotation",
+                }
+                else {"all"}
             )
             or source.people.exists()
             or source.departments.exists()
@@ -396,6 +427,9 @@ def build_report(now):
         for permission_id in groups.get(row["group_id"], []):
             django_sources.append((row["user_id"], permission_id, "django_group", row["group_id"]))
     users = {u.pk: u for u in User.objects.all()}
+    django_codes = {}
+    for user_id, permission_id, _, _ in django_sources:
+        django_codes.setdefault(user_id, set()).add(permissions[permission_id])
     links = {link.user_id: link for link in context["links"].values()}
     people = {p.pk: p for p in Person.objects.all()}
     for user_id, permission_id, source_type, source_id in django_sources:
@@ -417,7 +451,15 @@ def build_report(now):
                 )
             )
             continue
-        scope = "self" if key in {VIEW, CHANGE} else "all"
+        scope = "self" if key in {VIEW, CHANGE, "audit.view_auditevent"} else "all"
+        if key in {"annotation.view_quotation", "annotation.change_quotation"}:
+            scope = "all" if MANAGE in django_codes[user_id] else "self"
+        operations = mapped_operations(key, scope, "allow")
+        if (
+            key == "audit.view_all_audit_events"
+            and "audit.view_auditevent" not in django_codes[user_id]
+        ):
+            operations = []
         candidates.append(
             dict(
                 source_type=source_type,
@@ -431,10 +473,7 @@ def build_report(now):
                 is_active=True,
                 valid_from=None,
                 valid_until=None,
-                operations=[
-                    dict(permission_code=c, scope=s)
-                    for c, s in mapped_operations(key, scope, "allow")
-                ],
+                operations=[dict(permission_code=c, scope=s) for c, s in operations],
             )
         )
     # Trace role-only proposed configurations, even when no binding currently uses them.
@@ -452,8 +491,7 @@ def build_report(now):
                 )
     report = dict(
         candidate_sources=encode(candidates),
-        # Live mixed groups still serve customer/IAM/audit. Preserve the original
-        # source graph here, rather than freezing their unrelated administration.
+        # Original Django graph is retained as audit evidence, never a GRANULAR fallback.
         source_snapshot={
             name: list(model.objects.order_by("pk").values(*fields))
             for name, model, fields in [
@@ -491,6 +529,7 @@ def build_report(now):
         invariants=[
             "source_target_role_and_windows_preserved",
             "owner_and_view_intersections_required",
+            "synthetic_file_purpose_and_owner_read_write_equivalence",
             "review_requires_current_policy_role_and_application_action_view_intersection",
             "direct_requires_policy_department",
             "public_v1_projects_require_pm_and_requirement",
@@ -534,6 +573,11 @@ def _domain_projection(scopes, *, review_qualified, legacy=False):
     third public owner class. Its pure adapter decision is not a public ability.
     """
     result = dict(scopes)
+    audit_owners = _owners(scopes.get("audit.view_auditevent", "none")) | _owners(
+        scopes.get("audit.view_all_audit_events", "none")
+    )
+    for key in ("audit.view_auditevent", "audit.view_all_audit_events"):
+        result[key] = _scope(audit_owners)
     if not legacy:
         for operation, definition in BUSINESS_CATALOG.items():
             allowed = _owners(scopes.get(operation, "none"))
@@ -567,7 +611,9 @@ def _domain_projection(scopes, *, review_qualified, legacy=False):
                     )
                 ):
                     allowed.clear()
-            result[operation] = _scope(allowed)
+            result[operation] = (
+                _scope(audit_owners) if operation.startswith("audit.") else _scope(allowed)
+            )
         return result
     for operation in (*CHANGE_ACTIONS, *CHANGE_DEPENDENT):
         result[operation] = _scope(
@@ -581,7 +627,47 @@ def _domain_projection(scopes, *, review_qualified, legacy=False):
             if review_qualified and scopes.get(VIEW) == "all"
             else "none"
         )
+    result["annotation.view_project_notifications"] = _scope(
+        _owners(scopes.get("annotation.view_project_notifications", "none"))
+        & _owners(scopes.get(VIEW, "none"))
+    )
+    for operation in (
+        "annotation.view_quotation",
+        "annotation.change_quotation",
+        "annotation.review_quotation",
+    ):
+        allowed = _owners(scopes.get(operation, "none")) & _owners(scopes.get(VIEW, "none"))
+        if operation != "annotation.view_quotation":
+            allowed &= _owners(scopes.get("annotation.view_quotation", "none"))
+        result[operation] = _scope(allowed)
     return {key: result.get(key, "none") for key in BUSINESS_CATALOG}
+
+
+def _file_projection(scopes, *, legacy_change=None):
+    """Compare future as well as existing controlled files without querying their rows."""
+    if legacy_change is not None:
+        read = scopes.get(VIEW, "none")
+        write = _scope(_owners(read) & _owners(legacy_change))
+        return {
+            f"files.{purpose}.{action}": scope
+            for purpose in ("PROFIT", "EVIDENCE", "ACCEPTANCE")
+            for action, scope in (("read", read), ("write", write))
+        }
+    writes = set()
+    for operation in ("create_acceptance", "edit_acceptance", "submit_acceptance"):
+        writes |= _owners(scopes.get(f"annotation.{operation}", "none"))
+    return {
+        "files.PROFIT.read": scopes.get("annotation.view_quotation", "none"),
+        "files.PROFIT.write": scopes.get("annotation.change_quotation", "none"),
+        **{
+            f"files.{purpose}.{action}": scope
+            for purpose in ("EVIDENCE", "ACCEPTANCE")
+            for action, scope in (
+                ("read", scopes.get("annotation.view_acceptance", "none")),
+                ("write", _scope(writes)),
+            )
+        },
+    }
 
 
 def compare_candidates(candidates, now):
@@ -652,9 +738,23 @@ def _compare_at(candidates, now):
                 scopes[operation] = _scope(permitted)
         for key, operations in DJANGO_ACTIONS.items():
             if user.has_perm(key):
-                scopes.update({operation: "all" for operation in operations})
+                if key == "audit.view_all_audit_events" and not user.has_perm(
+                    "audit.view_auditevent"
+                ):
+                    continue
+                scopes.update(
+                    {
+                        operation: "self" if key == "audit.view_auditevent" else "all"
+                        for operation in operations
+                    }
+                )
+        for key in RETAINED_PROJECT_CODES:
+            scopes[key] = legacy_scopes[key]
+        if legacy_scopes[MANAGE] == "none":
+            scopes["annotation.review_quotation"] = "none"
         review[user.pk] = reviewer_qualified(user, granular=False, now=now)
         before[user.pk] = _domain_projection(scopes, review_qualified=review[user.pk], legacy=True)
+        before[user.pk].update(_file_projection(before[user.pk], legacy_change=change))
     comparisons, differences = [], []
     with transaction.atomic():
         materialize(candidates)
@@ -672,6 +772,7 @@ def _compare_at(candidates, now):
             after = _domain_projection(
                 scopes, review_qualified=reviewer_qualified(user, granular=True, now=now)
             )
+            after.update(_file_projection(after))
             if any(value != "none" for value in before[user.pk].values()) or any(
                 value != "none" for value in after.values()
             ):
@@ -683,7 +784,7 @@ def _compare_at(candidates, now):
                         after=after,
                     )
                 )
-            for operation in BUSINESS_CATALOG:
+            for operation in before[user.pk]:
                 if before[user.pk][operation] != after[operation]:
                     differences.append(
                         dict(

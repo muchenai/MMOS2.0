@@ -3972,6 +3972,11 @@ export interface components {
             acceptance_summary: string;
             /** Business Type */
             business_type: string;
+            /**
+             * Can Create Acceptance
+             * @default false
+             */
+            can_create_acceptance: boolean;
             /** Can Edit */
             can_edit: boolean;
             /**
@@ -3981,6 +3986,16 @@ export interface components {
             can_edit_basics: boolean;
             /** Can Reassign */
             can_reassign: boolean;
+            /**
+             * Can Request Execution Recruitment
+             * @default false
+             */
+            can_request_execution_recruitment: boolean;
+            /**
+             * Can Retry Execution Recruitment
+             * @default false
+             */
+            can_retry_execution_recruitment: boolean;
             /**
              * Can Update Progress
              * @default false

@@ -29,3 +29,11 @@ it("keeps existing recruitment visible while paused without allowing a new reque
   expect(screen.getByText("未配置", { exact: true })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "提交招聘需求" })).not.toBeInTheDocument();
 });
+
+it("allows retry without request permission", async () => {
+  get.mockResolvedValue(ok([{ demand_id: 7, headcount: 3, requirement_text: "已有需求", confirmed_count: 0, dispatch_status: "FAILED", can_retry: true }]));
+  render(<AppProviders><ProjectRecruitment projectId={12} canEdit={false} canRetry operating /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: /^重\s*试$/ }));
+  expect(screen.queryByRole("button", { name: "提交招聘需求" })).not.toBeInTheDocument();
+  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/retry"), { params: { path: { project_id: 12, demand_id: 7 } } }));
+});

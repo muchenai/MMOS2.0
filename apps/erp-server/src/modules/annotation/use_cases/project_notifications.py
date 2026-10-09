@@ -6,7 +6,7 @@ from django.db.models import Exists, OuterRef
 from django.shortcuts import get_object_or_404
 from ninja.errors import HttpError
 
-from modules.iam.services import project_has_permission
+from modules.iam.services import business_permissions_enabled, project_has_permission
 
 from ..models.notifications import (
     ProjectNotification,
@@ -15,26 +15,38 @@ from ..models.notifications import (
     ProjectOutputConfigurationEvent,
 )
 from .access import manages_projects, project_for_actor, visible_projects
+from .settlement_access import operation_allowed, operation_rows, require_operation
 
 
 def record_project_notification(*, actor, project_id, event, reason=""):
     project = project_for_actor(actor, project_id)
-    if not project_has_permission(
+    if event not in {"PAUSE", "RESUME"}:
+        raise ValueError("unsupported project notification")
+    if business_permissions_enabled():
+        require_operation(
+            actor,
+            project,
+            "annotation.pause_project_execution"
+            if event == "PAUSE"
+            else "annotation.resume_project_execution",
+        )
+    elif not project_has_permission(
         actor, "annotation.change_project", owner_person_id=project.pm_id
     ):
         raise PermissionDenied
-    if event not in {"PAUSE", "RESUME"}:
-        raise ValueError("unsupported project notification")
     return ProjectNotification.objects.create(
         project_id=project_id, actor=actor, event=event, reason=reason
     )
 
 
 def _notifications(actor):
-    if not manages_projects(actor):
+    if not business_permissions_enabled() and not manages_projects(actor):
         raise PermissionDenied
+    projects = visible_projects(actor)
+    if business_permissions_enabled():
+        projects = operation_rows(actor, projects, "annotation.view_project_notifications", "pm_id")
     return (
-        ProjectNotification.objects.filter(project__in=visible_projects(actor))
+        ProjectNotification.objects.filter(project__in=projects)
         .select_related("project", "actor")
         .annotate(
             is_read=Exists(
@@ -77,8 +89,8 @@ def _configuration_result(actor, project, row):
         "project_id": project.pk,
         "table_url": row.table_url if row else "",
         "version": row.version if row else 0,
-        "can_edit": project_has_permission(
-            actor, "annotation.change_project", owner_person_id=project.pm_id
+        "can_edit": operation_allowed(
+            actor, project, "annotation.manage_project_output_configuration"
         ),
         "collection_status": "NOT_CONNECTED",
     }
@@ -93,10 +105,7 @@ def output_configuration(actor, project_id):
 @transaction.atomic
 def update_output_configuration(actor, project_id, data):
     project = project_for_actor(actor, project_id, lock=True)
-    if not project_has_permission(
-        actor, "annotation.change_project", owner_person_id=project.pm_id
-    ):
-        raise PermissionDenied
+    require_operation(actor, project, "annotation.manage_project_output_configuration")
     url = data["table_url"].strip()
     if url:
         try:

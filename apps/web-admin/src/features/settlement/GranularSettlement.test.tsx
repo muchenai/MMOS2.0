@@ -37,7 +37,7 @@ const receipt: Receipt = {
 beforeEach(() => { vi.clearAllMocks(); get.mockResolvedValue(ok({ count: 0, items: [] })); post.mockResolvedValue(ok(batch)); });
 
 it.each(["OPERATING", "PAUSED"] as const)("V2 project %s permits scoped creation without loading a forbidden acceptance list", async (status) => {
-  get.mockImplementation((path: string) => Promise.resolve(path.endsWith("{project_id}") ? ok({ ...projectFixture, commercial_workflow_version: 2, status, can_view_acceptance: false }) : { error: { detail: "无权限" }, response: new Response(null, { status: 403 }) }));
+  get.mockImplementation((path: string) => Promise.resolve(path.endsWith("{project_id}") ? ok({ ...projectFixture, commercial_workflow_version: 2, status, can_view_acceptance: false, can_create_acceptance: true }) : { error: { detail: "无权限" }, response: new Response(null, { status: 403 }) }));
   render(<AppProviders><ProjectDetail id={7} section="acceptances" manageAll={false} navigate={vi.fn()} capabilities={{ ...EMPTY_CAPABILITIES, operations: { "annotation.view_project": true, "annotation.create_acceptance": true } }} /></AppProviders>);
   fireEvent.click(await screen.findByRole("button", { name: "新增验收批次" }));
   expect(screen.getByRole("dialog")).toBeInTheDocument();
@@ -51,6 +51,23 @@ it("prefills current project execution plan without finance or quotation detail 
   fireEvent.click(await screen.findByRole("button", { name: "补充执行计划" }));
   expect(screen.getByLabelText("执行计划")).toHaveValue("已有执行计划");
   expect(get.mock.calls.map(([path]) => path)).toEqual(["/api/v1/annotation-projects/projects/{project_id}"]);
+});
+
+it("does not offer acceptance creation on an ungranted project despite functional capability", async () => {
+  get.mockResolvedValue(ok({ ...projectFixture, status: "OPERATING", can_view_acceptance: false, can_create_acceptance: false }));
+  render(<AppProviders><ProjectDetail id={7} section="acceptances" manageAll={false} navigate={vi.fn()} capabilities={{ ...EMPTY_CAPABILITIES, operations: { "annotation.view_project": true, "annotation.create_acceptance": true } }} /></AppProviders>);
+  await screen.findByRole("heading", { name: projectFixture.project_name });
+  expect(screen.queryByRole("button", { name: "新增验收批次" })).not.toBeInTheDocument();
+});
+
+it.each([
+  ["PAUSE", "pause_project_execution", "暂停执行"],
+  ["RESUME", "resume_project_execution", "恢复执行"],
+  ["UPDATE_PLAN", "update_project_execution_plan", "补充执行计划"],
+])("uses the independent %s lifecycle capability and object action", async (action, code, label) => {
+  get.mockResolvedValue(ok({ ...projectFixture, commercial_workflow_version: 2, lifecycle_actions: [action] }));
+  render(<AppProviders><ProjectDetail id={7} section="stages" stageKey="execution" manageAll={false} navigate={vi.fn()} capabilities={{ ...EMPTY_CAPABILITIES, operations: { "annotation.view_project": true, [`annotation.${code}`]: true } }} /></AppProviders>);
+  expect(await screen.findByRole("button", { name: label })).toBeInTheDocument();
 });
 
 it("offers only internal return when approve is denied despite union can_review", async () => {

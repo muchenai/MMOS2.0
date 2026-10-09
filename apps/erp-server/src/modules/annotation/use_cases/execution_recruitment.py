@@ -9,13 +9,20 @@ from modules.iam.services import business_permissions_enabled, project_has_permi
 from ..models import ProjectInitiationRequest
 from ..project_status import ProjectStatus
 from .access import project_for_actor
+from .settlement_access import operation_allowed, require_operation
 
 
-def _editable_project(actor, project_id, *, lock=False):
+def _editable_project(actor, project_id, *, lock=False, retry=False):
     project = project_for_actor(actor, project_id, lock=lock)
     if business_permissions_enabled():
-        raise PermissionDenied
-    if not project_has_permission(
+        require_operation(
+            actor,
+            project,
+            "annotation.retry_execution_recruitment"
+            if retry
+            else "annotation.request_execution_recruitment",
+        )
+    elif not project_has_permission(
         actor, "annotation.change_project", owner_person_id=project.pm_id
     ):
         raise PermissionDenied
@@ -37,13 +44,20 @@ def create_execution_recruitment_request(actor, project_id, data):
 
 
 def execution_recruitment_demands(actor, project_id):
-    project_for_actor(actor, project_id)
-    return hr_services.execution_recruitment_demands(project_id)
+    project = project_for_actor(actor, project_id)
+    rows = hr_services.execution_recruitment_demands(project_id)
+    for row in rows:
+        row["can_retry"] = (
+            row["can_retry"]
+            and project.status == ProjectStatus.OPERATING
+            and operation_allowed(actor, project, "annotation.retry_execution_recruitment")
+        )
+    return rows
 
 
 @transaction.atomic
 def retry_execution_recruitment_request(actor, project_id, demand_id):
-    _editable_project(actor, project_id, lock=True)
+    _editable_project(actor, project_id, lock=True, retry=True)
     # HR owns the demand. The project check prevents crossing into another project's request.
     from modules.hr.models import RecruitmentDemand
 

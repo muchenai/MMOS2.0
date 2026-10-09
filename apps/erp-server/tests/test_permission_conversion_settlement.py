@@ -70,7 +70,12 @@ def test_financial_view_mapping_preserves_scope_and_no_writes():
     "finance,writes", [(None, set()), ("manage_settlement", INVOICE), ("record_receipt", RECEIPT)]
 )
 def test_actual_finance_sources_and_public_reads(admin, ctx, source, finance, writes):
-    codes = {"annotation.view_project": "self", "annotation.view_settlement": "all"}
+    # This historical source already has quotation read: no production grant is synthesized.
+    codes = {
+        "annotation.view_project": "self",
+        "annotation.view_settlement": "all",
+        "annotation.view_quotation": "self",
+    }
     if finance:
         codes["annotation." + finance] = "all"
     if source == "role":
@@ -110,7 +115,13 @@ def test_actual_finance_sources_and_public_reads(admin, ctx, source, finance, wr
 
 def test_pm_public_acceptance_edit_survives_without_manager_or_finance(admin, ctx):
     role_source(
-        ctx.person, {"annotation.view_project": "self", "annotation.change_project": "self"}
+        ctx.person,
+        {
+            "annotation.view_project": "self",
+            "annotation.change_project": "self",
+            "annotation.view_quotation": "self",
+            "annotation.change_quotation": "self",
+        },
     )
     report = preview(admin)
     assert report["blocked_reasons"] == []
@@ -127,7 +138,14 @@ def test_pm_public_acceptance_edit_survives_without_manager_or_finance(admin, ct
 
 
 def test_actual_manager_without_initiation_policy_retains_acceptance_review(admin, ctx):
-    role_source(ctx.person, {"annotation.manage_all_projects": "all"})
+    role_source(
+        ctx.person,
+        {
+            "annotation.manage_all_projects": "all",
+            "annotation.view_quotation": "all",
+            "annotation.change_quotation": "all",
+        },
+    )
     ctx.batch.status = "SUBMITTED"
     ctx.batch.save(update_fields=["status"])
     assert annotation.acceptance_detail(ctx.actor, ctx.batch.pk)["can_approve"] is True
@@ -158,6 +176,8 @@ def test_expiring_denials_keep_independent_finance_and_manager_intersections(
         ctx.person,
         {
             "annotation.manage_all_projects": "all",
+            "annotation.view_quotation": "all",
+            "annotation.change_quotation": "all",
             "annotation.view_settlement": "all",
             "annotation.manage_settlement": "all",
             "annotation.record_receipt": "all",
@@ -165,6 +185,10 @@ def test_expiring_denials_keep_independent_finance_and_manager_intersections(
     )
     until = timezone.now() + timedelta(hours=1)
     grant_operation(ctx.person, "annotation." + denied, "all", effect="deny", valid_until=until)
+    if denied == "change_project":
+        grant_operation(
+            ctx.person, "annotation.change_quotation", "all", effect="deny", valid_until=until
+        )
     report = preview(admin)
     assert report["blocked_reasons"] == []
     comparison = next(row for row in report["comparisons"] if row["user_id"] == ctx.actor.pk)
@@ -188,6 +212,7 @@ def test_temporal_department_finance_sources_revoke_on_assignment_end(admin, ctx
         ctx.person,
         {
             "annotation.view_project": "all",
+            "annotation.view_quotation": "all",
             "annotation.view_settlement": "self",
             "annotation.record_receipt": "all",
         },
@@ -201,7 +226,7 @@ def test_temporal_department_finance_sources_revoke_on_assignment_end(admin, ctx
     )
     EmploymentAssignment.objects.filter(person=ctx.person).update(status="ENDED")
     assert not services.business_has_permission(ctx.actor, "annotation.create_settlement_receipt")
-    assert binding.scopes.filter(is_legacy_source=True).count() == 3
+    assert binding.scopes.filter(is_legacy_source=True).count() == 4
     assert PermissionScope.objects.filter(person=ctx.person).count() == 0
     assert role.permissions.filter(codename="record_receipt").exists()
 
@@ -209,6 +234,7 @@ def test_temporal_department_finance_sources_revoke_on_assignment_end(admin, ctx
 def test_future_finance_window_is_compared_and_preserved(admin, ctx, monkeypatch):
     start = timezone.now() + timedelta(hours=1)
     grant_operation(ctx.person, "annotation.view_project", "self")
+    grant_operation(ctx.person, "annotation.view_quotation", "self")
     grant_operation(ctx.person, "annotation.view_settlement", "self", valid_from=start)
     grant_operation(ctx.person, "annotation.manage_settlement", "all")
     report = preview(admin)
@@ -241,7 +267,14 @@ def test_empty_conversion_is_ready_and_replay_never_regrants_revoked_finance(adm
     report = preview(admin)
     assert report["converter_coverage"]["missing_operations"] == []
     assert report["blocked_reasons"] == []
-    role_source(person, {"annotation.view_project": "all", "annotation.view_settlement": "all"})
+    role_source(
+        person,
+        {
+            "annotation.view_project": "all",
+            "annotation.view_settlement": "all",
+            "annotation.view_quotation": "all",
+        },
+    )
     report = preview(admin)
     result = apply(admin, report)
     PermissionScope.objects.filter(
@@ -253,6 +286,7 @@ def test_empty_conversion_is_ready_and_replay_never_regrants_revoked_finance(adm
 
 def test_lawful_nullable_legacy_project_stays_outside_public_summary_in_both_modes(admin, ctx):
     grant_operation(ctx.person, "annotation.view_project", "all")
+    grant_operation(ctx.person, "annotation.view_quotation", "all")
     grant_operation(ctx.person, "annotation.view_settlement", "self")
     ctx.project.is_legacy = True
     ctx.project.pm = None
@@ -275,6 +309,7 @@ def test_real_finance_write_preserves_draft_invoicing_and_receipt_creation(admin
         ctx.person,
         {
             "annotation.view_project": "all",
+            "annotation.view_quotation": "all",
             "annotation.view_settlement": "all",
             "annotation.manage_settlement": "all",
             "annotation.record_receipt": "all",

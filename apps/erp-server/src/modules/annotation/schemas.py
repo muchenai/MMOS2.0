@@ -375,6 +375,9 @@ class ProjectOut(Schema):
     can_view_finance: bool = False
     lifecycle_actions: list[str]
     can_view_acceptance: bool
+    can_create_acceptance: bool = False
+    can_request_execution_recruitment: bool = False
+    can_retry_execution_recruitment: bool = False
     can_view_settlement_summary: bool
     can_view_settlement_invoice: bool
     can_view_settlement_receipt: bool

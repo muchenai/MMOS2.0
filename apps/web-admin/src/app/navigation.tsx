@@ -32,7 +32,7 @@ export function buildNavigation({
   const management = [
     ...(can("annotation.view_application") ? [{ key: "/applications", label: "立项申请" }] : []),
     ...(can("annotation.view_trial") ? [{ key: "/trials", label: "试标管理" }] : []),
-    ...(can("annotation.view_project") ? [{ key: "/quotations", label: "报价管理" }] : []),
+    ...((capabilities.permissions_mode === "LEGACY" ? can("annotation.view_project") : can("annotation.view_quotation")) ? [{ key: "/quotations", label: "报价管理" }] : []),
     ...(can("annotation.view_project") && (can("annotation.view_acceptance") || can("annotation.create_acceptance")) ? [{ key: "/acceptances", label: "验收管理" }] : []),
   ];
   if (management.length) projectItems.push({

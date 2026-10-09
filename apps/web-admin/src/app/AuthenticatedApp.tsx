@@ -52,7 +52,9 @@ export function AuthenticatedApp({
       document.getElementById("page-title")?.focus(),
     );
   };
-  const canReadAudit = user.permissions.includes("audit.view_auditevent");
+  const canReadAudit = capabilities.data?.permissions_mode === "LEGACY"
+    ? user.permissions.includes("audit.view_auditevent")
+    : capabilities.data?.operations?.["audit.view_auditevent"] === true || capabilities.data?.operations?.["audit.view_all_audit_events"] === true;
   const items = buildNavigation({
     capabilities: capabilities.data ?? EMPTY_CAPABILITIES,
     canReadAudit,

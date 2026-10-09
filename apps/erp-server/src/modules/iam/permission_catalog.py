@@ -209,6 +209,58 @@ SETTLEMENT_READ_DEPENDENCIES: dict[str, tuple[str, ...]] = {
 }
 BUSINESS_CATALOG.update(SETTLEMENT_OPERATIONS)
 
+RETAINED_DEFINITIONS = (
+    ("annotation.manage_customers", "管理客户", "customer", "manage", ("all",)),
+    ("annotation.view_quotation", "查看报价", "quotation", "view", ("self", "all")),
+    ("annotation.change_quotation", "编辑提交报价", "quotation", "change", ("self", "all")),
+    ("annotation.review_quotation", "审核报价", "quotation", "review", ("all",)),
+    ("iam.manage_person_links", "关联人员账号", "person_link", "manage", ("all",)),
+    ("iam.view_permission_management", "查看权限配置", "authorization", "view", ("all",)),
+    ("audit.view_auditevent", "查看本人安全日志", "audit_event", "view", ("self", "all")),
+    ("audit.view_all_audit_events", "查看全部安全日志", "audit_event", "view_all", ("all",)),
+)
+EXECUTION_DEFINITIONS = (
+    (
+        "manage_project_output_configuration",
+        "维护产出配置",
+        "project",
+        "manage_output_configuration",
+    ),
+    ("view_project_notifications", "查看项目通知", "project", "view_notifications"),
+    ("request_execution_recruitment", "申请执行招聘", "project", "request_recruitment"),
+    ("retry_execution_recruitment", "重试执行招聘", "project", "retry_recruitment"),
+    ("withdraw_acceptance", "撤回验收", "acceptance", "withdraw"),
+    ("retry_acceptance_billing", "重试验收财务交接", "acceptance", "retry_billing"),
+    ("pause_project_execution", "暂停执行", "project", "pause_execution"),
+    ("resume_project_execution", "恢复执行", "project", "resume_execution"),
+    ("update_project_execution_plan", "更新执行计划", "project", "update_execution_plan"),
+)
+BUSINESS_CATALOG.update(
+    {
+        code: PermissionDefinition(name, obj, action, scopes, "integrated")
+        for code, name, obj, action, scopes in RETAINED_DEFINITIONS
+    }
+)
+BUSINESS_CATALOG.update(
+    {
+        "annotation." + key: PermissionDefinition(name, obj, action, ("self", "all"), "integrated")
+        for key, name, obj, action in EXECUTION_DEFINITIONS
+    }
+)
+SETTLEMENT_READ_DEPENDENCIES.update(
+    {
+        "annotation." + key: settlement_dependencies(key, obj)
+        for key, _, obj, _ in EXECUTION_DEFINITIONS
+    }
+)
+SETTLEMENT_READ_DEPENDENCIES.update(
+    {
+        "annotation.view_quotation": ("annotation.view_project",),
+        "annotation.change_quotation": ("annotation.view_project", "annotation.view_quotation"),
+        "annotation.review_quotation": ("annotation.view_project", "annotation.view_quotation"),
+    }
+)
+
 
 def business_permission_dependencies(permission_code: str) -> tuple[str, ...]:
     """New settlement prerequisites; existing operations keep their owning rules."""

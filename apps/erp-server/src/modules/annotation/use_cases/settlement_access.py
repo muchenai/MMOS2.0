@@ -16,6 +16,7 @@ from modules.iam.services import (
 from .access import manages_projects, scoped_rows
 
 _LEGACY_READS = {
+    "view_project_notifications": ("view_project", "manage_all_projects"),
     "view_acceptance": ("view_project",),
     "view_acceptance_history": ("view_project",),
     "view_settlement_summary": ("view_project", "view_settlement"),
@@ -24,6 +25,13 @@ _LEGACY_READS = {
     "view_settlement_receivable": ("view_project", "view_settlement"),
 }
 _PROJECT_WRITES = {
+    "manage_project_output_configuration",
+    "request_execution_recruitment",
+    "retry_execution_recruitment",
+    "withdraw_acceptance",
+    "pause_project_execution",
+    "resume_project_execution",
+    "update_project_execution_plan",
     "create_acceptance",
     "edit_acceptance",
     "submit_acceptance",
@@ -33,6 +41,7 @@ _PROJECT_WRITES = {
     "reopen_project_execution",
 }
 _MANAGEMENT_WRITES = {
+    "retry_acceptance_billing",
     "approve_acceptance",
     "return_acceptance",
     "confirm_acceptance",
