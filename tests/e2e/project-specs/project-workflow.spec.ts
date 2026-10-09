@@ -289,7 +289,7 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
     await expect(pmo.page.getByLabel("改派原因", { exact: true })).toHaveCount(
       0,
     );
-    await pmo.page.getByRole("tab", { name: "变更记录" }).click();
+    await pmo.page.getByRole("button", { name: "状态记录" }).click();
     await expect(
       pmo.page.getByText("合成轮岗验收", { exact: true }).first(),
     ).toBeVisible();
@@ -300,9 +300,7 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
         ).status(),
       ).toBe(404);
     }
-    await pm1.page
-      .getByRole("button", { name: "刷新项目", exact: true })
-      .click();
+    await pm1.page.getByRole("button", { name: "状态记录", exact: true }).click();
     await expect(pm1.page.getByText(/当前无权访问或记录不存在/)).toBeVisible();
     await expect(
       pm1.page.getByText("合成试标准备完成", { exact: true }),
@@ -368,9 +366,7 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
 
     // A real session loss during a loaded business page clears business UI on 401.
     await pm2.context.clearCookies();
-    await pm2.page
-      .getByRole("button", { name: "刷新项目", exact: true })
-      .click();
+    await pm2.page.getByRole("button", { name: "状态记录", exact: true }).click();
     await expect(
       pm2.page.getByRole("button", { name: "使用飞书登录", exact: true }),
     ).toBeVisible();

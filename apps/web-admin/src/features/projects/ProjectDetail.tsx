@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { Button, Dropdown, Modal, Space } from "antd";
-import { ArrowLeftOutlined, EditOutlined, HistoryOutlined, MoreOutlined, ReloadOutlined } from "@ant-design/icons";
+import { ArrowLeftOutlined, EditOutlined, HistoryOutlined, MoreOutlined } from "@ant-design/icons";
 import { PageState } from "@mmos/ui";
 import { api, type Capabilities } from "./api";
 import { EnumTag } from "../../shared/presentation/EnumTag";
@@ -49,7 +49,6 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
         <h1 id="page-title" tabIndex={-1}>{project.project_name}</h1>
       </div>
       <Space wrap className="pd-screen-actions">
-        <Button icon={<ReloadOutlined aria-hidden />} onClick={refresh}>刷新项目</Button>
         {canUseLifecycle && section !== "stages" && <Button onClick={() => setShowLifecycle(current => !current)}>项目流转</Button>}
         {["WAITING_QUOTE", "QUOTING"].includes(project.status) && <Button onClick={() => navigate(`/quotations/${id}`)}>{project.can_edit ? "提交项目报价" : "查看项目报价"}</Button>}
         <Button icon={<HistoryOutlined aria-hidden />} onClick={() => navigate(paths.history)}>状态记录</Button>

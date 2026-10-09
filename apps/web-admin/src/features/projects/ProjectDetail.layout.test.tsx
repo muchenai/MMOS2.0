@@ -63,6 +63,7 @@ it("shows a single category tab row after the summary and state nodes", async ()
   render(<ProjectDetail id={42} manageAll={false} navigate={vi.fn()} />);
   const stages = await screen.findByRole("navigation", { name: "项目状态节点" });
   expect(screen.queryByRole("tab", { name: "概况" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "刷新项目" })).not.toBeInTheDocument();
   expect(screen.queryByRole("tab", { name: "分期验收" })).not.toBeInTheDocument();
   expect(screen.queryByRole("tab", { name: "变更记录" })).not.toBeInTheDocument();
   expect(screen.getAllByRole("tablist")).toHaveLength(1);
