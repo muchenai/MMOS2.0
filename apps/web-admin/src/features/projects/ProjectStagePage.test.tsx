@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import BusinessPages from "./BusinessPages";
 import type { Capabilities } from "./api";
@@ -22,7 +22,9 @@ it("opens a legacy stage URL inside the project detail shell", async () => {
   render(<BusinessPages path="/projects/12/stages/acceptance" capabilities={capabilities} navigate={navigate} userId={7} />);
   expect(await screen.findByRole("heading", { name: "语音质检" }, { timeout: 5_000 })).toBeInTheDocument();
   expect(screen.getByText("P-12")).toBeInTheDocument();
-  expect(screen.getByRole("tab", { name: "分期验收" })).toHaveAttribute("aria-selected", "true");
+  expect(await screen.findByRole("columnheader", { name: "验收编号 / 批次" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "返回项目详情" }));
+  expect(navigate).toHaveBeenCalledWith("/projects/12");
   expect(screen.queryByText("验收业务功能尚未开放")).not.toBeInTheDocument();
   expect(screen.queryByRole("tab", { name: "阶段资料" })).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "返回项目列表" })).toBeInTheDocument();

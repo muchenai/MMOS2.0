@@ -101,7 +101,7 @@ test("authorized layout navigates and logs out", async ({ page }, testInfo) => {
         .locator(".erp-content")
         .evaluate((element) => getComputedStyle(element).backgroundColor),
     )
-    .toBe("rgb(246, 248, 251)");
+    .toBe("rgb(247, 248, 252)");
   await page.screenshot({
     path: testInfo.outputPath("workspace.png"),
     fullPage: true,

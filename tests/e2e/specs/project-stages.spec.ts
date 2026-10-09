@@ -6,7 +6,7 @@ test("project stage dots navigate by mouse and keyboard, preserve context and su
     customer_id: 1, customer_name: "星河科技", pm_id: 7, pm_name: "王然", status: "QUOTING",
     business_type: "评测", confidentiality_level: "L4", risk_level: "中", started_on: "2026-09-10", ended_on: null,
     purpose: "智能客服评测", key_progress: "试标通过，正在准备报价", management_document_url: "", remarks: "",
-    requirement_id: 1, requirement_name: "客服评测需求", parent: null, can_edit: false, can_reassign: false, can_void: false,
+    requirement_id: 1, requirement_name: "客服评测需求", parent: null, can_edit: false, can_reassign: false, can_void: false, can_view_finance: false,
     created_at: "2026-09-10T00:00:00Z", updated_at: "2026-09-30T00:00:00Z", version: 1, invoice_status: "UNINVOICED", receipt_status: "UNPAID",
   };
   await page.route("**/api/v1/**", async (route) => {
@@ -44,9 +44,9 @@ test("project stage dots navigate by mouse and keyboard, preserve context and su
   await row.getByRole("link", { name: /验收/ }).click();
   await expect(page).toHaveURL(/\/projects\/12\/acceptances$/);
   await expect(page.getByRole("heading", { name: "星河智能客服项目" })).toBeVisible();
-  await expect(page.getByRole("tab", { name: "分期验收" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("columnheader", { name: "验收编号 / 批次" })).toBeVisible();
   await page.reload();
-  await expect(page.getByRole("tab", { name: "分期验收" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("columnheader", { name: "验收编号 / 批次" })).toBeVisible();
   await page.getByRole("button", { name: "返回项目列表" }).click();
   const trial = row.getByRole("link", { name: "试标：已完成" });
   await trial.focus();
@@ -58,9 +58,10 @@ test("project stage dots navigate by mouse and keyboard, preserve context and su
   await row.getByRole("link", { name: /结算/ }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: testInfo.outputPath("project-stages-mobile.png"), fullPage: true });
   await row.getByRole("link", { name: /结算/ }).click();
-  await expect(page.getByRole("tab", { name: "开票与回款" })).toHaveAttribute("aria-selected", "true");
+  await expect(page).toHaveURL(/\/projects\/12\/finance$/);
+  await expect(page.getByText("对象不存在或当前账号无权访问")).toBeVisible();
   await expect(page.getByRole("tab", { name: "阶段资料" })).toHaveCount(0);
-  await page.getByRole("tab", { name: "概况" }).click();
+  await page.getByRole("button", { name: "返回项目详情" }).click();
   await expect(page).toHaveURL(/\/projects\/12$/);
   await expect(page.getByText(project.key_progress)).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("project-stage-detail-mobile.png"), fullPage: true });

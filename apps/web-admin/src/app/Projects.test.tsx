@@ -418,10 +418,12 @@ it("lifecycle permission loss clears the entire parent project detail", async ()
   expect(post).toHaveBeenCalledWith(expect.stringContaining("/delivery-action"), expect.objectContaining({ body: { action: "START", version: 7, reason: "客户确认完毕" } }));
 }, PROJECT_PAGE_TEST_TIMEOUT);
 
-it("overview is concise and loads only project data until a section is selected", async () => {
+it("overview loads stage history but defers settlement data until its section is selected", async () => {
   mount();
   await screen.findAllByText("AC202609170001");
-  expect(get.mock.calls.some(([path]) => String(path).endsWith("/history") || String(path).endsWith("/settlement-summary"))).toBe(false);
+  await waitFor(() => expect(get.mock.calls.some(([path]) => String(path).endsWith("/history"))).toBe(true));
+  expect(screen.getByRole("navigation", { name: "项目状态节点" })).toBeInTheDocument();
+  expect(get.mock.calls.some(([path]) => String(path).endsWith("/settlement-summary"))).toBe(false);
   expect(screen.queryByText("创建申请快照")).not.toBeInTheDocument();
   expect(screen.queryByRole("tab", { name: "阶段资料" })).not.toBeInTheDocument();
   expect(screen.queryByRole("tab", { name: "开票与回款" })).not.toBeInTheDocument();
