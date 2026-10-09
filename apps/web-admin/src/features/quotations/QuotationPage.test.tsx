@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
 import { useState } from "react";
@@ -40,6 +40,25 @@ it("refreshes object quotation capabilities when write authorization is revoked"
   current = { ...current, capabilities: { ...caps, can_create: false } };
   fireEvent(window, new Event(PERMISSIONS_CHANGED_EVENT));
   await waitFor(() => expect(screen.queryByRole("button", { name: "提交项目报价" })).not.toBeInTheDocument());
+  expect(post).not.toHaveBeenCalled();
+});
+
+it("does not restore quotation write controls from an initial response superseded by permission change", async () => {
+  let resolveOld!: (value: ReturnType<typeof ok>) => void;
+  const oldResponse = new Promise<ReturnType<typeof ok>>((resolve) => { resolveOld = resolve; });
+  const baseGet = get.getMockImplementation()!;
+  let first = true;
+  get.mockImplementation((path: string, ...args: unknown[]) => {
+    if (path.endsWith("quotation-context") && first) { first = false; return oldResponse; }
+    return baseGet(path, ...args);
+  });
+  await open();
+  current = { ...current, capabilities: { ...caps, can_create: false } };
+  fireEvent(window, new Event(PERMISSIONS_CHANGED_EVENT));
+  await screen.findByText("提交后生成");
+  await act(async () => resolveOld(ok(context)));
+  expect(screen.queryByRole("button", { name: "提交项目报价" })).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("单价")).not.toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
 });
 

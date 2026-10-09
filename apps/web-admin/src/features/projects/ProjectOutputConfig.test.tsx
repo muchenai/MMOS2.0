@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
 import { ProjectOutputConfig } from "./ProjectOutputConfig";
+import { PERMISSIONS_CHANGED_EVENT } from "./permissions";
 
 const { get, put } = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, PUT: put } }));
@@ -24,4 +25,20 @@ it("renders a disabled source and no save action for read-only users", async () 
   render(<AppProviders><ProjectOutputConfig projectId={12} /></AppProviders>);
   expect(await screen.findByLabelText("飞书产出表格链接")).toBeDisabled();
   expect(screen.queryByRole("button", { name: "保存产出配置" })).not.toBeInTheDocument();
+});
+
+it("keeps object-only revocation after a second refresh supersedes an in-flight output load", async () => {
+  render(<AppProviders><ProjectOutputConfig projectId={12} /></AppProviders>);
+  await screen.findByRole("button", { name: "保存产出配置" });
+  let resolveOld!: (value: ReturnType<typeof ok>) => void;
+  get.mockImplementationOnce(() => new Promise<ReturnType<typeof ok>>((resolve) => { resolveOld = resolve; }));
+  fireEvent(window, new Event(PERMISSIONS_CHANGED_EVENT));
+  await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+  get.mockResolvedValue(ok({ ...config, can_edit: false }));
+  // The global grant still exists; only this project's object eligibility changed.
+  fireEvent(window, new Event(PERMISSIONS_CHANGED_EVENT));
+  await act(async () => resolveOld(ok(config)));
+  expect(await screen.findByLabelText("飞书产出表格链接")).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "保存产出配置" })).not.toBeInTheDocument();
+  expect(put).not.toHaveBeenCalled();
 });

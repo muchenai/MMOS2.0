@@ -23,10 +23,29 @@ export function useResource<T>(loader: (signal: AbortSignal) => Promise<T>, { pr
     setState({ loading: false, error });
   }, []);
   useEffect(() => {
-    if (!refreshOnPermissionsChanged || !state.data) return;
-    window.addEventListener(PERMISSIONS_CHANGED_EVENT, reload);
-    return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, reload);
-  }, [refreshOnPermissionsChanged, state.data, reload]);
+    if (!refreshOnPermissionsChanged) return;
+    let refreshTimer: number | undefined;
+    const refresh = (event: Event) => {
+      if (denied.current) return;
+      generation.current++;
+      setState({ loading: true });
+      window.clearTimeout(refreshTimer);
+      if (event instanceof CustomEvent && event.detail?.source === "request-denied") {
+        // result() broadcasts before its promise rejects. Let the owning read/mutation
+        // enter terminal denial first; other resources still refresh next task.
+        refreshTimer = window.setTimeout(() => {
+          if (!denied.current) setRevision((n) => n + 1);
+        }, 0);
+      } else {
+        setRevision((n) => n + 1);
+      }
+    };
+    window.addEventListener(PERMISSIONS_CHANGED_EVENT, refresh);
+    return () => {
+      window.clearTimeout(refreshTimer);
+      window.removeEventListener(PERMISSIONS_CHANGED_EVENT, refresh);
+    };
+  }, [refreshOnPermissionsChanged]);
   useEffect(() => {
     // A mutation's 403 can schedule a permission refresh before deny runs.
     // Keep that denial terminal until an explicit retry instead of restoring stale data.
@@ -39,6 +58,10 @@ export function useResource<T>(loader: (signal: AbortSignal) => Promise<T>, { pr
           setState({ loading: false, data });
       },
       (error: unknown) => {
+        if (!controller.signal.aborted && refreshOnPermissionsChanged && error instanceof ApiError && [401, 403, 404].includes(error.status)) {
+          deny(error);
+          return;
+        }
         if (!controller.signal.aborted && token === generation.current)
           setState({
             loading: false,
@@ -49,7 +72,7 @@ export function useResource<T>(loader: (signal: AbortSignal) => Promise<T>, { pr
     return () => {
       controller.abort();
     };
-  }, [loader, revision]);
+  }, [loader, revision, refreshOnPermissionsChanged, deny]);
   return { ...state, reload, deny };
 }
 export function useMutation(onDenied?: (error: Error) => void) {

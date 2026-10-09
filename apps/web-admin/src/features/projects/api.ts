@@ -59,14 +59,17 @@ export async function result<T>(
   refreshOnDenied = true,
 ): Promise<T> {
   const { data, error, response } = await promise;
-  if (refreshOnDenied && response.status === 403) window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT));
-  if (!response.ok || data === undefined)
-    throw new ApiError(
+  if (!response.ok || data === undefined) {
+    const failure = new ApiError(
       response.status,
       error && typeof error === "object" && "detail" in error
         ? error.detail
         : undefined,
     );
+    if (refreshOnDenied && response.status === 403)
+      window.dispatchEvent(new CustomEvent(PERMISSIONS_CHANGED_EVENT, { detail: { source: "request-denied" } }));
+    throw failure;
+  }
   return data;
 }
 export const api = {
