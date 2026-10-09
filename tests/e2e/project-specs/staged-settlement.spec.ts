@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Browser, type BrowserContext } from "@playwright/test";
+import { mutationAndRefresh } from "./refresh-evidence";
 
 const identities = JSON.parse(readFileSync(process.env.PROJECT_E2E_FIXTURES!, "utf8"));
 const base = "/api/v1/annotation-projects/";
@@ -57,20 +58,34 @@ test("staged acceptance keeps delivery independent from invoices and receipts un
     expect((await submittedResponse).status()).toBe(200);
     await expect(firstRow.getByText("待内部审核", { exact: true })).toBeVisible();
     const pmoPage = await pmo.newPage();
+    const initialList = pmoPage.waitForRequest(request => new URL(request.url()).pathname === `${base}acceptances` && request.method() === "GET");
     await pmoPage.goto("/acceptances");
+    const listRequest = await initialList;
+    const listResponse = await listRequest.response();
+    expect(listResponse!.status()).toBe(200);
+    expect(await listResponse!.finished()).toBeNull();
+    const initialItems = await listResponse!.json();
+    expect(initialItems.items).toEqual(expect.arrayContaining([expect.objectContaining({ acceptance_id: first.acceptance_id, status: "SUBMITTED" })]));
     const reviewRow = pmoPage.getByRole("row", { name: new RegExp(`第一期-${suffix}`) });
     await reviewRow.getByRole("button", { name: "内部审核通过", exact: true }).click();
-    const reviewedResponse = pmoPage.waitForResponse(response => response.url().endsWith(`/acceptances/${first.acceptance_id}/review`) && response.request().method() === "POST");
-    await pmoPage.getByRole("dialog").getByRole("button", { name: /^确\s*认$/ }).click();
-    expect((await reviewedResponse).status()).toBe(200);
+    const reviewConfirm = pmoPage.getByRole("dialog").getByRole("button", { name: /^确\s*认$/ });
+    await expect(reviewConfirm).toBeEnabled();
+    const reviewed = await mutationAndRefresh<
+      { acceptance_id: number; status: string; project_id: number },
+      { items: { acceptance_id: number; status: string; project_id: number }[] }
+    >(pmoPage, "staged review", `${base}acceptances/${first.acceptance_id}/review`, listRequest.url(), () => reviewConfirm.click());
+    expect(reviewed.post).toMatchObject({ acceptance_id: first.acceptance_id, status: "INTERNAL_APPROVED", project_id: projectId });
+    expect(reviewed.refreshed.items).toEqual(expect.arrayContaining([expect.objectContaining({ acceptance_id: first.acceptance_id, status: "INTERNAL_APPROVED", project_id: projectId })]));
     await expect(reviewRow.getByText("待客户确认", { exact: true })).toBeVisible();
     await reviewRow.getByRole("button", { name: "登记客户确认", exact: true }).click();
     const dialog = pmoPage.getByRole("dialog");
     await dialog.getByLabel("客户确认凭证链接", { exact: true }).fill("https://example.com/customer-batch1");
     await dialog.getByLabel("客户确认日期", { exact: true }).fill(today);
-    const confirmedResponse = pmoPage.waitForResponse(response => response.url().endsWith(`/acceptances/${first.acceptance_id}/confirm`) && response.request().method() === "POST");
-    await dialog.getByRole("button", { name: /^确\s*认$/ }).click();
-    expect((await confirmedResponse).status()).toBe(200);
+    const confirmed = await mutationAndRefresh<
+      { acceptance_id: number; status: string }, { items: { acceptance_id: number; status: string }[] }
+    >(pmoPage, "staged confirm", `${base}acceptances/${first.acceptance_id}/confirm`, listRequest.url(), () => dialog.getByRole("button", { name: /^确\s*认$/ }).click());
+    expect(confirmed.post).toMatchObject({ acceptance_id: first.acceptance_id, status: "ACCEPTED" });
+    expect(confirmed.refreshed.items).toEqual(expect.arrayContaining([expect.objectContaining({ acceptance_id: first.acceptance_id, status: "ACCEPTED" })]));
     await expect(reviewRow.getByText("客户已确认", { exact: true })).toBeVisible();
     expect((await project()).status).toBe("OPERATING");
     await delivery("FINAL_REVIEW", { scope_complete: true }, 409);

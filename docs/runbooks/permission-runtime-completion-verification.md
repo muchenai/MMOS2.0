@@ -15,8 +15,10 @@ The exact business catalog contains 86 integrated operations: annotation 67, HR 
 organization 9, IAM 2 and audit 2. Eight historical read-only definitions make 94
 catalog entries. Converter coverage is the exact business-code set, version
 `retained-execution-files.v3`, not a count-only bypass. Fresh/full migrations remain
-LEGACY and create no roles/bindings/scopes. They preserve ContentType/Permission IDs,
-historical grants, login bindings and business records; no old migration was edited.
+LEGACY and create no roles/bindings/scopes. The owned upgrade verifier proves the
+specific baseline Permission/ContentType rows, seeded grant edges and business rows
+listed below survive; it does not prove historical login-binding preservation.
+No old migration was edited.
 
 GRANULAR enforces quotation, customer maintenance, permission-read/person-link,
 audit self/full, execution/output configuration, recruitment/retry, controlled-file
@@ -100,9 +102,14 @@ cohort's database. Pytest cleanup is checked separately before handoff.
 `tests/e2e/verify-runtime-migrations.py` creates exact absent randomly named owned
 local databases, validates PostgreSQL 18 first, and drops only its own database
 after proving current ownership. It reads migration targets from pinned Git trees,
-uses the full final leaf graph, and asserts old model fields/IDs, Permission and
-ContentType IDs, role/group/direct grant edges, bindings/scopes, login/person links
-and historical business facts survive. MigrationExecutor omits `post_migrate`;
+uses the full final leaf graph, and compares all historical fields of the baseline
+Permission and ContentType rows, plus its one seeded User, Person, Group, RoleProfile,
+AuthorizationBinding, PermissionScope, Customer, Project and AcceptanceBatch. It also
+checks the seeded user's group/direct permission edges, group/role permission edges
+and scope's permission ID. Those exact rows/edges are proven, not arbitrary historical
+records. No LoginGrant, FeishuIdentity, LegacyFeishuIdentity or UserPersonLink was
+seeded/snapshotted; their applied-history preservation remains unproven by this verifier.
+MigrationExecutor omits `post_migrate`;
 the verifier explicitly creates historical model permissions as an actual baseline
 `migrate` command would, before capturing IDs/data and upgrading.
 
@@ -173,20 +180,20 @@ After the call-local performance repair, the seven-case GRANULAR run finished
 was increased. V2 and retained had concrete remaining test-target issues (default
 billing tab and overlapping dropdown options) and were rechecked separately.
 
-Two existing cases remain explicitly **not passed** and were not repeatedly retried:
+Before round 1, two existing cases were explicitly **not passed**:
 
-- `tests/e2e/project-specs/pmo-todos.spec.ts:118`: after the independent PMO
+- `tests/e2e/project-specs/pmo-todos.spec.ts:115` at `f19ccf2` (now `:139`): after the independent PMO
   `POST /api/v1/approvals/todos/6/review` returned 200, expected `已通过`; actual
   page snapshot remained the main loading skeleton. The previous detail GET returned
   200, but no subsequent completed detail GET was recorded before assertion failure.
-- `tests/e2e/project-specs/staged-settlement.spec.ts:66`: after
+- `tests/e2e/project-specs/staged-settlement.spec.ts:66` at `f19ccf2` (now `:79`): after
   `POST /api/v1/annotation-projects/acceptances/4/review` returned 200, expected the
   row's `待客户确认`; actual acceptance workbench remained loading (empty statistic
   placeholders, loading project selector and skeleton instead of rows). The review
   response succeeded; the subsequent list render was not proven complete.
 
-These are unresolved integrated browser limits, not proven flaky tests or proven
-domain authorization failures. Final review must assess the loading/response sequence
+These were unresolved integrated browser limits, not proven flaky tests or proven
+domain authorization failures. The bounded round-1 evidence below assesses the loading/response sequence
 and readiness before release; passed API mutations do not substitute for these UI
 assertions. Individual request durations were not instrumented in that run, so only
 the displayed assertion timeout is claimed (5s), not a fabricated endpoint duration.
@@ -200,8 +207,8 @@ role/binding preview/save, ordinary read-only configuration, person-link save,
 audit self/full/deny-self union semantics, role removal and four direct API403s.
 V2 proves controlled uploads, actual quotation approval, submit/independent review,
 delivery completion, continued prior-stage approval, and real UI `complete-zero`200.
-PMO/staged remain the two explicitly unresolved cases above; the browser suite is
-not all green. V2 billing does have a frontend entry:
+At that point PMO/staged remained the two explicitly unresolved cases above; that
+browser run was not all green. V2 billing does have a frontend entry:
 `InvoiceLedger` defaults to real invoices in GRANULAR and offers the existing
 `开票事项` tab; that tab contains `BillingRequests`/zero-amount processing. Earlier
 missing-UI suspicion was disproved by bounded source inspection, without UI/domain
@@ -222,7 +229,71 @@ real grant, historical migration, 4175 server, other checkout/index, push or dep
 was touched. Final backend Ruff: all checks passed/414 files formatted; runner
 files separately all checks passed/three files formatted; `git diff --check` passed.
 
-Handoff is **verified development artifacts with two browser readiness limits**, not
-a completed release/cutover gate. Final read-only review and resolution/acceptance of
-those limits, moving-main integration and protected target-environment preview are
-required before any real deployment or cutover.
+Handoff is development verification evidence, not a completed release/cutover gate.
+Final read-only review, moving-main integration and protected target-environment
+preview remain required before any real deployment or cutover. Original full failures
+remain recorded even when their affected tests later pass.
+
+## Task 3 review repair round 1 — base `f19ccf2`
+
+Review Important 1–2 are repaired in tests, not by changing business state/UI or
+authorization. The visible/enabled approval control establishes initial detail
+readiness; the todo ID comes from the current URL. `mutationAndRefresh` registers
+the exact POST and a new exact-ID GET **request** before the click, binds the response
+to that request object, and awaits both complete transfers and JSON bodies. The test
+asserts APPROVED task/application IDs, nonzero approved project linkage and no review
+actions before the real `已通过` UI (`pmo-todos.spec.ts:139`). The top-level task
+`project_id` remains null because the submission snapshot predates project creation;
+the live application project ID must match the POST receipt.
+
+Staged review first awaits the initial list body and exact submitted acceptance row,
+then binds the new same-path/same-query GET before confirmation. POST and fresh list
+must agree on exact acceptance/project IDs and INTERNAL_APPROVED before real
+`待客户确认` (`staged-settlement.spec.ts:79`). Customer confirmation similarly checks
+ACCEPTED then real `客户已确认`; financial, guarded lifecycle and final `已结项`
+assertions remain. Logs contain only labels, methods, paths, status, relative start/
+finished milliseconds and a fixed failure event: no headers/body/query/credentials.
+No sleeps, retries, timeout increases, API substitutes or dependency changes.
+
+Exact bounded browser commands:
+
+- `uv run --project apps/erp-server python tests/e2e/run-project-e2e.py --mode GRANULAR pmo-todos.spec.ts -g 'PM review'`: first 1 failed, test 57.3s. Refreshed APPROVED body/actions/UI and failed-trial retrospective/direct-initiation passed; newly reached old `QUOTING` assertion failed with actual `WAITING_QUOTE` at `:185`. Original failure evidence retained here, not called flaky.
+- Pinned `54dc1e6` `trials.py:302` and current `trials.py:349` both choose WAITING_QUOTE on V2 trial SUCCESS (QUOTING only V1). Current `project_status.py:11` defines 待报价; pinned/current `quotations.py:153` transitions QUOTING upon quotation submission. Controller approved correcting only that obsolete expected enum. Same exact PMO command then **1 passed**, test 1.1m/run 1.2m, including final project-list UI and INITIATED exclusion. Business state was not modified.
+- `uv run --project apps/erp-server python tests/e2e/run-project-e2e.py staged-settlement.spec.ts -g 'staged acceptance keeps delivery'`: **LEGACY 1 passed**, test 38.3s/run 42.4s; **GRANULAR 1 passed**, test 28.5s/run 32.7s. All downstream assertions completed; no further browser runs.
+
+Sanitized timings below are milliseconds from each action observer registration,
+not fabricated endpoint latency. All completed responses were HTTP 200 and body
+assertions passed; no requestfailed event occurred.
+
+| Mode/action | POST start→finished | Fresh GET start→finished | Proven fresh state |
+| --- | --- | --- | --- |
+| First PMO GRANULAR approve | 54→3561 | 3577→8357 | task 2/application 6 APPROVED, linked project, can_review=false; UI passed before downstream stale enum failure |
+| Final PMO GRANULAR approve | 56→3402 | 3422→7646 | same exact-ID/linkage/status checks, real UI and rest of workflow passed |
+| LEGACY staged review | 425→1011 | 1029→1631 | exact acceptance 1/project 1 INTERNAL_APPROVED |
+| LEGACY staged confirm | 420→705 | 720→1088 | exact acceptance 1 ACCEPTED |
+| GRANULAR staged review | 404→1616 | 1636→3315 | exact acceptance 1/project 1 INTERNAL_APPROVED |
+| GRANULAR staged confirm | 429→1173 | 1192→2433 | exact acceptance 1 ACCEPTED |
+
+Minor 5 targeted command from backend:
+`POSTGRES_DB=mmos_runtime_task3_review_20261009 uv run pytest -o addopts='--strict-markers' -q tests/test_granular_hr_organization.py::test_directory_and_account_sync_require_full_conjunction_and_ignore_old_grants tests/test_granular_hr_organization.py::test_directory_sync_full_grants_then_denial_revoke_both_entrypoints tests/test_granular_hr_organization.py::test_capabilities_apply_view_intersection_but_assignment_api_keeps_exception`
+→ **17 passed, 19.26s**. Two same-actor capability assertions added to existing
+full-conjunction/deny test prove true before deny and false next call after deny.
+All 15 missing-right cases and view intersections remain unchanged.
+
+`pnpm --filter @mmos/web-admin lint` and `pnpm --filter @mmos/web-admin exec tsc --noEmit`
+passed. Additional affected E2E typecheck passed via the installed web compiler:
+`pnpm --filter @mmos/web-admin exec tsc --noEmit --target ES2022 --module ESNext --moduleResolution bundler --types node --skipLibCheck '../../tests/e2e/project-specs/refresh-evidence.ts' '../../tests/e2e/project-specs/pmo-todos.spec.ts' '../../tests/e2e/project-specs/staged-settlement.spec.ts'`.
+An earlier attempt through `@mmos/e2e` failed because that package has no `tsc` binary;
+no dependency was added. Exact touched Python Ruff check passed; initial format-check
+found mixed CRLF/LF, exact-file mechanical format then check passed. `git diff --check`
+passed. The original full-suite and deferred warning evidence above remains unchanged.
+
+Read-only exact round-1 cleanup proved absent: uncreated base
+`mmos_runtime_task3_review_20261009`, derived `test_mmos_granular_bb2b5eb2607fcf844b36`,
+and four runner-owned DBs `erp_e2e_5a0876bb024e4750b9c2d47e05b9c6c4`,
+`erp_e2e_35448fdfb9e947afb76765427b2f07a7`, `erp_e2e_76c81f5c59d24881815cbb8fc390ea85`,
+`erp_e2e_5caa377ca4534743b4f276125428c234`. Each browser runner removed credentials
+and independently verified its owned DB absent. No business DB/real grants/main
+integration/push/deploy occurred. Minor 3 proof is deliberately narrowed above:
+historical login/identity/person-link preservation still needs separate applied-history
+evidence before that claim can be made; this bounded repair did not expand verifier scope.

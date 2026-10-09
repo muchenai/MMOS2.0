@@ -330,6 +330,7 @@ def test_directory_and_account_sync_require_full_conjunction_and_ignore_old_gran
 def test_directory_sync_full_grants_then_denial_revoke_both_entrypoints(ctx):
     grant(ctx, *FULL15)
     assert iam.directory_sync_eligible(ctx.actor)
+    assert capabilities(ctx.actor)["manage_directory_sync"] is True
     assert request_directory_sync(ctx.actor, enqueue=False).status == "PENDING"
     assert (
         iam.sync_directory_accounts(
@@ -339,6 +340,7 @@ def test_directory_sync_full_grants_then_denial_revoke_both_entrypoints(ctx):
     )
     grant_operation(ctx.person, "organization.reparent_department", effect="deny")
     assert not iam.directory_sync_eligible(ctx.actor)
+    assert capabilities(ctx.actor)["manage_directory_sync"] is False
     with pytest.raises(PermissionDenied):
         request_directory_sync(ctx.actor, enqueue=False)
 
