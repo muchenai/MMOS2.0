@@ -1,6 +1,6 @@
 import { legacyCapabilities } from "../../test/fixtures";
 import { Suspense } from "react";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppRoutes } from "../../app/AppRoutes";
 import type { Capabilities } from "./api";
@@ -149,6 +149,43 @@ it("requests the next server page", async () => {
     expect.objectContaining({ params: { query: { offset: 20, limit: 20 } } }),
   ));
   expect(await screen.findByText("13")).toBeInTheDocument();
+});
+
+it("filters trial status on the server and resets pagination when selecting or clearing", async () => {
+  get.mockImplementation((_path, config) => {
+    const { status, offset } = config.params.query;
+    return Promise.resolve(ok({
+      count: 21,
+      items: [{ ...trialItem, project_name: status ? "筛选后项目" : `全部项目-${offset}`,
+        status: status ?? "IN_PROGRESS", can_record_result: !status }],
+    }));
+  });
+  render(<TrialsList navigate={vi.fn()} />);
+  await screen.findByText("全部项目-0");
+  fireEvent.click(screen.getByRole("listitem", { name: "2" }));
+  await screen.findByText("全部项目-20");
+
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "试标状态" }));
+  fireEvent.click(await screen.findByRole("option", { name: "试标成功" }));
+  await screen.findByText("筛选后项目");
+  expect(get).toHaveBeenLastCalledWith(
+    "/api/v1/annotation-projects/trials",
+    expect.objectContaining({ params: { query: { offset: 0, limit: 20, status: "SUCCEEDED" } } }),
+  );
+  expect(screen.queryByText("全部项目-20")).not.toBeInTheDocument();
+  expect(within(screen.getByRole("table")).getByText("试标成功")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("listitem", { name: "2" }));
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(
+    "/api/v1/annotation-projects/trials",
+    expect.objectContaining({ params: { query: { offset: 20, limit: 20, status: "SUCCEEDED" } } }),
+  ));
+  fireEvent.click(screen.getByRole("button", { name: "清除条件" }));
+  await screen.findByText("全部项目-0");
+  expect(get).toHaveBeenLastCalledWith(
+    "/api/v1/annotation-projects/trials",
+    expect.objectContaining({ params: { query: { offset: 0, limit: 20 } } }),
+  );
 });
 
 it("clears old rows while a denied page is loading", async () => {

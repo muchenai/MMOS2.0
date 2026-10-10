@@ -9,6 +9,7 @@ from . import services
 from .acceptance_api import router as acceptance_router
 from .delivery_api import router as delivery_router
 from .execution_recruitment_api import router as execution_recruitment_router
+from .models import TrialStatus
 from .notification_api import router as notification_router
 from .personnel_schemas import ProjectPersonnelOut
 from .project_status import ProjectStatus
@@ -213,8 +214,8 @@ def trial_detail(request, project_id: int):
 
 
 @router.get("trials", response={200: TrialPage, **ERRORS})
-def trials(request, offset: Offset = 0, limit: Limit = 50):
-    return services.trials(request.auth, offset=offset, limit=limit)
+def trials(request, offset: Offset = 0, limit: Limit = 50, status: TrialStatus | None = None):
+    return services.trials(request.auth, offset=offset, limit=limit, status=status)
 
 
 @router.post("trials/{trial_id}/result", response={200: TrialOut, **ERRORS})

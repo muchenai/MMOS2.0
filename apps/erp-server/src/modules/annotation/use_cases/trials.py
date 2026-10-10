@@ -136,7 +136,7 @@ def _trial_result(trial, actor=None):
     return result
 
 
-def trials(actor, *, offset=0, limit=50):
+def trials(actor, *, offset=0, limit=50, status=None):
     rows = (
         ProjectTrial.objects.filter(project__in=visible_projects(actor))
         .select_related("project")
@@ -144,6 +144,10 @@ def trials(actor, *, offset=0, limit=50):
     )
     if business_permissions_enabled():
         rows = scoped_rows(actor, rows, "annotation.view_trial", "project__pm_id")
+    if status is not None:
+        if status not in TrialStatus.values:
+            raise HttpError(422, "试标状态不合法")
+        rows = rows.filter(status=status)
     return {
         "count": rows.count(),
         "items": [

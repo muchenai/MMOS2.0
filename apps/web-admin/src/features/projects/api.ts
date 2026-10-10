@@ -193,7 +193,7 @@ export const api = {
     result(erpApi.GET("/api/v1/annotation-projects/applications", { params: { query }, signal })),
   applicationCandidates: (query: Query, signal: AbortSignal) =>
     result(erpApi.GET("/api/v1/annotation-projects/applications/candidates", { params: { query }, signal })),
-  trials: (query: { offset: number; limit: number }, signal: AbortSignal) =>
+  trials: (query: { offset: number; limit: number; status?: Schema["TrialStatus"] }, signal: AbortSignal) =>
     result(erpApi.GET("/api/v1/annotation-projects/trials", { params: { query }, signal })),
   trial: (project_id: number, signal: AbortSignal) =>
     result(
