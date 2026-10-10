@@ -20,7 +20,7 @@
 
 | 层级 | 选型 |
 | --- | --- |
-| 管理端 | Node.js 22.21.1、pnpm 10.27.0、React 19.2、TypeScript 5.9、Vite 7.3.6、Ant Design 6 |
+| 管理端 | Node.js 22.22.2、pnpm 10.27.0、React 19.2、TypeScript 5.9、Vite 7.3.6、Ant Design 6 |
 | ERP 后端 | Python 3.13、Django 5.2.17、Django Ninja 1.7、Django ORM |
 | 数据与异步 | PostgreSQL 18、Redis 8、Celery 5.6 |
 | 登录 | Django Session、HttpOnly Cookie、CSRF、飞书 OAuth/SSO |
@@ -68,7 +68,7 @@ apps/erp-server/src/modules/
 
 ## 本地启动
 
-前置条件：Node.js 22.21.1、pnpm 10.27.0、Python 3.13.13（由 uv 管理）、uv 0.11.14 和 Docker。
+前置条件：Node.js 22.22.2、pnpm 10.27.0、Python 3.13.13（由 uv 管理）、uv 0.11.14 和 Docker。
 
 ```bash
 cp .env.example .env
@@ -122,6 +122,13 @@ cd apps/erp-server && uv run pytest
 pnpm test:e2e
 pnpm test:e2e:project
 ```
+
+日常前端开发可运行 `pnpm test:web:changed`，只验证未提交改动影响到的测试；
+提交、合并及 CI 仍运行 `pnpm test:web` 全量回归。
+`pnpm test:web:profile` 执行全量测试并生成 `scratch/test-results/frontend.json` 耗时报告。
+测试环境固定使用 jsdom 30.1.0，Node 补丁版本同步固定为 22.22.2，详见
+[前端测试与性能说明](docs/runbooks/frontend-testing.md)。
+pnpm 会按 `pnpm-workspace.yaml` 自动准备并使用该 Node 运行仓库脚本；首次使用需联网。
 
 ## 工程边界
 

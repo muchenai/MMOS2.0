@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
 import { App } from "../../app/App";
 import { projectFixture } from "../../test/fixtures";
+import { finishModalClose } from "../../test/finishModalClose";
 import { AcceptanceActions } from "./AcceptanceActions";
 import { AcceptanceTable } from "./AcceptancePage";
 import { FinanceEditor, ReverseButton } from "./FinanceEditor";
@@ -112,7 +113,9 @@ it("closes acceptance confirmation after its exact action is revoked", async () 
   const props = { onChanged: vi.fn(), onDenied: vi.fn() };
   const view = render(<AppProviders><AcceptanceActions {...props} batch={{ ...batch, can_approve: true, can_review: true }} /></AppProviders>);
   fireEvent.click(screen.getByRole("button", { name: "内部审核通过" }));
+  const dialog = screen.getByRole("dialog");
   view.rerender(<AppProviders><AcceptanceActions {...props} batch={batch} /></AppProviders>);
+  await finishModalClose(dialog);
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(post).not.toHaveBeenCalled();
 });
@@ -130,7 +133,9 @@ it("closes receipt creation when nested allocation authority is revoked", async 
   const view = render(<FinanceEditor {...props} canAllocate />);
   fireEvent.click(screen.getByText("登记收款"));
   fireEvent.click(screen.getByText("添加分配"));
+  const dialog = screen.getByRole("dialog");
   view.rerender(<FinanceEditor {...props} canAllocate={false} />);
+  await finishModalClose(dialog);
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(post).not.toHaveBeenCalled();
 });

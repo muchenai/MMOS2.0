@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
+import { finishModalClose } from "../../test/finishModalClose";
 import { ProjectLifecycle } from "./ProjectLifecycle";
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }));
@@ -70,7 +71,9 @@ it("closes an open confirmation after the server action is revoked", async () =>
   const view = render(<AppProviders><ProjectLifecycle {...props} actions={["START"]} /></AppProviders>);
   fireEvent.click(await screen.findByRole("button", { name: "开始执行" }));
   fireEvent.change(screen.getByLabelText("操作说明"), { target: { value: "开始交付" } });
+  const dialog = screen.getByRole("dialog");
   view.rerender(<AppProviders><ProjectLifecycle {...props} actions={[]} /></AppProviders>);
+  await finishModalClose(dialog);
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(post).not.toHaveBeenCalled();
 });
