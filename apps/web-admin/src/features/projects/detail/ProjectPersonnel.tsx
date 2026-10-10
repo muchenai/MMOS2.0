@@ -5,7 +5,7 @@ import { useResource } from "../useResource";
 import { ResourceState } from "../ResourceState";
 
 export function ProjectPersonnel({ projectId, onDenied }: { projectId: number; onDenied: (error: Error) => void }) {
-  const state = useResource(useCallback((signal: AbortSignal) => api.projectPersonnel(projectId, signal), [projectId]));
+  const state = useResource(useCallback((signal: AbortSignal) => api.projectPersonnel(projectId, signal), [projectId]), { refreshOnPermissionsChanged: true });
   useEffect(() => {
     if (state.error instanceof ApiError && [401, 403, 404].includes(state.error.status)) onDenied(state.error);
   }, [state.error, onDenied]);

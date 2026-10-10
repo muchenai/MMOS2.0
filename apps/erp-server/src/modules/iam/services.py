@@ -19,6 +19,7 @@ from modules.integration.services import AUTHORIZE_URL, FeishuError, FeishuOAuth
 from modules.organization.services import lock_structure_mutation
 
 from .models import FeishuIdentity, LoginGrant, OAuthAttempt, User
+from .permission_catalog import business_permission_dependencies  # noqa: F401
 from .use_cases.authorization import (  # noqa: F401
     authorization_events,
     authorization_explain,
@@ -28,9 +29,24 @@ from .use_cases.authorization import (  # noqa: F401
     authorization_save,
     authorization_state,
 )
-from .use_cases.directory_accounts import sync_directory_accounts  # noqa: F401
+from .use_cases.business_authorization import (  # noqa: F401
+    audit_permission_scope,
+    business_has_permission,
+    business_permission_catalog,
+    business_permission_scope,
+    business_permissions_enabled,
+    require_business_permission,
+)
+from .use_cases.directory_accounts import (  # noqa: F401
+    directory_sync_eligible,
+    sync_directory_accounts,
+)
 from .use_cases.display_names import attach_user_names, user_display_names  # noqa: F401
 from .use_cases.hr_roles import initialize_hr_roles  # noqa: F401
+from .use_cases.permission_conversion import (  # noqa: F401
+    apply_permission_conversion,
+    preview_permission_conversion,
+)
 from .use_cases.person_links import (  # noqa: F401
     active_person_id,
     link_person,

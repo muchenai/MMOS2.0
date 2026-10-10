@@ -13,6 +13,10 @@ from ..models import FeishuIdentity, LoginGrant, User, UserPersonLink
 
 
 def require_link_admin(actor):
+    from .business_authorization import business_permissions_enabled, require_business_permission
+
+    if business_permissions_enabled():
+        return require_business_permission(actor, "iam.manage_person_links")
     if not actor.is_active or not actor.has_perm("iam.manage_person_links"):
         raise PermissionDenied
 

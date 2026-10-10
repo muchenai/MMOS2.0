@@ -30,6 +30,7 @@ function AcceptanceTodo({ task, navigate, reload, deny }: { task: Schema["Accept
   const attachmentId = Number(snapshot.acceptance_file_id ?? task.acceptance.acceptance_file_id ?? 0);
   const documentUrl = value("acceptance_url", task.acceptance.acceptance_url || "");
   const review = (decision: "APPROVE" | "RETURN") => {
+    if (!task.can_review || !(decision === "APPROVE" ? task.acceptance.can_approve : task.acceptance.can_return)) return;
     const reason = (form.getFieldValue("reason") || "").trim();
     if (decision === "RETURN" && !reason) { form.setFields([{ name: "reason", errors: ["请填写退回原因"] }]); return; }
     const start = form.getFieldValue("period_start") || "";
@@ -55,22 +56,24 @@ function AcceptanceTodo({ task, navigate, reload, deny }: { task: Schema["Accept
     <Typography.Title level={4}>处理记录</Typography.Title>
     <Table rowKey="id" size="small" pagination={false} dataSource={task.acceptance.revisions} columns={[{ title: "时间", dataIndex: "recorded_at", render: date }, { title: "动作", dataIndex: "action" }, { title: "原因", dataIndex: "reason" }]} />
     {mutation.error && <Alert type="error" showIcon title={mutation.error.message} />}
-    {task.can_review && <Form form={form} layout="vertical" initialValues={{ period_start: task.acceptance.period_start || "", period_end: task.acceptance.period_end || "" }} disabled={mutation.pending}>
+    {task.can_review && (task.acceptance.can_approve || task.acceptance.can_return) && <Form form={form} layout="vertical" initialValues={{ period_start: task.acceptance.period_start || "", period_end: task.acceptance.period_end || "" }} disabled={mutation.pending}>
       <Space wrap><Form.Item name="period_start" label="审核调整开始日期"><Input type="date" /></Form.Item><Form.Item name="period_end" label="审核调整结束日期"><Input type="date" /></Form.Item></Space>
       <Form.Item name="reason" label="处理原因" extra="退回时必填；修改周期时请说明原因。"><Input.TextArea rows={3} maxLength={1000} /></Form.Item>
-      <Space><Button type="primary" loading={mutation.pending} disabled={mutation.pending} onClick={() => review("APPROVE")}>通过验收</Button><Button danger loading={mutation.pending} disabled={mutation.pending} onClick={() => review("RETURN")}>退回验收</Button></Space>
+      <Space>{task.acceptance.can_approve && <Button type="primary" loading={mutation.pending} disabled={mutation.pending} onClick={() => review("APPROVE")}>通过验收</Button>}{task.acceptance.can_return && <Button danger loading={mutation.pending} disabled={mutation.pending} onClick={() => review("RETURN")}>退回验收</Button>}</Space>
     </Form>}
   </ObjectDetailPage>;
 }
 
 function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => void }) {
-  const state = useResource(useCallback((signal: AbortSignal) => todoApi.detail(id, signal), [id]));
+  const state = useResource(useCallback((signal: AbortSignal) => todoApi.detail(id, signal), [id]), { refreshOnPermissionsChanged: true });
   const mutation = useMutation(state.deny);
   const [form] = Form.useForm<{ reason: string }>();
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   const task = state.data;
   if (isAcceptance(task)) return <AcceptanceTodo task={task} navigate={navigate} reload={state.reload} deny={state.deny} />;
   const quotationTask = isQuotation(task);
+  const canApprove = isQuotation(task) || task.application.can_approve;
+  const canReturn = isQuotation(task) || task.application.can_return;
   const subjectVersion = isQuotation(task) ? task.quotation.version : task.application.version;
   const records = isQuotation(task) ? task.quotation.events.filter(event => ["APPROVE", "RETURN"].includes(event.action)).map(event => ({ round: task.round, decided_at: event.recorded_at, decision: event.action === "APPROVE" ? "APPROVED" : "RETURNED", reviewer_id: event.actor_id, reviewer_name: event.actor_name, reason: event.reason })) : task.application.review_history;
   const snapshotLabels: Record<string, string> = { ...labels, ...(quotationTask ? { pricing_method: "计价方式", unit_price: "单价（CNY）", project_plan: "项目计划", theoretical_output: "理论产值", profit_url: "理论利润测算表", profit_file_id: "理论利润测算表附件" } : {}) };
@@ -104,9 +107,9 @@ function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => 
       { title: "原因", dataIndex: "reason" },
     ]} />
     {mutation.error && <Alert type="error" showIcon title={mutation.error.message} />}
-    {task.can_review && <Form form={form} layout="vertical" disabled={mutation.pending}>
+    {task.can_review && (canApprove || canReturn) && <Form form={form} layout="vertical" disabled={mutation.pending}>
       <Form.Item name="reason" label="处理原因" extra="退回时必填；通过时可填写审核意见。"><Input.TextArea rows={3} maxLength={1000} /></Form.Item>
-      <Space><Button type="primary" loading={mutation.pending} disabled={mutation.pending} onClick={() => review("APPROVE")}>{quotationTask ? "通过报价" : "通过并立项"}</Button><Button danger loading={mutation.pending} disabled={mutation.pending} onClick={() => review("RETURN")}>{quotationTask ? "退回报价" : "退回申请"}</Button></Space>
+      <Space>{canApprove && <Button type="primary" loading={mutation.pending} disabled={mutation.pending} onClick={() => review("APPROVE")}>{quotationTask ? "通过报价" : "通过并立项"}</Button>}{canReturn && <Button danger loading={mutation.pending} disabled={mutation.pending} onClick={() => review("RETURN")}>{quotationTask ? "退回报价" : "退回申请"}</Button>}</Space>
     </Form>}
   </ObjectDetailPage>;
 }
@@ -114,7 +117,7 @@ function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => 
 function TodoList({ navigate }: { navigate: (path: string) => void }) {
   const [tab, setTab] = useState<TodoTab | "NOTIFICATIONS">("PENDING");
   const [page, setPage] = useState(1);
-  const state = useResource(useCallback((signal: AbortSignal) => tab === "NOTIFICATIONS" ? Promise.resolve({ count: 0, items: [] }) : todoApi.list(tab, (page - 1) * 20, signal), [tab, page]));
+  const state = useResource(useCallback((signal: AbortSignal) => tab === "NOTIFICATIONS" ? Promise.resolve({ count: 0, items: [] }) : todoApi.list(tab, (page - 1) * 20, signal), [tab, page]), { refreshOnPermissionsChanged: true });
   return <EntityListPage title="待办中心" description="查看立项、报价、验收审核及项目通知。">
     <Tabs activeKey={tab} onChange={(value) => { setTab(value as TodoTab | "NOTIFICATIONS"); setPage(1); }} items={[{ key: "PENDING", label: "待我处理" }, { key: "HANDLED", label: "我已处理" }, { key: "INITIATED", label: "我发起的" }, { key: "NOTIFICATIONS", label: "项目通知" }]} />
     {tab === "NOTIFICATIONS" ? <ProjectNotifications navigate={navigate} /> : <>

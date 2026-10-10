@@ -8,26 +8,29 @@ import { useMutation } from "./useResource";
 
 export function ProjectEdit({
   project,
+  category,
   onSaved,
   onDenied,
   onCancel,
 }: {
   project: Project;
-  manageAll: boolean;
+  category?: "basics" | "progress";
+  manageAll?: boolean;
   onSaved: () => void;
   onDenied: (error: Error) => void;
   onCancel: () => void;
 }) {
   const mutation = useMutation(onDenied);
-  const fields: Field[] = [
+  const basics: Field[] = [
     ...projectFields.filter((field) => field.name !== "purpose"),
     { name: "terminal", label: "终端", max: 200 },
     { name: "customer_manager", label: "客户经理", max: 200 },
     { name: "project_tag", label: "项目标签", max: 1000 },
     { name: "risk_level", label: "风险等级", kind: "select", options: [
       { value: "LOW", label: "低" }, { value: "MEDIUM", label: "中" }, { value: "HIGH", label: "高" },
-    ] }, ...progressFields,
+    ] },
   ];
+  const fields = category === "progress" ? progressFields : category === "basics" ? basics : [...basics, ...progressFields];
   const roles = [
     ["pa", "PA"], ["qa_lead", "QA 负责人"], ["deputy_pm", "代理 PM"], ["mentor_pm", "带教 PM"],
   ] as const;
@@ -42,7 +45,7 @@ export function ProjectEdit({
           () =>
             api.update(project.project_id, {
               ...pickFields(fields, values),
-              ...Object.fromEntries(roles.map(([role]) => [`${role}_id`, values[`${role}_id`] ?? null])),
+              ...(category === "progress" ? {} : Object.fromEntries(roles.map(([role]) => [`${role}_id`, values[`${role}_id`] ?? null]))),
               version: project.version,
             }),
           onSaved,
@@ -51,7 +54,7 @@ export function ProjectEdit({
     >
       <div className="requirement-fields-grid">
       <FieldInputs fields={fields} compact />
-      {roles.map(([role, label]) => <Form.Item key={role} name={`${role}_id`} label={label}>
+      {category !== "progress" && roles.map(([role, label]) => <Form.Item key={role} name={`${role}_id`} label={label}>
         <RemoteSelect kind="people" initialLabel={project[`${role}_name`]} loadOptions={loadPeople} />
       </Form.Item>)}
       </div>

@@ -2,10 +2,13 @@ import { fireEvent, render, screen, within, waitFor } from "@testing-library/rea
 import { beforeEach, expect, it, vi } from "vitest";
 import { ProjectDetail } from "./ProjectDetail";
 import type { Project } from "./api";
+import { projectFixture } from "../../test/fixtures";
 
 const { get, patch } = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, PATCH: patch } }));
 const project: Project = {
+  ...projectFixture,
+  can_view_history: true, can_view_trial: true,
   terminal: "", customer_manager: "", project_tag: "", pa_name: "", qa_lead_name: "", deputy_pm_name: "", mentor_pm_name: "",
   project_id: 42, project_code: "P-0042", project_name: "真实语音项目", customer_id: 2,
   customer_name: "客户甲", pm_id: 8, pm_name: "李明", requirement_id: 9, requirement_name: "语音需求",
@@ -18,10 +21,9 @@ const project: Project = {
 };
 
 it.each([["OPERATING", "PAUSE", "项目暂停"], ["PAUSED", "RESUME", "项目恢复"]])("shows the permitted %s action once in the detail header", async (status, action, label) => {
-  get.mockImplementation(async (path: string) => ({ data: path.endsWith("/personnel") ? [] : path.endsWith("/settlement-summary")
-    ? { project_version: 3, lifecycle_actions: [action] }
+  get.mockImplementation(async (path: string) => ({ data: path.endsWith("/personnel") ? []
     : path.endsWith("/history") ? { application: null, statuses: [], operations: [] }
-      : { ...project, can_edit: true, status }, response: new Response() }));
+      : { ...project, can_edit: true, status, lifecycle_actions: [action] }, response: new Response() }));
   render(<ProjectDetail id={42} manageAll={false} navigate={vi.fn()} />);
   const button = await screen.findByRole("button", { name: label }, { timeout: 5000 });
   expect(button.closest(".pd-screen-actions")).not.toBeNull();

@@ -11,9 +11,9 @@ from .trial_resource_access import lock_active_trial, require_trial_resource_edi
 
 @transaction.atomic
 def create_trial_recruitment_request(actor, trial_id, data):
-    require_trial_resource_editor(actor)
+    require_trial_resource_editor(actor, "request_trial_recruitment")
     payload = validated(TrialRecruitmentInput, data)
-    project, trial = lock_active_trial(actor, trial_id)
+    project, trial = lock_active_trial(actor, trial_id, "request_trial_recruitment")
     application = get_object_or_404(ProjectInitiationRequest, project=project)
     return hr_services.create_trial_recruitment(
         actor=actor,

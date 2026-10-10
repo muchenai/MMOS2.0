@@ -1,7 +1,12 @@
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404
 
-from modules.iam.services import active_person_id, project_has_permission, project_permission_scope
+from modules.iam.services import (
+    active_person_id,
+    business_permissions_enabled,
+    project_has_permission,
+    project_permission_scope,
+)
 
 from ..models import ProjectQuote, ProjectTrial
 from ..pricing import PricingMethod
@@ -175,7 +180,8 @@ def quotation_authorization(actor):
         "person_id": active_person_id(actor),
         "write": project_permission_scope(actor, "annotation.change_quotation"),
         "review": project_permission_scope(actor, "annotation.review_quotation"),
-        "pmo": project_has_permission(actor, "annotation.manage_all_projects"),
+        "pmo": business_permissions_enabled()
+        or project_has_permission(actor, "annotation.manage_all_projects"),
     }
 
 
@@ -416,11 +422,15 @@ def quotation_task_scope(actor, *, review=False):
 
     if not project_has_permission(actor, "annotation.view_quotation"):
         return ProjectQuote.objects.none()
+    if business_permissions_enabled() and not project_has_permission(
+        actor, "annotation.view_project"
+    ):
+        return ProjectQuote.objects.none()
     rows = quotation_projects(actor)
     if review:
-        if not manages_projects(actor) or not project_has_permission(
-            actor, "annotation.review_quotation"
-        ):
+        if (
+            not business_permissions_enabled() and not manages_projects(actor)
+        ) or not project_has_permission(actor, "annotation.review_quotation"):
             return ProjectQuote.objects.none()
         rows = rows.filter(
             pk__in=quotation_projects(actor, "annotation.review_quotation").values("pk")

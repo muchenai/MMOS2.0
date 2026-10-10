@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError } from "./api";
+import { PERMISSIONS_CHANGED_EVENT } from "./permissions";
 
-export function useResource<T>(loader: (signal: AbortSignal) => Promise<T>) {
+export function useResource<T>(loader: (signal: AbortSignal) => Promise<T>, { preserveDataOnReload = false, refreshOnPermissionsChanged = false }: { preserveDataOnReload?: boolean; refreshOnPermissionsChanged?: boolean } = {}) {
   const [state, setState] = useState<{
     data?: T;
     error?: Error;
@@ -9,16 +10,34 @@ export function useResource<T>(loader: (signal: AbortSignal) => Promise<T>) {
   }>({ loading: true });
   const [revision, setRevision] = useState(0);
   const generation = useRef(0);
+  const denied = useRef(false);
   const reload = useCallback(() => {
+    denied.current = false;
     generation.current++;
-    setState({ loading: true });
+    setState((current) => ({ loading: true, data: preserveDataOnReload ? current.data : undefined }));
     setRevision((n) => n + 1);
-  }, []);
+  }, [preserveDataOnReload]);
   const deny = useCallback((error: Error) => {
+    denied.current = true;
     generation.current++;
     setState({ loading: false, error });
   }, []);
   useEffect(() => {
+    if (!refreshOnPermissionsChanged) return;
+    const refresh = () => {
+      if (denied.current) return;
+      generation.current++;
+      setState({ loading: true });
+      setRevision((n) => n + 1);
+    };
+    window.addEventListener(PERMISSIONS_CHANGED_EVENT, refresh);
+    return () => {
+      window.removeEventListener(PERMISSIONS_CHANGED_EVENT, refresh);
+    };
+  }, [refreshOnPermissionsChanged]);
+  useEffect(() => {
+    // Automatic permission events cannot clear terminal denial; only explicit retry can.
+    if (denied.current) return;
     const controller = new AbortController();
     const token = ++generation.current;
     void loader(controller.signal).then(
@@ -27,17 +46,21 @@ export function useResource<T>(loader: (signal: AbortSignal) => Promise<T>) {
           setState({ loading: false, data });
       },
       (error: unknown) => {
-        if (!controller.signal.aborted && token === generation.current)
-          setState({
-            loading: false,
-            error: error instanceof Error ? error : new Error("加载失败"),
-          });
+        if (controller.signal.aborted || token !== generation.current) return;
+        if (refreshOnPermissionsChanged && error instanceof ApiError && [401, 403, 404].includes(error.status)) {
+          deny(error);
+          return;
+        }
+        setState({
+          loading: false,
+          error: error instanceof Error ? error : new Error("加载失败"),
+        });
       },
     );
     return () => {
       controller.abort();
     };
-  }, [loader, revision]);
+  }, [loader, revision, refreshOnPermissionsChanged, deny]);
   return { ...state, reload, deny };
 }
 export function useMutation(onDenied?: (error: Error) => void) {

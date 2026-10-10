@@ -3,7 +3,7 @@ from ninja import Router
 from erp_server.business import ERRORS, PositiveId
 
 from . import services
-from .delivery_schemas import DeliveryAction, ProjectSettlementSummary
+from .delivery_schemas import DeliveryAction, DeliveryActionResult, ProjectSettlementSummary
 
 router = Router(tags=["project-delivery"])
 
@@ -16,7 +16,8 @@ def settlement_summary(request, project_id: PositiveId):
 
 
 @router.post(
-    "projects/{project_id}/delivery-action", response={200: ProjectSettlementSummary, **ERRORS}
+    "projects/{project_id}/delivery-action",
+    response={200: ProjectSettlementSummary | DeliveryActionResult, **ERRORS},
 )
 def delivery_action(request, project_id: PositiveId, payload: DeliveryAction):
     return services.project_delivery_action(request.auth, project_id, payload.model_dump())

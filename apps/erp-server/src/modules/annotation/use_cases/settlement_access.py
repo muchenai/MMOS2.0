@@ -1,0 +1,179 @@
+"""Finite settlement authorization adapter; IAM decisions use public services."""
+
+from django.core.exceptions import PermissionDenied
+from django.db.models import QuerySet
+
+from modules.iam.services import (
+    active_person_id,
+    business_has_permission,
+    business_permission_dependencies,
+    business_permission_scope,
+    business_permissions_enabled,
+    project_has_permission,
+    project_permission_scope,
+)
+
+from .access import manages_projects, scoped_rows
+
+_LEGACY_READS = {
+    "view_project_notifications": ("view_project", "manage_all_projects"),
+    "view_acceptance": ("view_project",),
+    "view_acceptance_history": ("view_project",),
+    "view_settlement_summary": ("view_project", "view_settlement"),
+    "view_settlement_invoice": ("view_project", "view_settlement"),
+    "view_settlement_receipt": ("view_project", "view_settlement"),
+    "view_settlement_receivable": ("view_project", "view_settlement"),
+}
+_PROJECT_WRITES = {
+    "manage_project_output_configuration",
+    "request_execution_recruitment",
+    "retry_execution_recruitment",
+    "withdraw_acceptance",
+    "pause_project_execution",
+    "resume_project_execution",
+    "update_project_execution_plan",
+    "create_acceptance",
+    "edit_acceptance",
+    "submit_acceptance",
+    "void_acceptance",
+    "start_project_execution",
+    "request_final_acceptance",
+    "reopen_project_execution",
+}
+_MANAGEMENT_WRITES = {
+    "retry_acceptance_billing",
+    "approve_acceptance",
+    "return_acceptance",
+    "confirm_acceptance",
+    "return_customer_acceptance",
+    "establish_project",
+    "start_project_settlement",
+    "close_project",
+}
+_INVOICE_WRITES = {"create_settlement_invoice", "reverse_settlement_invoice"}
+_RECEIPT_WRITES = {
+    "create_settlement_receipt",
+    "allocate_settlement_receipt",
+    "reverse_settlement_receipt",
+    "reverse_settlement_allocation",
+}
+
+
+def _legacy_codes(permission_code):
+    if not permission_code.startswith("annotation."):
+        return ()
+    key = permission_code.removeprefix("annotation.")
+    if key in _LEGACY_READS:
+        codes = _LEGACY_READS[key]
+    elif key in _PROJECT_WRITES | _MANAGEMENT_WRITES:
+        codes = ("view_project", "change_project")
+    elif key in _INVOICE_WRITES:
+        codes = ("view_project", "view_settlement", "manage_settlement")
+    elif key in _RECEIPT_WRITES:
+        codes = ("view_project", "view_settlement", "record_receipt")
+    else:
+        return ()
+    return tuple("annotation." + code for code in codes)
+
+
+def legacy_operation_allowed(actor, project, permission_code: str) -> bool:
+    if business_permissions_enabled():
+        return False
+    codes = _legacy_codes(permission_code)
+    return (
+        bool(codes)
+        and all(
+            project_has_permission(actor, code, owner_person_id=project.pm_id) for code in codes
+        )
+        and (
+            permission_code.removeprefix("annotation.") not in _MANAGEMENT_WRITES
+            or manages_projects(actor)
+        )
+    )
+
+
+def operation_capability_scopes(
+    actor, permission_codes, *, authorization=None
+) -> dict[str, set[str]]:
+    """Request-local functional intersections, using the same finite adapter rules."""
+    granular = business_permissions_enabled()
+    requirements = {
+        code: (code, *business_permission_dependencies(code)) if granular else _legacy_codes(code)
+        for code in permission_codes
+    }
+    scope_service = business_permission_scope if granular else project_permission_scope
+    scopes = (
+        authorization["scopes"]
+        if authorization is not None and not granular
+        else {
+            code: scope_service(actor, code)
+            for code in {code for codes in requirements.values() for code in codes}
+        }
+    )
+    owners = {
+        "all": {"self", "other"},
+        "self": {"self"},
+        "all_except_self": {"other"},
+        "none": set(),
+    }
+    manager = (
+        scopes["annotation.manage_all_projects"] != "none"
+        if authorization is not None and not granular
+        else manages_projects(actor)
+        if not granular
+        else False
+    )
+    result = {}
+    for code, dependencies in requirements.items():
+        allowed = {"self", "other"} if dependencies else set()
+        for dependency in dependencies:
+            allowed &= owners[scopes[dependency]]
+        if not granular and code.removeprefix("annotation.") in _MANAGEMENT_WRITES and not manager:
+            allowed.clear()
+        result[code] = allowed
+    return result
+
+
+def operation_allowed(actor, project, permission_code: str) -> bool:
+    if business_permissions_enabled():
+        codes = (permission_code, *business_permission_dependencies(permission_code))
+        if project.pm_id is None:
+            # None means an unowned object here, not IAM's functional-capability query.
+            return all(
+                business_permission_scope(actor, code) in {"all", "all_except_self"}
+                for code in codes
+            )
+        return all(
+            business_has_permission(actor, code, owner_person_id=project.pm_id) for code in codes
+        )
+    return legacy_operation_allowed(actor, project, permission_code)
+
+
+def require_operation(actor, project, permission_code: str) -> None:
+    if not operation_allowed(actor, project, permission_code):
+        raise PermissionDenied
+
+
+def operation_rows(actor, rows, permission_code: str, owner_field: str) -> QuerySet:
+    if business_permissions_enabled():
+        for code in (permission_code, *business_permission_dependencies(permission_code)):
+            if not business_has_permission(actor, code):
+                raise PermissionDenied
+            rows = scoped_rows(actor, rows, code, owner_field)
+        return rows
+    codes = _legacy_codes(permission_code)
+    if not codes or (
+        permission_code.removeprefix("annotation.") in _MANAGEMENT_WRITES
+        and not manages_projects(actor)
+    ):
+        raise PermissionDenied
+    person_id = active_person_id(actor)
+    for code in codes:
+        scope = project_permission_scope(actor, code)
+        if scope == "none":
+            raise PermissionDenied
+        if scope == "self":
+            rows = rows.filter(**{owner_field: person_id}) if person_id else rows.none()
+        elif scope == "all_except_self" and person_id:
+            rows = rows.exclude(**{owner_field: person_id})
+    return rows

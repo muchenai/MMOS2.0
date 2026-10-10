@@ -11,6 +11,34 @@ const ok = (data: unknown) => ({ data, response: new Response() });
 const batch = { acceptance_id: 5, project_id: 12, workflow_version: 2, version: 3, title: "十月验收", delivery_scope: "一期数据", amount: "0.00", status: "DRAFT", sequence: 1, submission_number: 0, period_start: "2026-10-01", period_end: "2026-10-07", quantity_description: "一千条", evidence_file_id: 30, acceptance_file_id: null, acceptance_url: "", remarks: "", material_url: "", is_final: false, can_submit: true, can_edit: true, can_review: false, can_withdraw: false, can_retry_billing: false } as Acceptance;
 beforeEach(() => { vi.clearAllMocks(); post.mockResolvedValue(ok(batch)); patch.mockResolvedValue(ok(batch)); });
 
+it.each([true, false])("V2 review exposes only the individual allowed decision (approve=%s)", async (approve) => {
+  render(<AppProviders><AcceptanceV2Actions batch={{ ...batch, can_edit: false, can_submit: false, can_review: true, can_approve: approve, can_return: !approve }} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "审核验收" }));
+  expect(screen.queryByRole("button", { name: approve ? "退回验收" : "通过验收" })).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("审核意见"), { target: { value: "精确操作" } });
+  fireEvent.click(screen.getByRole("button", { name: approve ? "通过验收" : "退回验收" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/review"), expect.objectContaining({ body: { version: 3, approve, reason: "精确操作" } })));
+});
+
+it("edit-only V2 editor saves without exposing or invoking submission", async () => {
+  render(<AppProviders><AcceptanceV2Editor batch={{ ...batch, can_submit: false }} projectId={12} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "编辑批次" }));
+  expect(screen.queryByRole("button", { name: "提交验收" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+  await waitFor(() => expect(patch).toHaveBeenCalledOnce());
+  expect(post).not.toHaveBeenCalled();
+});
+
+it("create-only V2 editor creates a draft without a save-then-forbidden-submit", async () => {
+  render(<AppProviders><AcceptanceV2Editor canSubmit={false} projectId={12} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "新增验收批次" }));
+  expect(screen.queryByRole("button", { name: "提交验收" })).not.toBeInTheDocument();
+  await chooseStage();
+  fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+  await waitFor(() => expect(post).toHaveBeenCalledOnce());
+  expect(post.mock.calls[0][0]).toBe("/api/v1/annotation-projects/acceptances");
+});
+
 async function chooseStage() {
   fireEvent.mouseDown(screen.getByLabelText("验收类型"));
   fireEvent.click(await screen.findByText("阶段验收"));
@@ -56,7 +84,7 @@ it("edits the compact form without sending hidden historical fields", async () =
 });
 
 it("reviews from the acceptance page with version and a required return reason", async () => {
-  render(<AppProviders><AcceptanceV2Actions batch={{ ...batch, status: "SUBMITTED", can_edit: false, can_submit: false, can_review: true }} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  render(<AppProviders><AcceptanceV2Actions batch={{ ...batch, status: "SUBMITTED", can_edit: false, can_submit: false, can_review: true, can_approve: true, can_return: true }} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
   fireEvent.click(screen.getByRole("button", { name: "审核验收" }));
   fireEvent.click(screen.getByRole("button", { name: "退回验收" }));
   await screen.findByText("请填写退回原因");

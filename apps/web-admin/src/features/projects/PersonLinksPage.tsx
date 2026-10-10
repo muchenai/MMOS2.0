@@ -4,6 +4,7 @@ import { ObjectDetailPage } from "@mmos/ui";
 import { api, type Capabilities, type Schema } from "./api";
 import { RemoteSelect } from "./RemoteSelect";
 import { useMutation } from "./useResource";
+import { hasBusinessAccess, canOperate } from "./permissions";
 
 export function PersonLinksPage({
   capabilities,
@@ -13,6 +14,8 @@ export function PersonLinksPage({
   const mutation = useMutation();
   const [linked, setLinked] = useState(false);
   const [form] = Form.useForm();
+  const canSearchHrPeople = hasBusinessAccess(capabilities, "hr.view_people");
+  const canSearchProjectPeople = capabilities.permissions_mode === "LEGACY" ? capabilities.manage_all_projects : canOperate(capabilities, "annotation.reassign_project");
   return (
     <ObjectDetailPage
       title="身份关联"
@@ -48,15 +51,15 @@ export function PersonLinksPage({
           label="关联人员"
           rules={[{ required: true, message: "请选择人员" }]}
         >
-          {capabilities.manage_people ? (
+          {canSearchHrPeople ? (
             <RemoteSelect kind="hrPeople" />
-          ) : capabilities.manage_all_projects ? (
+          ) : canSearchProjectPeople ? (
             <RemoteSelect kind="people" />
           ) : (
             <RemoteSelect kind="linkPeople" />
           )}
         </Form.Item>
-        {!capabilities.manage_people && !capabilities.manage_all_projects && (
+        {!canSearchHrPeople && !canSearchProjectPeople && (
           <Alert
             type="info"
             title="按姓名或工号选择已开通账号对应的人员；保存时仍会校验飞书身份与员工编号。"

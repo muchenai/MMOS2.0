@@ -4,8 +4,8 @@ import { expect, test, type Browser, type BrowserContext, type Page } from "@pla
 
 const identities = JSON.parse(readFileSync(process.env.PROJECT_E2E_FIXTURES!, "utf8"));
 const base = "/api/v1/annotation-projects/";
-const origin = `http://127.0.0.1:${process.env.PROJECT_E2E_WEB_PORT ?? "4175"}`;
-const captures = resolve("../../.data/quotation-ui");
+const origin = `http://127.0.0.1:${process.env.PROJECT_E2E_FRONTEND_PORT}`;
+const captures = resolve(`test-results/project-${process.env.PROJECT_E2E_MODE}/quotation-ui`);
 test.use({ actionTimeout: 15_000 });
 async function session(browser: Browser, role: string) {
   const context = await browser.newContext({ storageState: identities[role].storage });
@@ -52,6 +52,13 @@ test("quotation drafts, immutable returns, independent review and planned start 
   try {
     const id = await candidate(admin, pmo, pm, title);
     const pmPage = await pm.newPage(); const pmoPage = await pmo.newPage();
+    const renderingErrors: string[] = [];
+    for (const page of [pmPage, pmoPage]) {
+      page.on("pageerror", error => renderingErrors.push(error.message));
+      page.on("console", message => {
+        if (message.type() === "error" && /NaN|CSS stylesheet|height css/i.test(message.text())) renderingErrors.push(message.text());
+      });
+    }
     await pmPage.goto("/quotations");
     await pmPage.getByRole("tab", { name: "待报价", exact: true }).click();
     const row = pmPage.getByRole("row", { name: new RegExp(title) }); await expect(row).toBeVisible();
@@ -80,6 +87,11 @@ test("quotation drafts, immutable returns, independent review and planned start 
     await pmPage.getByLabel("单价", { exact: true }).fill("1.123456");
     await pmPage.getByLabel("项目计划", { exact: true }).fill("分两期执行的合成计划");
     await pmPage.getByLabel("理论产值", { exact: true }).fill("按阶段描述产值");
+    for (const label of ["项目计划", "理论产值"]) {
+      const bounds = await pmPage.getByLabel(label, { exact: true }).boundingBox();
+      expect(bounds!.height).toBeGreaterThan(20);
+      expect(Number.isFinite(bounds!.height)).toBe(true);
+    }
     await pmPage.getByLabel("理论利润测算表", { exact: true }).fill("https://example.com/synthetic-profit");
     const first = await submit(pmPage);
     await expect(drawer.getByText("当前报价", { exact: true })).toBeVisible();
@@ -98,7 +110,10 @@ test("quotation drafts, immutable returns, independent review and planned start 
     const second = await submit(pmPage); expect(second.quote_id).not.toBe(first.quote_id); expect(second.previous_quote_id).toBe(first.quote_id); expect(second.round).toBe(2);
     const history = await (await pm.request.get(`${base}quotations/${first.quote_id}`)).json(); expect(history.unit_price).toBe("1.123456"); expect(history.status).toBe("RETURNED");
     await pmoPage.goto("/todos");
-    const todo = pmoPage.getByRole("row", { name: new RegExp(title) }); await todo.getByRole("button", { name: "处理", exact: true }).click();
+    const todo = pmoPage.getByRole("row", { name: new RegExp(title) });
+    const todoLoaded = pmoPage.waitForResponse(response => /\/todos\/\d+$/.test(new URL(response.url()).pathname) && response.request().method() === "GET");
+    await todo.getByRole("button", { name: "处理", exact: true }).click();
+    expect((await todoLoaded).status()).toBe(200);
     await expect(pmoPage.getByText("按阶段描述产值", { exact: true })).toBeVisible();
     await expect(pmoPage.getByText("2.000001", { exact: true })).toBeVisible();
     const approved = pmoPage.waitForResponse(response => /\/todos\/\d+\/review$/.test(new URL(response.url()).pathname));
@@ -111,11 +126,14 @@ test("quotation drafts, immutable returns, independent review and planned start 
     // Browser reload remounts the list with its default filter.
     await pmPage.getByRole("button", { name: "返回列表", exact: true }).click(); await expect(pmPage.getByRole("tab", { name: "全部", exact: true })).toHaveAttribute("aria-selected", "true");
     await pmPage.goto(`/projects/${id}/stages/quotation`); await expect(pmPage.getByRole("button", { name: "登记报价确认", exact: true })).toHaveCount(0);
+    const projectsLoaded = pmPage.waitForResponse(response => new URL(response.url()).pathname === `${base}projects` && response.request().method() === "GET");
     await pmPage.goto("/projects");
+    expect((await projectsLoaded).status()).toBe(200);
     const stages = pmPage.getByRole("navigation", { name: `${title}的项目阶段`, exact: true });
     await expect(stages.getByRole("link", { name: "试标：已完成", exact: true })).toHaveClass(/erp-stage-tone--complete/);
     await expect(stages.getByRole("link", { name: "报价：已完成", exact: true })).toHaveClass(/erp-stage-tone--complete/);
     await expect(stages.getByRole("link", { name: "执行：进行中", exact: true })).toHaveClass(/erp-stage-tone--active/);
+    expect(renderingErrors).toEqual([]);
   } finally { await Promise.all([admin, pmo, pm, other].map(context => context.close())); }
 });
 
@@ -126,7 +144,9 @@ test("quotation success without a plan starts execution automatically and revoke
     const id = await candidate(admin, pmo, pm, `无计划报价合成-${Date.now()}`);
     const page = await pm.newPage(); await page.goto(`/quotations/${id}`); await price(page, "3.5"); const quotation = await submit(page);
     const reviewed = await write(pmo, `${base}quotations/${quotation.quote_id}/review`, { version: quotation.version, decision: "APPROVE", reason: "合成审核" }); expect(reviewed.project_status).toBe("OPERATING");
-    await page.reload(); await expect(page.getByRole("region", { name: "项目报价", exact: true }).getByText("进行中", { exact: true })).toBeVisible();
+    const refreshedQuote = page.waitForResponse(response => new URL(response.url()).pathname === `${base}projects/${id}/quotation-context` && response.request().method() === "GET");
+    await page.reload(); expect((await refreshedQuote).status()).toBe(200);
+    await expect(page.getByRole("region", { name: "项目报价", exact: true }).getByText("进行中", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "开始执行", exact: true })).toHaveCount(0);
     const project = await (await admin.request.get(`${base}projects/${id}`)).json();
     await write(admin, `${base}projects/${id}/reassign`, { version: project.version, pm_id: identities.pm2.person_id, reason: "合成权限收回" });

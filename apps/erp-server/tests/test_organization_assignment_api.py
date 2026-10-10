@@ -97,3 +97,25 @@ def test_directory_preview_api_serializes_review_items(admin_client):
     assert response.status_code == 200, response.content
     assert response.json()["summary"]["missing"] == 1
     assert response.json()["items"][0]["decision"] == "REVIEW"
+
+
+def test_legacy_partial_master_updates_preserve_omitted_status_and_parent(admin_client):
+    parent = Organization.objects.create(organization_code="parent", organization_name="parent")
+    department = Organization.objects.create(
+        organization_code="inactive", organization_name="before", parent=parent, status="INACTIVE"
+    )
+    person = Person.objects.create(employee_no="partial", name="before", status="INACTIVE")
+    response = admin_client.patch(
+        f"/api/v1/organization/departments/{department.pk}",
+        {"organization_name": "changed"},
+        content_type="application/json",
+    )
+    assert response.status_code == 200, response.content
+    assert (response.json()["parent_id"], response.json()["status"]) == (parent.pk, "INACTIVE")
+    response = admin_client.patch(
+        f"/api/v1/hr/people/{person.pk}",
+        {"name": "changed"},
+        content_type="application/json",
+    )
+    assert response.status_code == 200, response.content
+    assert (response.json()["employee_no"], response.json()["status"]) == ("partial", "INACTIVE")

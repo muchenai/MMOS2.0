@@ -1,8 +1,10 @@
+import { legacyCapabilities } from "../test/fixtures";
 import { describe, expect, it } from "vitest";
 import type { Capabilities } from "../features/projects/api";
 import { buildNavigation, findNavigationLabel } from "./navigation";
 
 const base: Capabilities = {
+  ...legacyCapabilities,
   can_direct_create_project: false,
   can_view_projects: true,
   can_edit_projects: true,

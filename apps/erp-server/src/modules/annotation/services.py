@@ -51,7 +51,7 @@ from .use_cases.execution_recruitment import (
 )
 from .use_cases.file_access import project_file_access
 from .use_cases.overview import project_overview, project_overview_summary
-from .use_cases.preflight import project_v1_preflight
+from .use_cases.preflight import permission_conversion_blockers, project_v1_preflight
 from .use_cases.projects import (
     project_detail,
     project_filter_options,
@@ -69,6 +69,7 @@ from .use_cases.quotation_queries import (
 )
 from .use_cases.quotation_reviews import quotation_review
 from .use_cases.quotations import quotation_create, quotation_submit, quotation_update
+from .use_cases.settlement_options import settlement_allocation_options, settlement_invoice_options
 from .use_cases.settlements import (
     settlement_allocate_receipt,
     settlement_create_invoice,
@@ -127,6 +128,8 @@ __all__ = [
     "project_settlement_summary",
     "project_delivery_action",
     "settlement_invoices",
+    "settlement_invoice_options",
+    "settlement_allocation_options",
     "settlement_receipts",
     "settlement_receivables",
     "settlement_create_invoice",
@@ -144,6 +147,7 @@ __all__ = [
     "acceptance_review",
     "acceptance_confirm",
     "acceptance_void",
+    "permission_conversion_blockers",
     "capabilities",
     "customers",
     "options",

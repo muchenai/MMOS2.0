@@ -87,6 +87,8 @@ BUSINESS_FIELDS = {
     },
     "authorization": {"configuration"},
     "person": {"employee_no", "name", "status"},
+    "department": {"organization_name", "parent_id", "status"},
+    "position": {"position_name", "organization_id", "status"},
     "assignment": {"organization_id", "position_id", "manager_id"},
     "person_link": {"user_id", "person_id"},
     "customer": {"customer_code", "customer_name", "project_prefix", "status"},
@@ -235,12 +237,18 @@ BUSINESS_ACTIONS = {
     "settlement.receipt_allocated",
     "settlement.record_reversed",
     "settlement.allocation_reversed",
+    "authorization.permissions_converted",
     "directory_accounts.synced",
     "authorization.pmo_initialized",
     "application.direct_initiated",
     "authorization.changed",
     "person.created",
     "person.updated",
+    "department.created",
+    "department.updated",
+    "department.reparented",
+    "position.created",
+    "position.updated",
     "assignment.changed",
     "person_link.created",
     "customer.created",
@@ -320,6 +328,18 @@ def record_security_event(action, outcome="ok", *, actor=None, target_user=None,
 
 def visible_security_events(actor):
     """权限和范围必须在 count、分页和明细查询之前应用。"""
+    from modules.iam.services import audit_permission_scope, business_permissions_enabled
+
+    if business_permissions_enabled():
+        scope = audit_permission_scope(actor)
+        if scope == "none":
+            raise PermissionDenied
+        query = AuditEvent.objects.order_by("-created_at", "-id")
+        if scope == "self":
+            return query.filter(actor_id=actor.pk)
+        if scope == "all_except_self":
+            return query.exclude(actor_id=actor.pk)
+        return query
     if not actor.is_active or not actor.has_perm("audit.view_auditevent"):
         raise PermissionDenied
     query = AuditEvent.objects.order_by("-created_at", "-id")

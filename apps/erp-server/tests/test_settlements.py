@@ -448,3 +448,30 @@ def test_legacy_projects_cannot_register_financial_documents(ledger_project):
         ledger.settlement_create_invoice(user, invoice_payload(project, batches))
     assert not SettlementReceipt.objects.exists()
     assert not SettlementInvoice.objects.exists()
+
+
+def test_legacy_summary_keeps_hidden_finance_and_options_match_ledger(ledger_project):
+    from django.contrib.auth.models import Permission
+
+    from modules.annotation import services
+
+    user, project, batches = ledger_project
+    invoice = ledger.settlement_create_invoice(user, invoice_payload(project, batches))
+    viewer = User.objects.create_user(username="summary-viewer", password="test")
+    for code in ("view_project", "manage_all_projects"):
+        viewer.user_permissions.add(
+            Permission.objects.get(codename=code, content_type__app_label="annotation")
+        )
+    summary = services.project_settlement_summary(viewer, project.pk)
+    assert summary["can_view_finance"] is False
+    assert summary["invoiced_amount"] is None
+    assert len(summary["batches"]) == 2
+    assert summary["batches"][0]["invoice_status"] == "HIDDEN"
+    assert services.settlement_invoice_options(user, project_id=project.pk) == {
+        "count": 1,
+        "items": [
+            {"id": batches[1].pk, "sequence": 2, "title": "Batch 2", "available_amount": "50.00"}
+        ],
+    }
+    assert services.settlement_allocation_options(user, project_id=project.pk)["count"] == 2
+    assert invoice["can_reverse"] is True

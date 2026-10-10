@@ -47,6 +47,13 @@ class BatchSettlementOut(AcceptanceOut):
     receipt_status: str
 
 
+class DeliveryActionResult(Schema):
+    project_id: int
+    project_status: str
+    project_version: int
+    lifecycle_actions: list[str]
+
+
 class ProjectSettlementSummary(Schema):
     project_id: int
     project_status: str

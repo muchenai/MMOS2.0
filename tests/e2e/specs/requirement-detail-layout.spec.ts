@@ -5,7 +5,7 @@ test("requirement detail groups content and adapts to narrow screens", async ({ 
     const path = new URL(route.request().url()).pathname;
     let json: unknown;
     if (path.endsWith("/iam/session")) json = { authenticated: true, configured: true, sso_enabled: true, user: { id: 1, display_name: "测试 PMO", employee_no: "E001", permissions: [] } };
-    else if (path.endsWith("/capabilities")) json = { can_view_projects: true, manage_all_projects: true, person_id: 7 };
+    else if (path.endsWith("/capabilities")) json = { permissions_mode: "LEGACY", operations: {}, can_view_projects: true, manage_all_projects: true, person_id: 7 };
     else if (path.endsWith("/todos/count")) json = { count: 0 };
     else if (path.endsWith("/requirements/2")) json = { id: 2, name: "智能客服语音标注需求", requirement_code: "REQ-2026-028", version: 1, customer_id: 2, status: "AVAILABLE", business_type: "语音标注", pricing_method: "包月", headcount: 20, claim_deadline: "2026-10-15", confidentiality_level: "内部", business_tags: "语音 / 客服", domain_knowledge: "熟悉客户服务场景，能准确识别对话意图与情绪。\n标注结果需遵循统一的业务规则。", languages: "普通话", tool_capabilities: "熟练使用音频标注平台", personnel_profile: "有语音标注经验，能够稳定参与项目交付。", personnel_level: "中级", accepts_part_time: false, expected_city: "上海", resource_start_date: "2026-10-01", resource_end_date: "2026-12-31", daily_hours: "每天 8 小时", target_efficiency: "每天完成 200 条有效标注", target_accuracy: "准确率不低于 98%", rule_document_url: "https://example.com/rules", source_text: "客户原始需求说明" };
     else return route.fulfill({ status: 404, json: { detail: "Not found" } });
@@ -29,7 +29,7 @@ test("create requirement groups fields and preserves recognition on mobile", asy
     const path = new URL(route.request().url()).pathname;
     let json: unknown;
     if (path.endsWith("/iam/session")) json = { authenticated: true, configured: true, sso_enabled: true, user: { id: 1, display_name: "测试 PMO", employee_no: "E001", permissions: [] } };
-    else if (path.endsWith("/capabilities")) json = { can_view_projects: true, manage_all_projects: true, person_id: 7 };
+    else if (path.endsWith("/capabilities")) json = { permissions_mode: "LEGACY", operations: {}, can_view_projects: true, manage_all_projects: true, person_id: 7 };
     else if (path.endsWith("/todos/count")) json = { count: 0 };
     else json = { count: 0, items: [] };
     await route.fulfill({ json });

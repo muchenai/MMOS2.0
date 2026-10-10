@@ -22,6 +22,8 @@ class ApprovalApplicationOut(Schema):
     can_edit: bool
     can_withdraw: bool
     can_review: bool
+    can_approve: bool
+    can_return: bool
     can_submit: bool
     can_direct_initiate: bool
     can_convert_to_direct: bool

@@ -1,0 +1,382 @@
+"""Actual legacy settlement abilities survive protected, source-preserving conversion."""
+
+from datetime import timedelta
+
+import pytest
+from django.contrib.auth.models import Group
+from django.http import Http404
+from django.utils import timezone
+from ninja.errors import HttpError
+from tests.test_permission_conversion import apply, perm, preview, role_source
+
+from granular_helpers import create_ready_actor, grant_operation
+from granular_settlement_helpers import create_settlement_context
+from modules.annotation import services as annotation
+from modules.hr.models import EmploymentAssignment
+from modules.iam import services
+from modules.iam.models import BusinessPermissionCutover, PermissionScope, User
+from modules.iam.use_cases.permission_conversion import mapped_operations
+
+pytestmark = pytest.mark.django_db
+
+READS = {
+    "annotation.view_settlement_summary",
+    "annotation.view_settlement_invoice",
+    "annotation.view_settlement_receipt",
+    "annotation.view_settlement_receivable",
+}
+INVOICE = {"annotation.create_settlement_invoice", "annotation.reverse_settlement_invoice"}
+RECEIPT = {
+    "annotation.create_settlement_receipt",
+    "annotation.allocate_settlement_receipt",
+    "annotation.reverse_settlement_receipt",
+    "annotation.reverse_settlement_allocation",
+}
+MANAGER = {
+    "annotation.approve_acceptance",
+    "annotation.return_acceptance",
+    "annotation.confirm_acceptance",
+    "annotation.return_customer_acceptance",
+    "annotation.establish_project",
+    "annotation.start_project_settlement",
+    "annotation.close_project",
+}
+
+
+@pytest.fixture
+def admin():
+    return User.objects.create(username="settlement-converter", is_superuser=True)
+
+
+@pytest.fixture
+def ctx(settings):
+    result = create_settlement_context(settings)
+    BusinessPermissionCutover.objects.filter(pk=1).update(mode="LEGACY")
+    PermissionScope.objects.all().delete()
+    return result
+
+
+def test_financial_view_mapping_preserves_scope_and_no_writes():
+    assert set(mapped_operations("annotation.view_settlement", "self", "allow")) == {
+        ("annotation.view_settlement_summary", "self"),
+        ("annotation.view_settlement_invoice", "self"),
+        ("annotation.view_settlement_receipt", "self"),
+        ("annotation.view_settlement_receivable", "self"),
+    }
+
+
+@pytest.mark.parametrize("source", ["group", "role"])
+@pytest.mark.parametrize(
+    "finance,writes", [(None, set()), ("manage_settlement", INVOICE), ("record_receipt", RECEIPT)]
+)
+def test_actual_finance_sources_and_public_reads(admin, ctx, source, finance, writes):
+    # This historical source already has quotation read: no production grant is synthesized.
+    codes = {
+        "annotation.view_project": "self",
+        "annotation.view_settlement": "all",
+        "annotation.view_quotation": "self",
+    }
+    if finance:
+        codes["annotation." + finance] = "all"
+    if source == "role":
+        role_source(ctx.person, codes)
+    else:
+        group = Group.objects.create(name="actual-financial-group")
+        group.permissions.set([perm(code) for code in codes])
+        ctx.actor.groups.add(group)
+    assert (
+        annotation.project_settlement_summary(ctx.actor, ctx.project.pk)["project_id"]
+        == ctx.project.pk
+    )
+    before = list(PermissionScope.objects.values())
+    report = preview(admin)
+    assert report["blocked_reasons"] == []
+    comparison = next(row for row in report["comparisons"] if row["user_id"] == ctx.actor.pk)
+    assert all(comparison["before"][code] == "self" for code in READS | writes)
+    assert all(comparison["before"][code] == "none" for code in (INVOICE | RECEIPT) - writes)
+    assert list(PermissionScope.objects.values()) == before
+    apply(admin, report)
+    assert (
+        annotation.project_settlement_summary(ctx.actor, ctx.project.pk)["project_id"]
+        == ctx.project.pk
+    )
+    assert all(
+        services.business_permission_scope(ctx.actor, code) == "all" for code in READS | writes
+    )
+    assert all(
+        not services.business_has_permission(ctx.actor, code)
+        for code in (INVOICE | RECEIPT) - writes
+    )
+    ctx.project.pm = ctx.other_person
+    ctx.project.save(update_fields=["pm"])
+    with pytest.raises(Http404):
+        annotation.project_settlement_summary(ctx.actor, ctx.project.pk)
+
+
+def test_pm_public_acceptance_edit_survives_without_manager_or_finance(admin, ctx):
+    role_source(
+        ctx.person,
+        {
+            "annotation.view_project": "self",
+            "annotation.change_project": "self",
+            "annotation.view_quotation": "self",
+            "annotation.change_quotation": "self",
+        },
+    )
+    report = preview(admin)
+    assert report["blocked_reasons"] == []
+    apply(admin, report)
+    assert annotation.acceptance_detail(ctx.actor, ctx.batch.pk)["can_edit"] is True
+    assert all(
+        not services.business_has_permission(ctx.actor, code)
+        for code in MANAGER | READS | INVOICE | RECEIPT
+    )
+    assert (
+        services.business_permission_scope(ctx.actor, "annotation.start_project_execution")
+        == "self"
+    )
+
+
+def test_actual_manager_without_initiation_policy_retains_acceptance_review(admin, ctx):
+    role_source(
+        ctx.person,
+        {
+            "annotation.manage_all_projects": "all",
+            "annotation.view_quotation": "all",
+            "annotation.change_quotation": "all",
+        },
+    )
+    ctx.batch.status = "SUBMITTED"
+    ctx.batch.save(update_fields=["status"])
+    assert annotation.acceptance_detail(ctx.actor, ctx.batch.pk)["can_approve"] is True
+    assert not services.project_reviewer_eligible(ctx.actor)
+    report = preview(admin)
+    assert report["blocked_reasons"] == []
+    apply(admin, report)
+    assert annotation.acceptance_detail(ctx.actor, ctx.batch.pk)["can_approve"] is True
+    assert not services.project_reviewer_eligible(ctx.actor)
+    assert all(
+        not services.business_has_permission(ctx.actor, code) for code in READS | INVOICE | RECEIPT
+    )
+    assert (
+        annotation.acceptance_review(
+            ctx.actor, ctx.batch.pk, {"version": 1, "approve": True, "reason": "合法旧管理人"}
+        )["status"]
+        == "INTERNAL_APPROVED"
+    )
+
+
+@pytest.mark.parametrize(
+    "denied", ["change_project", "view_settlement", "manage_settlement", "record_receipt"]
+)
+def test_expiring_denials_keep_independent_finance_and_manager_intersections(
+    admin, ctx, denied, monkeypatch
+):
+    role_source(
+        ctx.person,
+        {
+            "annotation.manage_all_projects": "all",
+            "annotation.view_quotation": "all",
+            "annotation.change_quotation": "all",
+            "annotation.view_settlement": "all",
+            "annotation.manage_settlement": "all",
+            "annotation.record_receipt": "all",
+        },
+    )
+    until = timezone.now() + timedelta(hours=1)
+    grant_operation(ctx.person, "annotation." + denied, "all", effect="deny", valid_until=until)
+    if denied == "change_project":
+        grant_operation(
+            ctx.person, "annotation.change_quotation", "all", effect="deny", valid_until=until
+        )
+    report = preview(admin)
+    assert report["blocked_reasons"] == []
+    comparison = next(row for row in report["comparisons"] if row["user_id"] == ctx.actor.pk)
+    denied_codes = {
+        "change_project": MANAGER,
+        "view_settlement": READS | INVOICE | RECEIPT,
+        "manage_settlement": INVOICE,
+        "record_receipt": RECEIPT,
+    }[denied]
+    assert all(comparison["before"][code] == "none" for code in denied_codes)
+    apply(admin, report)
+    capabilities = annotation.capabilities(ctx.actor)
+    assert all(capabilities["operations"][code] is False for code in denied_codes)
+    monkeypatch.setattr(timezone, "now", lambda: until + timedelta(seconds=1))
+    assert all(services.business_has_permission(ctx.actor, code) for code in denied_codes)
+
+
+def test_temporal_department_finance_sources_revoke_on_assignment_end(admin, ctx, monkeypatch):
+    until = timezone.now() + timedelta(hours=1)
+    role, binding = role_source(
+        ctx.person,
+        {
+            "annotation.view_project": "all",
+            "annotation.view_quotation": "all",
+            "annotation.view_settlement": "self",
+            "annotation.record_receipt": "all",
+        },
+        target="department",
+        until=until,
+    )
+    apply(admin, preview(admin))
+    assert (
+        annotation.project_settlement_summary(ctx.actor, ctx.project.pk)["project_id"]
+        == ctx.project.pk
+    )
+    EmploymentAssignment.objects.filter(person=ctx.person).update(status="ENDED")
+    assert not services.business_has_permission(ctx.actor, "annotation.create_settlement_receipt")
+    assert binding.scopes.filter(is_legacy_source=True).count() == 4
+    assert PermissionScope.objects.filter(person=ctx.person).count() == 0
+    assert role.permissions.filter(codename="record_receipt").exists()
+
+
+def test_future_finance_window_is_compared_and_preserved(admin, ctx, monkeypatch):
+    start = timezone.now() + timedelta(hours=1)
+    grant_operation(ctx.person, "annotation.view_project", "self")
+    grant_operation(ctx.person, "annotation.view_quotation", "self")
+    grant_operation(ctx.person, "annotation.view_settlement", "self", valid_from=start)
+    grant_operation(ctx.person, "annotation.manage_settlement", "all")
+    report = preview(admin)
+    assert report["blocked_reasons"] == []
+    assert any(
+        row.get("evaluated_at") == start.isoformat()
+        and row["before"]["annotation.create_settlement_invoice"] == "self"
+        for row in report["comparisons"]
+    )
+    apply(admin, report)
+    assert not services.business_has_permission(ctx.actor, "annotation.view_settlement_invoice")
+    monkeypatch.setattr(timezone, "now", lambda: start)
+    assert (
+        annotation.project_settlement_summary(ctx.actor, ctx.project.pk)["project_id"]
+        == ctx.project.pk
+    )
+
+
+def test_unlinked_financial_group_holder_blocks_real_apply(admin):
+    actor = User.objects.create(username="unlinked-financial")
+    actor.user_permissions.add(perm("annotation.view_settlement"))
+    report = preview(admin)
+    assert any(row.get("user_id") == actor.pk for row in report["blocked_reasons"])
+    with pytest.raises(HttpError):
+        apply(admin, report)
+
+
+def test_empty_conversion_is_ready_and_replay_never_regrants_revoked_finance(admin, settings):
+    actor, person = create_ready_actor(settings)
+    report = preview(admin)
+    assert report["converter_coverage"]["missing_operations"] == []
+    assert report["blocked_reasons"] == []
+    role_source(
+        person,
+        {
+            "annotation.view_project": "all",
+            "annotation.view_settlement": "all",
+            "annotation.view_quotation": "all",
+        },
+    )
+    report = preview(admin)
+    result = apply(admin, report)
+    PermissionScope.objects.filter(
+        is_legacy_source=False, permission=perm("annotation.view_settlement_invoice")
+    ).update(is_active=False)
+    assert apply(admin, report) == result
+    assert not services.business_has_permission(actor, "annotation.view_settlement_invoice")
+
+
+def test_lawful_nullable_legacy_project_stays_outside_public_summary_in_both_modes(admin, ctx):
+    grant_operation(ctx.person, "annotation.view_project", "all")
+    grant_operation(ctx.person, "annotation.view_quotation", "all")
+    grant_operation(ctx.person, "annotation.view_settlement", "self")
+    ctx.project.is_legacy = True
+    ctx.project.pm = None
+    ctx.project.requirement = None
+    ctx.project.save(update_fields=["is_legacy", "pm", "requirement"])
+    with pytest.raises(Http404):
+        annotation.project_settlement_summary(ctx.actor, ctx.project.pk)
+    report = preview(admin)
+    assert report["blocked_reasons"] == []
+    apply(admin, report)
+    with pytest.raises(Http404):
+        annotation.project_settlement_summary(ctx.actor, ctx.project.pk)
+
+
+@pytest.mark.parametrize("phase", ["legacy", "converted"])
+def test_real_finance_write_preserves_draft_invoicing_and_receipt_creation(admin, ctx, phase):
+    from tests.test_granular_settlement import invoice_data, receipt_data
+
+    role_source(
+        ctx.person,
+        {
+            "annotation.view_project": "all",
+            "annotation.view_quotation": "all",
+            "annotation.view_settlement": "all",
+            "annotation.manage_settlement": "all",
+            "annotation.record_receipt": "all",
+        },
+    )
+    if phase == "converted":
+        apply(admin, preview(admin))
+    ctx.project.status = "QUOTING"
+    ctx.project.save(update_fields=["status"])
+    assert ctx.batch.status == "DRAFT"
+    assert annotation.settlement_create_invoice(ctx.actor, invoice_data(ctx))["status"] == "ISSUED"
+    assert annotation.settlement_create_receipt(ctx.actor, receipt_data(ctx))["status"] == "POSTED"
+
+
+@pytest.mark.parametrize("changed", ["actor", "revision", "expiry"])
+def test_finance_preview_protection_refuses_stale_apply_without_source_changes(
+    admin, ctx, changed, monkeypatch
+):
+    import time
+
+    from modules.audit.models import BusinessOperation
+    from modules.iam.models import AuthorizationRevision
+
+    role_source(ctx.person, {"annotation.view_project": "all", "annotation.view_settlement": "all"})
+    report = preview(admin)
+    actor = admin
+    if changed == "actor":
+        actor = User.objects.create(username="other-converter", is_superuser=True)
+    elif changed == "revision":
+        revision = AuthorizationRevision.objects.get(pk=1)
+        revision.version += 1
+        revision.save(update_fields=["version"])
+    else:
+        future = time.time() + 301
+        monkeypatch.setattr(time, "time", lambda: future)
+    before = list(PermissionScope.objects.order_by("pk").values())
+    with pytest.raises(HttpError):
+        apply(actor, report)
+    assert list(PermissionScope.objects.order_by("pk").values()) == before
+    assert BusinessPermissionCutover.objects.get(pk=1).mode == "LEGACY"
+    assert not BusinessOperation.objects.filter(
+        action="authorization.permissions_converted"
+    ).exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_converter_pg_locks_cover_live_financial_group_writes():
+    from concurrent.futures import ThreadPoolExecutor
+
+    from django.db import OperationalError, connection, connections, transaction
+
+    from modules.iam.use_cases.permission_conversion import lock_configuration
+
+    group = Group.objects.create(name="locked-financial-source")
+    permission = perm("annotation.view_settlement")
+
+    def attempt():
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute("SET lock_timeout = '250ms'")
+            group.permissions.add(permission)
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=1) as pool, transaction.atomic():
+        lock_configuration()
+        future = pool.submit(attempt)
+        with pytest.raises(OperationalError, match="lock timeout"):
+            future.result(timeout=5)
+    assert not group.permissions.exists()

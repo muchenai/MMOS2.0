@@ -43,7 +43,13 @@ class Person(models.Model):
 
     class Meta:
         db_table = "person"
-        permissions = [("manage_people", "维护最小人员资料")]
+        permissions = [
+            ("manage_people", "维护最小人员资料"),
+            ("view_people", "查看人员"),
+            ("create_person", "新增人员"),
+            ("edit_person", "编辑人员资料"),
+            ("set_person_status", "启停人员"),
+        ]
         constraints = [
             models.CheckConstraint(
                 condition=(
@@ -84,7 +90,11 @@ class EmploymentAssignment(models.Model):
 
     class Meta:
         db_table = "employment_assignment"
-        permissions = [("manage_assignment", "维护人员任职")]
+        permissions = [
+            ("manage_assignment", "维护人员任职"),
+            ("view_assignment_history", "查看任职历史"),
+            ("change_primary_assignment", "变更主任职"),
+        ]
         constraints = [
             models.UniqueConstraint(
                 fields=["person"],

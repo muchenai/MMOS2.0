@@ -1,5 +1,5 @@
-import { useCallback } from "react";
-import { Alert, Button, Descriptions, Form, Input, Popconfirm, Select, Space, Typography } from "antd";
+import { useCallback, useState } from "react";
+import { Alert, Button, Descriptions, Form, Input, Modal, Popconfirm, Select, Space, Typography } from "antd";
 import { securityOptions } from "./fieldDefinitions";
 import { ObjectDetailPage } from "@mmos/ui";
 import { api, type Schema, type OptionKind, type Query } from "./api";
@@ -31,10 +31,12 @@ const personRoles = [
 ] as const;
 
 export function ApplicationDetail({ id, navigate }: { id: number; navigate: (path: string) => void }) {
-  const state = useResource(useCallback((signal: AbortSignal) => api.application(id, signal), [id]));
+  const state = useResource(useCallback((signal: AbortSignal) => api.application(id, signal), [id]), { refreshOnPermissionsChanged: true });
   const loadPeople = useCallback((_kind: OptionKind, query: Query, signal: AbortSignal) => api.applicationPeople(id, query, signal), [id]);
   const mutation = useMutation(state.deny);
   const [form] = Form.useForm<ApplicationFields>();
+  const [withdrawOpen, setWithdrawOpen] = useState(false);
+  const [withdrawReason, setWithdrawReason] = useState("");
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   const application = state.data;
   const snapshot = application.snapshot as Record<string, unknown>;
@@ -59,9 +61,9 @@ export function ApplicationDetail({ id, navigate }: { id: number; navigate: (pat
       version: application.version,
     });
   const submit = (direct = false) => {
-    void form.validateFields().then((values) =>
+    void (editable ? form.validateFields() : Promise.resolve(initialValues)).then((values) =>
       mutation.run(async () => {
-        const saved = await save(values);
+        const saved = editable ? await save(values) : application;
         try {
           return direct ? await api.directInitiate(id, saved.version) : await api.submitApplication(id, saved.version);
         } catch (error) {
@@ -77,15 +79,23 @@ export function ApplicationDetail({ id, navigate }: { id: number; navigate: (pat
       description={`申请 #${application.id} · 来源需求 #${application.requirement_id}`}
       actions={<Space wrap>
         <Button onClick={() => navigate("/applications")}>返回立项申请</Button>
-        {editable && application.can_direct_initiate && <Popconfirm title="确认直接立项？" description="将保存当前申请并创建项目，记录本次直接立项依据。" onConfirm={() => submit(true)} okText="确认立项" cancelText="取消"><Button type="primary" loading={mutation.pending}>确认立项</Button></Popconfirm>}
-        {editable && application.can_submit && !application.can_direct_initiate && <Button type="primary" loading={mutation.pending} onClick={() => submit()}>提交审核</Button>}
+        <Button onClick={state.reload}>刷新申请</Button>
+        {application.can_direct_initiate && <Popconfirm title="确认直接立项？" description="按当前申请资料创建项目，记录本次直接立项依据。" onConfirm={() => submit(true)} okText="确认立项" cancelText="取消"><Button type="primary" loading={mutation.pending}>确认立项</Button></Popconfirm>}
+        {application.can_submit && <Button type={application.can_direct_initiate ? "default" : "primary"} loading={mutation.pending} onClick={() => submit()}>提交审核</Button>}
         {application.can_convert_to_direct && <Popconfirm title="转为直接立项？" description="将取消当前审核待办，并按已提交资料直接创建项目。" onConfirm={() => mutation.run(() => api.directInitiate(id, application.version), changed)} okText="确认转换" cancelText="取消"><Button type="primary" loading={mutation.pending}>转为直接立项</Button></Popconfirm>}
-        {application.can_review && application.todo_id && <Button onClick={() => navigate(`/todos/${application.todo_id}`)}>前往待办处理</Button>}
+        {(application.can_approve || application.can_return) && application.todo_id && <Button onClick={() => navigate(`/todos/${application.todo_id}`)}>前往待办处理</Button>}
         {application.can_withdraw && <Button danger loading={mutation.pending} onClick={() => void mutation.run(
           () => api.withdrawApplication(id, application.version, "PM 撤回申请"), changed,
         )}>撤回申请</Button>}
+        {application.can_force_withdraw && <Button danger onClick={() => setWithdrawOpen(true)}>强制撤回申请</Button>}
       </Space>}
     >
+      <Modal open={withdrawOpen} title="强制撤回申请" onCancel={() => setWithdrawOpen(false)} okText="确认撤回" okButtonProps={{ disabled: !application.can_force_withdraw || !withdrawReason.trim(), loading: mutation.pending }} onOk={() => {
+        if (!application.can_force_withdraw || !withdrawReason.trim()) return;
+        void mutation.run(() => api.forceWithdrawApplication(id, application.version, withdrawReason.trim()), () => { setWithdrawOpen(false); changed(); });
+      }}>
+        <Input.TextArea aria-label="强制撤回原因" value={withdrawReason} onChange={(event) => setWithdrawReason(event.target.value)} maxLength={1000} />
+      </Modal>
       <Descriptions className="application-summary" bordered size="small" column={{ xs: 1, sm: 2, lg: 3, xl: 4 }} items={[
         { key: "status", label: "申请状态", children: <EnumTag domain="application" value={application.status} /> },
         { key: "method", label: "立项方式", children: <EnumTag domain="initiationMethod" value={application.initiation_method} /> },
@@ -114,9 +124,9 @@ export function ApplicationDetail({ id, navigate }: { id: number; navigate: (pat
           {textFields.slice(0, 2).map(({ name, label, required }) => (
             <Form.Item key={name} name={name} label={label} rules={required ? [{ required: true, whitespace: true }] : undefined}><Input /></Form.Item>
           ))}
-          <Form.Item name="customer_id" label="客户" rules={[{ required: true }]}>
-            <RemoteSelect kind="customers" initialLabel={String(snapshot.customer_name ?? "")} disabled={!editable || mutation.pending} />
-          </Form.Item>
+          {editable ? <Form.Item name="customer_id" label="客户" rules={[{ required: true }]}>
+            <RemoteSelect kind="customers" initialLabel={String(snapshot.customer_name ?? "")} disabled={mutation.pending} />
+          </Form.Item> : <Form.Item label="客户"><Input value={String(snapshot.customer_name ?? (snapshot.customer_id ? `客户 #${snapshot.customer_id}` : "—"))} disabled /></Form.Item>}
           {textFields.slice(2, 4).map(({ name, label, required }) => (
             <Form.Item key={name} name={name} label={label} rules={required ? [{ required: true, whitespace: true }] : undefined}><Input /></Form.Item>
           ))}

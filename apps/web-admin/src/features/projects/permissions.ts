@@ -1,0 +1,68 @@
+import type { Capabilities } from "./api";
+
+export const PERMISSIONS_CHANGED_EVENT = "erp:permissions-changed";
+
+/** The server alone decides operation eligibility. Missing values deny. */
+export function canOperate(capabilities: Capabilities, code: string): boolean {
+  return capabilities.operations?.[code] === true;
+}
+
+/** LEGACY keeps server object eligibility; GRANULAR also needs the current operation. */
+export function canUseObjectAction(capabilities: Capabilities | undefined, code: string, granted: boolean): boolean {
+  return granted && (!capabilities || capabilities.permissions_mode === "LEGACY" || canOperate(capabilities, code));
+}
+
+/** Only explicit LEGACY environments may use their existing coarse projections. */
+export function hasBusinessAccess(capabilities: Capabilities, code: string): boolean {
+  if (capabilities.permissions_mode !== "LEGACY") return canOperate(capabilities, code);
+  if (capabilities.operations?.[code] !== undefined) return canOperate(capabilities, code);
+  switch (code) {
+    case "annotation.view_available_requirements": return capabilities.can_view_projects;
+    case "annotation.view_all_requirements":
+    case "annotation.create_requirement": return capabilities.manage_all_projects;
+    case "annotation.claim_requirement": return capabilities.can_view_projects && capabilities.person_id !== null;
+    case "annotation.view_application":
+    case "annotation.view_trial":
+    case "annotation.view_project": return capabilities.can_view_projects;
+    case "annotation.direct_create_project": return capabilities.can_direct_create_project;
+    case "annotation.view_acceptance":
+    case "annotation.view_acceptance_history": return capabilities.can_view_projects;
+    case "annotation.create_acceptance": return capabilities.can_view_projects && (capabilities.can_edit_projects || capabilities.manage_all_projects);
+    case "annotation.view_settlement_summary":
+    case "annotation.view_settlement_invoice":
+    case "annotation.view_settlement_receipt":
+    case "annotation.view_settlement_receivable": return capabilities.can_view_projects && capabilities.can_view_settlement;
+    case "annotation.create_settlement_invoice": return capabilities.can_view_projects && capabilities.can_view_settlement && capabilities.can_manage_settlement;
+    case "annotation.create_settlement_receipt":
+    case "annotation.allocate_settlement_receipt": return capabilities.can_view_projects && capabilities.can_view_settlement && capabilities.can_record_receipt;
+    case "hr.view_people":
+    case "hr.create_person":
+    case "hr.edit_person":
+    case "hr.set_person_status": return capabilities.manage_people;
+    case "hr.view_assignment_history":
+    case "hr.change_primary_assignment": return capabilities.manage_assignments;
+    case "organization.view_departments":
+    case "organization.view_positions":
+    case "organization.create_department":
+    case "organization.edit_department":
+    case "organization.reparent_department":
+    case "organization.set_department_status":
+    case "organization.create_position":
+    case "organization.edit_position":
+    case "organization.set_position_status": return capabilities.manage_organization;
+    default: return false;
+  }
+}
+
+export function canViewRequirements(capabilities: Capabilities): boolean {
+  return hasBusinessAccess(capabilities, "annotation.view_available_requirements") || hasBusinessAccess(capabilities, "annotation.view_all_requirements");
+}
+
+export const EMPTY_CAPABILITIES: Capabilities = {
+  can_view_settlement: false, can_manage_settlement: false, can_record_receipt: false,
+  permissions_mode: "GRANULAR", operations: {}, person_id: null,
+  can_direct_create_project: false, can_edit_projects: false, can_view_projects: false,
+  manage_all_projects: false, manage_customers: false, manage_people: false, manage_person_links: false,
+  manage_organization: false, manage_assignments: false, manage_directory_sync: false,
+  view_permission_management: false, manage_permission_management: false,
+};

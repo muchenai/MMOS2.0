@@ -12,7 +12,12 @@ from ninja.errors import HttpError
 from erp_server.business import validated
 from modules.audit.services import record_business_operation
 from modules.hr.models import Person
-from modules.iam.services import project_direct_eligibility, project_reviewer_eligible
+from modules.iam.services import (
+    business_has_permission,
+    business_permissions_enabled,
+    project_direct_eligibility,
+    project_reviewer_eligible,
+)
 from modules.organization.services import lock_structure_mutation
 
 from ..models import (
@@ -55,6 +60,13 @@ def next_code(prefix):
 
 def create_project_from_application(actor, application, *, trial_started_at, direct=False):
     """Create the project represented by a locked, approved application."""
+    if business_permissions_enabled() and not all(
+        business_has_permission(
+            actor, "annotation." + op, owner_person_id=application.responsible_pm_id
+        )
+        for op in ("view_application", "direct_create_project" if direct else "approve_application")
+    ):
+        raise PermissionDenied
     if direct:
         if application.actor_id != actor.pk or not project_direct_eligibility(actor):
             raise PermissionDenied
@@ -126,6 +138,8 @@ def create_project_from_application(actor, application, *, trial_started_at, dir
 @transaction.atomic
 def create_project(actor, data):
     lock_structure_mutation()
+    if business_permissions_enabled():
+        raise HttpError(409, "请使用承接申请及直接立项入口")
     require_pmo(actor)
     basis = project_direct_eligibility(actor)
     if not basis:

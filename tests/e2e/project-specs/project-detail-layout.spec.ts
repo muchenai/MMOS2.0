@@ -4,16 +4,16 @@ import { expect, test, type Browser, type BrowserContext } from "@playwright/tes
 
 const identities = JSON.parse(readFileSync(process.env.PROJECT_E2E_FIXTURES!, "utf8"));
 const base = "/api/v1/annotation-projects/";
-const origin = `http://127.0.0.1:${process.env.PROJECT_E2E_WEB_PORT ?? "4175"}`;
+const origin = `http://127.0.0.1:${process.env.PROJECT_E2E_FRONTEND_PORT}`;
 async function session(browser: Browser, role: string) {
   const context = await browser.newContext({ storageState: identities[role].storage });
   await context.route("**/*", route => new URL(route.request().url()).hostname === "127.0.0.1" ? route.continue() : route.abort());
   await context.request.get("/api/v1/iam/session");
   return context;
 }
-async function write(context: BrowserContext, path: string, data: unknown, method = "POST") {
+async function write(context: BrowserContext, path: string, data: unknown, method = "POST", prefix = base) {
   const csrf = (await context.cookies()).find(cookie => cookie.name === "erp_csrftoken")!;
-  const response = await context.request.fetch(`${base}${path}`, { method, data, headers: { "X-CSRFToken": csrf.value, Origin: origin } });
+  const response = await context.request.fetch(`${prefix}${path}`, { method, data, headers: { "X-CSRFToken": csrf.value, Origin: origin } });
   expect(response.status(), await response.text()).toBe(200);
   return response.json();
 }
@@ -35,9 +35,28 @@ test("project detail reference layout uses real records, scoped navigation and r
     const approved = await write(pmo, `applications/${draft.id}/review`, { version: submitted.version, decision: "APPROVE" });
     const id = approved.project_id;
     const project = await (await pm.request.get(`${base}projects/${id}`)).json();
+    const granular = process.env.PROJECT_E2E_MODE === "GRANULAR";
+    if (granular) {
+      // The converted ordinary PM retains progress only. Explicitly grant this
+      // existing independent action to this synthetic owner for the editing case.
+      expect((await pm.request.get(`${base}projects/${id}/people-options`)).status()).toBe(403);
+      const auth = "/api/v1/iam/authorization/";
+      const configure = async (change: unknown) => {
+        const preview = await write(admin, "preview", change, "POST", auth);
+        return write(admin, "save", { ...(change as Record<string, unknown>), preview_token: preview.preview_token }, "POST", auth);
+      };
+      const role = await configure({ kind: "role", name: `合成详情资料编辑-${id}`, permission_codes: ["annotation.edit_project_basics"], is_active: true, reason: "隔离布局现有动作授权" });
+      await configure({ kind: "binding", role_id: role.id, target_type: "person", person_id: identities.pm1.person_id, is_active: true, scopes: [{ permission_code: "annotation.edit_project_basics", scope: "self" }], reason: "隔离布局本人资料范围" });
+    }
     const page = await pm.newPage();
+    page.setDefaultTimeout(15_000);
     await page.setViewportSize({ width: 1440, height: 1000 });
+    const listResponse = page.waitForResponse(response => response.request().method() === "GET" && new URL(response.url()).pathname === `${base}projects`);
     await page.goto("/projects");
+    const loadedList = await listResponse;
+    expect(await loadedList.finished()).toBeNull();
+    expect(loadedList.status()).toBe(200);
+    expect((await loadedList.json()).items).toEqual(expect.arrayContaining([expect.objectContaining({ project_id: id })]));
     const projectRow = page.getByRole("row").filter({ hasText: name });
     await expect(projectRow).toBeVisible();
     await projectRow.getByRole("button", { name: "复制编号" }).click();
@@ -52,7 +71,10 @@ test("project detail reference layout uses real records, scoped navigation and r
     expect((await compactStages.boundingBox())!.height).toBeLessThan(55);
     await compactStages.getByRole("button", { name: /报价/ }).hover();
     await expect(page.getByRole("tooltip")).toContainText("报价");
-    await page.getByRole("heading", { name, exact: true }).hover();
+    // The compact-stage tooltip can overlap the title; leave the trigger via
+    // blank viewport space rather than targeting the covered heading.
+    await page.mouse.move(0, 0);
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
     await expect(page.getByRole("tab", { name: "概况", exact: true })).toHaveCount(0);
     await expect(page.getByRole("tablist")).toHaveCount(1);
     const fields = page.getByRole("region", { name: "按分类查看" });
@@ -68,8 +90,8 @@ test("project detail reference layout uses real records, scoped navigation and r
     await expect(page.getByText("最近动态", { exact: true })).toHaveCount(0);
     const people = await (await pm.request.get(`${base}projects/${id}/people-options`)).json();
     expect(people.items.length).toBeGreaterThan(0);
-    await page.getByRole("button", { name: "编辑资料", exact: true }).click();
-    const editor = page.getByRole("dialog", { name: "编辑项目资料" });
+    await page.getByRole("button", { name: granular ? "维护基础资料" : "编辑资料", exact: true }).click();
+    const editor = page.getByRole("dialog", { name: granular ? "维护基础资料" : "编辑项目资料" });
     await expect(editor.getByLabel("用途", { exact: true })).toHaveCount(0);
     await editor.getByLabel("终端", { exact: true }).fill("真实接口测试终端");
     await editor.getByRole("combobox", { name: "PA", exact: true }).click();

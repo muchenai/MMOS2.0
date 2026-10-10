@@ -2,8 +2,13 @@
 
 from django.db.models import CharField, Count, F, Value
 
-from modules.iam.services import active_person_id
+from modules.iam.services import (
+    active_person_id,
+    business_has_permission,
+    business_permissions_enabled,
+)
 
+from ..models import ProjectInitiationRequest
 from ..project_status import ProjectStatus
 from .access import filter_project_list_search, visible_projects
 from .applications import visible_applications
@@ -33,11 +38,16 @@ def _overview_sources(actor, *, mine=False, search="", status=None):
     if mine:
         rows = rows.filter(pm_id=person_id) if person_id else rows.none()
     rows = filter_project_list_search(rows, search)
-    pending = visible_applications(
-        actor,
-        stage="PENDING",
-        search=search,
-        pm_id=person_id if mine and person_id else None,
+    pending = (
+        visible_applications(
+            actor,
+            stage="PENDING",
+            search=search,
+            pm_id=person_id if mine and person_id else None,
+        )
+        if not business_permissions_enabled()
+        or business_has_permission(actor, "annotation.view_application")
+        else ProjectInitiationRequest.objects.none()
     ).filter(project__isnull=True)
     if mine and not person_id:
         pending = pending.none()

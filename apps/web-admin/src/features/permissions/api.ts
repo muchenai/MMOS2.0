@@ -5,13 +5,25 @@ export type Change = Schema["AuthorizationChange"];
 export type State = Schema["AuthorizationState"];
 export type Scope = Schema["AuthorizationScopeInput"];
 export type Operation = Schema["AuthorizationOperation"];
+
+/** Output DTOs carry read-only metadata; writes allow only the input contract. */
+export function changeInput(value: Change): Change {
+  return {
+    kind: value.kind, id: value.id, name: value.name, description: value.description,
+    is_active: value.is_active, permission_codes: value.permission_codes, role_id: value.role_id,
+    target_type: value.target_type, department_id: value.department_id, position_id: value.position_id,
+    person_id: value.person_id, include_descendants: value.include_descendants,
+    scopes: value.scopes?.map((scope) => ({ permission_code: scope.permission_code, scope: scope.scope, department_ids: scope.department_ids, person_ids: scope.person_ids })),
+    effect: value.effect, valid_from: value.valid_from, valid_until: value.valid_until, reason: value.reason,
+  };
+}
 export const permissionApi = {
   state: (signal: AbortSignal) => result(erpApi.GET("/api/v1/iam/authorization/state", { signal })),
   legacy: (search: string, offset: number, signal: AbortSignal) => result(erpApi.GET("/api/v1/iam/authorization/legacy", { params: { query: { search, offset, limit: 50 } }, signal })),
   events: (search: string, offset: number, signal: AbortSignal) => result(erpApi.GET("/api/v1/iam/authorization/events", { params: { query: { search, offset, limit: 50 } }, signal })),
   people: (search: string, offset: number, signal: AbortSignal) => result(erpApi.GET("/api/v1/iam/authorization/people-options", { params: { query: { search, offset, limit: 50 } }, signal })),
-  preview: (body: Change) => result(erpApi.POST("/api/v1/iam/authorization/preview", { body })),
-  save: (body: Schema["AuthorizationSave"]) => result(erpApi.POST("/api/v1/iam/authorization/save", { body })),
+  preview: (body: Change) => result(erpApi.POST("/api/v1/iam/authorization/preview", { body: changeInput(body) })),
+  save: (body: Schema["AuthorizationSave"]) => result(erpApi.POST("/api/v1/iam/authorization/save", { body: { ...changeInput(body), preview_token: body.preview_token } })),
   explain: (person_id: number, signal: AbortSignal) => result(erpApi.GET("/api/v1/iam/authorization/people/{person_id}", { params: { path: { person_id } }, signal })),
 };
 

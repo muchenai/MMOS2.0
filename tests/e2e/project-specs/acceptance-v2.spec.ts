@@ -4,7 +4,8 @@ import { expect, test, type Browser, type BrowserContext } from "@playwright/tes
 
 const identities = JSON.parse(readFileSync(process.env.PROJECT_E2E_FIXTURES!, "utf8"));
 const base = "/api/v1/annotation-projects/";
-const origin = `http://127.0.0.1:${process.env.PROJECT_E2E_WEB_PORT ?? "4175"}`;
+const origin = `http://127.0.0.1:${process.env.PROJECT_E2E_FRONTEND_PORT}`;
+const captures = resolve(`test-results/project-${process.env.PROJECT_E2E_MODE}/acceptance-v2-ui`);
 async function session(browser: Browser, role: string) {
   const context = await browser.newContext({ storageState: identities[role].storage });
   await context.route("**/*", route => new URL(route.request().url()).hostname === "127.0.0.1" ? route.continue() : route.abort());
@@ -80,8 +81,8 @@ test("paused final acceptance completes delivery while existing stages continue 
     const bounds = await dialog.boundingBox();
     expect(bounds!.x).toBeGreaterThanOrEqual(0);
     expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(390);
-    mkdirSync(resolve("../../.data/projectline-ui"), { recursive: true });
-    await page.screenshot({ path: resolve("../../.data/projectline-ui/acceptance-mobile.png"), fullPage: true });
+    mkdirSync(captures, { recursive: true });
+    await page.screenshot({ path: resolve(captures, "acceptance-mobile.png"), fullPage: true });
     await page.setViewportSize({ width: 1440, height: 1000 });
     await dialog.getByLabel("上传受控文件").first().setInputFiles({ name: "evidence.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGP8//8/AwMDEwMYAAAkBgMBXaJOiAAAAABJRU5ErkJggg==", "base64") });
     await expect(dialog.getByRole("link", { name: "evidence.png", exact: true })).toBeVisible();
@@ -89,7 +90,7 @@ test("paused final acceptance completes delivery while existing stages continue 
     await expect(dialog.getByRole("link", { name: "acceptance.png", exact: true })).toBeVisible();
     await expect(dialog.getByLabel("上传受控文件").first()).toBeHidden();
     await expect(dialog.getByRole("button", { name: "提交验收", exact: true })).toBeEnabled();
-    await page.screenshot({ path: resolve("../../.data/projectline-ui/acceptance-form-desktop.png"), fullPage: true });
+    await page.screenshot({ path: resolve(captures, "acceptance-form-desktop.png"), fullPage: true });
     const submittedResponse = page.waitForResponse(response => /\/acceptances\/\d+\/submit$/.test(new URL(response.url()).pathname) && response.request().method() === "POST");
     await dialog.getByRole("button", { name: "提交验收", exact: true }).click();
     const submitted = await (await submittedResponse).json();
@@ -146,17 +147,21 @@ test("paused final acceptance completes delivery while existing stages continue 
     await page.getByRole("tab", { name: "已通过", exact: true }).click();
     const acceptedRow = page.getByRole("row", { name: new RegExp(submitted.acceptance_no) });
     await acceptedRow.getByRole("button", { name: "查看详情", exact: true }).click();
-    await expect(page.getByRole("region", { name: "验收详情", exact: true })).toBeVisible();
-    await page.screenshot({ path: resolve("../../.data/projectline-ui/acceptance-detail.png"), fullPage: true });
-    await page.getByRole("button", { name: "返回列表", exact: true }).click();
+    const acceptanceDetail = page.getByRole("dialog", { name: "第 2 批 · 第 2 批验收", exact: true });
+    await expect(acceptanceDetail).toBeVisible();
+    await expect(acceptanceDetail.getByText(submitted.acceptance_no, { exact: true })).toBeVisible();
+    await expect(acceptanceDetail.getByRole("link", { name: "查看截图", exact: true })).toHaveAttribute("href", `/api/v1/integrations/files/${submitted.evidence_file_id}/download`);
+    await page.screenshot({ path: resolve(captures, "acceptance-detail.png"), fullPage: true });
+    await acceptanceDetail.getByRole("button", { name: "关闭", exact: true }).click();
     await expect(page.getByRole("tab", { name: "已通过", exact: true })).toHaveAttribute("aria-selected", "true");
     const financePage = await admin.newPage();
     await financePage.goto("/invoices");
+    if (process.env.PROJECT_E2E_MODE === "GRANULAR") await financePage.getByRole("tab", { name: "开票事项", exact: true }).click();
     const invoiceRow = financePage.getByRole("row", { name: new RegExp(submitted.acceptance_no) });
     await invoiceRow.getByRole("button", { name: "查看详情", exact: true }).click();
     await expect(financePage.getByRole("region", { name: "开票事项详情", exact: true })).toBeVisible();
     await expect(financePage.getByRole("button", { name: "标记已到账", exact: true })).toHaveCount(0);
-    await financePage.screenshot({ path: resolve("../../.data/projectline-ui/billing-detail.png"), fullPage: true });
+    await financePage.screenshot({ path: resolve(captures, "billing-detail.png"), fullPage: true });
     await financePage.getByRole("button", { name: "确认无需开票", exact: true }).click();
     await financePage.getByLabel("处理原因", { exact: true }).fill("合同无需开票");
     const zeroResponse = financePage.waitForResponse(response => response.url().endsWith(`/billing-requests/${zero.id}/complete-zero`));

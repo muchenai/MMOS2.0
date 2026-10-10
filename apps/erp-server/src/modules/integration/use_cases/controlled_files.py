@@ -21,10 +21,10 @@ PURPOSES = {"EVIDENCE", "ACCEPTANCE", "PROFIT"}
 logger = logging.getLogger(__name__)
 
 
-def _project(actor, project_id, *, write=False, lock=False):
+def _project(actor, project_id, *, purpose, write=False, lock=False):
     from modules.annotation.services import project_file_access
 
-    return project_file_access(actor, project_id, write=write, lock=lock)
+    return project_file_access(actor, project_id, purpose=purpose, write=write, lock=lock)
 
 
 def _audit(actor, row, action):
@@ -43,7 +43,7 @@ def _audit(actor, row, action):
 
 
 def upload_file(actor, project_id, purpose, upload):
-    _project(actor, project_id, write=True)
+    _project(actor, project_id, purpose=purpose, write=True)
     if purpose not in PURPOSES:
         raise HttpError(422, "文件用途不合法")
     data, content_type, extension = validate_upload(upload)
@@ -53,7 +53,7 @@ def upload_file(actor, project_id, purpose, upload):
     key = default_storage.save(f"controlled/{uuid4().hex}{extension}", ContentFile(data))
     try:
         with transaction.atomic():
-            _project(actor, project_id, write=True, lock=True)
+            _project(actor, project_id, purpose=purpose, write=True, lock=True)
             row = FileObject.objects.create(
                 status="READY",
                 storage_key=key,
@@ -79,13 +79,13 @@ def validate_file_reference(actor, file_id, *, project_id, purpose=None, write=T
     row = get_object_or_404(FileObject, pk=file_id, status="READY")
     if row.project_id != project_id or (purpose is not None and row.purpose != purpose):
         raise HttpError(422, "文件与项目或用途不匹配")
-    _project(actor, project_id, write=write)
+    _project(actor, project_id, purpose=row.purpose, write=write)
     return row
 
 
 def download_file(actor, file_id):
     row = get_object_or_404(FileObject, pk=file_id, status="READY")
-    _project(actor, row.project_id)
+    _project(actor, row.project_id, purpose=row.purpose)
     stream = default_storage.open(row.storage_key, "rb")
     try:
         _audit(actor, row, "file.downloaded")

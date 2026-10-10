@@ -14,10 +14,14 @@ export function RequirementsList({
   navigate,
   readOnly = false,
   title = "需求列表",
+  canCreate = !readOnly,
+  canClaim = readOnly,
 }: {
   navigate: (path: string) => void;
   readOnly?: boolean;
   title?: string;
+  canCreate?: boolean;
+  canClaim?: boolean;
 }) {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
@@ -32,13 +36,12 @@ export function RequirementsList({
     [search, page, status],
   );
   const state = useResource(loader);
-  const statusOf = (value?: string) => (value === "ACTIVE" ? "DRAFT" : (value ?? "DRAFT"));
   return (
     <EntityListPage
       variant="commercial"
       title={title}
       actions={
-        !readOnly && (
+        canCreate && (
           <Button type="primary" onClick={() => navigate("/requirements/new")}>
             创建需求
           </Button>
@@ -120,13 +123,13 @@ export function RequirementsList({
               dataIndex: "status",
               render: (value: string | undefined) => <EnumTag domain="requirement" value={value ?? "DRAFT"} />,
             },
-            ...(readOnly
+            ...(canClaim
               ? [
                   {
                     title: "操作",
                     key: "actions",
                     render: (_: unknown, row: Schema["RequirementListItem"]) =>
-                      statusOf(row.status) === "AVAILABLE" ? (
+                      row.can_claim ? (
                         <Button
                           loading={claimMutation.pending}
                           onClick={() =>

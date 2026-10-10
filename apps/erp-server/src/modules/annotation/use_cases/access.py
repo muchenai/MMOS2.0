@@ -6,6 +6,12 @@ from ninja.errors import HttpError
 
 from modules.iam.services import (
     active_person_id,
+    business_has_permission,
+    business_permission_catalog,
+    business_permission_dependencies,
+    business_permission_scope,
+    business_permissions_enabled,
+    directory_sync_eligible,
     project_authorization_summary,
     project_has_permission,
     project_permission_scope,
@@ -15,7 +21,43 @@ from ..models import Project
 from ..project_status import TERMINAL_PROJECT_STATUSES, ProjectStatus
 
 
+def scoped_rows(actor, rows, code, owner_field):
+    scope = business_permission_scope(actor, code)
+    person_id = active_person_id(actor)
+    if scope == "none":
+        return rows.none()
+    if scope == "self":
+        return rows.filter(**{owner_field: person_id}) if person_id else rows.none()
+    if scope == "all_except_self" and person_id:
+        return rows.exclude(**{owner_field: person_id})
+    return rows
+
+
+def project_operation(actor, project, operation):
+    if business_permissions_enabled():
+        return business_has_permission(
+            actor, "annotation.view_project", owner_person_id=project.pm_id
+        ) and business_has_permission(
+            actor, "annotation." + operation, owner_person_id=project.pm_id
+        )
+    if operation == "view_project_history":
+        return project_has_permission(
+            actor, "annotation.view_project", owner_person_id=project.pm_id
+        )
+    change = project_has_permission(
+        actor, "annotation.change_project", owner_person_id=project.pm_id
+    )
+    return change and (operation == "update_project_progress" or manages_projects(actor))
+
+
+def require_project_operation(actor, project, operation):
+    if not project_operation(actor, project, operation):
+        raise PermissionDenied
+
+
 def manages_projects(actor):
+    if business_permissions_enabled():
+        return False
     return actor.is_active and project_has_permission(actor, "annotation.manage_all_projects")
 
 
@@ -24,14 +66,180 @@ def require_pmo(actor):
         raise PermissionDenied
 
 
+def operation_capabilities(actor, *, authorization=None, person_id=None):
+    """Functional entry points; record responses additionally check ownership and state."""
+    catalog = business_permission_catalog()
+
+    if not business_permissions_enabled():
+        authorization = authorization or project_authorization_summary(actor)
+        scopes = authorization["scopes"]
+        person_id = person_id if person_id is not None else active_person_id(actor)
+        view = scopes["annotation.view_project"] != "none"
+        change = scopes["annotation.change_project"] != "none" and view
+        own = bool(person_id) and scopes["annotation.view_project"] in {"all", "self"}
+        manager = actor.is_active and scopes["annotation.manage_all_projects"] != "none"
+        operations = {code: False for code in catalog}
+        people = actor.is_active and actor.has_perm("hr.manage_people")
+        assignment = actor.is_active and actor.has_perm("hr.manage_assignment")
+        organization = actor.is_active and actor.has_perm("organization.manage_structure")
+        for code in ("view_people", "create_person", "edit_person", "set_person_status"):
+            operations["hr." + code] = people
+        for code in ("view_assignment_history", "change_primary_assignment"):
+            operations["hr." + code] = assignment
+        for code in (
+            "view_departments",
+            "create_department",
+            "edit_department",
+            "reparent_department",
+            "set_department_status",
+            "view_positions",
+            "create_position",
+            "edit_position",
+            "set_position_status",
+        ):
+            operations["organization." + code] = (
+                organization or assignment
+                if code in {"view_departments", "view_positions"}
+                else organization
+            )
+        for code in ("view_project", "view_project_history", "view_application", "view_trial"):
+            operations["annotation." + code] = view
+        operations["annotation.view_available_requirements"] = bool(person_id) and view
+        for code in (
+            "claim_requirement",
+            "edit_application",
+            "submit_application",
+            "withdraw_application",
+        ):
+            operations["annotation." + code] = own
+        for code in (
+            "update_project_progress",
+            "record_trial_result",
+            "complete_trial_retrospective",
+            "request_trial_recommendation",
+            "request_trial_secondment",
+            "request_trial_recruitment",
+        ):
+            operations["annotation." + code] = change
+        for code in (
+            "view_all_requirements",
+            "create_requirement",
+            "edit_requirement",
+            "submit_requirement",
+            "force_withdraw_application",
+        ):
+            operations["annotation." + code] = manager
+        for code in (
+            "edit_project_basics",
+            "reassign_project",
+            "void_project",
+            "start_trial_retrospective",
+            "correct_trial_result",
+        ):
+            operations["annotation." + code] = manager and change
+        for code in ("approve_application", "return_application"):
+            operations["annotation." + code] = authorization["reviewer_eligible"]
+        operations["annotation.direct_create_project"] = bool(authorization["direct_eligibility"])
+        from .settlement_access import operation_capability_scopes
+
+        operations.update(
+            {
+                code: bool(allowed)
+                for code, allowed in operation_capability_scopes(
+                    actor,
+                    [code for code in catalog if business_permission_dependencies(code)],
+                    authorization=authorization,
+                ).items()
+            }
+        )
+        for code in (
+            "annotation.manage_customers",
+            "annotation.view_quotation",
+            "annotation.change_quotation",
+            "annotation.review_quotation",
+        ):
+            codes = (code, *business_permission_dependencies(code))
+            scope_owners = {
+                "all": {"self", "other"},
+                "self": {"self"},
+                "all_except_self": {"other"},
+                "none": set(),
+            }
+            allowed = {"self", "other"}
+            for required in codes:
+                allowed &= scope_owners[scopes[required]]
+            operations[code] = bool(allowed) and (code != "annotation.review_quotation" or manager)
+        for code in ("iam.manage_person_links", "iam.view_permission_management"):
+            operations[code] = actor.is_active and actor.has_perm(code)
+        operations["audit.view_auditevent"] = actor.is_active and actor.has_perm(
+            "audit.view_auditevent"
+        )
+        operations["audit.view_all_audit_events"] = operations[
+            "audit.view_auditevent"
+        ] and actor.has_perm("audit.view_all_audit_events")
+        return operations
+    authorization = authorization or project_authorization_summary(actor, granular=True)
+    scopes = authorization["scopes"]
+    owners = {
+        "all": {"self", "other"},
+        "self": {"self"},
+        "all_except_self": {"other"},
+        "none": set(),
+    }
+    operations = {}
+    for code, definition in catalog.items():
+        allowed = owners[scopes[code]].copy()
+        dependencies = list(business_permission_dependencies(code))
+        if definition.object == "project" and code != "annotation.view_project":
+            dependencies = ["annotation.view_project"]
+        elif definition.object == "application" and code != "annotation.view_application":
+            dependencies = ["annotation.view_application"]
+        elif definition.object == "trial":
+            dependencies = ["annotation.view_project"]
+            if code != "annotation.view_trial":
+                dependencies.append("annotation.view_trial")
+        elif code in {"annotation.edit_requirement", "annotation.submit_requirement"}:
+            dependencies = ["annotation.view_all_requirements"]
+        elif code in {"hr.edit_person", "hr.set_person_status"}:
+            dependencies = ["hr.view_people"]
+        elif code in {
+            "organization.edit_department",
+            "organization.reparent_department",
+            "organization.set_department_status",
+        }:
+            dependencies = ["organization.view_departments"]
+        elif code in {"organization.edit_position", "organization.set_position_status"}:
+            dependencies = ["organization.view_positions"]
+        for dependency in dependencies:
+            allowed &= owners[scopes[dependency]]
+        operations[code] = bool(allowed)
+    for code in ("annotation.approve_application", "annotation.return_application"):
+        operations[code] &= authorization["reviewer_eligible"]
+    operations["annotation.direct_create_project"] &= bool(authorization["direct_eligibility"])
+    person_id = person_id if person_id is not None else active_person_id(actor)
+
+    for code in ("audit.view_auditevent", "audit.view_all_audit_events"):
+        operations[code] = authorization["audit_scope"] != "none"
+    operations["annotation.claim_requirement"] &= (
+        bool(person_id)
+        and scopes["annotation.view_application"] in {"all", "self"}
+        and (
+            operations["annotation.view_available_requirements"]
+            or operations["annotation.view_all_requirements"]
+        )
+    )
+    return operations
+
+
 def capabilities(actor):
+    granular = business_permissions_enabled()
     person_id = active_person_id(actor)
-    authorization = project_authorization_summary(actor)
+    authorization = project_authorization_summary(actor, granular=granular)
     scopes = authorization["scopes"]
     view_projects = scopes["annotation.view_project"] != "none"
     view_settlement = scopes["annotation.view_settlement"] != "none" and view_projects
-    return {
-        "can_view_settlement": view_settlement,
+    result = {
+        "can_view_settlement": not granular and view_settlement,
         "can_manage_settlement": scopes["annotation.manage_settlement"] != "none"
         and view_settlement,
         "can_record_receipt": scopes["annotation.record_receipt"] != "none" and view_settlement,
@@ -44,13 +252,8 @@ def capabilities(actor):
         "manage_people": actor.has_perm("hr.manage_people"),
         "manage_organization": actor.has_perm("organization.manage_structure"),
         "manage_assignments": actor.has_perm("hr.manage_assignment"),
-        "manage_directory_sync": all(
-            actor.has_perm(permission)
-            for permission in (
-                "hr.manage_people",
-                "hr.manage_assignment",
-                "organization.manage_structure",
-            )
+        "manage_directory_sync": directory_sync_eligible(
+            actor, scopes=scopes if granular else None
         ),
         "manage_person_links": actor.has_perm("iam.manage_person_links"),
         "view_permission_management": actor.is_active
@@ -58,13 +261,34 @@ def capabilities(actor):
         "manage_permission_management": actor.is_active and actor.is_superuser,
         "person_id": person_id,
     }
+    result["permissions_mode"] = "GRANULAR" if granular else "LEGACY"
+    result["operations"] = operation_capabilities(
+        actor, authorization=authorization, person_id=person_id
+    )
+    if granular:
+        result["manage_customers"] = result["operations"]["annotation.manage_customers"]
+        result["manage_person_links"] = result["operations"]["iam.manage_person_links"]
+        result["view_permission_management"] = result["operations"][
+            "iam.view_permission_management"
+        ]
+        result["can_view_projects"] = scopes["annotation.view_project"] != "none"
+        result["can_edit_projects"] = any(
+            result["operations"]["annotation." + op]
+            for op in ("edit_project_basics", "update_project_progress")
+        )
+        result["can_direct_create_project"] = result["operations"][
+            "annotation.direct_create_project"
+        ]
+    return result
 
 
 def visible_projects(actor):
     if not actor.is_active:
         raise PermissionDenied
     rows = Project.objects.filter(is_legacy=False)
-    scope = project_permission_scope(actor, "annotation.view_project")
+    scope = (
+        business_permission_scope if business_permissions_enabled() else project_permission_scope
+    )(actor, "annotation.view_project")
     if scope == "none":
         raise PermissionDenied
     person_id = active_person_id(actor)
@@ -163,13 +387,35 @@ def project_snapshot(project):
 
 
 def project_result(actor, project):
-    from .delivery import project_progress
+    from .delivery import execution_plan, lifecycle_actions, project_progress
+    from .settlement_access import operation_allowed
 
     result = project_snapshot(project)
     progress = project_progress(actor, project)
     if progress["overdue_amount"] is not None:
         progress["overdue_amount"] = str(progress["overdue_amount"])
     result.update(progress)
+    result["lifecycle_actions"] = lifecycle_actions(actor, project)
+    result["execution_plan"] = execution_plan(project)
+    result["can_create_acceptance"] = operation_allowed(
+        actor, project, "annotation.create_acceptance"
+    ) and (
+        project.status == "OPERATING"
+        or project.commercial_workflow_version == 2
+        and project.status == "PAUSED"
+    )
+    for op in ("request_execution_recruitment", "retry_execution_recruitment"):
+        result["can_" + op] = project.status == "OPERATING" and operation_allowed(
+            actor, project, "annotation." + op
+        )
+    for read in (
+        "acceptance",
+        "settlement_summary",
+        "settlement_invoice",
+        "settlement_receipt",
+        "settlement_receivable",
+    ):
+        result["can_view_" + read] = operation_allowed(actor, project, "annotation.view_" + read)
     result.pop("parent_id")
     mutable = project.status not in TERMINAL_PROJECT_STATUSES and not project.is_legacy
     pmo = manages_projects(actor)
@@ -200,4 +446,28 @@ def project_result(actor, project):
         can_reassign=can_edit and pmo,
         can_void=can_edit and pmo and project.status == ProjectStatus.WAITING_TRIAL,
     )
+    result.update(
+        can_view_history=project_operation(actor, project, "view_project_history"),
+        can_view_trial=project_operation(actor, project, "view_trial")
+        if business_permissions_enabled()
+        else project_has_permission(
+            actor, "annotation.view_project", owner_person_id=project.pm_id
+        ),
+        can_edit_basics=mutable and project_operation(actor, project, "edit_project_basics"),
+        can_update_progress=mutable
+        and project_operation(actor, project, "update_project_progress"),
+    )
+    if business_permissions_enabled():
+        from .preflight import downstream_blockers
+
+        result.update(
+            can_view_finance=result["can_view_settlement_summary"],
+            can_edit=result["can_edit_basics"] or result["can_update_progress"],
+            can_reassign=mutable and project_operation(actor, project, "reassign_project"),
+            can_void=mutable
+            and project.status == ProjectStatus.WAITING_TRIAL
+            and project_operation(actor, project, "void_project")
+            and not project.children.exclude(status=ProjectStatus.VOIDED).exists()
+            and not downstream_blockers(project),
+        )
     return result

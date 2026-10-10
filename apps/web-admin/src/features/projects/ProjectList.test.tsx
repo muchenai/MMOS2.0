@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { ProjectList } from "./ProjectList";
+import { projectFixture } from "../../test/fixtures";
 
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get } }));
@@ -31,6 +32,7 @@ it("shows the requested project master columns, current phase and sticky identif
       count: 2,
       items: [
         {
+          ...projectFixture, can_view_trial: true,
           project_id: 1,
           project_code: "PRJ-001",
           project_name: "语音项目",
@@ -44,6 +46,7 @@ it("shows the requested project master columns, current phase and sticky identif
           ended_on: null,
         },
         {
+          ...projectFixture, can_view_trial: true,
           project_id: 2,
           project_code: "PRJ-002",
           project_name: "文本项目",

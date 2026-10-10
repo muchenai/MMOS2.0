@@ -6,7 +6,7 @@ import { api } from "./api";
 import { useResource } from "./useResource";
 
 export function ApplicationSummary() {
-  const state = useResource(useCallback(async (signal: AbortSignal) => api.applicationSummary(signal), []));
+  const state = useResource(useCallback(async (signal: AbortSignal) => api.applicationSummary(signal), []), { refreshOnPermissionsChanged: true });
   return <SummarySection error={state.error} items={[
     { label: "待审核", value: state.data?.pending, icon: <ClockCircleOutlined />, tone: "blue" },
     { label: "我的草稿", value: state.data?.my_drafts, icon: <FormOutlined />, tone: "amber" },
@@ -15,7 +15,7 @@ export function ApplicationSummary() {
 }
 
 export function TrialSummary() {
-  const state = useResource(useCallback(async (signal: AbortSignal) => api.trialSummary(signal), []));
+  const state = useResource(useCallback(async (signal: AbortSignal) => api.trialSummary(signal), []), { refreshOnPermissionsChanged: true });
   return <SummarySection error={state.error} items={[
     { label: "试标中", value: state.data?.in_progress, icon: <ClockCircleOutlined />, tone: "blue" },
     { label: "复盘中", value: state.data?.retrospective, icon: <HistoryOutlined />, tone: "amber" },

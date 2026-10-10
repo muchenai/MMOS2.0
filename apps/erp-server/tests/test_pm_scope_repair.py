@@ -88,7 +88,7 @@ def test_repair_pm_scope_keeps_only_own_projects_and_preserves_explicit_grants(s
     )
     PermissionScope.objects.create(binding=pmo_binding, permission=manage, scope="all")
     PermissionScope.objects.create(person=people[1], permission=manage, scope="all")
-    revision = AuthorizationRevision.objects.create(pk=1, version=7)
+    revision, _ = AuthorizationRevision.objects.update_or_create(pk=1, defaults={"version": 7})
 
     assert project_permission_scope(users[0], "annotation.view_project") == "all"
     assert project_has_permission(

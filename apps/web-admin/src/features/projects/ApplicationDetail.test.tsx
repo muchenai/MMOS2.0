@@ -1,3 +1,4 @@
+import { applicationFixture } from "../../test/fixtures";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { ApplicationDetail } from "./ApplicationDetail";
@@ -6,6 +7,7 @@ const { get, patch, post } = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn(), p
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, PATCH: patch, POST: post } }));
 
 const application = {
+  ...applicationFixture,
   id: 9,
   requirement_id: 3,
   responsible_pm_id: 4,
@@ -46,7 +48,7 @@ it("shows copied fields and saves an incomplete draft without changing system fi
   for (const name of ["PA", "QA 负责人", "代理 PM", "带教 PM"]) {
     expect(screen.getByRole("combobox", { name })).toBeInTheDocument();
   }
-  expect(screen.queryByRole("button", { name: "刷新申请" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "刷新申请" })).toBeEnabled();
   expect(screen.getByText("草稿").closest(".erp-value-tag")).not.toBeNull();
   expect(screen.getByDisplayValue("标注")).toBeInTheDocument();
   expect(screen.getByText("张 PM")).toBeInTheDocument();
@@ -71,6 +73,48 @@ it("returns from the application detail to the three-stage application page", as
   fireEvent.click(await screen.findByRole("button", { name: "返回立项申请" }));
 
   expect(navigate).toHaveBeenCalledWith("/applications");
+});
+
+it("confirms force-only withdrawal of another initiator's application through the force route", async () => {
+  get.mockResolvedValue({ data: { ...application, can_edit: false, can_submit: false, can_withdraw: false, can_force_withdraw: true, snapshot: { ...application.snapshot, pm_name: "其他发起人" } }, response: new Response() });
+  post.mockResolvedValue({ data: { ...application, status: "WITHDRAWN", version: 2 }, response: new Response() });
+  render(<ApplicationDetail id={9} navigate={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "强制撤回申请" }));
+  expect(screen.getByText("其他发起人")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "撤回申请" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "确认撤回" })).toBeDisabled();
+  fireEvent.change(screen.getByRole("textbox", { name: "强制撤回原因" }), { target: { value: "  需求调整  " } });
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "确认撤回" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(
+    "/api/v1/annotation-projects/applications/{application_id}/force-withdraw",
+    { params: { path: { application_id: 9 } }, body: { version: 1, reason: "需求调整" } },
+  ));
+  expect(post).toHaveBeenCalledTimes(1);
+});
+
+it("keeps ordinary withdrawal on the own-application route", async () => {
+  post.mockResolvedValue({ data: { ...application, status: "WITHDRAWN", version: 2 }, response: new Response() });
+  render(<ApplicationDetail id={9} navigate={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "撤回申请" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(
+    "/api/v1/annotation-projects/applications/{application_id}/withdraw",
+    { params: { path: { application_id: 9 } }, body: { version: 1, reason: "PM 撤回申请" } },
+  ));
+});
+
+it("disables an open force confirmation when refreshed capability is revoked", async () => {
+  const forceOnly = { ...application, can_edit: false, can_submit: false, can_withdraw: false, can_force_withdraw: true };
+  get.mockResolvedValue({ data: forceOnly, response: new Response() });
+  render(<ApplicationDetail id={9} navigate={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "强制撤回申请" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "强制撤回原因" }), { target: { value: "需求调整" } });
+  get.mockResolvedValue({ data: { ...forceOnly, can_force_withdraw: false }, response: new Response() });
+  fireEvent.click(screen.getByRole("button", { name: "刷新申请" }));
+  await screen.findByRole("button", { name: "返回立项申请" });
+  expect(screen.getByRole("button", { name: "确认撤回" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "确认撤回" }));
+  expect(post).not.toHaveBeenCalled();
 });
 
 it("saves the current form before submitting its new version", async () => {
@@ -132,7 +176,7 @@ it("requires confirmation before direct initiation and uses the saved version", 
 });
 
 it("shows only the eligible submitted conversion and todo link without inline review", async () => {
-  get.mockResolvedValue({ data: { ...application, status: "SUBMITTED", can_edit: false, can_submit: false, can_convert_to_direct: true, can_review: true, todo_id: 7 }, response: new Response() });
+  get.mockResolvedValue({ data: { ...application, status: "SUBMITTED", can_edit: false, can_submit: false, can_convert_to_direct: true, can_review: true, can_approve: true, can_return: true, todo_id: 7 }, response: new Response() });
   const navigate = vi.fn();
   render(<ApplicationDetail id={9} navigate={navigate} />);
   expect(await screen.findByRole("button", { name: "转为直接立项" })).toBeInTheDocument();

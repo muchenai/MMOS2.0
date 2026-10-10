@@ -2,8 +2,10 @@
 
 from django.db.models import Count, Q
 
+from modules.iam.services import business_permissions_enabled
+
 from ..models import ProjectTrial, TrialStatus
-from .access import visible_projects
+from .access import scoped_rows, visible_projects
 from .applications import visible_applications
 
 
@@ -17,7 +19,10 @@ def application_summary(actor):
 
 
 def trial_summary(actor):
-    return ProjectTrial.objects.filter(project__in=visible_projects(actor)).aggregate(
+    rows = ProjectTrial.objects.filter(project__in=visible_projects(actor))
+    if business_permissions_enabled():
+        rows = scoped_rows(actor, rows, "annotation.view_trial", "project__pm_id")
+    return rows.aggregate(
         in_progress=Count("pk", filter=Q(status=TrialStatus.IN_PROGRESS)),
         retrospective=Count("pk", filter=Q(status=TrialStatus.RETROSPECTIVE)),
         succeeded=Count("pk", filter=Q(status=TrialStatus.SUCCEEDED)),

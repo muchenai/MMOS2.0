@@ -1,3 +1,4 @@
+import { legacyCapabilities } from "../../test/fixtures";
 import { Suspense } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
@@ -78,6 +79,7 @@ const trial = {
   ],
 };
 const capabilities: Capabilities = {
+  ...legacyCapabilities,
   can_direct_create_project: false,
   can_view_projects: true,
   can_edit_projects: false,

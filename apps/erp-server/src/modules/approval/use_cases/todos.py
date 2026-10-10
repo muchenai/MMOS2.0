@@ -9,6 +9,8 @@ def _initiation_query(actor, tab):
     from modules.annotation.models import ProjectInitiationRequest
     from modules.iam.services import (
         active_person_id,
+        business_permission_scope,
+        business_permissions_enabled,
         project_has_permission,
         project_permission_scope,
         project_reviewer_eligible,
@@ -19,6 +21,41 @@ def _initiation_query(actor, tab):
     query = ApprovalTask.objects.filter(
         instance__approval_type="PROJECT_INITIATION"
     ).select_related("instance")
+    if business_permissions_enabled():
+        from django.db.models import Q
+
+        person_id = active_person_id(actor)
+
+        def scope_filter(code):
+            scope = business_permission_scope(actor, code)
+            if scope == "all":
+                return Q(pk__isnull=False)
+            if scope == "self" and person_id:
+                return Q(responsible_pm_id=person_id)
+            if scope == "all_except_self":
+                return ~Q(responsible_pm_id=person_id) if person_id else Q(pk__isnull=False)
+            return Q(pk__in=[])
+
+        applications = ProjectInitiationRequest.objects.filter(
+            scope_filter("annotation.view_application"),
+            requirement__isnull=False,
+            responsible_pm__isnull=False,
+        )
+        if tab == "PENDING":
+            if not project_reviewer_eligible(actor):
+                return query.none()
+            applications = applications.filter(
+                scope_filter("annotation.approve_application")
+                | scope_filter("annotation.return_application"),
+                status="SUBMITTED",
+                project__isnull=True,
+            ).exclude(actor=actor)
+            query = query.filter(status="PENDING").exclude(initiator=actor)
+        elif tab == "HANDLED":
+            query = query.filter(handled_by=actor).exclude(status="PENDING")
+        else:
+            query = query.filter(initiator=actor)
+        return query.filter(instance__object_id__in=applications.values("pk"))
     if tab == "PENDING":
         if not project_reviewer_eligible(actor):
             return query.none()
@@ -75,12 +112,13 @@ def _todo_query(actor, tab):
 
 
 def _todo_result(actor, task, *, can_review=None):
-    from modules.iam.services import project_reviewer_eligible
+    from modules.iam.services import business_permissions_enabled, project_reviewer_eligible
 
     if can_review is None:
         can_review = (
             _todo_query(actor, "PENDING").filter(pk=task.pk).exists()
-            if task.instance.approval_type in {"PROJECT_QUOTATION", "PROJECT_ACCEPTANCE"}
+            if business_permissions_enabled()
+            or task.instance.approval_type in {"PROJECT_QUOTATION", "PROJECT_ACCEPTANCE"}
             else project_reviewer_eligible(actor)
         )
     return {

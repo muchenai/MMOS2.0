@@ -8,12 +8,15 @@ const labels: Record<string, string> = { initiation: "立项申请", execution: 
 const shortLabels: Record<string, string> = { initiation: "立项", execution: "运行", settlement: "开票回款", closure: "结束" };
 
 export function ProjectCompactStages({ project, navigate, onDenied }: { project: Project; navigate: (path: string) => void; onDenied: (error: Error) => void }) {
-  const history = useProjectHistory(project.project_id, onDenied);
+  const history = useProjectHistory(project.project_id, onDenied, project.can_view_history);
   const stages = projectStageItems(project, history.data?.statuses);
   return <div className="pd-compact-stages">
     <nav className="pd-stage-flow" aria-label="项目状态节点">{stages.map(item => {
       const label = labels[item.key] ?? item.label;
-      const denied = item.key === "settlement" && !project.can_view_finance;
+      const denied = (item.key === "settlement" && !project.can_view_settlement_summary && !project.can_view_settlement_invoice && !project.can_view_settlement_receipt && !project.can_view_settlement_receivable)
+        || (item.key === "acceptance" && !project.can_view_acceptance)
+        || (item.key === "initiation" && !project.can_view_history)
+        || (item.key === "trial" && !project.can_view_trial);
       const description = `${label}：${denied ? "无查看权限" : item.stateLabel}`;
       return <div className={`pd-stage pd-stage--${item.tone}`} key={item.key}>
         <Tooltip title={description} trigger={["hover", "focus"]}>

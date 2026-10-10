@@ -26,7 +26,7 @@ export function ApplicationCandidatesTable({
       api.applicationCandidates({ search, offset: (page - 1) * 20, limit: 20 }, signal),
     [search, page],
   );
-  const state = useResource(loader);
+  const state = useResource(loader, { refreshOnPermissionsChanged: true });
 
   return (
     <>

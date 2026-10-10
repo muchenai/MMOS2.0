@@ -968,6 +968,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/settlement/allocation-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Allocation Options */
+        get: operations["modules_annotation_settlement_api_allocation_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/settlement/allocations/{allocation_id}/reverse": {
         parameters: {
             query?: never;
@@ -979,6 +996,23 @@ export interface paths {
         put?: never;
         /** Reverse Allocation */
         post: operations["modules_annotation_settlement_api_reverse_allocation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/settlement/invoice-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Invoice Options */
+        get: operations["modules_annotation_settlement_api_invoice_options"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1356,6 +1390,23 @@ export interface paths {
         };
         /** Health */
         get: operations["erp_server_api_health"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/assignment-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Assignment Options */
+        get: operations["modules_hr_api_assignment_options"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1809,6 +1860,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/organization/department-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Department Options */
+        get: operations["modules_organization_api_department_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organization/departments": {
         parameters: {
             query?: never;
@@ -2010,8 +2078,12 @@ export interface components {
             billing_error_code: string;
             /** Billing Request Status */
             billing_request_status?: string | null;
+            /** Can Approve */
+            can_approve: boolean;
             /** Can Confirm */
             can_confirm: boolean;
+            /** Can Customer Return */
+            can_customer_return: boolean;
             /** Can Edit */
             can_edit: boolean;
             /**
@@ -2019,10 +2091,14 @@ export interface components {
              * @default false
              */
             can_retry_billing: boolean;
+            /** Can Return */
+            can_return: boolean;
             /** Can Review */
             can_review: boolean;
             /** Can Submit */
             can_submit: boolean;
+            /** Can View History */
+            can_view_history: boolean;
             /** Can Void */
             can_void: boolean;
             /**
@@ -2412,12 +2488,16 @@ export interface components {
         };
         /** ApprovalApplicationOut */
         ApprovalApplicationOut: {
+            /** Can Approve */
+            can_approve: boolean;
             /** Can Convert To Direct */
             can_convert_to_direct: boolean;
             /** Can Direct Initiate */
             can_direct_initiate: boolean;
             /** Can Edit */
             can_edit: boolean;
+            /** Can Return */
+            can_return: boolean;
             /** Can Review */
             can_review: boolean;
             /** Can Submit */
@@ -2517,6 +2597,15 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** AssignmentOptions */
+        AssignmentOptions: {
+            /** Departments */
+            departments: components["schemas"]["MinimalOption"][];
+            /** Managers */
+            managers: components["schemas"]["MinimalOption"][];
+            /** Positions */
+            positions: components["schemas"]["MinimalOption"][];
+        };
         /** AssignmentOut */
         AssignmentOut: {
             /** Assignment Id */
@@ -2552,14 +2641,20 @@ export interface components {
         };
         /** AuthorizationCatalogItem */
         AuthorizationCatalogItem: {
+            /** Action */
+            action: string;
             /** Code */
             code: string;
+            /** Deprecated */
+            deprecated: boolean;
             /** Integration Status */
             integration_status: string;
             /** Module */
             module: string;
             /** Name */
             name: string;
+            /** Object */
+            object: string;
             /** Supported Scopes */
             supported_scopes: string[];
         };
@@ -2789,6 +2884,8 @@ export interface components {
              * @default true
              */
             is_active: boolean;
+            /** Is Legacy Source */
+            is_legacy_source: boolean;
             /**
              * Kind
              * @enum {string}
@@ -2993,8 +3090,12 @@ export interface components {
             billing_error_code: string;
             /** Billing Request Status */
             billing_request_status?: string | null;
+            /** Can Approve */
+            can_approve: boolean;
             /** Can Confirm */
             can_confirm: boolean;
+            /** Can Customer Return */
+            can_customer_return: boolean;
             /** Can Edit */
             can_edit: boolean;
             /**
@@ -3002,10 +3103,14 @@ export interface components {
              * @default false
              */
             can_retry_billing: boolean;
+            /** Can Return */
+            can_return: boolean;
             /** Can Review */
             can_review: boolean;
             /** Can Submit */
             can_submit: boolean;
+            /** Can View History */
+            can_view_history: boolean;
             /** Can Void */
             can_void: boolean;
             /**
@@ -3229,6 +3334,16 @@ export interface components {
             manage_permission_management: boolean;
             /** Manage Person Links */
             manage_person_links: boolean;
+            /** Operations */
+            operations?: {
+                [key: string]: boolean;
+            };
+            /**
+             * Permissions Mode
+             * @default LEGACY
+             * @enum {string}
+             */
+            permissions_mode: "LEGACY" | "GRANULAR";
             /** Person Id */
             person_id: number | null;
             /**
@@ -3322,6 +3437,24 @@ export interface components {
             scope_complete: boolean;
             /** Version */
             version: number;
+        };
+        /** DeliveryActionResult */
+        DeliveryActionResult: {
+            /** Lifecycle Actions */
+            lifecycle_actions: string[];
+            /** Project Id */
+            project_id: number;
+            /** Project Status */
+            project_status: string;
+            /** Project Version */
+            project_version: number;
+        };
+        /** DepartmentOption */
+        DepartmentOption: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
         };
         /** DepartmentPreview */
         DepartmentPreview: {
@@ -3468,12 +3601,27 @@ export interface components {
         };
         /** InitiationApplicationOut */
         InitiationApplicationOut: {
+            /**
+             * Can Approve
+             * @default false
+             */
+            can_approve: boolean;
             /** Can Convert To Direct */
             can_convert_to_direct: boolean;
             /** Can Direct Initiate */
             can_direct_initiate: boolean;
             /** Can Edit */
             can_edit: boolean;
+            /**
+             * Can Force Withdraw
+             * @default false
+             */
+            can_force_withdraw: boolean;
+            /**
+             * Can Return
+             * @default false
+             */
+            can_return: boolean;
             /** Can Review */
             can_review: boolean;
             /** Can Submit */
@@ -3552,6 +3700,13 @@ export interface components {
         LoggedOut: {
             /** Ok */
             ok: boolean;
+        };
+        /** MinimalOption */
+        MinimalOption: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
         };
         /** NoticeReadOut */
         NoticeReadOut: {
@@ -3632,6 +3787,18 @@ export interface components {
              * @enum {string}
              */
             status: "ACTIVE" | "INACTIVE";
+        };
+        /** OrganizationUpdateInput */
+        OrganizationUpdateInput: {
+            /** Organization Name */
+            organization_name?: string;
+            /** Parent Id */
+            parent_id?: number | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status?: "ACTIVE" | "INACTIVE";
         };
         /** OutputConfigurationInput */
         OutputConfigurationInput: {
@@ -3730,6 +3897,18 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** PersonUpdateInput */
+        PersonUpdateInput: {
+            /** Employee No */
+            employee_no?: string;
+            /** Name */
+            name?: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status?: "ACTIVE" | "INACTIVE";
+        };
         /** PositionInput */
         PositionInput: {
             /** Organization Id */
@@ -3761,6 +3940,18 @@ export interface components {
              * @enum {string}
              */
             status: "ACTIVE" | "INACTIVE";
+        };
+        /** PositionUpdateInput */
+        PositionUpdateInput: {
+            /** Organization Id */
+            organization_id?: number;
+            /** Position Name */
+            position_name?: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status?: "ACTIVE" | "INACTIVE";
         };
         /**
          * PricingMethod
@@ -3817,7 +4008,7 @@ export interface components {
         };
         /** ProjectHistory */
         ProjectHistory: {
-            application: components["schemas"]["ApplicationOut"];
+            application: components["schemas"]["ApplicationOut"] | null;
             /** Operations */
             operations: components["schemas"]["OperationEntry"][];
             /** Statuses */
@@ -3863,15 +4054,60 @@ export interface components {
             acceptance_summary: string;
             /** Business Type */
             business_type: string;
+            /**
+             * Can Create Acceptance
+             * @default false
+             */
+            can_create_acceptance: boolean;
             /** Can Edit */
             can_edit: boolean;
+            /**
+             * Can Edit Basics
+             * @default false
+             */
+            can_edit_basics: boolean;
             /** Can Reassign */
             can_reassign: boolean;
+            /**
+             * Can Request Execution Recruitment
+             * @default false
+             */
+            can_request_execution_recruitment: boolean;
+            /**
+             * Can Retry Execution Recruitment
+             * @default false
+             */
+            can_retry_execution_recruitment: boolean;
+            /**
+             * Can Update Progress
+             * @default false
+             */
+            can_update_progress: boolean;
+            /** Can View Acceptance */
+            can_view_acceptance: boolean;
             /**
              * Can View Finance
              * @default false
              */
             can_view_finance: boolean;
+            /**
+             * Can View History
+             * @default false
+             */
+            can_view_history: boolean;
+            /** Can View Settlement Invoice */
+            can_view_settlement_invoice: boolean;
+            /** Can View Settlement Receipt */
+            can_view_settlement_receipt: boolean;
+            /** Can View Settlement Receivable */
+            can_view_settlement_receivable: boolean;
+            /** Can View Settlement Summary */
+            can_view_settlement_summary: boolean;
+            /**
+             * Can View Trial
+             * @default false
+             */
+            can_view_trial: boolean;
             /** Can Void */
             can_void: boolean;
             /** Commercial Workflow Version */
@@ -3902,12 +4138,19 @@ export interface components {
             /** Ended On */
             ended_on: string | null;
             /**
+             * Execution Plan
+             * @default
+             */
+            execution_plan: string;
+            /**
              * Invoice Status
              * @default HIDDEN
              */
             invoice_status: string;
             /** Key Progress */
             key_progress: string;
+            /** Lifecycle Actions */
+            lifecycle_actions: string[];
             /** Management Document Url */
             management_document_url: string;
             /** Mentor Pm Id */
@@ -4663,6 +4906,21 @@ export interface components {
         RequirementListItem: {
             /** Business Type */
             business_type: string;
+            /**
+             * Can Claim
+             * @default false
+             */
+            can_claim: boolean;
+            /**
+             * Can Edit
+             * @default false
+             */
+            can_edit: boolean;
+            /**
+             * Can Submit
+             * @default false
+             */
+            can_submit: boolean;
             /** Confidentiality Level */
             confidentiality_level: string;
             /** Customer Code */
@@ -4693,6 +4951,21 @@ export interface components {
             business_tags: string;
             /** Business Type */
             business_type: string;
+            /**
+             * Can Claim
+             * @default false
+             */
+            can_claim: boolean;
+            /**
+             * Can Edit
+             * @default false
+             */
+            can_edit: boolean;
+            /**
+             * Can Submit
+             * @default false
+             */
+            can_submit: boolean;
             /** Claim Deadline */
             claim_deadline?: string | null;
             /**
@@ -4987,6 +5260,22 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** SettlementAllocationOption */
+        SettlementAllocationOption: {
+            /** Id */
+            id: number;
+            /** Label */
+            label: string;
+            /** Outstanding Amount */
+            outstanding_amount: string;
+        };
+        /** SettlementAllocationOptions */
+        SettlementAllocationOptions: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["SettlementAllocationOption"][];
+        };
         /** SettlementInvoiceCreate */
         SettlementInvoiceCreate: {
             /** Allocations */
@@ -5036,6 +5325,24 @@ export interface components {
             id: number;
             /** Receivable Id */
             receivable_id: number;
+        };
+        /** SettlementInvoiceOption */
+        SettlementInvoiceOption: {
+            /** Available Amount */
+            available_amount: string;
+            /** Id */
+            id: number;
+            /** Sequence */
+            sequence: number;
+            /** Title */
+            title: string;
+        };
+        /** SettlementInvoiceOptions */
+        SettlementInvoiceOptions: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["SettlementInvoiceOption"][];
         };
         /** SettlementInvoiceOut */
         SettlementInvoiceOut: {
@@ -5438,8 +5745,28 @@ export interface components {
         TrialOut: {
             /** Can Complete Retrospective */
             can_complete_retrospective: boolean;
+            /**
+             * Can Correct Result
+             * @default false
+             */
+            can_correct_result: boolean;
             /** Can Record Result */
             can_record_result: boolean;
+            /**
+             * Can Request Recommendation
+             * @default false
+             */
+            can_request_recommendation: boolean;
+            /**
+             * Can Request Recruitment
+             * @default false
+             */
+            can_request_recruitment: boolean;
+            /**
+             * Can Request Secondment
+             * @default false
+             */
+            can_request_secondment: boolean;
             /** Can Start Retrospective */
             can_start_retrospective: boolean;
             /** Failure Reason */
@@ -8517,7 +8844,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ProjectSettlementSummary"];
+                    "application/json": components["schemas"]["ProjectSettlementSummary"] | components["schemas"]["DeliveryActionResult"];
                 };
             };
             /** @description Unauthorized */
@@ -10366,6 +10693,76 @@ export interface operations {
             };
         };
     };
+    modules_annotation_settlement_api_allocation_options: {
+        parameters: {
+            query: {
+                project_id: number;
+                search?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettlementAllocationOptions"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_annotation_settlement_api_reverse_allocation: {
         parameters: {
             query?: never;
@@ -10388,6 +10785,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SettlementReceiptOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_settlement_api_invoice_options: {
+        parameters: {
+            query: {
+                project_id: number;
+                search?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettlementInvoiceOptions"];
                 };
             };
             /** @description Unauthorized */
@@ -11963,6 +12430,73 @@ export interface operations {
             };
         };
     };
+    modules_hr_api_assignment_options: {
+        parameters: {
+            query?: {
+                organization_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignmentOptions"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_hr_api_people: {
         parameters: {
             query?: {
@@ -12112,7 +12646,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PersonInput"];
+                "application/json": components["schemas"]["PersonUpdateInput"];
             };
         };
         responses: {
@@ -13718,6 +14252,71 @@ export interface operations {
             };
         };
     };
+    modules_organization_api_department_options: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartmentOption"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_organization_api_departments: {
         parameters: {
             query?: never;
@@ -13863,7 +14462,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["OrganizationInput"];
+                "application/json": components["schemas"]["OrganizationUpdateInput"];
             };
         };
         responses: {
@@ -14070,7 +14669,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PositionInput"];
+                "application/json": components["schemas"]["PositionUpdateInput"];
             };
         };
         responses: {

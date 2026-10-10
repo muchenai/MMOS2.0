@@ -8,8 +8,8 @@ export function SourceSelect({ projectId, receipt, value, onChange, onDenied }: 
   const [page, setPage] = useState(1); const [search, setSearch] = useState("");
   const state = useResource(useCallback(async (signal: AbortSignal) => {
     const query = { project_id: projectId, search, offset: (page - 1) * 20, limit: 20 };
-    if (receipt) { const data = await settlementApi.receivables({ ...query, outstanding_only: true }, signal); return { count: data.count, options: data.items.map((row) => ({ value: row.id, label: `${row.invoice_no} · ${row.batch_title} · 待收 CNY ${row.outstanding_amount} · 到期 ${row.due_date}` })) }; }
-    const data = await settlementApi.acceptances(query, signal); return { count: data.count, options: data.items.filter((row) => row.status !== "VOIDED").map((row) => ({ value: row.acceptance_id, label: `第 ${row.sequence} 批 · ${row.title} · CNY ${row.amount}` })) };
+    if (receipt) { const data = await settlementApi.allocationOptions(query, signal); return { count: data.count, options: data.items.map((row) => ({ value: row.id, label: `${row.label} · 待收 CNY ${row.outstanding_amount}` })) }; }
+    const data = await settlementApi.invoiceOptions(query, signal); return { count: data.count, options: data.items.map((row) => ({ value: row.id, label: `第 ${row.sequence} 批 · ${row.title} · CNY ${row.available_amount}` })) };
   }, [projectId, receipt, search, page]));
   useEffect(() => { if (state.error instanceof ApiError && [401, 403, 404].includes(state.error.status)) onDenied?.(state.error); }, [state.error, onDenied]);
   if (state.error) return <ResourceState error={state.error} reload={state.reload} />;

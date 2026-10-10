@@ -16,7 +16,8 @@ export function ProjectStagePage({ id, stageKey, navigate }: {
   id: number; stageKey: ProjectStageKey; navigate: (path: string) => void;
 }) {
   const loader = useCallback(async (signal: AbortSignal) => {
-    const [project, history] = await Promise.all([api.project(id, signal), api.history(id, signal)]);
+    const project = await api.project(id, signal);
+    const history = project.can_view_history ? await api.history(id, signal) : null;
     return { project, history };
   }, [id]);
   const state = useResource(loader);
@@ -26,8 +27,8 @@ export function ProjectStagePage({ id, stageKey, navigate }: {
   const items = projectStageItems(project);
   const selected = items.find((item) => item.key === stageKey)!;
   const reserved = ["quotation", "execution", "acceptance", "settlement", "closure"].includes(stageKey);
-  const records = history.statuses.filter((entry) =>
-    statusStage[entry.to_status] === stageKey || (entry.from_status && statusStage[entry.from_status] === stageKey));
+  const records = history?.statuses.filter((entry) =>
+    statusStage[entry.to_status] === stageKey || (entry.from_status && statusStage[entry.from_status] === stageKey)) ?? [];
   return <div className="project-stage-page"><ObjectDetailPage
     title={`${project.project_name} · ${stage.label}`}
     description="查看本项目的阶段资料与记录。"
@@ -51,7 +52,7 @@ export function ProjectStagePage({ id, stageKey, navigate }: {
     {stageKey === "trial" && <Alert type="info" showIcon title="试标资料" description="尚无可直接打开的试标详情；请查看项目当前状态及已有流转记录。" />}
     <Divider titlePlacement="left">当前项目资料</Divider>
     <FieldDetails fields={[...projectFields, ...progressFields]} values={project} />
-    {stageKey === "initiation" ? <ProjectHistory history={history} /> : <>
+    {history && (stageKey === "initiation" ? <ProjectHistory history={history} /> : <>
       <Divider titlePlacement="left">{stage.label}阶段流转记录</Divider>
       <Table rowKey="history_id" dataSource={records} pagination={false} scroll={{ x: 580 }}
         locale={{ emptyText: "暂无该阶段的流转记录" }}
@@ -61,6 +62,6 @@ export function ProjectStagePage({ id, stageKey, navigate }: {
           { title: "新状态", dataIndex: "to_status", render: (value: string) => <EnumTag domain="project" value={value} /> },
           { title: "原因", dataIndex: "reason" },
         ]} />
-    </>}
+    </>)}
   </ObjectDetailPage></div>;
 }

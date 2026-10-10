@@ -1,0 +1,307 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, expect, it, vi } from "vitest";
+import { AppProviders } from "../../app/AppProviders";
+import { App } from "../../app/App";
+import BusinessPages from "./BusinessPages";
+import { ProjectDetail } from "./ProjectDetail";
+import { ProjectHistory } from "./ProjectHistory";
+import { buildNavigation } from "../../app/navigation";
+import { PermissionManagementPage } from "../permissions/PermissionManagementPage";
+import TodoPage from "../todos/TodoPage";
+import type { Capabilities, Project, Schema } from "./api";
+import { applicationFixture, requirementFixture, trialFixture } from "../../test/fixtures";
+import { ApplicationDetail } from "./ApplicationDetail";
+import { TrialDetail } from "./TrialsPage";
+import { PERMISSIONS_CHANGED_EVENT, canOperate } from "./permissions";
+
+const { get, post, patch } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn() }));
+vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PATCH: patch }, AUTH_EXPIRED_EVENT: "erp:auth-expired" }));
+const ok = (data: unknown) => ({ data, response: new Response() });
+const forbidden = () => ({ error: { detail: "权限已撤回" }, response: new Response(null, { status: 403 }) });
+const caps: Capabilities = {
+  can_view_settlement: false, can_manage_settlement: false, can_record_receipt: false,
+  permissions_mode: "GRANULAR", operations: {}, person_id: 1,
+  can_direct_create_project: false, can_edit_projects: false, can_view_projects: false,
+  manage_all_projects: false, manage_customers: false, manage_people: false, manage_person_links: false,
+  manage_organization: false, manage_assignments: false, manage_directory_sync: false,
+  view_permission_management: false, manage_permission_management: false,
+};
+const project: Project = {
+  terminal: "", customer_manager: "", project_tag: "", pa_name: "", qa_lead_name: "", deputy_pm_name: "", mentor_pm_name: "",
+  can_create_acceptance: false, can_request_execution_recruitment: false, can_retry_execution_recruitment: false,
+  execution_plan: "",
+  commercial_workflow_version: 1, can_view_finance: false,
+  lifecycle_actions: [], can_view_acceptance: false, can_view_settlement_summary: false,
+  can_view_settlement_invoice: false, can_view_settlement_receipt: false, can_view_settlement_receivable: false,
+  acceptance_summary: "尚无验收批次", invoice_status: "HIDDEN", receipt_status: "HIDDEN",
+  project_id: 1, project_code: "AC1", project_name: "合成项目", requirement_id: 1, requirement_name: "需求",
+  customer_id: 1, customer_name: "客户", pm_id: 1, pm_name: "PM", parent: null,
+  purpose: "试标", remarks: "备注", key_progress: "开始", management_document_url: "",
+  business_type: "标注", confidentiality_level: "内部", risk_level: null, started_on: null, ended_on: null,
+  status: "TRIAL", version: 1, created_at: "2026-09-30T00:00:00Z", updated_at: "2026-09-30T00:00:00Z",
+  can_edit: false, can_edit_basics: false, can_update_progress: false, can_reassign: false, can_void: false,
+  can_view_history: false, can_view_trial: false,
+};
+const person: Schema["PersonOut"] = {
+  person_id: 1, employee_no: "E1", name: "员工", status: "ACTIVE", person_type: "INTERNAL",
+  organization_id: null, position_id: null, position_name: null, employment_status: null, manager_id: null,
+};
+const department: Schema["OrganizationOut"] = { organization_id: 1, organization_code: "D1", organization_name: "部门甲", organization_type: "DEPARTMENT", parent_id: null, status: "ACTIVE" };
+const position: Schema["PositionOut"] = { position_id: 1, position_code: "P1", position_name: "职位甲", position_type: "STAFF", organization_id: 1, status: "ACTIVE" };
+const baseState: Schema["AuthorizationState"] = { revision: 1, notice: "目录接入", catalog: [], roles: [], bindings: [], exceptions: [], people: [], departments: [], positions: [], legacy: [], events: [] };
+function mount(node: React.ReactNode) { return render(<AppProviders>{node}</AppProviders>); }
+function page(path: string, operations: Record<string, boolean>) { return <BusinessPages path={path} capabilities={{ ...caps, operations }} navigate={vi.fn()} userId={1} />; }
+beforeEach(() => {
+  vi.resetAllMocks();
+  get.mockImplementation(async (path: string) => {
+    if (path.endsWith("/personnel")) return ok([]);
+    if (path.endsWith("/history")) return forbidden();
+    if (path.endsWith("{project_id}")) return ok(project);
+    if (path.endsWith("/people")) return ok({ count: 1, items: [person] });
+    if (path.endsWith("/departments")) return ok([department]);
+    if (path.endsWith("/positions")) return ok([position]);
+    if (path.endsWith("/department-options")) return ok([{ id: 1, name: "部门甲" }]);
+    return ok({ count: 0, items: [] });
+  });
+});
+it("keeps project detail readable when history is forbidden", async () => {
+  mount(<ProjectDetail id={1} manageAll={false} navigate={vi.fn()} />);
+  expect(await screen.findByRole("heading", { name: "合成项目" })).toBeInTheDocument();
+  expect(screen.queryByText("状态流转")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "改派 PM" })).not.toBeInTheDocument();
+});
+it("renders allowed history without an application snapshot", () => {
+  mount(<ProjectHistory history={{ application: null, statuses: [], operations: [] }} />);
+  expect(screen.getByText("状态流转")).toBeInTheDocument();
+  expect(screen.queryByText("创建申请快照")).not.toBeInTheDocument();
+});
+it("allows requirement creation without showing the requirement read menu", async () => {
+  mount(page("/requirements/new", { "annotation.create_requirement": true }));
+  expect(await screen.findByLabelText("需求名称")).toBeInTheDocument();
+  expect(JSON.stringify(buildNavigation({ capabilities: { ...caps, operations: { "annotation.create_requirement": true } }, canReadAudit: false }))).not.toContain("需求列表");
+});
+it("uses progress-only form even when the obsolete all-projects flag is true", async () => {
+  const original = get.getMockImplementation()!;
+  get.mockImplementation((path: string) => path.endsWith("{project_id}") ? Promise.resolve(ok({ ...project, can_edit: true, can_update_progress: true })) : original(path));
+  mount(<ProjectDetail id={1} manageAll navigate={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "更新项目进展" }, { timeout: 5000 }));
+  expect(screen.getByLabelText("关键进展")).toBeInTheDocument();
+  expect(screen.queryByLabelText("项目名称")).not.toBeInTheDocument();
+});
+it("shows people to viewers without create, edit, status or assignment actions", async () => {
+  mount(page("/people", { "hr.view_people": true }));
+  expect(await screen.findByText("员工")).toBeInTheDocument();
+  for (const name of ["新建人员", "编辑人员", "启停人员", "任职管理"]) expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+});
+it.each([["organization.view_departments", "部门", "职位"], ["organization.view_positions", "职位", "部门"]])("shows only the granted organization tab for %s", async (code, allowed, denied) => {
+  const original = get.getMockImplementation()!;
+  get.mockImplementation((path: string) => path.endsWith(denied === "职位" ? "/positions" : "/departments") ? Promise.resolve(forbidden()) : original(path));
+  mount(page("/organization", { [code]: true }));
+  expect(await screen.findByRole("tab", { name: allowed })).toBeInTheDocument();
+  expect(screen.queryByRole("tab", { name: denied })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: `新建${allowed}` })).not.toBeInTheDocument();
+});
+it("edits person data without submitting status", async () => {
+  patch.mockResolvedValue(ok(person));
+  mount(page("/people", { "hr.view_people": true, "hr.edit_person": true }));
+  fireEvent.click(await screen.findByRole("button", { name: "编辑人员" }));
+  expect(within(screen.getByRole("dialog")).queryByLabelText("状态")).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("姓名"), { target: { value: "改名" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存人员" }));
+  await waitFor(() => expect(patch).toHaveBeenCalledWith("/api/v1/hr/people/{person_id}", { params: { path: { person_id: 1 } }, body: { employee_no: "E1", name: "改名" } }));
+});
+it.each([false, true])("refreshes shell capabilities and removes the editor after a project 403 (unchanged capabilities: %s)", async (unchangedCapabilities) => {
+  let denied = false;
+  const session = { authenticated: true, configured: true, sso_enabled: true, user: { id: 1, display_name: "测试", employee_no: "E1", permissions: [] } };
+  get.mockImplementation(async (path: string) => {
+    if (path.endsWith("/session")) return ok(session);
+    if (path.endsWith("/capabilities")) return ok({ ...caps, operations: denied && !unchangedCapabilities ? {} : { "annotation.view_project": true } });
+    if (path.endsWith("{project_id}")) return ok({ ...project, can_edit: true, can_update_progress: true });
+    if (path.endsWith("/personnel")) return ok([]);
+    if (path.endsWith("/history")) return forbidden();
+    return ok({ count: 0, items: [] });
+  });
+  patch.mockImplementation(async () => { denied = true; return forbidden(); });
+  window.history.replaceState(null, "", "/projects/1");
+  mount(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "更新项目进展" }, { timeout: 10000 }));
+  fireEvent.click(screen.getByRole("button", { name: "保存项目" }));
+  await waitFor(() => expect(screen.queryByLabelText("关键进展")).not.toBeInTheDocument());
+  if (unchangedCapabilities) {
+    expect(await screen.findByText("当前无权访问或记录不存在，已清除页面资料。")).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "项目主库" })).toBeInTheDocument();
+    expect(get.mock.calls.filter(([path]) => String(path).endsWith("{project_id}"))).toHaveLength(1);
+  } else await waitFor(() => expect(screen.queryByRole("menuitem", { name: "项目主库" })).not.toBeInTheDocument());
+  expect(get.mock.calls.filter(([path]) => String(path).endsWith("/capabilities"))).toHaveLength(2);
+});
+it("marks deprecated catalog actions read-only and shows actual integration", async () => {
+  get.mockResolvedValue(ok({ ...baseState, catalog: [
+    { code: "annotation.manage_all_projects", name: "旧全量管理", module: "标注", object: "项目", action: "manage", supported_scopes: ["all"], integration_status: "historical", deprecated: true },
+    { code: "annotation.update_project_progress", name: "更新项目进展", module: "标注", object: "项目", action: "progress", supported_scopes: ["self", "all"], integration_status: "integrated", deprecated: false },
+  ] }));
+  mount(<PermissionManagementPage canManage />);
+  fireEvent.click(await screen.findByRole("button", { name: "新建角色" }));
+  expect(screen.getByRole("checkbox", { name: "旧全量管理" })).toBeDisabled();
+  expect(screen.getByRole("checkbox", { name: "更新项目进展" })).toBeEnabled();
+  expect(screen.getByText("已接入")).toBeInTheDocument();
+});
+it("allows return-only reviewers to return without approving", async () => {
+  const task: Schema["TodoDetail"] = { id: 1, application_id: 1, title: "待审核", type: "PROJECT_INITIATION", customer_name: "客户", initiator_id: 2, round: 1, status: "PENDING", initiator_name: "PM", initiator_department_name: "部门", created_at: "2026-09-30T00:00:00Z", handled_at: null,
+    can_review: true, submitted_snapshot: {}, application: { ...applicationFixture, can_approve: false, can_return: true } };
+  get.mockResolvedValue(ok(task));
+  mount(<TodoPage path="/todos/1" navigate={vi.fn()} />);
+  expect(await screen.findByRole("button", { name: "退回申请" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "通过并立项" })).not.toBeInTheDocument();
+});
+it.each<[string, Record<string, boolean>, boolean]>([
+  ["creation-only", {}, false],
+  ["create+available-only", { "annotation.view_available_requirements": true }, false],
+  ["create+all-view", { "annotation.view_all_requirements": true }, true],
+])("keeps %s success readable without navigating to a forbidden detail", async (_name, reads, canReadDraft) => {
+  const navigate = vi.fn();
+  get.mockResolvedValue(ok({ count: 1, items: [{ id: 1, label: "客户甲" }] }));
+  post.mockResolvedValue(ok({ ...requirementFixture, id: 7, name: "创建成功需求", status: "DRAFT" }));
+  mount(<BusinessPages path="/requirements/new" capabilities={{ ...caps, operations: { "annotation.create_requirement": true, ...reads } }} navigate={navigate} userId={1} />);
+  fireEvent.change(await screen.findByLabelText("需求名称"), { target: { value: "创建成功需求" } });
+  fireEvent.change(screen.getByLabelText("业务类型"), { target: { value: "标注" } });
+  fireEvent.mouseDown(screen.getByLabelText("计价方式"));
+  fireEvent.click(await screen.findByText("计件"));
+  fireEvent.mouseDown(screen.getByLabelText("客户"));
+  fireEvent.click(await screen.findByText("客户甲"));
+  fireEvent.click(screen.getByRole("button", { name: "创建需求" }));
+  if (canReadDraft) {
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith("/requirements/7"));
+    return;
+  }
+  expect(await screen.findByText(/需求已创建/)).toBeInTheDocument();
+  expect(navigate).not.toHaveBeenCalled();
+  if ("annotation.view_available_requirements" in reads) {
+    fireEvent.click(screen.getByRole("button", { name: "返回需求列表" }));
+    expect(navigate).toHaveBeenCalledWith("/requirements");
+  } else expect(screen.queryByRole("button", { name: "返回需求列表" })).not.toBeInTheDocument();
+});
+it("guides granular direct initiators through their own application instead of the old project form", async () => {
+  mount(page("/projects/new", { "annotation.direct_create_project": true, "annotation.view_application": true }));
+  expect(screen.queryByLabelText("项目 PM")).not.toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "前往立项申请" })).toBeInTheDocument();
+});
+it("does not expose claim, submit or withdraw for application viewers", async () => {
+  get.mockResolvedValue(ok(applicationFixture));
+  mount(<ApplicationDetail id={1} navigate={vi.fn()} />);
+  expect(await screen.findByRole("heading", { name: "申请" })).toBeInTheDocument();
+  expect(get.mock.calls.some(([path]) => String(path).includes("/options/"))).toBe(false);
+  for (const name of ["提交审核", "撤回申请", "强制撤回申请", "确认立项", "保存草稿"]) expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+});
+it("lets a submit-only application user submit the saved snapshot without editing", async () => {
+  get.mockResolvedValue(ok({ ...applicationFixture, can_submit: true }));
+  post.mockResolvedValue(ok({ ...applicationFixture, status: "SUBMITTED" }));
+  mount(<ApplicationDetail id={1} navigate={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "提交审核" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/annotation-projects/applications/{application_id}/submit", { params: { path: { application_id: 1 } }, body: { version: 1 } }));
+  expect(patch).not.toHaveBeenCalled();
+});
+it("keeps trial start and correction separate from result and completion", async () => {
+  get.mockResolvedValue(ok({ ...trialFixture, result: "FAILURE", status: "RETROSPECTIVE", can_start_retrospective: true, can_correct_result: true }));
+  mount(<TrialDetail id={1} navigate={vi.fn()} />);
+  expect(await screen.findByRole("button", { name: "启动试标复盘" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "更正试标结果" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "试标通过" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "提交失败复盘" })).not.toBeInTheDocument();
+});
+it("does not infer operations from coarse flags or a linked owner", () => {
+  const linked = { ...caps, person_id: 1, manage_all_projects: true, can_edit_projects: true };
+  expect(canOperate(linked, "annotation.edit_project_basics")).toBe(false);
+  expect(canOperate({ ...linked, operations: { "annotation.edit_project_basics": false } }, "annotation.edit_project_basics")).toBe(false);
+});
+it("does not use obsolete people flags to fetch personnel for identity linking", async () => {
+  mount(<BusinessPages path="/person-links" capabilities={{ ...caps, manage_person_links: true, manage_people: true, manage_all_projects: true }} navigate={vi.fn()} userId={1} />);
+  expect(await screen.findByLabelText("关联人员")).toBeInTheDocument();
+  await waitFor(() => expect(get).toHaveBeenCalled());
+  expect(get.mock.calls.some(([path]) => String(path).endsWith("/people") || String(path).endsWith("options/people"))).toBe(false);
+});
+it("does not recursively refresh when the capabilities request itself is denied", async () => {
+  const refreshed = vi.fn();
+  window.addEventListener(PERMISSIONS_CHANGED_EVENT, refreshed);
+  try {
+    const session = { authenticated: true, configured: true, sso_enabled: true, user: { id: 1, display_name: "测试", employee_no: "E1", permissions: [] } };
+    let calls = 0;
+    get.mockImplementation(async (path: string) => {
+      if (path.endsWith("/session")) return ok(session);
+      if (path.endsWith("/capabilities")) { calls++; return calls === 1 ? forbidden() : ok(caps); }
+      return ok({ count: 0, items: [] });
+    });
+    window.history.replaceState(null, "", "/projects");
+    mount(<App />);
+    await waitFor(() => expect(calls).toBeGreaterThan(0));
+    expect(refreshed).not.toHaveBeenCalled();
+    expect(await screen.findByText("读取失败，请重试")).toBeInTheDocument();
+    expect(calls).toBe(1);
+  } finally { window.removeEventListener(PERMISSIONS_CHANGED_EVENT, refreshed); }
+});
+it("preserves object-scope denial without remounting when refreshed capabilities are unchanged", async () => {
+  const session = { authenticated: true, configured: true, sso_enabled: true, user: { id: 1, display_name: "测试", employee_no: "E1", permissions: [] } };
+  const unchanged = { ...caps, operations: { "annotation.view_application": true } };
+  let capabilitiesRequests = 0;
+  let detailRequests = 0;
+  get.mockImplementation(async (path: string) => {
+    if (path.endsWith("/session")) return ok(session);
+    if (path.endsWith("/capabilities")) {
+      capabilitiesRequests++;
+      // Ordinary response latency keeps a broken retry loop bounded within this test.
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      return ok(unchanged);
+    }
+    if (path.endsWith("{application_id}")) { detailRequests++; return forbidden(); }
+    return ok({ count: 0, items: [] });
+  });
+  window.history.replaceState(null, "", "/applications/99");
+  mount(<App />);
+  await waitFor(() => expect(capabilitiesRequests).toBe(2));
+  expect(await screen.findByText("当前无权访问或记录不存在，已清除页面资料。")).toBeInTheDocument();
+  expect(screen.getByRole("menuitem", { name: "立项申请" })).toBeInTheDocument();
+  expect(detailRequests).toBe(1);
+  expect(capabilitiesRequests).toBe(2);
+  fireEvent.click(screen.getByRole("button", { name: /^重\s*试$/ }));
+  await waitFor(() => expect(capabilitiesRequests).toBe(3));
+  expect(await screen.findByText("当前无权访问或记录不存在，已清除页面资料。")).toBeInTheDocument();
+  expect(detailRequests).toBe(2);
+  window.history.pushState(null, "", "/account");
+  fireEvent.popState(window);
+  expect(await screen.findByRole("heading", { name: "我的账号" })).toBeInTheDocument();
+  expect(detailRequests).toBe(2);
+  expect(capabilitiesRequests).toBe(3);
+});
+it.each(["people", "organization"])("closes the %s editor and signals a capability refresh after 403", async (kind) => {
+  const refreshed = vi.fn();
+  window.addEventListener(PERMISSIONS_CHANGED_EVENT, refreshed);
+  try {
+    patch.mockResolvedValue(forbidden());
+    mount(page(kind === "people" ? "/people" : "/organization", kind === "people" ? { "hr.view_people": true, "hr.edit_person": true } : { "organization.view_departments": true, "organization.edit_department": true }));
+    fireEvent.click(await screen.findByRole("button", { name: kind === "people" ? "编辑人员" : "编辑部门" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: kind === "people" ? "保存人员" : /^保\s*存$/ })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: kind === "people" ? "保存人员" : /^保\s*存$/ }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(refreshed).toHaveBeenCalledTimes(1);
+  } finally { window.removeEventListener(PERMISSIONS_CHANGED_EVENT, refreshed); }
+});
+it("does not fetch assignment history or full organization lists for an assignment-only editor", async () => {
+  const original = get.getMockImplementation()!;
+  get.mockImplementation((path: string) => path.endsWith("/assignment-options") ? Promise.resolve(ok({ departments: [{ id: 1, name: "最小部门" }], positions: [], managers: [] })) : path.endsWith("/people") ? original(path) : Promise.resolve(forbidden()));
+  mount(page("/people", { "hr.view_people": true, "hr.change_primary_assignment": true }));
+  fireEvent.click(await screen.findByRole("button", { name: "任职管理" }));
+  expect(await screen.findByLabelText("主管")).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole("button", { name: "保存任职" })).toBeEnabled());
+  expect(screen.queryByRole("columnheader", { name: "生效日期" })).not.toBeInTheDocument();
+  expect(get.mock.calls.some(([path]) => /\/assignments$|\/departments$|\/positions$/.test(path))).toBe(false);
+});
+it("edits department data without sending hierarchy or status", async () => {
+  patch.mockResolvedValue(ok(department));
+  mount(page("/organization", { "organization.view_departments": true, "organization.edit_department": true }));
+  fireEvent.click(await screen.findByRole("button", { name: "编辑部门" }));
+  expect(screen.queryByLabelText("上级部门")).not.toBeInTheDocument();
+  expect(within(screen.getByRole("dialog")).queryByLabelText("状态")).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("部门名称"), { target: { value: "新名称" } });
+  await waitFor(() => expect(screen.getByRole("button", { name: /^保\s*存$/ })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: /^保\s*存$/ }));
+  await waitFor(() => expect(patch).toHaveBeenCalledWith("/api/v1/organization/departments/{organization_id}", { params: { path: { organization_id: 1 } }, body: { organization_name: "新名称" } }));
+});

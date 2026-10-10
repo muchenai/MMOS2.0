@@ -1,7 +1,8 @@
 import { useCallback, useState } from "react";
 import { Alert, Button, Form, Input, Modal, Space, Table } from "antd";
 import { EntityListPage, FilterPanel } from "@mmos/ui";
-import { api, type Schema } from "./api";
+import { api, type Capabilities, type Schema } from "./api";
+import { EMPTY_CAPABILITIES, hasBusinessAccess } from "./permissions";
 import { FieldInputs } from "./Fields";
 import { type Field } from "./fieldDefinitions";
 import { EnumTag } from "../../shared/presentation/EnumTag";
@@ -41,12 +42,16 @@ function MasterForm({
   onSaved,
   onDenied,
   onCancel,
+  category,
+  canSetStatus,
 }: {
   kind: "people" | "customers";
   row: Row | null;
   onSaved: () => void;
   onDenied: (error: Error) => void;
   onCancel: () => void;
+  category: "data" | "status";
+  canSetStatus: boolean;
 }) {
   const mutation = useMutation(onDenied);
   const people = kind === "people";
@@ -57,15 +62,10 @@ function MasterForm({
       initialValues={row?.values ?? { status: "ACTIVE" }}
       onFinish={(values: MasterValues) =>
         void mutation.run(async () => {
-          if (people)
-            return api.savePerson(
-              {
-                employee_no: values.employee_no,
-                name: values.name,
-                status: values.status,
-              },
-              row?.id,
-            );
+          if (people) {
+            if (row) return api.updatePerson(row.id, category === "status" ? { status: values.status } : { employee_no: values.employee_no, name: values.name });
+            return api.savePerson({ employee_no: values.employee_no, name: values.name, status: canSetStatus ? values.status : "ACTIVE" });
+          }
           if (!row)
             return api.createCustomer({
               customer_name: values.customer_name,
@@ -100,7 +100,7 @@ function MasterForm({
       )}
       {people && row && <Form.Item label="当前职位"><Input aria-label="当前职位" value={row.positionName ?? "未分配"} disabled /></Form.Item>}
       {people && row && <Form.Item label="在职状态"><Input aria-label="在职状态" value={employmentStatusLabel(row.employmentStatus)} disabled /></Form.Item>}
-      <FieldInputs fields={people ? personFields : customerFields} />
+      <FieldInputs fields={people ? row ? category === "status" ? personFields.slice(2) : personFields.slice(0, 2) : canSetStatus ? personFields : personFields.slice(0, 2) : customerFields} />
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
       <Space>
         <Button type="primary" htmlType="submit" loading={mutation.pending}>
@@ -114,7 +114,7 @@ function MasterForm({
   );
   return (
     <Modal
-      title={row ? (people ? "编辑人员" : "管理客户") : (people ? "新建人员" : "新建客户")}
+      title={row ? (people ? category === "status" ? "启停人员" : "编辑人员" : "管理客户") : (people ? "新建人员" : "新建客户")}
       open
       footer={null}
       destroyOnHidden
@@ -129,7 +129,7 @@ function MasterForm({
     </Modal>
   );
 }
-export function MasterDataPage({ kind, manageAssignments = false, manageDirectorySync = false }: { kind: "people" | "customers"; manageAssignments?: boolean; manageDirectorySync?: boolean }) {
+export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manageAssignments = false, manageDirectorySync = false }: { kind: "people" | "customers"; capabilities?: Capabilities; manageAssignments?: boolean; manageDirectorySync?: boolean }) {
   const [search, setSearch] = useState(() => kind === "people" ? new URLSearchParams(window.location.search).get("search") ?? "" : "");
   const [page, setPage] = useState(1);
   const loader = useCallback(
@@ -172,7 +172,7 @@ export function MasterDataPage({ kind, manageAssignments = false, manageDirector
     },
     [kind, search, page],
   );
-  const state = useResource<{ count: number; items: Row[] }>(loader);
+  const state = useResource<{ count: number; items: Row[] }>(loader, { refreshOnPermissionsChanged: true });
   if (!state.data)
     return (
       <EntityListPage title={kind === "people" ? "人员主库" : "客户管理"}>
@@ -182,6 +182,7 @@ export function MasterDataPage({ kind, manageAssignments = false, manageDirector
   return (
     <LoadedMasterDataPage
       kind={kind}
+      capabilities={capabilities}
       manageAssignments={manageAssignments}
       manageDirectorySync={manageDirectorySync}
       search={search}
@@ -204,6 +205,7 @@ export function MasterDataPage({ kind, manageAssignments = false, manageDirector
 // unmounts this component, discarding the copy and any pending form callbacks.
 function LoadedMasterDataPage({
   kind,
+  capabilities,
   manageAssignments,
   manageDirectorySync,
   search,
@@ -213,6 +215,7 @@ function LoadedMasterDataPage({
   onPageChange,
 }: {
   kind: "people" | "customers";
+  capabilities: Capabilities;
   manageAssignments: boolean;
   manageDirectorySync: boolean;
   search: string;
@@ -226,22 +229,31 @@ function LoadedMasterDataPage({
   onPageChange: (value: number) => void;
 }) {
   const [edit, setEdit] = useState<Row | null | undefined>();
+  const [category, setCategory] = useState<"data" | "status">("data");
   const title = kind === "people" ? "人员" : "客户";
+  const can = (code: string) => hasBusinessAccess(capabilities, `hr.${code}`);
+  const editorAllowed = kind === "customers" || edit === undefined || can(edit === null
+    ? "create_person" : category === "status" ? "set_person_status" : "edit_person");
+  if (edit !== undefined && !editorAllowed) setEdit(undefined);
+  const canHistory = can("view_assignment_history");
+  const canAssignment = can("change_primary_assignment") || (capabilities.permissions_mode === "LEGACY" && manageAssignments);
   return (
     <EntityListPage
       title={kind === "people" ? "人员主库" : "客户管理"}
       actions={<Space>
-        <Button type="primary" onClick={() => setEdit(null)}>
+        {(kind === "customers" || can("create_person")) && <Button type="primary" onClick={() => { setCategory("data"); setEdit(null); }}>
           新建{title}
-        </Button>
+        </Button>}
         {kind === "people" && manageDirectorySync && <Button href="/directory-sync">飞书通讯录导入</Button>}
       </Space>}
     >
-      {edit !== undefined && (
+      {edit !== undefined && editorAllowed && (
         <MasterForm
           key={edit?.id ?? "new"}
           kind={kind}
           row={edit}
+          category={category}
+          canSetStatus={can("set_person_status")}
           onSaved={() => {
             setEdit(undefined);
             state.reload();
@@ -294,8 +306,9 @@ function LoadedMasterDataPage({
           {
             title: "操作",
             render: (_, row) => (
-              <Space><Button onClick={() => setEdit(row)}>{kind === "customers" ? "管理客户" : "编辑人员"}</Button>
-                {kind === "people" && manageAssignments && <AssignmentButton person={row} onChanged={state.reload} />}
+              <Space>{(kind === "customers" || can("edit_person")) && <Button onClick={() => { setCategory("data"); setEdit(row); }}>{kind === "customers" ? "管理客户" : "编辑人员"}</Button>}
+                {kind === "people" && can("set_person_status") && <Button onClick={() => { setCategory("status"); setEdit(row); }}>启停人员</Button>}
+                {kind === "people" && (canHistory || canAssignment) && <AssignmentButton person={row} canHistory={canHistory} canChange={canAssignment} onChanged={state.reload} onDenied={state.deny} />}
               </Space>
             ),
           },

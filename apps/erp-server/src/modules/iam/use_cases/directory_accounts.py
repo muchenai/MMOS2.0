@@ -12,26 +12,60 @@ from modules.hr.models import Person
 from modules.organization.services import lock_structure_mutation
 
 from ..models import FeishuIdentity, LoginGrant, User, UserPersonLink
+from .business_authorization import business_permission_scope, business_permissions_enabled
+
+DIRECTORY_SYNC_OPERATIONS = (
+    "hr.view_people",
+    "hr.create_person",
+    "hr.edit_person",
+    "hr.set_person_status",
+    "hr.view_assignment_history",
+    "hr.change_primary_assignment",
+    "organization.view_departments",
+    "organization.create_department",
+    "organization.edit_department",
+    "organization.reparent_department",
+    "organization.set_department_status",
+    "organization.view_positions",
+    "organization.create_position",
+    "organization.edit_position",
+    "organization.set_position_status",
+)
 
 
-@transaction.atomic
-def sync_directory_accounts(actor, *, tenant_key, app_id, records):
-    if (
-        not actor
-        or not actor.is_active
-        or not all(
-            actor.has_perm(permission)
-            for permission in (
+def directory_sync_eligible(actor, *, scopes=None) -> bool:
+    """Shared exact migrated conjunction; no legacy grants in granular mode."""
+    if business_permissions_enabled():
+        return all(
+            (scopes[code] if scopes is not None else business_permission_scope(actor, code))
+            == "all"
+            for code in DIRECTORY_SYNC_OPERATIONS
+        )
+    return bool(
+        actor
+        and actor.is_active
+        and all(
+            actor.has_perm(code)
+            for code in (
                 "hr.manage_people",
                 "hr.manage_assignment",
                 "organization.manage_structure",
             )
         )
+    )
+
+
+@transaction.atomic
+def sync_directory_accounts(actor, *, tenant_key, app_id, records):
+    if (
+        not directory_sync_eligible(actor)
         or tenant_key not in settings.FEISHU_ALLOWED_TENANT_KEYS
         or app_id != settings.FEISHU_CLIENT_ID
     ):
         raise PermissionDenied
     lock_structure_mutation()
+    if not directory_sync_eligible(actor):
+        raise PermissionDenied
     counts = Counter()
     employee_counts = Counter(row.get("employee_no") for row in records if row.get("employee_no"))
     open_id_counts = Counter(row.get("open_id") for row in records if row.get("open_id"))

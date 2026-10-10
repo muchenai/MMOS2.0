@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Browser, type BrowserContext } from "@playwright/test";
+import { mutationAndRefresh } from "./refresh-evidence";
 
 const identities = JSON.parse(readFileSync(process.env.PROJECT_E2E_FIXTURES!, "utf8"));
 const base = "/api/v1/annotation-projects/";
@@ -13,7 +14,7 @@ async function session(browser: Browser, role: string) {
 
 async function write(context: BrowserContext, path: string, data: unknown, method = "POST") {
   const csrf = (await context.cookies()).find((cookie) => cookie.name === "erp_csrftoken")!;
-  const response = await context.request.fetch(path, { method, data, headers: { "X-CSRFToken": csrf.value, Origin: `http://127.0.0.1:${process.env.PROJECT_E2E_WEB_PORT ?? "4175"}` } });
+  const response = await context.request.fetch(path, { method, data, headers: { "X-CSRFToken": csrf.value, Origin: `http://127.0.0.1:${process.env.PROJECT_E2E_FRONTEND_PORT}` } });
   expect(response.status(), await response.text()).toBe(200);
   return response.json();
 }
@@ -100,14 +101,41 @@ test("PM review, failed trial retrospective, and PMO direct initiation", async (
     await pmoPage.goto("/todos");
     await pmoPage.getByRole("row", { name: /待办审核验收项目/ }).getByRole("button", { name: "处理", exact: true }).click();
     await pmoPage.getByLabel("处理原因", { exact: true }).fill("请补充后重新提交");
-    await pmoPage.getByRole("button", { name: "退回申请", exact: true }).click();
+    const returnControl = pmoPage.getByRole("button", { name: "退回申请", exact: true });
+    await expect(returnControl).toBeVisible();
+    const returnId = Number(new URL(pmoPage.url()).pathname.split("/").at(-1));
+    const returnedEvidence = await mutationAndRefresh<{ id: number; status: string }, { id: number; status: string; application_id: number }>(
+      pmoPage, "PMO return", `/api/v1/approvals/todos/${returnId}/review`, `/api/v1/approvals/todos/${returnId}`,
+      () => returnControl.click(),
+    );
+    expect(returnedEvidence.post).toMatchObject({ id: draft.id, status: "RETURNED" });
+    expect(returnedEvidence.refreshed).toMatchObject({ id: returnId, status: "RETURNED", application_id: draft.id });
     await expect(pmoPage.getByText("已退回", { exact: true }).first()).toBeVisible();
     const returned = await (await pm.request.get(`${base}applications/${draft.id}`)).json();
     expect(returned.status).toBe("RETURNED");
     await write(pm, `${base}applications/${draft.id}/submit`, { version: returned.version });
     await pmoPage.goto("/todos");
     await pmoPage.getByRole("row", { name: /待办审核验收项目/ }).getByRole("button", { name: "处理", exact: true }).click();
-    await pmoPage.getByRole("button", { name: "通过并立项", exact: true }).click();
+    const approveControl = pmoPage.getByRole("button", { name: "通过并立项", exact: true });
+    await expect(approveControl).toBeVisible();
+    await expect(approveControl).toBeEnabled();
+    const todoId = Number(new URL(pmoPage.url()).pathname.split("/").at(-1));
+    expect(todoId).toBeGreaterThan(0);
+    const approvedEvidence = await mutationAndRefresh<
+      { id: number; status: string; project_id: number },
+      { id: number; status: string; application_id: number; project_id: null; can_review: boolean; application: { id: number; status: string; project_id: number } }
+    >(
+      pmoPage, "PMO approve", `/api/v1/approvals/todos/${todoId}/review`, `/api/v1/approvals/todos/${todoId}`,
+      () => approveControl.click(),
+    );
+    expect(approvedEvidence.post).toMatchObject({ id: draft.id, status: "APPROVED" });
+    expect(approvedEvidence.post.project_id).toBeGreaterThan(0);
+    expect(approvedEvidence.refreshed).toMatchObject({
+      id: todoId, status: "APPROVED", application_id: draft.id, project_id: null, can_review: false,
+      application: { id: draft.id, status: "APPROVED", project_id: approvedEvidence.post.project_id },
+    });
+    await expect(approveControl).toHaveCount(0);
+    await expect(pmoPage.getByRole("button", { name: "退回申请", exact: true })).toHaveCount(0);
     await expect(pmoPage.getByText("已通过", { exact: true }).first()).toBeVisible();
     const approved = await (await pm.request.get(`${base}applications/${draft.id}`)).json();
     expect(approved.status).toBe("APPROVED");
@@ -143,7 +171,13 @@ test("PM review, failed trial retrospective, and PMO direct initiation", async (
     // Ant Design confirmation protects the irreversible business state change.
     const dialog = pmoPage.getByRole("tooltip");
     await expect(dialog).toBeVisible();
-    await dialog.getByRole("button", { name: /确认/ }).click();
+    const directEvidence = await mutationAndRefresh<{ status: string }, { status: string }>(
+      pmoPage, "PMO direct initiation", `${base}applications/${direct.id}/direct-initiate`,
+      `${base}applications/${direct.id}`, () => dialog.getByRole("button", { name: /确认/ }).click(),
+    );
+    expect(directEvidence.post.status).toBe("APPROVED");
+    expect(directEvidence.refreshed.status).toBe("APPROVED");
+    await expect(pmoPage.getByRole("button", { name: "确认立项", exact: true })).toHaveCount(0);
     await expect.poll(async () => (await (await pmo.request.get(`${base}applications/${direct.id}`)).json()).status).toBe("APPROVED");
     const directResult = await (await pmo.request.get(`${base}applications/${direct.id}`)).json();
     expect(directResult.initiation_method).toBe("DIRECT");
@@ -154,8 +188,15 @@ test("PM review, failed trial retrospective, and PMO direct initiation", async (
     await pmoPage.getByRole("button", { name: "确认通过" }).click();
     await expect.poll(async () =>
       (await (await pmo.request.get(`${base}projects/${directResult.project_id}`)).json()).status
-    ).toBe("QUOTING");
-    await pmoPage.goto("/quotations");
+    ).toBe("WAITING_QUOTE");
+    const quotationsLoaded = pmoPage.waitForResponse(response => {
+      const url = new URL(response.url());
+      return url.pathname === `${base}projects` && response.request().method() === "GET";
+    });
+    await pmoPage.goto("/projects");
+    const quotationsResponse = await quotationsLoaded;
+    expect(quotationsResponse.status()).toBe(200);
+    await quotationsResponse.finished();
     await expect(pmoPage.getByText("PMO直接立项验收项目")).toBeVisible();
     const initiated = await (await pmo.request.get("/api/v1/approvals/todos?tab=INITIATED")).json();
     expect(initiated.items.some((row: { application_id: number }) => row.application_id === direct.id)).toBe(false);

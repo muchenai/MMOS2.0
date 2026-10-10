@@ -132,8 +132,12 @@ class AcceptanceOut(Schema):
     can_edit: bool
     can_submit: bool
     can_review: bool
+    can_approve: bool
+    can_return: bool
     can_confirm: bool
+    can_customer_return: bool
     can_void: bool
+    can_view_history: bool
     revisions: list[AcceptanceEventOut]
     source: dict = Field(default_factory=dict)
     workflow_version: int = 1

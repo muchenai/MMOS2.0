@@ -3,6 +3,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import F, Q
 from django.shortcuts import get_object_or_404
 from ninja.errors import HttpError
+from pydantic import ValidationError
 
 from erp_server.business import validated
 from modules.audit.services import record_business_operation
@@ -10,11 +11,15 @@ from modules.iam.models import UserPersonLink
 from modules.organization.services import lock_structure_mutation
 
 from ..models import EmploymentAssignment, Person
-from ..schemas import PersonInput
+from ..schemas import PersonInput, PersonUpdateInput
 
 
-def require_people_admin(actor):
-    if not actor.is_active or not actor.has_perm("hr.manage_people"):
+def require_people_admin(actor, operation="view_people"):
+    from modules.iam.services import business_permissions_enabled, require_business_permission
+
+    if business_permissions_enabled():
+        require_business_permission(actor, "hr." + operation)
+    elif not actor or not actor.is_active or not actor.has_perm("hr.manage_people"):
         raise PermissionDenied
 
 
@@ -31,17 +36,38 @@ def people_page(actor, *, search="", offset=0, limit=50):
 
 @transaction.atomic
 def save_person(actor, data, *, person_id=None):
-    require_people_admin(actor)
-    data = validated(PersonInput, data)
+    from modules.iam.services import business_permissions_enabled
+
     lock_structure_mutation()
+    granular = business_permissions_enabled()
+    require_people_admin(actor, "view_people" if person_id is not None else "create_person")
+    if person_id is None:
+        data = validated(PersonInput, data)
+    else:
+        try:
+            data = PersonUpdateInput.model_validate(data).model_dump(exclude_unset=True)
+        except ValidationError:
+            raise HttpError(422, "字段值不合法") from None
     person = (
         get_object_or_404(Person.objects.select_for_update(), pk=person_id)
         if person_id is not None
         else None
     )
+    if person:
+        data = {key: value for key, value in data.items() if getattr(person, key) != value}
+        if granular:
+            if set(data) - {"status"}:
+                require_people_admin(actor, "edit_person")
+            if "status" in data:
+                require_people_admin(actor, "set_person_status")
+        if not data:
+            return person
+    elif granular and data["status"] == "INACTIVE":
+        require_people_admin(actor, "set_person_status")
     before = {k: getattr(person, k) for k in data} if person else {}
     if (
         person
+        and "employee_no" in data
         and person.employee_no != data["employee_no"]
         and UserPersonLink.objects.filter(person=person).exists()
     ):
@@ -49,7 +75,7 @@ def save_person(actor, data, *, person_id=None):
     if (
         person
         and person.status == "ACTIVE"
-        and data["status"] == "INACTIVE"
+        and data.get("status") == "INACTIVE"
         and EmploymentAssignment.objects.filter(
             person=person, is_primary=True, status="ACTIVE", effective_to__isnull=True
         ).exists()
@@ -60,7 +86,7 @@ def save_person(actor, data, *, person_id=None):
             if person:
                 for key, value in data.items():
                     setattr(person, key, value)
-                person.save()
+                person.save(update_fields=[*data, "updated_at"])
             else:
                 person = Person.objects.create(**data, person_type="INTERNAL")
     except IntegrityError:

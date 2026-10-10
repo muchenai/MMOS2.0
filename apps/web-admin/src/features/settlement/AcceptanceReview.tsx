@@ -9,6 +9,7 @@ export function AcceptanceReview({ batch, onChanged, onDenied }: { batch: Accept
   const [form] = Form.useForm<{ reason: string }>();
   const mutation = useMutation(onDenied);
   const review = (approve: boolean) => {
+    if (!batch.can_review || !(approve ? batch.can_approve : batch.can_return)) return;
     const reason = (form.getFieldValue("reason") || "").trim();
     if (!approve && !reason) { form.setFields([{ name: "reason", errors: ["请填写退回原因"] }]); return; }
     void mutation.run(() => settlementApi.review(batch.acceptance_id, { version: batch.version, approve, reason }), () => { setOpen(false); refreshTodos(); onChanged(); });
@@ -18,6 +19,6 @@ export function AcceptanceReview({ batch, onChanged, onDenied }: { batch: Accept
       <p>{batch.title} · {batch.amount} CNY</p>
       {mutation.error && <Alert showIcon type="error" title={mutation.error.message} />}
       <Form form={form} layout="vertical" disabled={mutation.pending}><Form.Item name="reason" label="审核意见"><Input.TextArea autoSize={{ minRows: 3, maxRows: 8 }} maxLength={2000} /></Form.Item></Form>
-      <Space><Button type="primary" loading={mutation.pending} disabled={mutation.pending} onClick={() => review(true)}>通过验收</Button><Button danger loading={mutation.pending} disabled={mutation.pending} onClick={() => review(false)}>退回验收</Button></Space>
+      <Space>{batch.can_approve && <Button type="primary" loading={mutation.pending} disabled={mutation.pending} onClick={() => review(true)}>通过验收</Button>}{batch.can_return && <Button danger loading={mutation.pending} disabled={mutation.pending} onClick={() => review(false)}>退回验收</Button>}</Space>
     </Modal></>;
 }

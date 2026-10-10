@@ -4,6 +4,8 @@ import { Descriptions, Space, Table } from "antd";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import { CommercialDetail } from "@mmos/ui";
 import { ApiError } from "../projects/api";
+import type { Capabilities } from "../projects/api";
+import { canUseObjectAction } from "../projects/permissions";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
 import { formatDateTime } from "../../shared/presentation/dateTime";
@@ -18,7 +20,7 @@ const receiptLabels: Record<string, string> = { NOT_APPLICABLE: "暂无应收", 
 const handoffLabels: Record<string, string> = { PENDING: "待财务处理", COMPLETED: "已处理" };
 const link = (url: string) => safeLink(url) ? <a href={url} target="_blank" rel="noreferrer">查看资料</a> : "—";
 
-export function AcceptanceDetailPage({ id, onBack, onDenied }: { id: number; onBack: () => void; onDenied: (error: Error) => void }) {
+export function AcceptanceDetailPage({ id, capabilities, onBack, onDenied }: { id: number; capabilities?: Capabilities; onBack: () => void; onDenied: (error: Error) => void }) {
   const state = useResource(useCallback((signal: AbortSignal) => settlementApi.acceptanceDetail(id, signal), [id]));
   useEffect(() => { if (state.error instanceof ApiError && [401, 403, 404].includes(state.error.status)) onDenied(state.error); }, [state.error, onDenied]);
   const row = state.data;
@@ -37,6 +39,6 @@ export function AcceptanceDetailPage({ id, onBack, onDenied }: { id: number; onB
       ]),
     ]} />
     {row.workflow_version === 2 ? <AcceptanceV2Actions batch={row} onChanged={state.reload} onDenied={state.deny} /> : <AcceptanceActions batch={row} onChanged={state.reload} onDenied={state.deny} />}
-    <section><h2>操作记录</h2><Table rowKey="id" size="small" pagination={false} scroll={{ x: 500 }} dataSource={row.revisions} columns={[{ title: "动作", dataIndex: "action", render: (value: string) => actions[value] || value }, { title: "原因", dataIndex: "reason" }, { title: "操作人", dataIndex: "recorded_by_name", render: personName }, { title: "时间", dataIndex: "recorded_at", render: formatDateTime }]} /></section>
+    {canUseObjectAction(capabilities, "annotation.view_acceptance_history", row.can_view_history) && <section><h2>操作记录</h2><Table rowKey="id" size="small" pagination={false} scroll={{ x: 500 }} dataSource={row.revisions} columns={[{ title: "动作", dataIndex: "action", render: (value: string) => actions[value] || value }, { title: "原因", dataIndex: "reason" }, { title: "操作人", dataIndex: "recorded_by_name", render: personName }, { title: "时间", dataIndex: "recorded_at", render: formatDateTime }]} /></section>}
   </Space>}</CommercialDetail>;
 }
