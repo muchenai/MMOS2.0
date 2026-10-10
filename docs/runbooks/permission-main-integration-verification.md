@@ -226,3 +226,55 @@ the final read-only ownership audit includes this seventh browser name. Raw log 
 and targeted counters are unchanged; there was no full-suite rerun. This round
 changes only the E2E evidence barrier and documentation and is committed locally
 for review, with no primary checkout/business database/port4175/push operations.
+
+### Authorized complete-case synchronization and final result
+
+First review repair was committed as `9f9ad3fb9f2b89d207383fb05999ad9c884aebd5`.
+Controller then authorized a single consolidated audit/repair of the complete
+original case's remaining load boundaries, retaining the 120000ms whole-case limit.
+The local `readAfter` helper follows the existing endpoint-completion pattern:
+pre-arm a new UI request, await its response and successful transfer, parse the body
+and assert the expected status before rendering assertions. It observes only the
+specified path and logs method/path/elapsed phase, never headers/queries/bodies.
+It wraps genuine list/detail navigation, reload and mutation-triggered refreshes;
+new forms still use their real control readiness. Positive table readiness now
+precedes the persisted absent-customer-column check. All business assertions remain.
+
+Same original single-case command was executed once on the synchronized test and
+failed at the unchanged 120000ms limit (exit 1, 1 failed, reported 2.0m). It had
+already passed clear/list persistence, hidden-parent/history 404, CSRF 403 and
+current basics/progress 200. The failure was a test assumption introduced here:
+outsider lacks `view_project`, so `BusinessPages` rejects the route without mounting
+ProjectDetail and never issues the awaited detail GET. This was not a slow detail
+request or product failure. Timeout teardown additionally reported context already
+closed. The exact log is `browser-legacy-review-synchronized.log`; retained snapshot
+was the reporter's first admin page, not evidence of outsider detail state.
+
+Controller explicitly authorized correcting that proven test assumption and one
+further original-case run. Outsider now waits for the actual capabilities response,
+then keeps its original route-denial wording, no-project-data UI assertion and
+separate direct API 403 check. The remaining denied history/session-loss branches
+were traced through keyed route remount: they await the initial project 404/401,
+not an unreachable history GET. No product route/permission change was made.
+
+Final same command: exit 0, **1 passed** (case reported 1.5m; total 1.6m), reached
+the last login-visible/project-data-absent assertions under the unchanged 120s limit.
+Clear GET start 81ms / finish 7955ms / body 8113ms, HTTP 200/count 6 with child
+included and parent excluded. Persisted list reload finished at 9438ms, then stage
+header present/customer header absent passed. Original column persistence, parent
+scope/history, CSRF, current LEGACY basics, progress, outsider denial, reassignment,
+former-PM 404/data clearing, new-PM access/history, voiding, immutable creation
+snapshot/operation history and final 401 business-data clearing all passed.
+Final 401 object request started 50ms / finished 57ms; void refresh/history finished
+2325ms / 2486ms. Final log: `browser-legacy-review-contract-corrected.log`.
+
+Both additional exact-owned databases
+`erp_e2e_7f80ee0b131f456faf7438cea80abd0b` and
+`erp_e2e_7c834d1e8f9a4b3397ffc6c06ef17125` were dropped and independently
+confirmed absent; exact credential/ownership directories are also absent. Final
+read-only audit covers 20 task base/database names and nine browser directories.
+Original failed results remain historical evidence, not suppressed. The previously
+blocking original LEGACY case is now covered completely; controller review and
+remote publication remain separate. No full suite was repeated and no production
+file, assertion timeout, whole-case budget, permissions or domain assertion was
+relaxed in this round.
