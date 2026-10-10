@@ -35,6 +35,7 @@ export function ApplicationStageTable({
 
   return (
     <Table<Application>
+      onRow={(row) => clickableRow(() => navigate(stage === "APPROVED" && row.project_id ? `/projects/${row.project_id}` : `/applications/${row.id}`))}
       size="small"
       rowKey="id"
       dataSource={state.data.items}
@@ -85,3 +86,4 @@ export function ApplicationStageTable({
     />
   );
 }
+import { clickableRow } from "@mmos/ui";

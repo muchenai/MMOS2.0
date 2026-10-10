@@ -73,11 +73,16 @@ it("shows the requested project master columns, current phase and sticky identif
   expect(screen.getByRole("columnheader", { name: "项目名称" })).toHaveClass("ant-table-cell-fix-start");
 
   const trialRow = screen.getByRole("row", { name: /PRJ-001/ });
+  fireEvent.click(within(trialRow).getByText("2026-09-01"));
+  expect(navigate).toHaveBeenCalledTimes(1);
+  expect(navigate).toHaveBeenLastCalledWith("/projects/1");
+  navigate.mockClear();
   expect(within(trialRow).getByText("高")).toBeInTheDocument();
   const trialLink = within(trialRow).getByRole("link", { name: "试标：进行中" });
   expect(trialLink).toHaveAttribute("href", "/trials/1");
   expect(within(trialRow).getAllByRole("link")).toHaveLength(7);
   fireEvent.click(trialLink);
+  expect(navigate).toHaveBeenCalledTimes(1);
   expect(navigate).toHaveBeenLastCalledWith("/trials/1");
   fireEvent.click(within(trialRow).getByRole("link", { name: /验收/ }));
   expect(navigate).toHaveBeenLastCalledWith("/projects/1/acceptances");

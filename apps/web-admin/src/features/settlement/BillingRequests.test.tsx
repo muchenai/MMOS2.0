@@ -14,8 +14,9 @@ it("uses server billing counts, filters and opens an immutable detail screen", a
   expect(await screen.findByLabelText("待开票数量")).toHaveTextContent("12");
   fireEvent.click(screen.getByRole("tab", { name: "已处理" }));
   await waitFor(() => expect(get).toHaveBeenCalledWith(expect.stringContaining("/billing-requests"), expect.objectContaining({ params: { query: expect.objectContaining({ status: "COMPLETED" }) } })));
-  fireEvent.click(screen.getByRole("button", { name: "查看详情" }));
+  fireEvent.click(screen.getByText("2610000001"));
   expect(screen.getByRole("region", { name: "开票事项详情" })).toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
   expect(screen.queryByRole("button", { name: "标记已到账" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "返回列表" }));
   expect(screen.getByRole("tab", { name: "已处理" })).toHaveAttribute("aria-selected", "true");
@@ -26,6 +27,7 @@ it("shows the frozen billing snapshot and records zero amount disposition", asyn
   expect(await screen.findByText("2610000001")).toBeInTheDocument();
   expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/billing-requests", expect.objectContaining({ params: { query: { project_id: 12, offset: 0, limit: 20 } } }));
   fireEvent.click(screen.getByRole("button", { name: "确认无需开票" }));
+  expect(screen.queryByRole("region", { name: "开票事项详情" })).not.toBeInTheDocument();
   fireEvent.click((await screen.findByRole("dialog")).querySelector(".ant-modal-footer .ant-btn-primary")!);
   expect(await screen.findByText("请填写处理原因")).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("处理原因"), { target: { value: "零金额无需开票" } });

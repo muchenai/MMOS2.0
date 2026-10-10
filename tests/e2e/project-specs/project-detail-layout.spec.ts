@@ -37,6 +37,13 @@ test("project detail reference layout uses real records, scoped navigation and r
     const project = await (await pm.request.get(`${base}projects/${id}`)).json();
     const page = await pm.newPage();
     await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.goto("/projects");
+    const projectRow = page.getByRole("row").filter({ hasText: name });
+    await expect(projectRow).toBeVisible();
+    await projectRow.getByRole("button", { name: "复制编号" }).click();
+    await expect(page).toHaveURL(/\/projects$/);
+    await projectRow.getByText(project.project_code, { exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/projects/${id}$`));
     await page.goto(`/projects/${id}`);
     await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
     await expect(page.getByRole("navigation", { name: "项目状态节点" })).toBeVisible();
@@ -49,7 +56,14 @@ test("project detail reference layout uses real records, scoped navigation and r
     await expect(page.getByRole("tab", { name: "概况", exact: true })).toHaveCount(0);
     await expect(page.getByRole("tablist")).toHaveCount(1);
     const fields = page.getByRole("region", { name: "按分类查看" });
+    await expect(fields.getByRole("heading", { name: "按分类查看" })).toHaveCount(0);
     await expect(fields.getByRole("region", { name: "基本信息", exact: true })).toBeVisible();
+    await expect(page.getByRole("region", { name: "关联记录", exact: true })).toHaveCount(0);
+    await page.getByRole("tab", { name: "关联记录与配置", exact: true }).click();
+    await expect(fields.getByRole("region", { name: "关联记录", exact: true })).toBeVisible();
+    await expect(fields.getByRole("button", { name: "执行招聘", exact: true })).toBeVisible();
+    await expect(fields.getByRole("button", { name: "产出数据配置", exact: true })).toBeVisible();
+    await page.getByRole("tab", { name: "基本信息", exact: true }).click();
     await expect(page.getByRole("tab", { name: "成本与利润", exact: true })).toHaveCount(project.can_view_finance ? 1 : 0);
     await expect(page.getByText("最近动态", { exact: true })).toHaveCount(0);
     const people = await (await pm.request.get(`${base}projects/${id}/people-options`)).json();
@@ -71,7 +85,8 @@ test("project detail reference layout uses real records, scoped navigation and r
     await page.getByRole("button", { name: "状态记录", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/projects/${id}/history$`));
     await page.getByRole("button", { name: "返回项目详情", exact: true }).click();
-    await expect(page.getByRole("tab", { name: "全部", exact: true })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "全部", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("tab", { name: "基本信息", exact: true })).toHaveAttribute("aria-selected", "true");
     const captures = resolve("../../.data/project-detail-ui");
     mkdirSync(captures, { recursive: true });
     await page.screenshot({ path: resolve(captures, "detail-desktop.png"), fullPage: true });
@@ -95,6 +110,7 @@ test("project detail reference layout uses real records, scoped navigation and r
     await expect(personnel.getByRole("heading")).toHaveCount(0);
     await expect(personnel).toHaveCSS("border-top-width", "0px");
     await expect(personnel).toHaveCSS("border-radius", "0px");
+    await expect(personnel.getByRole("columnheader", { name: "员工编号", exact: true })).toHaveCSS("border-right-width", "1px");
     for (const column of ["员工编号", "姓名", "职位", "岗位"])
       await expect(personnel.getByRole("columnheader", { name: column, exact: true })).toBeVisible();
     await expect(personnel.getByText(edited.pm_name, { exact: true })).toBeVisible();
@@ -102,7 +118,7 @@ test("project detail reference layout uses real records, scoped navigation and r
     await page.screenshot({ path: resolve(captures, "detail-people.png"), fullPage: true });
     await page.getByRole("tab", { name: "验收与回款", exact: true }).click();
     await page.screenshot({ path: resolve(captures, "detail-category.png"), fullPage: true });
-    await page.getByRole("tab", { name: "全部", exact: true }).click();
+    await page.getByRole("tab", { name: "基本信息", exact: true }).click();
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.locator(".pd-field-groups")).toHaveCSS("grid-template-columns", /^\d+(?:\.\d+)?px$/);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -117,7 +133,7 @@ test("project detail reference layout uses real records, scoped navigation and r
     await expect(page.getByText("以下资料保留创建时的原始内容，与当前项目资料独立。")).toBeVisible();
     await page.getByRole("button", { name: "返回项目详情", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/projects/${id}$`));
-    await expect(page.getByRole("tab", { name: "全部", exact: true })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "基本信息", exact: true })).toHaveAttribute("aria-selected", "true");
     const deniedPage = await other.newPage();
     await deniedPage.goto(`/projects/${id}`);
     await expect(deniedPage.getByText("当前无权访问或记录不存在，已清除页面资料。")).toBeVisible();

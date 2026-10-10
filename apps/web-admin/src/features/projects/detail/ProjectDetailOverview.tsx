@@ -10,10 +10,8 @@ import { ProjectDetailFields } from "./ProjectDetailFields";
 export function ProjectDetailOverview({ project, navigate, manageAll, onDenied }: { project: Project; navigate: (path: string) => void; manageAll: boolean; onDenied: (error: Error) => void }) {
   const [configKeys, setConfigKeys] = useState<string[]>([]);
   const sourcePath = manageAll ? `/requirements/${project.requirement_id}` : `/projects/${project.project_id}/history`;
-  return <>
-    <ProjectDetailFields project={project} navigate={navigate} sourcePath={sourcePath} manageAll={manageAll} onDenied={onDenied} />
+  const relatedContent =
     <section className="pd-section" aria-label="关联记录">
-      <header className="pd-section-heading"><h2>关联记录与配置</h2></header>
       <div className="pd-related">
         <button type="button" onClick={() => navigate(sourcePath)}><FileTextOutlined /><span><strong>{project.requirement_name || "来源需求"}</strong><small>{manageAll ? "项目需求记录" : "来源需求快照 · 创建申请记录"}</small></span><RightOutlined /></button>
         <button type="button" onClick={() => setConfigKeys(configKeys.length ? [] : ["recruitment", "output"])} aria-expanded={configKeys.length > 0}><TeamOutlined /><span><strong>项目人员与产出配置</strong><small>查看现有项目配置</small></span><RightOutlined /></button>
@@ -23,6 +21,6 @@ export function ProjectDetailOverview({ project, navigate, manageAll, onDenied }
         { key: "recruitment", label: "执行招聘", children: <ProjectRecruitment projectId={project.project_id} canEdit={project.can_edit} operating={project.status === "OPERATING"} /> },
         { key: "output", label: "产出数据配置", children: <ProjectOutputConfig projectId={project.project_id} /> },
       ]} />
-    </section>
-  </>;
+    </section>;
+  return <ProjectDetailFields project={project} navigate={navigate} sourcePath={sourcePath} manageAll={manageAll} onDenied={onDenied} relatedContent={relatedContent} />;
 }

@@ -78,6 +78,7 @@ it("switches field categories, preserves source navigation and never invents met
   await screen.findByRole("heading", { name: "真实语音项目" });
   fireEvent.click(screen.getByRole("tab", { name: "产量与出勤" }));
   const fields = screen.getByRole("region", { name: "按分类查看" });
+  expect(within(fields).queryByRole("heading", { name: "按分类查看" })).not.toBeInTheDocument();
   expect(within(fields).getByText("内部产量")).toBeInTheDocument();
   expect(within(fields).getAllByText("暂未接入").length).toBeGreaterThan(0);
   expect(within(fields).queryByText("样本验证")).not.toBeInTheDocument();
@@ -117,7 +118,8 @@ it("stage navigation opens the real quotation detail without changing business s
   const stages = await screen.findByRole("navigation", { name: "项目状态节点" });
   expect(screen.queryByRole("region", { name: "阶段记录入口" })).not.toBeInTheDocument();
   expect(screen.queryByText("业务记录")).not.toBeInTheDocument();
-  expect(screen.getByRole("region", { name: "关联记录" })).toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "关联记录" })).not.toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "关联记录与配置" })).toBeInTheDocument();
   fireEvent.click(within(stages).getByRole("button", { name: /报价/ }));
   expect(navigate).toHaveBeenLastCalledWith("/quotations/42");
   expect(within(stages).queryByRole("button", { name: /开票/ })).not.toBeInTheDocument();
@@ -148,6 +150,9 @@ it("retains existing invoice and receipt status for a financially authorized vie
 it("configuration panels open and close independently", async () => {
   render(<ProjectDetail id={42} manageAll={false} navigate={vi.fn()} />);
   await screen.findByRole("heading", { name: "真实语音项目" });
+  expect(screen.queryByRole("button", { name: "执行招聘" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("tab", { name: "关联记录与配置" }));
+  expect(screen.getByRole("region", { name: "按分类查看" })).toContainElement(screen.getByRole("region", { name: "关联记录" }));
   const recruitment = screen.getByRole("button", { name: "执行招聘" });
   const output = screen.getByRole("button", { name: "产出数据配置" });
   fireEvent.click(recruitment);
@@ -162,9 +167,11 @@ it("keeps every category and distinguishes unfilled current data from unconnecte
   const navigate = vi.fn();
   render(<ProjectDetail id={42} manageAll navigate={navigate} />);
   const fields = await screen.findByRole("region", { name: "按分类查看" });
+  expect(within(fields).queryByRole("tab", { name: "全部" })).not.toBeInTheDocument();
+  expect(within(fields).getByRole("tab", { name: "基本信息" })).toHaveAttribute("aria-selected", "true");
   const titles = ["基本信息", "项目人员", "生命周期与风险", "产量与出勤", "成本与利润", "验收与回款", "客户侧标识", "规则与经营", "文档与附件"];
   for (const title of titles) {
-    expect(within(fields).getByRole("region", { name: title })).toBeInTheDocument();
+    expect(within(fields).getByRole("tab", { name: title })).toBeInTheDocument();
   }
   for (const title of titles) {
     fireEvent.click(within(fields).getByRole("tab", { name: title }));
@@ -172,8 +179,7 @@ it("keeps every category and distinguishes unfilled current data from unconnecte
     expect(within(fields).getByRole("region", { name: title })).toBeInTheDocument();
     expect(within(fields).queryByRole("heading", { name: title })).not.toBeInTheDocument();
   }
-  fireEvent.click(within(fields).getByRole("tab", { name: "全部" }));
-  expect(within(fields).getAllByRole("region")).toHaveLength(9);
+  fireEvent.click(within(fields).getByRole("tab", { name: "项目人员" }));
   const people = within(fields).getByRole("region", { name: "项目人员" });
   expect(within(people).queryByRole("heading", { name: "项目人员" })).not.toBeInTheDocument();
   expect(await within(people).findByText("李明")).toBeInTheDocument();
@@ -181,13 +187,17 @@ it("keeps every category and distinguishes unfilled current data from unconnecte
     expect(within(people).getByRole("columnheader", { name: title })).toBeInTheDocument();
   expect(within(people).getByText("E008")).toBeInTheDocument();
   expect(within(people).getByText("主管")).toBeInTheDocument();
+  fireEvent.click(within(fields).getByRole("tab", { name: "产量与出勤" }));
   expect(within(fields).getAllByText("暂未接入").length).toBeGreaterThan(0);
+  fireEvent.click(within(fields).getByRole("tab", { name: "基本信息" }));
   fireEvent.click(within(fields).getByRole("button", { name: "查看报价记录" }));
   expect(navigate).toHaveBeenLastCalledWith("/quotations/42");
+  fireEvent.click(within(fields).getByRole("tab", { name: "验收与回款" }));
   fireEvent.click(within(fields).getByRole("button", { name: "查看分期验收" }));
   expect(navigate).toHaveBeenLastCalledWith("/projects/42/acceptances");
   fireEvent.click(within(fields).getByRole("button", { name: "查看开票与回款" }));
   expect(navigate).toHaveBeenLastCalledWith("/projects/42/finance");
+  fireEvent.click(within(fields).getByRole("tab", { name: "文档与附件" }));
   expect(within(fields).getByRole("link", { name: "打开管理文档" })).toHaveAttribute("href", "https://example.com/project");
 }, 30_000); // Nine category transitions include asynchronous roster loads.
 
@@ -196,6 +206,7 @@ it("clears the detail if personnel access is revoked", async () => {
     ? { error: { detail: "Forbidden" }, response: new Response(null, { status: 403 }) }
     : { data: path.endsWith("/history") ? { application: null, statuses: [], operations: [] } : project, response: new Response() });
   render(<ProjectDetail id={42} manageAll={false} navigate={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("tab", { name: "项目人员" }));
   expect(await screen.findByText("当前无权访问或记录不存在，已清除页面资料。", {}, { timeout: 5000 })).toBeVisible();
   expect(screen.queryByRole("heading", { name: project.project_name })).not.toBeInTheDocument();
 });

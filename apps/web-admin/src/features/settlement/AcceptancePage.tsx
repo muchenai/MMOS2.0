@@ -23,7 +23,7 @@ const billingLabels: Record<string, string> = { PENDING: "待财务处理", COMP
 export function AcceptanceTable({ items, navigate, onChanged, onDenied, projectScoped = false, onSelect }: { items: Acceptance[]; navigate: (path: string) => void; onChanged: () => void; onDenied: (error: Error) => void; projectScoped?: boolean; onSelect?: (id: number) => void }) {
   const [selectedId, setSelectedId] = useState<number>();
   const selected = items.find((row) => row.acceptance_id === selectedId);
-  return <><Table<Acceptance> rowKey="acceptance_id" dataSource={items} pagination={false} scroll={{ x: projectScoped ? 850 : 1100 }} columns={[
+  return <><Table<Acceptance> onRow={(row) => clickableRow(() => onSelect ? onSelect(row.acceptance_id) : setSelectedId(row.acceptance_id))} rowKey="acceptance_id" dataSource={items} pagination={false} scroll={{ x: projectScoped ? 850 : 1100 }} columns={[
     ...(!projectScoped ? [{ title: "项目", render: (_: unknown, row: Acceptance) => <button className="commercial-project-link" onClick={() => onSelect ? onSelect(row.acceptance_id) : navigate(`/projects/${row.project_id}`)}><FileTextOutlined className="commercial-project-icon" /><span><strong>{row.project_name}</strong><small>{row.project_code}</small></span></button> }] : []),
     { title: "验收编号 / 批次", render: (_, row) => row.workflow_version === 2 ? `${row.acceptance_no || "提交后生成"} · 第 ${row.sequence} 批` : `第 ${row.sequence} 批 · 第 ${row.submission_number} 次提交` },
     { title: "名称", dataIndex: "title" },
@@ -82,3 +82,4 @@ export function AcceptancePage({ navigate, canCreate }: { navigate: (path: strin
     <Modal title="选择验收项目" open={creating && !!state.data} onCancel={() => setCreating(false)} footer={null} destroyOnHidden><Space orientation="vertical"><ProjectSelect purpose="acceptance" value={createProject} onChange={setCreateProject} />{createProject && <CreateForSelectedProject key={createProject} projectId={createProject} onChanged={() => { setCreating(false); state.reload(); }} onDenied={state.deny} />}</Space></Modal>
   </CommercialWorkbench>;
 }
+import { clickableRow } from "@mmos/ui";

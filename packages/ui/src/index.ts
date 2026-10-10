@@ -12,6 +12,7 @@ export {
 export { enterpriseTheme } from "./theme/tokens";
 export { ValueTag } from "./data/ValueTag";
 export { ProjectNameCell } from "./data/ProjectNameCell";
+export { clickableRow } from "./data/clickableRow";
 export { SummaryCards } from "./data/SummaryCards";
 export type { SummaryCard } from "./data/SummaryCards";
 export type { ValueTone } from "./data/ValueTag";

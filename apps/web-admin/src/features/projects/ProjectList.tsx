@@ -168,6 +168,7 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
         ]} />
       </div>}
       <Table<Project>
+        onRow={(row) => clickableRow(() => navigate(`/projects/${row.project_id}`))}
         size="small"
         className="project-master-table"
         rowKey="project_id"
@@ -195,3 +196,4 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
     </Modal>}
   </EntityListPage></div>;
 }
+import { clickableRow } from "@mmos/ui";

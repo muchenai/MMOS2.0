@@ -22,6 +22,15 @@ beforeEach(() => {
   patch.mockResolvedValue(ok(quote));
 });
 const mount = (path = "/quotations") => render(<AppProviders><QuotationPage path={path} navigate={vi.fn()} /></AppProviders>);
+it("opens quotation details from the price cell without submitting", async () => {
+  const navigate = vi.fn();
+  render(<AppProviders><QuotationPage path="/quotations" navigate={navigate} /></AppProviders>);
+  const record = await screen.findByRole("row", { name: /AC202609300012/ });
+  fireEvent.click(within(record).getByText("项目PM"));
+  expect(navigate).toHaveBeenCalledExactlyOnceWith("/quotations/12");
+  expect(post).not.toHaveBeenCalled();
+  expect(patch).not.toHaveBeenCalled();
+});
 const open = async () => { mount("/quotations/12"); return screen.findByRole("region", { name: "项目报价" }); };
 const dialogButton = (name: string) => within(screen.getByRole("region", { name: "项目报价" })).getByRole("button", { name });
 const fillPrice = async (price = "1.123456") => {

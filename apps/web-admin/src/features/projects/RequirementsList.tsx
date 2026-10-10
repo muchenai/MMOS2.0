@@ -78,6 +78,7 @@ export function RequirementsList({
         <ResourceState error={state.error} reload={state.reload} />
       ) : (
         <Table
+          onRow={(row) => clickableRow(() => navigate(`/requirements/${row.id}`))}
           size="small"
           style={{ minHeight: 360 }}
           rowKey="id"
@@ -155,3 +156,4 @@ export function RequirementsList({
     </EntityListPage>
   );
 }
+import { clickableRow } from "@mmos/ui";

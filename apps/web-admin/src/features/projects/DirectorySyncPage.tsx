@@ -50,7 +50,7 @@ export function DirectorySyncPage({ navigate }: { navigate: (path: string) => vo
   return <EntityListPage title="飞书通讯录导入" actions={<Space><Button type="primary" loading={mutation.pending} onClick={() => run(api.requestDirectoryBatch)}>发起导入</Button></Space>}>
     <Alert type="info" title="读取飞书后可按同租户唯一工号，为人员主库中启用的员工自动建立飞书登录关联。部门与任职差异仍需人工核对。" style={{ marginBottom: 16 }} />
     {mutation.error && <Alert type="error" title={mutation.error.message} style={{ marginBottom: 16 }} />}
-    {!list.data ? <ResourceState error={list.error} reload={list.reload} /> : <Table rowKey="id" dataSource={list.data} pagination={false} columns={[
+    {!list.data ? <ResourceState error={list.error} reload={list.reload} /> : <Table onRow={(row) => clickableRow(() => { setPeoplePage(1); setActivePreviewTab("departments"); setSelectedId(row.id); })} rowKey="id" dataSource={list.data} pagination={false} columns={[
       { title: "批次", dataIndex: "id", render: (value: number) => <CodeValue value={value} /> }, { title: "创建时间", dataIndex: "created_at", render: (value: string) => <DateTimeValue value={value} /> },
       { title: "类型", dataIndex: "mode", render: (value: string) => <EnumTag domain="directoryMode" value={value} /> },
       { title: "状态", dataIndex: "status", render: (value: string) => <EnumTag domain="directoryBatch" value={value} /> },
@@ -85,3 +85,4 @@ export function DirectorySyncPage({ navigate }: { navigate: (path: string) => vo
     </Modal>}
   </EntityListPage>;
 }
+import { clickableRow } from "@mmos/ui";

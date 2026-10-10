@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { RequirementsList } from "./RequirementsList";
 
@@ -11,11 +11,14 @@ it("shows the customer name above its business code, never the database ID", asy
     customer_name: "真实客户", customer_code: "KH000002", business_type: "标注",
     confidentiality_level: "", status: "DRAFT", version: 1,
   }] } });
-  render(<RequirementsList navigate={vi.fn()} />);
+  const navigate = vi.fn();
+  render(<RequirementsList navigate={navigate} />);
   const name = await screen.findByText("真实客户");
   const cell = name.closest("td")!;
   expect(within(cell).getByText("KH000002")).toBeInTheDocument();
   expect(cell.textContent).toBe("真实客户KH000002");
   expect(screen.queryByText("987654")).not.toBeInTheDocument();
   expect(screen.getByRole("columnheader", { name: "客户" })).toBeInTheDocument();
+  fireEvent.click(name);
+  expect(navigate).toHaveBeenCalledExactlyOnceWith("/requirements/12");
 });

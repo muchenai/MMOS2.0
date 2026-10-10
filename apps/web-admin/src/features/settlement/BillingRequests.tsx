@@ -30,7 +30,7 @@ export function BillingRequests({ projectId, onDenied, canManage = false }: { pr
   const detail = state.data?.items.find(row => row.id === detailId);
   const deny = (error: Error) => { state.deny(error); onDenied?.(error); };
   const rowActions = (row: Row) => <Space wrap>{row.can_complete_zero && <Button onClick={() => setSelected(row)}>确认无需开票</Button>}{canManage && row.status === "PENDING" && Number(row.amount) > 0 && <FinanceEditor projectId={row.project_id} kind="invoice" onChanged={state.reload} onDenied={deny} />}</Space>;
-  const table = !state.data ? <ResourceState error={state.error} reload={state.reload} /> : <><Table<Row> rowKey="id" dataSource={state.data.items} pagination={false} scroll={{ x: 1450 }} columns={[
+  const table = !state.data ? <ResourceState error={state.error} reload={state.reload} /> : <><Table<Row> onRow={(row) => clickableRow(() => setDetailId(row.id))} rowKey="id" dataSource={state.data.items} pagination={false} scroll={{ x: 1450 }} columns={[
       { title: "项目编号", dataIndex: "project_code" },
       { title: "验收编号", dataIndex: "acceptance_no" },
       { title: "项目", render: (_, row) => <button className="commercial-project-link" onClick={() => setDetailId(row.id)}><FileTextOutlined className="commercial-project-icon" /><span><strong>{row.project_name}</strong><small>{row.customer_name}</small></span></button> }, { title: "开票对接方", dataIndex: "customer_name" }, { title: "PM", dataIndex: "pm_name" },
@@ -60,3 +60,4 @@ export function BillingRequests({ projectId, onDenied, canManage = false }: { pr
     </Modal>
   </>;
 }
+import { clickableRow } from "@mmos/ui";

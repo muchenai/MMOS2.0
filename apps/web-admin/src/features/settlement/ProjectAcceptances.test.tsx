@@ -12,7 +12,7 @@ const batch = { acceptance_id: 1, project_id: 3, project_name: "项目", sequenc
 it("shows scope and revision history only after opening the batch drawer", () => {
   render(<AcceptanceTable items={[batch]} navigate={vi.fn()} onChanged={vi.fn()} onDenied={vi.fn()} />);
   expect(screen.queryByText("私有交付范围")).not.toBeInTheDocument();
-  fireEvent.click(screen.getByText("查看详情"));
+  fireEvent.click(screen.getByText("第二批"));
   expect(screen.getByRole("dialog")).toHaveTextContent("私有交付范围");
   expect(screen.getByRole("dialog")).toHaveTextContent("客户书面确认");
 });
@@ -34,6 +34,7 @@ it("refreshes parent and project batches after a command", async () => {
   const changed = vi.fn();
   render(<ProjectAcceptances projectId={3} navigate={vi.fn()} onChanged={changed} onDenied={vi.fn()} />);
   fireEvent.click(await screen.findByText("提交验收"));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   await waitFor(() => expect(changed).toHaveBeenCalledOnce());
   await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
   expect(await screen.findByText("新增验收批次")).toBeInTheDocument();

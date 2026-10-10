@@ -118,7 +118,7 @@ function TodoList({ navigate }: { navigate: (path: string) => void }) {
   return <EntityListPage title="待办中心" description="查看立项、报价、验收审核及项目通知。">
     <Tabs activeKey={tab} onChange={(value) => { setTab(value as TodoTab | "NOTIFICATIONS"); setPage(1); }} items={[{ key: "PENDING", label: "待我处理" }, { key: "HANDLED", label: "我已处理" }, { key: "INITIATED", label: "我发起的" }, { key: "NOTIFICATIONS", label: "项目通知" }]} />
     {tab === "NOTIFICATIONS" ? <ProjectNotifications navigate={navigate} /> : <>
-    {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table rowKey="id" dataSource={state.data.items} scroll={{ x: 700 }} pagination={{ current: page, pageSize: 20, total: state.data.count, showSizeChanger: false, onChange: setPage }} columns={[
+    {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table onRow={(row) => clickableRow(() => navigate(`/todos/${row.id}`))} rowKey="id" dataSource={state.data.items} scroll={{ x: 700 }} pagination={{ current: page, pageSize: 20, total: state.data.count, showSizeChanger: false, onChange: setPage }} columns={[
       { title: "项目名称", dataIndex: "title" },
       { title: "类型", render: (_, row) => <ValueTag label={row.type === "PROJECT_QUOTATION" ? "报价审核" : row.type === "PROJECT_ACCEPTANCE" ? "验收审核" : "立项审核"} /> },
       { title: "客户", dataIndex: "customer_name" },
@@ -138,3 +138,4 @@ export default function TodoPage({ path, navigate }: { path: string; navigate: (
   const match = /^\/todos\/(\d+)$/.exec(path);
   return match ? <TodoDetail key={match[1]} id={Number(match[1])} navigate={navigate} /> : <PageState state="forbidden" />;
 }
+import { clickableRow } from "@mmos/ui";

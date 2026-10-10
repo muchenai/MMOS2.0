@@ -14,7 +14,7 @@ function NotificationTable({ navigate }: { navigate: (path: string) => void }) {
   return <Space orientation="vertical" style={{ width: "100%" }}>
     <span>{state.data.unread_count} 条未读通知</span>
     {mutation.error && <Alert type="error" title={mutation.error.message} />}
-    <Table rowKey="id" dataSource={state.data.items} scroll={{ x: 700 }} pagination={{ current: page, pageSize: 20, total: state.data.count, onChange: setPage, showSizeChanger: false }} columns={[
+    <Table onRow={(row) => clickableRow(() => navigate(`/projects/${row.project_id}`))} rowKey="id" dataSource={state.data.items} scroll={{ x: 700 }} pagination={{ current: page, pageSize: 20, total: state.data.count, onChange: setPage, showSizeChanger: false }} columns={[
       { title: "项目", dataIndex: "project_name" },
       { title: "事项", render: (_, row) => row.event === "PAUSE" ? "项目暂停" : "恢复执行" },
       { title: "原因", dataIndex: "reason" },
@@ -30,3 +30,4 @@ export function ProjectNotifications({ navigate }: { navigate: (path: string) =>
   if (!permissions.data) return <ResourceState error={permissions.error} reload={permissions.reload} />;
   return permissions.data.manage_all_projects ? <NotificationTable navigate={navigate} /> : <Alert type="info" title="项目暂停及恢复通知由 PMO 查看。" />;
 }
+import { clickableRow } from "@mmos/ui";

@@ -33,6 +33,7 @@ export function TrialsList({ navigate }: { navigate: (path: string) => void }) {
         <ResourceState error={state.error} reload={state.reload} />
       ) : (
         <Table<TrialListItem>
+          onRow={(row) => clickableRow(() => navigate(`/trials/${row.project_id}`))}
           size="small"
           rowKey="trial_id"
           dataSource={state.data.items}
@@ -162,3 +163,4 @@ export function TrialDetail({
     </ObjectDetailPage>
   );
 }
+import { clickableRow } from "@mmos/ui";
