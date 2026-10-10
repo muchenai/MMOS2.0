@@ -123,6 +123,7 @@ test("administrator previews role scopes, recipient writes own progress, then UI
     await employee.getByRole("button", { name: "保存项目", exact: true }).click();
     expect((await progressSaved).status()).toBe(200);
     await expect(employee.getByRole("button", { name: "更新项目进展", exact: true })).toBeVisible();
+    await employee.getByRole("tab", { name: "生命周期与风险", exact: true }).click();
     await expect(employee.getByText("细权合法进展已保存", { exact: true })).toBeVisible();
     const updated = await (await recipient.request.get(`${base}projects/${own.project_id}`)).json();
     expect(updated.remarks).toBe("细权合法进展已保存");

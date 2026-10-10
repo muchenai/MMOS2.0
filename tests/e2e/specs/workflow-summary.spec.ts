@@ -10,6 +10,7 @@ test("workflow summaries show full totals and remain within narrow viewports", a
       user: { id: 1, display_name: "统计验收", employee_no: "TEST001", permissions: [] },
     };
     else if (path.endsWith("/capabilities")) json = {
+      permissions_mode: "LEGACY", operations: {},
       can_view_projects: true, can_edit_projects: true, manage_all_projects: true,
       manage_customers: false, manage_people: false, manage_person_links: false, person_id: 1,
     };

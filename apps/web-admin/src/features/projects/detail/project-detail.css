@@ -116,7 +116,5 @@
   .pd-section-heading { flex-wrap: wrap; }
   .pd-legend { gap: 10px; }
   .pd-category-tabs .ant-tabs-tab + .ant-tabs-tab { margin-left: 20px; }
-  .pd-category-tabs .ant-tabs-nav { flex-wrap: wrap; }
-  .pd-category-tabs .ant-tabs-nav-wrap { flex-basis: 100%; }
   .pd-category-tabs .ant-tabs-extra-content { padding: 4px 0; margin-left: auto; }
 }

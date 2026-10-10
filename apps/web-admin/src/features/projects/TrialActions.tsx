@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Alert, Button, Form, Input, Modal, Popconfirm, Select, Space } from "antd";
 import { api, type Schema } from "./api";
-import { useMutation } from "./useResource";
+import type { useMutation } from "./useResource";
 
 type TrialActionItem = Pick<Schema["TrialOut"],
   "trial_id" | "version" | "can_record_result" | "can_complete_retrospective" |
@@ -9,16 +9,15 @@ type TrialActionItem = Pick<Schema["TrialOut"],
 type ReviewFields = Pick<Schema["TrialRetrospectiveComplete"],
   "failure_reason" | "retrospective_content" | "material_url">;
 
-export function TrialActions({ trial, onChanged, onDenied }: {
+export function TrialActions({ trial, onChanged, mutation }: {
   trial: TrialActionItem;
   onChanged: () => void;
-  onDenied?: (error: Error) => void;
+  mutation: ReturnType<typeof useMutation>;
 }) {
   const [reviewOpen, setReviewOpen] = useState(false);
   const [correctionOpen, setCorrectionOpen] = useState(false);
   const [correctionForm] = Form.useForm<Schema["TrialCorrection"]>();
   const [form] = Form.useForm<ReviewFields>();
-  const mutation = useMutation((error) => { setReviewOpen(false); setCorrectionOpen(false); onDenied?.(error); });
   const outcome = (result: "SUCCESS" | "FAILURE") => {
     void mutation.run(() => api.recordTrialResult(trial.trial_id, {
       version: trial.version, result, failure_reason: "", lessons_learned: "",
@@ -72,7 +71,6 @@ export function TrialActions({ trial, onChanged, onDenied }: {
           <Button type="primary" onClick={openReview}>提交失败复盘</Button>
         )}
       </Space>
-      {mutation.error && !reviewOpen && <Alert type="error" title={mutation.error.message} />}
       <Modal title="提交失败复盘" open={reviewOpen} onOk={submitReview}
         okText="提交并结束项目" okButtonProps={{ loading: mutation.pending }}
         onCancel={() => { setReviewOpen(false); form.resetFields(); }} destroyOnHidden>

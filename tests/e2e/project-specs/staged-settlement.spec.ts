@@ -51,11 +51,15 @@ test("staged acceptance keeps delivery independent from invoices and receipts un
 
     // Complete one batch through the real acceptance screens, using independent PM/PMO sessions.
     const pmPage = await pm.newPage();
+    const pmListRequest = pmPage.waitForRequest(request => new URL(request.url()).pathname === `${base}acceptances` && request.method() === "GET");
     await pmPage.goto("/acceptances");
+    const pmListUrl = (await pmListRequest).url();
     const firstRow = pmPage.getByRole("row", { name: new RegExp(`第一期-${suffix}`) });
-    const submittedResponse = pmPage.waitForResponse(response => response.url().endsWith(`/acceptances/${first.acceptance_id}/submit`) && response.request().method() === "POST");
-    await firstRow.getByRole("button", { name: "提交验收", exact: true }).click();
-    expect((await submittedResponse).status()).toBe(200);
+    const submitted = await mutationAndRefresh<
+      { acceptance_id: number; status: string }, { items: { acceptance_id: number; status: string }[] }
+    >(pmPage, "staged submit", `${base}acceptances/${first.acceptance_id}/submit`, pmListUrl, () => firstRow.getByRole("button", { name: "提交验收", exact: true }).click());
+    expect(submitted.post).toMatchObject({ acceptance_id: first.acceptance_id, status: "SUBMITTED" });
+    expect(submitted.refreshed.items).toEqual(expect.arrayContaining([expect.objectContaining({ acceptance_id: first.acceptance_id, status: "SUBMITTED" })]));
     await expect(firstRow.getByText("待内部审核", { exact: true })).toBeVisible();
     const pmoPage = await pmo.newPage();
     const initialList = pmoPage.waitForRequest(request => new URL(request.url()).pathname === `${base}acceptances` && request.method() === "GET");

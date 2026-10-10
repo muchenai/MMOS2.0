@@ -370,6 +370,7 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
     await expect(pm1.page.getByLabel("关键进展", { exact: true })).toHaveCount(
       0,
     );
+    await pm1.page.getByRole("tab", { name: "生命周期与风险", exact: true }).click();
     await expect(
       pm1.page.getByText("合成试标准备完成", { exact: true }).first(),
     ).toBeVisible();
@@ -433,6 +434,7 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
     await readAfter(pm2.page, "new-pm-project", `${base}projects/${child.id}`, () => pm2.page.goto(`/projects/${child.id}`));
     await readAfter(pm2.page, "new-pm-project-reload", `${base}projects/${child.id}`, () => pm2.page.reload());
     await expect(pm2.page.locator("#page-title")).toContainText("合成子项目");
+    await pm2.page.getByRole("tab", { name: "生命周期与风险", exact: true }).click();
     await expect(
       pm2.page.getByText("合成试标准备完成", { exact: true }).first(),
     ).toBeVisible();

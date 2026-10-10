@@ -66,6 +66,10 @@ test("project stage dots navigate by mouse and keyboard, preserve context and su
   await expect(page.getByRole("tab", { name: "阶段资料" })).toHaveCount(0);
   await page.getByRole("link", { name: "项目详情", exact: true }).click();
   await expect(page).toHaveURL(/\/projects\/12$/);
+  const lifecycleTab = page.getByRole("tab", { name: "生命周期与风险", exact: true });
+  await lifecycleTab.scrollIntoViewIfNeeded();
+  await lifecycleTab.click();
+  await expect(lifecycleTab).toHaveAttribute("aria-selected", "true");
   await expect(page.getByText(project.key_progress)).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("project-stage-detail-mobile.png"), fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);

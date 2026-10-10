@@ -5,6 +5,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { AppRoutes } from "../../app/AppRoutes";
 import type { Capabilities } from "./api";
 import { TrialDetail, TrialsList } from "./TrialsPage";
+import { PERMISSIONS_CHANGED_EVENT } from "./permissions";
 
 const { get, post, patch } = vi.hoisted(() => ({
   get: vi.fn(),
@@ -93,6 +94,47 @@ const capabilities: Capabilities = {
 beforeEach(() => {
   vi.resetAllMocks();
   get.mockResolvedValue(ok({ count: 1, items: [trialItem] }));
+});
+
+it("reloads the selected status after an in-flight result survives a filter change", async () => {
+  let finish: ((result: ReturnType<typeof ok>) => void) | undefined;
+  let committed = false;
+  post.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+  get.mockImplementation((_path, config) => Promise.resolve(ok({ count: 1, items:
+    config.params.query.status === "SUCCEEDED"
+      ? committed ? [{ ...trialItem, status: "SUCCEEDED", result: "SUCCESS", can_record_result: false }] : []
+      : [trialItem],
+  })));
+  render(<TrialsList navigate={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "试标通过" }));
+  fireEvent.click(screen.getByRole("button", { name: "确认通过" }));
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "试标状态" }));
+  fireEvent.click(await screen.findByRole("option", { name: "试标成功" }));
+  await screen.findByText("没有符合条件的试标");
+  await act(async () => { committed = true; finish?.(ok({ ...trialItem, status: "SUCCEEDED" })); });
+  expect(await screen.findByRole("button", { name: "合成试标项目" })).toBeInTheDocument();
+  expect(within(screen.getByRole("table")).getByText("试标成功")).toBeInTheDocument();
+});
+
+it("reloads the trial detail when a pending result completes after a permission refresh", async () => {
+  let finish: ((result: ReturnType<typeof ok>) => void) | undefined;
+  let committed = false;
+  const active = { ...trial, status: "IN_PROGRESS", result: "", can_record_result: true };
+  get.mockImplementation(() => Promise.resolve(ok(committed
+    ? { ...active, status: "SUCCEEDED", result: "SUCCESS", can_record_result: false }
+    : active)));
+  post.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+  render(<TrialDetail id={12} navigate={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "试标通过" }));
+  fireEvent.click(screen.getByRole("button", { name: "确认通过" }));
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+  act(() => window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)));
+  await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+  await screen.findByRole("button", { name: /试标通过/ });
+  await act(async () => { committed = true; finish?.(ok({ ...active, status: "SUCCEEDED" })); });
+  expect(await screen.findByText("试标成功")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "试标通过" })).not.toBeInTheDocument();
 });
 
 it("shows a scoped trial row and opens its project trial detail", async () => {

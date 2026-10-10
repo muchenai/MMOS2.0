@@ -21,7 +21,17 @@ async function choose(page: Page, label: string, name: string) {
   await page.getByLabel(label, { exact: true }).click();
   const exact = label === "已开通账号" ? "SYNTH-PM2 · 合成PM二（已关联）" : label === "关联人员" ? "合成PM二 · SYNTH-PM2" : undefined;
   const choices = page.locator(".ant-select-dropdown:visible .ant-select-item-option-content");
-  await (exact ? choices.getByText(exact, { exact: true }) : choices.filter({ hasText: name })).click();
+  const option = exact ? choices.getByText(exact, { exact: true }) : choices.filter({ hasText: name });
+  if (label === "角色") {
+    // Ant Design virtualizes long role lists; off-screen roles are not DOM options yet.
+    const holder = page.locator(".ant-select-dropdown:visible .ant-select-dropdown-list-holder");
+    await expect.poll(async () => {
+      if (await option.isVisible()) return true;
+      await holder.evaluate(element => { element.scrollTop += element.clientHeight; });
+      return false;
+    }).toBe(true);
+  }
+  await option.click();
 }
 
 async function save(page: Page, reason: string) {
@@ -42,6 +52,14 @@ test("retained IAM and audit rights use real UI preview, scoped access, explicit
   try {
     for (const path of [`${auth}state`, "/api/v1/iam/person-link-options", "/api/v1/audit/security-events"]) {
       expect((await ordinary.request.get(path)).status()).toBe(403);
+    }
+    // Make virtualization deterministic instead of relying on roles created by earlier tests.
+    for (let index = 0; index < 12; index++) {
+      const draft = { kind: "role", name: `合成虚拟列表角色-${index}`, reason: "合成离屏选项回归", permission_codes: [] };
+      const previewResponse = await post(admin, `${auth}preview`, draft);
+      expect(previewResponse.status()).toBe(200);
+      const preview = await previewResponse.json();
+      expect((await post(admin, `${auth}save`, { ...draft, preview_token: preview.preview_token })).status()).toBe(200);
     }
     const page = await admin.newPage();
     await page.goto("/permissions");
@@ -103,7 +121,15 @@ test("retained IAM and audit rights use real UI preview, scoped access, explicit
     const deniedSelf = await (await ordinary.request.get("/api/v1/audit/security-events")).json();
     expect(deniedSelf.items.every((row: { actor_id: number }) => row.actor_id !== identities.retained_recipient.user_id)).toBe(true);
     await page.getByRole("tab", { name: "角色管理", exact: true }).click();
-    await page.getByRole("row", { name: new RegExp(roleName) }).getByRole("button", { name: /编\s*辑/ }).click();
+    const rolesPanel = page.getByRole("tabpanel", { name: "角色管理", exact: true });
+    const roleRow = rolesPanel.getByRole("row", { name: new RegExp(roleName) });
+    await expect.poll(async () => {
+      if (await roleRow.isVisible()) return true;
+      const next = rolesPanel.locator(".ant-pagination-next button");
+      if (await next.isEnabled()) await next.click();
+      return false;
+    }).toBe(true);
+    await roleRow.getByRole("button", { name: /编\s*辑/ }).click();
     for (const code of codes) await page.getByRole("checkbox", { name: labels[code], exact: true }).uncheck();
     await save(page, "合成撤回全部账号审计权限");
     for (const path of [`${auth}state`, "/api/v1/iam/person-link-options", "/api/v1/audit/security-events"]) {

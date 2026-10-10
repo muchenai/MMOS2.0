@@ -19,11 +19,15 @@ test("trial status filters request the server, reset pagination and leave retros
       user: { id: 7, display_name: "测试 PM", employee_no: "E007", permissions: [] },
     };
     else if (url.pathname.endsWith("/capabilities")) json = {
+      permissions_mode: "LEGACY", operations: {},
       can_view_projects: true, can_edit_projects: false, manage_all_projects: false,
       can_direct_create_project: false, manage_customers: false, manage_people: false,
       manage_person_links: false, person_id: 7,
     };
     else if (url.pathname.endsWith("/todos/count")) json = { count: 0 };
+    else if (url.pathname.endsWith("/trials/summary")) json = {
+      in_progress: 18, retrospective: 1, succeeded: 1, failed: 1,
+    };
     else if (url.pathname.endsWith("/annotation-projects/trials")) {
       const status = url.searchParams.get("status");
       const filtered = rows.filter((row) => !status || row.status === status);

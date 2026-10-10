@@ -73,10 +73,7 @@ def seed(fixtures):
     from modules.organization.services import save_organization, save_position
 
     database = settings.DATABASES["default"]["NAME"]
-    if (
-        not re.fullmatch(r"erp_e2e_[0-9a-f]{32}", database)
-        or fixtures.parent.name != database
-    ):
+    if not re.fullmatch(r"erp_e2e_[0-9a-f]{32}", database) or fixtures.parent.name != database:
         raise RuntimeError("Seeding requires this runner's exact owned database")
 
     roles = {
@@ -217,19 +214,13 @@ def seed(fixtures):
         None,
         "隔离验收数据库中的PMO任职",
     )
-    pmo_role = RoleProfile.objects.create(
-        group=Group.objects.create(name="合成PMO角色")
-    )
-    initialize_pmo_policy(
-        department_id=department.pk, role_id=pmo_role.pk, actor=policy_admin
-    )
+    pmo_role = RoleProfile.objects.create(group=Group.objects.create(name="合成PMO角色"))
+    initialize_pmo_policy(department_id=department.pk, role_id=pmo_role.pk, actor=policy_admin)
     output["pmo"]["role_id"] = pmo_role.pk
     output["pmo"]["department_id"] = department.pk
     # Historical V1 must be exercised without downgrading a newly created V2 project.
     # Role selection fixtures exist only in the runner-owned disposable database.
-    Person.objects.create(
-        employee_no="ROLE-E2E", name="合成角色人员", employment_status="EMPLOYED"
-    )
+    Person.objects.create(employee_no="ROLE-E2E", name="合成角色人员", employment_status="EMPLOYED")
     # This fixture exists only in the runner-owned disposable database.
     from django.utils import timezone
     from modules.annotation.models import (
@@ -305,9 +296,7 @@ def seed(fixtures):
         output["legacy_granular_projects"].append(project.pk)
     from modules.audit.models import AuditEvent
 
-    AuditEvent.objects.create(
-        action="logout", actor_id=output["retained_recipient"]["user_id"]
-    )
+    AuditEvent.objects.create(action="logout", actor_id=output["retained_recipient"]["user_id"])
     AuditEvent.objects.create(
         action="logout",
         actor_id=output["pm2"]["user_id"],
@@ -328,9 +317,7 @@ def seed(fixtures):
             reason="隔离合成验收切换",
         )
         assert converted["mode"] == "GRANULAR"
-        print(
-            "Signed public conversion completed on owned synthetic database", flush=True
-        )
+        print("Signed public conversion completed on owned synthetic database", flush=True)
     # Credentials stay only in ignored temporary files, never stdout or test traces.
     write_private_json(fixtures, output)
 
@@ -387,9 +374,7 @@ def main(mode, arguments):
                 "SELECT 1 FROM pg_database WHERE datname = %s", [dbname]
             ).fetchone():
                 raise RuntimeError("Refusing an existing database")
-            connection.execute(
-                sql.SQL("CREATE DATABASE {}").format(sql.Identifier(dbname))
-            )
+            connection.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(dbname)))
             owned = True
         print(f"Created isolated database: {dbname}", flush=True)
         os.environ.update(
@@ -435,9 +420,7 @@ def main(mode, arguments):
         coverage = converter_coverage()
         assert not coverage["missing_operations"]
         assert set(coverage["implemented_operations"]) == set(BUSINESS_CATALOG)
-        assert all(
-            row.integration_status == "integrated" for row in BUSINESS_CATALOG.values()
-        )
+        assert all(row.integration_status == "integrated" for row in BUSINESS_CATALOG.values())
         assert all(
             Permission.objects.filter(
                 content_type__app_label=code.split(".")[0], codename=code.split(".")[1]
@@ -511,9 +494,7 @@ def main(mode, arguments):
                     [dbname],
                 ).fetchone() == (True,)
                 connection.execute(
-                    sql.SQL("DROP DATABASE {} WITH (FORCE)").format(
-                        sql.Identifier(dbname)
-                    )
+                    sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(dbname))
                 )
                 assert not connection.execute(
                     "SELECT 1 FROM pg_database WHERE datname = %s", [dbname]
@@ -536,9 +517,7 @@ def run_modes(arguments):
         finally:
             if child.poll() is None:
                 # Ask this exact child runner to enter its credential/database finally block.
-                child.send_signal(
-                    signal.CTRL_BREAK_EVENT if os.name == "nt" else signal.SIGTERM
-                )
+                child.send_signal(signal.CTRL_BREAK_EVENT if os.name == "nt" else signal.SIGTERM)
                 child.wait(timeout=30)
     return next((result for result in results if result), 0)
 

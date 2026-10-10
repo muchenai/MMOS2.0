@@ -1,11 +1,11 @@
 import { personName } from "../../shared/presentation/personName";
 import { useCallback, useState } from "react";
-import { Button, Descriptions, Divider, Select, Space, Table } from "antd";
+import { Alert, Button, Descriptions, Divider, Select, Space, Table } from "antd";
 import { EntityListPage, FilterPanel, ObjectDetailPage, ProjectNameCell } from "@mmos/ui";
 import { FileTextOutlined } from "@ant-design/icons";
 import { api, type Schema } from "./api";
 import { ResourceState } from "./ResourceState";
-import { useResource } from "./useResource";
+import { useMutation, useResource } from "./useResource";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import { enumLabel } from "../../shared/presentation/enumPresentation";
 import { CodeValue } from "../../shared/presentation/DataValue";
@@ -24,6 +24,7 @@ export function TrialsList({ navigate }: { navigate: (path: string) => void }) {
   const [page, setPage] = useState(1);
   const [summaryRevision, setSummaryRevision] = useState(0);
   const [status, setStatus] = useState<TrialStatus>();
+  const [mutationTrialId, setMutationTrialId] = useState<number | null>(null);
   const changeStatus = (value: TrialStatus | undefined) => {
     setStatus(value);
     setPage(1);
@@ -35,6 +36,11 @@ export function TrialsList({ navigate }: { navigate: (path: string) => void }) {
     [page, status],
   );
   const state = useResource(loader, { refreshOnPermissionsChanged: true });
+  // Requests belong to the page: filtering may unmount the initiating row.
+  const mutation = useMutation((error) => {
+    state.deny(error);
+    setSummaryRevision(value => value + 1);
+  });
 
   return (
     <EntityListPage variant="commercial" title="试标管理" description="查看权限范围内的试标记录与结果修订。" summary={<TrialSummary key={summaryRevision} />}
@@ -52,6 +58,7 @@ export function TrialsList({ navigate }: { navigate: (path: string) => void }) {
         />
       </FilterPanel>}
     >
+      {mutation.error && state.data && <Alert type="error" title={mutation.error.message} />}
       {!state.data ? (
         <ResourceState error={state.error} reload={state.reload} />
       ) : (
@@ -103,11 +110,15 @@ export function TrialsList({ navigate }: { navigate: (path: string) => void }) {
             {
               title: "操作",
               key: "actions",
-              render: (_, row) => <TrialActions trial={row} onChanged={() => {
+              render: (_, row) => <TrialActions trial={row} mutation={{
+                ...mutation,
+                error: mutationTrialId === row.trial_id ? mutation.error : undefined,
+                run: (work, success) => {
+                  setMutationTrialId(row.trial_id);
+                  return mutation.run(work, success);
+                },
+              }} onChanged={() => {
                 state.reload();
-                setSummaryRevision((value) => value + 1);
-              }} onDenied={(error) => {
-                state.deny(error);
                 setSummaryRevision((value) => value + 1);
               }} />,
             },
@@ -129,6 +140,7 @@ export function TrialDetail({
     useCallback((signal: AbortSignal) => api.trial(id, signal), [id]),
     { refreshOnPermissionsChanged: true },
   );
+  const mutation = useMutation(state.deny);
   if (!state.data)
     return <ResourceState error={state.error} reload={state.reload} />;
   const trial = state.data;
@@ -141,10 +153,11 @@ export function TrialDetail({
         <Space wrap>
           <Button onClick={() => navigate("/trials")}>返回试标列表</Button>
 
-          <TrialActions trial={trial} onChanged={state.reload} onDenied={state.deny} />
+          <TrialActions trial={trial} onChanged={state.reload} mutation={mutation} />
         </Space>
       }
     >
+      {mutation.error && <Alert type="error" title={mutation.error.message} />}
       <Descriptions bordered column={{ xs: 1, sm: 2 }} items={[
         {
           key: "project-status", label: "项目状态",

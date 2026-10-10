@@ -7,6 +7,14 @@ const base = "/api/v1/annotation-projects/";
 const origin = `http://127.0.0.1:${process.env.PROJECT_E2E_FRONTEND_PORT}`;
 const captures = resolve(`test-results/project-${process.env.PROJECT_E2E_MODE}/quotation-ui`);
 test.use({ actionTimeout: 15_000 });
+async function completedRead(page: Page, path: string) {
+  const request = await page.waitForRequest(request => request.method() === "GET" && new URL(request.url()).pathname === path);
+  const response = await request.response();
+  expect(response).not.toBeNull();
+  expect(await response!.finished()).toBeNull();
+  expect(response!.status()).toBe(200);
+  return response!.json();
+}
 async function session(browser: Browser, role: string) {
   const context = await browser.newContext({ storageState: identities[role].storage });
   await context.route("**/*", route => new URL(route.request().url()).hostname === "127.0.0.1" ? route.continue() : route.abort());
@@ -121,7 +129,12 @@ test("quotation drafts, immutable returns, independent review and planned start 
     await pmPage.reload();
     await drawer.getByRole("button", { name: "开始执行", exact: true }).click();
     await pmPage.getByLabel("操作说明", { exact: true }).fill("计划确认后执行");
+    const startedReads = Promise.all([
+      completedRead(pmPage, `${base}projects/${id}/quotation-context`),
+      completedRead(pmPage, `${base}projects/${id}`),
+    ]);
     await pmPage.locator(".ant-modal").getByRole("button", { name: /^确\s*定$/ }).click();
+    expect((await startedReads)[1].status).toBe("OPERATING");
     await expect(drawer.getByText("进行中", { exact: true })).toBeVisible();
     // Browser reload remounts the list with its default filter.
     await pmPage.getByRole("button", { name: "返回列表", exact: true }).click(); await expect(pmPage.getByRole("tab", { name: "全部", exact: true })).toHaveAttribute("aria-selected", "true");
