@@ -4,17 +4,32 @@ from django.shortcuts import get_object_or_404
 from modules.iam.services import (
     active_person_id,
     business_permissions_enabled,
+    project_authorization_summary,
     project_has_permission,
     project_permission_scope,
 )
 
-from ..models import ProjectQuote, ProjectTrial
+from ..models import Project, ProjectQuote, ProjectTrial
 from ..pricing import PricingMethod
 from ..project_status import ProjectStatus
 from .access import filter_project_list_search, project_for_actor, visible_projects
 
 
-def quotation_projects(actor, permission="annotation.view_quotation"):
+def quotation_projects(actor, permission="annotation.view_quotation", *, authorization=None):
+    if authorization is not None:
+        if not actor.is_active:
+            raise PermissionDenied
+        rows = Project.objects.filter(is_legacy=False)
+        person_id = authorization["person_id"]
+        for code in ("annotation.view_project", permission):
+            scope = authorization["scopes"][code]
+            if scope == "none":
+                raise PermissionDenied
+            if scope == "self":
+                rows = rows.filter(pm_id=person_id) if person_id else rows.none()
+            elif scope == "all_except_self" and person_id:
+                rows = rows.exclude(pm_id=person_id)
+        return rows
     rows = visible_projects(actor)
     scope = project_permission_scope(actor, permission)
     if scope == "none":
@@ -176,12 +191,14 @@ def quote_capabilities(actor, project, quote=None, *, authorization=None):
 
 
 def quotation_authorization(actor):
+    granular = business_permissions_enabled()
+    scopes = project_authorization_summary(actor, granular=granular)["scopes"]
     return {
         "person_id": active_person_id(actor),
-        "write": project_permission_scope(actor, "annotation.change_quotation"),
-        "review": project_permission_scope(actor, "annotation.review_quotation"),
-        "pmo": business_permissions_enabled()
-        or project_has_permission(actor, "annotation.manage_all_projects"),
+        "scopes": scopes,
+        "write": scopes["annotation.change_quotation"],
+        "review": scopes["annotation.review_quotation"],
+        "pmo": granular or scopes["annotation.manage_all_projects"] != "none",
     }
 
 
@@ -273,11 +290,8 @@ def quotations(actor, *, search="", stage=None, offset=0, limit=50):
         "-round"
     )
     rows = (
-        filter_project_list_search(quotation_projects(actor), search)
-        .filter(
-            Q(trial__result="SUCCESS", trial__status="SUCCEEDED") | Q(projectquote__is_legacy=False)
-        )
-        .distinct()
+        filter_project_list_search(quotation_projects(actor, authorization=authorization), search)
+        .filter(Q(trial__result="SUCCESS", trial__status="SUCCEEDED") | Q(Exists(latest)))
         .annotate(
             latest_quote_id=Subquery(latest.values("pk")[:1]),
             latest_stage=Subquery(latest.values("status")[:1]),
@@ -311,9 +325,9 @@ def quotations(actor, *, search="", stage=None, offset=0, limit=50):
         if name == "established":
             query = query.filter(to_status="ESTABLISHED")
         alias = f"_quotation_has_{name}"
-        rows = rows.annotate(**{alias: Exists(query)})
+        rows = rows.alias(**{alias: Exists(query)})
         blockers &= Q(**{alias: False})
-    rows = rows.annotate(
+    rows = rows.alias(
         _quotation_has_revision=Exists(
             ProjectTrialResultRevision.objects.filter(
                 trial__project_id=OuterRef("pk"), result="SUCCESS"
@@ -359,15 +373,24 @@ def quotations(actor, *, search="", stage=None, offset=0, limit=50):
         value: 0
         for value in ("WAITING_QUOTE", "DRAFT", "SUBMITTED", "RETURNED", "SUCCEEDED", "LEGACY")
     }
-    for value in rows.values_list("_quotation_stage", flat=True):
-        summary[value] += 1
+    for entry in rows.order_by().values("_quotation_stage").annotate(total=Count("pk")):
+        summary[entry["_quotation_stage"]] = entry["total"]
     if stage == "ACTIONABLE":
         rows = rows.filter(_quotation_stage__in=["WAITING_QUOTE", "DRAFT", "RETURNED"])
     elif stage:
         rows = rows.filter(_quotation_stage=stage)
     count = rows.count()
-    page = list(
-        rows.select_related("customer", "requirement", "pm", "trial", "initiation")
+    # Evaluate complex eligibility only on the narrow page projection. Joining all
+    # display columns into it inflates planner/JIT work before LIMIT can help.
+    page_metadata = list(
+        rows.order_by("-updated_at", "-pk").values(
+            "pk", "latest_quote_id", "quotation_submitted_count", "_legacy_quotation_eligible"
+        )[offset : offset + limit]
+    )
+    projects = (
+        quotation_projects(actor, authorization=authorization)
+        .filter(pk__in=[row["pk"] for row in page_metadata])
+        .select_related("customer", "requirement", "pm", "trial", "initiation")
         .prefetch_related(
             Prefetch(
                 "trial__result_revisions",
@@ -375,8 +398,17 @@ def quotations(actor, *, search="", stage=None, offset=0, limit=50):
                 to_attr="_quote_revisions",
             )
         )
-        .order_by("-updated_at", "-pk")[offset : offset + limit]
+        .in_bulk()
     )
+    page = []
+    for metadata in page_metadata:
+        project = projects.get(metadata["pk"])
+        if project is None:
+            continue
+        for name, value in metadata.items():
+            if name != "pk":
+                setattr(project, name, value)
+        page.append(project)
     quotes = ProjectQuote.objects.in_bulk(
         row.latest_quote_id for row in page if row.latest_quote_id
     )
