@@ -1,0 +1,37 @@
+"""Authorization snapshot owned by one read call; never attached to a user or cache."""
+
+from modules.iam.services import (
+    active_person_id,
+    business_permissions_enabled,
+    project_authorization_summary,
+)
+
+
+class ProjectReadAuthorization:
+    def __init__(self, actor, *, snapshot=None):
+        # A public read service may pass the calling service's same-call IAM summary.
+        # Never reuse this object across requests or across a business mutation.
+        self.granular = (
+            snapshot["granular"] if snapshot is not None else business_permissions_enabled()
+        )
+        summary = (
+            snapshot
+            if snapshot is not None
+            else project_authorization_summary(actor, granular=self.granular)
+        )
+        self.scopes = summary["scopes"]
+        self.reviewer_eligible = summary["reviewer_eligible"]
+        self.direct_eligibility = summary["direct_eligibility"]
+        self.person_id = snapshot["person_id"] if snapshot is not None else active_person_id(actor)
+        self.manager = (
+            actor.is_active
+            and not self.granular
+            and self.scopes.get("annotation.manage_all_projects", "none") != "none"
+        )
+
+    def has_permission(self, actor, code, *, owner_person_id=None):
+        scope = self.scopes.get(code, "none")
+        if owner_person_id is None:
+            return scope != "none"
+        own = self.person_id == owner_person_id
+        return scope == "all" or scope == "self" and own or scope == "all_except_self" and not own

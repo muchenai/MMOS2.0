@@ -8,6 +8,7 @@ from ninja.errors import HttpError
 from ..models.acceptance import AcceptanceBatch
 from ..models.settlement import InvoiceAllocation, ReceiptAllocation, SettlementReceivable
 from .access import visible_projects
+from .project_read_authorization import ProjectReadAuthorization
 from .settlement_access import operation_rows
 from .settlements import FINANCIAL_PROJECT_STATUSES, ZERO, _actor
 
@@ -15,7 +16,14 @@ from .settlements import FINANCIAL_PROJECT_STATUSES, ZERO, _actor
 def _project(actor, project_id, action, offset, limit):
     if project_id <= 0 or offset < 0 or not 1 <= limit <= 100:
         raise HttpError(422, "项目、分页参数无效")
-    rows = operation_rows(actor, visible_projects(actor), "annotation." + action, "pm_id")
+    authorization = ProjectReadAuthorization(actor)
+    rows = operation_rows(
+        actor,
+        visible_projects(actor, authorization=authorization),
+        "annotation." + action,
+        "pm_id",
+        authorization=authorization,
+    )
     return get_object_or_404(rows, pk=project_id)
 
 

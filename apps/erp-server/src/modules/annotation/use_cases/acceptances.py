@@ -28,7 +28,9 @@ from ..models.acceptance import AcceptanceBatch, AcceptanceEvent
 from ..models.acceptance import AcceptanceStatus as S
 from ..project_status import ProjectStatus
 from .acceptance_eligibility import creation_status_allowed
+from .acceptance_read import AcceptanceReadProjection, acceptance_read_rows
 from .access import check_url, project_for_actor, visible_projects
+from .project_read_authorization import ProjectReadAuthorization
 from .settlement_access import operation_allowed, operation_rows, require_operation
 
 EDITABLE = {S.DRAFT, S.NEEDS_CHANGES}
@@ -87,8 +89,15 @@ def _invoiced(batch):
     )
 
 
-def _result(actor, batch, *, names=None, created=False):
+def _result(actor, batch, *, names=None, created=False, projection=None):
+    authorization = projection.authorization if projection else None
+
+    def allowed(code):
+        return operation_allowed(actor, batch.project, code, authorization=authorization)
+
     revisions = list(batch.events.all())
+    if projection:
+        names = projection.names
     if names is None:
         names = user_display_names(
             [batch.recorded_by_id] + [row.recorded_by_id for row in revisions]
@@ -122,23 +131,18 @@ def _result(actor, batch, *, names=None, created=False):
             "PAUSED",
             "DELIVERY_COMPLETED",
         }
-        approve = editable and operation_allowed(
-            actor, batch.project, "annotation.approve_acceptance"
-        )
-        returnable = editable and operation_allowed(
-            actor, batch.project, "annotation.return_acceptance"
-        )
-        history = not created and operation_allowed(
-            actor, batch.project, "annotation.view_acceptance_history"
-        )
+        approve = editable and allowed("annotation.approve_acceptance")
+        returnable = editable and allowed("annotation.return_acceptance")
+        history = not created and allowed("annotation.view_acceptance_history")
         request = getattr(batch, "billing_request", None)
-        invoice_status, receipt_status = batch_finance_status(batch, request)
-        can_read_invoice = not business_permissions_enabled() or operation_allowed(
-            actor, batch.project, "annotation.view_settlement_invoice"
+        invoice_status, receipt_status = (
+            projection.finance_status(batch, request)
+            if projection
+            else batch_finance_status(batch, request)
         )
-        can_read_receipt = not business_permissions_enabled() or operation_allowed(
-            actor, batch.project, "annotation.view_settlement_receipt"
-        )
+        granular = authorization.granular if authorization else business_permissions_enabled()
+        can_read_invoice = not granular or allowed("annotation.view_settlement_invoice")
+        can_read_receipt = not granular or allowed("annotation.view_settlement_receipt")
         if not can_read_invoice:
             invoice_status = "HIDDEN"
         if not can_read_receipt:
@@ -149,17 +153,19 @@ def _result(actor, batch, *, names=None, created=False):
             "project_code": batch.project.project_code,
             "project_name": batch.project.project_name,
             "project_status": batch.project.status,
-            "source": acceptance_source(batch.project),
+            "source": projection.source(batch.project)
+            if projection
+            else acceptance_source(batch.project),
             "recorded_by_id": batch.recorded_by_id,
             "recorded_by_name": names.get(batch.recorded_by_id, "姓名未维护"),
             "created_at": batch.created_at,
             "updated_at": batch.updated_at,
             "can_edit": editable
             and batch.status in {S.DRAFT, S.NEEDS_CHANGES, S.WITHDRAWN}
-            and operation_allowed(actor, batch.project, "annotation.edit_acceptance"),
+            and allowed("annotation.edit_acceptance"),
             "can_submit": editable
             and batch.status in {S.DRAFT, S.NEEDS_CHANGES, S.WITHDRAWN}
-            and operation_allowed(actor, batch.project, "annotation.submit_acceptance"),
+            and allowed("annotation.submit_acceptance"),
             "can_approve": approve
             and batch.status == S.SUBMITTED
             and batch.submitted_by_id != actor.pk,
@@ -174,11 +180,11 @@ def _result(actor, batch, *, names=None, created=False):
             "can_confirm": False,
             "can_void": False,
             "can_withdraw": editable
-            and operation_allowed(actor, batch.project, "annotation.withdraw_acceptance")
+            and allowed("annotation.withdraw_acceptance")
             and batch.status == S.SUBMITTED
             and batch.submitted_by_id == actor.pk,
             "can_retry_billing": editable
-            and operation_allowed(actor, batch.project, "annotation.retry_acceptance_billing")
+            and allowed("annotation.retry_acceptance_billing")
             and batch.status == S.PROCESSING,
             "workflow_version": 2,
             "acceptance_no": batch.acceptance_no,
@@ -208,18 +214,12 @@ def _result(actor, batch, *, names=None, created=False):
         }
     operable = _operable(batch)
     can_approve = (
-        operable
-        and batch.status == S.SUBMITTED
-        and operation_allowed(actor, batch.project, "annotation.approve_acceptance")
+        operable and batch.status == S.SUBMITTED and allowed("annotation.approve_acceptance")
     )
     can_return = (
-        operable
-        and batch.status == S.SUBMITTED
-        and operation_allowed(actor, batch.project, "annotation.return_acceptance")
+        operable and batch.status == S.SUBMITTED and allowed("annotation.return_acceptance")
     )
-    can_view_history = not created and operation_allowed(
-        actor, batch.project, "annotation.view_acceptance_history"
-    )
+    can_view_history = not created and allowed("annotation.view_acceptance_history")
     return _snapshot(batch) | {
         "acceptance_id": batch.pk,
         "project_id": batch.project_id,
@@ -230,25 +230,23 @@ def _result(actor, batch, *, names=None, created=False):
         "recorded_by_name": names.get(batch.recorded_by_id, "姓名未维护"),
         "created_at": batch.created_at,
         "updated_at": batch.updated_at,
-        "can_edit": operable
-        and batch.status in EDITABLE
-        and operation_allowed(actor, batch.project, "annotation.edit_acceptance"),
+        "can_edit": operable and batch.status in EDITABLE and allowed("annotation.edit_acceptance"),
         "can_submit": operable
         and batch.status in EDITABLE
-        and operation_allowed(actor, batch.project, "annotation.submit_acceptance"),
+        and allowed("annotation.submit_acceptance"),
         "can_approve": can_approve,
         "can_return": can_return,
         "can_review": can_approve or can_return,
         "can_confirm": operable
         and batch.status == S.INTERNAL_APPROVED
-        and operation_allowed(actor, batch.project, "annotation.confirm_acceptance"),
+        and allowed("annotation.confirm_acceptance"),
         "can_customer_return": operable
         and batch.status == S.INTERNAL_APPROVED
-        and operation_allowed(actor, batch.project, "annotation.return_customer_acceptance"),
+        and allowed("annotation.return_customer_acceptance"),
         "can_void": operable
         and batch.status in EDITABLE
-        and operation_allowed(actor, batch.project, "annotation.void_acceptance")
-        and not _invoiced(batch),
+        and allowed("annotation.void_acceptance")
+        and not (projection.invoiced.get(batch.pk, 0) if projection else _invoiced(batch)),
         "can_view_history": can_view_history,
         "revisions": events if can_view_history else [],
     }
@@ -258,10 +256,13 @@ def acceptance_list(
     actor, *, search="", project_id=None, status=None, stage="ALL", offset=0, limit=50
 ):
     actor = _actor(actor)
-    rows = AcceptanceBatch.objects.filter(project__in=visible_projects(actor)).select_related(
-        "project", "evidence_file", "acceptance_file"
+    authorization = ProjectReadAuthorization(actor)
+    rows = AcceptanceBatch.objects.filter(
+        project__in=visible_projects(actor, authorization=authorization)
     )
-    rows = operation_rows(actor, rows, "annotation.view_acceptance", "project__pm_id")
+    rows = operation_rows(
+        actor, rows, "annotation.view_acceptance", "project__pm_id", authorization=authorization
+    )
     if project_id is not None:
         rows = rows.filter(project_id=project_id)
     if search.strip():
@@ -293,29 +294,30 @@ def acceptance_list(
         rows = rows.filter(status=status)
     if offset < 0 or not 1 <= limit <= 100:
         raise HttpError(422, "分页参数不合法")
-    page = list(rows.prefetch_related("events").order_by("-id")[offset : offset + limit])
-    names = user_display_names(
-        [row.recorded_by_id for row in page]
-        + [event.recorded_by_id for row in page for event in row.events.all()]
-    )
+    page = list(acceptance_read_rows(rows).order_by("-id")[offset : offset + limit])
+    projection = AcceptanceReadProjection(page, authorization)
     return {
         "count": rows.count(),
         "summary": summary,
-        "items": [_result(actor, row, names=names) for row in page],
+        "items": [_result(actor, row, projection=projection) for row in page],
     }
 
 
-def acceptance_detail(actor, acceptance_id):
+def acceptance_detail(actor, acceptance_id, *, authorization=None):
     actor = _actor(actor)
-    rows = AcceptanceBatch.objects.filter(project__in=visible_projects(actor)).select_related(
-        "project"
+    if not isinstance(authorization, ProjectReadAuthorization):
+        authorization = ProjectReadAuthorization(actor, snapshot=authorization)
+    rows = AcceptanceBatch.objects.filter(
+        project__in=visible_projects(actor, authorization=authorization)
     )
     try:
-        rows = operation_rows(actor, rows, "annotation.view_acceptance", "project__pm_id")
+        rows = operation_rows(
+            actor, rows, "annotation.view_acceptance", "project__pm_id", authorization=authorization
+        )
     except PermissionDenied:
         rows = rows.none()
-    batch = get_object_or_404(rows, pk=acceptance_id)
-    return _result(actor, batch)
+    batch = get_object_or_404(acceptance_read_rows(rows), pk=acceptance_id)
+    return _result(actor, batch, projection=AcceptanceReadProjection([batch], authorization))
 
 
 def _locked(actor, acceptance_id, version, *, operation):
@@ -362,11 +364,19 @@ def _event(actor, batch, action, before, reason="", after_extra=None):
     )
 
 
+def _write_result(actor, batch, *, created=False):
+    # Reload read facts and permission state after the mutation, never before its locks.
+    authorization = ProjectReadAuthorization(actor)
+    batch = acceptance_read_rows(AcceptanceBatch.objects.all()).get(pk=batch.pk)
+    projection = AcceptanceReadProjection([batch], authorization)
+    return _result(actor, batch, created=created, projection=projection)
+
+
 def _save(actor, batch, action, before, reason=""):
     batch.version += 1
     batch.save()
     _event(actor, batch, action, before, reason)
-    return _result(actor, batch)
+    return _write_result(actor, batch)
 
 
 @transaction.atomic
@@ -405,7 +415,7 @@ def acceptance_create(actor, data):
     ) + 1
     batch.save()
     _event(actor, batch, "CREATE", {})
-    return _result(actor, batch, created=True)
+    return _write_result(actor, batch, created=True)
 
 
 @transaction.atomic

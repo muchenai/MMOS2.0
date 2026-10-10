@@ -21,9 +21,13 @@ from ..models import Project
 from ..project_status import TERMINAL_PROJECT_STATUSES, ProjectStatus
 
 
-def scoped_rows(actor, rows, code, owner_field):
-    scope = business_permission_scope(actor, code)
-    person_id = active_person_id(actor)
+def scoped_rows(actor, rows, code, owner_field, *, authorization=None):
+    scope = (
+        authorization.scopes.get(code, "none")
+        if authorization is not None
+        else business_permission_scope(actor, code)
+    )
+    person_id = authorization.person_id if authorization is not None else active_person_id(actor)
     if scope == "none":
         return rows.none()
     if scope == "self":
@@ -33,7 +37,18 @@ def scoped_rows(actor, rows, code, owner_field):
     return rows
 
 
-def project_operation(actor, project, operation):
+def project_operation(actor, project, operation, *, authorization=None):
+    if authorization is not None:
+        allowed = authorization.has_permission
+        if authorization.granular:
+            return allowed(
+                actor, "annotation.view_project", owner_person_id=project.pm_id
+            ) and allowed(actor, "annotation." + operation, owner_person_id=project.pm_id)
+        if operation == "view_project_history":
+            return allowed(actor, "annotation.view_project", owner_person_id=project.pm_id)
+        return allowed(actor, "annotation.change_project", owner_person_id=project.pm_id) and (
+            operation == "update_project_progress" or authorization.manager
+        )
     if business_permissions_enabled():
         return business_has_permission(
             actor, "annotation.view_project", owner_person_id=project.pm_id
@@ -55,7 +70,9 @@ def require_project_operation(actor, project, operation):
         raise PermissionDenied
 
 
-def manages_projects(actor):
+def manages_projects(actor, *, authorization=None):
+    if authorization is not None:
+        return authorization.manager
     if business_permissions_enabled():
         return False
     return actor.is_active and project_has_permission(actor, "annotation.manage_all_projects")
@@ -282,16 +299,22 @@ def capabilities(actor):
     return result
 
 
-def visible_projects(actor):
+def visible_projects(actor, *, authorization=None):
     if not actor.is_active:
         raise PermissionDenied
     rows = Project.objects.filter(is_legacy=False)
     scope = (
-        business_permission_scope if business_permissions_enabled() else project_permission_scope
-    )(actor, "annotation.view_project")
+        authorization.scopes.get("annotation.view_project", "none")
+        if authorization
+        else (
+            business_permission_scope
+            if business_permissions_enabled()
+            else project_permission_scope
+        )(actor, "annotation.view_project")
+    )
     if scope == "none":
         raise PermissionDenied
-    person_id = active_person_id(actor)
+    person_id = authorization.person_id if authorization else active_person_id(actor)
     if scope == "all":
         return rows
     if scope == "all_except_self":
@@ -299,12 +322,14 @@ def visible_projects(actor):
     return rows.filter(pm_id=person_id) if person_id else rows.none()
 
 
-def project_for_actor(actor, project_id, *, lock=False):
+def project_for_actor(actor, project_id, *, lock=False, authorization=None):
     if lock:
         from modules.organization.services import lock_structure_mutation
 
         lock_structure_mutation()
-    rows = visible_projects(actor)
+        # Write-side authorization must be evaluated after acquiring the lock.
+        authorization = None
+    rows = visible_projects(actor, authorization=authorization)
     if lock:
         rows = rows.select_for_update()
     return get_object_or_404(rows, pk=project_id)
@@ -386,16 +411,26 @@ def project_snapshot(project):
     return result
 
 
-def project_result(actor, project):
+def project_result(actor, project, *, authorization=None):
+    from functools import partial
+
     from .delivery import execution_plan, lifecycle_actions, project_progress
-    from .settlement_access import operation_allowed
+    from .project_read_authorization import ProjectReadAuthorization
+    from .settlement_access import operation_allowed as check_operation
+
+    # This is a response projection; default write callers need a fresh post-mutation read.
+    authorization = authorization if authorization is not None else ProjectReadAuthorization(actor)
+    operation_allowed = partial(check_operation, authorization=authorization)
+    operation = partial(project_operation, authorization=authorization)
+    permitted = authorization.has_permission if authorization else project_has_permission
+    granular = authorization.granular if authorization else business_permissions_enabled()
 
     result = project_snapshot(project)
-    progress = project_progress(actor, project)
+    progress = project_progress(actor, project, authorization=authorization)
     if progress["overdue_amount"] is not None:
         progress["overdue_amount"] = str(progress["overdue_amount"])
     result.update(progress)
-    result["lifecycle_actions"] = lifecycle_actions(actor, project)
+    result["lifecycle_actions"] = lifecycle_actions(actor, project, authorization=authorization)
     result["execution_plan"] = execution_plan(project)
     result["can_create_acceptance"] = operation_allowed(
         actor, project, "annotation.create_acceptance"
@@ -418,13 +453,13 @@ def project_result(actor, project):
         result["can_view_" + read] = operation_allowed(actor, project, "annotation.view_" + read)
     result.pop("parent_id")
     mutable = project.status not in TERMINAL_PROJECT_STATUSES and not project.is_legacy
-    pmo = manages_projects(actor)
-    can_edit = mutable and project_has_permission(
+    pmo = manages_projects(actor, authorization=authorization)
+    can_edit = mutable and permitted(
         actor, "annotation.change_project", owner_person_id=project.pm_id
     )
     result.update(
         commercial_workflow_version=project.commercial_workflow_version,
-        can_view_finance=project_has_permission(
+        can_view_finance=permitted(
             actor, "annotation.view_settlement", owner_person_id=project.pm_id
         ),
         project_id=project.pk,
@@ -440,34 +475,35 @@ def project_result(actor, project):
         created_at=project.created_at,
         updated_at=project.updated_at,
         can_edit=mutable
-        and project_has_permission(
-            actor, "annotation.change_project", owner_person_id=project.pm_id
-        ),
+        and permitted(actor, "annotation.change_project", owner_person_id=project.pm_id),
         can_reassign=can_edit and pmo,
         can_void=can_edit and pmo and project.status == ProjectStatus.WAITING_TRIAL,
     )
     result.update(
-        can_view_history=project_operation(actor, project, "view_project_history"),
-        can_view_trial=project_operation(actor, project, "view_trial")
-        if business_permissions_enabled()
-        else project_has_permission(
-            actor, "annotation.view_project", owner_person_id=project.pm_id
-        ),
-        can_edit_basics=mutable and project_operation(actor, project, "edit_project_basics"),
-        can_update_progress=mutable
-        and project_operation(actor, project, "update_project_progress"),
+        can_view_history=operation(actor, project, "view_project_history"),
+        can_view_trial=operation(actor, project, "view_trial")
+        if granular
+        else permitted(actor, "annotation.view_project", owner_person_id=project.pm_id),
+        can_edit_basics=mutable and operation(actor, project, "edit_project_basics"),
+        can_update_progress=mutable and operation(actor, project, "update_project_progress"),
     )
-    if business_permissions_enabled():
+    if granular:
         from .preflight import downstream_blockers
 
         result.update(
             can_view_finance=result["can_view_settlement_summary"],
             can_edit=result["can_edit_basics"] or result["can_update_progress"],
-            can_reassign=mutable and project_operation(actor, project, "reassign_project"),
+            can_reassign=mutable and operation(actor, project, "reassign_project"),
             can_void=mutable
             and project.status == ProjectStatus.WAITING_TRIAL
-            and project_operation(actor, project, "void_project")
-            and not project.children.exclude(status=ProjectStatus.VOIDED).exists()
-            and not downstream_blockers(project),
+            and operation(actor, project, "void_project")
+            and not (
+                project._void_blocked
+                if hasattr(project, "_void_blocked")
+                else (
+                    project.children.exclude(status=ProjectStatus.VOIDED).exists()
+                    or downstream_blockers(project)
+                )
+            ),
         )
     return result

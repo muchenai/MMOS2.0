@@ -19,7 +19,14 @@ from ..models import (
     User,
     UserPersonLink,
 )
-from .authorization import active, current_assignment, evaluation_context, explanation, matches
+from .authorization import (
+    active,
+    current_assignment,
+    evaluation_context,
+    explanation,
+    legacy_permissions_by_user,
+    matches,
+)
 
 LEGACY_PMO_PERMISSIONS = (
     "annotation.view_project",
@@ -194,6 +201,73 @@ def project_reviewer_eligible(actor):
     from .business_authorization import business_permissions_enabled
 
     return reviewer_qualified(actor, granular=business_permissions_enabled())
+
+
+def project_reviewer_candidates(*, granular=None):
+    """Batch current approval qualification and scopes without per-user SQL."""
+    from django.conf import settings
+
+    from .business_authorization import business_explanation, business_permissions_enabled
+
+    granular = business_permissions_enabled() if granular is None else granular
+    now = timezone.now()
+    users = list(User.objects.filter(is_active=True))
+    context = evaluation_context(now)
+    context["granular"] = granular
+    legacy = legacy_permissions_by_user(u.pk for u in users) if not granular else {}
+    context["legacy_permissions"] = legacy
+    people = {person.pk: person for person in Person.objects.all()}
+    links = {link.user_id: link for link in context["links"].values()}
+    policy = ProjectAuthorizationPolicy.objects.filter(pk=1).first()
+    candidates = []
+    for user in users:
+        link = links.get(user.pk)
+        person = people.get(link.person_id) if link else None
+        info = (
+            (business_explanation if granular else explanation)(person, now, context)
+            if person
+            else None
+        )
+        assignment = current_assignment(person, context) if person else None
+        scopes = (
+            {}
+            if granular
+            else {
+                code: permission_scope_from_context(user, person, info, legacy[user.pk], code)
+                for code in ("annotation.manage_all_projects", "annotation.view_project")
+            }
+        )
+        if not reviewer_from_context(
+            user, person, assignment, info, context, now, policy, granular, scopes
+        ):
+            continue
+        if not granular:
+            candidates.append((user.pk, None, "all", "all"))
+            continue
+        operations = {
+            row["permission_code"]: row["effective_scope"]
+            for row in (info["operations"] if info and info["login_ready"] else [])
+        }
+        view = "all" if user.is_superuser else operations.get("annotation.view_application", "none")
+        approve = (
+            "all" if user.is_superuser else operations.get("annotation.approve_application", "none")
+        )
+        if view == "none" or approve == "none":
+            continue
+        grant = context["grants"].get(user.pk)
+        person_id = (
+            person.pk
+            if person
+            and person.status == "ACTIVE"
+            and person.person_type == "INTERNAL"
+            and grant
+            and grant.is_active
+            and grant.tenant_key in settings.FEISHU_ALLOWED_TENANT_KEYS
+            and grant.employee_no == person.employee_no
+            else None
+        )
+        candidates.append((user.pk, person_id, view, approve))
+    return candidates
 
 
 def reviewer_qualified(actor, *, granular, now=None):

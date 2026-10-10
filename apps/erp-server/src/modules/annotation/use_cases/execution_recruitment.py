@@ -9,6 +9,7 @@ from modules.iam.services import business_permissions_enabled, project_has_permi
 from ..models import ProjectInitiationRequest
 from ..project_status import ProjectStatus
 from .access import project_for_actor
+from .project_read_authorization import ProjectReadAuthorization
 from .settlement_access import operation_allowed, require_operation
 
 
@@ -44,13 +45,19 @@ def create_execution_recruitment_request(actor, project_id, data):
 
 
 def execution_recruitment_demands(actor, project_id):
-    project = project_for_actor(actor, project_id)
+    authorization = ProjectReadAuthorization(actor)
+    project = project_for_actor(actor, project_id, authorization=authorization)
     rows = hr_services.execution_recruitment_demands(project_id)
     for row in rows:
         row["can_retry"] = (
             row["can_retry"]
             and project.status == ProjectStatus.OPERATING
-            and operation_allowed(actor, project, "annotation.retry_execution_recruitment")
+            and operation_allowed(
+                actor,
+                project,
+                "annotation.retry_execution_recruitment",
+                authorization=authorization,
+            )
         )
     return rows
 

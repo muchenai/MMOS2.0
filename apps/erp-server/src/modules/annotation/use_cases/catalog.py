@@ -34,6 +34,7 @@ from .access import (
     search_projects,
     visible_projects,
 )
+from .project_read_authorization import ProjectReadAuthorization
 
 REQUIREMENT_SUBMIT_STATES = frozenset({"ACTIVE", "DRAFT", "INCOMPLETE"})
 
@@ -104,16 +105,18 @@ def save_customer(actor, data, *, customer_id=None):
 
 
 def requirements(actor, *, search="", offset=0, limit=50, status=None):
-    granular = business_permissions_enabled()
+    authorization = ProjectReadAuthorization(actor)
+    granular = authorization.granular
+    permitted = authorization.has_permission
     is_pmo = (
-        business_has_permission(actor, "annotation.view_all_requirements")
+        permitted(actor, "annotation.view_all_requirements")
         if granular
-        else project_has_permission(actor, "annotation.manage_all_projects")
+        else permitted(actor, "annotation.manage_all_projects")
     )
     allowed = (
-        business_has_permission(actor, "annotation.view_available_requirements")
+        permitted(actor, "annotation.view_available_requirements")
         if granular
-        else project_has_permission(actor, "annotation.view_project") and active_person_id(actor)
+        else permitted(actor, "annotation.view_project") and authorization.person_id
     )
     if not actor.is_active or not (is_pmo or allowed):
         raise PermissionDenied
@@ -131,42 +134,41 @@ def requirements(actor, *, search="", offset=0, limit=50, status=None):
     return {
         "count": rows.count(),
         "items": [
-            requirement_result(actor, row) for row in rows.order_by("-id")[offset : offset + limit]
+            requirement_result(actor, row, authorization=authorization)
+            for row in rows.order_by("-id")[offset : offset + limit]
         ],
     }
 
 
-def requirement_result(actor, row):
-    granular = business_permissions_enabled()
+def requirement_result(actor, row, *, authorization=None):
+    # Mutation callers reach this only after their checks and writes. Build a new
+    # read snapshot here, never reuse the authorization from before the mutation.
+    authorization = authorization or ProjectReadAuthorization(actor)
+    granular = authorization.granular
+    permitted = authorization.has_permission
     full = (
-        business_has_permission(actor, "annotation.view_all_requirements")
+        permitted(actor, "annotation.view_all_requirements")
         if granular
-        else manages_projects(actor)
+        else manages_projects(actor, authorization=authorization)
     )
-    row.can_edit = full and (
-        business_has_permission(actor, "annotation.edit_requirement") if granular else True
-    )
+    row.can_edit = full and (permitted(actor, "annotation.edit_requirement") if granular else True)
     row.can_submit = (
         row.status in REQUIREMENT_SUBMIT_STATES
         and full
-        and (business_has_permission(actor, "annotation.submit_requirement") if granular else True)
+        and (permitted(actor, "annotation.submit_requirement") if granular else True)
     )
-    person_id = active_person_id(actor)
+    person_id = authorization.person_id
     row.can_claim = (
         row.status == "AVAILABLE"
         and row.customer_id is not None
         and row.customer.status == "ACTIVE"
         and bool(person_id)
         and (
-            business_has_permission(
-                actor, "annotation.claim_requirement", owner_person_id=person_id
-            )
-            and business_has_permission(
-                actor, "annotation.view_application", owner_person_id=person_id
-            )
-            and (full or business_has_permission(actor, "annotation.view_available_requirements"))
+            permitted(actor, "annotation.claim_requirement", owner_person_id=person_id)
+            and permitted(actor, "annotation.view_application", owner_person_id=person_id)
+            and (full or permitted(actor, "annotation.view_available_requirements"))
             if granular
-            else project_has_permission(actor, "annotation.view_project", owner_person_id=person_id)
+            else permitted(actor, "annotation.view_project", owner_person_id=person_id)
         )
     )
     if not full:
@@ -174,16 +176,21 @@ def requirement_result(actor, row):
     return row
 
 
-def visible_available_requirements(actor, *, search=""):
-    granular = business_permissions_enabled()
+def visible_available_requirements(actor, *, search="", authorization=None):
+    granular = authorization.granular if authorization else business_permissions_enabled()
+    permitted = authorization.has_permission if authorization else business_has_permission
+    project_permitted = authorization.has_permission if authorization else project_has_permission
     if not actor.is_active or not (
         any(
-            business_has_permission(actor, "annotation." + op)
+            permitted(actor, "annotation." + op)
             for op in ("view_available_requirements", "view_all_requirements")
         )
         if granular
-        else (project_has_permission(actor, "annotation.view_project") or manages_projects(actor))
-        and active_person_id(actor)
+        else (
+            project_permitted(actor, "annotation.view_project")
+            or manages_projects(actor, authorization=authorization)
+        )
+        and (authorization.person_id if authorization else active_person_id(actor))
     ):
         raise PermissionDenied
     search = search.strip()
@@ -203,41 +210,50 @@ def visible_available_requirements(actor, *, search=""):
 
 
 def available_requirements(actor, *, search="", offset=0, limit=50):
-    rows = visible_available_requirements(actor, search=search)
+    authorization = ProjectReadAuthorization(actor)
+    rows = visible_available_requirements(actor, search=search, authorization=authorization)
     return {
         "count": rows.count(),
         "items": [
-            requirement_result(actor, row) for row in rows.order_by("id")[offset : offset + limit]
+            requirement_result(actor, row, authorization=authorization)
+            for row in rows.order_by("id")[offset : offset + limit]
         ],
     }
 
 
 def requirement_detail(actor, requirement_id):
-    if business_permissions_enabled():
-        if business_has_permission(actor, "annotation.view_all_requirements"):
-            row = get_object_or_404(ProjectRequirement, pk=requirement_id, is_legacy=False)
+    authorization = ProjectReadAuthorization(actor)
+    rows = ProjectRequirement.objects.select_related("customer")
+    if authorization.granular:
+        if authorization.has_permission(actor, "annotation.view_all_requirements"):
+            row = get_object_or_404(rows, pk=requirement_id, is_legacy=False)
         else:
-            row = get_object_or_404(visible_available_requirements(actor), pk=requirement_id)
-        return requirement_result(actor, row)
-    if manages_projects(actor):
+            row = get_object_or_404(
+                visible_available_requirements(actor, authorization=authorization),
+                pk=requirement_id,
+            )
+        return requirement_result(actor, row, authorization=authorization)
+    if manages_projects(actor, authorization=authorization):
         return requirement_result(
-            actor, get_object_or_404(ProjectRequirement, pk=requirement_id, is_legacy=False)
+            actor,
+            get_object_or_404(rows, pk=requirement_id, is_legacy=False),
+            authorization=authorization,
         )
     if (
         not actor.is_active
-        or not project_has_permission(actor, "annotation.view_project")
-        or not active_person_id(actor)
+        or not authorization.has_permission(actor, "annotation.view_project")
+        or not authorization.person_id
     ):
         raise PermissionDenied
     row = get_object_or_404(
-        ProjectRequirement,
+        rows,
         pk=requirement_id,
         is_legacy=False,
         status="AVAILABLE",
         customer__status="ACTIVE",
     )
     row.source_text = ""
-    return requirement_result(actor, row)
+    return requirement_result(actor, row, authorization=authorization)
 
 
 @transaction.atomic
@@ -360,7 +376,9 @@ def save_requirement(actor, data, *, requirement_id=None):
 
 
 def options(actor, kind, *, search="", offset=0, limit=50):
-    if business_permissions_enabled():
+    authorization = ProjectReadAuthorization(actor)
+    permitted = authorization.has_permission
+    if authorization.granular:
         actions = {
             "customers": (
                 "create_requirement",
@@ -372,20 +390,19 @@ def options(actor, kind, *, search="", offset=0, limit=50):
             "parents": ("edit_project_basics",),
         }
         if not any(
-            business_has_permission(actor, "annotation." + op)
+            permitted(actor, "annotation." + op)
             for op in actions.get(kind, ("edit_project_basics",))
         ):
             raise PermissionDenied
     elif kind == "customers":
         if not actor.is_active or not (
-            project_has_permission(actor, "annotation.manage_all_projects")
-            or (
-                active_person_id(actor) and project_has_permission(actor, "annotation.view_project")
-            )
+            permitted(actor, "annotation.manage_all_projects")
+            or (authorization.person_id and permitted(actor, "annotation.view_project"))
         ):
             raise PermissionDenied
     else:
-        require_pmo(actor)
+        if not authorization.manager:
+            raise PermissionDenied
     if kind == "people":
         query = (
             Person.objects.filter(status="ACTIVE", person_type="INTERNAL")
@@ -403,7 +420,7 @@ def options(actor, kind, *, search="", offset=0, limit=50):
         label = lambda row: f"{row.customer_code} · {row.customer_name}"  # noqa: E731
     else:
         query = search_projects(
-            visible_projects(actor)
+            visible_projects(actor, authorization=authorization)
             .filter(parent__isnull=True)
             .exclude(status__in=TERMINAL_PROJECT_STATUSES),
             search,

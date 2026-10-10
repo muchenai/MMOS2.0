@@ -31,6 +31,7 @@ from .use_cases.authorization import (  # noqa: F401
 )
 from .use_cases.business_authorization import (  # noqa: F401
     audit_permission_scope,
+    business_authorization_summary,
     business_has_permission,
     business_permission_catalog,
     business_permission_scope,
@@ -59,6 +60,7 @@ from .use_cases.project_authorization import (  # noqa: F401
     project_direct_eligibility,
     project_has_permission,
     project_permission_scope,
+    project_reviewer_candidates,
     project_reviewer_eligible,
 )
 from .use_cases.project_roles import initialize_project_roles  # noqa: F401

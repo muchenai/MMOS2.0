@@ -134,7 +134,30 @@ def operation_capability_scopes(
     return result
 
 
-def operation_allowed(actor, project, permission_code: str) -> bool:
+def operation_allowed(actor, project, permission_code: str, *, authorization=None) -> bool:
+    if authorization is not None:
+        codes = (
+            (permission_code, *business_permission_dependencies(permission_code))
+            if authorization.granular
+            else _legacy_codes(permission_code)
+        )
+        if authorization.granular and project.pm_id is None:
+            return all(
+                authorization.scopes.get(code, "none") in {"all", "all_except_self"}
+                for code in codes
+            )
+        return (
+            bool(codes)
+            and all(
+                authorization.has_permission(actor, code, owner_person_id=project.pm_id)
+                for code in codes
+            )
+            and (
+                authorization.granular
+                or permission_code.removeprefix("annotation.") not in _MANAGEMENT_WRITES
+                or authorization.manager
+            )
+        )
     if business_permissions_enabled():
         codes = (permission_code, *business_permission_dependencies(permission_code))
         if project.pm_id is None:
@@ -154,7 +177,34 @@ def require_operation(actor, project, permission_code: str) -> None:
         raise PermissionDenied
 
 
-def operation_rows(actor, rows, permission_code: str, owner_field: str) -> QuerySet:
+def operation_rows(
+    actor, rows, permission_code: str, owner_field: str, *, authorization=None
+) -> QuerySet:
+    if authorization is not None:
+        codes = (
+            (permission_code, *business_permission_dependencies(permission_code))
+            if authorization.granular
+            else _legacy_codes(permission_code)
+        )
+        if not codes or (
+            not authorization.granular
+            and permission_code.removeprefix("annotation.") in _MANAGEMENT_WRITES
+            and not authorization.manager
+        ):
+            raise PermissionDenied
+        for code in codes:
+            scope = authorization.scopes.get(code, "none")
+            if scope == "none":
+                raise PermissionDenied
+            if scope == "self":
+                rows = (
+                    rows.filter(**{owner_field: authorization.person_id})
+                    if authorization.person_id
+                    else rows.none()
+                )
+            elif scope == "all_except_self" and authorization.person_id:
+                rows = rows.exclude(**{owner_field: authorization.person_id})
+        return rows
     if business_permissions_enabled():
         for code in (permission_code, *business_permission_dependencies(permission_code)):
             if not business_has_permission(actor, code):

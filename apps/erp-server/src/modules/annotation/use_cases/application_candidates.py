@@ -2,46 +2,49 @@
 
 from django.db.models import CharField, F, Value
 
-from modules.iam.services import (
-    active_person_id,
-    business_has_permission,
-    business_permissions_enabled,
-)
-
 from ..models import ProjectInitiationRequest, ProjectRequirement
 from .access import scoped_rows
 from .applications import visible_applications
 from .catalog import visible_available_requirements
+from .project_read_authorization import ProjectReadAuthorization
 
 
 def application_candidates(actor, *, search="", offset=0, limit=50):
     # Apply the existing permission scope before combining either source.
-    granular = business_permissions_enabled()
+    authorization = ProjectReadAuthorization(actor)
+    granular = authorization.granular
+    permitted = authorization.has_permission
     drafts = (
-        visible_applications(actor, search=search, stage="ACTIONABLE")
-        if not granular or business_has_permission(actor, "annotation.view_application")
+        visible_applications(actor, search=search, stage="ACTIONABLE", authorization=authorization)
+        if not granular or permitted(actor, "annotation.view_application")
         else ProjectInitiationRequest.objects.none()
     ).filter(project__isnull=True)
     if granular:
-        drafts = scoped_rows(actor, drafts, "annotation.edit_application", "responsible_pm_id")
-    can_claim = bool(active_person_id(actor))
+        drafts = scoped_rows(
+            actor,
+            drafts,
+            "annotation.edit_application",
+            "responsible_pm_id",
+            authorization=authorization,
+        )
+    can_claim = bool(authorization.person_id)
     pool_visible = not granular or any(
-        business_has_permission(actor, "annotation." + op)
+        permitted(actor, "annotation." + op)
         for op in ("view_available_requirements", "view_all_requirements")
     )
     if granular:
         can_claim = (
             can_claim
             and pool_visible
-            and business_has_permission(
-                actor, "annotation.claim_requirement", owner_person_id=active_person_id(actor)
+            and permitted(
+                actor, "annotation.claim_requirement", owner_person_id=authorization.person_id
             )
-            and business_has_permission(
-                actor, "annotation.view_application", owner_person_id=active_person_id(actor)
+            and permitted(
+                actor, "annotation.view_application", owner_person_id=authorization.person_id
             )
         )
     requirements = (
-        visible_available_requirements(actor, search=search)
+        visible_available_requirements(actor, search=search, authorization=authorization)
         if (pool_visible if granular else can_claim)
         else ProjectRequirement.objects.none()
     )

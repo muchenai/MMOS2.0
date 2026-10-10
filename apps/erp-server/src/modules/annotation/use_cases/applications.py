@@ -1,4 +1,5 @@
 import json
+from functools import partial
 
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
@@ -11,7 +12,6 @@ from erp_server.business import validated
 from modules.approval import services as approval_services
 from modules.audit.services import record_business_operation
 from modules.hr.models import Person
-from modules.iam.models import User
 from modules.iam.services import (
     active_person_id,
     attach_user_names,
@@ -21,6 +21,7 @@ from modules.iam.services import (
     project_direct_eligibility,
     project_has_permission,
     project_permission_scope,
+    project_reviewer_candidates,
     project_reviewer_eligible,
     require_business_permission,
     user_display_names,
@@ -37,16 +38,17 @@ from ..schemas import (
 )
 from .application_people import eligible_people, role_snapshots
 from .creation import create_project_from_application
+from .project_read_authorization import ProjectReadAuthorization
 
 
-def application_operation(actor, application, operation):
-    if not business_permissions_enabled():
+def application_operation(actor, application, operation, *, authorization=None):
+    granular = authorization.granular if authorization else business_permissions_enabled()
+    if not granular:
         return True
-    return business_has_permission(
+    permitted = authorization.has_permission if authorization else business_has_permission
+    return permitted(
         actor, "annotation.view_application", owner_person_id=application.responsible_pm_id
-    ) and business_has_permission(
-        actor, "annotation." + operation, owner_person_id=application.responsible_pm_id
-    )
+    ) and permitted(actor, "annotation." + operation, owner_person_id=application.responsible_pm_id)
 
 
 def require_application_operation(actor, application, operation):
@@ -54,11 +56,11 @@ def require_application_operation(actor, application, operation):
         raise PermissionDenied
 
 
-def application_review_allowed(actor, application, operation):
+def application_review_allowed(actor, application, operation, *, authorization=None):
     return (
         application.actor_id != actor.pk
-        and project_reviewer_eligible(actor)
-        and application_operation(actor, application, operation)
+        and (authorization.reviewer_eligible if authorization else project_reviewer_eligible(actor))
+        and application_operation(actor, application, operation, authorization=authorization)
     )
 
 
@@ -71,19 +73,7 @@ def application_fields_complete(application):
 
 def eligible_approvers():
     """One fresh reviewer snapshot, reused only within the calling service request."""
-    granular = business_permissions_enabled()
-    candidates = []
-    for user in User.objects.filter(is_active=True):
-        if not project_reviewer_eligible(user):
-            continue
-        if not granular:
-            candidates.append((user.pk, None, "all", "all"))
-            continue
-        view = business_permission_scope(user, "annotation.view_application")
-        approve = business_permission_scope(user, "annotation.approve_application")
-        if view != "none" and approve != "none":
-            candidates.append((user.pk, active_person_id(user), view, approve))
-    return candidates
+    return project_reviewer_candidates()
 
 
 def has_approver(application, *, candidates=None):
@@ -121,39 +111,44 @@ def _pm_person(actor):
     return get_object_or_404(Person, pk=person_id, status="ACTIVE", person_type="INTERNAL")
 
 
-def _application_result(application, actor, *, names=None, approvers=None):
+def _application_result(
+    application, actor, *, names=None, approvers=None, authorization=None, tasks=None
+):
+    # Write callers acquire their locks and authorize independently before this
+    # response. Only the post-mutation read shares this fresh snapshot.
+    authorization = authorization or ProjectReadAuthorization(actor)
+    operation = partial(application_operation, authorization=authorization)
+    review_allowed = partial(application_review_allowed, authorization=authorization)
+    granular = authorization.granular
     own = application.actor_id == actor.pk
     editable = own and application.status in {"EDITING", "RETURNED"}
-    direct = own and bool(project_direct_eligibility(actor))
-    task = approval_services.current_project_task(application.pk)
+    direct = own and bool(authorization.direct_eligibility)
+    task = (
+        tasks.get(application.pk)
+        if tasks is not None
+        else approval_services.current_project_task(application.pk)
+    )
     reviewable = (
         application.status == "SUBMITTED"
         and not application.project_id
-        and (not business_permissions_enabled() or task and task.status == "PENDING")
+        and (not granular or task and task.status == "PENDING")
     )
-    approve = bool(
-        reviewable and application_review_allowed(actor, application, "approve_application")
-    )
-    returnable = bool(
-        reviewable and application_review_allowed(actor, application, "return_application")
-    )
-    granular = business_permissions_enabled()
+    approve = bool(reviewable and review_allowed(actor, application, "approve_application"))
+    returnable = bool(reviewable and review_allowed(actor, application, "return_application"))
     complete = not granular or application_fields_complete(application)
-    can_submit = (
-        editable and application_operation(actor, application, "submit_application") and complete
-    )
+    can_submit = editable and operation(actor, application, "submit_application") and complete
     if granular and can_submit:
         can_submit = has_approver(application, candidates=approvers)
     return {
-        "can_edit": editable and application_operation(actor, application, "edit_application"),
+        "can_edit": editable and operation(actor, application, "edit_application"),
         "can_withdraw": own
         and application.status in {"EDITING", "RETURNED", "SUBMITTED"}
-        and application_operation(actor, application, "withdraw_application"),
+        and operation(actor, application, "withdraw_application"),
         "can_force_withdraw": application.status in {"EDITING", "RETURNED", "SUBMITTED"}
         and (
-            application_operation(actor, application, "force_withdraw_application")
-            if business_permissions_enabled()
-            else project_has_permission(actor, "annotation.manage_all_projects")
+            operation(actor, application, "force_withdraw_application")
+            if granular
+            else authorization.has_permission(actor, "annotation.manage_all_projects")
         ),
         "can_submit": can_submit,
         "can_approve": approve,
@@ -162,11 +157,11 @@ def _application_result(application, actor, *, names=None, approvers=None):
         "can_direct_initiate": direct
         and editable
         and complete
-        and application_operation(actor, application, "direct_create_project"),
+        and operation(actor, application, "direct_create_project"),
         "can_convert_to_direct": direct
         and application.status == "SUBMITTED"
         and complete
-        and application_operation(actor, application, "direct_create_project"),
+        and operation(actor, application, "direct_create_project"),
         "todo_id": task.pk if task else None,
         "initiation_method": application.details.get("initiation", {}).get("method"),
         "initiation": application.details.get("initiation"),
@@ -377,18 +372,28 @@ def review_application(actor, application_id, data, *, task_id=None):
     return _application_result(application, actor)
 
 
-def _application_for_actor(actor, application_id, *, lock=False):
+def _application_for_actor(actor, application_id, *, lock=False, authorization=None):
     query = ProjectInitiationRequest.objects.filter(
         requirement__isnull=False, responsible_pm__isnull=False
     )
     if lock:
+        # Mutation paths evaluate their permissions after the structure lock.
+        authorization = None
         query = query.select_for_update()
+    elif authorization:
+        query = query.select_related("project", "responsible_pm")
     application = get_object_or_404(query, pk=application_id)
-    if not (business_has_permission if business_permissions_enabled() else project_has_permission)(
+    granular = authorization.granular if authorization else business_permissions_enabled()
+    permitted = (
+        authorization.has_permission
+        if authorization
+        else business_has_permission
+        if granular
+        else project_has_permission
+    )
+    if not permitted(
         actor,
-        "annotation.view_application"
-        if business_permissions_enabled()
-        else "annotation.view_project",
+        "annotation.view_application" if granular else "annotation.view_project",
         owner_person_id=application.responsible_pm_id,
     ):
         raise PermissionDenied
@@ -396,22 +401,30 @@ def _application_for_actor(actor, application_id, *, lock=False):
 
 
 def application_detail(actor, application_id):
-    return _application_result(_application_for_actor(actor, application_id), actor)
+    authorization = ProjectReadAuthorization(actor)
+    return _application_result(
+        _application_for_actor(actor, application_id, authorization=authorization),
+        actor,
+        authorization=authorization,
+    )
 
 
-def visible_applications(actor, *, search="", stage=None, pm_id=None):
+def visible_applications(actor, *, search="", stage=None, pm_id=None, authorization=None):
     query = ProjectInitiationRequest.objects.filter(
         requirement__isnull=False, responsible_pm__isnull=False
     ).select_related("project", "responsible_pm")
+    granular = authorization.granular if authorization else business_permissions_enabled()
+    code = "annotation.view_application" if granular else "annotation.view_project"
     scope = (
-        business_permission_scope if business_permissions_enabled() else project_permission_scope
-    )(
-        actor,
-        "annotation.view_application"
-        if business_permissions_enabled()
-        else "annotation.view_project",
+        authorization.scopes.get(code, "none")
+        if authorization
+        else (
+            business_permission_scope
+            if business_permissions_enabled()
+            else project_permission_scope
+        )(actor, code)
     )
-    person_id = active_person_id(actor)
+    person_id = authorization.person_id if authorization else active_person_id(actor)
     if scope == "none":
         raise PermissionDenied
     if scope == "self":
@@ -439,15 +452,18 @@ def visible_applications(actor, *, search="", stage=None, pm_id=None):
 
 
 def applications(actor, *, offset=0, limit=50, search="", stage=None, pm_id=None):
-    query = visible_applications(actor, search=search, stage=stage, pm_id=pm_id).order_by("-id")
+    authorization = ProjectReadAuthorization(actor)
+    query = visible_applications(
+        actor, search=search, stage=stage, pm_id=pm_id, authorization=authorization
+    ).order_by("-id")
     count = query.count()
     page = list(query[offset : offset + limit])
     approvers = ()
-    if business_permissions_enabled() and any(
+    if authorization.granular and any(
         row.actor_id == actor.pk
         and row.status in {"EDITING", "RETURNED"}
         and application_fields_complete(row)
-        and application_operation(actor, row, "submit_application")
+        and application_operation(actor, row, "submit_application", authorization=authorization)
         for row in page
     ):
         approvers = eligible_approvers()
@@ -456,10 +472,19 @@ def applications(actor, *, offset=0, limit=50, search="", stage=None, pm_id=None
         for row in page
         for review in row.details.get("review_history", [])
     )
+    tasks = approval_services.current_project_tasks(row.pk for row in page)
     return {
         "count": count,
         "items": [
-            _application_result(row, actor, names=names, approvers=approvers) for row in page
+            _application_result(
+                row,
+                actor,
+                names=names,
+                approvers=approvers,
+                authorization=authorization,
+                tasks=tasks,
+            )
+            for row in page
         ],
     }
 

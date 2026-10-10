@@ -13,13 +13,14 @@ from ninja.errors import HttpError
 
 from erp_server.business import validated
 from modules.audit.services import record_business_operation
-from modules.iam.services import business_permissions_enabled, project_has_permission
+from modules.iam.services import business_permissions_enabled
 
 from ..acceptance_schemas import AcceptanceZeroComplete
 from ..models.acceptance import AcceptanceBatch, AcceptanceEvent, AcceptanceStatus
 from ..models.billing_requests import AcceptanceBillingRequest
 from ..models.settlement import InvoiceAllocation, ReceiptAllocation
 from .access import project_for_actor, visible_projects
+from .project_read_authorization import ProjectReadAuthorization
 
 logger = logging.getLogger(__name__)
 
@@ -30,14 +31,17 @@ def _allocated(batch):
     )["total"] or Decimal("0.00")
 
 
-def batch_finance_status(batch, request):
-    invoiced = _allocated(batch)
-    received = ReceiptAllocation.objects.filter(
-        receivable__batch=batch,
-        receivable__invoice_allocation__invoice__status="ISSUED",
-        status="POSTED",
-        receipt__status="POSTED",
-    ).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+def batch_finance_status(batch, request, *, amounts=None):
+    if amounts is None:
+        invoiced = _allocated(batch)
+        received = ReceiptAllocation.objects.filter(
+            receivable__batch=batch,
+            receivable__invoice_allocation__invoice__status="ISSUED",
+            status="POSTED",
+            receipt__status="POSTED",
+        ).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+    else:
+        invoiced, received = amounts
     invoice_status = (
         "PARTIAL"
         if request is None and invoiced
@@ -157,14 +161,17 @@ def try_handoff(actor, batch_id):
 
 
 def billing_requests(actor, *, project_id=None, offset=0, limit=50, search="", status=None):
-    if not business_permissions_enabled() and not project_has_permission(
+    authorization = ProjectReadAuthorization(actor)
+    if not authorization.granular and not authorization.has_permission(
         actor, "annotation.view_settlement"
     ):
         raise PermissionDenied
     from .delivery import read_project_filter
 
-    projects = visible_projects(actor).filter(
-        read_project_filter(actor, "annotation.view_settlement_invoice")
+    projects = visible_projects(actor, authorization=authorization).filter(
+        read_project_filter(
+            actor, "annotation.view_settlement_invoice", authorization=authorization
+        )
     )
     rows = AcceptanceBillingRequest.objects.filter(project__in=projects).select_related(
         "batch", "project"
@@ -190,24 +197,60 @@ def billing_requests(actor, *, project_id=None, offset=0, limit=50, search="", s
         rows = rows.filter(status=status)
     if offset < 0 or not 1 <= limit <= 100:
         raise HttpError(422, "分页参数不合法")
+    count = rows.count()
+    page = list(rows.order_by("-pk")[offset : offset + limit])
+    batch_ids = [row.batch_id for row in page]
+    invoiced = dict(
+        InvoiceAllocation.objects.filter(batch_id__in=batch_ids, invoice__status="ISSUED")
+        .order_by()
+        .values("batch_id")
+        .annotate(total=Sum("amount"))
+        .values_list("batch_id", "total")
+    )
+    received = dict(
+        ReceiptAllocation.objects.filter(
+            receivable__batch_id__in=batch_ids,
+            receivable__invoice_allocation__invoice__status="ISSUED",
+            status="POSTED",
+            receipt__status="POSTED",
+        )
+        .order_by()
+        .values("receivable__batch_id")
+        .annotate(total=Sum("amount"))
+        .values_list("receivable__batch_id", "total")
+    )
     return {
-        "count": rows.count(),
+        "count": count,
         "summary": summary,
         "items": [
-            billing_request_out(row, actor) for row in rows.order_by("-pk")[offset : offset + limit]
+            billing_request_out(
+                row,
+                actor,
+                authorization=authorization,
+                amounts=(
+                    invoiced.get(row.batch_id, Decimal("0.00")),
+                    received.get(row.batch_id, Decimal("0.00")),
+                ),
+            )
+            for row in page
         ],
     }
 
 
-def billing_request_out(row, actor):
+def billing_request_out(row, actor, *, authorization=None, amounts=None):
     from .settlement_access import operation_allowed
 
-    can_manage = operation_allowed(actor, row.project, "annotation.create_settlement_invoice")
-    invoice_status, receipt_status = batch_finance_status(row.batch, row)
+    can_manage = operation_allowed(
+        actor, row.project, "annotation.create_settlement_invoice", authorization=authorization
+    )
+    invoice_status, receipt_status = batch_finance_status(row.batch, row, amounts=amounts)
     if row.amount == 0 and row.status == "COMPLETED":
         invoice_status = "NO_INVOICE_REQUIRED"
-    if business_permissions_enabled() and not operation_allowed(
-        actor, row.project, "annotation.view_settlement_receipt"
+    granular = (
+        authorization.granular if authorization is not None else business_permissions_enabled()
+    )
+    if granular and not operation_allowed(
+        actor, row.project, "annotation.view_settlement_receipt", authorization=authorization
     ):
         receipt_status = "HIDDEN"
     return {
@@ -258,4 +301,4 @@ def complete_zero_request(actor, request_id, data):
         after={"status": "COMPLETED"},
         reason=payload["reason"],
     )
-    return billing_request_out(row, actor)
+    return billing_request_out(row, actor, authorization=ProjectReadAuthorization(actor))

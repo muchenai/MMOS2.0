@@ -139,6 +139,31 @@ def business_permission_scope(actor, permission_code: str) -> str:
     return _decision(actor, permission_code)[0]
 
 
+def business_authorization_summary(actor, *, granular=None):
+    """All registered scopes from one fresh, call-local granular evaluation."""
+    enabled = business_permissions_enabled() if granular is None else granular
+    scopes = dict.fromkeys(BUSINESS_CATALOG, "none")
+    result = dict(scopes=scopes, person_id=None)
+    if not enabled:
+        return result
+    user = User.objects.filter(pk=getattr(actor, "pk", None), is_active=True).first()
+    if not user:
+        return result
+    if user.is_superuser:
+        result["scopes"] = dict.fromkeys(BUSINESS_CATALOG, "all")
+        return result
+    link = UserPersonLink.objects.select_related("person").filter(user=user).first()
+    if not link:
+        return result
+    info = business_explanation(link.person)
+    if info["login_ready"]:
+        result["person_id"] = link.person_id
+        scopes.update(
+            {row["permission_code"]: row["effective_scope"] for row in info["operations"]}
+        )
+    return result
+
+
 def audit_permission_scope(actor):
     """Union all audit allows, then subtract every deny, across both view codes."""
     user = User.objects.filter(pk=getattr(actor, "pk", None), is_active=True).first()

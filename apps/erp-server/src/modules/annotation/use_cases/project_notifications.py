@@ -15,6 +15,7 @@ from ..models.notifications import (
     ProjectOutputConfigurationEvent,
 )
 from .access import manages_projects, project_for_actor, visible_projects
+from .project_read_authorization import ProjectReadAuthorization
 from .settlement_access import operation_allowed, operation_rows, require_operation
 
 
@@ -40,11 +41,18 @@ def record_project_notification(*, actor, project_id, event, reason=""):
 
 
 def _notifications(actor):
-    if not business_permissions_enabled() and not manages_projects(actor):
+    authorization = ProjectReadAuthorization(actor)
+    if not authorization.granular and not manages_projects(actor, authorization=authorization):
         raise PermissionDenied
-    projects = visible_projects(actor)
-    if business_permissions_enabled():
-        projects = operation_rows(actor, projects, "annotation.view_project_notifications", "pm_id")
+    projects = visible_projects(actor, authorization=authorization)
+    if authorization.granular:
+        projects = operation_rows(
+            actor,
+            projects,
+            "annotation.view_project_notifications",
+            "pm_id",
+            authorization=authorization,
+        )
     return (
         ProjectNotification.objects.filter(project__in=projects)
         .select_related("project", "actor")
@@ -84,22 +92,27 @@ def notification_read(actor, notification_id):
     return {"ok": True}
 
 
-def _configuration_result(actor, project, row):
+def _configuration_result(actor, project, row, *, authorization=None):
+    authorization = authorization if authorization is not None else ProjectReadAuthorization(actor)
     return {
         "project_id": project.pk,
         "table_url": row.table_url if row else "",
         "version": row.version if row else 0,
         "can_edit": operation_allowed(
-            actor, project, "annotation.manage_project_output_configuration"
+            actor,
+            project,
+            "annotation.manage_project_output_configuration",
+            authorization=authorization,
         ),
         "collection_status": "NOT_CONNECTED",
     }
 
 
 def output_configuration(actor, project_id):
-    project = project_for_actor(actor, project_id)
+    authorization = ProjectReadAuthorization(actor)
+    project = project_for_actor(actor, project_id, authorization=authorization)
     row = ProjectOutputConfiguration.objects.filter(project=project).first()
-    return _configuration_result(actor, project, row)
+    return _configuration_result(actor, project, row, authorization=authorization)
 
 
 @transaction.atomic

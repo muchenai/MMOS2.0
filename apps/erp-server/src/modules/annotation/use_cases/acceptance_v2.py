@@ -29,7 +29,7 @@ from ..models.acceptance import AcceptanceStatus as S
 from .acceptance_billing import _allocated, try_handoff
 from .acceptance_eligibility import creation_status_allowed
 from .acceptance_numbering import next_acceptance_number
-from .acceptances import _event, _result, _snapshot
+from .acceptances import _event, _snapshot, _write_result
 from .access import check_url, manages_projects, project_for_actor, visible_projects
 from .settlement_access import operation_rows, require_operation
 
@@ -37,14 +37,15 @@ EDITABLE = {S.DRAFT, S.NEEDS_CHANGES, S.WITHDRAWN}
 OPERABLE = {"OPERATING", "PAUSED", "DELIVERY_COMPLETED"}
 
 
-def acceptance_source(project):
+def acceptance_source(project, *, quote=...):
     from ..models.quotations import ProjectQuote
 
-    quote = (
-        ProjectQuote.objects.filter(project=project, status="SUCCEEDED", is_legacy=False)
-        .order_by("-round")
-        .first()
-    )
+    if quote is ...:
+        quote = (
+            ProjectQuote.objects.filter(project=project, status="SUCCEEDED", is_legacy=False)
+            .order_by("-round")
+            .first()
+        )
     return {
         "project_id": project.pk,
         "project_code": project.project_code,
@@ -59,7 +60,44 @@ def acceptance_source(project):
     }
 
 
-def acceptance_task_scope(actor, *, review):
+def acceptance_task_scope(actor, *, review, authorization=None):
+    if authorization is not None:
+        from ..models import Project
+        from .project_read_authorization import ProjectReadAuthorization
+
+        context = ProjectReadAuthorization(actor, snapshot=authorization)
+        projects = Project.objects.filter(is_legacy=False)
+        rows = AcceptanceBatch.objects.filter(project__in=projects, workflow_version=2)
+        if context.granular:
+            try:
+                rows = operation_rows(
+                    actor,
+                    rows,
+                    "annotation.view_acceptance",
+                    "project__pm_id",
+                    authorization=context,
+                )
+                if review:
+                    from .delivery import read_project_filter
+
+                    projects = projects.filter(
+                        read_project_filter(
+                            actor, "annotation.approve_acceptance", authorization=context
+                        )
+                        | read_project_filter(
+                            actor, "annotation.return_acceptance", authorization=context
+                        )
+                    )
+                    rows = rows.filter(project_id__in=projects.values("pk"))
+                return rows.values("pk")
+            except PermissionDenied:
+                return rows.none().values("pk")
+        projects = visible_projects(actor, authorization=context)
+        if review:
+            if not context.manager:
+                return rows.none().values("pk")
+            projects = projects.filter(commercial_workflow_version=2)
+        return rows.filter(project__in=projects).values("pk")
     if business_permissions_enabled():
         from ..models import Project
 
@@ -165,7 +203,7 @@ def _save(actor, batch, action, before, reason="", after_extra=None):
     batch.version += 1
     batch.save()
     _event(actor, batch, action, before, reason, after_extra=after_extra)
-    return _result(actor, batch)
+    return _write_result(actor, batch)
 
 
 @transaction.atomic
@@ -200,7 +238,7 @@ def acceptance_create_v2(actor, data):
         **data,
     )
     _event(actor, batch, "CREATE", {})
-    return _result(actor, batch)
+    return _write_result(actor, batch)
 
 
 @transaction.atomic
@@ -389,7 +427,7 @@ def acceptance_review_v2(actor, acceptance_id, data, *, task_id=None):
     if payload["approve"]:
         try_handoff(actor, batch.pk)
         batch.refresh_from_db()
-        result = _result(actor, batch)
+        result = _write_result(actor, batch)
     return result
 
 
@@ -408,4 +446,4 @@ def acceptance_retry_billing_v2(actor, acceptance_id, data):
             raise HttpError(409, "仅待财务交接验收可重试")
     try_handoff(actor, batch.pk)
     batch.refresh_from_db()
-    return _result(actor, batch)
+    return _write_result(actor, batch)

@@ -30,7 +30,8 @@ from ..models.settlement import (
     SettlementReceivable,
 )
 from ..project_status import ProjectStatus as PS
-from .acceptance_eligibility import can_create_acceptance
+from .acceptance_eligibility import creation_status_allowed
+from .acceptance_read import AcceptanceReadProjection, acceptance_read_rows
 from .acceptances import _result as acceptance_result
 from .access import (
     check_url,
@@ -40,6 +41,7 @@ from .access import (
     project_snapshot,
     visible_projects,
 )
+from .project_read_authorization import ProjectReadAuthorization
 from .settlement_access import operation_allowed, operation_rows, require_operation
 
 ZERO = Decimal("0.00")
@@ -61,13 +63,21 @@ DELIVERY_PERMISSION_CODES = {
 }
 
 
-def finance_project_filter(actor):
-    return read_project_filter(actor, "annotation.view_settlement_summary")
+def finance_project_filter(actor, *, authorization=None):
+    return read_project_filter(
+        actor, "annotation.view_settlement_summary", authorization=authorization
+    )
 
 
-def read_project_filter(actor, code):
+def read_project_filter(actor, code, *, authorization=None):
     try:
-        rows = operation_rows(actor, visible_projects(actor), code, "pm_id")
+        rows = operation_rows(
+            actor,
+            visible_projects(actor, authorization=authorization),
+            code,
+            "pm_id",
+            authorization=authorization,
+        )
     except PermissionDenied:
         return Q(pk__in=[])
     return Q(pk__in=rows.values("pk"))
@@ -147,19 +157,28 @@ def acceptance_label(batches):
     return "；".join(pending + [f"已通过{accepted}期"])
 
 
-def project_progress(actor, project):
+def project_progress(actor, project, *, authorization=None):
     if not hasattr(project, "settlement_declared"):
         project = annotated_progress(type(project).objects.filter(pk=project.pk)).get()
     batches = list(project.acceptance_batches.all())
-    can_read = operation_allowed(actor, project, "annotation.view_settlement_summary")
-    can_acceptance = operation_allowed(actor, project, "annotation.view_acceptance")
+    can_read = operation_allowed(
+        actor, project, "annotation.view_settlement_summary", authorization=authorization
+    )
+    can_acceptance = operation_allowed(
+        actor, project, "annotation.view_acceptance", authorization=authorization
+    )
+    granular = authorization.granular if authorization else business_permissions_enabled()
     if project.commercial_workflow_version == 2:
         billing = AcceptanceBillingRequest.objects.filter(project_id=project.pk)
         invoice_status = (
             "PENDING"
-            if billing.filter(status="PENDING").exists()
+            if (
+                project._billing_pending
+                if hasattr(project, "_billing_pending")
+                else billing.filter(status="PENDING").exists()
+            )
             else "COMPLETED"
-            if billing.exists()
+            if (project._billing_any if hasattr(project, "_billing_any") else billing.exists())
             else "PARTIAL"
             if project.settlement_invoiced
             else "NOT_APPLICABLE"
@@ -175,12 +194,10 @@ def project_progress(actor, project):
         if can_acceptance
         else "不可见",
         "invoice_status": invoice_status
-        if can_read
-        or (not business_permissions_enabled() and project.commercial_workflow_version == 2)
+        if can_read or (not granular and project.commercial_workflow_version == 2)
         else "HIDDEN",
         "receipt_status": _receipt_status(project.settlement_invoiced, project.settlement_received)
-        if can_read
-        or (not business_permissions_enabled() and project.commercial_workflow_version == 2)
+        if can_read or (not granular and project.commercial_workflow_version == 2)
         else "HIDDEN",
         "overdue_amount": max(
             ZERO, project.settlement_overdue_due - project.settlement_overdue_paid
@@ -190,21 +207,21 @@ def project_progress(actor, project):
     }
 
 
-def lifecycle_actions(actor, project):
-    granular = business_permissions_enabled()
-    legacy_editable = project_has_permission(
-        actor, "annotation.change_project", owner_person_id=project.pm_id
-    )
+def lifecycle_actions(actor, project, *, authorization=None):
+    granular = authorization.granular if authorization else business_permissions_enabled()
+    permitted = authorization.has_permission if authorization else project_has_permission
+    manager = manages_projects(actor, authorization=authorization) if not granular else False
+    legacy_editable = permitted(actor, "annotation.change_project", owner_person_id=project.pm_id)
     if not granular and not legacy_editable:
         return []
     actions = {
         PS.QUOTING: ["ESTABLISH"]
-        if project.commercial_workflow_version == 1 and (granular or manages_projects(actor))
+        if project.commercial_workflow_version == 1 and (granular or manager)
         else [],
         PS.ESTABLISHED: ["START"],
         PS.OPERATING: ["FINAL_REVIEW"],
-        PS.ACCEPTING: ["REOPEN", "SETTLE"] if granular or manages_projects(actor) else ["REOPEN"],
-        PS.SETTLING: ["CLOSE"] if granular or manages_projects(actor) else [],
+        PS.ACCEPTING: ["REOPEN", "SETTLE"] if granular or manager else ["REOPEN"],
+        PS.SETTLING: ["CLOSE"] if granular or manager else [],
     }
     if project.commercial_workflow_version == 2:
         actions[PS.ESTABLISHED] = ["START", "UPDATE_PLAN"]
@@ -219,7 +236,9 @@ def lifecycle_actions(actor, project):
             if not granular
             or (
                 action in DELIVERY_PERMISSION_CODES
-                and operation_allowed(actor, project, DELIVERY_PERMISSION_CODES[action])
+                and operation_allowed(
+                    actor, project, DELIVERY_PERMISSION_CODES[action], authorization=authorization
+                )
             )
         ]
     )
@@ -230,6 +249,8 @@ def execution_plan(project):
         return project.execution_plan
     if project.commercial_workflow_version != 2:
         return ""
+    if hasattr(project, "_approved_execution_plan"):
+        return project._approved_execution_plan or ""
     return (
         ProjectQuote.objects.filter(project=project, status="SUCCEEDED", is_legacy=False)
         .order_by("-round")
@@ -239,15 +260,22 @@ def execution_plan(project):
     )
 
 
-def project_settlement_summary(actor, project_id):
-    project = project_for_actor(actor, project_id)
-    granular = business_permissions_enabled()
-    if granular:
-        require_operation(actor, project, "annotation.view_settlement_summary")
-    project = annotated_progress(type(project).objects.filter(pk=project.pk)).get()
-    progress = project_progress(actor, project)
-    can_read = operation_allowed(actor, project, "annotation.view_settlement_summary")
-    can_acceptance = operation_allowed(actor, project, "annotation.view_acceptance")
+def project_settlement_summary(actor, project_id, *, authorization=None):
+    authorization = authorization if authorization is not None else ProjectReadAuthorization(actor)
+    project = project_for_actor(actor, project_id, authorization=authorization)
+    granular = authorization.granular
+    can_read = operation_allowed(
+        actor, project, "annotation.view_settlement_summary", authorization=authorization
+    )
+    if granular and not can_read:
+        raise PermissionDenied
+    project = annotated_progress(
+        type(project).objects.filter(pk=project.pk).select_related("customer", "pm")
+    ).get()
+    progress = project_progress(actor, project, authorization=authorization)
+    can_acceptance = operation_allowed(
+        actor, project, "annotation.view_acceptance", authorization=authorization
+    )
     if granular:
         progress = {
             "acceptance_summary": progress["acceptance_summary"] if can_acceptance else "不可见",
@@ -261,14 +289,16 @@ def project_settlement_summary(actor, project_id):
                 ZERO, project.settlement_overdue_due - project.settlement_overdue_paid
             ),
         }
-    batches = list(project.acceptance_batches.all()) if can_acceptance else []
-    from .acceptance_v2 import acceptance_source
+    batches = list(acceptance_read_rows(project.acceptance_batches.all())) if can_acceptance else []
+    for batch in batches:
+        batch.project = project
+    projection = AcceptanceReadProjection(batches, authorization, projects=[project])
     from .settlements import settlement_batch_totals
 
     totals = settlement_batch_totals(project) if can_read else {}
     result_batches = []
     for b in sorted(batches, key=lambda b: b.sequence):
-        row = acceptance_result(actor, b)
+        row = acceptance_result(actor, b, projection=projection)
         amounts = totals.get(b.pk, {})
         invoiced = Decimal(str(amounts.get("invoiced_amount", 0)))
         received = Decimal(str(amounts.get("received_amount", 0)))
@@ -294,10 +324,12 @@ def project_settlement_summary(actor, project_id):
         currency="CNY",
         can_view_finance=can_read,
         batches=result_batches,
-        can_create_acceptance=can_create_acceptance(actor, project)
-        and operation_allowed(actor, project, "annotation.create_acceptance"),
-        lifecycle_actions=lifecycle_actions(actor, project),
-        acceptance_source=acceptance_source(project)
+        can_create_acceptance=creation_status_allowed(project)
+        and operation_allowed(
+            actor, project, "annotation.create_acceptance", authorization=authorization
+        ),
+        lifecycle_actions=lifecycle_actions(actor, project, authorization=authorization),
+        acceptance_source=projection.source(project)
         if project.commercial_workflow_version == 2
         else {},
         accepted_amount=project.settlement_accepted if can_read else None,
@@ -346,6 +378,19 @@ def reopen_after_final_rejection(actor, project, reason):
         _transition(actor, project, PS.OPERATING, reason, {"trigger": "final_acceptance_rejected"})
 
 
+def _delivery_result(actor, project):
+    # Created after mutation, never reused by a lock-side authorization check.
+    authorization = ProjectReadAuthorization(actor)
+    if not authorization.granular:
+        return project_settlement_summary(actor, project.pk, authorization=authorization)
+    return dict(
+        project_id=project.pk,
+        project_status=project.status,
+        project_version=project.version,
+        lifecycle_actions=lifecycle_actions(actor, project, authorization=authorization),
+    )
+
+
 @transaction.atomic
 def project_delivery_action(actor, project_id, data):
     data = validated(DeliveryAction, data)
@@ -391,14 +436,7 @@ def project_delivery_action(actor, project_id, data):
             after=project_snapshot(project) | {"evidence": {"execution_plan": plan}},
             reason=data["reason"],
         )
-        if not business_permissions_enabled():
-            return project_settlement_summary(actor, project.pk)
-        return dict(
-            project_id=project.pk,
-            project_status=project.status,
-            project_version=project.version,
-            lifecycle_actions=lifecycle_actions(actor, project),
-        )
+        return _delivery_result(actor, project)
     batches = list(AcceptanceBatch.objects.filter(project=project).exclude(status="VOIDED"))
     if action == "ESTABLISH":
         for key in ("internal_approval_url", "customer_confirmation_url"):
@@ -464,11 +502,4 @@ def project_delivery_action(actor, project_id, data):
         record_project_notification(
             actor=actor, project_id=project.pk, event=action, reason=data["reason"]
         )
-    if not business_permissions_enabled():
-        return project_settlement_summary(actor, project.pk)
-    return dict(
-        project_id=project.pk,
-        project_status=project.status,
-        project_version=project.version,
-        lifecycle_actions=lifecycle_actions(actor, project),
-    )
+    return _delivery_result(actor, project)

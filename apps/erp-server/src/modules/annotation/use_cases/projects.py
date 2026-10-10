@@ -1,19 +1,18 @@
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q, Subquery
 from ninja.errors import HttpError
 from pydantic import ValidationError
 
 from erp_server.business import validated
 from modules.audit.services import business_operations_for_object, record_business_operation
 from modules.iam.services import (
-    business_has_permission,
     business_permissions_enabled,
     project_has_permission,
 )
 from modules.organization.services import lock_structure_mutation
 
-from ..models import AcceptanceBatch, ProjectStatusHistory
+from ..models import AcceptanceBatch, AcceptanceBillingRequest, ProjectQuote, ProjectStatusHistory
 from ..project_status import ProjectStatus
 from ..schemas import ProjectUpdate, ReassignInput, VoidInput
 from .access import (
@@ -34,7 +33,8 @@ from .application_people import role_snapshots
 from .creation import valid_pm
 from .delivery import annotated_progress, finance_project_filter, read_project_filter
 from .overview import PROJECT_STAGES
-from .preflight import downstream_blockers
+from .preflight import downstream_blockers, preload_void_blockers
+from .project_read_authorization import ProjectReadAuthorization
 from .settlement_access import operation_allowed
 from .status import transition_project_status
 
@@ -60,15 +60,18 @@ def projects(
 ):
     if date_from and date_to and date_from > date_to:
         raise HttpError(422, "日期区间的开始日期不能晚于结束日期")
-    rows = annotated_progress(visible_projects(actor))
+    authorization = ProjectReadAuthorization(actor)
+    rows = annotated_progress(visible_projects(actor, authorization=authorization))
     if pending_acceptance:
-        rows = rows.filter(read_project_filter(actor, "annotation.view_acceptance")).filter(
+        rows = rows.filter(
+            read_project_filter(actor, "annotation.view_acceptance", authorization=authorization)
+        ).filter(
             pk__in=AcceptanceBatch.objects.filter(
                 status__in=["SUBMITTED", "INTERNAL_APPROVED", "NEEDS_CHANGES"]
             ).values("project_id")
         )
     if invoice_status or receipt_status or overdue_only:
-        rows = rows.filter(finance_project_filter(actor))
+        rows = rows.filter(finance_project_filter(actor, authorization=authorization))
     from django.db.models import F
 
     if invoice_status == "UNINVOICED":
@@ -120,11 +123,34 @@ def projects(
         "customer", "requirement", "pm", "parent", "pa", "qa_lead", "deputy_pm", "mentor_pm"
     )
     count = rows.count()
+    billing = AcceptanceBillingRequest.objects.filter(project_id=OuterRef("pk"))
+    rows = rows.annotate(
+        _billing_pending=Exists(billing.filter(status="PENDING")),
+        _billing_any=Exists(billing),
+        _approved_execution_plan=Subquery(
+            ProjectQuote.objects.filter(
+                project_id=OuterRef("pk"), status="SUCCEEDED", is_legacy=False
+            )
+            .order_by("-round")
+            .values("project_plan")[:1]
+        ),
+    )
     page = list(rows.order_by("-project_id")[offset : offset + limit])
+    if authorization.granular:
+        preload_void_blockers(
+            [
+                project
+                for project in page
+                if project.status == ProjectStatus.WAITING_TRIAL
+                and project_operation(actor, project, "void_project", authorization=authorization)
+            ]
+        )
     # Project visibility alone does not grant independent milestone history.
     histories = {project.pk: [] for project in page}
     history_ids = [
-        project.pk for project in page if project_operation(actor, project, "view_project_history")
+        project.pk
+        for project in page
+        if project_operation(actor, project, "view_project_history", authorization=authorization)
     ]
     for history in (
         ProjectStatusHistory.objects.filter(project_id__in=history_ids)
@@ -134,7 +160,13 @@ def projects(
         histories[history.pop("project_id")].append(history)
     return {
         "count": count,
-        "items": [{**project_result(actor, p), "stage_history": histories[p.pk]} for p in page],
+        "items": [
+            {
+                **project_result(actor, p, authorization=authorization),
+                "stage_history": histories[p.pk],
+            }
+            for p in page
+        ],
     }
 
 
@@ -165,15 +197,17 @@ def project_filter_options(actor, kind, *, search="", offset=0, limit=50):
 
 
 def project_detail(actor, project_id):
-    return project_result(actor, project_for_actor(actor, project_id))
+    authorization = ProjectReadAuthorization(actor)
+    project = project_for_actor(actor, project_id, authorization=authorization)
+    return project_result(actor, project, authorization=authorization)
 
 
-def _protected_history(actor, project, operations, statuses):
+def _protected_history(actor, project, operations, statuses, *, authorization=None):
     """Project history is not a second ledger or a private acceptance history."""
     from ..models.settlement import ReceiptAllocation, SettlementInvoice, SettlementReceipt
 
     reads = {
-        kind: operation_allowed(actor, project, "annotation." + read)
+        kind: operation_allowed(actor, project, "annotation." + read, authorization=authorization)
         for kind, read in (
             ("SettlementInvoice", "view_settlement_invoice"),
             ("SettlementReceipt", "view_settlement_receipt"),
@@ -211,8 +245,10 @@ def _protected_history(actor, project, operations, statuses):
             if reads[kind]
             else set()
         )
-    can_acceptance_history = operation_allowed(actor, project, "annotation.view_acceptance_history")
-    can_trial = project_operation(actor, project, "view_trial")
+    can_acceptance_history = operation_allowed(
+        actor, project, "annotation.view_acceptance_history", authorization=authorization
+    )
+    can_trial = project_operation(actor, project, "view_trial", authorization=authorization)
     private_rejections = set()
     result = []
     for row in operations:
@@ -258,16 +294,20 @@ def project_history(actor, project_id):
     from modules.hr.services import person_display_names
     from modules.iam.services import attach_user_names, user_display_names
 
-    project = project_for_actor(actor, project_id)
-    require_project_operation(actor, project, "view_project_history")
+    authorization = ProjectReadAuthorization(actor)
+    project = project_for_actor(actor, project_id, authorization=authorization)
+    if not project_operation(actor, project, "view_project_history", authorization=authorization):
+        raise PermissionDenied
     application = project.initiation
     snapshot = dict(application.snapshot)
     operations = list(
         business_operations_for_object(actor=actor, object_type="project", object_id=project.pk)
     )
     statuses = list(project.status_history.order_by("history_id"))
-    if business_permissions_enabled():
-        operations = _protected_history(actor, project, operations, statuses)
+    if authorization.granular:
+        operations = _protected_history(
+            actor, project, operations, statuses, authorization=authorization
+        )
     reviews = [dict(row) for row in application.details.get("review_history", [])]
     names = user_display_names(
         [application.actor_id]
@@ -290,7 +330,7 @@ def project_history(actor, project_id):
             if values.get("pm_id") is not None:
                 values["pm_name"] = people.get(values["pm_id"], "姓名未维护")
             setattr(operation, field, values)
-    if not manages_projects(actor):
+    if not manages_projects(actor, authorization=authorization):
         snapshot["parent_id"] = None
         for operation in operations:
             operation.before = {k: v for k, v in operation.before.items() if k != "parent_id"}
@@ -308,10 +348,10 @@ def project_history(actor, project_id):
         "snapshot": snapshot,
         "reviews": reviews,
     }
-    if business_permissions_enabled() and (
+    if authorization.granular and (
         not application.responsible_pm_id
         or not application.requirement_id
-        or not business_has_permission(
+        or not authorization.has_permission(
             actor, "annotation.view_application", owner_person_id=application.responsible_pm_id
         )
     ):

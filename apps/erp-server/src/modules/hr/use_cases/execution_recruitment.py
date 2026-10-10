@@ -2,6 +2,7 @@ import hashlib
 import json
 
 from django.db import connection, transaction
+from django.db.models import Count
 from django.shortcuts import get_object_or_404
 from ninja.errors import HttpError
 
@@ -118,8 +119,10 @@ def retry_execution_recruitment(*, actor, demand_id):
 
 def execution_recruitment_demands(project_id):
     return [
-        _result(row)
+        _result(row, confirmed_count=row.confirmed_count)
         for row in RecruitmentDemand.objects.filter(
             project_id=project_id, demand_type=RecruitmentDemand.DemandType.EXECUTION
-        ).order_by("-created_at", "-pk")
+        )
+        .annotate(confirmed_count=Count("confirmed_people"))
+        .order_by("-created_at", "-pk")
     ]

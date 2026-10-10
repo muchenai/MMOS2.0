@@ -2,16 +2,11 @@
 
 from django.db.models import CharField, Count, F, Value
 
-from modules.iam.services import (
-    active_person_id,
-    business_has_permission,
-    business_permissions_enabled,
-)
-
 from ..models import ProjectInitiationRequest
 from ..project_status import ProjectStatus
 from .access import filter_project_list_search, visible_projects
 from .applications import visible_applications
+from .project_read_authorization import ProjectReadAuthorization
 
 PROJECT_STAGES = {
     "TRIAL": (
@@ -33,8 +28,9 @@ PROJECT_STAGES = {
 
 
 def _overview_sources(actor, *, mine=False, search="", status=None):
-    person_id = active_person_id(actor)
-    rows = visible_projects(actor)
+    authorization = ProjectReadAuthorization(actor)
+    person_id = authorization.person_id
+    rows = visible_projects(actor, authorization=authorization)
     if mine:
         rows = rows.filter(pm_id=person_id) if person_id else rows.none()
     rows = filter_project_list_search(rows, search)
@@ -44,9 +40,10 @@ def _overview_sources(actor, *, mine=False, search="", status=None):
             stage="PENDING",
             search=search,
             pm_id=person_id if mine and person_id else None,
+            authorization=authorization,
         )
-        if not business_permissions_enabled()
-        or business_has_permission(actor, "annotation.view_application")
+        if not authorization.granular
+        or authorization.has_permission(actor, "annotation.view_application")
         else ProjectInitiationRequest.objects.none()
     ).filter(project__isnull=True)
     if mine and not person_id:

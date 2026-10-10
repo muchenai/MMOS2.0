@@ -21,6 +21,7 @@ __all__ = [
     "process_approval",
     "open_project_task",
     "current_project_task",
+    "current_project_tasks",
     "finish_project_task",
     "todos",
     "todo_count",
@@ -160,6 +161,22 @@ def current_project_task(application_id):
         .order_by("-round")
         .first()
     )
+
+
+def current_project_tasks(application_ids):
+    """Latest fixed project task for each application in one read query."""
+    ids = set(application_ids)
+    if not ids:
+        return {}
+    tasks = (
+        ApprovalTask.objects.filter(
+            instance__approval_type="PROJECT_INITIATION", instance__object_id__in=ids
+        )
+        .select_related("instance")
+        .order_by("instance__object_id", "-round")
+        .distinct("instance__object_id")
+    )
+    return {task.instance.object_id: task for task in tasks}
 
 
 @transaction.atomic

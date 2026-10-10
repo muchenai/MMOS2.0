@@ -1,5 +1,6 @@
 """Organization structure services shared by API and integrations."""
 
+from functools import partial
 from uuid import uuid4
 
 from django.core.exceptions import PermissionDenied
@@ -30,9 +31,13 @@ def _require_manage(actor):
         raise PermissionDenied
 
 
-def _require_operation(actor, operation):
+def _require_operation(actor, operation, *, scopes=None):
     from modules.iam.services import business_permissions_enabled, require_business_permission
 
+    if scopes is not None:
+        if scopes["organization." + operation] == "none":
+            raise PermissionDenied
+        return
     if business_permissions_enabled():
         require_business_permission(actor, "organization." + operation)
     else:
@@ -71,11 +76,12 @@ def list_positions(actor, organization_id=None):
 
 def department_options(actor):
     """Minimal inputs for authorized organization creation/reparenting or assignment."""
-    from modules.iam.services import business_has_permission, business_permissions_enabled
+    from modules.iam.services import business_authorization_summary, business_permissions_enabled
 
     if business_permissions_enabled():
+        scopes = business_authorization_summary(actor, granular=True)["scopes"]
         if not any(
-            business_has_permission(actor, code)
+            scopes[code] != "none"
             for code in (
                 "organization.create_department",
                 "organization.reparent_department",
@@ -114,10 +120,16 @@ def _check_organization_deactivation(organization):
 
 @transaction.atomic
 def save_organization(actor, data, organization_id=None):
+    from modules.iam.services import business_authorization_summary, business_permissions_enabled
+
     lock_structure_mutation()
-    _require_operation(
-        actor, "view_departments" if organization_id is not None else "create_department"
+    scopes = (
+        business_authorization_summary(actor, granular=True)["scopes"]
+        if business_permissions_enabled()
+        else None
     )
+    require_operation = partial(_require_operation, actor, scopes=scopes)
+    require_operation("view_departments" if organization_id is not None else "create_department")
     data = (
         _validated_update(OrganizationUpdateInput, data)
         if organization_id is not None
@@ -136,11 +148,11 @@ def save_organization(actor, data, organization_id=None):
             ("status", "set_department_status"),
         ):
             if field in data:
-                _require_operation(actor, operation)
+                require_operation(operation)
         if not data:
             return organization
     elif data["status"] == "INACTIVE":
-        _require_operation(actor, "set_department_status")
+        require_operation("set_department_status")
     before = {key: getattr(organization, key) for key in data} if organization else {}
     parent_id = data.get("parent_id", organization.parent_id if organization else None)
     parent = get_object_or_404(Organization, pk=parent_id) if parent_id is not None else None
@@ -193,8 +205,16 @@ def save_organization(actor, data, organization_id=None):
 
 @transaction.atomic
 def save_position(actor, data, position_id=None):
+    from modules.iam.services import business_authorization_summary, business_permissions_enabled
+
     lock_structure_mutation()
-    _require_operation(actor, "view_positions" if position_id is not None else "create_position")
+    scopes = (
+        business_authorization_summary(actor, granular=True)["scopes"]
+        if business_permissions_enabled()
+        else None
+    )
+    require_operation = partial(_require_operation, actor, scopes=scopes)
+    require_operation("view_positions" if position_id is not None else "create_position")
     data = (
         _validated_update(PositionUpdateInput, data)
         if position_id is not None
@@ -208,13 +228,13 @@ def save_position(actor, data, position_id=None):
     if position:
         data = {key: value for key, value in data.items() if getattr(position, key) != value}
         if set(data) - {"status"}:
-            _require_operation(actor, "edit_position")
+            require_operation("edit_position")
         if "status" in data:
-            _require_operation(actor, "set_position_status")
+            require_operation("set_position_status")
         if not data:
             return position
     elif data["status"] == "INACTIVE":
-        _require_operation(actor, "set_position_status")
+        require_operation("set_position_status")
     before = {key: getattr(position, key) for key in data} if position else {}
     organization_id = data.get("organization_id", position.organization_id if position else None)
     organization = get_object_or_404(Organization, pk=organization_id)

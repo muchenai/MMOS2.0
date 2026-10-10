@@ -9,7 +9,7 @@ from django.core import signing
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import Prefetch, Q, prefetch_related_objects
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from ninja.errors import HttpError
@@ -152,8 +152,63 @@ def exception_data(scope):
     )
 
 
+def legacy_data(users):
+    users = list(users)
+    permissions = Permission.objects.select_related("content_type")
+    prefetch_related_objects(
+        users,
+        Prefetch(
+            "groups",
+            queryset=Group.objects.prefetch_related(Prefetch("permissions", queryset=permissions)),
+        ),
+        Prefetch("user_permissions", queryset=permissions),
+    )
+    # The configured ModelBackend's permission queries bypass relation prefetch caches.
+    # Project its union from this read's relations, keeping custom backends authoritative.
+    model_backend = settings.AUTHENTICATION_BACKENDS == [
+        "django.contrib.auth.backends.ModelBackend"
+    ]
+    superuser_permissions = (
+        sorted({code(p) for p in permissions})
+        if model_backend and any(u.is_active and u.is_superuser for u in users)
+        else []
+    )
+    names = user_display_names(u.pk for u in users)
+    result = []
+    for user in users:
+        groups = list(user.groups.all())
+        if not model_backend:
+            granted = sorted(user.get_all_permissions())
+        elif not user.is_active:
+            granted = []
+        elif user.is_superuser:
+            granted = superuser_permissions
+        else:
+            granted = sorted(
+                {code(p) for p in user.user_permissions.all()}
+                | {code(p) for group in groups for p in group.permissions.all()}
+            )
+        result.append(
+            dict(
+                user_id=user.pk,
+                username=user.username,
+                display_name=names[user.pk],
+                is_active=user.is_active,
+                is_superuser=user.is_superuser,
+                groups=[group.name for group in groups],
+                permissions=granted,
+            )
+        )
+    return result
+
+
 def authorization_state(actor):
     require(actor)
+    # Keep the scope query unjoined: joining permissions can change the existing
+    # database traversal order of scopes within a binding.
+    scopes = PermissionScope.objects.prefetch_related(
+        "permission__content_type", "departments", "people"
+    )
     result = dict(
         revision=AuthorizationRevision.objects.filter(pk=1)
         .values_list("version", flat=True)
@@ -161,9 +216,19 @@ def authorization_state(actor):
         or 0,
         notice=NOTICE + " 历史授权与变更记录支持分页查询；人员可按姓名或工号搜索。",
         catalog=catalog_items(),
-        roles=[role_data(r) for r in RoleProfile.objects.select_related("group").all()],
-        bindings=[binding_data(b) for b in AuthorizationBinding.objects.all()],
-        exceptions=[exception_data(s) for s in PermissionScope.objects.filter(binding=None)],
+        roles=[
+            role_data(r)
+            for r in RoleProfile.objects.select_related("group").prefetch_related(
+                Prefetch("permissions", queryset=Permission.objects.select_related("content_type"))
+            )
+        ],
+        bindings=[
+            binding_data(b)
+            for b in AuthorizationBinding.objects.prefetch_related(
+                Prefetch("scopes", queryset=scopes)
+            )
+        ],
+        exceptions=[exception_data(s) for s in scopes.filter(binding=None)],
         people=[
             dict(
                 id=p.pk,
@@ -182,26 +247,11 @@ def authorization_state(actor):
             dict(id=p.pk, name=p.position_name, status=p.status, department_id=p.organization_id)
             for p in Position.objects.order_by("pk")
         ],
-        legacy=[
-            dict(
-                user_id=u.pk,
-                username=u.username,
-                is_active=u.is_active,
-                is_superuser=u.is_superuser,
-                groups=list(u.groups.values_list("name", flat=True)),
-                permissions=sorted(u.get_all_permissions()),
-            )
-            for u in User.objects.prefetch_related(
-                "groups__permissions__content_type", "user_permissions__content_type"
-            ).order_by("pk")[:200]
-        ],
+        legacy=legacy_data(User.objects.order_by("pk")[:200]),
         events=list(
             BusinessOperation.objects.filter(object_type="authorization").order_by("-id")[:200]
         ),
     )
-    names = user_display_names([row["user_id"] for row in result["legacy"]])
-    for row in result["legacy"]:
-        row["display_name"] = names[row["user_id"]]
     attach_user_names(result["events"])
     referenced = set()
     for row in result["bindings"] + result["exceptions"]:
@@ -265,6 +315,30 @@ def evaluation_context(now, person_id=None):
     )
 
 
+def legacy_permissions_by_user(user_ids):
+    """Read current direct/group grants in bulk without Django's User caches."""
+    user_ids = set(user_ids)
+    result = {user_id: set() for user_id in user_ids}
+    for relation in ("user", "group__user"):
+        for user_id, app, name in Permission.objects.filter(
+            **{f"{relation}__pk__in": user_ids}
+        ).values_list(f"{relation}__pk", "content_type__app_label", "codename"):
+            result[user_id].add(f"{app}.{name}")
+    return result
+
+
+def batch_evaluation_context(now):
+    """Fresh context for one all-person projection, including mode and legacy grants."""
+    from .business_authorization import business_permissions_enabled
+
+    context = evaluation_context(now)
+    context["granular"] = business_permissions_enabled()
+    context["legacy_permissions"] = legacy_permissions_by_user(
+        link.user_id for link in context["links"].values()
+    )
+    return context
+
+
 def ancestors(department_id, context):
     result = []
     while department_id:
@@ -321,8 +395,8 @@ def matches(binding, person, assignment, context):
 def explanation(person, now, context=None):
     from .business_authorization import business_explanation, business_permissions_enabled
 
-    granular = business_permissions_enabled()
     context = context or evaluation_context(now)
+    granular = context["granular"] if "granular" in context else business_permissions_enabled()
     link = context["links"].get(person.pk)
     grant = context["grants"].get(link.user_id) if link else None
     ready = bool(
@@ -372,12 +446,16 @@ def explanation(person, now, context=None):
         data.update(source=source, valid_until=until)
         item["denies" if scope.effect == "deny" else "allows"].append(data)
     if eligible and link and link.user.is_active:
-        legacy = {
-            code(p)
-            for p in Permission.objects.filter(
-                Q(user=link.user) | Q(group__user=link.user)
-            ).select_related("content_type")
-        }
+        legacy = (
+            set(context["legacy_permissions"].get(link.user_id, ()))
+            if "legacy_permissions" in context
+            else {
+                code(p)
+                for p in Permission.objects.filter(
+                    Q(user=link.user) | Q(group__user=link.user)
+                ).select_related("content_type")
+            }
+        )
         if "annotation.manage_all_projects" in legacy:
             legacy.update(["annotation.view_project", "annotation.change_project"])
         for key in legacy.intersection(LEGACY_CATALOG):
@@ -642,13 +720,13 @@ def authorization_preview(actor, data):
     data = validate_change(data)
     now = timezone.now()
     people = list(Person.objects.order_by("pk"))
-    context = evaluation_context(now)
+    context = batch_evaluation_context(now)
     before = {p.pk: explanation(p, now, context)["operations"] for p in people}
     snapshot, times = fingerprint(), time_signature(now)
     try:
         with transaction.atomic():
             mutate(data)
-            context = evaluation_context(now)
+            context = batch_evaluation_context(now)
             changes = [
                 dict(
                     person_id=p.pk,
@@ -758,21 +836,9 @@ def authorization_legacy(actor, search="", offset=0, limit=50):
         | Q(userpersonlink__person__name__icontains=search)
     ).order_by("pk")
     rows = list(query[offset : offset + min(limit, 100)])
-    names = user_display_names(row.pk for row in rows)
     return dict(
         count=query.count(),
-        items=[
-            dict(
-                user_id=u.pk,
-                username=u.username,
-                display_name=names[u.pk],
-                is_active=u.is_active,
-                is_superuser=u.is_superuser,
-                groups=list(u.groups.values_list("name", flat=True)),
-                permissions=sorted(u.get_all_permissions()),
-            )
-            for u in rows
-        ],
+        items=legacy_data(rows),
     )
 
 

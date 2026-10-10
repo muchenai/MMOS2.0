@@ -4,13 +4,12 @@ from django.core.exceptions import PermissionDenied
 from django.db.models import Q
 
 from modules.iam.services import (
-    active_person_id,
     business_permissions_enabled,
     project_has_permission,
-    project_permission_scope,
 )
 
 from .access import search_projects, visible_projects
+from .project_read_authorization import ProjectReadAuthorization
 
 CREATION_STATES = {1: {"OPERATING"}, 2: {"OPERATING", "PAUSED"}}
 
@@ -34,15 +33,18 @@ def can_create_acceptance(actor, project):
 
 
 def acceptance_project_options(actor, *, search="", offset=0, limit=20):
-    rows = visible_projects(actor)
-    if business_permissions_enabled():
+    authorization = ProjectReadAuthorization(actor)
+    rows = visible_projects(actor, authorization=authorization)
+    if authorization.granular:
         from .settlement_access import operation_rows
 
-        rows = operation_rows(actor, rows, "annotation.create_acceptance", "pm_id")
+        rows = operation_rows(
+            actor, rows, "annotation.create_acceptance", "pm_id", authorization=authorization
+        )
         scope = "all"
     else:
-        scope = project_permission_scope(actor, "annotation.change_project")
-    person_id = active_person_id(actor)
+        scope = authorization.scopes.get("annotation.change_project", "none")
+    person_id = authorization.person_id
     if scope == "none":
         raise PermissionDenied
     if scope == "all_except_self":

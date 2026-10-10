@@ -1,3 +1,5 @@
+from functools import partial
+
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.db.models import F, Q
@@ -14,9 +16,13 @@ from ..models import EmploymentAssignment, Person
 from ..schemas import PersonInput, PersonUpdateInput
 
 
-def require_people_admin(actor, operation="view_people"):
+def require_people_admin(actor, operation="view_people", *, scopes=None):
     from modules.iam.services import business_permissions_enabled, require_business_permission
 
+    if scopes is not None:
+        if scopes["hr." + operation] == "none":
+            raise PermissionDenied
+        return
     if business_permissions_enabled():
         require_business_permission(actor, "hr." + operation)
     elif not actor or not actor.is_active or not actor.has_perm("hr.manage_people"):
@@ -36,11 +42,13 @@ def people_page(actor, *, search="", offset=0, limit=50):
 
 @transaction.atomic
 def save_person(actor, data, *, person_id=None):
-    from modules.iam.services import business_permissions_enabled
+    from modules.iam.services import business_authorization_summary, business_permissions_enabled
 
     lock_structure_mutation()
     granular = business_permissions_enabled()
-    require_people_admin(actor, "view_people" if person_id is not None else "create_person")
+    scopes = business_authorization_summary(actor, granular=True)["scopes"] if granular else None
+    require_people = partial(require_people_admin, actor, scopes=scopes)
+    require_people("view_people" if person_id is not None else "create_person")
     if person_id is None:
         data = validated(PersonInput, data)
     else:
@@ -57,13 +65,13 @@ def save_person(actor, data, *, person_id=None):
         data = {key: value for key, value in data.items() if getattr(person, key) != value}
         if granular:
             if set(data) - {"status"}:
-                require_people_admin(actor, "edit_person")
+                require_people("edit_person")
             if "status" in data:
-                require_people_admin(actor, "set_person_status")
+                require_people("set_person_status")
         if not data:
             return person
     elif granular and data["status"] == "INACTIVE":
-        require_people_admin(actor, "set_person_status")
+        require_people("set_person_status")
     before = {k: getattr(person, k) for k in data} if person else {}
     if (
         person

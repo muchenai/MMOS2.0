@@ -4,7 +4,6 @@ from django.shortcuts import get_object_or_404
 from modules.iam.services import (
     active_person_id,
     business_permissions_enabled,
-    project_authorization_summary,
     project_has_permission,
     project_permission_scope,
 )
@@ -13,6 +12,7 @@ from ..models import Project, ProjectQuote, ProjectTrial
 from ..pricing import PricingMethod
 from ..project_status import ProjectStatus
 from .access import filter_project_list_search, project_for_actor, visible_projects
+from .project_read_authorization import ProjectReadAuthorization
 
 
 def quotation_projects(actor, permission="annotation.view_quotation", *, authorization=None):
@@ -42,7 +42,11 @@ def quotation_projects(actor, permission="annotation.view_quotation", *, authori
     return rows
 
 
-def quotation_project(actor, project_id, *, write=False, lock=False):
+def quotation_project(actor, project_id, *, write=False, lock=False, authorization=None):
+    if authorization is not None and not write and not lock:
+        return get_object_or_404(
+            quotation_projects(actor, authorization=authorization), pk=project_id
+        )
     project = project_for_actor(actor, project_id, lock=lock)
     if not quotation_projects(actor).filter(pk=project.pk).exists():
         from django.http import Http404
@@ -157,10 +161,11 @@ def quote_history(project):
     )
 
 
-def quote_capabilities(actor, project, quote=None, *, authorization=None):
-    eligible, _ = eligibility(project, source_for_project(project))
+def quote_capabilities(actor, project, quote=None, *, authorization=None, source=None):
+    source = source if source is not None else source_for_project(project)
+    eligible, _ = eligibility(project, source)
     review_eligible, _ = (
-        eligibility(project, source_for_project(project), review=True)
+        eligibility(project, source, review=True)
         if quote and quote.status == "SUBMITTED"
         else (False, "")
     )
@@ -191,18 +196,19 @@ def quote_capabilities(actor, project, quote=None, *, authorization=None):
 
 
 def quotation_authorization(actor):
-    granular = business_permissions_enabled()
-    scopes = project_authorization_summary(actor, granular=granular)["scopes"]
+    authorization = ProjectReadAuthorization(actor)
+    scopes = authorization.scopes
     return {
-        "person_id": active_person_id(actor),
+        "person_id": authorization.person_id,
+        "granular": authorization.granular,
         "scopes": scopes,
         "write": scopes["annotation.change_quotation"],
         "review": scopes["annotation.review_quotation"],
-        "pmo": granular or scopes["annotation.manage_all_projects"] != "none",
+        "pmo": authorization.granular or scopes["annotation.manage_all_projects"] != "none",
     }
 
 
-def quote_list_item(actor, project, quote, *, authorization=None):
+def quote_list_item(actor, project, quote, *, authorization=None, capabilities=None):
     submitted_count = getattr(project, "quotation_submitted_count", None)
     if submitted_count is None:
         submitted_count = ProjectQuote.objects.filter(
@@ -225,15 +231,23 @@ def quote_list_item(actor, project, quote, *, authorization=None):
         if eligibility(project, source_for_project(project))[0]
         else "LEGACY",
         updated_at=quote.updated_at if quote else project.updated_at,
-        capabilities=quote_capabilities(actor, project, quote, authorization=authorization),
+        capabilities=capabilities
+        if capabilities is not None
+        else quote_capabilities(actor, project, quote, authorization=authorization),
     )
 
 
-def quotation_result(actor, quote, project=None):
+def quotation_result(
+    actor, quote, project=None, *, authorization=None, history=None, capabilities=None
+):
     from modules.iam.services import attach_user_names
 
     project = project or quote.project
-    return quote_list_item(actor, project, quote) | {
+    # Default callers include write responses: establish a fresh projection after mutation.
+    authorization = authorization if authorization is not None else quotation_authorization(actor)
+    return quote_list_item(
+        actor, project, quote, authorization=authorization, capabilities=capabilities
+    ) | {
         "status": quote.status,
         "round": quote.round,
         "previous_quote_id": quote.previous_quote_id,
@@ -253,7 +267,7 @@ def quotation_result(actor, quote, project=None):
                 "id", "action", "actor_id", "recorded_at", "reason", "before", "after"
             )
         ),
-        "history": quote_history(project),
+        "history": history if history is not None else quote_history(project),
     }
 
 
@@ -425,33 +439,74 @@ def quotations(actor, *, search="", stage=None, offset=0, limit=50):
 
 
 def quotation_context(actor, project_id):
-    project = quotation_project(actor, project_id)
+    authorization = quotation_authorization(actor)
+    project = quotation_project(actor, project_id, authorization=authorization)
     source = source_for_project(project)
     eligible, reason = eligibility(project, source)
     quote = ProjectQuote.objects.filter(project=project, is_legacy=False).order_by("-round").first()
+    history = quote_history(project)
+    capabilities = quote_capabilities(
+        actor, project, quote, authorization=authorization, source=source
+    )
     return dict(
         project_id=project.pk,
         commercial_workflow_version=project.commercial_workflow_version,
         source=source,
         eligible=eligible,
         blocked_reason=reason,
-        latest_quote=quotation_result(actor, quote, project) if quote else None,
-        history=quote_history(project),
+        latest_quote=quotation_result(
+            actor,
+            quote,
+            project,
+            authorization=authorization,
+            history=history,
+            capabilities=capabilities,
+        )
+        if quote
+        else None,
+        history=history,
         pricing_methods=[item.value for item in PricingMethod],
-        capabilities=quote_capabilities(actor, project, quote),
+        capabilities=capabilities,
     )
 
 
-def quotation_detail(actor, quote_id):
+def quotation_detail(actor, quote_id, *, authorization=None):
     pointer = get_object_or_404(ProjectQuote, pk=quote_id, is_legacy=False)
-    project = quotation_project(actor, pointer.project_id)
-    return quotation_result(actor, pointer, project)
+    if authorization is None:
+        authorization = quotation_authorization(actor)
+    project = quotation_project(actor, pointer.project_id, authorization=authorization)
+    authorization = {
+        **authorization,
+        "write": authorization["scopes"]["annotation.change_quotation"],
+        "review": authorization["scopes"]["annotation.review_quotation"],
+        "pmo": authorization["granular"]
+        or authorization["scopes"]["annotation.manage_all_projects"] != "none",
+    }
+    return quotation_result(actor, pointer, project, authorization=authorization)
 
 
-def quotation_task_scope(actor, *, review=False):
+def quotation_task_scope(actor, *, review=False, authorization=None):
     """Public read projection for fixed quotation approval visibility."""
     from .access import manages_projects
 
+    if authorization is not None:
+        scopes = authorization["scopes"]
+        if scopes["annotation.view_quotation"] == "none" or (
+            authorization["granular"] and scopes["annotation.view_project"] == "none"
+        ):
+            return ProjectQuote.objects.none()
+        rows = quotation_projects(actor, authorization=authorization)
+        if review:
+            if (
+                not authorization["granular"] and scopes["annotation.manage_all_projects"] == "none"
+            ) or scopes["annotation.review_quotation"] == "none":
+                return ProjectQuote.objects.none()
+            rows = rows.filter(
+                pk__in=quotation_projects(
+                    actor, "annotation.review_quotation", authorization=authorization
+                ).values("pk")
+            )
+        return ProjectQuote.objects.filter(project__in=rows, is_legacy=False).values("pk")
     if not project_has_permission(actor, "annotation.view_quotation"):
         return ProjectQuote.objects.none()
     if business_permissions_enabled() and not project_has_permission(

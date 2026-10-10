@@ -12,7 +12,7 @@ from modules.hr.models import Person
 from modules.organization.services import lock_structure_mutation
 
 from ..models import FeishuIdentity, LoginGrant, User, UserPersonLink
-from .business_authorization import business_permission_scope, business_permissions_enabled
+from .business_authorization import business_authorization_summary, business_permissions_enabled
 
 DIRECTORY_SYNC_OPERATIONS = (
     "hr.view_people",
@@ -36,11 +36,9 @@ DIRECTORY_SYNC_OPERATIONS = (
 def directory_sync_eligible(actor, *, scopes=None) -> bool:
     """Shared exact migrated conjunction; no legacy grants in granular mode."""
     if business_permissions_enabled():
-        return all(
-            (scopes[code] if scopes is not None else business_permission_scope(actor, code))
-            == "all"
-            for code in DIRECTORY_SYNC_OPERATIONS
-        )
+        if scopes is None:
+            scopes = business_authorization_summary(actor, granular=True)["scopes"]
+        return all(scopes[code] == "all" for code in DIRECTORY_SYNC_OPERATIONS)
     return bool(
         actor
         and actor.is_active

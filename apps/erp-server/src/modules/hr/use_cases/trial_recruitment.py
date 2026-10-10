@@ -20,8 +20,9 @@ from ..models import Person, RecruitmentDemand, RecruitmentDemandPerson
 CONFIRMABLE_RECRUITMENT_STATUSES = {"DRAFT", "PENDING_SEND", "RECEIVED", "PROCESSING"}
 
 
-def _result(row):
-    confirmed_count = row.confirmed_people.count()
+def _result(row, *, confirmed_count=None):
+    if confirmed_count is None:
+        confirmed_count = row.confirmed_people.count()
     return {
         "demand_id": row.pk,
         "demand_type": row.demand_type,

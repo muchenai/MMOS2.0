@@ -41,6 +41,44 @@ def downstream_blockers(project):
     )
 
 
+def preload_void_blockers(projects):
+    """Batch the same conservative checks for a read-only list projection."""
+    ids = [project.pk for project in projects]
+    if not ids:
+        return
+    global_blocker = (
+        any(model.objects.exists() for model in JSON_DOWNSTREAM)
+        or models.ProjectTrial.objects.filter(project__isnull=True).exists()
+        or models.ProjectMember.objects.filter(project__isnull=True).exists()
+        or models.ProjectWorkRecord.objects.filter(project__isnull=True).exists()
+    )
+    blocked = set(ids) if global_blocker else set()
+    if not global_blocker:
+        for relation in ("members", "work_records", "receivables", "invoices", "payment_plans"):
+            blocked.update(
+                models.Project.objects.filter(
+                    pk__in=ids, **{relation + "__isnull": False}
+                ).values_list("pk", flat=True)
+            )
+        blocked.update(
+            models.ProjectTrial.objects.filter(project_id__in=ids).values_list(
+                "project_id", flat=True
+            )
+        )
+        blocked.update(
+            models.ProjectWorkRecord.objects.filter(subproject_id__in=ids).values_list(
+                "subproject_id", flat=True
+            )
+        )
+    blocked.update(
+        models.Project.objects.filter(parent_id__in=ids)
+        .exclude(status="VOIDED")
+        .values_list("parent_id", flat=True)
+    )
+    for project in projects:
+        project._void_blocked = project.pk in blocked
+
+
 def permission_conversion_blockers():
     """Read-only domain differences requiring an explicit workflow resolution."""
     ids = list(
