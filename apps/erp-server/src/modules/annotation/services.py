@@ -105,8 +105,11 @@ from .use_cases.trials import (
     trial_detail,
     trials,
 )
+from .use_cases.workflow_summaries import application_summary, trial_summary
 
 __all__ = [
+    "application_summary",
+    "trial_summary",
     "acceptance_review_v2",
     "acceptance_withdraw_v2",
     "acceptance_task_scope",
@@ -197,6 +200,18 @@ __all__ = [
     "retry_execution_recruitment_request",
     "project_v1_preflight",
 ]
+
+
+def project_personnel(actor, project_id):
+    from .use_cases.project_personnel import project_personnel as execute
+
+    return execute(actor, project_id)
+
+
+def project_people_options(actor, project_id, **query):
+    from .use_cases.project_people import project_people_options as execute
+
+    return execute(actor, project_id, **query)
 
 
 def record_project_notification(*, actor, project_id, event, reason=""):

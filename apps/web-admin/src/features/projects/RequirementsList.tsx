@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { Alert, Button, Input, Select, Table } from "antd";
-import { EntityListPage, FilterPanel, ProjectNameCell, ValueTag } from "@mmos/ui";
+import { EntityListPage, FilterPanel, ProjectNameCell } from "@mmos/ui";
 import { FileTextOutlined } from "@ant-design/icons";
 import { api, type Schema } from "./api";
 import { ResourceState } from "./ResourceState";
@@ -109,9 +109,14 @@ export function RequirementsList({
                 />
               ),
             },
-            { title: "客户编号", dataIndex: "customer_id", render: (value: number | null) => <CodeValue value={value} /> },
-            { title: "业务类型", dataIndex: "business_type", render: (value: string) => <ValueTag label={value || "—"} detail={value || undefined} /> },
-            { title: "密级标记", dataIndex: "confidentiality_level", render: (value: string) => <ValueTag label={value || "—"} detail={value ? "密级仅作标记，不控制访问权限" : undefined} /> },
+            { title: "客户", width: 180, dataIndex: "customer_name", render: (value: string | null, row) => (
+              <div className="requirement-customer">
+                <span>{value || "—"}</span>
+                <small>{row.customer_code || "—"}</small>
+              </div>
+            ) },
+            { title: "业务类型", dataIndex: "business_type", render: (value: string) => <EnumTag domain="businessType" value={value} /> },
+            { title: "密级标记", dataIndex: "confidentiality_level", render: (value: string) => <EnumTag domain="security" value={value} /> },
             {
               title: "状态",
               dataIndex: "status",

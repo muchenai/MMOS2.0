@@ -1,0 +1,188 @@
+# Permission runtime and fixed main integration — 2026-10-10
+
+Integration uses clean permission HEAD `f8cdd1bb636161a88552ef3c51f1ff370365dc9f`
+and fixed local main `39039272dcd55e2028b86885e47263e1b979151e`, including
+`1e7ab3f`, `ae031fe`, `ccf4e8f`, `b2627ee`, `3903927`. Work is isolated in
+`.worktrees/permission-runtime-readiness`. The primary checkout and its six
+unstaged files have not been operated on. Remote publication belongs to the
+controller and is separate from this local implementation evidence.
+
+## Preserved behavior and exact authorization
+
+Main's workflow summaries, status/security tags, optional pause/resume reason,
+expanded project basics/personnel editing and reorganized current-personnel layout
+are combined with independent granular permissions, current object scopes, explicit
+denies, expiry, protected projections and mounted permission invalidation.
+
+| Main entry | Existing authorization |
+| --- | --- |
+| Application summary | `visible_applications`, `annotation.view_application` |
+| Trial summary | Visible project scope intersected with `annotation.view_trial` |
+| Current personnel roster | Scoped `annotation.view_project` |
+| List milestone projection | `annotation.view_project_history` intersected with visible projects; LEGACY retains its existing full projection |
+| Project role selector | `annotation.edit_project_basics` plus visible project in GRANULAR; existing `change_project` in LEGACY |
+| Expanded basics/personnel PATCH | `annotation.edit_project_basics`; mixed progress additionally needs `annotation.update_project_progress` |
+| PAUSE/RESUME controls | Exact server-projected lifecycle action and corresponding existing business permission; current project version |
+
+LEGACY keeps main's expanded responsible-PM edit behavior and manager requirements
+for SETTLE/CLOSE. No new permission mapping, legacy fallback or new production grant
+was introduced. New summaries/personnel consume the existing permission-change
+generation and terminal-denial behavior. Compact stage nodes defer forbidden history
+and use the current object read flags. No business state or authorization cutover
+was performed in a real environment.
+
+## Historical migration and upgrade proof
+
+`0045_merge_current_basics_permissions` is an empty additive annotation merge node
+depending on `0044_merge_permission_runtime` and `0044_project_current_basics`.
+Its Git blob is `1c7535fc4e4aa89f6411778cf71586d653cbf71b`.
+Every historical migration was checked with `git ls-tree` against working-tree
+`git hash-object`; 101 files from permission HEAD and 89 from main match exactly.
+SHA256 of lexicographically sorted complete historical Git ls-tree migration lines
+(mode/type/blob/path metadata, UTF-8, LF joined, trailing LF):
+
+- Permission parent: `599a8cc68c3b3c2f26286578fa40c027ef9065e36f4183e2664b15709dac0551`.
+- Main parent: `0e3390fb295e5ba356779ee9e1b16f2e38b512da7648daa42e9f0afe94476cfb`.
+
+`MMOS_GIT=D:/软件/Git/cmd/git.exe uv run --project apps/erp-server python tests/e2e/verify-runtime-migrations.py --origins fresh main source` passed (exit 0).
+The verifier validates PostgreSQL 18 and database absence before creating each
+random exact-owned database. Fresh plus both fixed-parent upgrades apply the complete
+leaf graph, pass Django check (0 issues) and migration drift (no changes), retain
+default LEGACY and create no fresh grants. Both upgrade origins preserve historical
+fields and primary keys for seeded User, LoginGrant, FeishuIdentity,
+LegacyFeishuIdentity, UserPersonLink, Person, Group, RoleProfile, AuthorizationBinding,
+PermissionScope, Customer, Project and AcceptanceBatch, plus baseline Permission and
+ContentType rows and group/user/role/scope grant edges. These seeded rows are proven;
+this is not a claim about an arbitrary production database. No identity values are
+printed. All three verifier databases were dropped and independently confirmed absent.
+
+## Static and runtime gate evidence
+
+Commands use frozen installed dependencies. Git:
+`D:/软件/Git/cmd/git.exe`; uv:
+`C:/Users/Administrator/.local/bin/uv.exe`. Backend commands run in apps/erp-server;
+pnpm and E2E commands run in the isolated repository root.
+
+`pnpm api-client:generate`, `pnpm lint`, `pnpm typecheck`,
+`pnpm contracts:check`, `pnpm build:web` passed. First typecheck identified two test
+Project fixtures missing seven new contract-default strings; the fixtures were
+updated to the real merged contract. Build transformed 3249 modules in 11.89s;
+existing 807.26k chunk warning remains. Initial Ruff check passed; format check found
+four mixed-newline files, mechanically formatted only those exact files. Final
+Ruff check and format check passed (425 formatted files). Final typecheck, lint,
+contracts check and build passed; final build 3249 modules / 7.32s, same retained
+807.26k chunk warning.
+
+Full backend and frontend ran once on the semantically merged production tree
+after selector/summary repairs and before the final list-history/modal fixes:
+
+| Command | Original result |
+| --- | --- |
+| `POSTGRES_DB=mmos_main_merge_full_20261010 uv run pytest -o addopts='--strict-markers' -q` | exit 1; 1275 passed / 3 failed; 939.67s |
+| `pnpm test:web` | exit 1; 50 passed / 4 failed files, 454 passed / 14 failed tests, 7 unhandled errors; 648.18s |
+
+Backend failures: two granular tests PATCHed `purpose`, explicitly removed from
+the main current-project contract. They now test `terminal` without weakening the
+independent basics/progress permission or atomicity assertions. One historical
+migration test selected an arbitrary `0035_` node; with permission and commercial
+siblings this could leave commercial SQL applied while requesting the old state.
+It now targets the exact unchanged `0035_staged_acceptance_settlement` node.
+
+Frontend failures: Projects 2, GranularPermissions 4, detail-layout 2 and
+GranularSettlement 6. Old personnel mocks returned objects instead of the actual
+array (all 7 unhandled errors); current mocks are exact endpoint arrays. Legacy
+basics cases use the full-editor entry, layout actions come from current ProjectOut,
+and independent PAUSE/RESUME fixtures use correct statuses/current labels. The
+denied-ledger case retains exact 1-event/2-request assertions and passes in the
+covering queue; its original duplicate-event result is retained, not asserted to be
+a separately proven production defect.
+
+Additional RED regressions proved project-list history leakage (1 failed / 66
+deselected, 13.21s) and editor reappearance after only the object action was revoked
+(2 failed / 4 passed, 21.54s). Production fixes restrict milestone queries to exact
+history-authorized projects and clear invalid edit modes. New summary and roster
+tests verify immediate mounted-data removal, terminal denial and forbidden compact
+entry suppression. A history test was added after full-backend collection and two
+Projects clicks changed after their full-frontend file completed; no production
+source changed during either full run. They belong only to the following final
+focused evidence, not to the original broad counters:
+
+- `POSTGRES_DB=mmos_main_merge_focused_20261010 uv run pytest -o addopts='--strict-markers' -q tests/test_granular_project_operations.py tests/test_project_personnel.py tests/test_commercial_foundation_migrations.py tests/test_granular_project_delivery.py`: exit 0, 122 passed / 94.32s.
+- `pnpm --filter @mmos/web-admin exec vitest run src/app/Projects.test.tsx src/features/projects/GranularPermissions.test.tsx src/features/projects/ProjectDetail.layout.test.tsx src/features/settlement/GranularSettlement.test.tsx src/features/projects/PermissionMainIntegration.test.tsx`: exit 0, 5 files / 105 passed / 269.21s, no unhandled errors.
+
+No second broad suite, dependency changes, timeout increases, warning suppression
+or authorization/domain assertion relaxation was used. These are original broad
+results plus covering final-state regressions, not a claim that a second complete
+final-state suite was executed.
+
+## Browser safety and evidence
+
+The owned runner rejects existing/nonlocal databases and port 4175, seeds offline
+synthetic sessions, disables trace/video and removes credentials in finally.
+`uv run --project apps/erp-server python tests/e2e/test_runner_safety.py` passed
+9 tests initially in 4.917s and finally in 3.666s, including real collection and Windows synthetic fixture ACLs.
+The new main layout spec was subsequently included in both modes and updated to
+the runner's actual owned frontend Origin. Its GRANULAR role-edit case first proves
+the converted ordinary PM has no basics selector access, then grants only the
+existing `edit_project_basics:self` to that synthetic owner via public signed
+preview/save. The retained granular workflows remain in discovery.
+
+`uv run --project apps/erp-server python tests/e2e/run-project-e2e.py project-workflow.spec.ts project-detail-layout.spec.ts quotation-workflow.spec.ts acceptance-v2.spec.ts pmo-todos.spec.ts retained-permissions.spec.ts staged-settlement.spec.ts`
+ran BOTH modes: LEGACY 7 passed / 1 failed (4.6m), GRANULAR 8 passed / 1 failed
+(5.7m), exit 1. New layout passed in both (23.9s / 28.1s), including responsive
+fields and exact synthetic role editing. Quotation, acceptance, retained IAM/audit
+and staged settlement passed. Original LEGACY forms timeout was an obsolete fill
+against the new security Select; updated to select L2. Current LEGACY PM basics
+now correctly verifies expanded main editing while scope and CSRF remain guarded.
+GRANULAR PMO polled before the direct POST completed; the existing endpoint-bound
+POST/GET completion helper now verifies both 200/APPROVED and disappearance of the
+old confirm control. Its original single case passed with `--mode GRANULAR
+pmo-todos.spec.ts --grep 'PM review'` (1 passed / 1.4m).
+
+LEGACY bounded checks exposed two further test assumptions: the first 40.6s run
+asserted list visibility while the snapshot still showed the loading skeleton; the
+next 43.6s run expected no QUOTING rows despite two legitimate shared PM-owned
+historical fixtures. The case now waits for its actual list response and searches
+its newly created unique project code before asserting the status intersection.
+Only this same single case was run again, with the original 120s test limit.
+The last authorized run, `--mode LEGACY project-workflow.spec.ts --grep 'real ERP
+forms'`, still failed (exit 1, 1 failed / 41.7s). Unique-code search returned
+count 1; the same search intersected with QUOTING returned count 0, and the empty
+filter result assertion passed. After clicking `清除条件`, line 210's child-row
+visibility assertion timed out at its unchanged 5000ms. The final snapshot shows
+empty search/status controls but `共 0 个项目` and `暂无项目`; it is not a passing
+clear-filter result. The last logged list GET is the filtered HTTP 200 response
+(25 bytes). No completed clear-filter GET/response or body is recorded before
+teardown, so this evidence cannot distinguish missing reload from an unfinished
+reload. It does not prove a server filtering or permission defect. Later assertions
+in this same case, including the updated LEGACY PM basics write, were not reached
+and are not claimed browser-proven. Its raw output also ends with pnpm's misleading
+`Command "playwright" not found` after Playwright had already executed the case;
+the runner exit remains 1 and the original assertion failure is retained.
+
+At the controller's instruction this known failure is handed off for read-only
+review; no additional retry, timeout increase or speculative production repair was
+made. Publication remains blocked by this incomplete LEGACY workflow evidence.
+Logs and the exact failing snapshot remain under the new ignored task workspace
+and `tests/e2e/test-results/project-LEGACY/` respectively.
+
+## Final cleanup and local handoff
+
+Final read-only audit: `uv run --project apps/erp-server python
+.superpowers/sdd/2026-10-10-permission-main-integration/audit_cleanup.py`, exit 0
+/ 6.55s. PostgreSQL18 reports all 17 exact task names absent: four absent test base
+names, their four derived test databases, three migration verifier databases and
+six browser databases. All six exact `.tmp/<browser-db>` ownership/credential
+directories are absent. Runners reported exact-owned removal and verified absence;
+the final audit independently confirms it. Historical Git blobs match both parents
+and no unmerged paths remain. No task-owned server/test process is left running.
+
+Self-review checked all ten conflict resolutions and automatically merged readers,
+writers, permission-event subscribers, object projections and lifecycle controls.
+No historical migration, permission catalog, lockfile or main's protected primary
+changes were edited. New history and object-only editor revocation regressions
+cover the concrete production repairs. Known LEGACY clear-filter failure, original
+broad test failures and the existing build warning remain disclosed. This is a
+local merge commit handoff, not a successful publication gate or final all-green
+claim. Controller review and any authorized bounded repair precede remote updates;
+this task performed no push or deployment.

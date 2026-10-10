@@ -171,7 +171,13 @@ test("PM review, failed trial retrospective, and PMO direct initiation", async (
     // Ant Design confirmation protects the irreversible business state change.
     const dialog = pmoPage.getByRole("tooltip");
     await expect(dialog).toBeVisible();
-    await dialog.getByRole("button", { name: /确认/ }).click();
+    const directEvidence = await mutationAndRefresh<{ status: string }, { status: string }>(
+      pmoPage, "PMO direct initiation", `${base}applications/${direct.id}/direct-initiate`,
+      `${base}applications/${direct.id}`, () => dialog.getByRole("button", { name: /确认/ }).click(),
+    );
+    expect(directEvidence.post.status).toBe("APPROVED");
+    expect(directEvidence.refreshed.status).toBe("APPROVED");
+    await expect(pmoPage.getByRole("button", { name: "确认立项", exact: true })).toHaveCount(0);
     await expect.poll(async () => (await (await pmo.request.get(`${base}applications/${direct.id}`)).json()).status).toBe("APPROVED");
     const directResult = await (await pmo.request.get(`${base}applications/${direct.id}`)).json();
     expect(directResult.initiation_method).toBe("DIRECT");

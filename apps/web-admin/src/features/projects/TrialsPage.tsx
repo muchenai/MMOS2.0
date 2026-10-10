@@ -10,6 +10,7 @@ import { EnumTag } from "../../shared/presentation/EnumTag";
 import { CodeValue } from "../../shared/presentation/DataValue";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { TrialActions } from "./TrialActions";
+import { TrialSummary } from "./WorkflowSummary";
 
 type TrialListItem = Schema["TrialListItem"];
 
@@ -18,6 +19,7 @@ const shownDate = formatDateTime;
 
 export function TrialsList({ navigate }: { navigate: (path: string) => void }) {
   const [page, setPage] = useState(1);
+  const [summaryRevision, setSummaryRevision] = useState(0);
   const loader = useCallback(
     (signal: AbortSignal) =>
       api.trials({ offset: (page - 1) * 20, limit: 20 }, signal),
@@ -26,7 +28,7 @@ export function TrialsList({ navigate }: { navigate: (path: string) => void }) {
   const state = useResource(loader, { refreshOnPermissionsChanged: true });
 
   return (
-    <EntityListPage variant="commercial" title="试标管理" description="查看权限范围内的试标记录与结果修订。">
+    <EntityListPage variant="commercial" title="试标管理" description="查看权限范围内的试标记录与结果修订。" summary={<TrialSummary key={summaryRevision} />}>
       {!state.data ? (
         <ResourceState error={state.error} reload={state.reload} />
       ) : (
@@ -77,7 +79,13 @@ export function TrialsList({ navigate }: { navigate: (path: string) => void }) {
             {
               title: "操作",
               key: "actions",
-              render: (_, row) => <TrialActions trial={row} onChanged={state.reload} onDenied={state.deny} />,
+              render: (_, row) => <TrialActions trial={row} onChanged={() => {
+                state.reload();
+                setSummaryRevision((value) => value + 1);
+              }} onDenied={(error) => {
+                state.deny(error);
+                setSummaryRevision((value) => value + 1);
+              }} />,
             },
           ]}
         />

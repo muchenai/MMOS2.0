@@ -210,6 +210,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/applications/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Application Summary */
+        get: operations["modules_annotation_api_application_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/applications/{application_id}": {
         parameters: {
             query?: never;
@@ -633,6 +650,40 @@ export interface paths {
         get: operations["modules_annotation_notification_api_get_output_config"];
         /** Put Output Config */
         put: operations["modules_annotation_notification_api_put_output_config"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/projects/{project_id}/people-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project People Options */
+        get: operations["modules_annotation_api_project_people_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/projects/{project_id}/personnel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project Personnel */
+        get: operations["modules_annotation_api_project_personnel"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -1081,6 +1132,23 @@ export interface paths {
         };
         /** Trials */
         get: operations["modules_annotation_api_trials"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/trials/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Trial Summary */
+        get: operations["modules_annotation_api_trial_summary"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2369,6 +2437,17 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** ApplicationSummary */
+        ApplicationSummary: {
+            /** My Drafts */
+            my_drafts: number;
+            /** My Returned */
+            my_returned: number;
+            /** Pending */
+            pending: number;
+            /** Visible */
+            visible: number;
+        };
         /** ApplicationUpdate */
         ApplicationUpdate: {
             /** Customer Id */
@@ -3346,7 +3425,10 @@ export interface components {
              * @default
              */
             project_plan: string;
-            /** Reason */
+            /**
+             * Reason
+             * @default
+             */
             reason: string;
             /**
              * Scope Complete
@@ -4039,8 +4121,20 @@ export interface components {
             created_at: string;
             /** Customer Id */
             customer_id: number;
+            /**
+             * Customer Manager
+             * @default
+             */
+            customer_manager: string;
             /** Customer Name */
             customer_name: string;
+            /** Deputy Pm Id */
+            deputy_pm_id?: number | null;
+            /**
+             * Deputy Pm Name
+             * @default
+             */
+            deputy_pm_name: string;
             /** Ended On */
             ended_on: string | null;
             /**
@@ -4059,8 +4153,22 @@ export interface components {
             lifecycle_actions: string[];
             /** Management Document Url */
             management_document_url: string;
+            /** Mentor Pm Id */
+            mentor_pm_id?: number | null;
+            /**
+             * Mentor Pm Name
+             * @default
+             */
+            mentor_pm_name: string;
             /** Overdue Amount */
             overdue_amount?: string | null;
+            /** Pa Id */
+            pa_id?: number | null;
+            /**
+             * Pa Name
+             * @default
+             */
+            pa_name: string;
             parent: components["schemas"]["ParentSummary"] | null;
             /** Pm Id */
             pm_id: number;
@@ -4072,8 +4180,20 @@ export interface components {
             project_id: number;
             /** Project Name */
             project_name: string;
+            /**
+             * Project Tag
+             * @default
+             */
+            project_tag: string;
             /** Purpose */
             purpose: string;
+            /** Qa Lead Id */
+            qa_lead_id?: number | null;
+            /**
+             * Qa Lead Name
+             * @default
+             */
+            qa_lead_name: string;
             /**
              * Receipt Status
              * @default HIDDEN
@@ -4092,6 +4212,11 @@ export interface components {
             /** Started On */
             started_on: string | null;
             status: components["schemas"]["ProjectStatus"];
+            /**
+             * Terminal
+             * @default
+             */
+            terminal: string;
             /**
              * Updated At
              * Format: date-time
@@ -4155,6 +4280,19 @@ export interface components {
             count: number;
             /** Items */
             items: components["schemas"]["ProjectOut"][];
+        };
+        /** ProjectPersonnelOut */
+        ProjectPersonnelOut: {
+            /** Employee No */
+            employee_no: string;
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Position */
+            position: string;
+            /** Roles */
+            roles: string[];
         };
         /** ProjectSettlementSummary */
         ProjectSettlementSummary: {
@@ -4225,20 +4363,34 @@ export interface components {
             business_type?: string | null;
             /** Confidentiality Level */
             confidentiality_level?: string | null;
+            /** Customer Manager */
+            customer_manager?: string | null;
+            /** Deputy Pm Id */
+            deputy_pm_id?: number | null;
             /** Ended On */
             ended_on?: string | null;
             /** Key Progress */
             key_progress?: string | null;
             /** Management Document Url */
             management_document_url?: string | null;
+            /** Mentor Pm Id */
+            mentor_pm_id?: number | null;
+            /** Pa Id */
+            pa_id?: number | null;
             /** Project Name */
             project_name?: string | null;
-            /** Purpose */
-            purpose?: string | null;
+            /** Project Tag */
+            project_tag?: string | null;
+            /** Qa Lead Id */
+            qa_lead_id?: number | null;
             /** Remarks */
             remarks?: string | null;
+            /** Risk Level */
+            risk_level?: ("LOW" | "MEDIUM" | "HIGH" | "") | null;
             /** Started On */
             started_on?: string | null;
+            /** Terminal */
+            terminal?: string | null;
             /** Version */
             version: number;
         };
@@ -4771,8 +4923,12 @@ export interface components {
             can_submit: boolean;
             /** Confidentiality Level */
             confidentiality_level: string;
+            /** Customer Code */
+            customer_code?: string | null;
             /** Customer Id */
             customer_id: number | null;
+            /** Customer Name */
+            customer_name?: string | null;
             /** Id */
             id: number;
             /** Name */
@@ -5774,6 +5930,17 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** TrialSummary */
+        TrialSummary: {
+            /** Failed */
+            failed: number;
+            /** In Progress */
+            in_progress: number;
+            /** Retrospective */
+            retrospective: number;
+            /** Succeeded */
+            succeeded: number;
+        };
         /** UserOption */
         UserOption: {
             /** Display Name */
@@ -6720,6 +6887,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApplicationCandidatePage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_api_application_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationSummary"];
                 };
             };
             /** @description Unauthorized */
@@ -8818,6 +9050,144 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OutputConfigurationOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_api_project_people_options: {
+        parameters: {
+            query?: {
+                search?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Options"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_api_project_personnel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectPersonnelOut"][];
                 };
             };
             /** @description Unauthorized */
@@ -11115,6 +11485,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TrialPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_api_trial_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrialSummary"];
                 };
             };
             /** @description Unauthorized */

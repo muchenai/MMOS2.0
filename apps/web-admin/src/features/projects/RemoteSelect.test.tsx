@@ -8,10 +8,10 @@ vi.mock("../../shared/api/client", () => ({
   erpApi: { GET: get },
   AUTH_EXPIRED_EVENT: "erp:auth-expired",
 }));
-function Picker() {
+function Picker({ initialLabel }: { initialLabel?: string }) {
   const [value, setValue] = useState<number>();
   return (
-    <RemoteSelect kind="people" id="picker" value={value} onChange={setValue} />
+    <RemoteSelect kind="people" id="picker" value={value} onChange={setValue} initialLabel={initialLabel} />
   );
 }
 it("searches all candidates without pagination and preserves the selected person's label", async () => {
@@ -32,7 +32,7 @@ it("searches all candidates without pagination and preserves the selected person
       response: new Response(),
     }),
   );
-  render(<Picker />);
+  render(<Picker initialLabel="原负责人" />);
   fireEvent.mouseDown(screen.getByRole("combobox"));
   fireEvent.click(await screen.findByText("第一页人员"));
   expect(screen.queryByRole("button", { name: "下一页选项" })).not.toBeInTheDocument();

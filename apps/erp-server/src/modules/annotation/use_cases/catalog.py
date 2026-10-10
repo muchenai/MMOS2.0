@@ -117,8 +117,10 @@ def requirements(actor, *, search="", offset=0, limit=50, status=None):
     )
     if not actor.is_active or not (is_pmo or allowed):
         raise PermissionDenied
-    rows = ProjectRequirement.objects.filter(is_legacy=False).filter(
-        Q(name__icontains=search) | Q(requirement_code__icontains=search)
+    rows = (
+        ProjectRequirement.objects.select_related("customer")
+        .filter(is_legacy=False)
+        .filter(Q(name__icontains=search) | Q(requirement_code__icontains=search))
     )
     if not is_pmo:
         rows = rows.filter(status="AVAILABLE", customer__status="ACTIVE")

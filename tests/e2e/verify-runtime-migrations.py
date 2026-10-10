@@ -13,8 +13,8 @@ from psycopg import sql
 ROOT = Path(__file__).resolve().parents[2]
 GIT = os.environ.get("MMOS_GIT", "git")
 ORIGINS = {
-    "main": "54dc1e6d60c4bd8b919dcb20599dba43863f7293",
-    "source": "f496a19302c0106ca181c8f8ac841e8e86e5b01f",
+    "main": "39039272dcd55e2028b86885e47263e1b979151e",
+    "source": "f8cdd1bb636161a88552ef3c51f1ff370365dc9f",
 }
 
 
@@ -92,6 +92,30 @@ def child(origin):
                 employee_no="SYNTH-UPGRADE",
                 name="合成升级人员",
             )
+            state.get_model("iam", "LoginGrant").objects.create(
+                user_id=user.pk,
+                tenant_key="synthetic-tenant",
+                employee_no=person.employee_no,
+                display_name="合成登录授权",
+            )
+            state.get_model("iam", "FeishuIdentity").objects.create(
+                user_id=user.pk,
+                app_id="synthetic-app",
+                tenant_key="synthetic-tenant",
+                open_id="synthetic-open",
+                union_id="synthetic-union",
+                feishu_user_id="synthetic-user",
+                employee_no=person.employee_no,
+            )
+            state.get_model("iam", "LegacyFeishuIdentity").objects.create(
+                status="ACTIVE",
+                details={"synthetic": "preserve-old-json"},
+            )
+            state.get_model("iam", "UserPersonLink").objects.create(
+                user_id=user.pk,
+                person_id=person.pk,
+                created_by_id=user.pk,
+            )
             group = state.get_model("auth", "Group").objects.create(
                 name="合成升级旧角色"
             )
@@ -135,6 +159,10 @@ def child(origin):
                 ("auth", "Permission"),
                 ("contenttypes", "ContentType"),
                 ("iam", "User"),
+                ("iam", "LoginGrant"),
+                ("iam", "FeishuIdentity"),
+                ("iam", "LegacyFeishuIdentity"),
+                ("iam", "UserPersonLink"),
                 ("hr", "Person"),
                 ("auth", "Group"),
                 ("iam", "RoleProfile"),

@@ -13,6 +13,8 @@ import { formatDateTime } from "../../shared/presentation/dateTime";
 import { personName } from "../../shared/presentation/personName";
 
 const labels: Record<string, string> = {
+  pa_id: "PA", qa_lead_id: "QA 负责人", deputy_pm_id: "代理 PM", mentor_pm_id: "带教 PM",
+  terminal: "终端", customer_manager: "客户经理", project_tag: "项目标签", risk_level: "风险等级",
   project_name: "项目名称",
   purpose: "用途",
   pm_id: "PM",
@@ -43,6 +45,10 @@ const actions: Record<string, string> = {
   "settlement.record_reversed": "冲销单据",
   "settlement.allocation_reversed": "冲销回款分配",
 };
+const roleKeys = new Set(["pa_id", "qa_lead_id", "deputy_pm_id", "mentor_pm_id"]);
+function roleChange(values: Record<string, unknown>, key: string) {
+  return values[key] == null ? "—" : `${personName(values[key.replace(/_id$/, "_name")])}（人员 #${display(values[key])}）`;
+}
 function Changes({
   before,
   after,
@@ -60,11 +66,13 @@ function Changes({
           {labels[key]}：
           {key === "status"
             ? <EnumTag domain="project" value={String(before[key] ?? "")} />
+            : roleKeys.has(key) ? roleChange(before, key)
             : key === "pm_id" ? personName(before.pm_name)
             : display(before[key])}{" "}
           →{" "}
           {key === "status"
             ? <EnumTag domain="project" value={String(after[key] ?? "")} />
+            : roleKeys.has(key) ? roleChange(after, key)
             : key === "pm_id" ? personName(after.pm_name)
             : display(after[key])}
         </div>

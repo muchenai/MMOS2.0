@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { Alert, Button, Table, Typography } from "antd";
-import { ProjectNameCell, ValueTag } from "@mmos/ui";
+import { ProjectNameCell } from "@mmos/ui";
 import { FileTextOutlined } from "@ant-design/icons";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import { CodeValue } from "../../shared/presentation/DataValue";
@@ -58,7 +58,7 @@ export function ApplicationCandidatesTable({
             {
               title: "任务类型", width: 100, dataIndex: "task_type",
               render: (value: string) => value
-                ? <ValueTag label={value} detail={value} />
+                ? <EnumTag domain="businessType" value={value} />
                 : <Typography.Text type="secondary">—</Typography.Text>,
             },
             {

@@ -49,9 +49,16 @@ test("paused final acceptance completes delivery while existing stages continue 
     const title = `V2验收合成-${Date.now()}`;
     const id = await executingProject(admin, pmo, pm, title);
     const prior = await write(pm, `${base}acceptances`, { project_id: id, title: "待补一期", delivery_scope: "一期", amount: "100.00" });
-    const project = await (await pm.request.get(`${base}projects/${id}`)).json();
-    await write(pm, `${base}projects/${id}/delivery-action`, { version: project.version, action: "PAUSE", reason: "等待验收" });
     const page = await pm.newPage();
+    await page.goto(`/projects/${id}`);
+    await page.getByRole("button", { name: "项目暂停", exact: true }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.getByRole("button", { name: "项目恢复", exact: true }).click();
+    await page.getByRole("button", { name: "项目暂停", exact: true }).click();
+    await expect(page.getByRole("button", { name: "项目恢复", exact: true })).toBeVisible();
+    const history = await (await pm.request.get(`${base}projects/${id}/history`)).json();
+    expect(history.statuses.some((row: { reason: string }) => row.reason === "项目暂停")).toBe(true);
+    expect(history.statuses.some((row: { reason: string }) => row.reason === "项目恢复")).toBe(true);
     await page.goto(`/projects/${id}/acceptances`);
     await page.getByRole("button", { name: "新增验收批次", exact: true }).click();
     const dialog = page.getByRole("dialog");

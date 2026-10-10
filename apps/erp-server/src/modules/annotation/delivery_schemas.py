@@ -2,9 +2,9 @@ from decimal import Decimal
 from typing import Literal
 
 from ninja import Schema
-from pydantic import Field
+from pydantic import Field, model_validator
 
-from erp_server.business import NonEmpty, PositiveId, StrictSchema
+from erp_server.business import PositiveId, StrictSchema
 
 from .acceptance_schemas import AcceptanceOut
 
@@ -22,12 +22,20 @@ class DeliveryAction(StrictSchema):
         "RESUME",
         "UPDATE_PLAN",
     ]
-    reason: NonEmpty = Field(max_length=2000)
+    reason: str = Field(default="", max_length=2000)
     internal_approval_url: str = Field(default="", max_length=2000)
     customer_confirmation_url: str = Field(default="", max_length=2000)
     archive_url: str = Field(default="", max_length=2000)
     scope_complete: bool = False
     project_plan: str = Field(default="", max_length=4000)
+
+    @model_validator(mode="after")
+    def validate_reason(self):
+        if not self.reason.strip():
+            if self.action not in {"PAUSE", "RESUME"}:
+                raise ValueError("请填写操作说明")
+            self.reason = "项目暂停" if self.action == "PAUSE" else "项目恢复"
+        return self
 
 
 class BatchSettlementOut(AcceptanceOut):

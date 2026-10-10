@@ -10,6 +10,7 @@ from .acceptance_api import router as acceptance_router
 from .delivery_api import router as delivery_router
 from .execution_recruitment_api import router as execution_recruitment_router
 from .notification_api import router as notification_router
+from .personnel_schemas import ProjectPersonnelOut
 from .project_status import ProjectStatus
 from .quotation_api import router as quotation_router
 from .schemas import (
@@ -53,6 +54,7 @@ from .schemas import (
 )
 from .settlement_api import router as settlement_router
 from .trial_resources_api import router as trial_resources_router
+from .workflow_summary_schemas import ApplicationSummary, TrialSummary
 
 router = Router(tags=["annotation-projects"])
 router.add_router("", trial_resources_router)
@@ -135,6 +137,16 @@ def claim_requirement(request, requirement_id: int, payload: RequirementClaim):
 @router.get("applications/candidates", response={200: ApplicationCandidatePage, **ERRORS})
 def application_candidates(request, search: str = "", offset: Offset = 0, limit: Limit = 50):
     return services.application_candidates(request.auth, search=search, offset=offset, limit=limit)
+
+
+@router.get("applications/summary", response={200: ApplicationSummary, **ERRORS})
+def application_summary(request):
+    return services.application_summary(request.auth)
+
+
+@router.get("trials/summary", response={200: TrialSummary, **ERRORS})
+def trial_summary(request):
+    return services.trial_summary(request.auth)
 
 
 @router.get("applications/{application_id}", response={200: InitiationApplicationOut, **ERRORS})
@@ -348,6 +360,20 @@ def update_project(request, project_id: int, payload: ProjectUpdate):
 @router.get("projects/{project_id}/history", response={200: ProjectHistory, **ERRORS})
 def project_history(request, project_id: int):
     return services.project_history(request.auth, project_id)
+
+
+@router.get("projects/{project_id}/people-options", response={200: Options, **ERRORS})
+def project_people_options(
+    request, project_id: int, search: str = "", offset: Offset = 0, limit: Limit = 20
+):
+    return services.project_people_options(
+        request.auth, project_id, search=search, offset=offset, limit=limit
+    )
+
+
+@router.get("projects/{project_id}/personnel", response={200: list[ProjectPersonnelOut], **ERRORS})
+def project_personnel(request, project_id: int):
+    return services.project_personnel(request.auth, project_id)
 
 
 @router.post("projects/{project_id}/reassign", response={200: ProjectOut, **ERRORS})

@@ -124,7 +124,7 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
     await expect(pm1.page.getByLabel("任务类型", { exact: true })).toHaveValue("文本标注");
     await pm1.page.getByLabel("项目名称", { exact: true }).fill("合成申请调整项目");
     await pm1.page.getByLabel("起始日期", { exact: true }).fill("2026-10-01");
-    await pm1.page.getByLabel("密级", { exact: true }).fill("L2");
+    await choose(pm1.page, "密级", "L2");
     await expect(pm1.page.getByLabel("风险等级", { exact: true })).toHaveCount(0);
     await expect(pm1.page.getByLabel("创建用途", { exact: true })).toHaveCount(0);
     for (const label of ["PA", "QA 负责人", "代理 PM", "带教 PM"]) {
@@ -179,11 +179,32 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
     expect(child.project_code).not.toBe(parent.project_code);
     expect(child.status).toBe("WAITING_TRIAL");
 
+    const projectsLoaded = pm1.page.waitForResponse(response =>
+      new URL(response.url()).pathname === `${base}projects` && response.request().method() === "GET"
+    );
     await pm1.page.goto("/projects");
+    const projectsResponse = await projectsLoaded;
+    expect(projectsResponse.status()).toBe(200);
+    expect(await projectsResponse.finished()).toBeNull();
     await expect(pm1.page.getByRole("row", { name: /合成子项目/ })).toBeVisible();
     await expect(pm1.page.getByRole("row", { name: /合成父项目/ })).toHaveCount(0);
+    // Shared runner fixtures legitimately contain other PM-owned QUOTING rows.
+    // Isolate this case's project before asserting the status intersection.
+    const searched = pm1.page.waitForResponse(response => {
+      const url = new URL(response.url());
+      return url.pathname === `${base}projects` && url.searchParams.get("search") === child.project_code;
+    });
+    await pm1.page.getByRole("searchbox", { name: "搜索项目" }).fill(child.project_code);
+    await pm1.page.getByRole("searchbox", { name: "搜索项目" }).press("Enter");
+    expect((await (await searched).json()).count).toBe(1);
     await pm1.page.getByRole("button", { name: "筛选" }).click();
+    const filtered = pm1.page.waitForResponse(response => {
+      const url = new URL(response.url());
+      return url.pathname === `${base}projects` && url.searchParams.get("search") === child.project_code
+        && url.searchParams.get("status") === "QUOTING";
+    });
     await choose(pm1.page, "项目状态", "报价中");
+    expect((await (await filtered).json()).count).toBe(0);
     await expect(pm1.page.getByText("没有符合条件的项目")).toBeVisible();
     await pm1.page.getByRole("button", { name: "清除条件" }).click();
     await expect(pm1.page.getByRole("row", { name: /合成子项目/ })).toBeVisible();
@@ -234,17 +255,18 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
     const csrf = (await pm1.context.cookies()).find(
       (cookie) => cookie.name === "erp_csrftoken",
     )!;
-    expect(
-      (
-        await pm1.context.request.patch(`${base}projects/${child.id}`, {
+    // Current LEGACY PM editing includes basics; granular exact-action denial
+    // is exercised separately by the granular and scoped layout workflows.
+    const basics = await pm1.context.request.patch(`${base}projects/${child.id}`, {
           headers: {
             "X-CSRFToken": csrf.value,
             Origin: `http://127.0.0.1:${process.env.PROJECT_E2E_FRONTEND_PORT}`,
           },
-          data: { version: child.version, project_name: "PM不得修改名称" },
-        })
-      ).status(),
-    ).toBe(403);
+          data: { version: child.version, terminal: "PM当前基础资料" },
+        });
+    expect(basics.status()).toBe(200);
+    expect((await basics.json()).terminal).toBe("PM当前基础资料");
+    await pm1.page.reload();
     await pm1.page
       .getByRole("button", { name: "更新项目进展", exact: true })
       .click();

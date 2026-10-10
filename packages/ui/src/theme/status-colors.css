@@ -1,0 +1,72 @@
+/* Ant Design filled variants have higher specificity; pin the approved palette. */
+/* Shared business status palette: background, text and border. */
+:root {
+  --status-neutral-bg: #F3F4F6;
+  --status-neutral-text: #4B5563;
+  --status-neutral-border: #E5E7EB;
+  --status-blue-bg: #EFF6FF;
+  --status-blue-text: #1D4ED8;
+  --status-blue-border: #BFDBFE;
+  --status-green-bg: #ECFDF5;
+  --status-green-text: #047857;
+  --status-green-border: #A7F3D0;
+  --status-amber-bg: #FFFBEB;
+  --status-amber-text: #B45309;
+  --status-amber-border: #FDE68A;
+  --status-red-bg: #FEF2F2;
+  --status-red-text: #B91C1C;
+  --status-red-border: #FECACA;
+  --status-purple-bg: #F5F3FF;
+  --status-purple-text: #6D28D9;
+  --status-purple-border: #DDD6FE;
+  --status-cyan-bg: #ECFEFF;
+  --status-cyan-text: #0E7490;
+  --status-cyan-border: #A5F3FC;
+  --status-orange-bg: #FFF7ED;
+  --status-orange-text: #C2410C;
+  --status-orange-border: #FFEDD5;
+}
+
+.ant-tag.ant-tag {
+  background: var(--status-neutral-bg) !important;
+  color: var(--status-neutral-text) !important;
+  border-color: var(--status-neutral-border) !important;
+}
+.ant-tag.ant-tag-processing,
+.ant-tag.ant-tag-blue {
+  background: var(--status-blue-bg) !important;
+  color: var(--status-blue-text) !important;
+  border-color: var(--status-blue-border) !important;
+}
+.ant-tag.ant-tag-success,
+.ant-tag.ant-tag-green {
+  background: var(--status-green-bg) !important;
+  color: var(--status-green-text) !important;
+  border-color: var(--status-green-border) !important;
+}
+.ant-tag.ant-tag-warning {
+  background: var(--status-amber-bg) !important;
+  color: var(--status-amber-text) !important;
+  border-color: var(--status-amber-border) !important;
+}
+.ant-tag.ant-tag-error,
+.ant-tag.ant-tag-red {
+  background: var(--status-red-bg) !important;
+  color: var(--status-red-text) !important;
+  border-color: var(--status-red-border) !important;
+}
+.ant-tag.ant-tag-purple {
+  background: var(--status-purple-bg) !important;
+  color: var(--status-purple-text) !important;
+  border-color: var(--status-purple-border) !important;
+}
+.ant-tag.ant-tag-cyan {
+  background: var(--status-cyan-bg) !important;
+  color: var(--status-cyan-text) !important;
+  border-color: var(--status-cyan-border) !important;
+}
+.ant-tag.ant-tag-orange {
+  background: var(--status-orange-bg) !important;
+  color: var(--status-orange-text) !important;
+  border-color: var(--status-orange-border) !important;
+}

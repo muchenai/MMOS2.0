@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { Button, Space, Table, Typography } from "antd";
-import { ProjectNameCell, ValueTag } from "@mmos/ui";
+import { ProjectNameCell } from "@mmos/ui";
 import { FileTextOutlined } from "@ant-design/icons";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import { CodeValue } from "../../shared/presentation/DataValue";
@@ -60,7 +60,7 @@ export function ApplicationStageTable({
         },
         { title: "客户", width: 140, key: "customer", render: (_, row) => String(row.snapshot.customer_name ?? "—") },
         { title: "PM", width: 100, key: "pm", render: (_, row) => String(row.snapshot.pm_name ?? "姓名未维护") },
-        { title: "任务类型", width: 100, key: "task_type", render: (_, row) => row.snapshot.task_type ? <ValueTag label={String(row.snapshot.task_type)} detail={String(row.snapshot.task_type)} /> : <Typography.Text type="secondary">—</Typography.Text> },
+        { title: "任务类型", width: 100, key: "task_type", render: (_, row) => row.snapshot.task_type ? <EnumTag domain="businessType" value={String(row.snapshot.task_type)} /> : <Typography.Text type="secondary">—</Typography.Text> },
         { title: "申请状态", width: 100, dataIndex: "status", render: (value: string) => <EnumTag domain="application" value={value} /> },
         { title: "更新时间", width: 160, dataIndex: "updated_at", render: formatDateTime },
         {

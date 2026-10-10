@@ -1,5 +1,5 @@
 import { Descriptions, Form, Input, InputNumber, Select } from "antd";
-import { ValueTag } from "@mmos/ui";
+import { EnumTag } from "../../shared/presentation/EnumTag";
 import { display, safeLink, type Field } from "./fieldDefinitions";
 
 export function FieldInputs({ fields, compact = false }: { fields: Field[]; compact?: boolean }) {
@@ -47,7 +47,7 @@ export function FieldInputs({ fields, compact = false }: { fields: Field[]; comp
           ]}
         />
       ) : field.kind === "select" ? (
-        <Select options={field.options} placeholder={`请选择${field.label}`} />
+        <Select allowClear={!field.required} options={field.options} placeholder={`请选择${field.label}`} />
       ) : field.kind === "status" ? (
         <Select
           options={[
@@ -85,10 +85,7 @@ export function FieldDetails({
           label: field.label,
           children:
             (field.name === "business_type" || field.name === "confidentiality_level") ? (
-              <ValueTag
-                label={String(display(value))}
-                detail={field.name === "confidentiality_level" ? "密级仅作标记，不控制访问权限" : typeof value === "string" ? value : undefined}
-              />
+              <EnumTag domain={field.name === "confidentiality_level" ? "security" : "businessType"} value={typeof value === "string" ? value : null} />
             ) : field.kind === "url" &&
             typeof value === "string" &&
             safeLink(value) ? (

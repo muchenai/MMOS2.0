@@ -33,7 +33,7 @@ export function RemoteSelect({
   const rows = state.data?.items ?? [];
   const choices = rows.filter((row) => row.id !== excludeId).map((row) => ({ value: row.id, label: row.label }));
   if (value && value !== excludeId && !choices.some((row) => row.value === value))
-    choices.unshift({ value, label: initialLabel ?? (selectedLabel?.id === value ? selectedLabel.label : undefined)
+    choices.unshift({ value, label: (selectedLabel?.id === value ? selectedLabel.label : undefined) ?? initialLabel
       ?? (["people", "hrPeople", "linkPeople", "users"].includes(kind) ? "姓名未维护" : `已选 #${value}`) });
   return (
     <Space orientation="vertical" style={{ width: "100%" }}>

@@ -27,6 +27,7 @@ const caps: Capabilities = {
   view_permission_management: false, manage_permission_management: false,
 };
 const project: Project = {
+  terminal: "", customer_manager: "", project_tag: "", pa_name: "", qa_lead_name: "", deputy_pm_name: "", mentor_pm_name: "",
   can_create_acceptance: false, can_request_execution_recruitment: false, can_retry_execution_recruitment: false,
   execution_plan: "",
   commercial_workflow_version: 1, can_view_finance: false,
@@ -53,6 +54,7 @@ function page(path: string, operations: Record<string, boolean>) { return <Busin
 beforeEach(() => {
   vi.resetAllMocks();
   get.mockImplementation(async (path: string) => {
+    if (path.endsWith("/personnel")) return ok([]);
     if (path.endsWith("/history")) return forbidden();
     if (path.endsWith("{project_id}")) return ok(project);
     if (path.endsWith("/people")) return ok({ count: 1, items: [person] });
@@ -115,6 +117,7 @@ it.each([false, true])("refreshes shell capabilities and removes the editor afte
     if (path.endsWith("/session")) return ok(session);
     if (path.endsWith("/capabilities")) return ok({ ...caps, operations: denied && !unchangedCapabilities ? {} : { "annotation.view_project": true } });
     if (path.endsWith("{project_id}")) return ok({ ...project, can_edit: true, can_update_progress: true });
+    if (path.endsWith("/personnel")) return ok([]);
     if (path.endsWith("/history")) return forbidden();
     return ok({ count: 0, items: [] });
   });

@@ -46,11 +46,11 @@ it.each(["OPERATING", "PAUSED"] as const)("V2 project %s permits scoped creation
 });
 
 it("prefills current project execution plan without finance or quotation detail reads", async () => {
-  get.mockResolvedValue(ok({ ...projectFixture, commercial_workflow_version: 2, status: "ESTABLISHED", lifecycle_actions: ["UPDATE_PLAN"], execution_plan: "已有执行计划" }));
+  get.mockImplementation(async (path: string) => ok(path.endsWith("/personnel") ? [] : { ...projectFixture, commercial_workflow_version: 2, status: "ESTABLISHED", lifecycle_actions: ["UPDATE_PLAN"], execution_plan: "已有执行计划" }));
   render(<AppProviders><ProjectDetail id={7} section="stages" stageKey="execution" manageAll={false} navigate={vi.fn()} /></AppProviders>);
   fireEvent.click(await screen.findByRole("button", { name: "补充执行计划" }));
   expect(screen.getByLabelText("执行计划")).toHaveValue("已有执行计划");
-  expect(get.mock.calls.map(([path]) => path)).toEqual(["/api/v1/annotation-projects/projects/{project_id}"]);
+  expect(get.mock.calls.map(([path]) => path)).toEqual(["/api/v1/annotation-projects/projects/{project_id}", "/api/v1/annotation-projects/projects/{project_id}/personnel"]);
 });
 
 it("does not offer acceptance creation on an ungranted project despite functional capability", async () => {
@@ -61,11 +61,11 @@ it("does not offer acceptance creation on an ungranted project despite functiona
 });
 
 it.each([
-  ["PAUSE", "pause_project_execution", "暂停执行"],
-  ["RESUME", "resume_project_execution", "恢复执行"],
+  ["PAUSE", "pause_project_execution", "项目暂停"],
+  ["RESUME", "resume_project_execution", "项目恢复"],
   ["UPDATE_PLAN", "update_project_execution_plan", "补充执行计划"],
 ])("uses the independent %s lifecycle capability and object action", async (action, code, label) => {
-  get.mockResolvedValue(ok({ ...projectFixture, commercial_workflow_version: 2, lifecycle_actions: [action] }));
+  get.mockImplementation(async (path: string) => ok(path.endsWith("/personnel") ? [] : { ...projectFixture, commercial_workflow_version: 2, status: action === "PAUSE" ? "OPERATING" : action === "RESUME" ? "PAUSED" : "ESTABLISHED", lifecycle_actions: [action] }));
   render(<AppProviders><ProjectDetail id={7} section="stages" stageKey="execution" manageAll={false} navigate={vi.fn()} capabilities={{ ...EMPTY_CAPABILITIES, operations: { "annotation.view_project": true, [`annotation.${code}`]: true } }} /></AppProviders>);
   expect(await screen.findByRole("button", { name: label })).toBeInTheDocument();
 });
@@ -216,10 +216,10 @@ it("uses minimal allocation options without reading the receivable ledger", asyn
 });
 
 it("starts lifecycle on a project with no edit or finance permission", async () => {
-  get.mockResolvedValue(ok({ ...projectFixture, project_id: 7, status: "ESTABLISHED", lifecycle_actions: ["START"] }));
+  get.mockImplementation(async (path: string) => ok(path.endsWith("/personnel") ? [] : { ...projectFixture, project_id: 7, status: "ESTABLISHED", lifecycle_actions: ["START"] }));
   render(<AppProviders><ProjectDetail id={7} manageAll={false} navigate={vi.fn()} /></AppProviders>);
   expect(await screen.findByRole("button", { name: "开始执行" })).toBeInTheDocument();
-  expect(get).toHaveBeenCalledTimes(1);
+  expect(get.mock.calls.map(([path]) => path)).toEqual(["/api/v1/annotation-projects/projects/{project_id}", "/api/v1/annotation-projects/projects/{project_id}/personnel"]);
 });
 
 it("create-only acceptance route loads no batch list or drawer", async () => {

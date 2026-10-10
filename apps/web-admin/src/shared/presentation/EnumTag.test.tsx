@@ -26,7 +26,7 @@ describe("business value presentation", () => {
     expect(enumPresentation("person", "PROBATION")).toMatchObject({ label: "试用期", tone: "attention" });
     expect(enumPresentation("person", "RESIGNED")).toMatchObject({ label: "已离职", tone: "neutral" });
     expect(enumPresentation("todo", "APPROVED")).toMatchObject({ label: "已通过", tone: "success" });
-    expect(enumPresentation("todo", "RETURNED")).toMatchObject({ label: "已退回", tone: "attention" });
+    expect(enumPresentation("todo", "RETURNED")).toMatchObject({ label: "已退回", tone: "error" });
   });
 
   it("translates workflow types and preserves unknown values for diagnosis", () => {

@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Alert, Button, Descriptions, Drawer, Input, Modal, Pagination, Select, Space, Table, Tag } from "antd";
+import { Alert, Button, Descriptions, Drawer, Input, Modal, Pagination, Select, Space, Table } from "antd";
 import { CommercialWorkbench } from "@mmos/ui";
 import { FileTextOutlined, PlusOutlined } from "@ant-design/icons";
 import { useResource } from "../projects/useResource";
@@ -13,7 +13,7 @@ import { formatDateTime } from "../../shared/presentation/dateTime";
 import { ProjectSelect } from "./ProjectSelect";
 import type { Capabilities } from "../projects/api";
 import { canUseObjectAction } from "../projects/permissions";
-import { enumLabel } from "../../shared/presentation/enumPresentation";
+import { EnumTag } from "../../shared/presentation/EnumTag";
 import type { Schema } from "../projects/api";
 import { AcceptanceDetailPage } from "./AcceptanceDetailPage";
 const actions: Record<string, string> = { CREATE: "新建批次", UPDATE: "修改批次", SUBMIT: "提交验收", APPROVE: "审核通过", REJECT: "审核退回", CONFIRM: "客户确认通过", CUSTOMER_REJECT: "客户退回", VOID: "作废批次", WITHDRAW: "撤回验收", RETRY_BILLING: "重试财务交接" };
@@ -32,8 +32,8 @@ export function AcceptanceTable({ items, capabilities, navigate, onChanged, onDe
     { title: "名称", dataIndex: "title" },
     { title: "类型", render: (_, row) => row.is_final ? "最终" : "阶段" },
     { title: "周期", render: (_, row) => row.workflow_version === 2 ? `${row.period_start || "—"} 至 ${row.period_end || "—"}` : "历史流程" },
-    { title: "申报金额（CNY）", dataIndex: "amount" }, { title: "验收状态", render: (_, row) => <Tag>{row.workflow_version === 1 && row.status === "SUBMITTED" ? "待内部审核" : row.workflow_version === 1 && row.status === "ACCEPTED" ? "客户已确认" : labels[row.status] ?? row.status}</Tag> },
-    { title: "项目状态", dataIndex: "project_status", render: (value: string) => enumLabel("project", value) },
+    { title: "申报金额（CNY）", dataIndex: "amount" }, { title: "验收状态", render: (_, row) => <EnumTag domain="acceptance" value={row.status} label={row.workflow_version === 1 && row.status === "SUBMITTED" ? "待内部审核" : row.workflow_version === 1 && row.status === "ACCEPTED" ? "客户已确认" : labels[row.status] ?? row.status} /> },
+    { title: "项目状态", dataIndex: "project_status", render: (value: string) => <EnumTag domain="project" value={value} /> },
     { title: "开票结果", render: (_, row) => row.workflow_version === 2 ? invoiceLabels[row.invoice_status] ?? row.invoice_status ?? "—" : "历史流程" },
     { title: "操作", render: (_, row) => <Space wrap><Button type="link" onClick={() => onSelect ? onSelect(row.acceptance_id) : setSelectedId(row.acceptance_id)}>查看详情</Button>{row.workflow_version === 2 ? <AcceptanceV2Actions batch={row} onChanged={onChanged} onDenied={onDenied} /> : <AcceptanceActions capabilities={capabilities} batch={row} onChanged={onChanged} onDenied={onDenied} />}</Space> },
   ]} />

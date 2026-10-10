@@ -119,10 +119,12 @@ class RunnerSafetyTests(unittest.TestCase):
         required = {
             "LEGACY": {
                 "project-workflow.spec.ts",
+                "project-detail-layout.spec.ts",
                 "staged-settlement.spec.ts",
                 "quotation-workflow.spec.ts",
             },
             "GRANULAR": {
+                "project-detail-layout.spec.ts",
                 "pmo-todos.spec.ts",
                 "permission-management.spec.ts",
                 "granular-permissions.spec.ts",

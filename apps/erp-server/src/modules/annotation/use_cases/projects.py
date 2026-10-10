@@ -30,6 +30,7 @@ from .access import (
     require_project_operation,
     visible_projects,
 )
+from .application_people import role_snapshots
 from .creation import valid_pm
 from .delivery import annotated_progress, finance_project_filter, read_project_filter
 from .overview import PROJECT_STAGES
@@ -115,13 +116,18 @@ def projects(
             rows = rows.filter(started_on__lte=date_to)
         if date_from:
             rows = rows.filter(Q(ended_on__gte=date_from) | Q(ended_on__isnull=True))
-    rows = rows.select_related("customer", "requirement", "pm", "parent")
+    rows = rows.select_related(
+        "customer", "requirement", "pm", "parent", "pa", "qa_lead", "deputy_pm", "mentor_pm"
+    )
     count = rows.count()
     page = list(rows.order_by("-project_id")[offset : offset + limit])
-    # Scope history to the already-authorized page, with one query rather than one per row.
+    # Project visibility alone does not grant independent milestone history.
     histories = {project.pk: [] for project in page}
+    history_ids = [
+        project.pk for project in page if project_operation(actor, project, "view_project_history")
+    ]
     for history in (
-        ProjectStatusHistory.objects.filter(project_id__in=histories)
+        ProjectStatusHistory.objects.filter(project_id__in=history_ids)
         .order_by("history_id")
         .values("project_id", "history_id", "from_status", "to_status")
     ):
@@ -344,13 +350,8 @@ def update_project(actor, project_id, data):
             for op in ("edit_project_basics", "update_project_progress")
         ):
             raise PermissionDenied
-    elif not manages_projects(actor) and set(data) - {
-        "remarks",
-        "management_document_url",
-        "key_progress",
-    }:
-        raise PermissionDenied
     check_version(project, version)
+    role_snapshots({key: value for key, value in data.items() if getattr(project, key) != value})
     check_dates(data.get("started_on", project.started_on), data.get("ended_on", project.ended_on))
     check_url(data.get("management_document_url", ""))
     before = project_snapshot(project)

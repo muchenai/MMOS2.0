@@ -15,15 +15,12 @@ def test_historical_commercial_rows_and_preflight_survive_upgrade():
     executor = MigrationExecutor(connection)
     leaves = executor.loader.graph.leaf_nodes()
     old_targets = [
-        ("annotation", "0035_project_execution_models"),
+        ("annotation", "0035_staged_acceptance_settlement"),
         ("integration", "0003_integrationsyncbatch_confirmed_at_and_more"),
     ]
-    # Resolve the existing annotation leaf name without assuming this task's new files.
-    old_targets[0] = next(
-        node
-        for node in executor.loader.graph.nodes
-        if node[0] == "annotation" and node[1].startswith("0035_")
-    )
+    # The permission branch has another 0035 sibling. A prefix match can leave
+    # the commercial sibling physically applied while requesting its old state.
+    assert old_targets[0] in executor.loader.graph.nodes
     try:
         executor.migrate(old_targets)
         old_apps = executor.loader.project_state(old_targets).apps

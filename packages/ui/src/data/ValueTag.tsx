@@ -1,8 +1,10 @@
 import { Tag, Tooltip, Typography } from "antd";
 
-export type ValueTone = "neutral" | "processing" | "attention" | "success" | "error";
+export type ValueTone = "neutral" | "processing" | "attention" | "success" | "error" | "purple" | "cyan";
 
-const colors: Record<ValueTone, "default" | "processing" | "warning" | "success" | "error"> = {
+const colors: Record<ValueTone, string> = {
+  purple: "purple",
+  cyan: "cyan",
   neutral: "default",
   processing: "processing",
   attention: "warning",

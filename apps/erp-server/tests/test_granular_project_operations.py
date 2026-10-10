@@ -165,10 +165,10 @@ def test_mixed_patch_is_atomic_and_progress_alone_succeeds(ctx):
     count = BusinessOperation.objects.count()
     with pytest.raises(PermissionDenied):
         services.update_project(
-            ctx.actor, ctx.project.pk, {"version": 1, "remarks": "allowed", "purpose": "denied"}
+            ctx.actor, ctx.project.pk, {"version": 1, "remarks": "allowed", "terminal": "denied"}
         )
     ctx.project.refresh_from_db()
-    assert (ctx.project.remarks, ctx.project.purpose, ctx.project.version) == ("", "", 1)
+    assert (ctx.project.remarks, ctx.project.terminal, ctx.project.version) == ("", "", 1)
     assert BusinessOperation.objects.count() == count
     result = services.update_project(
         ctx.actor, ctx.project.pk, {"version": 1, "remarks": "allowed", "project_name": "项目"}
@@ -178,10 +178,74 @@ def test_mixed_patch_is_atomic_and_progress_alone_succeeds(ctx):
 
 def test_basic_editor_needs_no_old_manage_or_progress(ctx):
     grant(ctx, "view_project", "edit_project_basics")
-    result = services.update_project(ctx.actor, ctx.project.pk, {"version": 1, "purpose": "basis"})
-    assert result["purpose"] == "basis"
+    result = services.update_project(ctx.actor, ctx.project.pk, {"version": 1, "terminal": "basis"})
+    assert result["terminal"] == "basis"
     with pytest.raises(PermissionDenied):
         services.update_project(ctx.actor, ctx.project.pk, {"version": 2, "remarks": "denied"})
+
+
+def test_current_personnel_selector_requires_exact_basics_action(ctx):
+    ctx.person.person_type = "INTERNAL"
+    ctx.person.employment_status = "EMPLOYED"
+    ctx.person.save()
+    grant(ctx, "view_project", "edit_project_basics")
+    assert services.project_people_options(ctx.actor, ctx.project.pk)["count"] >= 1
+    grant_operation(ctx.person, "annotation.edit_project_basics", "all", effect="deny")
+    old_manager(ctx.actor)
+    with pytest.raises(PermissionDenied):
+        services.project_people_options(ctx.actor, ctx.project.pk)
+
+
+def test_trial_summary_intersects_trial_scope_and_next_call_denial(ctx):
+    grant(ctx, "view_project")
+    assert services.trial_summary(ctx.actor)["in_progress"] == 0
+    grant(ctx, "view_trial", scope="self")
+    assert services.trial_summary(ctx.actor)["in_progress"] == 1
+    grant_operation(ctx.person, "annotation.view_trial", "self", effect="deny")
+    assert services.trial_summary(ctx.actor)["in_progress"] == 0
+
+
+def test_current_basics_and_personnel_mixed_progress_patch_remains_atomic(ctx):
+    ctx.other_person.person_type = "INTERNAL"
+    ctx.other_person.employment_status = "EMPLOYED"
+    ctx.other_person.save()
+    grant(ctx, "view_project", "update_project_progress")
+    before = BusinessOperation.objects.count()
+    with pytest.raises(PermissionDenied):
+        services.update_project(
+            ctx.actor,
+            ctx.project.pk,
+            {
+                "version": 1,
+                "remarks": "progress",
+                "terminal": "new",
+                "pa_id": ctx.other_person.pk,
+            },
+        )
+    ctx.project.refresh_from_db()
+    assert (ctx.project.remarks, ctx.project.terminal, ctx.project.pa_id, ctx.project.version) == (
+        "",
+        "",
+        None,
+        1,
+    )
+    assert BusinessOperation.objects.count() == before
+    grant(ctx, "edit_project_basics")
+    result = services.update_project(
+        ctx.actor,
+        ctx.project.pk,
+        {
+            "version": 1,
+            "remarks": "progress",
+            "terminal": "new",
+            "pa_id": ctx.other_person.pk,
+        },
+    )
+    assert (result["terminal"], result["pa_id"], result["remarks"]) == (
+        "new",
+        ctx.other_person.pk,
+        "progress",
+    )
 
 
 def test_project_detail_survives_history_denial_and_snapshot_is_redacted(ctx):
@@ -193,6 +257,28 @@ def test_project_detail_survives_history_denial_and_snapshot_is_redacted(ctx):
         services.project_history(ctx.actor, ctx.project.pk)
     grant(ctx, "view_project_history")
     assert services.project_history(ctx.actor, ctx.project.pk)["application"] is None
+
+
+def test_list_milestones_require_history_action_and_recheck_denial(ctx):
+    from modules.annotation.models import ProjectStatusHistory
+
+    ProjectStatusHistory.objects.create(
+        project=ctx.project,
+        from_status="WAITING_TRIAL",
+        to_status="TRIAL",
+        changed_by_id=ctx.actor.pk,
+    )
+    grant(ctx, "view_project")
+    assert services.projects(ctx.actor)["items"][0]["stage_history"] == []
+    grant(ctx, "view_project_history", scope="self")
+    assert len(services.projects(ctx.actor)["items"][0]["stage_history"]) == 1
+    grant_operation(ctx.person, "annotation.view_project_history", "self", effect="deny")
+    assert services.projects(ctx.actor)["items"][0]["stage_history"] == []
+    from modules.iam.models import BusinessPermissionCutover
+
+    BusinessPermissionCutover.objects.filter(pk=1).update(mode="LEGACY")
+    old_manager(ctx.actor)
+    assert len(services.projects(ctx.actor)["items"][0]["stage_history"]) == 1
 
 
 def test_available_only_reader_cannot_read_drafts_or_raw_body(ctx):

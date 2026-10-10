@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
-import { Alert, Button, Descriptions, Form, Input, Modal, Popconfirm, Space, Typography } from "antd";
+import { Alert, Button, Descriptions, Form, Input, Modal, Popconfirm, Select, Space, Typography } from "antd";
+import { securityOptions } from "./fieldDefinitions";
 import { ObjectDetailPage } from "@mmos/ui";
 import { api, type Schema, type OptionKind, type Query } from "./api";
 import { refreshTodos } from "../todos/api";
@@ -51,6 +52,7 @@ export function ApplicationDetail({ id, navigate }: { id: number; navigate: (pat
   const save = (values: ApplicationFields) =>
     api.updateApplication(id, {
       ...values,
+      security_level: values.security_level || "",
       customer_id: values.customer_id ?? null,
       start_date: values.start_date || null,
       ...Object.fromEntries(personRoles
@@ -130,7 +132,7 @@ export function ApplicationDetail({ id, navigate }: { id: number; navigate: (pat
           ))}
           <Form.Item name="start_date" label="起始日期" rules={[{ required: true }]}><Input type="date" /></Form.Item>
           {textFields.slice(4, 6).map(({ name, label, required }) => (
-            <Form.Item key={name} name={name} label={label} rules={required ? [{ required: true, whitespace: true }] : undefined}><Input /></Form.Item>
+            <Form.Item key={name} name={name} label={label} rules={name === "security_level" ? [{ validator: (_, value) => !value || securityOptions.some((option) => option.value === value) ? Promise.resolve() : Promise.reject(new Error("请选择 L1、L2、L3 或 L4")) }] : required ? [{ required: true, whitespace: true }] : undefined}>{name === "security_level" ? <Select allowClear options={securityOptions} placeholder="请选择密级" /> : <Input />}</Form.Item>
           ))}
           {personRoles.map(({ name, snapshot: field, label }) => (
             <Form.Item key={name} name={editable ? name : undefined} label={label} extra={editable && !snapshot[name] && snapshot[field] ? `历史记录：${String(snapshot[field])}（尚未关联人员，请重新选择）` : undefined}>

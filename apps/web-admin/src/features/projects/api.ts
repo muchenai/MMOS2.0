@@ -75,6 +75,18 @@ export async function result<T>(
   return data;
 }
 export const api = {
+  projectPersonnel: (project_id: number, signal: AbortSignal) =>
+    result(erpApi.GET("/api/v1/annotation-projects/projects/{project_id}/personnel", {
+      params: { path: { project_id } }, signal,
+    })),
+  projectPeople: (project_id: number, query: Query, signal: AbortSignal) =>
+    result(erpApi.GET("/api/v1/annotation-projects/projects/{project_id}/people-options", {
+      params: { path: { project_id }, query }, signal,
+    })),
+  applicationSummary: (signal: AbortSignal) =>
+    result(erpApi.GET("/api/v1/annotation-projects/applications/summary", { signal })),
+  trialSummary: (signal: AbortSignal) =>
+    result(erpApi.GET("/api/v1/annotation-projects/trials/summary", { signal })),
   applicationPeople: (applicationId: number, query: Query, signal: AbortSignal) =>
     result(erpApi.GET("/api/v1/annotation-projects/applications/{application_id}/people-options", {
       params: { path: { application_id: applicationId }, query }, signal,

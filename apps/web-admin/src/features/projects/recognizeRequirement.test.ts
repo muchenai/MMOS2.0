@@ -40,7 +40,9 @@ it.each(["包时", "包天", "包月", "计件"])(
 
 it("recognizes space separated supplier labels, markdown links and dotted resource ranges", () => {
   const result = recognizeRequirement("项目名称：【260818豆包MoA通用生产力】评估任务 需求id：7687542852665999370 业务类型：标采 项目密级：内部-L2 业务标签：大模型/文本/评估 垂类知识：暂无标签 语言能力：暂无标签 平台工具能力：暂无标签 规则文档：[https://example.com/wiki](https://example.com/wiki) 抢单截止时间：2026-09-21 14:10 试标考试时间：~ 要求描述：具备硕士及以上学历、3 年以上行业经验。\n能够写出评分理由、问题证据。 需求人数：10 期望资源到位日期：2026.09.20 人力等级：无要求 期望城市： 资源使用周期：2026.09.21~2027.08.26 目标人效：120.00 目标准确率：80% 是否接受兼职作业：是 每日工作时长：不小于4小时");
-  expect(result.fields).toMatchObject({ requirement_code: "7687542852665999370", business_type: "标采", confidentiality_level: "内部-L2", rule_document_url: "https://example.com/wiki", claim_deadline: "2026-09-21", headcount: 10, resource_start_date: "2026-09-21", resource_end_date: "2027-08-26", target_efficiency: "120.00", target_accuracy: "80%", accepts_part_time: true, daily_hours: "不小于4小时" });
+  expect(result.fields).toMatchObject({ requirement_code: "7687542852665999370", business_type: "标采", rule_document_url: "https://example.com/wiki", claim_deadline: "2026-09-21", headcount: 10, resource_start_date: "2026-09-21", resource_end_date: "2027-08-26", target_efficiency: "120.00", target_accuracy: "80%", accepts_part_time: true, daily_hours: "不小于4小时" });
+  expect(result.fields).not.toHaveProperty("confidentiality_level");
+  expect(result.warnings).toContain("项目密级未能可靠识别，请手动核对。");
   expect(result.fields.personnel_profile).toBe("具备硕士及以上学历、3 年以上行业经验。\n能够写出评分理由、问题证据。");
   expect(result.fields).not.toHaveProperty("expected_city");
 });
@@ -75,4 +77,8 @@ it("warns about conflicting aliases and preserves the first value", () => {
 it("normalizes unambiguous person-month pricing and rejects unsafe document links", () => {
   expect(recognizeRequirement("结算模式：包人月").fields.pricing_method).toBe("包月");
   expect(recognizeRequirement("项目规则：[规则](javascript:alert(1))").fields).not.toHaveProperty("rule_document_url");
+});
+
+it.each(["L1", "L2", "L3", "L4"])("recognizes only an explicit supported security level: %s", (value) => {
+  expect(recognizeRequirement(`项目密级：${value}`).fields.confidentiality_level).toBe(value);
 });

@@ -355,6 +355,13 @@ def filter_project_list_search(rows, search):
 def project_snapshot(project):
     fields = (
         "project_name",
+        "terminal",
+        "customer_manager",
+        "project_tag",
+        "pa_id",
+        "qa_lead_id",
+        "deputy_pm_id",
+        "mentor_pm_id",
         "project_code",
         "requirement_id",
         "purpose",
@@ -372,7 +379,11 @@ def project_snapshot(project):
         "status",
         "version",
     )
-    return {field: getattr(project, field) for field in fields}
+    result = {field: getattr(project, field) for field in fields}
+    for role in ("pa", "qa_lead", "deputy_pm", "mentor_pm"):
+        person = getattr(project, role)
+        result[f"{role}_name"] = person.name if person else ""
+    return result
 
 
 def project_result(actor, project):

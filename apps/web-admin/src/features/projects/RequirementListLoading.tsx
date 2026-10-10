@@ -1,7 +1,7 @@
 import { Button, Input, Select, Skeleton, Table } from "antd";
 import { EntityListPage, FilterPanel } from "@mmos/ui";
 
-const columns = ["需求 ID", "需求名称", "客户编号", "业务类型", "密级标记", "状态"];
+const columns = ["需求 ID", "需求名称", "客户", "业务类型", "密级标记", "状态"];
 const placeholders = Array.from({ length: 6 }, (_, id) => ({ id }));
 
 export function RequirementTableLoading({ readOnly = false }: { readOnly?: boolean }) {

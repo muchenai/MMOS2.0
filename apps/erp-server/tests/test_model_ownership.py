@@ -48,6 +48,13 @@ V1_ADDITIONS = {
     "ApprovalTask": {"instance", "initiator", "handled_by", "round", "handled_at"},
     "Customer": {"project_prefix"},
     "Project": {
+        "terminal",
+        "customer_manager",
+        "project_tag",
+        "pa",
+        "qa_lead",
+        "deputy_pm",
+        "mentor_pm",
         "execution_plan",
         "commercial_workflow_version",
         "requirement",

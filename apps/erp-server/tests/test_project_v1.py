@@ -121,7 +121,7 @@ def setup_project(admin):
             "name": "语料需求",
             "customer_id": customer.json()["customer_id"],
             "business_type": "文本",
-            "confidentiality_level": "内部",
+            "confidentiality_level": "L2",
         },
     )
     assert requirement.status_code == 200, requirement.content
@@ -613,10 +613,112 @@ def test_scope_limited_fields_and_version_conflict(admin, setup_project):
     assert outsider.get(BASE + "projects").json()["count"] == 0
     assert outsider.get(path).status_code == 404
     assert outsider.get(path + "/history").status_code == 404
-    assert patch(pm, path, {"version": 1, "project_name": "越权"}).status_code == 403
-    assert patch(pm, path, {"version": 1, "remarks": "进展"}).status_code == 200
+    assert (
+        patch(pm, path, {"version": 1, "project_name": "更新名称", "remarks": "进展"}).status_code
+        == 200
+    )
     assert patch(pm, path, {"version": 1, "remarks": "过期"}).status_code == 409
     assert patch(admin, path, {"version": 2, "customer_id": 1}).status_code == 422
+
+
+def test_project_basics_roles_are_current_data_and_do_not_rewrite_application(admin, setup_project):
+    from modules.annotation.models import ProjectInitiationRequest
+
+    pm, _, _, payload = setup_project
+    project = post(admin, BASE + "projects", payload).json()
+    path = BASE + f"projects/{project['project_id']}"
+    application = ProjectInitiationRequest.objects.get(project_id=project["project_id"])
+    original = application.snapshot.copy()
+    person = Person.objects.create(
+        employee_no="ROLE-01", name="负责人", employment_status="EMPLOYED"
+    )
+    values = {
+        "version": project["version"],
+        "project_name": "新名称",
+        "terminal": "平台A",
+        "customer_manager": "客户对接人",
+        "project_tag": "新标记",
+        "risk_level": "LOW",
+        "pa_id": person.pk,
+        "qa_lead_id": person.pk,
+        "deputy_pm_id": person.pk,
+        "mentor_pm_id": person.pk,
+    }
+    response = patch(pm, path, values)
+    assert response.status_code == 200, response.content
+    row = response.json()
+    assert row["pa_name"] == "负责人"
+    assert row["terminal"] == "平台A"
+    assert row["project_code"] == project["project_code"]
+    application.refresh_from_db()
+    assert application.snapshot == original
+    options = pm.get(path + "/people-options", {"search": "ROLE-01"})
+    assert options.status_code == 200
+    assert options.json()["items"] == [{"id": person.pk, "label": "负责人 · ROLE-01"}]
+    cleared = patch(pm, path, {"version": row["version"], "pa_id": None})
+    assert cleared.status_code == 200
+    assert cleared.json()["pa_id"] is None
+    assert cleared.json()["qa_lead_id"] == person.pk
+    outsider, _ = actor(
+        "OTHER-ROLE", permissions=("annotation.view_project", "annotation.change_project")
+    )
+    assert outsider.get(path + "/people-options").status_code == 404
+    assert (
+        patch(
+            outsider, path, {"version": cleared.json()["version"], "pa_id": person.pk}
+        ).status_code
+        == 404
+    )
+    person.employment_status = "LEFT"
+    person.save(update_fields=["employment_status"])
+    assert (
+        patch(pm, path, {"version": cleared.json()["version"], "pa_id": person.pk}).status_code
+        == 422
+    )
+    for field, value in {
+        "purpose": "用途",
+        "pm_id": person.pk,
+        "parent_id": 1,
+        "requirement_id": 1,
+        "project_code": "NEW",
+    }.items():
+        assert (
+            patch(pm, path, {"version": cleared.json()["version"], field: value}).status_code == 422
+        )
+
+
+def test_current_basics_backfill_only_uses_explicit_valid_person_ids(admin, setup_project):
+    from importlib import import_module
+    from types import SimpleNamespace
+
+    from django.apps import apps
+    from django.db import connection
+
+    from modules.annotation.models import Project, ProjectInitiationRequest
+
+    _, _, person, payload = setup_project
+    created = post(admin, BASE + "projects", payload).json()
+    application = ProjectInitiationRequest.objects.get(project_id=created["project_id"])
+    snapshot = {
+        **application.snapshot,
+        "terminal": "历史终端",
+        "pa_id": person.pk,
+        "qa_lead": person.name,
+        "deputy_pm_id": -1,
+        "mentor_pm_id": str(person.pk),
+    }
+    application.snapshot = snapshot
+    application.save(update_fields=["snapshot"])
+    migration = import_module("modules.annotation.migrations.0044_project_current_basics")
+    migration.backfill_current_basics(apps, SimpleNamespace(connection=connection))
+    project = Project.objects.get(pk=created["project_id"])
+    assert project.terminal == "历史终端"
+    assert project.pa_id == person.pk
+    assert project.qa_lead_id is None
+    assert project.deputy_pm_id is None
+    assert project.mentor_pm_id is None
+    application.refresh_from_db()
+    assert application.snapshot == snapshot
 
 
 def test_project_master_filters_before_count_and_pagination(admin, setup_project):

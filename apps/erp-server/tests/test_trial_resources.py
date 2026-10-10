@@ -414,6 +414,8 @@ def test_approved_secondment_atomically_adds_one_internal_trial_member(mocker):
         "reason": "资源负责人批准",
     }
 
+    roster_url = f"/api/v1/annotation-projects/projects/{target_project.pk}/personnel"
+    assert person.employee_no not in {row["employee_no"] for row in pm.get(roster_url).json()}
     approved = services.apply_secondment_result(secondment["request_id"], command)
     replay = services.apply_secondment_result(secondment["request_id"], command)
 
@@ -428,3 +430,10 @@ def test_approved_secondment_atomically_adds_one_internal_trial_member(mocker):
     assert member.work_type == "TRIAL"
     assert member.status == "ACTIVE"
     assert ProjectMember.objects.filter(project=target_project, person=person).count() == 1
+    roster = pm.get(roster_url)
+    assert roster.status_code == 200
+    borrowed = next(row for row in roster.json() if row["employee_no"] == person.employee_no)
+    assert borrowed["roles"] == ["试标人员"]
+    member.exited_at = timezone.now()
+    member.save(update_fields=["exited_at"])
+    assert person.employee_no not in {row["employee_no"] for row in pm.get(roster_url).json()}

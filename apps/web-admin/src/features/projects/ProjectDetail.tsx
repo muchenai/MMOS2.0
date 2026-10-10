@@ -14,6 +14,8 @@ import { ProjectHistoryPanel } from "./ProjectHistoryPanel";
 import { ProjectAcceptances } from "../settlement/ProjectAcceptances";
 import { ProjectFinance } from "../settlement/ProjectFinance";
 import { ProjectDetailOverview } from "./detail/ProjectDetailOverview";
+import { ProjectCompactStages } from "./detail/ProjectCompactStages";
+import { projectRisk } from "./detail/projectDetailGroups";
 import "./detail/project-detail.css";
 
 export type ProjectSection = "overview" | "stages" | "acceptances" | "finance" | "history";
@@ -22,10 +24,9 @@ import { hasBusinessAccess } from "./permissions";
 export function ProjectDetail({ id, manageAll, navigate, section = "overview", stageKey, capabilities }: {
   id: number; manageAll: boolean; navigate: (path: string) => void; section?: ProjectSection; stageKey?: ProjectStageKey; capabilities?: Capabilities;
 }) {
-  const state = useResource(useCallback((signal: AbortSignal) => api.project(id, signal), [id]));
+  const state = useResource(useCallback((signal: AbortSignal) => api.project(id, signal), [id]), { refreshOnPermissionsChanged: true });
   const [mode, setMode] = useState<"edit" | "basics" | "progress" | "reassign" | "void" | null>(null);
   const [authority, setAuthority] = useState(capabilities);
-  const [showLifecycle, setShowLifecycle] = useState(false);
   const refresh = () => { setMode(null); state.reload(); };
   if (authority !== capabilities && !state.error) { setAuthority(capabilities); refresh(); }
   if (!state.data) return <ResourceState error={state.error} reload={refresh} />;
@@ -34,6 +35,11 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
   const can = (code: string) => Boolean(capabilities && hasBusinessAccess(capabilities, code));
   const currentRead = (granted: boolean, code: string) => granted && (!capabilities || can(code));
   const legacy = capabilities?.permissions_mode !== "GRANULAR";
+  const modeAllowed = mode === "edit" ? legacy && project.can_edit
+    : mode === "basics" ? project.can_edit_basics
+      : mode === "progress" ? project.can_update_progress
+        : mode === "reassign" ? project.can_reassign : mode === "void" ? project.can_void : true;
+  if (mode && !modeAllowed) setMode(null);
   const canViewAcceptance = currentRead(project.can_view_acceptance, "annotation.view_acceptance");
   const canCreateAcceptance = can("annotation.create_acceptance") && (capabilities?.permissions_mode === "GRANULAR" ? project.can_create_acceptance === true : project.status === "OPERATING" || (project.commercial_workflow_version === 2 && project.status === "PAUSED"));
   const financePermissions = {
@@ -56,16 +62,15 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
     : activeSection === "acceptances" ? canViewAcceptance || canCreateAcceptance ? <ProjectAcceptances capabilities={capabilities} canView={canViewAcceptance} canCreate={canCreateAcceptance} projectId={id} workflowVersion={project.commercial_workflow_version} projectSource={project} navigate={navigate} onChanged={refresh} onDenied={state.deny} /> : <PageState state="forbidden" />
     : activeSection === "finance" ? canViewFinance ? <ProjectFinance projectId={id} capabilities={capabilities} permissions={financePermissions} canManage={can("annotation.create_settlement_invoice")} canRecord={can("annotation.create_settlement_receipt")} canAllocate={can("annotation.allocate_settlement_receipt")} onDenied={state.deny} /> : <PageState state="forbidden" />
     : project.can_view_history ? <ProjectHistoryPanel projectId={id} onDenied={state.deny} /> : <PageState state="forbidden" />;
-  const risk = ({ LOW: "低", MEDIUM: "中", HIGH: "高" } as Record<string, string>)[project.risk_level ?? ""] ?? project.risk_level ?? "—";
   return <div className="project-detail-page pd-screen">
     <header className="pd-screen-bar">
       <div className="pd-screen-main">
         <Button className="pd-back" icon={<ArrowLeftOutlined aria-hidden />} onClick={() => navigate("/projects")}>返回项目列表</Button>
         <div className="pd-kicker">项目主库 · <CodeValue value={project.project_code} /></div>
-        <h1 id="page-title" tabIndex={-1}>{project.project_name}</h1>
+        <div className="pd-title-row"><h1 id="page-title" tabIndex={-1}>{project.project_name}</h1><EnumTag domain="project" value={project.status} />{activeSection === "overview" && <ProjectCompactStages project={project} navigate={navigate} onDenied={state.deny} />}</div>
       </div>
       <Space wrap className="pd-screen-actions">
-        {canUseLifecycle && section !== "stages" && <Button onClick={() => setShowLifecycle(current => !current)}>项目流转</Button>}
+        {canUseLifecycle && ["OPERATING", "PAUSED"].includes(project.status) && <ProjectLifecycle key={project.version} projectId={id} projectVersion={project.version} actions={lifecycleActions.filter(action => action === "PAUSE" || action === "RESUME")} onChanged={refresh} onDenied={state.deny} />}
         {["WAITING_QUOTE", "QUOTING"].includes(project.status) && <Button onClick={() => navigate(`/quotations/${id}`)}>{project.can_edit ? "提交项目报价" : "查看项目报价"}</Button>}
         {project.can_view_history && <Button icon={<HistoryOutlined aria-hidden />} onClick={() => navigate(paths.history)}>状态记录</Button>}
         {legacy && project.can_edit && <Button type="primary" icon={<EditOutlined aria-hidden />} onClick={() => setMode("edit")}>编辑资料</Button>}
@@ -75,15 +80,15 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
       </Space>
     </header>
     <section className="pd-hero" aria-label="项目摘要">
-      <div className="pd-hero-head"><div><div className="pd-customer">{project.customer_name} · {project.business_type || "未填写任务类型"} · {project.confidentiality_level || "未填写密级"}</div><p>主项目：{project.parent ? `${project.parent.project_code} · ${project.parent.project_name}` : "—"}</p></div><EnumTag domain="project" value={project.status} /></div>
-      <dl className="pd-stats"><div><dt>PM</dt><dd>{project.pm_name || "—"}</dd></div><div><dt>开始日期</dt><dd>{project.started_on || "—"}</dd></div><div><dt>风险等级</dt><dd>{risk}</dd></div><div><dt>人效</dt><dd className="pd-unavailable">暂未接入</dd></div></dl>
+      <div className="pd-hero-head"><div><div className="pd-customer"><strong>{project.customer_name}</strong><EnumTag domain="businessType" value={project.business_type} /><EnumTag domain="security" value={project.confidentiality_level} /></div><p>主项目：{project.parent ? `${project.parent.project_code} · ${project.parent.project_name}` : "无主项目"}</p></div></div>
+      <dl className="pd-stats"><div><dt>PM</dt><dd>{project.pm_name || "未填写"}</dd></div><div><dt>开始日期</dt><dd>{project.started_on || "未填写"}</dd></div><div><dt>风险等级</dt><dd>{projectRisk(project.risk_level)}</dd></div><div><dt>人效</dt><dd className="pd-unavailable">暂未接入</dd></div></dl>
     </section>
-    {canUseLifecycle && (section === "stages" || showLifecycle || !legacy || !capabilities) && <div className="pd-lifecycle"><ProjectLifecycle projectId={id} projectVersion={project.version} executionPlan={project.execution_plan} actions={lifecycleActions} onChanged={refresh} onDenied={state.deny} /></div>}
+    {canUseLifecycle && (project.commercial_workflow_version === 1 || !legacy || !["OPERATING", "PAUSED"].includes(project.status)) && <div className="pd-lifecycle"><ProjectLifecycle key={project.version} projectId={id} projectVersion={project.version} executionPlan={project.execution_plan} actions={lifecycleActions.filter(action => action !== "PAUSE" && action !== "RESUME")} onChanged={refresh} onDenied={state.deny} /></div>}
     <div className="pd-page-content">
       {activeSection !== "overview" && <Button className="pd-back" icon={<ArrowLeftOutlined aria-hidden />} onClick={() => navigate(base)}>返回项目详情</Button>}
       {content}
     </div>
-    <Modal title={mode === "basics" ? "维护基础资料" : mode === "progress" ? "更新项目进展" : mode === "reassign" ? "改派 PM" : "作废项目"} open={Boolean(mode)} footer={null} onCancel={() => setMode(null)} destroyOnHidden width={640}>
+    <Modal title={mode === "edit" ? "编辑项目资料" : mode === "basics" ? "维护基础资料" : mode === "progress" ? "更新项目进展" : mode === "reassign" ? "改派 PM" : "作废项目"} open={Boolean(mode)} footer={null} onCancel={() => setMode(null)} destroyOnHidden width={mode === "edit" || mode === "basics" ? 880 : 640}>
       {mode === "edit" || mode === "basics" || mode === "progress" ? <ProjectEdit project={project} category={mode === "edit" ? undefined : mode} manageAll={manageAll} onSaved={refresh} onDenied={state.deny} onCancel={() => setMode(null)} /> : mode && <ProjectAction project={project} action={mode} onSaved={refresh} onDenied={state.deny} onCancel={() => setMode(null)} />}
     </Modal>
   </div>;

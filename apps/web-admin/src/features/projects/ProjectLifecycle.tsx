@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Alert, App, Button, Checkbox, Form, Input, Modal, Space } from "antd";
 import { erpApi } from "../../shared/api/client";
 import { ApiError, result, type Schema } from "./api";
@@ -7,34 +7,40 @@ type Command = Schema["DeliveryAction"]["action"];
 const labels: Record<Command, string> = {
   ESTABLISH: "", START: "开始执行", FINAL_REVIEW: "发起最终验收",
   REOPEN: "退回执行", SETTLE: "进入结算", CLOSE: "确认结项",
-  PAUSE: "暂停执行", RESUME: "恢复执行", UPDATE_PLAN: "补充执行计划",
+  PAUSE: "项目暂停", RESUME: "项目恢复", UPDATE_PLAN: "补充执行计划",
 };
 const urlRules = [{ required: true, message: "请填写资料链接" }, { type: "url" as const, message: "请填写有效的 HTTP(S) 链接" }];
 
 export function ProjectLifecycle({ projectId, projectVersion, executionPlan = "", onChanged, onDenied, actions }: { actions: readonly Command[]; projectVersion: number; executionPlan?: string; projectId: number; onChanged: () => void; onDenied: (error: Error) => void }) {
   const [command, setCommand] = useState<Command | null>(null);
   const [saving, setSaving] = useState(false);
+  const pending = useRef(false);
   const [error, setError] = useState("");
   const [form] = Form.useForm<Schema["DeliveryAction"]>();
   const { message } = App.useApp();
   if (command && !actions.includes(command)) setCommand(null);
-  const submit = async (values: Schema["DeliveryAction"]) => {
-    if (!command || !actions.includes(command) || saving) return;
+  const submit = async (values: Partial<Schema["DeliveryAction"]>, action = command) => {
+    if (!action || !actions.includes(action) || pending.current) return;
+    pending.current = true;
     setSaving(true); setError("");
     try {
       await result(erpApi.POST("/api/v1/annotation-projects/projects/{project_id}/delivery-action", {
         params: { path: { project_id: projectId } },
-        body: { ...values, action: command, version: projectVersion },
+        body: { reason: "", internal_approval_url: "", customer_confirmation_url: "", archive_url: "", scope_complete: false, project_plan: "", ...values, action, version: projectVersion },
       }));
       message.success("项目状态已更新"); setCommand(null); onChanged();
     } catch (caught) {
       if (caught instanceof ApiError && [401, 403, 404].includes(caught.status)) { onDenied(caught); setCommand(null); }
       else setError(caught instanceof Error ? caught.message : "操作失败，请重试");
-    } finally { setSaving(false); }
+    } finally { pending.current = false; setSaving(false); }
   };
   return <>
+    {error && !command && <Alert type="error" title={error} />}
     <Space wrap>{actions.map((action) => {
-      return labels[action] ? <Button key={action} onClick={() => { form.resetFields(); setError(""); setCommand(action); }}>{labels[action]}</Button> : null;
+      return labels[action] ? <Button key={action} disabled={saving} onClick={() => {
+        if (action === "PAUSE" || action === "RESUME") { void submit({}, action); return; }
+        form.resetFields(); setError(""); setCommand(action);
+      }}>{labels[action]}</Button> : null;
     })}</Space>
     <Modal title={command ? labels[command] : "项目流转"} open={Boolean(command)} onCancel={() => !saving && setCommand(null)} onOk={() => form.submit()} confirmLoading={saving} destroyOnHidden>
       <Form form={form} layout="vertical" onFinish={submit}>

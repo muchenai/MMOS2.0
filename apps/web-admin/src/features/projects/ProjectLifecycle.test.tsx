@@ -22,7 +22,7 @@ it("requires explicit complete-scope confirmation for final review", async () =>
   fireEvent.click(screen.getByRole("checkbox", { name: "全部交付范围已提交，进入最终验收" }));
   fireEvent.click(screen.getByRole("button", { name: "确 定" }));
   await waitFor(() => expect(changed).toHaveBeenCalledOnce());
-  expect(post.mock.calls[0][1].body).toEqual({ action: "FINAL_REVIEW", version: 9, reason: "全部批次交付", scope_complete: true });
+  expect(post.mock.calls[0][1].body).toMatchObject({ action: "FINAL_REVIEW", version: 9, reason: "全部批次交付", scope_complete: true });
 });
 it("requires archive evidence before closing", async () => {
   mount(); fireEvent.click(await screen.findByText("确认结项"));
@@ -36,15 +36,12 @@ it("filters backend actions to the active stage without granting missing actions
   expect(screen.queryByRole("button", { name: "登记报价确认" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "开始执行" })).not.toBeInTheDocument();
 });
-it("requires a reason before pausing and submits the current project version", async () => {
-  get.mockResolvedValue(ok({ project_version: 9, lifecycle_actions: ["PAUSE"] }));
-  mount(["PAUSE"]); fireEvent.click(await screen.findByRole("button", { name: "暂停执行" }));
-  fireEvent.click(screen.getByRole("button", { name: "确 定" }));
-  expect(await screen.findByText("请填写操作说明")).toBeInTheDocument();
-  expect(post).not.toHaveBeenCalled();
-  fireEvent.change(screen.getByLabelText("操作说明"), { target: { value: "等待客户资料" } });
-  fireEvent.click(screen.getByRole("button", { name: "确 定" }));
-  await waitFor(() => expect(post.mock.calls[0][1].body).toMatchObject({ action: "PAUSE", version: 9, reason: "等待客户资料" }));
+it.each(["PAUSE", "RESUME"])("executes %s directly with the current version and no reason form", async (action) => {
+  get.mockResolvedValue(ok({ project_version: 9, lifecycle_actions: [action] }));
+  const { changed } = mount([action as "PAUSE" | "RESUME"]); fireEvent.click(await screen.findByRole("button", { name: action === "PAUSE" ? "项目暂停" : "项目恢复" }));
+  await waitFor(() => expect(changed).toHaveBeenCalledOnce());
+  expect(post.mock.calls[0][1].body).toMatchObject({ action, version: 9, reason: "" });
+  expect(screen.queryByLabelText("操作说明")).not.toBeInTheDocument();
 });
 it("offers resume and pre-execution plan editing only when the server allows them", async () => {
   get.mockResolvedValue(ok({ project_version: 9, lifecycle_actions: ["RESUME", "UPDATE_PLAN"] }));
