@@ -3,5 +3,8 @@ packages:
   - packages/*
   - tests/e2e
 
+# pnpm 为仓库脚本使用固定运行时，不修改系统 Node 或正在运行的服务。
+useNodeVersion: 22.22.2
+
 onlyBuiltDependencies:
   - esbuild

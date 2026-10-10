@@ -3,7 +3,7 @@
   "private": true,
   "packageManager": "pnpm@10.27.0",
   "engines": {
-    "node": "22.21.1",
+    "node": "22.22.2",
     "pnpm": "10.27.0"
   },
   "scripts": {
@@ -11,6 +11,8 @@
     "lint": "pnpm -r --if-present lint",
     "build:web": "pnpm --filter @mmos/web-admin build",
     "test:web": "pnpm --filter @mmos/web-admin test",
+    "test:web:changed": "pnpm --filter @mmos/web-admin test:changed",
+    "test:web:profile": "pnpm --filter @mmos/web-admin test:profile",
     "test:e2e": "pnpm --filter @mmos/e2e test",
     "test:e2e:project": "uv run --project apps/erp-server python tests/e2e/run-project-e2e.py",
     "openapi:export": "cd apps/erp-server && uv run python scripts/export_openapi.py --output ../../contracts/openapi/schema.json",

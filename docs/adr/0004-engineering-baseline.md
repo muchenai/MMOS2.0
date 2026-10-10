@@ -10,6 +10,7 @@
 ## Decision
 
 - Node.js固定为22.21.1，pnpm固定为10.27.0，生产前端镜像使用相同Node版本。
+  2026-10-10 的 Node 补丁版本变更见 ADR-0007，当前统一为22.22.2。
 - Python固定为3.13.13，uv固定为0.11.14；依赖由`uv.lock`管理。
 - Vite升级并固定为7.3.6；PostgreSQL所有环境统一使用18主版本。
 - `/health/live`只表示Django进程存活；`/health/ready`实际检查PostgreSQL和Redis。

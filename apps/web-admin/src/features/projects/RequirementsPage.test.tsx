@@ -246,7 +246,10 @@ it("reuses its claim key after a failed attempt", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "发起立项申请" }));
   expect(await screen.findByText("需求已更新，请刷新后重试")).toBeInTheDocument();
   expect(navigate).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "发起立项申请" }));
+  // 已结束 loading 的按钮可能仍带退出动画图标；按稳定业务文案匹配，保留重试结果校验。
+  const retry = screen.getByRole("button", { name: /发起立项申请$/ });
+  expect(retry).toBeEnabled();
+  fireEvent.click(retry);
   await waitFor(() => expect(navigate).toHaveBeenCalledWith("/applications/9"));
   expect(post.mock.calls[1][1].body.idempotency_key).toBe(post.mock.calls[0][1].body.idempotency_key);
 });
@@ -413,7 +416,9 @@ it("reuses the claim key when the PM retries after a network failure", async () 
 
   fireEvent.click(await screen.findByRole("button", { name: "发起立项申请" }));
   expect(await screen.findByText("网络中断")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "发起立项申请" }));
+  const retry = screen.getByRole("button", { name: /发起立项申请$/ });
+  expect(retry).toBeEnabled();
+  fireEvent.click(retry);
   await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
   expect(post.mock.calls[1][1].body.idempotency_key).toBe(post.mock.calls[0][1].body.idempotency_key);
   await waitFor(() => expect(navigate).toHaveBeenCalledWith("/applications/9"));
@@ -433,7 +438,9 @@ it("renders and reuses a claim key without randomUUID", async () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "发起立项申请" }));
     expect(await screen.findByText("网络中断")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "发起立项申请" }));
+    const retry = screen.getByRole("button", { name: /发起立项申请$/ });
+    expect(retry).toBeEnabled();
+    fireEvent.click(retry);
     await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
     const firstKey = post.mock.calls[0][1].body.idempotency_key;
     expect(firstKey).toMatch(/^claim-2-[0-9a-f]+$/);
