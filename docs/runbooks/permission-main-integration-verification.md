@@ -186,3 +186,43 @@ broad test failures and the existing build warning remain disclosed. This is a
 local merge commit handoff, not a successful publication gate or final all-green
 claim. Controller review and any authorized bounded repair precede remote updates;
 this task performed no push or deployment.
+
+## Review repair round 1 — 2026-10-10
+
+Base local merge: `26c5b3bfd42b814887a328040659d69baf1c0e00`. The review's sole
+Important finding was incomplete LEGACY workflow evidence, not a confirmed product
+filter defect. A pre-armed barrier now matches only the actual UI-triggered GET
+`/api/v1/annotation-projects/projects` with empty/absent search, absent status,
+offset 0 and current limit 20. It asserts HTTP 200 and successful `finished()`, then
+checks the returned items include this case's child and exclude its parent. It does
+not require count 1 after clearing. Sanitized request start/finish/failure evidence
+contains no headers, session, full query or business fields. All original downstream
+column, history, CSRF, basics, progress, reassignment and session-loss assertions
+remain. Their current labels and response contracts were checked before running.
+
+Only one covering run was authorized and executed:
+`uv run --project apps/erp-server python tests/e2e/run-project-e2e.py --mode LEGACY project-workflow.spec.ts --grep 'real ERP forms'`.
+Exit 1, 1 failed / 57.3s. Clear request started at 77ms, finished at 6828ms; at
+6975ms the parsed HTTP 200 body had count 6, child included and parent excluded.
+No matching-request error was emitted. The original child-row assertion then
+passed, as did applying the hidden customer column. This completes the previous
+clear-filter evidence gap; it does not establish every later scenario assertion.
+
+New failure is at `project-workflow.spec.ts:257:72`: after `page.reload()`,
+`项目阶段` columnheader was absent for the unchanged 5000ms assertion. Snapshot
+shows the list's loading skeleton, not a loaded table with a missing column. The
+reload's completed projects GET is absent from the retained log. The immediately
+preceding customer-header count-0 check can pass during loading, so persisted column
+configuration is still not proven. History/CSRF/basics/progress/reassignment and
+final session-loss checks were not reached. No production request/render bug is
+established by this snapshot. No additional run, sleep, timeout change or production
+edit was made. A further endpoint-bound reload barrier needs controller direction;
+the overall LEGACY publication gate remains incomplete.
+
+Owned database `erp_e2e_bf9ef10db3c944c5890e95cafa681c4c` was dropped in finally and
+the runner verified absence. Exact task ownership/credential directory was removed;
+the final read-only ownership audit includes this seventh browser name. Raw log is
+`browser-legacy-review-round1.log` in the new ignored task workspace. Prior broad
+and targeted counters are unchanged; there was no full-suite rerun. This round
+changes only the E2E evidence barrier and documentation and is committed locally
+for review, with no primary checkout/business database/port4175/push operations.

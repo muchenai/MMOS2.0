@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Page, type Request } from "@playwright/test";
 
 const base = "/api/v1/annotation-projects/";
 type Role = "admin" | "pmo" | "pm1" | "pm2" | "outsider";
@@ -206,7 +206,47 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
     await choose(pm1.page, "项目状态", "报价中");
     expect((await (await filtered).json()).count).toBe(0);
     await expect(pm1.page.getByText("没有符合条件的项目")).toBeVisible();
-    await pm1.page.getByRole("button", { name: "清除条件" }).click();
+    const clearStartedAt = Date.now();
+    const isClearedList = (request: Request) => {
+      const url = new URL(request.url());
+      return request.method() === "GET" && url.pathname === `${base}projects`
+        && !url.searchParams.get("search") && !url.searchParams.has("status")
+        && url.searchParams.get("offset") === "0" && url.searchParams.get("limit") === "20";
+    };
+    const logClear = (phase: string, request: Request, error?: string) => {
+      if (!isClearedList(request)) return;
+      console.log("clear-filter evidence", JSON.stringify({
+        phase, elapsed_ms: Date.now() - clearStartedAt, method: request.method(),
+        path: `${base}projects`, search_empty: true, status_absent: true, offset: 0, limit: 20,
+        ...(error ? { network_error: /^[\w:]+$/.test(error) ? error : "request failed" } : {}),
+      }));
+    };
+    const clearRequestStarted = (request: Request) => logClear("request-start", request);
+    const clearRequestFinished = (request: Request) => logClear("request-finished", request);
+    const clearRequestFailed = (request: Request) => logClear("request-failed", request, request.failure()?.errorText);
+    pm1.page.on("request", clearRequestStarted);
+    pm1.page.on("requestfinished", clearRequestFinished);
+    pm1.page.on("requestfailed", clearRequestFailed);
+    // Arm before the actual UI action; a direct API read cannot certify this reload.
+    const cleared = pm1.page.waitForResponse(response => isClearedList(response.request()));
+    try {
+      await pm1.page.getByRole("button", { name: "清除条件" }).click();
+      const response = await cleared;
+      expect(response.status()).toBe(200);
+      expect(await response.finished()).toBeNull();
+      const body = await response.json();
+      const ids = body.items.map((item: { project_id: number }) => item.project_id);
+      console.log("clear-filter evidence", JSON.stringify({
+        phase: "response-body", elapsed_ms: Date.now() - clearStartedAt, status: response.status(),
+        count: body.count, child_included: ids.includes(child.id), parent_excluded: !ids.includes(parent.id),
+      }));
+      expect(ids).toContain(child.id);
+      expect(ids).not.toContain(parent.id);
+    } finally {
+      pm1.page.off("request", clearRequestStarted);
+      pm1.page.off("requestfinished", clearRequestFinished);
+      pm1.page.off("requestfailed", clearRequestFailed);
+    }
     await expect(pm1.page.getByRole("row", { name: /合成子项目/ })).toBeVisible();
     await pm1.page.getByRole("button", { name: "列配置" }).click();
     await pm1.page.getByRole("checkbox", { name: "客户" }).uncheck();
