@@ -8,9 +8,21 @@ from .use_cases.trial_resource_dispatch import RetryableTrialResourceDispatchErr
 from .use_cases.trial_resource_processing import RetryableInboxProcessingError
 
 
-@shared_task(bind=True, autoretry_for=(Exception,), retry_backoff=True, max_retries=3)
+@shared_task(bind=True, max_retries=0)
 def build_directory_preview_task(self, batch_id: int):
+    # 永久退役返回 503，不对旧 JSON 任务反复重试。
     return services.build_directory_preview(batch_id).pk
+
+
+@shared_task(max_retries=0)
+def read_directory_preview_task(batch_id: int):
+    # 仅结构化读取预览；失败留痕后需新建预览，不自动重试永久权限/版本错误。
+    services.read_directory_preview(batch_id)
+
+
+@shared_task(max_retries=0)
+def recover_directory_previews_task():
+    return services.recover_directory_previews()
 
 
 @shared_task(bind=True, autoretry_for=(Exception,), retry_backoff=True, max_retries=3)

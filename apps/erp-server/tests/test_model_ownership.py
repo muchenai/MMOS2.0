@@ -9,9 +9,20 @@ from django.db.migrations.state import ModelState
 from django.db.migrations.writer import MigrationWriter
 from tests.architecture.ownership_manifest import BASELINE, OWNERSHIP
 
-# Approved V1/P1 work authorizes these additive fields only. Every frozen original field and
-# migration still must match; unrelated additions/removals remain a failure.
+# Approved project/organization-sync work authorizes these additive fields only.
+# Every frozen original field and migration still must match; unrelated changes fail.
 V1_ADDITIONS = {
+    "User": {"is_integration_principal"},
+    "FeishuTenant": {"tenant_key", "name"},
+    "IntegrationSyncFailure": {
+        "batch",
+        "item",
+        "event",
+        "attempt_no",
+        "error_code",
+        "retryable",
+        "occurred_at",
+    },
     "PersonnelChange": {
         "person",
         "assignment",
@@ -169,6 +180,18 @@ V1_ADDITIONS = {
         "processed_at",
     },
     "IntegrationSyncBatch": {
+        "schema_version",
+        "config",
+        "config_version",
+        "request_key",
+        "tenant",
+        "app_id",
+        "direction",
+        "version",
+        "preview_digest",
+        "authorization_version",
+        "master_data_digest",
+        "completed_at",
         "mode",
         "tenant_key",
         "requested_by",

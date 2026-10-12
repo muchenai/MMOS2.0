@@ -15,7 +15,13 @@ from modules.iam.models import AuthorizationBinding, PermissionScope, ProjectAut
 from ..models import Organization, Position
 from ..schemas import DepartmentCommandInput
 from ..types import DepartmentCommand
-from .resource_validation import active_company, check_owned, check_version, operation_guard
+from .department_authorization import (
+    department_guard,
+    parent_in_scope,
+    subtree_ids,
+    visible_department,
+)
+from .resource_validation import active_company, check_owned, check_version
 
 
 def _parent(company, parent_id, department):
@@ -64,24 +70,18 @@ def save_department(actor, command: DepartmentCommand, department_id=None):
     from ..services import lock_structure_mutation
 
     lock_structure_mutation()
-    return _save_department(actor, command, department_id, operation_guard(actor))
+    return _save_department(actor, command, department_id, department_guard(actor))
 
 
-def _save_department(actor, command, department_id, require):
+def _save_department(actor, command, department_id, guard):
     from modules.iam.services import advance_authorization_revision
 
-    require("create_department" if department_id is None else "view_departments")
+    scope, require, validate = guard
+    scope("create_department" if department_id is None else "view_departments")
     if not isinstance(command, DepartmentCommand):
         raise HttpError(422, "部门维护必须使用明确的公司命令")
     data = validated(DepartmentCommandInput, asdict(command))
-    department = (
-        get_object_or_404(
-            Organization.objects.select_for_update().filter(organization_type="DEPARTMENT"),
-            pk=department_id,
-        )
-        if department_id is not None
-        else None
-    )
+    department = visible_department(scope, department_id) if department_id is not None else None
     company = active_company(data["company_id"])
     check_owned(department, company)
     check_version(department, data["expected_version"])
@@ -110,12 +110,27 @@ def _save_department(actor, command, department_id, require):
             ("status", "set_department_status"),
         ):
             if field in changed:
-                require(operation)
+                require(operation, [department.pk])
         if not changed:
             return department
     elif after["status"] != "ACTIVE":
-        require("set_department_status")
+        parent_in_scope(scope("set_department_status"), data["parent_id"], company_id=company.pk)
+    if department is None:
+        parent_in_scope(scope("create_department"), data["parent_id"], company_id=company.pk)
+        parent_in_scope(scope("view_departments"), data["parent_id"], company_id=company.pk)
+    elif "parent_id" in changed:
+        affected = subtree_ids(department)
+        require("reparent_department", affected)
+        require("view_departments", affected)
+        parent_in_scope(scope("reparent_department"), data["parent_id"], company_id=company.pk)
+        parent_in_scope(scope("view_departments"), data["parent_id"], company_id=company.pk)
     parent = _parent(company, after["parent_id"], department)
+    if department and changed & {"parent_id", "status"}:
+        if "status" in changed:
+            affected = subtree_ids(department)
+            require("set_department_status", affected)
+            require("view_departments", affected)
+        validate(department.pk, parent_id=parent.pk, status=after["status"])
     if department and department.status == "ACTIVE" and after["status"] == "INACTIVE":
         _check_deactivation(department)
     if department is None:
@@ -167,12 +182,8 @@ def update_department(
     from ..services import lock_structure_mutation
 
     lock_structure_mutation()
-    require = operation_guard(actor)
-    require("view_departments")
-    row = get_object_or_404(
-        Organization.objects.select_for_update().filter(organization_type="DEPARTMENT"),
-        pk=department_id,
-    )
+    guard = department_guard(actor)
+    row = visible_department(guard[0], department_id)
     if row.company_id != company_id:
         raise HttpError(409, "公司归属缺失或冲突，请使用明确的升级回填清单处理")
     return _save_department(
@@ -185,5 +196,5 @@ def update_department(
             expected_version,
         ),
         department_id,
-        require,
+        guard,
     )

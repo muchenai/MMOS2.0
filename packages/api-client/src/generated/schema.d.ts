@@ -1740,6 +1740,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integrations/feishu/configs/{config_id}/mappings/departments/{department_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Save Department Mapping */
+        put: operations["modules_integration_api_save_department_mapping"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/feishu/configs/{config_id}/mappings/persons/{person_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Save Person Mapping */
+        put: operations["modules_integration_api_save_person_mapping"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/feishu/configs/{config_id}/mappings/positions/{position_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Save Position Mapping */
+        put: operations["modules_integration_api_save_position_mapping"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/feishu/configs/{config_id}/mappings/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Directory Mappings */
+        get: operations["modules_integration_api_directory_mappings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations/feishu/directory/batches": {
         parameters: {
             query?: never;
@@ -1826,6 +1894,40 @@ export interface paths {
         patch: operations["modules_integration_api_resolve_directory_department"];
         trace?: never;
     };
+    "/api/v1/integrations/feishu/directory/batches/{batch_id}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Directory Items */
+        get: operations["modules_integration_api_directory_items"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/feishu/directory/batches/{batch_id}/items/{item_id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Resolve Directory Sync Item */
+        patch: operations["modules_integration_api_resolve_directory_sync_item"];
+        trace?: never;
+    };
     "/api/v1/integrations/feishu/directory/batches/{batch_id}/items/{open_id}": {
         parameters: {
             query?: never;
@@ -1839,8 +1941,28 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Resolve Directory Item */
+        /**
+         * Resolve Directory Item
+         * @deprecated
+         */
         patch: operations["modules_integration_api_resolve_directory_item"];
+        trace?: never;
+    };
+    "/api/v1/integrations/feishu/directory/batches/{batch_id}/preflight": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preflight Directory Import */
+        post: operations["modules_integration_api_preflight_directory_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/integrations/files": {
@@ -3666,6 +3788,17 @@ export interface components {
             /** Project Version */
             project_version: number;
         };
+        /** DepartmentMappingInput */
+        DepartmentMappingInput: {
+            /** Config Version */
+            config_version: number;
+            /** Expected Version */
+            expected_version?: number | null;
+            /** External Id */
+            external_id: string;
+            /** Target Version */
+            target_version: number;
+        };
         /** DepartmentOption */
         DepartmentOption: {
             /** Company Id */
@@ -3713,6 +3846,10 @@ export interface components {
             account_sync?: {
                 [key: string]: unknown;
             } | null;
+            /** Config Id */
+            config_id?: number | null;
+            /** Config Version */
+            config_version?: number | null;
             /** Confirmed At */
             confirmed_at: string | null;
             /** Confirmed By Id */
@@ -3724,6 +3861,8 @@ export interface components {
             created_at: string;
             /** Departments */
             departments: components["schemas"]["DepartmentPreview"][];
+            /** Direction */
+            direction?: string | null;
             /** Error Code */
             error_code: string;
             /** Id */
@@ -3732,8 +3871,28 @@ export interface components {
             items: components["schemas"]["UserPreview"][];
             /** Mode */
             mode: string;
+            /**
+             * Preview Digest
+             * @default
+             */
+            preview_digest: string;
+            /**
+             * Read Only
+             * @default true
+             */
+            read_only: boolean;
             /** Requested By Id */
             requested_by_id: number | null;
+            /**
+             * Restricted
+             * @default false
+             */
+            restricted: boolean;
+            /**
+             * Schema Version
+             * @default 1
+             */
+            schema_version: number;
             /** Scope */
             scope: {
                 [key: string]: unknown;
@@ -3746,6 +3905,89 @@ export interface components {
             };
             /** Tenant Key */
             tenant_key: string;
+            /**
+             * Version
+             * @default 1
+             */
+            version: number;
+        };
+        /** DirectoryDecisionOut */
+        DirectoryDecisionOut: {
+            /** Batch Id */
+            batch_id: number;
+            item: components["schemas"]["SyncItemOut"];
+            /** Preview Digest */
+            preview_digest: string;
+            /** Version */
+            version: number;
+        };
+        /** DirectoryEvidenceInput */
+        DirectoryEvidenceInput: {
+            /** Expected Version */
+            expected_version: number;
+            /** Preview Digest */
+            preview_digest: string;
+        };
+        /** DirectoryItemDecisionInput */
+        DirectoryItemDecisionInput: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "APPLY" | "KEEP" | "SKIP";
+            /** Expected Version */
+            expected_version: number;
+            /** Item Version */
+            item_version: number;
+            /** Preview Digest */
+            preview_digest: string;
+        };
+        /** DirectoryItemValues */
+        DirectoryItemValues: {
+            /** Department Id */
+            department_id?: number | null;
+            /** Employee No */
+            employee_no?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Parent Id */
+            parent_id?: number | null;
+            /** Position Id */
+            position_id?: number | null;
+        };
+        /** DirectoryPreflightOut */
+        DirectoryPreflightOut: {
+            /** Batch Id */
+            batch_id: number;
+            /** Blocked Reasons */
+            blocked_reasons: string[];
+            /**
+             * Can Confirm
+             * @default false
+             * @constant
+             */
+            can_confirm: false;
+            /**
+             * Execution Enabled
+             * @default false
+             * @constant
+             */
+            execution_enabled: false;
+            /** Preparation Passed */
+            preparation_passed: boolean;
+            /** Preview Digest */
+            preview_digest: string;
+            /** Version */
+            version: number;
+        };
+        /** DirectoryPreviewInput */
+        DirectoryPreviewInput: {
+            /** Config Id */
+            config_id: number;
+            /** Config Version */
+            config_version: number;
+            /** Idempotency Key */
+            idempotency_key: string;
         };
         /** Error */
         Error: {
@@ -3927,6 +4169,34 @@ export interface components {
             /** Ok */
             ok: boolean;
         };
+        /** MappingOut */
+        MappingOut: {
+            /** Config Version */
+            config_version: number;
+            /** Employee No */
+            employee_no: string | null;
+            /** External Value */
+            external_value: string;
+            /** External Value Type */
+            external_value_type: string;
+            /** Id */
+            id: number;
+            /** Kind */
+            kind: string;
+            /** Target Id */
+            target_id: number;
+            /** Target Name */
+            target_name: string;
+            /** Version */
+            version: number;
+        };
+        /** MappingPage */
+        MappingPage: {
+            /** Items */
+            items: components["schemas"]["MappingOut"][];
+            /** Total */
+            total: number;
+        };
         /** NoticeReadOut */
         NoticeReadOut: {
             /** Ok */
@@ -4107,6 +4377,23 @@ export interface components {
             /** Items */
             items: components["schemas"]["PersonLinkOption"][];
         };
+        /** PersonMappingInput */
+        PersonMappingInput: {
+            /** Config Version */
+            config_version: number;
+            /** Employee No */
+            employee_no: string;
+            /** Expected Version */
+            expected_version?: number | null;
+            /** Open Id */
+            open_id: string;
+            /** Target Version */
+            target_version: number;
+            /** Union Id */
+            union_id?: string | null;
+            /** User Id */
+            user_id?: string | null;
+        };
         /** PersonOut */
         PersonOut: {
             /** Employee No */
@@ -4191,6 +4478,23 @@ export interface components {
              * @enum {string}
              */
             status: "ACTIVE" | "INACTIVE";
+        };
+        /** PositionMappingInput */
+        PositionMappingInput: {
+            /** Config Version */
+            config_version: number;
+            /** Expected Version */
+            expected_version?: number | null;
+            /** External Value */
+            external_value: string;
+            /**
+             * External Value Type
+             * @default JOB_TITLE
+             * @constant
+             */
+            external_value_type: "JOB_TITLE";
+            /** Target Version */
+            target_version: number;
         };
         /** PositionOut */
         PositionOut: {
@@ -5848,6 +6152,110 @@ export interface components {
             /** Reason */
             reason: string;
             to_status: components["schemas"]["ProjectStatus"];
+        };
+        /** SyncItemOut */
+        SyncItemOut: {
+            /** Action */
+            action: string;
+            /** Attempt Count */
+            attempt_count: number;
+            /** Batch Id */
+            batch_id: number;
+            before_values?: components["schemas"]["DirectoryItemValues"] | null;
+            /**
+             * Classification
+             * @default
+             */
+            classification: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Decided At */
+            decided_at?: string | null;
+            /** Decided By Id */
+            decided_by_id?: number | null;
+            /**
+             * Decision
+             * @default
+             */
+            decision: string;
+            /** Employee No */
+            employee_no: string | null;
+            /** Entity Kind */
+            entity_kind: string;
+            /** Error Code */
+            error_code: string;
+            /** Expected Version */
+            expected_version: number | null;
+            /** External Id */
+            external_id: string;
+            /** Id */
+            id: number;
+            /** Item Key */
+            item_key: string;
+            proposed_values?: components["schemas"]["DirectoryItemValues"] | null;
+            /** Status */
+            status: string;
+            /** Target Id */
+            target_id: number | null;
+            /** Target Name */
+            target_name: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+        };
+        /** SyncItemPage */
+        SyncItemPage: {
+            /** Items */
+            items: components["schemas"]["SyncItemOut"][];
+            /** Total */
+            total: number;
+        };
+        /** SyncPageQuery */
+        SyncPageQuery: {
+            /**
+             * Limit
+             * @default 20
+             */
+            limit: number;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+            /**
+             * Q
+             * @default
+             */
+            q: string;
+        };
+        /** SyncQuery */
+        SyncQuery: {
+            /** Entity Kind */
+            entity_kind?: ("PERSON" | "DEPARTMENT" | "POSITION") | null;
+            /**
+             * Limit
+             * @default 20
+             */
+            limit: number;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+            /**
+             * Q
+             * @default
+             */
+            q: string;
+            /** Status */
+            status?: ("PENDING" | "CONFLICT" | "READY" | "SKIPPED" | "PROCESSING" | "SUCCEEDED" | "FAILED" | "UNKNOWN_RESULT") | null;
         };
         /** TodoCount */
         TodoCount: {
@@ -13997,9 +14405,301 @@ export interface operations {
             };
         };
     };
-    modules_integration_api_directory_batches: {
+    modules_integration_api_save_department_mapping: {
         parameters: {
             query?: never;
+            header?: never;
+            path: {
+                config_id: number;
+                department_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DepartmentMappingInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MappingOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_integration_api_save_person_mapping: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                config_id: number;
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonMappingInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MappingOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_integration_api_save_position_mapping: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                config_id: number;
+                position_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PositionMappingInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MappingOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_integration_api_directory_mappings: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+                q?: string;
+            };
+            header?: never;
+            path: {
+                config_id: number;
+                kind: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MappingPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_integration_api_directory_batches: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+                q?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -14069,7 +14769,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DirectoryPreviewInput"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -14118,6 +14822,15 @@ export interface operations {
             };
             /** @description Unprocessable Content */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -14252,6 +14965,15 @@ export interface operations {
             };
             /** @description Unprocessable Content */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -14407,6 +15129,160 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_integration_api_directory_items: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+                q?: string;
+                status?: ("PENDING" | "CONFLICT" | "READY" | "SKIPPED" | "PROCESSING" | "SUCCEEDED" | "FAILED" | "UNKNOWN_RESULT") | null;
+                entity_kind?: ("PERSON" | "DEPARTMENT" | "POSITION") | null;
+            };
+            header?: never;
+            path: {
+                batch_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncItemPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_integration_api_resolve_directory_sync_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: number;
+                item_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DirectoryItemDecisionInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectoryDecisionOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     modules_integration_api_resolve_directory_item: {
@@ -14432,6 +15308,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DirectoryBatchOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_integration_api_preflight_directory_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DirectoryEvidenceInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectoryPreflightOut"];
                 };
             };
             /** @description Unauthorized */
@@ -14835,7 +15791,10 @@ export interface operations {
     };
     modules_organization_api_department_options: {
         parameters: {
-            query?: never;
+            query?: {
+                operation?: ("create_department" | "reparent_department") | null;
+                department_id?: number | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;

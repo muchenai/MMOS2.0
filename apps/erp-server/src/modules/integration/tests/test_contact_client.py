@@ -149,7 +149,7 @@ def test_list_directory_users_walks_scope_children_and_dedupes(settings_app):
                     "data": {
                         "department_ids": ["D1"],
                         "user_ids": ["ou_root"],
-                        "group_ids": ["g1"],
+                        "group_ids": [],
                         "has_more": False,
                     },
                 },

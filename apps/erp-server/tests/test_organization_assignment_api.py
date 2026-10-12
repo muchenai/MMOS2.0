@@ -76,7 +76,12 @@ def test_assignment_api_returns_history_and_current_person_fields(admin_client):
     assert people.json()["items"][0]["position_name"] == "工程师"
 
 
-def test_directory_preview_api_serializes_review_items(admin_client):
+@pytest.mark.parametrize("granular", [False, True])
+def test_legacy_directory_preview_does_not_expose_raw_review_items(admin_client, granular):
+    if granular:
+        from tests.granular_helpers import activate_granular_permissions
+
+        activate_granular_permissions()
     batch = IntegrationSyncBatch.objects.create(
         status="PREVIEW",
         mode="INITIAL",
@@ -113,9 +118,20 @@ def test_directory_preview_api_serializes_review_items(admin_client):
         },
     )
     response = admin_client.get(f"/api/v1/integrations/feishu/directory/batches/{batch.pk}")
+    if not granular:
+        assert response.status_code == 403, response.content
+        assert "ou-1" not in response.content.decode()
+        return
     assert response.status_code == 200, response.content
-    assert response.json()["summary"]["missing"] == 1
-    assert response.json()["items"][0]["decision"] == "REVIEW"
+    result = response.json()
+    assert result["id"] == batch.pk
+    assert result["schema_version"] == 1 and result["read_only"] is True
+    assert result["summary"] == {} and result["scope"] == {}
+    assert result["items"] == [] and result["departments"] == []
+    assert "ou-1" not in response.content.decode()
+    batch.refresh_from_db()
+    assert batch.details["summary"]["missing"] == 1
+    assert batch.details["items"][0]["decision"] == "REVIEW"
 
 
 def test_partial_master_updates_preserve_omitted_status_and_parent(admin_client):

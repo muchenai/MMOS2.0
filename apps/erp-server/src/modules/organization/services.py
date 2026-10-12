@@ -1,14 +1,15 @@
 """Organization structure services shared by API and integrations."""
 
 from django.core.exceptions import PermissionDenied
-from django.db import IntegrityError, connection, transaction
-from django.shortcuts import get_object_or_404
+from django.db import connection
 from ninja.errors import HttpError
 
-from .models import FeishuDepartmentMapping, Organization, Position
+from .models import Organization, Position
 from .use_cases.company_mapping import apply_company_mapping as apply_company_mapping
 from .use_cases.departments import save_department as save_department
 from .use_cases.departments import update_department as update_department
+from .use_cases.mappings import bind_feishu_department as bind_feishu_department
+from .use_cases.mappings import bind_feishu_position as bind_feishu_position
 from .use_cases.model_inventory import audit_organization_model as audit_organization_model
 from .use_cases.positions import save_position as save_position
 from .use_cases.positions import update_position as update_position
@@ -60,9 +61,18 @@ def list_positions(actor):
     return list(Position.objects.select_related("company").order_by("position_id"))
 
 
-def department_options(actor):
-    """公司级维护选项；局部任职只通过 HR 按人员授权的选项入口。"""
+def department_options(actor, *, operation=None, department_id=None):
+    """明确动作返回读写交集选项；无动作的旧入口仅接受公司级全量权限。"""
     from modules.iam.services import business_authorization_summary, business_permissions_enabled
+
+    if operation is not None:
+        from .use_cases.department_options import action_department_options
+
+        if operation not in {"create_department", "reparent_department"}:
+            raise HttpError(422, "不支持的部门维护操作")
+        return action_department_options(actor, operation, department_id)
+    if department_id is not None:
+        raise HttpError(422, "指定源部门时必须明确维护操作")
 
     if business_permissions_enabled():
         scopes = business_authorization_summary(actor, granular=True)["scopes"]
@@ -104,25 +114,3 @@ def department_options(actor):
         for row in rows
         if row.pk == company.pk or company_department_valid(row.pk, company.pk, context)
     ]
-
-
-@transaction.atomic
-def bind_feishu_department(external_id, organization, tenant_key):
-    """Bind an external department once; never silently reassign an existing mapping."""
-    external_id = str(external_id).strip()
-    tenant_key = str(tenant_key).strip()
-    if not external_id or not tenant_key or len(external_id) > 128 or len(tenant_key) > 128:
-        raise HttpError(422, "飞书部门 ID 和租户标识不能为空或超长")
-    organization = get_object_or_404(Organization, pk=organization.pk)
-    try:
-        with transaction.atomic():
-            mapping, _ = FeishuDepartmentMapping.objects.get_or_create(
-                tenant_key=tenant_key,
-                external_id=external_id,
-                defaults={"organization": organization},
-            )
-    except IntegrityError:
-        raise HttpError(409, "部门已有其他飞书映射") from None
-    if mapping.organization_id != organization.pk:
-        raise HttpError(409, "飞书部门 ID 已映射其他部门")
-    return mapping

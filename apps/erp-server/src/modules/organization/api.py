@@ -1,3 +1,5 @@
+from typing import Literal
+
 from ninja import Router
 
 from erp_server.business import ERRORS
@@ -43,8 +45,14 @@ def departments(request):
 
 
 @router.get("department-options", response={200: list[DepartmentOption], **ERRORS})
-def department_options(request):
-    return services.department_options(request.auth)
+def department_options(
+    request,
+    operation: Literal["create_department", "reparent_department"] | None = None,
+    department_id: int | None = None,
+):
+    return services.department_options(
+        request.auth, operation=operation, department_id=department_id
+    )
 
 
 @router.post("departments", response={200: OrganizationOut, **ERRORS})

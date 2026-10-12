@@ -119,10 +119,11 @@ def test_complete_batch_endpoint_syncs_accounts_once(administrator):
     session.save()
     path = f"/api/v1/integrations/feishu/directory/batches/{batch.pk}/accounts"
     response = client.post(path)
-    assert response.status_code == 200, response.content
-    assert response.json()["account_sync"]["people_linked"] == 1
-    assert client.post(path).json()["account_sync"] == response.json()["account_sync"]
-    assert UserPersonLink.objects.count() == 1
+    assert response.status_code == 503, response.content
+    assert client.post(path).status_code == 503
+    assert not UserPersonLink.objects.exists()
+    batch.refresh_from_db()
+    assert "account_sync" not in batch.details
 
 
 def test_account_sync_does_not_import_new_person_or_infer_assignment(administrator):
@@ -149,9 +150,11 @@ def test_account_sync_does_not_import_new_person_or_infer_assignment(administrat
             ],
         },
     )
-    result = confirm_directory_accounts(actor, batch.pk)
-    assert result.details["account_sync"]["people_imported"] == 0
-    assert result.details["account_sync"]["person_missing"] == 1
+    with pytest.raises(HttpError) as denied:
+        confirm_directory_accounts(actor, batch.pk)
+    assert denied.value.status_code == 503
+    batch.refresh_from_db()
+    assert "account_sync" not in batch.details
     assert not Person.objects.filter(employee_no="E2").exists()
     assert not LoginGrant.objects.filter(employee_no="E2").exists()
 
@@ -172,8 +175,11 @@ def test_review_items_do_not_receive_accounts(administrator):
             ],
         },
     )
-    result = confirm_directory_accounts(actor, batch.pk)
-    assert result.details["account_sync"]["review_required"] == 2
+    with pytest.raises(HttpError) as denied:
+        confirm_directory_accounts(actor, batch.pk)
+    assert denied.value.status_code == 503
+    batch.refresh_from_db()
+    assert "account_sync" not in batch.details
     assert not LoginGrant.objects.filter(employee_no__in=["E1", "E2"]).exists()
 
 
@@ -219,8 +225,10 @@ def test_new_person_without_position_requires_separate_hr_import(administrator):
             ],
         },
     )
-    result = confirm_directory_accounts(actor, batch.pk)
-    assert result.details["account_sync"]["people_imported"] == 0
-    assert result.details["account_sync"]["person_missing"] == 1
+    with pytest.raises(HttpError) as denied:
+        confirm_directory_accounts(actor, batch.pk)
+    assert denied.value.status_code == 503
+    batch.refresh_from_db()
+    assert "account_sync" not in batch.details
     assert not Person.objects.filter(employee_no="E3").exists()
     assert not LoginGrant.objects.filter(employee_no="E3").exists()

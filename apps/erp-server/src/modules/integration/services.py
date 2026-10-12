@@ -7,15 +7,21 @@ from .use_cases.approval_instances import (
     normalize_approval_instance,
 )
 from .use_cases.controlled_files import download_file, upload_file, validate_file_reference
+from .use_cases.directory_mappings import directory_mappings, save_directory_mapping
+from .use_cases.directory_queries import directory_batch, directory_items, recent_directory_batches
+from .use_cases.directory_resolution import preflight_directory_import, resolve_directory_sync_item
 from .use_cases.directory_review import (
     build_directory_preview,
     confirm_directory_accounts,
     confirm_directory_batch,
-    directory_batch,
-    recent_directory_batches,
     request_directory_sync,
     resolve_directory_department,
     resolve_directory_item,
+)
+from .use_cases.directory_snapshot import (
+    read_directory_preview,
+    recover_directory_previews,
+    request_directory_preview,
 )
 from .use_cases.events import ingest_feishu_approval_event, mark_approval_event_processing
 from .use_cases.trial_resource_dispatch import (
@@ -39,6 +45,14 @@ __all__ = [
     "confirm_directory_batch",
     "confirm_directory_accounts",
     "directory_batch",
+    "directory_items",
+    "resolve_directory_sync_item",
+    "preflight_directory_import",
+    "request_directory_preview",
+    "read_directory_preview",
+    "recover_directory_previews",
+    "directory_mappings",
+    "save_directory_mapping",
     "recent_directory_batches",
     "request_directory_sync",
     "resolve_directory_department",

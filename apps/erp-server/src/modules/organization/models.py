@@ -1,3 +1,4 @@
+from django.core.exceptions import ValidationError
 from django.db import models
 
 
@@ -70,6 +71,8 @@ class Position(models.Model):
 
 class FeishuDepartmentMapping(models.Model):
     mapping_id = models.BigAutoField(primary_key=True)
+    app_id = models.CharField(max_length=64, null=True, blank=True)
+    version = models.PositiveIntegerField(default=1)
     tenant_key = models.CharField(max_length=128)
     external_id = models.CharField(max_length=128)
     organization = models.ForeignKey(
@@ -80,12 +83,85 @@ class FeishuDepartmentMapping(models.Model):
     class Meta:
         constraints = [
             models.UniqueConstraint(
-                fields=["tenant_key", "external_id"], name="organization_feishu_external_unique"
+                fields=["tenant_key", "external_id"],
+                condition=models.Q(app_id__isnull=True),
+                name="organization_feishu_external_unique",
             ),
             models.UniqueConstraint(
-                fields=["tenant_key", "organization"], name="organization_feishu_org_unique"
+                fields=["tenant_key", "organization"],
+                condition=models.Q(app_id__isnull=True),
+                name="organization_feishu_org_unique",
+            ),
+            models.UniqueConstraint(
+                fields=["app_id", "tenant_key", "external_id"], name="dept_mapping_external_uq"
+            ),
+            models.UniqueConstraint(
+                fields=["app_id", "tenant_key", "organization"], name="dept_mapping_local_uq"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(app_id__isnull=True)
+                | models.Q(
+                    app_id__regex=r"^\S+$",
+                    tenant_key__regex=r"^\S+$",
+                    external_id__regex=r"^\S+$",
+                ),
+                name="dept_mapping_scope_valid",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(version__gte=1), name="dept_mapping_version_valid"
             ),
         ]
 
     def __str__(self):
         return f"{self.tenant_key} {self.external_id}"
+
+    def clean(self):
+        if (
+            self.app_id is not None
+            and self.organization_id
+            and (
+                self.organization.organization_type != "DEPARTMENT"
+                or not self.organization.company_id
+            )
+        ):
+            raise ValidationError({"organization": "必须映射到明确公司内的部门"})
+
+
+class FeishuPositionMapping(models.Model):
+    class ExternalValueType(models.TextChoices):
+        JOB_TITLE = "JOB_TITLE", "通讯录职位文本"
+
+    mapping_id = models.BigAutoField(primary_key=True)
+    app_id = models.CharField(max_length=64)
+    tenant_key = models.CharField(max_length=128)
+    position = models.ForeignKey(Position, on_delete=models.PROTECT, related_name="feishu_mappings")
+    external_value = models.CharField(max_length=128)
+    external_value_type = models.CharField(max_length=32, choices=ExternalValueType.choices)
+    version = models.PositiveIntegerField(default=1)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(
+                fields=["app_id", "tenant_key", "position"], name="position_mapping_local_uq"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    app_id__regex=r"^\S+$",
+                    tenant_key__regex=r"^\S+$",
+                    external_value__regex=r"\S",
+                    external_value_type="JOB_TITLE",
+                    version__gte=1,
+                ),
+                name="position_mapping_values_valid",
+            ),
+        ]
+
+    def __str__(self):
+        return f"FeishuPositionMapping:{self.pk}"
+
+    def clean(self):
+        if self.position_id and not self.position.company_id:
+            raise ValidationError({"position": "职位必须有明确公司归属"})

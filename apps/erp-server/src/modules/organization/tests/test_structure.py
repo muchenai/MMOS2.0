@@ -1,13 +1,14 @@
 import pytest
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
+from django.db import IntegrityError, transaction
 from ninja.errors import HttpError
 from tests.company_commands import department as save_department
 from tests.company_commands import position as save_position
 from tests.granular_helpers import activate_granular_permissions
 
 from modules.hr.models import Person
-from modules.organization.models import Organization
+from modules.organization.models import FeishuDepartmentMapping, Organization
 from modules.organization.services import (
     bind_feishu_department,
     list_organizations,
@@ -148,9 +149,34 @@ def test_feishu_department_mapping_is_stable_per_tenant(admin):
             "parent_id": Organization.objects.get(organization_type="COMPANY").pk,
         },
     )
-    mapping = bind_feishu_department("dept-1", first, "tenant-a")
-    assert bind_feishu_department("dept-1", first, "tenant-a").pk == mapping.pk
-    with pytest.raises(HttpError) as error:
-        bind_feishu_department("dept-1", second, "tenant-a")
-    assert error.value.status_code == 409
-    assert bind_feishu_department("dept-1", second, "tenant-b").organization_id == second.pk
+    # 旧 NULL-app 映射保留原唯一性；新服务不能凭旧组织超级管理员身份写映射。
+    mapping = FeishuDepartmentMapping.objects.create(
+        external_id="dept-1",
+        organization=first,
+        tenant_key="tenant-a",
+    )
+    assert FeishuDepartmentMapping.objects.get(pk=mapping.pk).organization_id == first.pk
+    with pytest.raises(IntegrityError), transaction.atomic():
+        FeishuDepartmentMapping.objects.create(
+            external_id="dept-1",
+            organization=second,
+            tenant_key="tenant-a",
+        )
+    assert (
+        FeishuDepartmentMapping.objects.create(
+            external_id="dept-1",
+            organization=second,
+            tenant_key="tenant-b",
+        ).organization_id
+        == second.pk
+    )
+    with pytest.raises(PermissionDenied):
+        bind_feishu_department(
+            admin,
+            app_id="test-app",
+            tenant_key="tenant-a",
+            company_id=first.company_id,
+            external_id="dept-2",
+            organization_id=first.pk,
+            target_version=first.version,
+        )

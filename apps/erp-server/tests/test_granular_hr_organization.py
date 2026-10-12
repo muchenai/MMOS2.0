@@ -153,6 +153,8 @@ def test_inactive_creation_requires_status_permission_and_default_active_does_no
         ),
     }[entity]
     grant(ctx, code)
+    if entity == "department":
+        grant(ctx, "organization.view_departments")
     with pytest.raises(PermissionDenied):
         save(ctx.actor, {**data, "status": "INACTIVE"})
     assert save(ctx.actor, data).status == "ACTIVE"
@@ -368,8 +370,9 @@ def test_directory_and_account_sync_require_full_conjunction_and_ignore_old_gran
     for codename in ("manage_people", "manage_assignment", "manage_structure"):
         ctx.actor.user_permissions.add(Permission.objects.get(codename=codename))
     grant(ctx, *(code for code in FULL15 if code != missing))
-    with pytest.raises(PermissionDenied):
+    with pytest.raises(HttpError) as retired:
         request_directory_sync(ctx.actor, enqueue=False)
+    assert retired.value.status_code == 503
     with pytest.raises(PermissionDenied):
         iam.sync_directory_accounts(
             ctx.actor, tenant_key="test-tenant", app_id="granular-tests", records=[]
@@ -381,7 +384,9 @@ def test_directory_sync_full_grants_then_denial_revoke_both_entrypoints(ctx):
     grant(ctx, *FULL15)
     assert iam.directory_sync_eligible(ctx.actor)
     assert capabilities(ctx.actor)["manage_directory_sync"] is True
-    assert request_directory_sync(ctx.actor, enqueue=False).status == "PENDING"
+    with pytest.raises(HttpError) as retired:
+        request_directory_sync(ctx.actor, enqueue=False)
+    assert retired.value.status_code == 503
     assert (
         iam.sync_directory_accounts(
             ctx.actor, tenant_key="test-tenant", app_id="granular-tests", records=[]
@@ -391,8 +396,9 @@ def test_directory_sync_full_grants_then_denial_revoke_both_entrypoints(ctx):
     grant_operation(ctx.person, "organization.reparent_department", effect="deny")
     assert not iam.directory_sync_eligible(ctx.actor)
     assert capabilities(ctx.actor)["manage_directory_sync"] is False
-    with pytest.raises(PermissionDenied):
+    with pytest.raises(HttpError) as retired:
         request_directory_sync(ctx.actor, enqueue=False)
+    assert retired.value.status_code == 503
 
 
 def test_capabilities_apply_view_intersection_but_assignment_api_keeps_exception(ctx):
@@ -526,10 +532,9 @@ def test_granular_account_sync_provisions_actual_identity_and_link(ctx):
     assert not link.user.has_usable_password()
 
 
-def test_granular_directory_confirmation_rechecks_permission_but_old_batch_cannot_import(
-    ctx, monkeypatch
-):
-    from modules.integration.use_cases.directory_review import FeishuContactClient
+def test_granular_directory_confirmation_rechecks_permission_but_old_batch_cannot_import(ctx):
+    from modules.integration.models import IntegrationSyncBatch
+    from modules.integration.use_cases.directory_review import _review_rows
 
     grant(ctx, *FULL15)
     snapshot = {
@@ -548,12 +553,20 @@ def test_granular_directory_confirmation_rechecks_permission_but_old_batch_canno
             }
         ],
     }
-    monkeypatch.setattr(FeishuContactClient, "organization_snapshot", lambda self: snapshot)
-    batch = request_directory_sync(ctx.actor, enqueue=False)
-    build_directory_preview(batch.pk)
+    departments, items = _review_rows(snapshot, "test-tenant")
+    assert items[0]["classification"] == "NEW"
+    batch = IntegrationSyncBatch.objects.create(
+        tenant_key="test-tenant",
+        status="PREVIEW",
+        details={"departments": departments, "items": items},
+    )
+    with pytest.raises(HttpError) as retired:
+        build_directory_preview(batch.pk)
+    assert retired.value.status_code == 503
     deny = grant_operation(ctx.person, "hr.set_person_status", effect="deny")
-    with pytest.raises(PermissionDenied):
+    with pytest.raises(HttpError) as caught:
         confirm_directory_batch(ctx.actor, batch.pk)
+    assert caught.value.status_code == 503
     assert not Person.objects.filter(employee_no="import-person").exists()
     deny.delete()
     with pytest.raises(HttpError) as caught:

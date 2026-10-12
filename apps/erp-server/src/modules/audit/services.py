@@ -30,6 +30,31 @@ SECURITY_ACTIONS = {
 
 # Explicit business fields only; credentials, raw JSON, profiles and payroll are excluded.
 BUSINESS_FIELDS = {
+    "directory_person_import": {
+        "company_id",
+        "organization_id",
+        "position_id",
+        "assignment_id",
+        "assignment_version",
+        "receipt_id",
+        "changed",
+    },
+    "feishu_sync_item": {
+        "batch_id",
+        "entity_kind",
+        "decision",
+        "action",
+        "status",
+        "version",
+        "decided_by_id",
+        "batch_version",
+        "preview_digest",
+    },
+    "feishu_directory_batch": {"config_id", "status", "version", "preview_digest", "error_code"},
+    "feishu_person_mapping": {"kind", "target_id", "version", "external_fingerprint"},
+    "feishu_department_mapping": {"kind", "target_id", "version", "external_fingerprint"},
+    "feishu_position_mapping": {"kind", "target_id", "version", "external_fingerprint"},
+    "feishu_sync_config": {"kind", "target_id", "version", "config_version"},
     "company": {"name", "status", "version"},
     "company_mapping": {"inventory_digest", "manifest_digest", "changes"},
     "project_quote": {
@@ -220,6 +245,13 @@ BUSINESS_FIELDS = {
     },
 }
 BUSINESS_ACTIONS = {
+    "directory_person.applied",
+    "feishu_mapping.saved",
+    "feishu_directory.requested",
+    "feishu_directory.previewed",
+    "feishu_directory.failed",
+    "feishu_directory.item_decided",
+    "feishu_mapping.config_changed",
     "company.created",
     "company.updated",
     "company_mapping.applied",

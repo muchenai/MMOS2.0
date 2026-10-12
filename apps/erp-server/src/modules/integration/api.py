@@ -1,12 +1,25 @@
-from ninja import Router, Schema, Status
+from ninja import Query, Router, Schema, Status
 
 from erp_server.business import ERRORS, Error
 
 from . import services
 from .dto.directory_review import (
+    DepartmentMappingInput,
     DepartmentResolution,
     DirectoryBatchOut,
+    DirectoryDecisionOut,
+    DirectoryEvidenceInput,
+    DirectoryItemDecisionInput,
+    DirectoryPreflightOut,
+    DirectoryPreviewInput,
     ItemResolution,
+    MappingOut,
+    MappingPage,
+    PersonMappingInput,
+    PositionMappingInput,
+    SyncItemPage,
+    SyncPageQuery,
+    SyncQuery,
 )
 from .file_api import router as file_router
 
@@ -15,13 +28,58 @@ router.add_router("files", file_router)
 
 
 @router.get("feishu/directory/batches", response={200: list[DirectoryBatchOut], **ERRORS})
-def directory_batches(request):
-    return services.recent_directory_batches(request.auth)
+def directory_batches(request, query: Query[SyncPageQuery]):
+    return services.recent_directory_batches(
+        request.auth, limit=query.limit, offset=query.offset, q=query.q
+    )
 
 
-@router.post("feishu/directory/batches", response={200: DirectoryBatchOut, **ERRORS})
-def request_directory_batch(request):
-    batch = services.request_directory_sync(request.auth)
+@router.get("feishu/directory/batches/{batch_id}/items", response={200: SyncItemPage, **ERRORS})
+def directory_items(request, batch_id: int, query: Query[SyncQuery]):
+    return services.directory_items(request.auth, batch_id, **query.model_dump())
+
+
+@router.get("feishu/configs/{config_id}/mappings/{kind}", response={200: MappingPage, **ERRORS})
+def directory_mappings(request, config_id: int, kind: str, query: Query[SyncPageQuery]):
+    return services.directory_mappings(
+        request.auth, config_id, kind, limit=query.limit, offset=query.offset, q=query.q
+    )
+
+
+@router.put(
+    "feishu/configs/{config_id}/mappings/persons/{person_id}", response={200: MappingOut, **ERRORS}
+)
+def save_person_mapping(request, config_id: int, person_id: int, payload: PersonMappingInput):
+    return services.save_directory_mapping(
+        request.auth, config_id, "persons", person_id, payload.model_dump()
+    )
+
+
+@router.put(
+    "feishu/configs/{config_id}/mappings/departments/{department_id}",
+    response={200: MappingOut, **ERRORS},
+)
+def save_department_mapping(
+    request, config_id: int, department_id: int, payload: DepartmentMappingInput
+):
+    return services.save_directory_mapping(
+        request.auth, config_id, "departments", department_id, payload.model_dump()
+    )
+
+
+@router.put(
+    "feishu/configs/{config_id}/mappings/positions/{position_id}",
+    response={200: MappingOut, **ERRORS},
+)
+def save_position_mapping(request, config_id: int, position_id: int, payload: PositionMappingInput):
+    return services.save_directory_mapping(
+        request.auth, config_id, "positions", position_id, payload.model_dump()
+    )
+
+
+@router.post("feishu/directory/batches", response={200: DirectoryBatchOut, 503: Error, **ERRORS})
+def request_directory_batch(request, payload: DirectoryPreviewInput):
+    batch = services.request_directory_preview(request.auth, payload.model_dump())
     return services.directory_batch(request.auth, batch.pk)
 
 
@@ -31,24 +89,38 @@ def directory_batch(request, batch_id: int):
 
 
 @router.patch(
-    "feishu/directory/batches/{batch_id}/items/{open_id}",
-    response={200: DirectoryBatchOut, **ERRORS},
+    "feishu/directory/batches/{batch_id}/items/{item_id}/decision",
+    response={200: DirectoryDecisionOut, **ERRORS},
 )
-def resolve_directory_item(request, batch_id: int, open_id: str, payload: ItemResolution):
-    return services.resolve_directory_item(
-        request.auth,
-        batch_id,
-        open_id,
-        action=payload.action,
-        department_id=payload.department_id,
-        position_id=payload.position_id,
-        position_name=payload.position_name,
+def resolve_directory_sync_item(
+    request, batch_id: int, item_id: int, payload: DirectoryItemDecisionInput
+):
+    return services.resolve_directory_sync_item(
+        request.auth, batch_id, item_id, payload.model_dump()
     )
 
 
 @router.patch(
+    "feishu/directory/batches/{batch_id}/items/{open_id}",
+    response={200: DirectoryBatchOut, 503: Error, **ERRORS},
+    deprecated=True,
+)
+def resolve_directory_item(request, batch_id: int, open_id: str, payload: ItemResolution):
+    # 永久关闭的旧协议墓碑；不能把 open_id 当成结构化明细主键或自动升级请求。
+    return services.resolve_directory_item(request.auth, batch_id, open_id, **payload.model_dump())
+
+
+@router.post(
+    "feishu/directory/batches/{batch_id}/preflight",
+    response={200: DirectoryPreflightOut, **ERRORS},
+)
+def preflight_directory_import(request, batch_id: int, payload: DirectoryEvidenceInput):
+    return services.preflight_directory_import(request.auth, batch_id, payload.model_dump())
+
+
+@router.patch(
     "feishu/directory/batches/{batch_id}/departments/{external_id}",
-    response={200: DirectoryBatchOut, **ERRORS},
+    response={200: DirectoryBatchOut, 503: Error, **ERRORS},
 )
 def resolve_directory_department(
     request, batch_id: int, external_id: str, payload: DepartmentResolution
@@ -72,7 +144,8 @@ def confirm_directory_batch(request, batch_id: int):
 
 
 @router.post(
-    "feishu/directory/batches/{batch_id}/accounts", response={200: DirectoryBatchOut, **ERRORS}
+    "feishu/directory/batches/{batch_id}/accounts",
+    response={200: DirectoryBatchOut, 503: Error, **ERRORS},
 )
 def confirm_directory_accounts(request, batch_id: int):
     batch = services.confirm_directory_accounts(request.auth, batch_id)

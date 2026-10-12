@@ -56,12 +56,16 @@ def _directory_user(item):
     active = status.get("is_activated") is True and all(
         status.get(flag) is False for flag in _INACTIVE_FLAGS
     )
-    return {
+    identity = {
         "open_id": open_id,
         "name": name,
         "employee_no": employee_no,
         "status": "ACTIVE" if active else "INACTIVE",
     }
+    for field in ("user_id", "union_id"):
+        if field in item:
+            identity[field] = identifier(item, field, required=False)
+    return identity
 
 
 def detect_user_id_type(user_id: str) -> str:
@@ -136,9 +140,9 @@ class FeishuContactClient:
             data = self._json(client, "GET", url, headers=headers, params=query).get("data")
             if not isinstance(data, dict):
                 raise FeishuError("upstream_invalid")
-            items = data.get("items", [])
-            if not isinstance(items, list):
-                raise FeishuError("upstream_invalid")
+            items = data.get("items")
+            if not isinstance(items, list) or type(data.get("has_more")) is not bool:
+                raise FeishuError("snapshot_incomplete")
             yield items
             if data.get("has_more") is not True:
                 return
@@ -161,8 +165,16 @@ class FeishuContactClient:
             data = self._json(client, "GET", SCOPES_URL, headers=headers, params=params).get("data")
             if not isinstance(data, dict):
                 raise FeishuError("upstream_invalid")
-            departments.extend(_id_list(data.get("department_ids", [])))
-            users.extend(_id_list(data.get("user_ids", [])))
+            if (
+                not all(key in data for key in ("department_ids", "user_ids", "has_more"))
+                or type(data["has_more"]) is not bool
+            ):
+                raise FeishuError("snapshot_incomplete")
+            departments.extend(_id_list(data["department_ids"]))
+            if data.get("group_ids"):
+                # 没有展开用户组授权，不能声称应用可见范围完整。
+                raise FeishuError("snapshot_incomplete")
+            users.extend(_id_list(data["user_ids"]))
             if data.get("has_more") is not True:
                 return _unique(departments), _unique(users)
             page_token = data.get("page_token")
@@ -179,7 +191,7 @@ class FeishuContactClient:
             merged[user["open_id"]] = user
 
     @sensitive_variables()
-    def list_directory_users(self) -> list[dict]:
+    def _directory_users_with_scope(self):
         """读取应用可见部门树和单独授权用户。分页不完整时不返回部分结果。"""
         with httpx.Client(timeout=20, follow_redirects=False, transport=self.transport) as client:
             token = self._json(
@@ -237,13 +249,24 @@ class FeishuContactClient:
                 ).get("data")
                 if not isinstance(data, dict) or not isinstance(data.get("items"), list):
                     raise FeishuError("upstream_invalid")
+                received = [identifier(item, "open_id") for item in data["items"]]
+                if len(received) != len(set(received)) or set(received) != set(
+                    user_ids[offset : offset + 50]
+                ):
+                    raise FeishuError("snapshot_incomplete")
                 self._merge_users(merged, data["items"])
-            return [merged[key] for key in sorted(merged)]
+            return [merged[key] for key in sorted(merged)], department_ids, user_ids
+
+    @sensitive_variables()
+    def list_directory_users(self) -> list[dict]:
+        users, _, _ = self._directory_users_with_scope()
+        return users
 
     @sensitive_variables()
     def organization_snapshot(self) -> dict:
         """Read a complete app-visible snapshot using open department IDs consistently."""
-        visible_users = self.list_directory_users()
+        visible_users, initial_departments, initial_users = self._directory_users_with_scope()
+        visible_by_id = {row["open_id"]: row for row in visible_users}
         with httpx.Client(timeout=20, follow_redirects=False, transport=self.transport) as client:
             token = self._json(
                 client,
@@ -256,6 +279,10 @@ class FeishuContactClient:
             )
             headers = {"Authorization": f"Bearer {identifier(token, 'tenant_access_token', 4096)}"}
             scope_departments, scope_users = self._scope_ids(client, headers)
+            if set(initial_departments) != set(scope_departments) or set(initial_users) != set(
+                scope_users
+            ):
+                raise FeishuError("snapshot_incomplete")
             visible_department_ids = set()
             for scope_id in scope_departments:
                 if scope_id != "0":
@@ -298,6 +325,9 @@ class FeishuContactClient:
                     raise FeishuError("snapshot_incomplete")
                 for item in data["items"]:
                     identity = _directory_user(item)
+                    previous = visible_by_id.get(identity["open_id"])
+                    if previous is None or previous != identity:
+                        raise FeishuError("identity_conflict")
                     department_ids = _id_list(item.get("department_ids", []))
                     title = item.get("job_title", "")
                     if not isinstance(title, str) or len(title) > 128:
@@ -310,9 +340,11 @@ class FeishuContactClient:
                         }
                     )
             by_id = {row["open_id"]: row for row in users}
-            if len(by_id) != len(visible_users) or set(by_id) != {
-                row["open_id"] for row in visible_users
-            }:
+            if (
+                len(users) != len(visible_users)
+                or len(by_id) != len(visible_users)
+                or set(by_id) != {row["open_id"] for row in visible_users}
+            ):
                 raise FeishuError("snapshot_incomplete")
             departments = {}
             pending = visible_department_ids | {
