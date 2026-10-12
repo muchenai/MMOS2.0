@@ -15,6 +15,7 @@ from .use_cases.company_backfill import (
     company_backfill_inventory,
     lock_company_backfill,
 )
+from .use_cases.directory_person import import_directory_person
 from .use_cases.display_names import person_display_names
 from .use_cases.execution_recruitment import (
     create_execution_recruitment,
@@ -40,6 +41,7 @@ from .use_cases.trial_recruitment_external import (
 )
 
 __all__ = [
+    "import_directory_person",
     "preview_assignment",
     "submit_assignment",
     "backfill_company_ownership",

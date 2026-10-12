@@ -6,6 +6,7 @@ from .attendance_benefits import (
     SocialInsuranceRecord,
     TimeOffRecord,
 )
+from .directory import DirectoryPersonImportReceipt
 from .lifecycle import (
     AvailableTalent,
     ContractRenewal,
@@ -35,6 +36,7 @@ from .recruitment import (
 )
 
 __all__ = [
+    "DirectoryPersonImportReceipt",
     "RecruitmentDemand",
     "RecruitmentDemandPerson",
     "RecruitmentProfile",
