@@ -145,6 +145,7 @@ class RequirementListItem(Schema):
     customer_code: str | None = Field(None, alias="customer.customer_code")
     business_type: str
     confidentiality_level: str
+    expires_at: datetime | None = None
     status: str
     version: int
 

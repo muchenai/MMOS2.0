@@ -4962,6 +4962,8 @@ export interface components {
             customer_id: number | null;
             /** Customer Name */
             customer_name?: string | null;
+            /** Expires At */
+            expires_at?: string | null;
             /** Id */
             id: number;
             /** Name */

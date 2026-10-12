@@ -62,6 +62,8 @@ test("optional deadline is recognized precisely; manual and deadline unpublish r
     await page.getByTitle("已下架", { exact: true }).click();
     await expect(page.getByText("小时截止合成需求", { exact: true })).toBeVisible();
     await expect(page.getByText("截止自动下架合成需求", { exact: true })).toBeVisible();
+    await expect(page.getByRole("columnheader", { name: "需求截止时间", exact: true })).toBeVisible();
+    await expect(page.getByRole("row", { name: /小时截止合成需求/ }).getByText("2027-01-02 18:10", { exact: true })).toBeVisible();
     expect(errors).toEqual([]);
   } finally {
     await admin.close();

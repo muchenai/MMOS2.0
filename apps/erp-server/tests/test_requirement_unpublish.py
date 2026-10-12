@@ -75,6 +75,18 @@ def test_create_accepts_optional_precise_deadline(context):
     assert response.json()["expires_at"] is None
 
 
+def test_requirement_lists_expose_optional_deadline(context):
+    deadline = datetime(2027, 1, 2, 10, tzinfo=UTC)
+    timed = requirement(context, expires_at=deadline)
+    unlimited = requirement(context)
+    for path in (BASE, BASE + "/available"):
+        response = context[1].get(path)
+        assert response.status_code == 200
+        items = {item["id"]: item for item in response.json()["items"]}
+        assert datetime.fromisoformat(items[timed.pk]["expires_at"]) == deadline
+        assert items[unlimited.pk]["expires_at"] is None
+
+
 def test_manual_unpublish_records_reason_and_keeps_record(context):
     admin, client, _ = context
     row = requirement(context)

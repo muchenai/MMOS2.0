@@ -103,6 +103,29 @@ it("filters offline requirements", async () => {
   ));
 });
 
+it("shows the deadline in Beijing time and leaves missing deadline cells empty", async () => {
+  get.mockResolvedValue({
+    data: { count: rows.length, items: [
+      { ...rows[0], expires_at: "2027-01-02T10:00:00Z" },
+      { ...rows[1], expires_at: null },
+      rows[2],
+    ] }, response: new Response(),
+  });
+  render(<RequirementsList navigate={vi.fn()} />);
+  await screen.findByText("待补充需求");
+  const headers = screen.getAllByRole("columnheader");
+  const index = headers.findIndex((cell) => cell.textContent === "需求截止时间");
+  expect(index).toBeGreaterThan(-1);
+  const timedRow = screen.getByRole("row", { name: /待补充需求/ });
+  const deadlineCell = within(timedRow).getAllByRole("cell")[index];
+  expect(deadlineCell).toHaveTextContent("2027-01-02 18:00");
+  expect(deadlineCell.querySelector("time")).toHaveAttribute("datetime", "2027-01-02T10:00:00Z");
+  for (const name of ["可承接需求", "已承接需求"]) {
+    const row = screen.getByRole("row", { name: new RegExp(name) });
+    expect(within(row).getAllByRole("cell")[index]).toBeEmptyDOMElement();
+  }
+});
+
 it("shows permitted current claim details and opens the related application", async () => {
   const navigate = vi.fn();
   get.mockResolvedValue({ data: { ...requirementFixture, status: "CLAIMED", claim: {
@@ -130,6 +153,7 @@ it("keeps the requirement table layout visible while waiting for the list", () =
   render(<RequirementsList navigate={vi.fn()} />);
   expect(screen.getByRole("heading", { name: "需求列表" })).toBeInTheDocument();
   expect(screen.getByRole("columnheader", { name: "需求 ID" })).toBeInTheDocument();
+  expect(screen.getByRole("columnheader", { name: "需求截止时间" })).toBeInTheDocument();
   expect(screen.getByRole("status", { name: "正在加载需求列表" })).toHaveAttribute("aria-busy", "true");
   expect(screen.queryByText("暂无需求")).not.toBeInTheDocument();
 });
