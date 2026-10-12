@@ -77,12 +77,15 @@ export function OrganizationPage({ capabilities = EMPTY_CAPABILITIES }: { capabi
 
 function OrganizationEditor({ editor, selectedDepartment, canSetStatus, onClose, onSaved, onDenied }: { editor: Editor; selectedDepartment?: number; canSetStatus: boolean; onClose: () => void; onSaved: () => void; onDenied: (error: Error) => void }) {
   const needsOptions = editor.category === "parent" || !editor.row;
-  const options = useResource(useCallback((signal: AbortSignal) => needsOptions ? api.departmentOptions(signal) : Promise.resolve([]), [needsOptions]));
+  const operation = editor.kind === "department" ? editor.category === "parent" ? "reparent_department" as const : "create_department" as const : undefined;
+  const departmentId = editor.kind === "department" && editor.category === "parent" ? editor.row?.organization_id : undefined;
+  const options = useResource(useCallback((signal: AbortSignal) => needsOptions ? api.departmentOptions(signal, operation ? { operation, ...(departmentId ? { department_id: departmentId } : {}) } : undefined) : Promise.resolve([]), [needsOptions, operation, departmentId]));
   const mutation = useMutation(onDenied);
   const root = options.data?.find((item) => item.kind === "COMPANY");
-  const companyId = editor.row?.company_id ?? root?.company_id;
+  const companyId = editor.row?.company_id ?? root?.company_id ?? options.data?.[0]?.company_id;
   const companyName = editor.row?.company_name ?? root?.name;
-  const initialValues = { name: editor.kind === "department" ? editor.row?.organization_name : editor.row?.position_name, parent_id: editor.kind === "department" ? editor.row?.parent_id ?? selectedDepartment ?? root?.id : undefined, status: editor.row?.status ?? "ACTIVE" };
+  const preferredParent = editor.kind === "department" ? editor.row?.parent_id ?? selectedDepartment : undefined;
+  const initialValues = { name: editor.kind === "department" ? editor.row?.organization_name : editor.row?.position_name, parent_id: editor.kind === "department" ? options.data?.find((row) => row.id === preferredParent)?.id ?? root?.id ?? options.data?.[0]?.id : undefined, status: editor.row?.status ?? "ACTIVE" };
   const label = editor.category === "status" ? `启停${editor.kind === "department" ? "部门" : "职位"}` : editor.category === "parent" ? "调整部门层级" : `${editor.row ? "编辑" : "新建"}${editor.kind === "department" ? "部门" : "职位"}`;
   return <Modal open title={label} footer={null} destroyOnHidden onCancel={() => { if (!mutation.pending) onClose(); }}>
     {options.loading || options.error ? <ResourceState error={options.error} reload={options.reload} /> : !companyId ? <Alert type="warning" title="公司归属尚未确认，请先完成升级回填再维护。" /> : <Form layout="vertical" initialValues={initialValues} onFinish={(values: { name: string; parent_id: number; status: "ACTIVE" | "INACTIVE" }) => void mutation.run(async () => {
@@ -97,7 +100,8 @@ function OrganizationEditor({ editor, selectedDepartment, canSetStatus, onClose,
     }, onSaved)}>
       <Form.Item label="所属公司"><span>{companyName ?? "本公司"}</span></Form.Item>
       {editor.category === "data" && <Form.Item name="name" label={editor.kind === "department" ? "部门名称" : "职位名称"} rules={[{ required: true }]}><Input maxLength={128} disabled={mutation.pending} /></Form.Item>}
-      {needsOptions && editor.kind === "department" && <Form.Item name="parent_id" label="上级部门" rules={[{ required: true }]}><Select disabled={mutation.pending} options={(options.data ?? []).filter((item) => item.id !== editor.row?.organization_id).map((item) => ({ value: item.id, label: item.name }))} /></Form.Item>}
+      {editor.category === "parent" && <Alert type="info" title="层级调整会影响整棵子树及授权范围，保存时将重新校验权限。" />}
+      {needsOptions && editor.kind === "department" && <Form.Item name="parent_id" label="上级部门" rules={[{ required: true }]}><Select showSearch optionFilterProp="label" disabled={mutation.pending} options={(options.data ?? []).filter((item) => item.id !== editor.row?.organization_id).map((item) => ({ value: item.id, label: item.name }))} /></Form.Item>}
       {(editor.category === "status" || (!editor.row && canSetStatus)) && <Form.Item name="status" label="状态" rules={[{ required: true }]}><Select disabled={mutation.pending} options={[{ value: "ACTIVE", label: "启用" }, { value: "INACTIVE", label: "停用" }]} /></Form.Item>}
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
       <Space><Button type="primary" htmlType="submit" loading={mutation.pending}>保存</Button><Button onClick={onClose} disabled={mutation.pending}>取消</Button></Space>

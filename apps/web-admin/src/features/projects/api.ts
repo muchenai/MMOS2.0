@@ -1,8 +1,9 @@
-import type { components } from "@mmos/api-client";
+import type { components, paths } from "@mmos/api-client";
 import { erpApi } from "../../shared/api/client";
 import { PERMISSIONS_CHANGED_EVENT } from "./permissions";
 
 export type Schema = components["schemas"];
+type DepartmentOptionsQuery = NonNullable<paths["/api/v1/organization/department-options"]["get"]["parameters"]["query"]>;
 export type Capabilities = Schema["Capabilities"];
 export type Project = Schema["ProjectOut"];
 export type Query = { search: string; offset: number; limit: number };
@@ -274,8 +275,8 @@ export const api = {
     result(erpApi.PATCH("/api/v1/hr/people/{person_id}", { params: { path: { person_id } }, body })),
   assignmentOptions: (person_id: number, signal: AbortSignal, search = "") =>
     result(erpApi.GET("/api/v1/hr/assignment-options", { params: { query: { person_id, search, limit: 100 } }, signal })),
-  departmentOptions: (signal: AbortSignal) =>
-    result(erpApi.GET("/api/v1/organization/department-options", { signal })),
+  departmentOptions: (signal: AbortSignal, query?: DepartmentOptionsQuery) =>
+    result(erpApi.GET("/api/v1/organization/department-options", { ...(query ? { params: { query } } : {}), signal })),
   assignmentHistory: (person_id: number, signal: AbortSignal) =>
     result(erpApi.GET("/api/v1/hr/people/{person_id}/assignments", { params: { path: { person_id } }, signal })),
   previewAssignment: (person_id: number, body: Schema["CompanyAssignmentInput"]) =>

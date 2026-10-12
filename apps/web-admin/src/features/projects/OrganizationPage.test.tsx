@@ -24,6 +24,44 @@ it("creates a department through the generated organization route", async () => 
   await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/organization/departments", { body: { name: "财务部", parent_id: 1, company_id: 1, status: "ACTIVE" } }));
 });
 
+it("uses scoped create options even when the company root is not selectable", async () => {
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/department-options")
+    ? [{ id: 9, name: "授权部门", company_id: 1, kind: "DEPARTMENT", version: 0 }]
+    : [])));
+  render(<AppProviders><OrganizationPage capabilities={{ ...capabilities, operations: {
+    "organization.view_departments": true, "organization.create_department": true,
+  } }} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "新建部门" }));
+  fireEvent.change(await screen.findByRole("textbox", { name: "部门名称" }), { target: { value: "下级小组" } });
+  fireEvent.click(screen.getByRole("button", { name: /^保\s*存$/ }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/organization/departments", {
+    body: { name: "下级小组", parent_id: 9, company_id: 1, status: "ACTIVE" },
+  }));
+  expect(get.mock.calls.find(([path]) => path.endsWith("/department-options"))?.[1].params.query)
+    .toEqual({ operation: "create_department" });
+});
+
+it("requests reparent choices for the current source and sends its version", async () => {
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/department-options")
+    ? [{ id: 11, name: "允许的上级", company_id: 1, kind: "DEPARTMENT", version: 0 }]
+    : [{ organization_id: 9, organization_code: "D9", organization_name: "源部门", parent_id: 2,
+      company_id: 1, company_name: "本公司", status: "ACTIVE", version: 3 }])));
+  patch.mockResolvedValue(ok({ organization_id: 9 }));
+  render(<AppProviders><OrganizationPage capabilities={{ ...capabilities, operations: {
+    "organization.view_departments": true, "organization.reparent_department": true,
+  } }} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "调整部门层级" }));
+  const select = await screen.findByRole("combobox", { name: "上级部门" });
+  fireEvent.mouseDown(select);
+  fireEvent.click(await screen.findByText("允许的上级", { selector: ".ant-select-item-option-content" }));
+  fireEvent.click(screen.getByRole("button", { name: /^保\s*存$/ }));
+  await waitFor(() => expect(patch).toHaveBeenCalledWith("/api/v1/organization/departments/{organization_id}", {
+    params: { path: { organization_id: 9 } }, body: { company_id: 1, expected_version: 3, parent_id: 11 },
+  }));
+  expect(get.mock.calls.find(([path]) => path.endsWith("/department-options"))?.[1].params.query)
+    .toEqual({ operation: "reparent_department", department_id: 9 });
+});
+
 it("shows an authorized subtree without fetching its hidden ancestors or positions", async () => {
   get.mockResolvedValue(ok([
     { organization_id: 9, organization_code: "D9", organization_name: "可见子部门", parent_id: 2, company_id: 1, company_name: "本公司", status: "ACTIVE", version: 0 },

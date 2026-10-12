@@ -73,6 +73,37 @@ async function authorizeHr(page: Page) {
   );
 }
 
+test("scoped department creation uses action options without disclosing the company root", async ({ page }) => {
+  await authorizeHr(page);
+  await page.route("**/api/v1/annotation-projects/capabilities", (route) => route.fulfill({ json: {
+    permissions_mode: "GRANULAR", operations: {
+      "organization.view_departments": true, "organization.create_department": true,
+    },
+  } }));
+  await page.route("**/api/v1/organization/departments", (route) => {
+    if (route.request().method() === "POST") return route.fulfill({ json: { organization_id: 12 } });
+    return route.fulfill({ json: [{ organization_id: 9, organization_code: "D9", organization_name: "授权部门",
+      parent_id: 2, company_id: 1, status: "ACTIVE", version: 0 }] });
+  });
+  let operation: string | null = null;
+  await page.route((url) => url.pathname === "/api/v1/organization/department-options", (route) => {
+    operation = new URL(route.request().url()).searchParams.get("operation");
+    return route.fulfill({ json: [{ id: 9, name: "授权部门", company_id: 1, kind: "DEPARTMENT", version: 0 }] });
+  });
+  await page.goto("/organization");
+  await expect(page.getByRole("tree")).toContainText("授权部门");
+  await page.getByRole("button", { name: "新建部门" }).click();
+  const dialog = page.getByRole("dialog", { name: "新建部门" });
+  await dialog.getByLabel("部门名称").fill("下级小组");
+  await expect(dialog.getByLabel("上级部门").locator("..", { has: page.locator("input") })).toBeVisible();
+  expect(operation).toBe("create_department");
+  const submitted = page.waitForRequest((req) => req.method() === "POST" && new URL(req.url()).pathname === "/api/v1/organization/departments");
+  await dialog.getByRole("button", { name: /^保\s*存$/ }).click();
+  expect((await submitted).postDataJSON()).toEqual({ name: "下级小组", company_id: 1, parent_id: 9, status: "ACTIVE" });
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "职位" })).toHaveCount(0);
+});
+
 test("HR administrator can adjust an assignment in the personnel dialog", async ({ page }) => {
   await authorizeHr(page);
   await page.route("**/api/v1/hr/people?**", (route) =>
