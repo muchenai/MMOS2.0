@@ -248,6 +248,10 @@ BUSINESS_FIELDS = {
     },
 }
 BUSINESS_ACTIONS = {
+    "feishu_directory.import_cancelled",
+    "feishu_directory.authority_switched",
+    "feishu_directory.import_finished",
+    "feishu_directory.import_confirmed",
     "directory_person.applied",
     "feishu_mapping.saved",
     "feishu_directory.requested",

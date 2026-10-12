@@ -1,5 +1,6 @@
 """单次人工决策与只读准备检查；不确认、不投递导入、不改 HR 或 IAM。"""
 
+from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.http import Http404
@@ -109,17 +110,18 @@ def preflight_directory_import(actor, batch_id, payload):
         blockers.append("decisions_incomplete")
     if not candidates:
         blockers.append("no_changes")
-    # 仅解释当前配置的确认范围，不调用 pending 执行权限、不发放可缓存的授权凭证。
+    # 准备检查只解释当前交集，不发放可缓存授权；确认和 Worker 均须重新鉴权。
     if not full_scope(object_scope(context, "integration.confirm_import")):
         blockers.append("confirm_permission_missing")
     if any(not write_allowed(context, i) for i in candidates):
         blockers.append("domain_permission_missing")
+    enabled = settings.FEISHU_DIRECTORY_IMPORT_ENABLED
     return dict(
         batch_id=batch.pk,
         version=batch.version,
         preview_digest=batch.preview_digest,
         preparation_passed=not blockers,
-        execution_enabled=False,
-        can_confirm=False,
-        blocked_reasons=[*blockers, "import_not_implemented"],
+        execution_enabled=enabled,
+        can_confirm=enabled and not blockers,
+        blocked_reasons=blockers if enabled else [*blockers, "import_disabled"],
     )

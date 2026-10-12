@@ -25,6 +25,17 @@ def recover_directory_previews_task():
     return services.recover_directory_previews()
 
 
+@shared_task(max_retries=0)
+def execute_directory_import_task(batch_id: int):
+    # 永久权限/旧值错误不自动重试；进度和有限租约恢复在同步服务中维护。
+    services.execute_directory_import(batch_id)
+
+
+@shared_task(max_retries=0)
+def recover_directory_imports_task():
+    return services.recover_directory_imports()
+
+
 @shared_task(bind=True, autoretry_for=(Exception,), retry_backoff=True, max_retries=3)
 def sync_feishu_approval_event(self, event_id: int) -> None:
     """异步审批同步占位入口；详情查询和业务分发在后续批次实现。"""

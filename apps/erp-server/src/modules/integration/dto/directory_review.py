@@ -1,9 +1,9 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, StrictInt
 
-from erp_server.business import StrictSchema
+from erp_server.business import NonEmpty, StrictSchema
 
 
 class DepartmentPreview(StrictSchema):
@@ -139,9 +139,19 @@ class DirectoryPreflightOut(StrictSchema):
     version: int
     preview_digest: str
     preparation_passed: bool
-    execution_enabled: Literal[False] = False
-    can_confirm: Literal[False] = False
+    execution_enabled: bool = False
+    can_confirm: bool = False
     blocked_reasons: list[str]
+
+
+class DirectoryConfirmInput(StrictSchema):
+    expected_version: StrictInt = Field(gt=0)
+    preview_digest: str = Field(pattern=r"^[0-9a-f]{64}$")
+    idempotency_key: NonEmpty = Field(max_length=128, pattern=r"^\S+$")
+
+
+class DirectoryCancelInput(StrictSchema):
+    expected_version: StrictInt = Field(gt=0)
 
 
 class SyncItemPage(StrictSchema):

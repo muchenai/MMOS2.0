@@ -165,6 +165,10 @@ TRIAL_RESOURCE_DISPATCH_SCAN_LIMIT = int(os.getenv("TRIAL_RESOURCE_DISPATCH_SCAN
 TRIAL_RESOURCE_INBOX_STALE_SECONDS = int(os.getenv("TRIAL_RESOURCE_INBOX_STALE_SECONDS", "300"))
 TRIAL_RESOURCE_INBOX_SCAN_LIMIT = int(os.getenv("TRIAL_RESOURCE_INBOX_SCAN_LIMIT", "100"))
 CELERY_BEAT_SCHEDULE = {
+    "recover-directory-imports": {
+        "task": "modules.integration.tasks.recover_directory_imports_task",
+        "schedule": 60.0,
+    },
     "recover-directory-previews": {
         "task": "modules.integration.tasks.recover_directory_previews_task",
         "schedule": 60.0,
@@ -188,6 +192,7 @@ FEISHU_CLIENT_SECRET = os.getenv("FEISHU_CLIENT_SECRET", "")
 FEISHU_REDIRECT_URI = os.getenv("FEISHU_REDIRECT_URI", "")
 FEISHU_DEV_HTTP_CALLBACK_HOSTS = env_list("FEISHU_DEV_HTTP_CALLBACK_HOSTS")
 FEISHU_SSO_ENABLED = env_bool("FEISHU_SSO_ENABLED")
+FEISHU_DIRECTORY_IMPORT_ENABLED = env_bool("FEISHU_DIRECTORY_IMPORT_ENABLED")
 FEISHU_ALLOWED_TENANT_KEYS = env_list("FEISHU_ALLOWED_TENANT_KEYS")
 FEISHU_OAUTH_SCOPES = env_list("FEISHU_OAUTH_SCOPES", "contact:user.employee_id:readonly")
 

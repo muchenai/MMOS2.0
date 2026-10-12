@@ -4921,6 +4921,50 @@
         "title": "DirectoryBatchOut",
         "type": "object"
       },
+      "DirectoryCancelInput": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_version": {
+            "exclusiveMinimum": 0,
+            "title": "Expected Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expected_version"
+        ],
+        "title": "DirectoryCancelInput",
+        "type": "object"
+      },
+      "DirectoryConfirmInput": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_version": {
+            "exclusiveMinimum": 0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^\\S+$",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "preview_digest": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Preview Digest",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected_version",
+          "preview_digest",
+          "idempotency_key"
+        ],
+        "title": "DirectoryConfirmInput",
+        "type": "object"
+      },
       "DirectoryDecisionOut": {
         "additionalProperties": false,
         "properties": {
@@ -5084,13 +5128,11 @@
             "type": "array"
           },
           "can_confirm": {
-            "const": false,
             "default": false,
             "title": "Can Confirm",
             "type": "boolean"
           },
           "execution_enabled": {
-            "const": false,
             "default": false,
             "title": "Execution Enabled",
             "type": "boolean"
@@ -25115,6 +25157,113 @@
         ]
       }
     },
+    "/api/v1/integrations/feishu/directory/batches/{batch_id}/cancel": {
+      "post": {
+        "operationId": "modules_integration_api_cancel_directory_import",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "title": "Batch Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DirectoryCancelInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectoryBatchOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Cancel Directory Import",
+        "tags": [
+          "integration"
+        ]
+      }
+    },
     "/api/v1/integrations/feishu/directory/batches/{batch_id}/confirm": {
       "post": {
         "operationId": "modules_integration_api_confirm_directory_batch",
@@ -25129,6 +25278,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DirectoryConfirmInput"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {

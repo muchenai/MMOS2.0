@@ -12,10 +12,12 @@ def write_allowed(context, item):
             if item.position_id is None
             else "organization.edit_position"
         )
-        return scopes[code] == "all"
+        return scopes[code] == "all" and scopes["organization.edit_position"] == "all"
     if item.entity_kind == "DEPARTMENT":
         if item.organization_id is None:
-            return full_scope(object_scope(context, "organization.create_department"))
+            return full_scope(
+                object_scope(context, "organization.create_department")
+            ) and full_scope(object_scope(context, "organization.edit_department"))
         edit = object_scope(context, "organization.edit_department")
         if not edit.department_allowed(item.organization_id):
             return False
@@ -30,9 +32,18 @@ def write_allowed(context, item):
         return True
     assignment = object_scope(context, "hr.change_primary_assignment")
     if item.person_id is None:
-        return scopes["hr.create_person"] == "all" and assignment.department_allowed(
-            after.get("department_id")
+        return (
+            full_scope(object_scope(context, "hr.edit_person"))
+            and scopes["hr.create_person"] == "all"
+            and assignment.department_allowed(after.get("department_id"))
         )
+    # 映射维护本身要求编辑目标人员；不能借导入绕过该公开服务的交集。
+    from modules.hr.models import Person
+
+    if not Person.objects.filter(
+        object_scope(context, "hr.edit_person").people_filter(), pk=item.person_id
+    ).exists():
+        return False
     # 修改姓名与跨部门/职位调整分别需要各自领域动作，不借映射授权代替任职权限。
     if before.get("name") != after.get("name"):
         edit = object_scope(context, "hr.edit_person")

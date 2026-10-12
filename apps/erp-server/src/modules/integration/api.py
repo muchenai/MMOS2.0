@@ -7,6 +7,8 @@ from .dto.directory_review import (
     DepartmentMappingInput,
     DepartmentResolution,
     DirectoryBatchOut,
+    DirectoryCancelInput,
+    DirectoryConfirmInput,
     DirectoryDecisionOut,
     DirectoryEvidenceInput,
     DirectoryItemDecisionInput,
@@ -138,8 +140,17 @@ def resolve_directory_department(
     "feishu/directory/batches/{batch_id}/confirm",
     response={200: DirectoryBatchOut, 503: Error, **ERRORS},
 )
-def confirm_directory_batch(request, batch_id: int):
-    batch = services.confirm_directory_batch(request.auth, batch_id)
+def confirm_directory_batch(request, batch_id: int, payload: DirectoryConfirmInput):
+    batch = services.confirm_directory_import(request.auth, batch_id, payload.model_dump())
+    return services.directory_batch(request.auth, batch.pk)
+
+
+@router.post(
+    "feishu/directory/batches/{batch_id}/cancel",
+    response={200: DirectoryBatchOut, 503: Error, **ERRORS},
+)
+def cancel_directory_import(request, batch_id: int, payload: DirectoryCancelInput):
+    batch = services.cancel_directory_import(request.auth, batch_id, payload.model_dump())
     return services.directory_batch(request.auth, batch.pk)
 
 

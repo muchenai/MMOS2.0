@@ -260,7 +260,12 @@ SYNC_DEFINITIONS = (
 )
 SYNC_OPERATIONS = frozenset(code for code, *_ in SYNC_DEFINITIONS)
 INTEGRATED_SYNC_OPERATIONS = frozenset(
-    {"integration.view_sync", "integration.manage_mapping", "integration.preview_sync"}
+    {
+        "integration.view_sync",
+        "integration.manage_mapping",
+        "integration.preview_sync",
+        "integration.confirm_import",
+    }
 )
 BUSINESS_CATALOG.update(
     {

@@ -120,7 +120,7 @@ def test_keep_changed_data_does_not_accept_upstream_values(decision_roster):
     r.item.refresh_from_db()
     assert r.item.decision == "KEEP" and r.item.action == "KEEP" and r.item.status == "READY"
     assert not Person.objects.filter(employee_no="NEW-01").exists()
-    assert preflight(r).json()["blocked_reasons"] == ["no_changes", "import_not_implemented"]
+    assert preflight(r).json()["blocked_reasons"] == ["no_changes", "import_disabled"]
 
 
 def test_review_has_typed_preview_fields_for_unmapped_person_not_raw_snapshot(decision_roster):
@@ -275,17 +275,22 @@ def test_apply_new_person_requires_create_permission_but_skip_does_not(decision_
     assert decide(r, decision="SKIP").status_code == 200
 
 
-def test_preflight_requires_explicit_choices_and_never_enables_import(decision_roster):
+def test_preflight_requires_explicit_choices_and_cannot_bypass_closed_switch(decision_roster):
     r = decision_roster
     response = preflight(r)
     assert response.status_code == 200, response.content
-    assert response.json()["blocked_reasons"] == ["decisions_incomplete", "import_not_implemented"]
+    assert response.json()["blocked_reasons"] == ["decisions_incomplete", "import_disabled"]
     assert decide(r).status_code == 200
     response = preflight(r)
     assert response.json()["preparation_passed"] is True
-    assert response.json()["blocked_reasons"] == ["import_not_implemented"]
+    assert response.json()["blocked_reasons"] == ["import_disabled"]
     assert response.json()["execution_enabled"] is False and response.json()["can_confirm"] is False
-    assert r.client.post(f"{BASE}/{r.batch.pk}/confirm").status_code == 503
+    assert (
+        r.client.post(
+            f"{BASE}/{r.batch.pk}/confirm", data={}, content_type="application/json"
+        ).status_code
+        == 422
+    )
     assert r.client.post(f"{BASE}/{r.batch.pk}/accounts").status_code == 503
     r.batch.refresh_from_db()
     assert r.batch.status == "PREVIEW" and r.batch.confirmed_by_id is None

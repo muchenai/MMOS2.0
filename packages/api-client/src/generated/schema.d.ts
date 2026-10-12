@@ -1877,6 +1877,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integrations/feishu/directory/batches/{batch_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Directory Import */
+        post: operations["modules_integration_api_cancel_directory_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations/feishu/directory/batches/{batch_id}/confirm": {
         parameters: {
             query?: never;
@@ -3928,6 +3945,20 @@ export interface components {
              */
             version: number;
         };
+        /** DirectoryCancelInput */
+        DirectoryCancelInput: {
+            /** Expected Version */
+            expected_version: number;
+        };
+        /** DirectoryConfirmInput */
+        DirectoryConfirmInput: {
+            /** Expected Version */
+            expected_version: number;
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Preview Digest */
+            preview_digest: string;
+        };
         /** DirectoryDecisionOut */
         DirectoryDecisionOut: {
             /** Batch Id */
@@ -3981,15 +4012,13 @@ export interface components {
             /**
              * Can Confirm
              * @default false
-             * @constant
              */
-            can_confirm: false;
+            can_confirm: boolean;
             /**
              * Execution Enabled
              * @default false
-             * @constant
              */
-            execution_enabled: false;
+            execution_enabled: boolean;
             /** Preparation Passed */
             preparation_passed: boolean;
             /** Preview Digest */
@@ -15118,6 +15147,86 @@ export interface operations {
             };
         };
     };
+    modules_integration_api_cancel_directory_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DirectoryCancelInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectoryBatchOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_integration_api_confirm_directory_batch: {
         parameters: {
             query?: never;
@@ -15127,7 +15236,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DirectoryConfirmInput"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {

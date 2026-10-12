@@ -7,8 +7,11 @@ from .use_cases.approval_instances import (
     normalize_approval_instance,
 )
 from .use_cases.controlled_files import download_file, upload_file, validate_file_reference
+from .use_cases.directory_confirmation import cancel_directory_import, confirm_directory_import
+from .use_cases.directory_execution import execute_directory_import
 from .use_cases.directory_mappings import directory_mappings, save_directory_mapping
 from .use_cases.directory_queries import directory_batch, directory_items, recent_directory_batches
+from .use_cases.directory_recovery import recover_directory_imports
 from .use_cases.directory_resolution import preflight_directory_import, resolve_directory_sync_item
 from .use_cases.directory_review import (
     build_directory_preview,
@@ -38,6 +41,10 @@ from .use_cases.trial_resource_processing import (
 )
 
 __all__ = [
+    "confirm_directory_import",
+    "cancel_directory_import",
+    "execute_directory_import",
+    "recover_directory_imports",
     "download_file",
     "upload_file",
     "validate_file_reference",

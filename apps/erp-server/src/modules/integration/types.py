@@ -72,6 +72,8 @@ PREVIEW_ERROR_CODES = frozenset(
         "authorization_changed",
         "preview_expired",
         "preview_failed",
+        "import_failed",
+        "confirmation_expired",
         "employee_no_missing",
         "employee_no_duplicate",
         "person_mapping_required",
