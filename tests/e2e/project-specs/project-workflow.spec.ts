@@ -342,11 +342,9 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
     expect((await basics.json()).terminal).toBe("PM当前基础资料");
     await readAfter(pm1.page, "pm-basics-reload", `${base}projects/${child.id}`, () => pm1.page.reload());
     await pm1.page
-      .getByRole("button", { name: "更新项目进展", exact: true })
+      .getByRole("button", { name: "编辑资料", exact: true })
       .click();
-    await expect(pm1.page.getByLabel("项目名称", { exact: true })).toHaveCount(
-      0,
-    );
+    await expect(pm1.page.getByLabel("项目名称", { exact: true })).toBeVisible();
     await expect(
       pm1.page.getByRole("button", { name: "改派 PM", exact: true }),
     ).toHaveCount(0);

@@ -72,6 +72,7 @@ class RequirementFields(StrictSchema):
     tool_capabilities: str = Field(default="", max_length=2000)
     rule_document_url: str = Field(default="", max_length=2000)
     claim_deadline: date | None = None
+    expires_at: datetime | None = None
     personnel_profile: str = Field(default="", max_length=4000)
     headcount: Annotated[int, Field(ge=1, le=2147483647)] | None = None
     personnel_level: str = Field(default="", max_length=200)
@@ -92,6 +93,13 @@ class RequirementInput(RequirementFields):
         default=None, max_length=64, pattern=r"^[A-Za-z0-9][A-Za-z0-9-]*$"
     )
 
+    @field_validator("expires_at")
+    @classmethod
+    def deadline_requires_timezone(cls, value):
+        if value is not None and value.utcoffset() is None:
+            raise ValueError("需求截止时间必须包含时区")
+        return value
+
     @field_validator("requirement_code", mode="before")
     @classmethod
     def empty_code_uses_generated_value(cls, value):
@@ -103,14 +111,26 @@ class RequirementUpdate(RequirementInput):
     source_text: str | None = Field(default=None, max_length=20000)
 
 
+class RequirementClaimSummary(Schema):
+    application_id: int
+    claimant_name: str
+    claimed_at: datetime
+    application_status: str
+
+
 class RequirementOut(RequirementFields):
     can_edit: bool = False
     can_submit: bool = False
     can_claim: bool = False
+    can_unpublish: bool = False
+    unpublished_at: datetime | None = None
+    unpublish_reason: str = ""
+    unpublish_source: str = ""
     id: int
     requirement_code: str | None
     version: int
     status: str
+    claim: RequirementClaimSummary | None = None
 
 
 class RequirementListItem(Schema):
@@ -125,6 +145,7 @@ class RequirementListItem(Schema):
     customer_code: str | None = Field(None, alias="customer.customer_code")
     business_type: str
     confidentiality_level: str
+    expires_at: datetime | None = None
     status: str
     version: int
 
@@ -136,6 +157,11 @@ class RequirementPage(Schema):
 
 class RequirementSubmit(StrictSchema):
     version: PositiveId
+
+
+class RequirementUnpublish(StrictSchema):
+    version: PositiveId
+    reason: NonEmpty = Field(max_length=1000)
 
 
 class RequirementClaim(StrictSchema):

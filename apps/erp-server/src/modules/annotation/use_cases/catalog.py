@@ -13,10 +13,11 @@ from modules.iam.services import (
     business_permissions_enabled,
     project_has_permission,
     require_business_permission,
+    user_display_names,
 )
 from modules.organization.services import lock_structure_mutation
 
-from ..models import Customer, CustomerNumberSequence, ProjectRequirement
+from ..models import Customer, CustomerNumberSequence, ProjectInitiationRequest, ProjectRequirement
 from ..pricing import PricingMethod
 from ..project_status import TERMINAL_PROJECT_STATUSES
 from ..schemas import (
@@ -35,6 +36,12 @@ from .access import (
     visible_projects,
 )
 from .project_read_authorization import ProjectReadAuthorization
+from .requirement_lifecycle import (
+    DEADLINE_REASON,
+    deadline_reached,
+    due_requirements,
+    expire_locked,
+)
 
 REQUIREMENT_SUBMIT_STATES = frozenset({"ACTIVE", "DRAFT", "INCOMPLETE"})
 
@@ -126,9 +133,15 @@ def requirements(actor, *, search="", offset=0, limit=50, status=None):
         .filter(Q(name__icontains=search) | Q(requirement_code__icontains=search))
     )
     if not is_pmo:
-        rows = rows.filter(status="AVAILABLE", customer__status="ACTIVE")
+        rows = rows.filter(status="AVAILABLE", customer__status="ACTIVE").exclude(
+            due_requirements()
+        )
     if status == "DRAFT":
         rows = rows.filter(status__in=("ACTIVE", "DRAFT"))
+    elif status == "OFFLINE":
+        rows = rows.filter(Q(status="OFFLINE") | due_requirements())
+    elif status == "AVAILABLE":
+        rows = rows.filter(status=status).exclude(due_requirements())
     elif status is not None:
         rows = rows.filter(status=status)
     return {
@@ -151,7 +164,14 @@ def requirement_result(actor, row, *, authorization=None):
         if granular
         else manages_projects(actor, authorization=authorization)
     )
+    # Read projection only: never mutate persisted data on GET. The worker saves
+    # the transition, while both reads and claim writes already enforce the deadline.
+    if row.status == "AVAILABLE" and deadline_reached(row):
+        row.status = "OFFLINE"
+        row.unpublish_source = "DEADLINE"
+        row.unpublish_reason = DEADLINE_REASON
     row.can_edit = full and (permitted(actor, "annotation.edit_requirement") if granular else True)
+    row.can_unpublish = row.can_edit and row.status == "AVAILABLE"
     row.can_submit = (
         row.status in REQUIREMENT_SUBMIT_STATES
         and full
@@ -200,6 +220,7 @@ def visible_available_requirements(actor, *, search="", authorization=None):
             status="AVAILABLE",
             customer__status="ACTIVE",
         )
+        .exclude(due_requirements())
         .filter(
             Q(name__icontains=search)
             | Q(requirement_code__icontains=search)
@@ -221,6 +242,40 @@ def available_requirements(actor, *, search="", offset=0, limit=50):
     }
 
 
+def _requirement_detail_result(actor, row, *, authorization):
+    row = requirement_result(actor, row, authorization=authorization)
+    row.claim = None
+    permission = (
+        "annotation.view_application" if authorization.granular else "annotation.view_project"
+    )
+    if row.status != "CLAIMED" or not authorization.has_permission(actor, permission):
+        return row
+    application = (
+        ProjectInitiationRequest.objects.filter(
+            requirement_id=row.pk, status__in=("EDITING", "RETURNED", "SUBMITTED", "APPROVED")
+        )
+        .only("id", "actor_id", "responsible_pm_id", "created_at", "status")
+        .order_by("-id")
+        .first()
+    )
+    if (
+        application
+        and application.actor_id
+        and application.responsible_pm_id
+        and authorization.has_permission(
+            actor, permission, owner_person_id=application.responsible_pm_id
+        )
+    ):
+        names = user_display_names([application.actor_id])
+        row.claim = {
+            "application_id": application.pk,
+            "claimant_name": names[application.actor_id],
+            "claimed_at": application.created_at,
+            "application_status": application.status,
+        }
+    return row
+
+
 def requirement_detail(actor, requirement_id):
     authorization = ProjectReadAuthorization(actor)
     rows = ProjectRequirement.objects.select_related("customer")
@@ -232,9 +287,9 @@ def requirement_detail(actor, requirement_id):
                 visible_available_requirements(actor, authorization=authorization),
                 pk=requirement_id,
             )
-        return requirement_result(actor, row, authorization=authorization)
+        return _requirement_detail_result(actor, row, authorization=authorization)
     if manages_projects(actor, authorization=authorization):
-        return requirement_result(
+        return _requirement_detail_result(
             actor,
             get_object_or_404(rows, pk=requirement_id, is_legacy=False),
             authorization=authorization,
@@ -246,14 +301,14 @@ def requirement_detail(actor, requirement_id):
     ):
         raise PermissionDenied
     row = get_object_or_404(
-        rows,
+        rows.exclude(due_requirements()),
         pk=requirement_id,
         is_legacy=False,
         status="AVAILABLE",
         customer__status="ACTIVE",
     )
     row.source_text = ""
-    return requirement_result(actor, row, authorization=authorization)
+    return _requirement_detail_result(actor, row, authorization=authorization)
 
 
 @transaction.atomic
@@ -272,6 +327,8 @@ def submit_requirement(actor, requirement_id, data):
         raise HttpError(409, "需求已更新，请刷新后重试")
     if row.status not in REQUIREMENT_SUBMIT_STATES:
         raise HttpError(409, "当前需求不可提交")
+    if deadline_reached(row):
+        raise HttpError(409, "需求截止时间已到，请调整截止时间后再提交")
     required = {
         "name": row.name.strip(),
         "business_type": row.business_type.strip(),
@@ -328,6 +385,9 @@ def save_requirement(actor, data, *, requirement_id=None):
         source_text = data.pop("source_text")
         if source_text is not None and source_text != row.source_text:
             raise HttpError(422, "原始需求文字创建后不可修改")
+        # Settle the old deadline before replacing it. Otherwise an edit during
+        # Beat's interval could implicitly reopen an already expired requirement.
+        expire_locked(row)
         before = {key: getattr(row, key) for key in data}
         before["version"] = row.version
         for key, value in data.items():
@@ -372,6 +432,7 @@ def save_requirement(actor, data, *, requirement_id=None):
         | {"version": row.version}
         | ({"requirement_code": row.requirement_code} if not requirement_id else {}),
     )
+    expire_locked(row)
     return requirement_result(actor, row)
 
 

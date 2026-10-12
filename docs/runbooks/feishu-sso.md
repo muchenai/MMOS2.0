@@ -20,8 +20,35 @@ FEISHU_OAUTH_SCOPES=contact:user.employee_id:readonly
 ```
 
 飞书控制台的重定向 URI 必须与配置逐字符一致；使用 Compose 本地入口为 localhost:80。
-Vite 本地开发入口则改为 `http://localhost:5173/api/v1/iam/feishu/callback`，
+Vite 本地开发入口则改为 `http://localhost:4175/api/v1/iam/feishu/callback`，
 浏览器始终从同一入口开始登录，不能在 localhost 和 127.0.0.1 之间切换。
+
+### 局域网 HTTP 开发联调
+
+本地开发可显式允许指定内网 IPv4 的 HTTP 回调，例如：
+
+```dotenv
+DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,erp.local,erp-server,192.168.90.10
+DJANGO_CSRF_TRUSTED_ORIGINS=http://192.168.90.10:4175
+FEISHU_REDIRECT_URI=http://192.168.90.10:4175/api/v1/iam/feishu/callback
+FEISHU_DEV_HTTP_CALLBACK_HOSTS=192.168.90.10
+DJANGO_SESSION_COOKIE_SECURE=false
+```
+
+同时在飞书应用安全设置中添加完全一致的重定向 URL。仅在 `DEBUG=true`、
+Session Cookie 未开启 Secure、回调 IP 与两份主机白名单精确匹配时启用；
+只接受 `10.0.0.0/8`、`172.16.0.0/12`、`192.168.0.0/16`，不接受域名、通配符、
+公网 IP 或 VPN 的 `198.18.0.0/15` 地址。生产设置固定 `DEBUG=false`，不会启用此例外。
+
+前端运行 `pnpm --filter @mmos/web-admin dev --host 192.168.90.10`，并使用 README 中
+带 `--env-file .env` 的开发 Compose 命令重建后端，使环境变量生效。
+所有电脑都从 `http://192.168.90.10:4175/` 发起登录；本机也使用这个入口，
+避免登录时在 localhost 建立 Session、回调时切换到内网 IP 导致 `state_invalid`。
+IP 变化后必须同时更新两份白名单、回调 URL 和飞书安全设置，并重启服务。
+此配置用于可信局域网开发联调，生产部署使用 HTTPS 回调和 Secure Cookie。
+
+### 身份查询与通讯录权限
+
 登录先用用户 OAuth 拿到 `open_id` / `tenant_key`，再用应用身份 `tenant_access_token`
 精确查询本人通讯录的 `employee_no` 和账号状态；不要把机器人权限理解成用户 OAuth
 已经能返回这些字段。飞书在缺字段权限时会直接省略 `status` / `employee_no`，

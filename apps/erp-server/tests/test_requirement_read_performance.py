@@ -8,7 +8,7 @@ from django.test.utils import CaptureQueriesContext
 from tests import test_granular_project_operations as granular_projects
 
 from granular_helpers import grant_operation
-from modules.annotation.models import ProjectRequirement
+from modules.annotation.models import ProjectInitiationRequest, ProjectRequirement
 from modules.annotation.schemas import RequirementOut
 from modules.annotation.services import available_requirements, requirement_detail, requirements
 from modules.annotation.use_cases.catalog import requirement_result
@@ -104,3 +104,70 @@ def test_requirement_full_reader_keeps_source_and_independent_edit_submit_flags(
         False,
         False,
     )
+
+
+@pytest.mark.parametrize("mode", ["LEGACY", "GRANULAR"])
+@pytest.mark.parametrize("status", ["EDITING", "RETURNED", "SUBMITTED", "APPROVED"])
+def test_claimed_requirement_exposes_scoped_current_application(ctx, mode, status):
+    if mode == "LEGACY":
+        BusinessPermissionCutover.objects.filter(pk=1).update(mode=mode)
+        ctx.actor.is_superuser = True
+        ctx.actor.save(update_fields=["is_superuser"])
+    else:
+        grant_operation(ctx.person, "annotation.view_all_requirements")
+        grant_operation(ctx.person, "annotation.view_application", "self")
+    ctx.requirement.status = "CLAIMED"
+    ctx.requirement.save(update_fields=["status"])
+    ctx.application.status = status
+    ctx.application.save(update_fields=["status"])
+    row = RequirementOut.model_validate(requirement_detail(ctx.actor, ctx.requirement.pk))
+    claim = row.model_dump()["claim"]
+    assert claim == {
+        "application_id": ctx.application.pk,
+        "claimant_name": ctx.person.name,
+        "claimed_at": ctx.application.created_at,
+        "application_status": status,
+    }
+
+
+@pytest.mark.parametrize("scope", ["none", "self", "all_except_self"])
+def test_claim_information_requires_independent_application_scope(ctx, scope):
+    grant_operation(ctx.person, "annotation.view_all_requirements")
+    if scope == "all_except_self":
+        grant_operation(ctx.person, "annotation.view_application", "all")
+        grant_operation(ctx.person, "annotation.view_application", "self", effect="deny")
+    elif scope != "none":
+        grant_operation(ctx.person, "annotation.view_application", scope)
+    ctx.requirement.status = "CLAIMED"
+    ctx.requirement.save(update_fields=["status"])
+    if scope == "self":
+        ctx.application.responsible_pm = ctx.other_person
+        ctx.application.actor = ctx.other
+        ctx.application.save(update_fields=["responsible_pm", "actor"])
+    row = RequirementOut.model_validate(requirement_detail(ctx.actor, ctx.requirement.pk))
+    assert row.model_dump()["claim"] is None
+
+
+def test_claim_information_uses_latest_current_application_not_withdrawn_history(ctx):
+    grant_operation(ctx.person, "annotation.view_all_requirements")
+    grant_operation(ctx.person, "annotation.view_application")
+    ctx.requirement.status = "CLAIMED"
+    ctx.requirement.save(update_fields=["status"])
+    ctx.application.status = "WITHDRAWN"
+    ctx.application.save(update_fields=["status"])
+    current = ProjectInitiationRequest.objects.create(
+        requirement=ctx.requirement,
+        actor=ctx.other,
+        responsible_pm=ctx.other_person,
+        status="EDITING",
+    )
+    # A later withdrawn row must not replace the active claim.
+    ProjectInitiationRequest.objects.create(
+        requirement=ctx.requirement, actor=ctx.actor, responsible_pm=ctx.person, status="WITHDRAWN"
+    )
+    result = RequirementOut.model_validate(requirement_detail(ctx.actor, ctx.requirement.pk))
+    assert result.model_dump()["claim"]["application_id"] == current.pk
+    current.status = "WITHDRAWN"
+    current.save(update_fields=["status"])
+    result = RequirementOut.model_validate(requirement_detail(ctx.actor, ctx.requirement.pk))
+    assert result.model_dump()["claim"] is None

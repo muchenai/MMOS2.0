@@ -97,6 +97,10 @@ V1_ADDITIONS = {
         "is_legacy",
     },
     "ProjectRequirement": {
+        "expires_at",
+        "unpublished_at",
+        "unpublish_source",
+        "unpublish_reason",
         "requirement_code",
         "name",
         "source_text",

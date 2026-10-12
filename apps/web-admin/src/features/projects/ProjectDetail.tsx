@@ -25,7 +25,7 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
   id: number; manageAll: boolean; navigate: (path: string) => void; section?: ProjectSection; stageKey?: ProjectStageKey; capabilities?: Capabilities;
 }) {
   const state = useResource(useCallback((signal: AbortSignal) => api.project(id, signal), [id]), { refreshOnPermissionsChanged: true });
-  const [mode, setMode] = useState<"edit" | "basics" | "progress" | "reassign" | "void" | null>(null);
+  const [mode, setMode] = useState<"edit" | "reassign" | "void" | null>(null);
   const [authority, setAuthority] = useState(capabilities);
   const refresh = () => { setMode(null); state.reload(); };
   if (authority !== capabilities && !state.error) { setAuthority(capabilities); refresh(); }
@@ -36,9 +36,7 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
   const currentRead = (granted: boolean, code: string) => granted && (!capabilities || can(code));
   const legacy = capabilities?.permissions_mode !== "GRANULAR";
   const modeAllowed = mode === "edit" ? legacy && project.can_edit
-    : mode === "basics" ? project.can_edit_basics
-      : mode === "progress" ? project.can_update_progress
-        : mode === "reassign" ? project.can_reassign : mode === "void" ? project.can_void : true;
+    : mode === "reassign" ? project.can_reassign : mode === "void" ? project.can_void : true;
   if (mode && !modeAllowed) setMode(null);
   const canViewAcceptance = currentRead(project.can_view_acceptance, "annotation.view_acceptance");
   const canCreateAcceptance = can("annotation.create_acceptance") && (capabilities?.permissions_mode === "GRANULAR" ? project.can_create_acceptance === true : project.status === "OPERATING" || (project.commercial_workflow_version === 2 && project.status === "PAUSED"));
@@ -74,8 +72,6 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
         {["WAITING_QUOTE", "QUOTING"].includes(project.status) && <Button onClick={() => navigate(`/quotations/${id}`)}>{project.can_edit ? "提交项目报价" : "查看项目报价"}</Button>}
         {project.can_view_history && <Button icon={<HistoryOutlined aria-hidden />} onClick={() => navigate(paths.history)}>状态记录</Button>}
         {legacy && project.can_edit && <Button type="primary" icon={<EditOutlined aria-hidden />} onClick={() => setMode("edit")}>编辑资料</Button>}
-        {project.can_edit_basics && <Button onClick={() => setMode("basics")}>维护基础资料</Button>}
-        {project.can_update_progress && <Button onClick={() => setMode("progress")}>更新项目进展</Button>}
         {actions.length > 0 && <Dropdown menu={{ items: actions, onClick: ({ key }) => setMode(key as "reassign" | "void") }} trigger={["click"]}><Button aria-label="更多操作" icon={<MoreOutlined aria-hidden />}>更多操作</Button></Dropdown>}
       </Space>
     </header>
@@ -88,8 +84,8 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
       {activeSection !== "overview" && <Button className="pd-back" icon={<ArrowLeftOutlined aria-hidden />} onClick={() => navigate(base)}>返回项目详情</Button>}
       {content}
     </div>
-    <Modal title={mode === "edit" ? "编辑项目资料" : mode === "basics" ? "维护基础资料" : mode === "progress" ? "更新项目进展" : mode === "reassign" ? "改派 PM" : "作废项目"} open={Boolean(mode)} footer={null} onCancel={() => setMode(null)} destroyOnHidden width={mode === "edit" || mode === "basics" ? 880 : 640}>
-      {mode === "edit" || mode === "basics" || mode === "progress" ? <ProjectEdit project={project} category={mode === "edit" ? undefined : mode} manageAll={manageAll} onSaved={refresh} onDenied={state.deny} onCancel={() => setMode(null)} /> : mode && <ProjectAction project={project} action={mode} onSaved={refresh} onDenied={state.deny} onCancel={() => setMode(null)} />}
+    <Modal title={mode === "edit" ? "编辑项目资料" : mode === "reassign" ? "改派 PM" : "作废项目"} open={Boolean(mode)} footer={null} onCancel={() => setMode(null)} destroyOnHidden width={mode === "edit" ? 880 : 640}>
+      {mode === "edit" ? <ProjectEdit project={project} manageAll={manageAll} onSaved={refresh} onDenied={state.deny} onCancel={() => setMode(null)} /> : mode && <ProjectAction project={project} action={mode} onSaved={refresh} onDenied={state.deny} onCancel={() => setMode(null)} />}
     </Modal>
   </div>;
 }

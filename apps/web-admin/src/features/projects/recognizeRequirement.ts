@@ -18,6 +18,7 @@ const aliases: Record<string, string> = {
   规则文档链接: "rule_document_url", 文档链接: "rule_document_url", 项目规则: "rule_document_url",
   垂类知识: "domain_knowledge", 语言能力: "languages", 平台工具能力: "tool_capabilities",
   抢单截止时间: "claim_deadline", 要求描述: "personnel_profile", 人力要求: "personnel_profile",
+  认领截止日期: "claim_deadline", 需求截止日期: "expires_at",
   标采人力需求: "headcount", 需求人力量级: "headcount", 人力等级: "personnel_level",
   工作地点要求: "expected_city", 资源使用周期: "resource_period",
   目标人效: "target_efficiency", 目标准确率: "target_accuracy", 标采要求准确率: "target_accuracy", 准确率要求: "target_accuracy",
@@ -45,6 +46,14 @@ function dateValue(value: string): string | undefined {
   if (date.getUTCFullYear() !== year || date.getUTCMonth() + 1 !== month || date.getUTCDate() !== day) return undefined;
   return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
+function deadlineValue(value: string): string | undefined {
+  const match = /^(\d{4}[-/.年]\d{1,2}[-/.月]\d{1,2}(?:日|号)?)\s+(\d{1,2})(?:[:：](\d{2})|时)$/.exec(value);
+  if (!match) return undefined;
+  const date = dateValue(match[1]);
+  const hour = Number(match[2]), minute = Number(match[3] ?? 0);
+  if (!date || hour > 23 || minute > 59) return undefined;
+  return `${date}T${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}:00+08:00`;
+}
 function typedValue(key: string, raw: string): RecognitionValue | undefined {
   const value = raw.trim();
   if (!value) return undefined;
@@ -56,6 +65,7 @@ function typedValue(key: string, raw: string): RecognitionValue | undefined {
     return field.options?.some((option) => option.value === normalized) ? normalized : undefined;
   }
   if (field.kind === "date") return dateValue(value);
+  if (field.kind === "datetime") return deadlineValue(value);
   if (field.kind === "number") {
     const match = /^(\d+)\s*人?$/.exec(value);
     const number = match ? Number(match[1]) : NaN;
@@ -107,10 +117,17 @@ export function recognizeRequirement(source: string): RecognizedRequirement {
       continue;
     }
     if (key === "profile_part") { profile.push(`${label}：${raw}`); continue; }
+    if (key === "claim_deadline") {
+      const date = dateValue(raw);
+      const deadline = deadlineValue(raw);
+      if (date) assign("claim_deadline", date);
+      if (deadline) assign("expires_at", deadline);
+      else warnings.add("截止时间缺少完整日期或有效小时，请手动补充；未启用自动下架。");
+      continue;
+    }
     const value = typedValue(key, raw);
     if (value !== undefined) assign(key, value);
     else warnings.add(`${label}未能可靠识别，请手动核对。`);
-    if (key === "claim_deadline" && /\d[:：]\d/.test(raw)) warnings.add("抢单截止时间已按日期填写，当前字段不保存时分。");
   }
   if (profile.length) {
     const combined = [fields.personnel_profile, ...profile].filter(Boolean).join("\n");

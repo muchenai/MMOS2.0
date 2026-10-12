@@ -5,6 +5,7 @@ import {
   Collapse,
   Form,
   Input,
+  Modal,
   Space,
 } from "antd";
 import {
@@ -18,6 +19,7 @@ import { RemoteSelect } from "./RemoteSelect";
 import { ResourceState } from "./ResourceState";
 import { useMutation, useResource } from "./useResource";
 import { EnumTag } from "../../shared/presentation/EnumTag";
+import { DateTimeValue } from "../../shared/presentation/DataValue";
 
 function RequirementForm({
   current,
@@ -125,6 +127,7 @@ function RequirementForm({
           ),
           customer_id: current?.customer_id ?? values.customer_id,
           source_text: current?.source_text ?? values.source_text ?? "",
+          claim_deadline: current?.claim_deadline ?? values.claim_deadline ?? null,
           ...(!current
             ? { requirement_code: String(values.requirement_code ?? "").trim() || null }
             : {}),
@@ -172,6 +175,8 @@ function RequirementForm({
             title={`历史计价方式“${current.pricing_method}”不在当前选项中，请重新选择后保存；原记录不会被自动转换。`}
           />
         )}
+        {current?.claim_deadline && !current.expires_at && <Alert type="warning"
+          title={`历史认领截止日期：${current.claim_deadline}；补充需求截止时间的小时后才启用自动下架。`} />}
         <section className="requirement-fields-section requirement-identity-section">
         <h2>客户与需求</h2>
         <div className="requirement-fields-grid">
@@ -287,11 +292,14 @@ export function RequirementDetail({
     (signal: AbortSignal) => api.requirement(id, signal),
     [id],
   );
-  const state = useResource(loader);
+  const state = useResource(loader, { refreshOnPermissionsChanged: true });
   const claimKey = useRef(claimIdempotencyKey(id));
   const claim = useMutation(state.deny);
   const [editing, setEditing] = useState(false);
   const submit = useMutation(state.deny);
+  const unpublish = useMutation(state.deny);
+  const [unpublishOpen, setUnpublishOpen] = useState(false);
+  const [unpublishForm] = Form.useForm<{ reason: string }>();
   const refresh = () => {
     setEditing(false);
     state.reload();
@@ -299,6 +307,7 @@ export function RequirementDetail({
   if (!state.data)
     return <ResourceState error={state.error} reload={refresh} />;
   const row = state.data;
+  const currentClaim = row.status === "CLAIMED" ? row.claim : null;
   const detailSection = (title: string, names: string[]) => (
     <section className="requirement-detail-section" aria-label={title}>
       <h2>{title}</h2>
@@ -326,6 +335,7 @@ export function RequirementDetail({
             返回需求列表
           </Button>
           <Button onClick={refresh}>刷新需求</Button>
+          {currentClaim && <Button type="primary" onClick={() => navigate(`/applications/${currentClaim.application_id}`)}>查看承接详情</Button>}
           {row.can_submit && (
             <Button
               loading={submit.pending}
@@ -339,6 +349,8 @@ export function RequirementDetail({
               {editing ? "取消编辑" : "编辑需求"}
             </Button>
           )}
+          {row.can_unpublish && <Button danger disabled={unpublish.pending}
+            onClick={() => { unpublishForm.resetFields(); setUnpublishOpen(true); }}>下架需求</Button>}
           {row.can_claim && canClaim && (
             <Button
               type="primary"
@@ -361,6 +373,27 @@ export function RequirementDetail({
       )}
       {claim.error && <Alert type="error" title={claim.error.message} />}
       {submit.error && <Alert type="error" title={submit.error.message} />}
+      {row.status === "OFFLINE" && <Alert type="warning" title="需求已下架，无法再承接"
+        description={<>{row.unpublish_source === "DEADLINE" ? "截止自动下架" : "手动下架"}：{row.unpublish_reason}
+          {row.unpublished_at && <> · 下架时间：<DateTimeValue value={row.unpublished_at} /></>}</>} />}
+      <Modal title="下架需求" open={unpublishOpen && !!row.can_unpublish} destroyOnHidden
+        okText="确认下架" cancelText="取消" confirmLoading={unpublish.pending}
+        okButtonProps={{ danger: true }} cancelButtonProps={{ disabled: unpublish.pending }}
+        closable={!unpublish.pending} keyboard={!unpublish.pending} mask={{ closable: !unpublish.pending }}
+        onCancel={() => setUnpublishOpen(false)} onOk={() => unpublishForm.submit()}>
+        <Alert type="warning" title="下架后无法再承接，需求记录将保留。此操作仅针对未承接需求。" />
+        <Form form={unpublishForm} layout="vertical" onFinish={({ reason }) => {
+          void unpublish.run(() => api.unpublishRequirement(row.id, row.version, reason.trim()), () => {
+            setUnpublishOpen(false); refresh();
+          });
+        }}>
+          <Form.Item name="reason" label="下架原因" rules={[
+            { required: true, whitespace: true, message: "请填写下架原因" },
+            { max: 1000, message: "下架原因最多 1000 字" },
+          ]}><Input.TextArea rows={3} maxLength={1000} disabled={unpublish.pending} /></Form.Item>
+        </Form>
+        {unpublish.error && <Alert type="error" title={unpublish.error.message} />}
+      </Modal>
       {row.can_edit && editing ? (
         <RequirementForm
           key={row.version}
@@ -375,8 +408,14 @@ export function RequirementDetail({
             <div><span>业务类型</span><strong>{display(row.business_type)}</strong></div>
             <div><span>需求人数</span><strong>{row.headcount == null ? "—" : `${row.headcount} 人`}</strong></div>
             <div><span>计价方式</span><strong>{display(row.pricing_method)}</strong></div>
-            <div><span>认领截止日期</span><strong>{display(row.claim_deadline)}</strong></div>
+            <div><span>需求截止时间</span><DateTimeValue value={row.expires_at} />
+              {!row.expires_at && row.claim_deadline && <small>历史日期 {row.claim_deadline}（未启用自动下架）</small>}</div>
           </section>
+          {currentClaim && <section className="requirement-detail-summary" aria-label="承接信息">
+            <div><span>承接人</span><strong>{currentClaim.claimant_name}</strong></div>
+            <div><span>承接时间</span><DateTimeValue value={currentClaim.claimed_at} /></div>
+            <div><span>申请状态</span><EnumTag domain="application" value={currentClaim.application_status} /></div>
+          </section>}
           <div className="requirement-detail-columns">
             <div>
               {detailSection("需求说明", ["confidentiality_level", "business_tags", "domain_knowledge", "languages", "tool_capabilities"])}

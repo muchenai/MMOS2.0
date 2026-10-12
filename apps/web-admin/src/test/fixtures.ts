@@ -42,6 +42,7 @@ export const trialFixture: Schema["TrialOut"] = {
   failure_reason: "", retrospective_content: "", lessons_learned: "", improvement_actions: "", material_url: "",
 };
 export const requirementFixture: Schema["RequirementOut"] = {
+  can_unpublish: false, expires_at: null, unpublished_at: null, unpublish_reason: "", unpublish_source: "",
   id: 1, requirement_code: "REQ1", name: "需求", customer_id: 1, business_type: "标注", status: "DRAFT", version: 1,
   source_text: "", confidentiality_level: "", business_tags: "", domain_knowledge: "", expected_city: "", languages: "",
   daily_hours: "", personnel_level: "", personnel_profile: "", pricing_method: "", rule_document_url: "", target_accuracy: "", target_efficiency: "", tool_capabilities: "",

@@ -117,12 +117,10 @@ test("administrator previews role scopes, recipient writes own progress, then UI
     await expect(employee.getByRole("heading", { name: "细权限本人项目", exact: true })).toBeVisible();
     await expect(employee.getByRole("button", { name: "维护基础资料" })).toHaveCount(0);
     await expect(employee.getByText("创建申请快照", { exact: true })).toHaveCount(0);
-    await employee.getByRole("button", { name: "更新项目进展", exact: true }).click();
-    await employee.getByLabel("备注", { exact: true }).fill("细权合法进展已保存");
-    const progressSaved = employee.waitForResponse((response) => response.url().endsWith(`${base}projects/${own.project_id}`) && response.request().method() === "PATCH");
-    await employee.getByRole("button", { name: "保存项目", exact: true }).click();
-    expect((await progressSaved).status()).toBe(200);
-    await expect(employee.getByRole("button", { name: "更新项目进展", exact: true })).toBeVisible();
+    await expect(employee.getByRole("button", { name: "更新项目进展", exact: true })).toHaveCount(0);
+    // Keep exact-action backend permission coverage after removing the detail editor.
+    await write(recipient, `${base}projects/${own.project_id}`, { version: own.version, remarks: "细权合法进展已保存" }, "PATCH");
+    await employee.reload();
     await employee.getByRole("tab", { name: "生命周期与风险", exact: true }).click();
     await expect(employee.getByText("细权合法进展已保存", { exact: true })).toBeVisible();
     const updated = await (await recipient.request.get(`${base}projects/${own.project_id}`)).json();

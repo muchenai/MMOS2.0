@@ -7,7 +7,7 @@ import { ResourceState } from "./ResourceState";
 import { useMutation, useResource } from "./useResource";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import { enumLabel } from "../../shared/presentation/enumPresentation";
-import { CodeValue } from "../../shared/presentation/DataValue";
+import { CodeValue, DateTimeValue } from "../../shared/presentation/DataValue";
 import { RequirementTableLoading } from "./RequirementListLoading";
 
 export function RequirementsList({
@@ -25,7 +25,7 @@ export function RequirementsList({
 }) {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
-  const [status, setStatus] = useState<"ALL" | "DRAFT" | "INCOMPLETE" | "AVAILABLE" | "CLAIMED">(readOnly ? "AVAILABLE" : "ALL");
+  const [status, setStatus] = useState<"ALL" | "DRAFT" | "INCOMPLETE" | "AVAILABLE" | "CLAIMED" | "OFFLINE">(readOnly ? "AVAILABLE" : "ALL");
   const claimMutation = useMutation();
   const loader = useCallback(
     (signal: AbortSignal) =>
@@ -63,6 +63,7 @@ export function RequirementsList({
             { value: "INCOMPLETE", label: enumLabel("requirement", "INCOMPLETE") },
             { value: "AVAILABLE", label: enumLabel("requirement", "AVAILABLE") },
             { value: "CLAIMED", label: enumLabel("requirement", "CLAIMED") },
+            { value: "OFFLINE", label: enumLabel("requirement", "OFFLINE") },
           ]}
         />}
         <Input.Search
@@ -86,7 +87,7 @@ export function RequirementsList({
           style={{ minHeight: 360 }}
           rowKey="id"
           dataSource={state.data.items}
-          scroll={{ x: 1050 }}
+          scroll={{ x: 1240 }}
           locale={{ emptyText: "暂无需求" }}
           pagination={{
             current: page,
@@ -122,6 +123,12 @@ export function RequirementsList({
               title: "状态",
               dataIndex: "status",
               render: (value: string | undefined) => <EnumTag domain="requirement" value={value ?? "DRAFT"} />,
+            },
+            {
+              title: "需求截止时间",
+              dataIndex: "expires_at",
+              width: 190,
+              render: (value: string | null | undefined) => <DateTimeValue value={value} />,
             },
             ...(canClaim
               ? [

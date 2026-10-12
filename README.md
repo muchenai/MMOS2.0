@@ -164,6 +164,9 @@ LoginGrant 仍是登录技术授权记录，不等于人员主库；
 所有上述命令默认从仓库根目录执行。PowerShell 首次准备环境使用
 `Copy-Item .env.example .env`；依赖同步用 `uv sync --project apps/erp-server --locked --dev`。
 Compose 读取根 `.env`，直接运行 Django 则需要在终端/IDE 注入环境变量。
+局域网 HTTP 开发联调需显式设置 `FEISHU_DEV_HTTP_CALLBACK_HOSTS`、对应的 Django
+访问白名单和飞书回调地址；所有电脑使用相同内网入口发起登录，详见
+[局域网 SSO 配置](docs/runbooks/feishu-sso.md#局域网-http-开发联调)。生产环境不启用此 HTTP 回调例外。
 本地热加载后端使用以下命令启动或更新：
 
 ```powershell

@@ -34,10 +34,11 @@ it("opens the corresponding maintenance page from each difference", async () => 
   expect(navigate).toHaveBeenCalledWith("/people?search=E%201");
 });
 
-it("requests a new directory batch with the generated route", async () => {
+it("does not send a retired bodyless directory request", async () => {
   render(<AppProviders><DirectorySyncPage navigate={vi.fn()} /></AppProviders>);
   fireEvent.click(await screen.findByRole("button", { name: "发起导入" }));
-  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/integrations/feishu/directory/batches"));
+  expect(await screen.findByText(/旧导入入口已停用/)).toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
 });
 
 it("syncs Feishu accounts from the latest complete preview", async () => {

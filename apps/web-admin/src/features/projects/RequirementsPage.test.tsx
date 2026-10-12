@@ -53,11 +53,107 @@ beforeEach(() => {
   });
 });
 
+it("offers an optional deadline with an Ant Design date and time picker", async () => {
+  get.mockResolvedValue({ data: { count: 0, items: [] }, response: new Response() });
+  render(<RequirementCreate navigate={vi.fn()} canViewList canViewCreatedRecord />);
+  const deadline = screen.getByLabelText("需求截止时间");
+  expect(deadline.closest(".ant-picker")).toBeInTheDocument();
+  expect(deadline.closest(".ant-form-item")).not.toHaveClass("ant-form-item-required");
+});
+
+it("confirms manual unpublish with a required trimmed reason and refreshes the state", async () => {
+  const available = { ...requirementFixture, status: "AVAILABLE", can_unpublish: true, expires_at: null };
+  get.mockResolvedValue({ data: available, response: new Response() });
+  post.mockImplementation(() => {
+    get.mockResolvedValue({ data: { ...available, status: "OFFLINE", can_unpublish: false, can_claim: false, unpublish_reason: "客户停止招募" }, response: new Response() });
+    return Promise.resolve({ data: { ...available, status: "OFFLINE" }, response: new Response() });
+  });
+  render(<RequirementDetail id={2} navigate={vi.fn()} canClaim={false} />);
+  fireEvent.click(await screen.findByRole("button", { name: "下架需求" }));
+  const dialog = await screen.findByRole("dialog");
+  expect(within(dialog).getByText(/下架后无法再承接/)).toBeInTheDocument();
+  fireEvent.click(within(dialog).getByRole("button", { name: "确认下架" }));
+  expect(await within(dialog).findByText("请填写下架原因")).toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.change(within(dialog).getByLabelText("下架原因"), { target: { value: "  客户停止招募  " } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "确认下架" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(
+    "/api/v1/annotation-projects/requirements/{requirement_id}/unpublish",
+    expect.objectContaining({ params: { path: { requirement_id: requirementFixture.id } }, body: { version: requirementFixture.version, reason: "客户停止招募" } }),
+  ));
+  expect(await screen.findByText("已下架", { selector: ".ant-tag" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "下架需求" })).not.toBeInTheDocument();
+});
+
+it.each(["CLAIMED", "DRAFT", "OFFLINE"])("never offers unpublish for %s", async (status) => {
+  get.mockResolvedValue({ data: { ...requirementFixture, status, can_unpublish: false }, response: new Response() });
+  render(<RequirementDetail id={2} navigate={vi.fn()} canClaim={false} />);
+  await screen.findByRole("heading", { name: requirementFixture.name });
+  expect(screen.queryByRole("button", { name: "下架需求" })).not.toBeInTheDocument();
+});
+
+it("filters offline requirements", async () => {
+  render(<RequirementsList navigate={vi.fn()} />);
+  await screen.findByText("待补充需求");
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "需求状态" }));
+  fireEvent.click(screen.getByText("已下架", { selector: ".ant-select-item-option-content" }));
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(
+    "/api/v1/annotation-projects/requirements",
+    expect.objectContaining({ params: { query: { search: "", offset: 0, limit: 20, status: "OFFLINE" } } }),
+  ));
+});
+
+it("shows the deadline in Beijing time and a dash for missing deadlines", async () => {
+  get.mockResolvedValue({
+    data: { count: rows.length, items: [
+      { ...rows[0], expires_at: "2027-01-02T10:00:00Z" },
+      { ...rows[1], expires_at: null },
+      rows[2],
+    ] }, response: new Response(),
+  });
+  render(<RequirementsList navigate={vi.fn()} />);
+  await screen.findByText("待补充需求");
+  const headers = screen.getAllByRole("columnheader");
+  const index = headers.findIndex((cell) => cell.textContent === "需求截止时间");
+  expect(index).toBeGreaterThan(-1);
+  const timedRow = screen.getByRole("row", { name: /待补充需求/ });
+  const deadlineCell = within(timedRow).getAllByRole("cell")[index];
+  expect(deadlineCell).toHaveTextContent("2027-01-02 18:00");
+  expect(deadlineCell.querySelector("time")).toHaveAttribute("datetime", "2027-01-02T10:00:00Z");
+  for (const name of ["可承接需求", "已承接需求"]) {
+    const row = screen.getByRole("row", { name: new RegExp(name) });
+    expect(within(row).getAllByRole("cell")[index]).toHaveTextContent("—");
+  }
+});
+
+it("shows permitted current claim details and opens the related application", async () => {
+  const navigate = vi.fn();
+  get.mockResolvedValue({ data: { ...requirementFixture, status: "CLAIMED", claim: {
+    application_id: 91, claimant_name: "承接人员甲", claimed_at: "2026-10-12T00:00:00Z", application_status: "SUBMITTED",
+  } }, response: new Response() });
+  render(<RequirementDetail id={2} navigate={navigate} canClaim={false} />);
+  const summary = await screen.findByRole("region", { name: "承接信息" });
+  expect(within(summary).getByText("承接人员甲")).toBeInTheDocument();
+  expect(within(summary).getByText("2026-10-12 08:00")).toBeInTheDocument();
+  expect(within(summary).getByText("待审核")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "查看承接详情" }));
+  expect(navigate).toHaveBeenCalledWith("/applications/91");
+});
+
+it.each(["AVAILABLE", "CLAIMED"])("does not offer claim details for %s without a visible application", async (status) => {
+  get.mockResolvedValue({ data: { ...requirementFixture, status, claim: null }, response: new Response() });
+  render(<RequirementDetail id={2} navigate={vi.fn()} canClaim={false} />);
+  await screen.findByRole("heading", { name: requirementFixture.name });
+  expect(screen.queryByRole("button", { name: "查看承接详情" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "承接信息" })).not.toBeInTheDocument();
+});
+
 it("keeps the requirement table layout visible while waiting for the list", () => {
   get.mockReturnValue(new Promise(() => {}));
   render(<RequirementsList navigate={vi.fn()} />);
   expect(screen.getByRole("heading", { name: "需求列表" })).toBeInTheDocument();
   expect(screen.getByRole("columnheader", { name: "需求 ID" })).toBeInTheDocument();
+  expect(screen.getByRole("columnheader", { name: "需求截止时间" })).toBeInTheDocument();
   expect(screen.getByRole("status", { name: "正在加载需求列表" })).toHaveAttribute("aria-busy", "true");
   expect(screen.queryByText("暂无需求")).not.toBeInTheDocument();
 });

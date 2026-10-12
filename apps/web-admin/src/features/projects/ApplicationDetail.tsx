@@ -35,12 +35,15 @@ export function ApplicationDetail({ id, navigate }: { id: number; navigate: (pat
   const loadPeople = useCallback((_kind: OptionKind, query: Query, signal: AbortSignal) => api.applicationPeople(id, query, signal), [id]);
   const mutation = useMutation(state.deny);
   const [form] = Form.useForm<ApplicationFields>();
-  const [withdrawOpen, setWithdrawOpen] = useState(false);
+  const [withdrawMode, setWithdrawMode] = useState<"ordinary" | "force" | null>(null);
   const [withdrawReason, setWithdrawReason] = useState("");
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   const application = state.data;
   const snapshot = application.snapshot as Record<string, unknown>;
   const editable = application.can_edit;
+  const canConfirmWithdrawal = withdrawMode === "ordinary" ? application.can_withdraw
+    : withdrawMode === "force" && !application.can_withdraw && application.can_force_withdraw;
+  const openWithdrawal = (mode: "ordinary" | "force") => { setWithdrawReason(""); setWithdrawMode(mode); };
   const changed = () => { refreshTodos(); state.reload(); };
   const initialValues = Object.fromEntries(
     ["project_name", "main_project_name", "customer_id", "customer_manager", "task_type",
@@ -79,22 +82,23 @@ export function ApplicationDetail({ id, navigate }: { id: number; navigate: (pat
       description={`申请 #${application.id} · 来源需求 #${application.requirement_id}`}
       actions={<Space wrap>
         <Button onClick={() => navigate("/applications")}>返回立项申请</Button>
-        <Button onClick={state.reload}>刷新申请</Button>
         {application.can_direct_initiate && <Popconfirm title="确认直接立项？" description="按当前申请资料创建项目，记录本次直接立项依据。" onConfirm={() => submit(true)} okText="确认立项" cancelText="取消"><Button type="primary" loading={mutation.pending}>确认立项</Button></Popconfirm>}
         {application.can_submit && <Button type={application.can_direct_initiate ? "default" : "primary"} loading={mutation.pending} onClick={() => submit()}>提交审核</Button>}
         {application.can_convert_to_direct && <Popconfirm title="转为直接立项？" description="将取消当前审核待办，并按已提交资料直接创建项目。" onConfirm={() => mutation.run(() => api.directInitiate(id, application.version), changed)} okText="确认转换" cancelText="取消"><Button type="primary" loading={mutation.pending}>转为直接立项</Button></Popconfirm>}
         {(application.can_approve || application.can_return) && application.todo_id && <Button onClick={() => navigate(`/todos/${application.todo_id}`)}>前往待办处理</Button>}
-        {application.can_withdraw && <Button danger loading={mutation.pending} onClick={() => void mutation.run(
-          () => api.withdrawApplication(id, application.version, "PM 撤回申请"), changed,
-        )}>撤回申请</Button>}
-        {application.can_force_withdraw && <Button danger onClick={() => setWithdrawOpen(true)}>强制撤回申请</Button>}
+        {application.can_withdraw && <Button danger disabled={mutation.pending} onClick={() => openWithdrawal("ordinary")}>撤回申请</Button>}
+        {!application.can_withdraw && application.can_force_withdraw && <Button danger disabled={mutation.pending} onClick={() => openWithdrawal("force")}>强制撤回申请</Button>}
       </Space>}
     >
-      <Modal open={withdrawOpen} title="强制撤回申请" onCancel={() => setWithdrawOpen(false)} okText="确认撤回" okButtonProps={{ disabled: !application.can_force_withdraw || !withdrawReason.trim(), loading: mutation.pending }} onOk={() => {
-        if (!application.can_force_withdraw || !withdrawReason.trim()) return;
-        void mutation.run(() => api.forceWithdrawApplication(id, application.version, withdrawReason.trim()), () => { setWithdrawOpen(false); changed(); });
+      <Modal open={withdrawMode !== null} title={withdrawMode === "force" ? "强制撤回申请" : "撤回申请"} onCancel={() => { setWithdrawMode(null); setWithdrawReason(""); }} okText="确认撤回" cancelText="取消撤回" closable={!mutation.pending} mask={{ closable: !mutation.pending }} cancelButtonProps={{ disabled: mutation.pending }} okButtonProps={{ danger: true, disabled: !canConfirmWithdrawal || !withdrawReason.trim(), loading: mutation.pending }} onOk={() => {
+        if (!canConfirmWithdrawal || !withdrawReason.trim() || mutation.pending) return;
+        const withdraw = withdrawMode === "force" ? api.forceWithdrawApplication : api.withdrawApplication;
+        void mutation.run(() => withdraw(id, application.version, withdrawReason.trim()), () => { setWithdrawMode(null); setWithdrawReason(""); changed(); });
       }}>
-        <Input.TextArea aria-label="强制撤回原因" value={withdrawReason} onChange={(event) => setWithdrawReason(event.target.value)} maxLength={1000} />
+        <Typography.Paragraph>撤回后申请将结束，审核待办取消，来源需求恢复为可承接。如需再次立项，请重新承接需求。</Typography.Paragraph>
+        <Form.Item label={withdrawMode === "force" ? "强制撤回原因" : "撤回原因"} required>
+          <Input.TextArea aria-label={withdrawMode === "force" ? "强制撤回原因" : "撤回原因"} value={withdrawReason} onChange={(event) => setWithdrawReason(event.target.value)} maxLength={1000} rows={3} showCount placeholder="请填写撤回原因" />
+        </Form.Item>
       </Modal>
       <Descriptions className="application-summary" bordered size="small" column={{ xs: 1, sm: 2, lg: 3, xl: 4 }} items={[
         { key: "status", label: "申请状态", children: <EnumTag domain="application" value={application.status} /> },

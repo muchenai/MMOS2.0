@@ -968,6 +968,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/requirements/{requirement_id}/unpublish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Unpublish Requirement */
+        post: operations["modules_annotation_api_unpublish_requirement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/settlement/allocation-options": {
         parameters: {
             query?: never;
@@ -5403,6 +5420,20 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** RequirementClaimSummary */
+        RequirementClaimSummary: {
+            /** Application Id */
+            application_id: number;
+            /** Application Status */
+            application_status: string;
+            /** Claimant Name */
+            claimant_name: string;
+            /**
+             * Claimed At
+             * Format: date-time
+             */
+            claimed_at: string;
+        };
         /** RequirementInput */
         RequirementInput: {
             /** Accepts Part Time */
@@ -5438,6 +5469,8 @@ export interface components {
              * @default
              */
             expected_city: string;
+            /** Expires At */
+            expires_at?: string | null;
             /** Headcount */
             headcount?: number | null;
             /**
@@ -5521,6 +5554,8 @@ export interface components {
             customer_id: number | null;
             /** Customer Name */
             customer_name?: string | null;
+            /** Expires At */
+            expires_at?: string | null;
             /** Id */
             id: number;
             /** Name */
@@ -5558,6 +5593,12 @@ export interface components {
              * @default false
              */
             can_submit: boolean;
+            /**
+             * Can Unpublish
+             * @default false
+             */
+            can_unpublish: boolean;
+            claim?: components["schemas"]["RequirementClaimSummary"] | null;
             /** Claim Deadline */
             claim_deadline?: string | null;
             /**
@@ -5582,6 +5623,8 @@ export interface components {
              * @default
              */
             expected_city: string;
+            /** Expires At */
+            expires_at?: string | null;
             /** Headcount */
             headcount?: number | null;
             /** Id */
@@ -5641,6 +5684,18 @@ export interface components {
              * @default
              */
             tool_capabilities: string;
+            /**
+             * Unpublish Reason
+             * @default
+             */
+            unpublish_reason: string;
+            /**
+             * Unpublish Source
+             * @default
+             */
+            unpublish_source: string;
+            /** Unpublished At */
+            unpublished_at?: string | null;
             /** Version */
             version: number;
         };
@@ -5653,6 +5708,13 @@ export interface components {
         };
         /** RequirementSubmit */
         RequirementSubmit: {
+            /** Version */
+            version: number;
+        };
+        /** RequirementUnpublish */
+        RequirementUnpublish: {
+            /** Reason */
+            reason: string;
             /** Version */
             version: number;
         };
@@ -5691,6 +5753,8 @@ export interface components {
              * @default
              */
             expected_city: string;
+            /** Expires At */
+            expires_at?: string | null;
             /** Headcount */
             headcount?: number | null;
             /**
@@ -10912,7 +10976,7 @@ export interface operations {
                 search?: string;
                 offset?: number;
                 limit?: number;
-                status?: ("DRAFT" | "INCOMPLETE" | "AVAILABLE" | "CLAIMED") | null;
+                status?: ("DRAFT" | "INCOMPLETE" | "AVAILABLE" | "CLAIMED" | "OFFLINE") | null;
             };
             header?: never;
             path?: never;
@@ -11335,6 +11399,77 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["RequirementSubmit"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequirementOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_api_unpublish_requirement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requirement_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequirementUnpublish"];
             };
         };
         responses: {

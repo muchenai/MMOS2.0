@@ -1,7 +1,8 @@
 import { applicationFixture } from "../../test/fixtures";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { ApplicationDetail } from "./ApplicationDetail";
+import { PERMISSIONS_CHANGED_EVENT } from "./permissions";
 
 const { get, patch, post } = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, PATCH: patch, POST: post } }));
@@ -48,7 +49,7 @@ it("shows copied fields and saves an incomplete draft without changing system fi
   for (const name of ["PA", "QA 负责人", "代理 PM", "带教 PM"]) {
     expect(screen.getByRole("combobox", { name })).toBeInTheDocument();
   }
-  expect(screen.getByRole("button", { name: "刷新申请" })).toBeEnabled();
+  expect(screen.queryByRole("button", { name: "刷新申请" })).not.toBeInTheDocument();
   expect(screen.getByText("草稿").closest(".erp-value-tag")).not.toBeNull();
   expect(screen.getByDisplayValue("标注")).toBeInTheDocument();
   expect(screen.getByText("张 PM")).toBeInTheDocument();
@@ -97,10 +98,40 @@ it("keeps ordinary withdrawal on the own-application route", async () => {
   post.mockResolvedValue({ data: { ...application, status: "WITHDRAWN", version: 2 }, response: new Response() });
   render(<ApplicationDetail id={9} navigate={vi.fn()} />);
   fireEvent.click(await screen.findByRole("button", { name: "撤回申请" }));
+  expect(screen.getByRole("dialog", { name: "撤回申请" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "确认撤回" })).toBeDisabled();
+  fireEvent.change(screen.getByRole("textbox", { name: "撤回原因" }), { target: { value: "   " } });
+  expect(screen.getByRole("button", { name: "确认撤回" })).toBeDisabled();
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByRole("textbox", { name: "撤回原因" }), { target: { value: "  业务取消  " } });
+  fireEvent.click(screen.getByRole("button", { name: "确认撤回" }));
   await waitFor(() => expect(post).toHaveBeenCalledWith(
     "/api/v1/annotation-projects/applications/{application_id}/withdraw",
-    { params: { path: { application_id: 9 } }, body: { version: 1, reason: "PM 撤回申请" } },
+    { params: { path: { application_id: 9 } }, body: { version: 1, reason: "业务取消" } },
   ));
+});
+
+it("shows only ordinary withdrawal when own and administrative capabilities overlap", async () => {
+  get.mockResolvedValue({ data: { ...application, can_force_withdraw: true }, response: new Response() });
+  render(<ApplicationDetail id={9} navigate={vi.fn()} />);
+  expect(await screen.findByRole("button", { name: "撤回申请" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "强制撤回申请" })).not.toBeInTheDocument();
+});
+
+it("clears the ordinary withdrawal reason after cancellation and disables confirmation after permission revocation", async () => {
+  render(<ApplicationDetail id={9} navigate={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "撤回申请" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "撤回原因" }), { target: { value: "未提交原因" } });
+  fireEvent.click(screen.getByRole("button", { name: "取消撤回" }));
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "撤回申请" }));
+  expect(screen.getByRole("textbox", { name: "撤回原因" })).toHaveValue("");
+  fireEvent.change(screen.getByRole("textbox", { name: "撤回原因" }), { target: { value: "业务取消" } });
+  get.mockResolvedValue({ data: { ...application, can_withdraw: false }, response: new Response() });
+  act(() => window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)));
+  await waitFor(() => expect(screen.getByRole("button", { name: "确认撤回" })).toBeDisabled());
+  fireEvent.click(screen.getByRole("button", { name: "确认撤回" }));
+  expect(post).not.toHaveBeenCalled();
 });
 
 it("disables an open force confirmation when refreshed capability is revoked", async () => {
@@ -110,7 +141,7 @@ it("disables an open force confirmation when refreshed capability is revoked", a
   fireEvent.click(await screen.findByRole("button", { name: "强制撤回申请" }));
   fireEvent.change(screen.getByRole("textbox", { name: "强制撤回原因" }), { target: { value: "需求调整" } });
   get.mockResolvedValue({ data: { ...forceOnly, can_force_withdraw: false }, response: new Response() });
-  fireEvent.click(screen.getByRole("button", { name: "刷新申请" }));
+  act(() => window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)));
   await screen.findByRole("button", { name: "返回立项申请" });
   expect(screen.getByRole("button", { name: "确认撤回" })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "确认撤回" }));

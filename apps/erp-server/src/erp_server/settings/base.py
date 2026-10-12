@@ -169,6 +169,10 @@ CELERY_BEAT_SCHEDULE = {
         "task": "modules.integration.tasks.recover_directory_previews_task",
         "schedule": 60.0,
     },
+    "expire-available-requirements": {
+        "task": "modules.annotation.tasks.expire_requirements_task",
+        "schedule": 60.0,
+    },
     "recover-trial-resource-dispatches": {
         "task": "modules.integration.tasks.recover_trial_resource_dispatches_task",
         "schedule": 60.0,
@@ -182,6 +186,7 @@ CELERY_BEAT_SCHEDULE = {
 FEISHU_CLIENT_ID = os.getenv("FEISHU_CLIENT_ID", "")
 FEISHU_CLIENT_SECRET = os.getenv("FEISHU_CLIENT_SECRET", "")
 FEISHU_REDIRECT_URI = os.getenv("FEISHU_REDIRECT_URI", "")
+FEISHU_DEV_HTTP_CALLBACK_HOSTS = env_list("FEISHU_DEV_HTTP_CALLBACK_HOSTS")
 FEISHU_SSO_ENABLED = env_bool("FEISHU_SSO_ENABLED")
 FEISHU_ALLOWED_TENANT_KEYS = env_list("FEISHU_ALLOWED_TENANT_KEYS")
 FEISHU_OAUTH_SCOPES = env_list("FEISHU_OAUTH_SCOPES", "contact:user.employee_id:readonly")

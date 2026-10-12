@@ -9,7 +9,7 @@ export type Field = {
   label: string;
   required?: boolean;
   max?: number;
-  kind?: "text" | "long" | "url" | "date" | "number" | "bool" | "status" | "select";
+  kind?: "text" | "long" | "url" | "date" | "datetime" | "number" | "bool" | "status" | "select";
   options?: { value: string; label: string }[];
 };
 export const projectStatusLabel = (value: string) => enumLabel("project", value);
@@ -60,7 +60,7 @@ export const requirementGroups: { title: string; fields: Field[] }[] = [
       { name: "domain_knowledge", label: "领域知识", max: 2000, kind: "long" },
       { name: "languages", label: "语言要求", max: 500 },
       { name: "tool_capabilities", label: "工具能力", max: 2000, kind: "long" },
-      { name: "claim_deadline", label: "认领截止日期", kind: "date" },
+      { name: "expires_at", label: "需求截止时间", kind: "datetime" },
     ],
   },
   {
@@ -107,7 +107,7 @@ export function pickFields(
     fields.map((field) => [
       field.name,
       values[field.name] ??
-        (["date", "number", "bool"].includes(field.kind ?? "") ? null : ""),
+        (["date", "datetime", "number", "bool"].includes(field.kind ?? "") ? null : ""),
     ]),
   );
 }

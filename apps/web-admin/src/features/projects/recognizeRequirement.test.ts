@@ -1,6 +1,19 @@
 import { expect, it } from "vitest";
 import { recognizeRequirement } from "./recognizeRequirement";
 
+it("preserves the deadline hour and minute in Beijing time", () => {
+  expect(recognizeRequirement("抢单截止时间：2026-09-21 14:10").fields).toMatchObject({
+    expires_at: "2026-09-21T14:10:00+08:00", claim_deadline: "2026-09-21",
+  });
+  expect(recognizeRequirement("需求截止日期：2026年9月21日 18时").fields.expires_at).toBe("2026-09-21T18:00:00+08:00");
+});
+
+it.each(["2026-09-21", "2026-02-30 18:00", "2026-09-21 25:00"])("does not invent a deadline hour: %s", (value) => {
+  const result = recognizeRequirement(`需求截止时间：${value}`);
+  expect(result.fields).not.toHaveProperty("expires_at");
+  expect(result.warnings?.length).toBeGreaterThan(0);
+});
+
 it("separates comma-delimited labels without truncating commas inside a value", () => {
   const result = recognizeRequirement(
     "项目名称：语音标注，客户：原文客户，业务类型：标注，计价方式：计件；领域知识：语言、医学",

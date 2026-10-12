@@ -23,7 +23,7 @@ export type ProjectQuery = Query & {
 };
 export type ProjectFilterKind = "customer" | "pm" | "risk" | "security";
 export type RequirementQuery = Query & {
-  status?: "DRAFT" | "INCOMPLETE" | "AVAILABLE" | "CLAIMED";
+  status?: "DRAFT" | "INCOMPLETE" | "AVAILABLE" | "CLAIMED" | "OFFLINE";
 };
 export type ApplicationStage = "ACTIONABLE" | "PENDING" | "APPROVED";
 export type ApplicationQuery = Query & { stage?: ApplicationStage; pm_id?: number };
@@ -190,6 +190,10 @@ export const api = {
         body: { version, idempotency_key },
       }),
     ),
+  unpublishRequirement: (requirement_id: number, version: number, reason: string) =>
+    result(erpApi.POST("/api/v1/annotation-projects/requirements/{requirement_id}/unpublish", {
+      params: { path: { requirement_id } }, body: { version, reason },
+    })),
   applications: (query: ApplicationQuery, signal: AbortSignal) =>
     result(erpApi.GET("/api/v1/annotation-projects/applications", { params: { query }, signal })),
   applicationCandidates: (query: Query, signal: AbortSignal) =>
@@ -299,8 +303,9 @@ export const api = {
     result(erpApi.GET("/api/v1/integrations/feishu/directory/batches", { signal })),
   directoryBatch: (batch_id: number, signal: AbortSignal) =>
     result(erpApi.GET("/api/v1/integrations/feishu/directory/batches/{batch_id}", { params: { path: { batch_id } }, signal })),
-  requestDirectoryBatch: () =>
-    result(erpApi.POST("/api/v1/integrations/feishu/directory/batches")),
+  requestDirectoryBatch: async () => {
+    throw new Error("旧导入入口已停用，请使用带配置和版本的同步中心。");
+  },
   resolveDirectoryDepartment: (batch_id: number, external_id: string, body: Schema["DepartmentResolution"]) =>
     result(erpApi.PATCH("/api/v1/integrations/feishu/directory/batches/{batch_id}/departments/{external_id}", { params: { path: { batch_id, external_id } }, body })),
   resolveDirectoryItem: (batch_id: number, open_id: string, body: Schema["ItemResolution"]) =>

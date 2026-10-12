@@ -69,6 +69,7 @@ from .use_cases.quotation_queries import (
 )
 from .use_cases.quotation_reviews import quotation_review
 from .use_cases.quotations import quotation_create, quotation_submit, quotation_update
+from .use_cases.requirement_lifecycle import expire_requirements, unpublish_requirement
 from .use_cases.settlement_options import settlement_allocation_options, settlement_invoice_options
 from .use_cases.settlements import (
     settlement_allocate_receipt,
@@ -156,6 +157,8 @@ __all__ = [
     "save_customer",
     "save_requirement",
     "submit_requirement",
+    "unpublish_requirement",
+    "expire_requirements",
     "available_requirements",
     "create_project",
     "claim_requirement",
