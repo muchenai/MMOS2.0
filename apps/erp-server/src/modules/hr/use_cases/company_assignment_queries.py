@@ -46,10 +46,12 @@ def assignment_history(actor, person_id):
 def assignment_options(actor, person_id, *, search="", limit=50):
     from modules.iam.services import company_assignment_options_context, require_assignment_operator
 
-    require_assignment_operator(actor, person_id)
+    scope = require_assignment_operator(actor, person_id)
     data = validated(CompanyAssignmentOptionsInput, dict(search=search, limit=limit))
     person = get_object_or_404(Person, pk=person_id)
     return {
-        **company_assignment_options_context(person, data["search"], data["limit"], timezone.now()),
+        **company_assignment_options_context(
+            person, data["search"], data["limit"], timezone.now(), scope=scope
+        ),
         "assignment_version": person.assignment_version,
     }

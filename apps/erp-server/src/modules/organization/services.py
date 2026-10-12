@@ -61,13 +61,13 @@ def list_positions(actor):
 
 
 def department_options(actor):
-    """Minimal inputs for authorized organization creation/reparenting or assignment."""
+    """公司级维护选项；局部任职只通过 HR 按人员授权的选项入口。"""
     from modules.iam.services import business_authorization_summary, business_permissions_enabled
 
     if business_permissions_enabled():
         scopes = business_authorization_summary(actor, granular=True)["scopes"]
         if not any(
-            scopes[code] != "none"
+            scopes[code] == "all"
             for code in (
                 "organization.create_department",
                 "organization.reparent_department",

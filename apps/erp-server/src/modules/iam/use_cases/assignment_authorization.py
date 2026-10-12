@@ -7,9 +7,11 @@ from copy import copy
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.db import connection, transaction
+from django.http import Http404
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
-from modules.hr.models import EmploymentAssignment
+from modules.hr.models import EmploymentAssignment, Person
 from modules.organization.services import lock_structure_mutation
 
 from ..models import AuthorizationRevision, BusinessPermissionCutover, User, UserPersonLink
@@ -26,20 +28,30 @@ from .authorization import (
 )
 from .business_authorization import business_explanation, business_permissions_enabled
 from .company_qualification import employee_valid, qualify
+from .organization_scope import business_object_scope
 
 
-def require_assignment_operator(actor, person_id):
-    require_company_business_permission(
-        actor, "hr.change_primary_assignment", owner_person_id=person_id
-    )
+def require_assignment_operator(actor, person_id, *, department_id=None, manager_id=None):
+    """即时动作范围：源人员、目标部门和选定主管都不能越界。"""
+    scope = business_object_scope(actor, "hr.change_primary_assignment")
     user = User.objects.get(pk=actor.pk, is_active=True)
-    if user.is_superuser:
-        return
-    link = UserPersonLink.objects.select_related("person").filter(user=user).first()
-    if not link or not employee_valid(link.person) or link.person_id == person_id:
+    if not user.is_superuser:
+        link = UserPersonLink.objects.select_related("person").filter(user=user).first()
+        if not link or not employee_valid(link.person) or link.person_id == person_id:
+            raise PermissionDenied
+    person = get_object_or_404(Person.objects.filter(scope.people_filter()), pk=person_id)
+    if (
+        not user.is_superuser
+        and UserPersonLink.objects.filter(person_id=person_id, user__is_superuser=True).exists()
+    ):
         raise PermissionDenied
-    if UserPersonLink.objects.filter(person_id=person_id, user__is_superuser=True).exists():
-        raise PermissionDenied
+    if department_id is not None and not scope.assignment_department_allowed(person, department_id):
+        raise Http404
+    if manager_id is not None:
+        get_object_or_404(
+            Person.objects.filter(scope.people_filter()).only("person_id"), pk=manager_id
+        )
+    return scope
 
 
 def require_company_business_permission(actor, permission_code, *, owner_person_id=None):
@@ -130,7 +142,9 @@ def assignment_authorization_impact(
     actor, person_id, *, company_id, department_id, position_id, manager_id
 ):
     """被 HR 关系校验后调用；不写任职或身份，不暴露其他人员的授权明细。"""
-    require_assignment_operator(actor, person_id)
+    require_assignment_operator(
+        actor, person_id, department_id=department_id, manager_id=manager_id
+    )
     user = User.objects.get(pk=actor.pk, is_active=True)
     now = timezone.now()
     context = _context(now)

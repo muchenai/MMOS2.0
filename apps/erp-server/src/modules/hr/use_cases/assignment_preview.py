@@ -24,10 +24,12 @@ SALT = "hr.company-assignment.v1"
 def command_data(actor, person_id, command):
     from modules.iam.services import require_assignment_operator
 
-    require_assignment_operator(actor, person_id)
     if not isinstance(command, AssignmentCommand):
         raise HttpError(422, "任职维护必须使用明确的公司命令")
     data = validated(CompanyAssignmentInput, asdict(command))
+    require_assignment_operator(
+        actor, person_id, department_id=data["department_id"], manager_id=data["manager_id"]
+    )
     return data
 
 

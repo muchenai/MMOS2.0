@@ -121,8 +121,18 @@ BUSINESS_CATALOG = {
         ("self", "department", "department_tree", "departments", "people", "all"),
     ),
     "hr.create_person": PermissionDefinition("新增人员", "person", "create", ("all",)),
-    "hr.edit_person": PermissionDefinition("编辑人员资料", "person", "edit", ("all",)),
-    "hr.set_person_status": PermissionDefinition("启停人员", "person", "set_status", ("all",)),
+    "hr.edit_person": PermissionDefinition(
+        "编辑人员资料",
+        "person",
+        "edit",
+        ("self", "department", "department_tree", "departments", "people", "all"),
+    ),
+    "hr.set_person_status": PermissionDefinition(
+        "启停人员",
+        "person",
+        "set_status",
+        ("self", "department", "department_tree", "departments", "people", "all"),
+    ),
     "hr.view_assignment_history": PermissionDefinition(
         "查看任职历史",
         "assignment",
@@ -130,7 +140,10 @@ BUSINESS_CATALOG = {
         ("self", "department", "department_tree", "departments", "people", "all"),
     ),
     "hr.change_primary_assignment": PermissionDefinition(
-        "变更主任职", "assignment", "change_primary", ("all",)
+        "变更主任职",
+        "assignment",
+        "change_primary",
+        ("department", "department_tree", "departments", "people", "all"),
     ),
     "organization.view_companies": PermissionDefinition("查看公司", "company", "view", ("all",)),
     "organization.create_company": PermissionDefinition(

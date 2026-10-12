@@ -704,7 +704,7 @@ Playwright 在独立 4191 Vite 上验证公司职位表单、任职预览确认�
 
 ### 15.1 提交和交付范围
 
-本次按用户“提交然后下一批”先把累计 P0/P1 修改本地提交为 `dc15e45`（`feat: unify single-company organization and personnel assignments`），再串行实施本节。保留原主目录未跟踪的计划/spec、恢复 stash 和正在运行的服务目录。本节 P2 新改动尚未提交；未推送或合并，未执行原库升级或部署至 4175。
+本次按用户“提交然后下一批”先把累计 P0/P1 修改本地提交为 `dc15e45`（`feat: unify single-company organization and personnel assignments`），再串行实施本节。保留原主目录未跟踪的计划/spec、恢复 stash 和正在运行的服务目录。本节读取改动随后于本轮复验后本地提交为 `30452bf`；未推送或合并，未执行原库升级或部署至 4175。
 
 本批只开放以下 GRANULAR 读取范围，不等同 P2 全部完成：
 
@@ -760,4 +760,60 @@ uv run --env-file ../../../../.env pytest tests/test_sso.py tests/test_identity_
 
 继续 P2 局部写范围：人员基础维护、任职变更的源/目标部门交集、组织维护和必要写选项必须同时满足操作与范围；保留预览令牌、防提权、并发版本及事务锁内即时重检。随后单独加入独立同步权限和非交互受限集成主体，不给现有角色自动追加外部写权限。
 
-当前写操作及任职选项仍是原公司级限制，职位查询仍公司级 all。三项读取的局部范围不表示局部写、同步列表、映射、导入、账号开通或 Worker 已交付；项目和薪资支持范围未扩大。真实 ID 回填、公司初始化、约束迁移、完整发布回归和原库升级授权仍是独立门槛。
+第 15 节实施时，写操作及任职选项仍是原公司级限制，职位查询仍公司级 all。三项读取的局部范围不表示局部写、同步列表、映射、导入、账号开通或 Worker 已交付；项目和薪资支持范围未扩大。后续 HR 局部写进展见第 16 节；真实 ID 回填、公司初始化、约束迁移、完整发布回归和原库升级授权仍是独立门槛。
+
+## 16. P2 下一子批：人员局部维护和任职范围（2026-10-12）
+
+### 16.1 提交与范围
+
+先按用户要求提交读取首批为 `30452bf`（`feat: enforce scoped organization and personnel reads`）。提交前本轮实际复验：Ruff/check/format、Django check、迁移漂移检查通过；读取/任职查询/求值预算专项 48 项通过（20.95 秒）；前端 lint/typecheck、3 文件 12 项专项（8.55 秒）及契约检查通过。没有把上一轮 539 项结果说成本轮重新全跑。
+
+随后串行开发本节；本节新增改动未提交、未推送/合并、未升级原库、未部署 4175，不创建真实公司、不执行 ID 回填。原主目录的两个未跟踪计划/spec 和恢复 stash 保留。
+
+| 操作 | 本批接入的范围 | 后端约束 |
+| --- | --- | --- |
+| `hr.edit_person` | 本人、本部门、部门树、指定部门、指定人员、全部 | 先与 `hr.view_people` 相交；可见但不可写的目标 403，不可见目标 404；人员基本字段不独立修改任职投影 |
+| `hr.set_person_status` | 同上 | 独立于编辑权检查；仍禁止直接停用有当前任职的人员；组合修改必须全部授权，禁止部分保存 |
+| `hr.change_primary_assignment` | 本部门、部门树、指定部门、指定人员、全部；不开放本人范围 | 源人员、目标部门和主管全部校验；普通维护人不得操作本人或超级管理员关联人员，预览/版本/幂等/事务锁及授权上限保持 |
+| `/hr/assignment-options` | 对应任职动作的对象范围 | 先限制范围再搜索/限量；部门/主管只返回可选的必要标识；公司职位仍为单公司目录，选到职位不代表可取得其角色权限 |
+| `/organization/department-options` | 公司级明确 all | 局部任职不能借该旧入口取得全量部门；局部维护改用按人员的 HR 选项接口 |
+
+人员资料写入在结构锁内复用一次即时授权摘要的 `object_scopes`，不把粗标签 `restricted` 当成全量；读集合与写集合独立相交。新公共 `business_object_scope` 仅接受已完整接入的六项组织/HR 操作（原三项读取加三项 HR 写入）；不可作为跨请求或 Worker 的凭据。`business_read_scope` 仍只接受读操作。实际写用例不接受客户端传入范围，不跨请求缓存。
+
+任职目标规则：部门/部门树/指定部门授权覆盖源人员并且覆盖目标部门；指定人员授权只允许该人在**原部门内**调整职位/主管，不隐含向任意部门调动的权利。允许并集仍减去全部禁止，另一个人员允许不能覆盖部门禁止。主管 ID 直接提交与搜索选项采用相同的任职动作人员范围；同公司跨部门主管仍允许，但需明确覆盖该主管。任职动作只暴露完成命令所需的资源，不因此授予全量人员/历史查看权。
+
+创建人员仍只支持 all，因为新人员尚无已确认的部门；创建 INACTIVE 人员还必须有全量状态维护权，不能用局部状态授权作用于未归属的新档案。未放开组织局部写、不启用同步权限/集成主体，也没有修改项目或薪资支持范围。
+
+目标职位/部门的角色授权上限仍采用保守规则：非超级管理员必须拥有相应操作的即时 **all** 权限，才可安排会带来该角色权限的任职（包括未来生效角色和未开通账号人员）。本批没有用相同范围标签推定真实集合包含关系、没有放宽上限、更没有自动开通登录。
+
+幂等重放在查询旧回执前重新校验当前源人员、原请求目标部门和主管的访问范围。即使人员后来调到其他可见部门，也不能在原目标部门被禁止后回读旧请求结果。重放不改历史、不重复写任职/审计；本批没有回收旧请求键或覆盖回执。
+
+### 16.2 红绿和复核记录
+
+- 首轮真实数据库/HTTP 测试：14 项失败、2 项通过，确认局部允许原来不生效，以及 all 减人员/部门 deny 未用于写入和幂等重放。没有用 401 或错误 fixture 充当功能红灯。
+- 修复后读取/写入/任职预览/查询组合 86 项通过（24.19 秒）。扩展了确认后撤权、字段组合原子性、历史回执目标重检、真实 HTTP 确认及重放等边界。
+- 初次扩大回归 561 项通过（174.66 秒），另跑 SSO/身份/保留权限 64 项通过（28.56 秒）。这两个是旧部门选项遗漏修复前的中间验证，不替代最终结果。
+- 串行按代码评审清单核对跨模块边界、所有注册写权限的消费者、其他选项旁路、保护本人/超级管理员、未来角色上限、写前读取范围、预览失效及新旧模式隔离。遵照用户串行实施的选择，未委派代理；这不是独立第三方评审。
+- 复核发现旧部门选项用 `scope != none` 作为全量准入；新增 3 项测试全部因意外返回 200 而失败。改成明确 all 后重新跑包含登录回归的完整相关组合；没有删掉历史全量选项/查询预算测试。
+- 初次 Ruff check 报长行；随后 formatter 修复，重检通过。没有关闭类型、格式或任何测试。
+
+### 16.3 实际验证与边界
+
+后端在实施工作树 `apps/erp-server`；每次先设置随机独立 `POSTGRES_DB=mmos_scope_write_<用途>_<UUID>`，由测试底座生成 `test_mmos_granular_*` 并执行完整迁移图。未使用原 ERP 库。
+
+```powershell
+uv run --env-file ../../../../.env pytest tests/test_organization_write_scope.py tests/test_organization_scope.py src/modules/organization/tests src/modules/hr/tests src/modules/iam/tests tests/test_granular_authorization.py tests/test_granular_hr_organization.py tests/test_authorization.py tests/test_authorization_mixed_role.py tests/test_authorization_read_performance.py tests/test_iam_batch_authorization_performance.py tests/test_capability_evaluation_budget.py tests/test_permission_conversion.py tests/test_permission_converter_coverage.py tests/test_organization_assignment_api.py tests/test_directory_accounts.py tests/test_project_authorization_runtime.py tests/test_service_boundaries.py tests/test_module_boundaries.py tests/test_sso.py tests/test_identity_preflight.py tests/test_granular_retained_permissions.py -q -x -o addopts='--strict-markers --tb=short' --junitxml=../../scratch/organization-sync/p2-write-final.xml -o junit_family=legacy
+```
+
+| 实际命令/范围 | 结果 |
+| --- | --- |
+| 上述最终相关后端组合 | **628 项通过，187.04 秒**，其中 25 项是本批新增边界；JUnit 为 628 tests / 0 errors / 0 failures / 0 skipped，位于忽略目录 `scratch/organization-sync/p2-write-final.xml` |
+| `uv run ruff check .` / `uv run ruff format --check .` | 最终代码复验通过，498 文件格式符合要求 |
+| `uv run --env-file ../../../../.env python manage.py check` | 最终代码复验通过，0 问题 |
+| `uv run --env-file ../../../../.env python manage.py makemigrations --check --dry-run` | 最终代码复验通过，无漂移，本批无新增模型/Migration |
+| `pnpm api-client:generate` / `pnpm contracts:check` / `pnpm typecheck` | 通过；Schema/生成 Client 没有差异，本批没有改变 HTTP DTO/路由 |
+| `pnpm lint` | 通过，无前端生产文件变更 |
+| `pnpm --filter @mmos/web-admin test src/features/permissions/PermissionManagementPage.test.tsx src/features/projects/AssignmentButton.test.tsx src/features/projects/AssignmentImpact.test.tsx` | 3 文件、23 项通过（16.08 秒）；组件/mock HTTP，不是联通浏览器验收 |
+| `git diff --check` | 通过；只在隔离工作树新增本批源码、测试及进度文档，原主目录的两个未跟踪文档保持不变 |
+
+本批没有重跑全平台后端/前端测试、build、Playwright、Docker 镜像、真实飞书/TOS、原库备份恢复/回填/升级，未重启开发服务。审批入口与旧 JSON 导入确认保持隔离。下一子批是组织局部维护和层级移动的完整子树范围/授权影响保护；之后才是独立同步动作与受限非交互主体。不能把本节完成描述为 P2 全部或同步已完成。

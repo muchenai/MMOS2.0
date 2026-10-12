@@ -1,10 +1,10 @@
-"""单公司内组织/HR 读取的 allow 并集减 deny；不改变项目和写权限语义。"""
+"""单公司内已接入组织/HR 操作的 allow 并集减 deny；不改变项目权限。"""
 
 from django.core.exceptions import PermissionDenied
 from django.utils import timezone
 
 from ..models import User, UserPersonLink
-from ..types import OrganizationReadScope
+from ..types import OrganizationObjectScope
 from .authorization import evaluation_context
 from .company_qualification import qualify
 
@@ -15,6 +15,10 @@ READ_OPERATIONS = frozenset(
         "hr.view_assignment_history",
     }
 )
+WRITE_OPERATIONS = frozenset(
+    {"hr.edit_person", "hr.set_person_status", "hr.change_primary_assignment"}
+)
+OBJECT_OPERATIONS = READ_OPERATIONS | WRITE_OPERATIONS
 
 
 def _company(context):
@@ -91,7 +95,7 @@ def resolve_read_scope(person, operation, context):
                 )
         partitions.append((everything, frozenset(departments), frozenset(people)))
     allow, deny = partitions
-    return OrganizationReadScope(company_id, *allow, *deny)
+    return OrganizationObjectScope(company_id, *allow, *deny)
 
 
 def read_scope_label(person, operation, context):
@@ -113,15 +117,22 @@ def read_scope_label(person, operation, context):
 
 def business_read_scope(actor, permission_code):
     """只对已接范围的读操作公开；每次重新读取身份、授权、有效期和结构。"""
+    if permission_code not in READ_OPERATIONS:
+        raise PermissionDenied
+    return business_object_scope(actor, permission_code)
+
+
+def business_object_scope(actor, permission_code):
+    """仅已完整接入对象范围的操作；写调用方必须在结构锁内即时取值。"""
     from .business_authorization import business_explanation, business_permissions_enabled
 
-    if permission_code not in READ_OPERATIONS or not business_permissions_enabled():
+    if permission_code not in OBJECT_OPERATIONS or not business_permissions_enabled():
         raise PermissionDenied
     user = User.objects.filter(pk=getattr(actor, "pk", None), is_active=True).first()
     if not user:
         raise PermissionDenied
     if user.is_superuser:
-        return OrganizationReadScope(allow_all=True)
+        return OrganizationObjectScope(allow_all=True)
     link = UserPersonLink.objects.filter(user_id=user.pk).first()
     if not link:
         raise PermissionDenied

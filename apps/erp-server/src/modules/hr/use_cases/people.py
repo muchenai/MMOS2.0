@@ -62,14 +62,23 @@ def save_person(actor, data, *, person_id=None):
     if person:
         data = {key: value for key, value in data.items() if getattr(person, key) != value}
         if granular:
+
+            def require_target(operation):
+                require_people(operation)
+                scope = authorization["object_scopes"]["hr." + operation]
+                if not Person.objects.filter(scope.people_filter(), pk=person.pk).exists():
+                    raise PermissionDenied
+
             if set(data) - {"status"}:
-                require_people("edit_person")
+                require_target("edit_person")
             if "status" in data:
-                require_people("set_person_status")
+                require_target("set_person_status")
         if not data:
             return person
     elif granular and data["status"] == "INACTIVE":
         require_people("set_person_status")
+        if scopes["hr.set_person_status"] != "all":
+            raise PermissionDenied
     before = {k: getattr(person, k) for k in data} if person else {}
     if (
         person

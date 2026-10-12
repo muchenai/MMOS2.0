@@ -63,6 +63,7 @@ from .use_cases.directory_accounts import (  # noqa: F401
 )
 from .use_cases.display_names import attach_user_names, user_display_names  # noqa: F401
 from .use_cases.hr_roles import initialize_hr_roles  # noqa: F401
+from .use_cases.organization_scope import business_object_scope as business_object_scope
 from .use_cases.organization_scope import business_read_scope as business_read_scope
 from .use_cases.permission_conversion import (  # noqa: F401
     apply_permission_conversion,

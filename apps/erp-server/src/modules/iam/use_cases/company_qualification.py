@@ -139,7 +139,7 @@ def company_assignment_qualifications(
     return result
 
 
-def company_assignment_options_context(person, search, limit, now):
+def company_assignment_options_context(person, search, limit, now, *, scope):
     """供 HR 已授权选项查询使用，只返回可选资源的必要标识。"""
     from ninja.errors import HttpError
 
@@ -162,6 +162,9 @@ def company_assignment_options_context(person, search, limit, now):
     def matched(*values):
         return any(search.casefold() in str(value or "").casefold() for value in values)
 
+    visible_managers = set(
+        Person.objects.filter(scope.people_filter()).values_list("pk", flat=True)
+    )
     return dict(
         company_id=company.pk,
         company_name=company.organization_name,
@@ -174,6 +177,7 @@ def company_assignment_options_context(person, search, limit, now):
             )
             for row in context["departments"].values()
             if department_valid(row.pk, company.pk, context)
+            and scope.assignment_department_allowed(person, row.pk)
             and matched(row.organization_name, row.organization_code)
         ][:limit],
         positions=[
@@ -187,6 +191,7 @@ def company_assignment_options_context(person, search, limit, now):
             dict(id=row.pk, name=row.name, employee_no=row.employee_no)
             for row in context["people"].values()
             if row.pk != person.pk
+            and row.pk in visible_managers
             and employee_valid(row)
             and row.company_id == company.pk
             and manager_valid(row.pk, person, context)

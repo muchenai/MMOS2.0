@@ -1,4 +1,4 @@
-"""公开的单次读取范围；不能保存为后续写入或 Worker 的授权凭据。"""
+"""公开的单次对象范围；不能保存为后续写入或 Worker 的授权凭据。"""
 
 from dataclasses import dataclass
 
@@ -6,7 +6,7 @@ from django.db.models import Q
 
 
 @dataclass(frozen=True)
-class OrganizationReadScope:
+class OrganizationObjectScope:
     company_id: int | None = None
     allow_all: bool = False
     allow_departments: frozenset[int] = frozenset()
@@ -42,3 +42,16 @@ class OrganizationReadScope:
             return Q(pk__in=[])
         allowed = Q() if self.allow_all else Q(pk__in=self.allow_departments)
         return allowed & ~Q(pk__in=self.deny_departments)
+
+    def assignment_department_allowed(self, person, department_id):
+        """人员授权只允许原部门内调整，不隐式授予跨部门目标权限。"""
+        return (
+            self.has_grant
+            and department_id not in self.deny_departments
+            and (
+                self.allow_all
+                or department_id in self.allow_departments
+                or person.pk in self.allow_people
+                and department_id == person.organization_id
+            )
+        )
