@@ -103,7 +103,7 @@ it("filters offline requirements", async () => {
   ));
 });
 
-it("shows the deadline in Beijing time and leaves missing deadline cells empty", async () => {
+it("shows the deadline in Beijing time and a dash for missing deadlines", async () => {
   get.mockResolvedValue({
     data: { count: rows.length, items: [
       { ...rows[0], expires_at: "2027-01-02T10:00:00Z" },
@@ -122,7 +122,7 @@ it("shows the deadline in Beijing time and leaves missing deadline cells empty",
   expect(deadlineCell.querySelector("time")).toHaveAttribute("datetime", "2027-01-02T10:00:00Z");
   for (const name of ["可承接需求", "已承接需求"]) {
     const row = screen.getByRole("row", { name: new RegExp(name) });
-    expect(within(row).getAllByRole("cell")[index]).toBeEmptyDOMElement();
+    expect(within(row).getAllByRole("cell")[index]).toHaveTextContent("—");
   }
 });
 

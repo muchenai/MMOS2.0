@@ -128,7 +128,7 @@ export function RequirementsList({
               title: "需求截止时间",
               dataIndex: "expires_at",
               width: 190,
-              render: (value: string | null | undefined) => value ? <DateTimeValue value={value} /> : null,
+              render: (value: string | null | undefined) => <DateTimeValue value={value} />,
             },
             ...(canClaim
               ? [
