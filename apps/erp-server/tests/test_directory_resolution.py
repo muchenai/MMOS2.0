@@ -291,7 +291,12 @@ def test_preflight_requires_explicit_choices_and_cannot_bypass_closed_switch(dec
         ).status_code
         == 422
     )
-    assert r.client.post(f"{BASE}/{r.batch.pk}/accounts").status_code == 503
+    assert (
+        r.client.post(
+            f"{BASE}/{r.batch.pk}/accounts", data={}, content_type="application/json"
+        ).status_code
+        == 422
+    )
     r.batch.refresh_from_db()
     assert r.batch.status == "PREVIEW" and r.batch.confirmed_by_id is None
 

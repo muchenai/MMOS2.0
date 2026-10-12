@@ -6,6 +6,7 @@ from uuid import uuid4
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
+from ninja.errors import HttpError
 
 from modules.audit.services import record_business_operation, record_security_event
 from modules.hr.models import Person
@@ -64,6 +65,8 @@ def sync_directory_accounts(actor, *, tenant_key, app_id, records):
     lock_structure_mutation()
     if not directory_sync_eligible(actor):
         raise PermissionDenied
+    if business_permissions_enabled():
+        raise HttpError(503, "旧 raw-records 开通入口已停用，请使用独立账号确认")
     counts = Counter()
     employee_counts = Counter(row.get("employee_no") for row in records if row.get("employee_no"))
     open_id_counts = Counter(row.get("open_id") for row in records if row.get("open_id"))

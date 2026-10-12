@@ -4744,6 +4744,174 @@
         "title": "DepartmentResolution",
         "type": "object"
       },
+      "DirectoryAccountCandidate": {
+        "additionalProperties": false,
+        "properties": {
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "person_id",
+          "employee_no",
+          "name",
+          "status"
+        ],
+        "title": "DirectoryAccountCandidate",
+        "type": "object"
+      },
+      "DirectoryAccountConfirmInput": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_version": {
+            "exclusiveMinimum": 0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^\\S+$",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "person_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Person Ids",
+            "type": "array"
+          },
+          "preview_digest": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Preview Digest",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected_version",
+          "preview_digest",
+          "idempotency_key",
+          "person_ids"
+        ],
+        "title": "DirectoryAccountConfirmInput",
+        "type": "object"
+      },
+      "DirectoryAccountConfirmOut": {
+        "additionalProperties": false,
+        "properties": {
+          "accounts_created": {
+            "title": "Accounts Created",
+            "type": "integer"
+          },
+          "confirmation_id": {
+            "title": "Confirmation Id",
+            "type": "integer"
+          },
+          "identities_bound": {
+            "title": "Identities Bound",
+            "type": "integer"
+          },
+          "people_linked": {
+            "title": "People Linked",
+            "type": "integer"
+          },
+          "ready": {
+            "title": "Ready",
+            "type": "integer"
+          },
+          "replayed": {
+            "title": "Replayed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "confirmation_id",
+          "accounts_created",
+          "identities_bound",
+          "people_linked",
+          "ready",
+          "replayed"
+        ],
+        "title": "DirectoryAccountConfirmOut",
+        "type": "object"
+      },
+      "DirectoryAccountPreviewOut": {
+        "additionalProperties": false,
+        "properties": {
+          "batch_id": {
+            "title": "Batch Id",
+            "type": "integer"
+          },
+          "can_confirm": {
+            "title": "Can Confirm",
+            "type": "boolean"
+          },
+          "execution_enabled": {
+            "title": "Execution Enabled",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DirectoryAccountCandidate"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "preview_digest": {
+            "title": "Preview Digest",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "batch_id",
+          "version",
+          "preview_digest",
+          "can_confirm",
+          "execution_enabled",
+          "items"
+        ],
+        "title": "DirectoryAccountPreviewOut",
+        "type": "object"
+      },
+      "DirectoryAccountSelection": {
+        "additionalProperties": false,
+        "properties": {
+          "person_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Person Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "person_ids"
+        ],
+        "title": "DirectoryAccountSelection",
+        "type": "object"
+      },
       "DirectoryBatchOut": {
         "additionalProperties": false,
         "properties": {
@@ -25074,12 +25242,22 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DirectoryAccountConfirmInput"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DirectoryBatchOut"
+                  "$ref": "#/components/schemas/DirectoryAccountConfirmOut"
                 }
               }
             },
@@ -25152,6 +25330,103 @@
           }
         ],
         "summary": "Confirm Directory Accounts",
+        "tags": [
+          "integration"
+        ]
+      }
+    },
+    "/api/v1/integrations/feishu/directory/batches/{batch_id}/accounts/preview": {
+      "post": {
+        "operationId": "modules_integration_api_preview_directory_accounts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "title": "Batch Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DirectoryAccountSelection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectoryAccountPreviewOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Preview Directory Accounts",
         "tags": [
           "integration"
         ]

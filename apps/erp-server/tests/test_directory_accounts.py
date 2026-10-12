@@ -85,7 +85,7 @@ def test_ordinary_user_cannot_provision_directory_accounts(administrator):
     assert not LoginGrant.objects.filter(employee_no="E1").exists()
 
 
-def test_complete_batch_endpoint_syncs_accounts_once(administrator):
+def test_legacy_batch_endpoint_cannot_provision_without_new_confirmation(administrator):
     actor, identity = administrator
     Person.objects.create(employee_no="E1", name="Employee")
     batch = IntegrationSyncBatch.objects.create(
@@ -119,8 +119,8 @@ def test_complete_batch_endpoint_syncs_accounts_once(administrator):
     session.save()
     path = f"/api/v1/integrations/feishu/directory/batches/{batch.pk}/accounts"
     response = client.post(path)
-    assert response.status_code == 503, response.content
-    assert client.post(path).status_code == 503
+    assert response.status_code == 400, response.content
+    assert client.post(path, data={}, content_type="application/json").status_code == 422
     assert not UserPersonLink.objects.exists()
     batch.refresh_from_db()
     assert "account_sync" not in batch.details

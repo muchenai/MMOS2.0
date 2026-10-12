@@ -3,6 +3,12 @@ from ninja import Query, Router, Schema, Status
 from erp_server.business import ERRORS, Error
 
 from . import services
+from .dto.directory_accounts import (
+    DirectoryAccountConfirmInput,
+    DirectoryAccountConfirmOut,
+    DirectoryAccountPreviewOut,
+    DirectoryAccountSelection,
+)
 from .dto.directory_review import (
     DepartmentMappingInput,
     DepartmentResolution,
@@ -156,11 +162,18 @@ def cancel_directory_import(request, batch_id: int, payload: DirectoryCancelInpu
 
 @router.post(
     "feishu/directory/batches/{batch_id}/accounts",
-    response={200: DirectoryBatchOut, 503: Error, **ERRORS},
+    response={200: DirectoryAccountConfirmOut, 503: Error, **ERRORS},
 )
-def confirm_directory_accounts(request, batch_id: int):
-    batch = services.confirm_directory_accounts(request.auth, batch_id)
-    return services.directory_batch(request.auth, batch.pk)
+def confirm_directory_accounts(request, batch_id: int, payload: DirectoryAccountConfirmInput):
+    return services.provision_directory_accounts(request.auth, batch_id, payload.model_dump())
+
+
+@router.post(
+    "feishu/directory/batches/{batch_id}/accounts/preview",
+    response={200: DirectoryAccountPreviewOut, **ERRORS},
+)
+def preview_directory_accounts(request, batch_id: int, payload: DirectoryAccountSelection):
+    return services.preview_directory_accounts(request.auth, batch_id, payload.model_dump())
 
 
 class CallbackUnavailable(Schema):

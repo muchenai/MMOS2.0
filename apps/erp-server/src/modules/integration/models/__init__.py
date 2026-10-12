@@ -1,5 +1,6 @@
 """本模块模型的显式导出。"""
 
+from .directory_accounts import DirectoryAccountConfirmation, DirectoryAccountEntry
 from .directory_execution import DirectoryImportConfirmation, DirectoryImportEntry
 from .feishu import (
     FeishuPersonMapping,
@@ -18,6 +19,8 @@ from .sync import (
 )
 
 __all__ = [
+    "DirectoryAccountConfirmation",
+    "DirectoryAccountEntry",
     "DirectoryImportConfirmation",
     "DirectoryImportEntry",
     "FileObject",

@@ -30,6 +30,13 @@ SECURITY_ACTIONS = {
 
 # Explicit business fields only; credentials, raw JSON, profiles and payroll are excluded.
 BUSINESS_FIELDS = {
+    "directory_account_confirmation": {
+        "confirmation_id",
+        "accounts_created",
+        "identities_bound",
+        "people_linked",
+        "ready",
+    },
     "directory_person_import": {
         "company_id",
         "organization_id",
@@ -248,6 +255,7 @@ BUSINESS_FIELDS = {
     },
 }
 BUSINESS_ACTIONS = {
+    "directory_accounts.confirmed",
     "feishu_directory.import_cancelled",
     "feishu_directory.authority_switched",
     "feishu_directory.import_finished",

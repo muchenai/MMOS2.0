@@ -61,6 +61,12 @@ from .use_cases.company_qualification import (
 from .use_cases.department_authorization import (
     department_write_authorization as department_write_authorization,
 )
+from .use_cases.directory_account_provisioning import (
+    directory_account_readiness as directory_account_readiness,
+)
+from .use_cases.directory_account_provisioning import (
+    provision_directory_account as provision_directory_account,
+)
 from .use_cases.directory_accounts import (  # noqa: F401
     directory_sync_eligible,
     sync_directory_accounts,

@@ -7,6 +7,7 @@ from .use_cases.approval_instances import (
     normalize_approval_instance,
 )
 from .use_cases.controlled_files import download_file, upload_file, validate_file_reference
+from .use_cases.directory_accounts import preview_directory_accounts, provision_directory_accounts
 from .use_cases.directory_confirmation import cancel_directory_import, confirm_directory_import
 from .use_cases.directory_execution import execute_directory_import
 from .use_cases.directory_mappings import directory_mappings, save_directory_mapping
@@ -41,6 +42,8 @@ from .use_cases.trial_resource_processing import (
 )
 
 __all__ = [
+    "preview_directory_accounts",
+    "provision_directory_accounts",
     "confirm_directory_import",
     "cancel_directory_import",
     "execute_directory_import",

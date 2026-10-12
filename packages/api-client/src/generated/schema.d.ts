@@ -1877,6 +1877,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integrations/feishu/directory/batches/{batch_id}/accounts/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Directory Accounts */
+        post: operations["modules_integration_api_preview_directory_accounts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations/feishu/directory/batches/{batch_id}/cancel": {
         parameters: {
             query?: never;
@@ -3873,6 +3890,63 @@ export interface components {
             action: "CREATE" | "USE";
             /** Organization Id */
             organization_id?: number | null;
+        };
+        /** DirectoryAccountCandidate */
+        DirectoryAccountCandidate: {
+            /** Employee No */
+            employee_no: string;
+            /** Name */
+            name: string;
+            /** Person Id */
+            person_id: number;
+            /** Status */
+            status: string;
+        };
+        /** DirectoryAccountConfirmInput */
+        DirectoryAccountConfirmInput: {
+            /** Expected Version */
+            expected_version: number;
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Person Ids */
+            person_ids: number[];
+            /** Preview Digest */
+            preview_digest: string;
+        };
+        /** DirectoryAccountConfirmOut */
+        DirectoryAccountConfirmOut: {
+            /** Accounts Created */
+            accounts_created: number;
+            /** Confirmation Id */
+            confirmation_id: number;
+            /** Identities Bound */
+            identities_bound: number;
+            /** People Linked */
+            people_linked: number;
+            /** Ready */
+            ready: number;
+            /** Replayed */
+            replayed: boolean;
+        };
+        /** DirectoryAccountPreviewOut */
+        DirectoryAccountPreviewOut: {
+            /** Batch Id */
+            batch_id: number;
+            /** Can Confirm */
+            can_confirm: boolean;
+            /** Execution Enabled */
+            execution_enabled: boolean;
+            /** Items */
+            items: components["schemas"]["DirectoryAccountCandidate"][];
+            /** Preview Digest */
+            preview_digest: string;
+            /** Version */
+            version: number;
+        };
+        /** DirectoryAccountSelection */
+        DirectoryAccountSelection: {
+            /** Person Ids */
+            person_ids: number[];
         };
         /** DirectoryBatchOut */
         DirectoryBatchOut: {
@@ -15080,7 +15154,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DirectoryAccountConfirmInput"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -15088,7 +15166,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DirectoryBatchOut"];
+                    "application/json": components["schemas"]["DirectoryAccountConfirmOut"];
                 };
             };
             /** @description Unauthorized */
@@ -15138,6 +15216,77 @@ export interface operations {
             };
             /** @description Service Unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_integration_api_preview_directory_accounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DirectoryAccountSelection"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectoryAccountPreviewOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

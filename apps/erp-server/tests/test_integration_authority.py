@@ -6,6 +6,7 @@ import pytest
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.utils import timezone
+from ninja.errors import HttpError
 
 from granular_helpers import activate_granular_permissions
 from modules.iam import models, services
@@ -279,13 +280,13 @@ def test_directory_account_provisioning_cannot_convert_system_principal(authorit
         user=user, tenant_key=grant.tenant_key, employee_no="SYS", display_name="系统"
     )
     admin = models.User.objects.create(username="directory-principal-admin", is_superuser=True)
-    result = services.sync_directory_accounts(
-        admin,
-        app_id=grant.app_id,
-        tenant_key=grant.tenant_key,
-        records=[dict(employee_no="SYS", open_id="sys", name="测试人员", status="ACTIVE")],
-    )
-    assert result.get("ready", 0) == 0
-    assert result.get("conflict", 0) == 1
+    with pytest.raises(HttpError) as retired:
+        services.sync_directory_accounts(
+            admin,
+            app_id=grant.app_id,
+            tenant_key=grant.tenant_key,
+            records=[dict(employee_no="SYS", open_id="sys", name="测试人员", status="ACTIVE")],
+        )
+    assert retired.value.status_code == 503
     assert not models.FeishuIdentity.objects.filter(user=user).exists()
     assert not models.UserPersonLink.objects.filter(user=user).exists()

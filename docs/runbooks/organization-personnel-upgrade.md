@@ -1239,3 +1239,13 @@ Broker 请求位于提交后且不持数据库事务；每凭证最多投递四�
 已验证：后端扩大回归 348 项通过（85.23 秒），收尾专项另行记录于七步执行计划；两组有重叠，不累计。Ruff check/format、Django check、迁移漂移、OpenAPI 导出、TypeScript Client 生成、contracts:check、前端 typecheck/lint、旧页面 7 项 Vitest 通过。旧页面测试使用 mock，只说明既有组件未破坏；统一同步中心和真实后端 HTTP 浏览器闭环仍待第 3 步，不能称旧页面可以操作新协议。
 
 未执行：真实飞书通讯录/审批/回写/机器人、真实 Broker/Beat 执行、原库升级及 4175 部署、全量单轮回归和最终 main 合入。用户已确认离职为最后工作日，次日北京时间零点撤权；暂无真实测试对象与公网 HTTPS 接入地址，事件密钥未配置，回调继续 503，回写保持关闭。本节不是发布放行证明。
+
+## 26. 七步执行：独立账号确认（2026-10-12，隔离开发）
+
+新增 iam/0017 账号命令回执、integration/0009 账号确认与回执关联，不增加重复人员主库或逗号拼接 ID。账号选择最多 100 个明确人员 ID，必须来自本批成功导入或本批一致映射；不存在、越权、跨租户和缺失映射拒绝。预览不写数据，确认绑定人员列表、批次版本、配置、主数据、授权修订及账号指纹；不接受客户端姓名、工号、open_id 等外部身份。
+
+IAM 单人公开服务自行检查独立 `iam.provision_directory_accounts` 权限、人员读取范围、稳定映射、当前主任职及身份冲突。新 User 无可用密码、staff/superuser 或额外默认角色；账号、登录身份、人员关联与回执同事务，审计失败全部回滚。停用账号、离职/待离职人员和系统主体不自动恢复或转成员工。全选已开通项无新确认动作；同一请求幂等重放只返回原执行证据并标 replayed，不恢复后来变更的数据。
+
+`FEISHU_DIRECTORY_ACCOUNTS_ENABLED` 默认为 false，IAM 命令与 HTTP 都检查该开关。GRANULAR 模式的旧 raw-records 开通服务明确退役，原粗粒度授权不得绕过独立确认。对应同步权限已有真实调用者；confirm_writeback/retry_sync/view_approval_events 仍 pending。旧 JSON 前端未替换，不能用旧按钮操作新协议。
+
+回归：相关后端 394 项通过（81.41 秒），收尾账号专项 23 项通过（43.68 秒），两组重叠不累计；Ruff check/format（559 文件）、Django check、迁移漂移、生成契约/客户端、contracts:check、typecheck 通过。测试使用独立 PostgreSQL，包含真实事务/并发和 HTTP 路由；飞书和 Broker 在测试边界 mock，不称真实 SSO/消息验收。原库未升级、未启用账号开关、未修改正式人员和飞书。

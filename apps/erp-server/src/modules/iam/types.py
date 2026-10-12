@@ -6,6 +6,16 @@ from django.db.models import Q
 
 
 @dataclass(frozen=True)
+class DirectoryAccountCommand:
+    company_id: int
+    person_id: int
+    assignment_version: int
+    mapping_id: int
+    mapping_version: int
+    idempotency_key: str
+
+
+@dataclass(frozen=True)
 class OrganizationObjectScope:
     company_id: int | None = None
     allow_all: bool = False

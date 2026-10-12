@@ -265,6 +265,7 @@ INTEGRATED_SYNC_OPERATIONS = frozenset(
         "integration.manage_mapping",
         "integration.preview_sync",
         "integration.confirm_import",
+        "iam.provision_directory_accounts",
     }
 )
 BUSINESS_CATALOG.update(

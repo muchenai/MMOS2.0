@@ -387,12 +387,11 @@ def test_directory_sync_full_grants_then_denial_revoke_both_entrypoints(ctx):
     with pytest.raises(HttpError) as retired:
         request_directory_sync(ctx.actor, enqueue=False)
     assert retired.value.status_code == 503
-    assert (
+    with pytest.raises(HttpError) as retired_accounts:
         iam.sync_directory_accounts(
             ctx.actor, tenant_key="test-tenant", app_id="granular-tests", records=[]
         )
-        is not None
-    )
+    assert retired_accounts.value.status_code == 503
     grant_operation(ctx.person, "organization.reparent_department", effect="deny")
     assert not iam.directory_sync_eligible(ctx.actor)
     assert capabilities(ctx.actor)["manage_directory_sync"] is False
@@ -511,25 +510,21 @@ def test_real_people_and_assignment_reads_revoke_with_current_identity(ctx, revo
         hr.assignment_history(ctx.actor, ctx.target.pk)
 
 
-def test_granular_account_sync_provisions_actual_identity_and_link(ctx):
+def test_granular_broad_roles_cannot_provision_from_raw_records(ctx):
     grant(ctx, *FULL15)
-    result = iam.sync_directory_accounts(
-        ctx.actor,
-        tenant_key="test-tenant",
-        app_id="granular-tests",
-        records=[
-            {
-                "employee_no": "target",
-                "open_id": "target-open",
-                "name": "before",
-                "status": "ACTIVE",
-            }
-        ],
-    )
-    assert result == {"accounts_created": 1, "identities_bound": 1, "people_linked": 1, "ready": 1}
-    link = UserPersonLink.objects.get(person=ctx.target)
-    assert FeishuIdentity.objects.get(open_id="target-open").user_id == link.user_id
-    assert not link.user.has_usable_password()
+    with pytest.raises(HttpError) as retired_accounts:
+        iam.sync_directory_accounts(
+            ctx.actor,
+            tenant_key="test-tenant",
+            app_id="granular-tests",
+            records=[
+                dict(employee_no="target", open_id="target-open", name="before", status="ACTIVE")
+            ],
+        )
+    assert retired_accounts.value.status_code == 503
+    assert not LoginGrant.objects.filter(employee_no="target").exists()
+    assert not UserPersonLink.objects.filter(person=ctx.target).exists()
+    assert not FeishuIdentity.objects.filter(open_id="target-open").exists()
 
 
 def test_granular_directory_confirmation_rechecks_permission_but_old_batch_cannot_import(ctx):

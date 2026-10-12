@@ -1,5 +1,6 @@
 """本模块模型的显式导出。"""
 
+from .directory_accounts import DirectoryAccountReceipt
 from .identity import (
     FeishuIdentity,
     LoginGrant,
@@ -16,6 +17,7 @@ from .scope import (
 )
 
 __all__ = [
+    "DirectoryAccountReceipt",
     "LegacyFeishuIdentity",
     "DataScopeRule",
     "User",

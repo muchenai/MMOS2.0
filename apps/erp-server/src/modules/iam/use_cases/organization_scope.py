@@ -33,6 +33,7 @@ SYNC_OBJECT_OPERATIONS = frozenset(
         "integration.preview_sync",
         # 只供准备检查解释已配置范围；执行仍由 pending 门槛拒绝，不能压平局部 deny。
         "integration.confirm_import",
+        "iam.provision_directory_accounts",
     }
 )
 # 同步目标仍为同公司部门/人员；具体用例必须与领域读取/维护范围相交。
