@@ -33,6 +33,7 @@ def sso_settings(settings):
     settings.FEISHU_CLIENT_SECRET = "test-only-secret"
     settings.FEISHU_ALLOWED_TENANT_KEYS = ["tenant-test"]
     settings.FEISHU_REDIRECT_URI = "http://localhost/api/v1/iam/feishu/callback"
+    settings.FEISHU_DEV_HTTP_CALLBACK_HOSTS = []
     settings.SESSION_COOKIE_SECURE = False
 
 
@@ -81,6 +82,104 @@ def test_sso_login_binds_granted_employee_without_local_password(client, grant, 
     assert client.get("/api/v1/assistant/health").json()["actor_id"] == grant.user_id
     assert AuditEvent.objects.filter(action="login_succeeded", actor=grant.user).count() == 1
     assert profile.call_count == 1
+
+
+@pytest.mark.parametrize(
+    ("debug", "secure", "callback_hosts", "allowed_hosts", "expected"),
+    [
+        (True, False, ["192.168.90.10"], ["192.168.90.10"], True),
+        (False, False, ["192.168.90.10"], ["192.168.90.10"], False),
+        (True, True, ["192.168.90.10"], ["192.168.90.10"], False),
+        (True, False, [], ["192.168.90.10"], False),
+        (True, False, ["192.168.90.11"], ["192.168.90.10"], False),
+        (True, False, ["192.168.90.10"], ["localhost"], False),
+        (True, False, ["192.168.90.10"], ["*"], False),
+    ],
+)
+def test_lan_http_callback_requires_explicit_development_configuration(
+    settings, debug, secure, callback_hosts, allowed_hosts, expected
+):
+    settings.DEBUG = debug
+    settings.SESSION_COOKIE_SECURE = secure
+    settings.FEISHU_DEV_HTTP_CALLBACK_HOSTS = callback_hosts
+    settings.ALLOWED_HOSTS = allowed_hosts
+    settings.FEISHU_REDIRECT_URI = "http://192.168.90.10:4175/api/v1/iam/feishu/callback"
+    assert sso_configured() is expected
+
+
+@pytest.mark.parametrize(
+    ("host", "expected"),
+    [
+        ("10.20.30.40", True),
+        ("172.16.0.1", True),
+        ("172.31.255.254", True),
+        ("192.168.90.10", True),
+        ("172.32.0.1", False),
+        ("198.18.0.1", False),
+        ("203.0.113.5", False),
+        ("8.8.8.8", False),
+        ("localhost.example.test", False),
+        ("0.0.0.0", False),
+        ("169.254.1.1", False),
+        ("[fd00::1]", False),
+    ],
+)
+def test_development_http_callback_is_restricted_to_rfc1918_ipv4(settings, host, expected):
+    settings.DEBUG = True
+    settings.FEISHU_DEV_HTTP_CALLBACK_HOSTS = [host.strip("[]")]
+    settings.ALLOWED_HOSTS = [host.strip("[]")]
+    settings.FEISHU_REDIRECT_URI = f"http://{host}:4175/api/v1/iam/feishu/callback"
+    assert sso_configured() is expected
+
+
+@pytest.mark.parametrize(
+    "uri",
+    [
+        "http://user@192.168.90.10:4175/api/v1/iam/feishu/callback",
+        "http://192.168.90.10:4175/api/v1/iam/feishu/callback?extra=value",
+        "http://192.168.90.10:4175/api/v1/iam/feishu/callback#fragment",
+        "http://192.168.90.10:4175/admin/",
+        "http://192.168.90.10:invalid/api/v1/iam/feishu/callback",
+    ],
+)
+def test_development_http_callback_keeps_uri_validation(settings, uri):
+    settings.DEBUG = True
+    settings.FEISHU_DEV_HTTP_CALLBACK_HOSTS = ["192.168.90.10"]
+    settings.ALLOWED_HOSTS = ["192.168.90.10"]
+    settings.FEISHU_REDIRECT_URI = uri
+    assert not sso_configured()
+
+
+def test_production_https_callback_does_not_need_development_allowlist(settings):
+    settings.DEBUG = False
+    settings.SESSION_COOKIE_SECURE = True
+    settings.FEISHU_REDIRECT_URI = "https://erp.example.test/api/v1/iam/feishu/callback"
+    assert sso_configured()
+
+
+def test_lan_sso_keeps_callback_and_session_on_the_same_origin(client, settings, grant, profile):
+    settings.DEBUG = True
+    settings.FEISHU_DEV_HTTP_CALLBACK_HOSTS = ["192.168.90.10"]
+    settings.ALLOWED_HOSTS = ["192.168.90.10"]
+    callback = "http://192.168.90.10:4175/api/v1/iam/feishu/callback"
+    settings.FEISHU_REDIRECT_URI = callback
+    response = client.get("/api/v1/iam/feishu/login", HTTP_HOST="192.168.90.10:4175")
+    assert response["Location"].startswith("https://accounts.feishu.cn/")
+    parameters = parse_qs(urlsplit(response["Location"]).query)
+    assert parameters["redirect_uri"] == [callback]
+    assert parameters["code_challenge_method"] == ["S256"]
+    assert client.cookies["erp_sessionid"]["httponly"]
+    assert not client.cookies["erp_sessionid"]["secure"]
+    response = client.get(
+        "/api/v1/iam/feishu/callback",
+        {"state": parameters["state"][0], "code": "test-code"},
+        HTTP_HOST="192.168.90.10:4175",
+    )
+    assert response["Location"] == "/"
+    result = client.get("/api/v1/iam/session", HTTP_HOST="192.168.90.10:4175").json()
+    assert result["authenticated"]
+    assert result["user"]["id"] == grant.user_id
+    profile.assert_called_once()
 
 
 def test_callback_is_bound_to_browser_and_single_use(client, grant, profile):

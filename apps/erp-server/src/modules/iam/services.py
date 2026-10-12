@@ -2,6 +2,7 @@ import base64
 import hashlib
 import secrets
 from datetime import timedelta
+from ipaddress import IPv4Address, IPv4Network
 from urllib.parse import urlencode, urlsplit
 from uuid import uuid4
 
@@ -72,6 +73,9 @@ class LoginRejected(Exception):
 
 # 错误类型是公开登录契约；路由不需要了解外部适配器路径。
 LOGIN_FAILURES = (LoginRejected, FeishuError)
+_PRIVATE_CALLBACK_NETWORKS = tuple(
+    IPv4Network(network) for network in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
+)
 
 
 def record_login_failure(reason, *, request_id):
@@ -94,16 +98,31 @@ def safe_return_to(value):
     return value
 
 
+def _development_http_callback_allowed(hostname):
+    if (
+        not settings.DEBUG
+        or hostname not in settings.FEISHU_DEV_HTTP_CALLBACK_HOSTS
+        or hostname not in settings.ALLOWED_HOSTS
+    ):
+        return False
+    try:
+        address = IPv4Address(hostname)
+    except ValueError:
+        return False
+    return any(address in network for network in _PRIVATE_CALLBACK_NETWORKS)
+
+
 def sso_configured():
     try:
         uri = urlsplit(settings.FEISHU_REDIRECT_URI)
         hostname = uri.hostname
+        _ = uri.port  # Reject malformed or out-of-range ports before enabling SSO.
     except ValueError:
         return False
     valid_uri = uri.scheme == "https" or (
         not settings.SESSION_COOKIE_SECURE
         and uri.scheme == "http"
-        and hostname in {"localhost", "127.0.0.1"}
+        and (hostname in {"localhost", "127.0.0.1"} or _development_http_callback_allowed(hostname))
     )
     return bool(
         settings.FEISHU_SSO_ENABLED
