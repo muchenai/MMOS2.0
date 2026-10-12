@@ -87,6 +87,18 @@ def test_person_mapping_uses_explicit_id_without_opening_login(sync_roster):
     assert "ou-explicit" not in json.dumps(audit.after)
 
 
+def test_mapping_editor_receives_existing_stable_ids_to_avoid_clearing_them(sync_roster):
+    r = sync_roster
+    grants(r, "persons")
+    response = put(
+        r, "persons", r.target.pk, payload(r, user_id="u-explicit", union_id="on-explicit")
+    )
+    assert response.status_code == 200
+    result = r.client.get(url(r, "persons")).json()["items"][0]
+    assert result["user_id"] == "u-explicit"
+    assert result["union_id"] == "on-explicit"
+
+
 @pytest.mark.parametrize(
     "missing",
     ["integration.manage_mapping", "integration.view_sync", "hr.view_people", "hr.edit_person"],

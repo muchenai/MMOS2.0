@@ -29,10 +29,16 @@ from .dto.directory_review import (
     SyncPageQuery,
     SyncQuery,
 )
+from .dto.sync_configuration import SyncConfigurationOut
 from .file_api import router as file_router
 
 router = Router(tags=["integration"])
 router.add_router("files", file_router)
+
+
+@router.get("feishu/configs", response={200: list[SyncConfigurationOut], **ERRORS})
+def directory_configs(request):
+    return services.directory_configs(request.auth)
 
 
 @router.get("feishu/directory/batches", response={200: list[DirectoryBatchOut], **ERRORS})

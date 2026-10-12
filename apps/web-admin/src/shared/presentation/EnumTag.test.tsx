@@ -4,6 +4,11 @@ import { EnumTag } from "./EnumTag";
 import { enumPresentation } from "./enumPresentation";
 
 describe("business value presentation", () => {
+  it('distinguishes pending execution, real success and partial failure in synchronization', () => {
+    expect(enumPresentation('directoryBatch', 'CONFIRMED')).toMatchObject({ label: '已确认待执行', tone: 'attention' });
+    expect(enumPresentation('directoryBatch', 'SUCCEEDED')).toMatchObject({ label: '全部成功', tone: 'success' });
+    expect(enumPresentation('directoryBatch', 'PARTIAL_FAILED')).toMatchObject({ label: '部分失败', tone: 'error' });
+  });
   it("labels scoped read permissions without claiming full access", () => {
     render(<EnumTag domain="permissionScope" value="restricted" />);
     expect(screen.getByText("限定部门 / 人员范围")).toBeInTheDocument();

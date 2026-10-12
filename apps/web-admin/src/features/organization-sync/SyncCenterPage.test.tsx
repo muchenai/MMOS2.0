@@ -1,0 +1,113 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { AppProviders } from '../../app/AppProviders';
+import { EMPTY_CAPABILITIES } from '../projects/permissions';
+import type { Schema } from '../projects/api';
+import { SyncCenterPage } from './SyncCenterPage';
+
+const { get, post, patch, put } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn(), put: vi.fn() }));
+vi.mock('../../shared/api/client', () => ({ erpApi: { GET: get, POST: post, PATCH: patch, PUT: put } }));
+const ok = (data: unknown) => ({ data, response: new Response() });
+const config: Schema['SyncConfigurationOut'] = { id: 1, version: 2, company_id: 1, company_name: '测试公司', tenant_key: 'test', tenant_name: '测试飞书', authority_mode: 'INITIALIZING', read_enabled: true, writeback_enabled: false, approval_enabled: false, can_request_preview: true, can_manage_mapping: true, can_confirm_import: true, can_provision_accounts: false };
+const batch: Schema['DirectoryBatchOut'] = { id: 3, status: 'PREVIEW', mode: 'INITIAL', tenant_key: 'test', requested_by_id: 1, confirmed_by_id: null, confirmed_at: null, error_code: '', created_at: '2026-10-12T00:00:00Z', scope: {}, summary: { READY: 1 }, departments: [], items: [], schema_version: 2, config_id: 1, version: 4, config_version: 2, preview_digest: 'a'.repeat(64), direction: 'INBOUND', restricted: false, read_only: true };
+const item: Schema['SyncItemOut'] = { id: 5, batch_id: 3, entity_kind: 'PERSON', item_key: 'PERSON:test', target_id: null, target_name: null, employee_no: null, external_id: 'ou-test', action: 'IMPORT', status: 'READY', classification: 'NEW', decision: '', version: 1, expected_version: null, attempt_count: 0, error_code: '', created_at: batch.created_at, updated_at: batch.created_at, proposed_values: { name: '合成员工', employee_no: 'E001', department_id: 2, position_id: 4 }, before_values: {} };
+const capabilities = { ...EMPTY_CAPABILITIES, operations: { 'integration.view_sync': true, 'integration.manage_mapping': true, 'integration.preview_sync': true, 'integration.confirm_import': true } };
+function page() { return render(<AppProviders><SyncCenterPage capabilities={capabilities} navigate={vi.fn()} /></AppProviders>); }
+async function open() { fireEvent.click(await screen.findByRole('button', { name: '查看批次' })); await screen.findByText('合成员工'); }
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/configs') ? [config] : path.endsWith('/batches') ? [batch] : path.endsWith('/items') ? { items: [item], total: 1 } : path.includes('/mappings/') ? { items: [], total: 0 } : batch)));
+  post.mockResolvedValue(ok(batch));
+});
+
+it('uses the unified center and never displays legacy JSON snapshots', async () => {
+  page();
+  expect(await screen.findByRole('heading', { name: '飞书同步中心' })).toBeInTheDocument();
+  await open();
+  expect(screen.getByText('E001')).toBeInTheDocument();
+  expect(screen.queryByText(/自动建立飞书登录关联/)).not.toBeInTheDocument();
+  expect(document.querySelector('pre')).toBeNull();
+  expect(screen.queryByRole('button', { name: /刷新/ })).not.toBeInTheDocument();
+});
+
+it('generates a preview with selected configuration version and idempotency key', async () => {
+  page();
+  fireEvent.click(await screen.findByRole('button', { name: '生成目录预览' }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/integrations/feishu/directory/batches', expect.objectContaining({ body: { config_id: 1, config_version: 2, idempotency_key: expect.any(String) } })));
+});
+
+it('requires server preflight before confirming an import', async () => {
+  post.mockResolvedValue(ok({ batch_id: 3, version: 4, preview_digest: batch.preview_digest, preparation_passed: true, execution_enabled: true, can_confirm: false, blocked_reasons: ['decisions_incomplete'] }));
+  page(); await open();
+  expect(screen.queryByRole('button', { name: '确认业务导入' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '检查导入准备' }));
+  expect(await screen.findByText(/decisions_incomplete/)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '确认业务导入' })).toBeDisabled();
+});
+
+it('clears confirmation evidence after conflict and does not retry automatically', async () => {
+  post.mockResolvedValue({ error: { detail: '预览基础已变化' }, response: new Response('', { status: 409 }) });
+  page(); await open();
+  fireEvent.click(screen.getByRole('button', { name: '检查导入准备' }));
+  expect(await screen.findByText(/请重新生成目录预览/)).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '确认业务导入' })).not.toBeInTheDocument();
+  expect(post).toHaveBeenCalledTimes(1);
+});
+
+it('uses backend paging instead of exposing all personnel at once', async () => {
+  get.mockImplementation((path: string, init?: { params?: { query?: { offset?: number } } }) => Promise.resolve(ok(path.endsWith('/configs') ? [config] : path.endsWith('/batches') ? [batch] : path.endsWith('/items') ? { items: [{ ...item, proposed_values: { name: init?.params?.query?.offset ? '后页员工' : '首页员工', employee_no: 'E001' } }], total: 45 } : batch)));
+  page(); fireEvent.click(await screen.findByRole('button', { name: '查看批次' }));
+  await screen.findByText('首页员工');
+  fireEvent.click(screen.getByTitle('3'));
+  expect(await screen.findByText('后页员工')).toBeInTheDocument();
+  expect(screen.queryByText('首页员工')).not.toBeInTheDocument();
+});
+
+it('does not expose import or account actions to read-only users', async () => {
+  render(<AppProviders><SyncCenterPage capabilities={{ ...EMPTY_CAPABILITIES, operations: { 'integration.view_sync': true } }} navigate={vi.fn()} /></AppProviders>);
+  await open();
+  expect(screen.queryByRole('button', { name: '检查导入准备' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '确认账号开通' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '接受变更' })).not.toBeInTheDocument();
+});
+
+it('clears batch detail when a scoped item request is denied', async () => {
+  get.mockImplementation((path: string) => Promise.resolve(path.endsWith('/items') ? { error: { detail: 'revoked' }, response: new Response('', { status: 403 }) } : ok(path.endsWith('/configs') ? [config] : path.endsWith('/batches') ? [batch] : batch)));
+  page();
+  fireEvent.click(await screen.findByRole('button', { name: '查看批次' }));
+  await screen.findByText(/当前无权访问或记录不存在/);
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+});
+
+it('shows typed before and proposed values for an explicitly reviewed change', async () => {
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/configs') ? [config] : path.endsWith('/batches') ? [batch] : path.endsWith('/items') ? { items: [{ ...item, before_values: { name: '旧姓名' }, proposed_values: { name: '新姓名' } }], total: 1 } : batch)));
+  page(); fireEvent.click(await screen.findByRole('button', { name: '查看批次' }));
+  fireEvent.click(await screen.findByRole('button', { name: '展开行' }));
+  expect(await screen.findByText('旧姓名')).toBeInTheDocument();
+  expect(await screen.findAllByText('新姓名')).not.toHaveLength(0);
+});
+
+it('disables preparation while a decision is still being saved', async () => {
+  let complete: ((value: ReturnType<typeof ok>) => void) | undefined;
+  patch.mockImplementation(() => new Promise(resolve => { complete = resolve; }));
+  page(); await open(); fireEvent.click(screen.getByRole('button', { name: '接受变更' }));
+  try {
+    expect(screen.getByRole('button', { name: /检查导入准备/ })).toBeDisabled();
+  } finally {
+    complete?.(ok({ batch_id: 3, version: 4, preview_digest: batch.preview_digest, item }));
+    await waitFor(() => expect(screen.getByRole('heading', { name: '飞书同步中心' })).toBeInTheDocument());
+  }
+});
+
+it('reloads configuration and batch list when a polled import finishes', async () => {
+  let current = { ...batch, status: 'RUNNING' };
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/configs') ? [config] : path.endsWith('/batches') ? [current] : path.endsWith('/items') ? { items: [], total: 0 } : current)));
+  page(); fireEvent.click(await screen.findByRole('button', { name: '查看批次' }));
+  await screen.findAllByText('导入中');
+  const before = get.mock.calls.filter(([path]) => path.endsWith('/configs')).length;
+  current = { ...batch, version: 5, status: 'SUCCEEDED' };
+  await screen.findAllByText('全部成功', {}, { timeout: 4000 });
+  await waitFor(() => expect(get.mock.calls.filter(([path]) => path.endsWith('/configs')).length).toBeGreaterThan(before));
+  expect(screen.queryByText('导入中')).not.toBeInTheDocument();
+});

@@ -191,6 +191,8 @@ class MappingOut(StrictSchema):
     external_value_type: str
     version: int
     config_version: int
+    user_id: str | None = None
+    union_id: str | None = None
 
 
 class MappingPage(StrictSchema):

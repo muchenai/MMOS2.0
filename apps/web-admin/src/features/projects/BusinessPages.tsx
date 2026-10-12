@@ -22,7 +22,7 @@ const AcceptancePage = lazy(() => import("../settlement/AcceptancePage").then((m
 const InvoiceLedger = lazy(() => import("../settlement/FinanceLedgers").then((module) => ({ default: module.InvoiceLedger })));
 const ReceiptLedger = lazy(() => import("../settlement/FinanceLedgers").then((module) => ({ default: module.ReceiptLedger })));
 const OrganizationPage = lazy(() => import("./OrganizationPage").then((module) => ({ default: module.OrganizationPage })));
-const DirectorySyncPage = lazy(() => import("./DirectorySyncPage").then((module) => ({ default: module.DirectorySyncPage })));
+const SyncCenterPage = lazy(() => import("../organization-sync/SyncCenterPage").then((module) => ({ default: module.SyncCenterPage })));
 
 type BusinessPagesProps = {
   path: string;
@@ -47,9 +47,9 @@ function BusinessRoute({
 }: BusinessPagesProps) {
   const can = (code: string) => hasBusinessAccess(capabilities, code);
   if (path === "/people" && can("hr.view_people"))
-    return <MasterDataPage key="people" kind="people" capabilities={capabilities} manageAssignments={capabilities.manage_assignments} manageDirectorySync={capabilities.manage_directory_sync} />;
+    return <MasterDataPage key="people" kind="people" capabilities={capabilities} manageAssignments={capabilities.manage_assignments} manageDirectorySync={can('integration.view_sync')} />;
   if (path === "/organization" && (can("organization.view_departments") || can("organization.view_positions"))) return <OrganizationPage capabilities={capabilities} />;
-  if (path === "/directory-sync" && capabilities.manage_directory_sync) return <DirectorySyncPage navigate={navigate} />;
+  if (path === "/directory-sync" && can('integration.view_sync')) return <SyncCenterPage capabilities={capabilities} navigate={navigate} />;
   if (path === "/customers" && capabilities.manage_customers)
     return <MasterDataPage key="customers" kind="customers" />;
   if (path === "/person-links" && capabilities.manage_person_links)

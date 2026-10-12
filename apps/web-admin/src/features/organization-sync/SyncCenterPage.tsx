@@ -1,0 +1,68 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { EntityListPage, FilterPanel, clickableRow } from '@mmos/ui';
+import { Alert, Button, Empty, Input, Select, Space, Table } from 'antd';
+import { ApiError, type Capabilities } from '../projects/api';
+import { canOperate } from '../projects/permissions';
+import { ResourceState } from '../projects/ResourceState';
+import { useMutation, useResource } from '../projects/useResource';
+import { EnumTag } from '../../shared/presentation/EnumTag';
+import { SyncBatchDetail } from './SyncBatchDetail';
+import { syncApi } from './api';
+
+export function SyncCenterPage({ capabilities, navigate }: { capabilities: Capabilities; navigate: (path: string) => void }) {
+  const configs = useResource(useCallback((signal: AbortSignal) => syncApi.configs(signal), []), { refreshOnPermissionsChanged: true });
+  const [configId, setConfigId] = useState<number>();
+  const [batchId, setBatchId] = useState<number>();
+  const [offset, setOffset] = useState(0);
+  const [q, setQ] = useState('');
+  const batches = useResource(useCallback((signal: AbortSignal) => syncApi.batches(signal, offset, q), [offset, q]), { refreshOnPermissionsChanged: true });
+  const detail = useResource(useCallback((signal: AbortSignal) => batchId ? syncApi.batch(batchId, signal) : Promise.resolve(null), [batchId]), { refreshOnPermissionsChanged: true });
+  const { deny: denyConfigs } = configs;
+  const { deny: denyBatches } = batches;
+  const { deny: denyDetail } = detail;
+  const deny = useCallback((error: Error) => { denyConfigs(error); denyBatches(error); denyDetail(error); }, [denyConfigs, denyBatches, denyDetail]);
+  const accessLost = [configs.error, batches.error, detail.error].some(error => error instanceof ApiError && [401, 403, 404].includes(error.status));
+  const mutation = useMutation(deny);
+  const config = configs.data?.find(row => row.id === (configId ?? configs.data?.[0]?.id));
+  const nonce = useRef<{ basis: string; key: string } | undefined>(undefined);
+  const reload = () => { configs.reload(); batches.reload(); detail.reload(); };
+  const status = detail.data?.status;
+  const poll = detail.reload;
+  const previous = useRef<{ id: number; status: string } | undefined>(undefined);
+  const { reload: reloadConfigs } = configs;
+  const { reload: reloadBatches } = batches;
+  useEffect(() => {
+    if (!batchId || accessLost || (previous.current && previous.current.id !== batchId)) previous.current = undefined;
+    if (!batchId || !status || accessLost) return;
+    const old = previous.current;
+    previous.current = { id: batchId, status };
+    if (old?.id === batchId && ['PENDING', 'READING', 'CONFIRMED', 'RUNNING'].includes(old.status) && !['PENDING', 'READING', 'CONFIRMED', 'RUNNING'].includes(status)) {
+      reloadConfigs(); reloadBatches();
+    }
+  }, [batchId, status, accessLost, reloadConfigs, reloadBatches]);
+  useEffect(() => {
+    if (!status || !['PENDING', 'READING', 'CONFIRMED', 'RUNNING'].includes(status) || detail.error || accessLost) return;
+    const timer = window.setTimeout(poll, 2000);
+    return () => window.clearTimeout(timer);
+  }, [status, detail.data?.version, detail.loading, detail.error, poll, accessLost]);
+  const create = () => {
+    if (!config) return;
+    const basis = `${config.id}:${config.version}`;
+    if (nonce.current?.basis !== basis) nonce.current = { basis, key: crypto.randomUUID() };
+    void mutation.run(() => syncApi.preview({ config_id: config.id, config_version: config.version, idempotency_key: nonce.current!.key }), row => { nonce.current = undefined; setBatchId(row.id); reload(); });
+  };
+  const canPreview = canOperate(capabilities, 'integration.preview_sync') && config?.can_request_preview;
+  return <EntityListPage title="飞书同步中心" description="先预览差异，再确认业务导入；账号开通独立确认。" actions={canOperate(capabilities, 'integration.preview_sync') && <Button type="primary" disabled={!canPreview} loading={mutation.pending} onClick={create}>生成目录预览</Button>} filters={<FilterPanel><Select aria-label="飞书同步配置" value={config?.id} onChange={value => { setConfigId(value); setBatchId(undefined); }} style={{ minWidth: 220 }} options={(configs.data ?? []).map(row => ({ value: row.id, label: `${row.company_name} · ${row.tenant_name || row.tenant_key}` }))} /><Input.Search aria-label="搜索同步批次" placeholder="搜索人员、部门或外部编号" onSearch={value => { setQ(value); setOffset(0); }} /></FilterPanel>}>
+    {mutation.error && <Alert type="error" showIcon title={mutation.error.message} />}
+    {configs.error || !configs.data ? <ResourceState error={configs.error} reload={configs.reload} /> : !configs.data.length ? <Empty description="尚无已核实的同步配置，请按升级说明完成公司及飞书配置初始化。" /> : <>
+      <Alert type="info" showIcon title={config?.authority_mode === 'ERP' ? 'ERP 为数据权威源；飞书差异需明确接受，不会自动覆盖。' : '首次导入待确认；未完成批次不会切换数据权威源。'} description={!config?.read_enabled ? '飞书读取尚未开放。' : '导入不会自动开通账号；没有出现在通讯录中的人员不会被自动离职。'} />
+      {!batches.data ? <ResourceState error={batches.error} reload={batches.reload} /> : <><Table rowKey="id" dataSource={batches.data} pagination={false} scroll={{ x: 720 }} onRow={row => clickableRow(() => { setBatchId(row.id); if (row.config_id) setConfigId(row.config_id); })} columns={[
+        { title: '批次', dataIndex: 'id' }, { title: '创建时间', dataIndex: 'created_at', render: (value: string) => new Date(value).toLocaleString('zh-CN') },
+        { title: '类型', dataIndex: 'mode', render: value => <EnumTag domain="directoryMode" value={value} /> },
+        { title: '状态', dataIndex: 'status', render: value => <EnumTag domain="directoryBatch" value={value} /> },
+        { title: '操作', render: (_, row) => <Button type="link" onClick={() => { setBatchId(row.id); if (row.config_id) setConfigId(row.config_id); }}>查看批次</Button> },
+      ]} /><Space><Button disabled={offset === 0} onClick={() => setOffset(value => Math.max(0, value - 20))}>上一页批次</Button><span>第 {offset / 20 + 1} 页</span><Button disabled={batches.data.length < 20} onClick={() => setOffset(value => value + 20)}>下一页批次</Button></Space></>}
+    </>}
+    {!accessLost && batchId && <SyncBatchDetail key={`${batchId}:${detail.data?.version ?? 'loading'}`} batch={detail.data} error={detail.error} retry={detail.reload} config={config} capabilities={capabilities} onClose={() => setBatchId(undefined)} onChanged={reload} onDenied={deny} navigate={navigate} />}
+  </EntityListPage>;
+}

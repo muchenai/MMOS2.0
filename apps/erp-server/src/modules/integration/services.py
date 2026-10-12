@@ -28,6 +28,7 @@ from .use_cases.directory_snapshot import (
     request_directory_preview,
 )
 from .use_cases.events import ingest_feishu_approval_event, mark_approval_event_processing
+from .use_cases.sync_configuration import directory_configs
 from .use_cases.trial_resource_dispatch import (
     dispatch_trial_resource_request,
     recover_trial_resource_dispatches,
@@ -42,6 +43,7 @@ from .use_cases.trial_resource_processing import (
 )
 
 __all__ = [
+    "directory_configs",
     "preview_directory_accounts",
     "provision_directory_accounts",
     "confirm_directory_import",

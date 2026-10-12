@@ -48,7 +48,7 @@ export function buildNavigation({
     hrItems.push({ key: "/people", label: "人员主库" });
   }
   if (can("organization.view_departments") || can("organization.view_positions")) organizationItems.push({ key: "/organization", label: "组织与职位维护" });
-  if (capabilities.manage_directory_sync) hrItems.push({ key: "/directory-sync", label: "飞书通讯录导入" });
+  if (can('integration.view_sync')) hrItems.push({ key: "/directory-sync", label: "飞书同步中心" });
   if (capabilities.manage_person_links) {
     hrItems.push({ key: "/person-links", label: "身份关联" });
   }

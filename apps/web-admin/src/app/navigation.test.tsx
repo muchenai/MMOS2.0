@@ -16,6 +16,12 @@ const base: Capabilities = {
 };
 
 describe("buildNavigation", () => {
+  it('shows sync center for the exact granular read permission, not coarse administration', () => {
+    const read = JSON.stringify(buildNavigation({ capabilities: { ...base, permissions_mode: 'GRANULAR', manage_directory_sync: false, operations: { 'integration.view_sync': true } }, canReadAudit: false }));
+    expect(read).toContain('飞书同步中心');
+    const coarse = JSON.stringify(buildNavigation({ capabilities: { ...base, manage_directory_sync: true }, canReadAudit: false }));
+    expect(coarse).not.toContain('directory-sync');
+  });
   it("shows PM project routes without PMO administration routes", () => {
     const items = buildNavigation({ capabilities: base, canReadAudit: false });
     const serialized = JSON.stringify(items);
@@ -61,7 +67,7 @@ describe("buildNavigation", () => {
     expect(items.find((item) => item.key === "project-center")?.children?.map((item) => item.key)).toEqual(["/customers"]);
     expect(items.find((item) => item.key === "hr-management")?.label).toBe("人事管理");
     expect(items.find((item) => item.key === "hr-management")?.children?.map((item) => item.key)).toEqual([
-      "/people", "/directory-sync", "/person-links",
+      "/people", "/person-links",
     ]);
     expect(items.find((item) => item.key === "organization-management")?.label).toBe("组织管理");
     expect(items.find((item) => item.key === "organization-management")?.children?.map((item) => item.key)).toEqual(["/organization"]);
@@ -77,7 +83,7 @@ describe("buildNavigation", () => {
       canReadAudit: false,
     }));
     expect(allowed).toContain("组织与职位维护");
-    expect(allowed).toContain("飞书通讯录导入");
+    expect(allowed).not.toContain("飞书通讯录导入");
   });
 
   it("finds a child label for deep detail paths", () => {

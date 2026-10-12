@@ -1757,6 +1757,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integrations/feishu/configs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Directory Configs */
+        get: operations["modules_integration_api_directory_configs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations/feishu/configs/{config_id}/mappings/departments/{department_id}": {
         parameters: {
             query?: never;
@@ -4307,6 +4324,10 @@ export interface components {
             target_id: number;
             /** Target Name */
             target_name: string;
+            /** Union Id */
+            union_id?: string | null;
+            /** User Id */
+            user_id?: string | null;
             /** Version */
             version: number;
         };
@@ -6319,6 +6340,37 @@ export interface components {
             /** Reason */
             reason: string;
             to_status: components["schemas"]["ProjectStatus"];
+        };
+        /** SyncConfigurationOut */
+        SyncConfigurationOut: {
+            /** Approval Enabled */
+            approval_enabled: boolean;
+            /** Authority Mode */
+            authority_mode: string;
+            /** Can Confirm Import */
+            can_confirm_import: boolean;
+            /** Can Manage Mapping */
+            can_manage_mapping: boolean;
+            /** Can Provision Accounts */
+            can_provision_accounts: boolean;
+            /** Can Request Preview */
+            can_request_preview: boolean;
+            /** Company Id */
+            company_id: number;
+            /** Company Name */
+            company_name: string;
+            /** Id */
+            id: number;
+            /** Read Enabled */
+            read_enabled: boolean;
+            /** Tenant Key */
+            tenant_key: string;
+            /** Tenant Name */
+            tenant_name: string;
+            /** Version */
+            version: number;
+            /** Writeback Enabled */
+            writeback_enabled: boolean;
         };
         /** SyncItemOut */
         SyncItemOut: {
@@ -14639,6 +14691,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CallbackUnavailable"];
+                };
+            };
+        };
+    };
+    modules_integration_api_directory_configs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncConfigurationOut"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };

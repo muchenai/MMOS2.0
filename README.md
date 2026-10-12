@@ -121,6 +121,7 @@ cd apps/erp-server && uv run python manage.py makemigrations --check --dry-run
 cd apps/erp-server && uv run pytest
 pnpm test:e2e
 pnpm test:e2e:project
+pnpm test:e2e:sync
 ```
 
 日常前端开发可运行 `pnpm test:web:changed`，只验证未提交改动影响到的测试；

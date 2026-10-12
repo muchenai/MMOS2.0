@@ -1249,3 +1249,11 @@ IAM 单人公开服务自行检查独立 `iam.provision_directory_accounts` 权�
 `FEISHU_DIRECTORY_ACCOUNTS_ENABLED` 默认为 false，IAM 命令与 HTTP 都检查该开关。GRANULAR 模式的旧 raw-records 开通服务明确退役，原粗粒度授权不得绕过独立确认。对应同步权限已有真实调用者；confirm_writeback/retry_sync/view_approval_events 仍 pending。旧 JSON 前端未替换，不能用旧按钮操作新协议。
 
 回归：相关后端 394 项通过（81.41 秒），收尾账号专项 23 项通过（43.68 秒），两组重叠不累计；Ruff check/format（559 文件）、Django check、迁移漂移、生成契约/客户端、contracts:check、typecheck 通过。测试使用独立 PostgreSQL，包含真实事务/并发和 HTTP 路由；飞书和 Broker 在测试边界 mock，不称真实 SSO/消息验收。原库未升级、未启用账号开关、未修改正式人员和飞书。
+
+## 27. 统一飞书同步中心（2026-10-12，隔离开发）
+
+`/directory-sync` 保留路径，改为粒度授权的“飞书同步中心”。旧 JSON 人员选择/账号写界面退役；历史批次只显示安全元数据。配置查询不含凭证；差异支持安全字段前后对比、分页/搜索及版本化决策。导入准备证据在决策、配置变化和 409 时作废。执行批次短轮询，终态更新列表和权威源提示；撤权清空并停止轮询。不新增手动刷新按钮。
+
+正式开关仍关闭。`pnpm test:e2e:sync` 使用 Pytest 自己的随机 PostgreSQL、随机本地端口和合成 Session，不操作 4175/原库；可用 `pnpm test:e2e:sync --env-file ../../.env` 在隔离 worktree 读取主 checkout 的本地连接配置，凭证不进入日志。拒绝外部 E2E_BASE_URL。飞书 HTTP 使用 MockTransport，缓存/队列使用本进程测试配置，不能算真实飞书、Redis、分布式 Worker 验收。测试会清理拥有的 Vite/临时会话；不要强停来代替正常退出。
+
+验证：真实 HTTP/Playwright 1 项通过并复跑新入口；桌面与 393px 截图已检查。后端相关 315 项、前端 34 项通过，非总量累计；lint、强制 `tsc -b --force`、build、契约、Ruff、Django check/漂移通过。build 的既有大块警告仍存在。原库升级、真实 SSO/飞书、分布式 Worker 与全部单轮回归待后续，不是最终发布证明。

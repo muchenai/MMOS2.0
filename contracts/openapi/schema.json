@@ -5882,6 +5882,28 @@
             "title": "Target Name",
             "type": "string"
           },
+          "union_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Union Id"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
+          },
           "version": {
             "title": "Version",
             "type": "integer"
@@ -11511,6 +11533,85 @@
           "reason"
         ],
         "title": "StatusEntry",
+        "type": "object"
+      },
+      "SyncConfigurationOut": {
+        "additionalProperties": false,
+        "properties": {
+          "approval_enabled": {
+            "title": "Approval Enabled",
+            "type": "boolean"
+          },
+          "authority_mode": {
+            "title": "Authority Mode",
+            "type": "string"
+          },
+          "can_confirm_import": {
+            "title": "Can Confirm Import",
+            "type": "boolean"
+          },
+          "can_manage_mapping": {
+            "title": "Can Manage Mapping",
+            "type": "boolean"
+          },
+          "can_provision_accounts": {
+            "title": "Can Provision Accounts",
+            "type": "boolean"
+          },
+          "can_request_preview": {
+            "title": "Can Request Preview",
+            "type": "boolean"
+          },
+          "company_id": {
+            "title": "Company Id",
+            "type": "integer"
+          },
+          "company_name": {
+            "title": "Company Name",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "read_enabled": {
+            "title": "Read Enabled",
+            "type": "boolean"
+          },
+          "tenant_key": {
+            "title": "Tenant Key",
+            "type": "string"
+          },
+          "tenant_name": {
+            "title": "Tenant Name",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "writeback_enabled": {
+            "title": "Writeback Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "company_id",
+          "company_name",
+          "tenant_key",
+          "tenant_name",
+          "authority_mode",
+          "read_enabled",
+          "writeback_enabled",
+          "approval_enabled",
+          "can_request_preview",
+          "can_manage_mapping",
+          "can_confirm_import",
+          "can_provision_accounts"
+        ],
+        "title": "SyncConfigurationOut",
         "type": "object"
       },
       "SyncItemOut": {
@@ -24477,6 +24578,87 @@
           }
         },
         "summary": "Feishu Approval Event",
+        "tags": [
+          "integration"
+        ]
+      }
+    },
+    "/api/v1/integrations/feishu/configs": {
+      "get": {
+        "operationId": "modules_integration_api_directory_configs",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SyncConfigurationOut"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Directory Configs",
         "tags": [
           "integration"
         ]

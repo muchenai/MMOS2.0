@@ -244,7 +244,7 @@ function LoadedMasterDataPage({
         {(kind === "customers" || can("create_person")) && <Button type="primary" onClick={() => { setCategory("data"); setEdit(null); }}>
           新建{title}
         </Button>}
-        {kind === "people" && manageDirectorySync && <Button href="/directory-sync">飞书通讯录导入</Button>}
+        {kind === "people" && manageDirectorySync && <Button href="/directory-sync">飞书同步中心</Button>}
       </Space>}
     >
       {edit !== undefined && editorAllowed && (

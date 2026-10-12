@@ -98,6 +98,8 @@ def _result(row, kind, config):
         }[kind],
         version=row.version,
         config_version=config.version,
+        user_id=row.user_id if kind == "persons" else None,
+        union_id=row.union_id if kind == "persons" else None,
     )
 
 

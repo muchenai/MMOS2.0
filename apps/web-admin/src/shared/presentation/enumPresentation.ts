@@ -62,9 +62,10 @@ const catalog = {
     LEFT: neutral("已离职"),
   },
   directoryBatch: {
-    PENDING: neutral("待读取"), RUNNING: processing("读取中"),
-    PREVIEW: attention("待确认"), CONFIRMED: success("已确认"),
-    FAILED: error("读取失败"),
+    PENDING: neutral("待读取"), READING: processing('读取中'), RUNNING: processing("导入中"),
+    PREVIEW: attention("待确认"), CONFIRMED: attention("已确认待执行"),
+    SUCCEEDED: success('全部成功'), PARTIAL_FAILED: error('部分失败'),
+    FAILED: error("失败"), CANCELLED: neutral('已取消'),
   },
   directoryMode: { INITIAL: neutral("首次导入"), DIFF: neutral("差异快照") },
   directoryClassification: {
@@ -72,8 +73,10 @@ const catalog = {
     UNASSIGNED: attention("未任职"), DIFF: attention("有差异"),
     INACTIVE: neutral("已停用"), MISSING: attention("资料缺失"),
     CONFLICT: error("冲突"),
+    CHANGED: attention('有差异'), UNCHANGED: success('一致'), NOT_VISIBLE: neutral('本次不可见'),
   },
   directoryDecision: {
+    APPLY: processing('接受变更'),
     KEEP: neutral("保留"), REVIEW: attention("待人工确认"),
     CREATE: processing("创建部门"), USE: processing("映射已有部门"),
     IMPORT: processing("导入"), SKIP: neutral("跳过"),

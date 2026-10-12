@@ -299,21 +299,6 @@ export const api = {
     result(erpApi.POST("/api/v1/organization/positions", { body })),
   updatePosition: (position_id: number, body: Schema["PositionUpdateInput"]) =>
     result(erpApi.PATCH("/api/v1/organization/positions/{position_id}", { params: { path: { position_id } }, body })),
-  directoryBatches: (signal: AbortSignal) =>
-    result(erpApi.GET("/api/v1/integrations/feishu/directory/batches", { signal })),
-  directoryBatch: (batch_id: number, signal: AbortSignal) =>
-    result(erpApi.GET("/api/v1/integrations/feishu/directory/batches/{batch_id}", { params: { path: { batch_id } }, signal })),
-  requestDirectoryBatch: async () => {
-    throw new Error("旧导入入口已停用，请使用带配置和版本的同步中心。");
-  },
-  resolveDirectoryDepartment: (batch_id: number, external_id: string, body: Schema["DepartmentResolution"]) =>
-    result(erpApi.PATCH("/api/v1/integrations/feishu/directory/batches/{batch_id}/departments/{external_id}", { params: { path: { batch_id, external_id } }, body })),
-  resolveDirectoryItem: (batch_id: number, open_id: string, body: Schema["ItemResolution"]) =>
-    result(erpApi.PATCH("/api/v1/integrations/feishu/directory/batches/{batch_id}/items/{open_id}", { params: { path: { batch_id, open_id } }, body })),
-  confirmDirectoryBatch: (batch_id: number) =>
-    result(erpApi.POST("/api/v1/integrations/feishu/directory/batches/{batch_id}/confirm", { params: { path: { batch_id } } })),
-  confirmDirectoryAccounts: (batch_id: number) =>
-    result(erpApi.POST("/api/v1/integrations/feishu/directory/batches/{batch_id}/accounts", { params: { path: { batch_id } } })),
   customers: (query: Query, signal: AbortSignal) =>
     result(
       erpApi.GET("/api/v1/annotation-projects/customers", {
