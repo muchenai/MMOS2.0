@@ -18,6 +18,7 @@ import { RemoteSelect } from "./RemoteSelect";
 import { ResourceState } from "./ResourceState";
 import { useMutation, useResource } from "./useResource";
 import { EnumTag } from "../../shared/presentation/EnumTag";
+import { DateTimeValue } from "../../shared/presentation/DataValue";
 
 function RequirementForm({
   current,
@@ -287,7 +288,7 @@ export function RequirementDetail({
     (signal: AbortSignal) => api.requirement(id, signal),
     [id],
   );
-  const state = useResource(loader);
+  const state = useResource(loader, { refreshOnPermissionsChanged: true });
   const claimKey = useRef(claimIdempotencyKey(id));
   const claim = useMutation(state.deny);
   const [editing, setEditing] = useState(false);
@@ -299,6 +300,7 @@ export function RequirementDetail({
   if (!state.data)
     return <ResourceState error={state.error} reload={refresh} />;
   const row = state.data;
+  const currentClaim = row.status === "CLAIMED" ? row.claim : null;
   const detailSection = (title: string, names: string[]) => (
     <section className="requirement-detail-section" aria-label={title}>
       <h2>{title}</h2>
@@ -326,6 +328,7 @@ export function RequirementDetail({
             返回需求列表
           </Button>
           <Button onClick={refresh}>刷新需求</Button>
+          {currentClaim && <Button type="primary" onClick={() => navigate(`/applications/${currentClaim.application_id}`)}>查看承接详情</Button>}
           {row.can_submit && (
             <Button
               loading={submit.pending}
@@ -377,6 +380,11 @@ export function RequirementDetail({
             <div><span>计价方式</span><strong>{display(row.pricing_method)}</strong></div>
             <div><span>认领截止日期</span><strong>{display(row.claim_deadline)}</strong></div>
           </section>
+          {currentClaim && <section className="requirement-detail-summary" aria-label="承接信息">
+            <div><span>承接人</span><strong>{currentClaim.claimant_name}</strong></div>
+            <div><span>承接时间</span><DateTimeValue value={currentClaim.claimed_at} /></div>
+            <div><span>申请状态</span><EnumTag domain="application" value={currentClaim.application_status} /></div>
+          </section>}
           <div className="requirement-detail-columns">
             <div>
               {detailSection("需求说明", ["confidentiality_level", "business_tags", "domain_knowledge", "languages", "tool_capabilities"])}

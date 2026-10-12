@@ -4811,6 +4811,20 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** RequirementClaimSummary */
+        RequirementClaimSummary: {
+            /** Application Id */
+            application_id: number;
+            /** Application Status */
+            application_status: string;
+            /** Claimant Name */
+            claimant_name: string;
+            /**
+             * Claimed At
+             * Format: date-time
+             */
+            claimed_at: string;
+        };
         /** RequirementInput */
         RequirementInput: {
             /** Accepts Part Time */
@@ -4966,6 +4980,7 @@ export interface components {
              * @default false
              */
             can_submit: boolean;
+            claim?: components["schemas"]["RequirementClaimSummary"] | null;
             /** Claim Deadline */
             claim_deadline?: string | null;
             /**

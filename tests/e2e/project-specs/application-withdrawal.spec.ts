@@ -19,7 +19,7 @@ async function write(context: BrowserContext, path: string, data: unknown) {
   return response.json();
 }
 
-test("own and administrative withdrawals use one confirmation, require a reason and release the requirement", async ({ browser }) => {
+test("claimed requirements link to current applications; withdrawals require confirmation and release the requirement", async ({ browser }) => {
   const admin = await session(browser, "permission_admin");
   const pmo = await session(browser, "pmo");
   const pm = await session(browser, "pm1");
@@ -40,7 +40,13 @@ test("own and administrative withdrawals use one confirmation, require a reason 
       [own, "撤回申请", "撤回原因", "withdraw"],
       [other, "强制撤回申请", "强制撤回原因", "force-withdraw"],
     ] as const) {
-      await page.goto(`/applications/${record.application.id}`);
+      await page.goto(`/requirements/${record.requirement.id}`);
+      const claimSummary = page.getByRole("region", { name: "承接信息", exact: true });
+      await expect(claimSummary).toBeVisible();
+      await expect(claimSummary.getByText("草稿", { exact: true })).toBeVisible();
+      await page.getByRole("button", { name: "查看承接详情", exact: true }).click();
+      await expect(page).toHaveURL(new RegExp(`/applications/${record.application.id}$`));
+      await expect(page.getByRole("button", { name: "刷新申请", exact: true })).toHaveCount(0);
       await expect(page.getByRole("button", { name: label, exact: true })).toBeVisible();
       await expect(page.getByRole("button", { name: label === "撤回申请" ? "强制撤回申请" : "撤回申请", exact: true })).toHaveCount(0);
       await page.getByRole("button", { name: label, exact: true }).click();
@@ -65,6 +71,11 @@ test("own and administrative withdrawals use one confirmation, require a reason 
       await expect(page.getByText("已撤回", { exact: true })).toBeVisible();
       const requirement = await (await admin.request.get(`${base}requirements/${record.requirement.id}`)).json();
       expect(requirement.status).toBe("AVAILABLE");
+      expect(requirement.claim).toBeNull();
+      await page.goto(`/requirements/${record.requirement.id}`);
+      await expect(page.getByRole("heading", { name: record.requirement.name, exact: true })).toBeVisible();
+      await expect(page.getByRole("region", { name: "承接信息", exact: true })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "查看承接详情", exact: true })).toHaveCount(0);
     }
     expect(errors).toEqual([]);
   } finally {

@@ -53,6 +53,28 @@ beforeEach(() => {
   });
 });
 
+it("shows permitted current claim details and opens the related application", async () => {
+  const navigate = vi.fn();
+  get.mockResolvedValue({ data: { ...requirementFixture, status: "CLAIMED", claim: {
+    application_id: 91, claimant_name: "承接人员甲", claimed_at: "2026-10-12T00:00:00Z", application_status: "SUBMITTED",
+  } }, response: new Response() });
+  render(<RequirementDetail id={2} navigate={navigate} canClaim={false} />);
+  const summary = await screen.findByRole("region", { name: "承接信息" });
+  expect(within(summary).getByText("承接人员甲")).toBeInTheDocument();
+  expect(within(summary).getByText("2026-10-12 08:00")).toBeInTheDocument();
+  expect(within(summary).getByText("待审核")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "查看承接详情" }));
+  expect(navigate).toHaveBeenCalledWith("/applications/91");
+});
+
+it.each(["AVAILABLE", "CLAIMED"])("does not offer claim details for %s without a visible application", async (status) => {
+  get.mockResolvedValue({ data: { ...requirementFixture, status, claim: null }, response: new Response() });
+  render(<RequirementDetail id={2} navigate={vi.fn()} canClaim={false} />);
+  await screen.findByRole("heading", { name: requirementFixture.name });
+  expect(screen.queryByRole("button", { name: "查看承接详情" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "承接信息" })).not.toBeInTheDocument();
+});
+
 it("keeps the requirement table layout visible while waiting for the list", () => {
   get.mockReturnValue(new Promise(() => {}));
   render(<RequirementsList navigate={vi.fn()} />);

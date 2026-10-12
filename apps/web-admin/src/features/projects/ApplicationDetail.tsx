@@ -82,7 +82,6 @@ export function ApplicationDetail({ id, navigate }: { id: number; navigate: (pat
       description={`申请 #${application.id} · 来源需求 #${application.requirement_id}`}
       actions={<Space wrap>
         <Button onClick={() => navigate("/applications")}>返回立项申请</Button>
-        <Button onClick={state.reload}>刷新申请</Button>
         {application.can_direct_initiate && <Popconfirm title="确认直接立项？" description="按当前申请资料创建项目，记录本次直接立项依据。" onConfirm={() => submit(true)} okText="确认立项" cancelText="取消"><Button type="primary" loading={mutation.pending}>确认立项</Button></Popconfirm>}
         {application.can_submit && <Button type={application.can_direct_initiate ? "default" : "primary"} loading={mutation.pending} onClick={() => submit()}>提交审核</Button>}
         {application.can_convert_to_direct && <Popconfirm title="转为直接立项？" description="将取消当前审核待办，并按已提交资料直接创建项目。" onConfirm={() => mutation.run(() => api.directInitiate(id, application.version), changed)} okText="确认转换" cancelText="取消"><Button type="primary" loading={mutation.pending}>转为直接立项</Button></Popconfirm>}

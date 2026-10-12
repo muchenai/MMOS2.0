@@ -13,10 +13,11 @@ from modules.iam.services import (
     business_permissions_enabled,
     project_has_permission,
     require_business_permission,
+    user_display_names,
 )
 from modules.organization.services import lock_structure_mutation
 
-from ..models import Customer, CustomerNumberSequence, ProjectRequirement
+from ..models import Customer, CustomerNumberSequence, ProjectInitiationRequest, ProjectRequirement
 from ..pricing import PricingMethod
 from ..project_status import TERMINAL_PROJECT_STATUSES
 from ..schemas import (
@@ -221,6 +222,40 @@ def available_requirements(actor, *, search="", offset=0, limit=50):
     }
 
 
+def _requirement_detail_result(actor, row, *, authorization):
+    row = requirement_result(actor, row, authorization=authorization)
+    row.claim = None
+    permission = (
+        "annotation.view_application" if authorization.granular else "annotation.view_project"
+    )
+    if row.status != "CLAIMED" or not authorization.has_permission(actor, permission):
+        return row
+    application = (
+        ProjectInitiationRequest.objects.filter(
+            requirement_id=row.pk, status__in=("EDITING", "RETURNED", "SUBMITTED", "APPROVED")
+        )
+        .only("id", "actor_id", "responsible_pm_id", "created_at", "status")
+        .order_by("-id")
+        .first()
+    )
+    if (
+        application
+        and application.actor_id
+        and application.responsible_pm_id
+        and authorization.has_permission(
+            actor, permission, owner_person_id=application.responsible_pm_id
+        )
+    ):
+        names = user_display_names([application.actor_id])
+        row.claim = {
+            "application_id": application.pk,
+            "claimant_name": names[application.actor_id],
+            "claimed_at": application.created_at,
+            "application_status": application.status,
+        }
+    return row
+
+
 def requirement_detail(actor, requirement_id):
     authorization = ProjectReadAuthorization(actor)
     rows = ProjectRequirement.objects.select_related("customer")
@@ -232,9 +267,9 @@ def requirement_detail(actor, requirement_id):
                 visible_available_requirements(actor, authorization=authorization),
                 pk=requirement_id,
             )
-        return requirement_result(actor, row, authorization=authorization)
+        return _requirement_detail_result(actor, row, authorization=authorization)
     if manages_projects(actor, authorization=authorization):
-        return requirement_result(
+        return _requirement_detail_result(
             actor,
             get_object_or_404(rows, pk=requirement_id, is_legacy=False),
             authorization=authorization,
@@ -253,7 +288,7 @@ def requirement_detail(actor, requirement_id):
         customer__status="ACTIVE",
     )
     row.source_text = ""
-    return requirement_result(actor, row, authorization=authorization)
+    return _requirement_detail_result(actor, row, authorization=authorization)
 
 
 @transaction.atomic

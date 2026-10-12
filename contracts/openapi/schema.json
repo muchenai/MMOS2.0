@@ -7957,6 +7957,35 @@
         "title": "RequirementClaim",
         "type": "object"
       },
+      "RequirementClaimSummary": {
+        "properties": {
+          "application_id": {
+            "title": "Application Id",
+            "type": "integer"
+          },
+          "application_status": {
+            "title": "Application Status",
+            "type": "string"
+          },
+          "claimant_name": {
+            "title": "Claimant Name",
+            "type": "string"
+          },
+          "claimed_at": {
+            "format": "date-time",
+            "title": "Claimed At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "application_id",
+          "claimant_name",
+          "claimed_at",
+          "application_status"
+        ],
+        "title": "RequirementClaimSummary",
+        "type": "object"
+      },
       "RequirementInput": {
         "additionalProperties": false,
         "properties": {
@@ -8289,6 +8318,16 @@
             "default": false,
             "title": "Can Submit",
             "type": "boolean"
+          },
+          "claim": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RequirementClaimSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "claim_deadline": {
             "anyOf": [

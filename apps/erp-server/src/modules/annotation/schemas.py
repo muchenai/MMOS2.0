@@ -103,6 +103,13 @@ class RequirementUpdate(RequirementInput):
     source_text: str | None = Field(default=None, max_length=20000)
 
 
+class RequirementClaimSummary(Schema):
+    application_id: int
+    claimant_name: str
+    claimed_at: datetime
+    application_status: str
+
+
 class RequirementOut(RequirementFields):
     can_edit: bool = False
     can_submit: bool = False
@@ -111,6 +118,7 @@ class RequirementOut(RequirementFields):
     requirement_code: str | None
     version: int
     status: str
+    claim: RequirementClaimSummary | None = None
 
 
 class RequirementListItem(Schema):
