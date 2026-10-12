@@ -135,7 +135,8 @@ it.each([false, true])("refreshes shell capabilities and removes the editor afte
     expect(screen.getByRole("menuitem", { name: "项目主库" })).toBeInTheDocument();
     expect(get.mock.calls.filter(([path]) => String(path).endsWith("{project_id}"))).toHaveLength(1);
   } else await waitFor(() => expect(screen.queryByRole("menuitem", { name: "项目主库" })).not.toBeInTheDocument());
-  expect(get.mock.calls.filter(([path]) => String(path).endsWith("/capabilities"))).toHaveLength(2);
+  // 清空拒绝对象先于 setTimeout(0) 权限通知；等待通知实际发生，不放宽次数断言。
+  await waitFor(() => expect(get.mock.calls.filter(([path]) => String(path).endsWith("/capabilities"))).toHaveLength(2));
 });
 it("marks deprecated catalog actions read-only and shows actual integration", async () => {
   get.mockResolvedValue(ok({ ...baseState, catalog: [

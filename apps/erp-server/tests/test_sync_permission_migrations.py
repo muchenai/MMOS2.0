@@ -12,7 +12,9 @@ def test_upgrade_preserves_identity_permissions_and_never_grants_sync():
     assert str(connection.settings_dict["NAME"]).startswith("test_mmos_granular_")
     executor = MigrationExecutor(connection)
     latest = executor.loader.graph.leaf_nodes()
-    assert ("iam", "0016_register_sync_permissions") in latest
+    assert ("iam", "0016_register_sync_permissions") in {
+        node for leaf in latest for node in executor.loader.graph.forwards_plan(leaf)
+    }
     old_target = [("iam", "0014_register_project_configuration_permissions")]
     try:
         executor.migrate(old_target)

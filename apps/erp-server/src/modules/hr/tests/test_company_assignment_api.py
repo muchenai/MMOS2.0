@@ -192,7 +192,7 @@ def test_assignment_write_requires_csrf_even_with_authenticated_session(admin_cl
     assert not PersonnelChange.objects.exists()
 
 
-def test_old_directory_confirm_http_returns_unavailable_without_writing(admin_client, roster):
+def test_old_no_argument_directory_confirm_http_is_invalid_without_writing(admin_client, roster):
     batch = IntegrationSyncBatch.objects.create(
         tenant_key="tenant-a",
         mode="INITIAL",
@@ -202,8 +202,9 @@ def test_old_directory_confirm_http_returns_unavailable_without_writing(admin_cl
     response = post(
         admin_client, f"/api/v1/integrations/feishu/directory/batches/{batch.pk}/confirm", {}
     )
-    assert response.status_code == 503, response.content
-    assert response.json()["detail"]
+    assert response.status_code == 422, response.content
+    missing = {error["loc"][-1] for error in response.json()["detail"]}
+    assert missing == {"expected_version", "preview_digest", "idempotency_key"}
     batch.refresh_from_db()
     assert batch.status == "PREVIEW"
     assert not EmploymentAssignment.objects.exists()

@@ -13,7 +13,7 @@ from granular_helpers import (
     grant_operation,
 )
 from modules.hr.models import EmploymentAssignment, Person
-from modules.iam.models import FeishuIdentity
+from modules.iam.models import FeishuIdentity, User
 from modules.integration import services
 from modules.integration.models import (
     FeishuSyncConfig,
@@ -44,6 +44,11 @@ def sync_roster(settings):
                 codename=code.split(".", 1)[1],
                 defaults={"name": definition.name},
             )
+    Permission.objects.get_or_create(
+        content_type=ContentType.objects.get_for_model(User),
+        codename="provision_directory_accounts",
+        defaults={"name": BUSINESS_CATALOG["iam.provision_directory_accounts"].name},
+    )
     activate_granular_permissions()
     actor, person = create_ready_actor(settings, suffix="sync-query")
     company = attach_company_fixture(person)
@@ -118,6 +123,28 @@ def sync_roster(settings):
 def allow(r, sync_scope="department", people_scope="department"):
     grant_operation(r.person, "integration.view_sync", sync_scope)
     grant_operation(r.person, "hr.view_people", people_scope)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_fixture_restores_independent_account_definition_without_granting_it(request):
+    from django.contrib.auth.models import Permission
+
+    from modules.iam.models import PermissionScope
+
+    # 等效模拟 flush 后只通过数据迁移注册的权限缺失；不重跑/改写历史迁移。
+    Permission.objects.filter(
+        content_type__app_label="iam", codename="provision_directory_accounts"
+    ).delete()
+    request.getfixturevalue("sync_roster")
+    assert (
+        Permission.objects.filter(
+            content_type__app_label="iam", codename="provision_directory_accounts"
+        ).count()
+        == 1
+    )
+    assert not PermissionScope.objects.filter(
+        permission__codename="provision_directory_accounts"
+    ).exists()
 
 
 def test_batch_list_filters_before_pagination(sync_roster):

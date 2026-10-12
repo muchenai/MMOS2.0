@@ -25,7 +25,10 @@ def test_upgrade_from_each_existing_branch_keeps_project_permissions_and_source_
     assert str(connection.settings_dict["NAME"]).startswith("test_mmos_granular_")
     executor = MigrationExecutor(connection)
     latest = executor.loader.graph.leaf_nodes()
-    assert ("iam", "0016_register_sync_permissions") in latest
+    # 保证历史注册在完整升级路径中；新增账号回执后它不再是叶节点。
+    assert ("iam", "0016_register_sync_permissions") in {
+        node for leaf in latest for node in executor.loader.graph.forwards_plan(leaf)
+    }
     assert ("iam", "0011_register_settlement_permissions") in executor.loader.graph.nodes
     # 必须同步回退新增独立分支，避免旧 Person 模型向保留的新 NOT NULL 列插入 NULL。
     company_baseline = [
