@@ -39,6 +39,7 @@ from ..schemas import (
 from .application_people import eligible_people, role_snapshots
 from .creation import create_project_from_application
 from .project_read_authorization import ProjectReadAuthorization
+from .requirement_lifecycle import deadline_reached, expire_locked
 
 
 def application_operation(actor, application, operation, *, authorization=None):
@@ -207,7 +208,7 @@ def claim_requirement(actor, requirement_id, data):
     requirement = get_object_or_404(
         ProjectRequirement.objects.select_for_update(), pk=requirement_id, is_legacy=False
     )
-    if requirement.status != "AVAILABLE":
+    if requirement.status != "AVAILABLE" or deadline_reached(requirement):
         raise HttpError(409, "需求当前不可承接")
     if business_permissions_enabled() and requirement.customer.status != "ACTIVE":
         raise HttpError(409, "客户已停用")
@@ -228,6 +229,7 @@ def claim_requirement(actor, requirement_id, data):
             "tool_capabilities",
             "rule_document_url",
             "claim_deadline",
+            "expires_at",
             "personnel_profile",
             "headcount",
             "personnel_level",
@@ -653,6 +655,7 @@ def _withdraw_locked(actor, application, data):
         requirement.status = "AVAILABLE"
         requirement.version += 1
         requirement.save(update_fields=["status", "version", "updated_at"])
+        expire_locked(requirement)
     record_business_operation(
         actor=actor,
         action="requirement.withdrawn",

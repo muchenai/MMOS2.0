@@ -22,7 +22,7 @@ export type ProjectQuery = Query & {
 };
 export type ProjectFilterKind = "customer" | "pm" | "risk" | "security";
 export type RequirementQuery = Query & {
-  status?: "DRAFT" | "INCOMPLETE" | "AVAILABLE" | "CLAIMED";
+  status?: "DRAFT" | "INCOMPLETE" | "AVAILABLE" | "CLAIMED" | "OFFLINE";
 };
 export type ApplicationStage = "ACTIONABLE" | "PENDING" | "APPROVED";
 export type ApplicationQuery = Query & { stage?: ApplicationStage; pm_id?: number };
@@ -189,6 +189,10 @@ export const api = {
         body: { version, idempotency_key },
       }),
     ),
+  unpublishRequirement: (requirement_id: number, version: number, reason: string) =>
+    result(erpApi.POST("/api/v1/annotation-projects/requirements/{requirement_id}/unpublish", {
+      params: { path: { requirement_id } }, body: { version, reason },
+    })),
   applications: (query: ApplicationQuery, signal: AbortSignal) =>
     result(erpApi.GET("/api/v1/annotation-projects/applications", { params: { query }, signal })),
   applicationCandidates: (query: Query, signal: AbortSignal) =>

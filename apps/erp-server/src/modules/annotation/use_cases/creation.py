@@ -178,6 +178,10 @@ def create_project(actor, data):
         raise HttpError(409, "需求必须通过承接和审核流程")
     customer = get_object_or_404(Customer.objects.select_for_update(), pk=requirement.customer_id)
     requirement = ProjectRequirement.objects.select_for_update().get(pk=requirement.pk)
+    from .requirement_lifecycle import deadline_reached
+
+    if deadline_reached(requirement):
+        raise HttpError(409, "需求截止时间已到，不可发起新的立项")
     if (
         requirement.customer_id != customer.pk
         or requirement.is_legacy

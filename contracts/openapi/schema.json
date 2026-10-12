@@ -8053,6 +8053,18 @@
             "title": "Expected City",
             "type": "string"
           },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
           "headcount": {
             "anyOf": [
               {
@@ -8319,6 +8331,11 @@
             "title": "Can Submit",
             "type": "boolean"
           },
+          "can_unpublish": {
+            "default": false,
+            "title": "Can Unpublish",
+            "type": "boolean"
+          },
           "claim": {
             "anyOf": [
               {
@@ -8369,6 +8386,18 @@
             "maxLength": 200,
             "title": "Expected City",
             "type": "string"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
           },
           "headcount": {
             "anyOf": [
@@ -8486,6 +8515,28 @@
             "title": "Tool Capabilities",
             "type": "string"
           },
+          "unpublish_reason": {
+            "default": "",
+            "title": "Unpublish Reason",
+            "type": "string"
+          },
+          "unpublish_source": {
+            "default": "",
+            "title": "Unpublish Source",
+            "type": "string"
+          },
+          "unpublished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unpublished At"
+          },
           "version": {
             "title": "Version",
             "type": "integer"
@@ -8537,6 +8588,28 @@
           "version"
         ],
         "title": "RequirementSubmit",
+        "type": "object"
+      },
+      "RequirementUnpublish": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "reason"
+        ],
+        "title": "RequirementUnpublish",
         "type": "object"
       },
       "RequirementUpdate": {
@@ -8605,6 +8678,18 @@
             "maxLength": 200,
             "title": "Expected City",
             "type": "string"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
           },
           "headcount": {
             "anyOf": [
@@ -17409,7 +17494,8 @@
                     "DRAFT",
                     "INCOMPLETE",
                     "AVAILABLE",
-                    "CLAIMED"
+                    "CLAIMED",
+                    "OFFLINE"
                   ],
                   "type": "string"
                 },
@@ -18061,6 +18147,103 @@
           }
         ],
         "summary": "Submit Requirement",
+        "tags": [
+          "annotation-projects"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/requirements/{requirement_id}/unpublish": {
+      "post": {
+        "operationId": "modules_annotation_api_unpublish_requirement",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "requirement_id",
+            "required": true,
+            "schema": {
+              "title": "Requirement Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequirementUnpublish"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Unpublish Requirement",
         "tags": [
           "annotation-projects"
         ]

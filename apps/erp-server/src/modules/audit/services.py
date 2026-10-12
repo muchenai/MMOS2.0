@@ -105,6 +105,9 @@ BUSINESS_FIELDS = {
         "tool_capabilities",
         "rule_document_url",
         "claim_deadline",
+        "expires_at",
+        "unpublished_at",
+        "unpublish_source",
         "personnel_profile",
         "headcount",
         "personnel_level",
@@ -256,6 +259,8 @@ BUSINESS_ACTIONS = {
     "requirement.created",
     "requirement.updated",
     "requirement.submitted",
+    "requirement.unpublished",
+    "requirement.expired",
     "requirement.claimed",
     "requirement.withdrawn",
     "requirement.force_withdrawn",
@@ -291,6 +296,8 @@ def record_business_operation(
     from django.core.serializers.json import DjangoJSONEncoder
 
     before, after = before or {}, after or {}
+    if actor is None and (action != "requirement.expired" or object_type != "requirement"):
+        raise ValueError("Only approved system operations may omit an actor")
     allowed = BUSINESS_FIELDS.get(object_type, set())
     if action not in BUSINESS_ACTIONS or not (set(before) | set(after)) <= allowed:
         raise ValueError("Unapproved business audit fields or action")

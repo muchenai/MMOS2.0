@@ -152,6 +152,11 @@ class ProjectRequirement(models.Model):
     tool_capabilities = models.CharField(max_length=2000, blank=True)
     rule_document_url = models.URLField(max_length=2000, blank=True)
     claim_deadline = models.DateField(null=True, blank=True)
+    # Legacy dates have no known hour and deliberately do not enable expiry.
+    expires_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    unpublished_at = models.DateTimeField(null=True, blank=True)
+    unpublish_reason = models.CharField(max_length=1000, blank=True)
+    unpublish_source = models.CharField(max_length=16, blank=True)
     personnel_profile = models.CharField(max_length=4000, blank=True)
     headcount = models.PositiveIntegerField(null=True, blank=True)
     personnel_level = models.CharField(max_length=200, blank=True)

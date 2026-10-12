@@ -1,6 +1,21 @@
-import { Descriptions, Form, Input, InputNumber, Select } from "antd";
+import { DatePicker, Descriptions, Form, Input, InputNumber, Select } from "antd";
+import dayjs from "dayjs";
+import utc from "dayjs/plugin/utc";
+import timezone from "dayjs/plugin/timezone";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import { display, safeLink, type Field } from "./fieldDefinitions";
+
+dayjs.extend(utc);
+dayjs.extend(timezone);
+
+function DeadlinePicker({ value, onChange, id }: {
+  value?: string | null; onChange?: (value: string | null) => void; id?: string;
+}) {
+  return <DatePicker id={id} value={value ? dayjs(value).tz("Asia/Shanghai") : null}
+    format="YYYY-MM-DD HH:mm" showTime={{ format: "HH:mm" }}
+    placeholder="选择日期和小时" style={{ width: "100%" }}
+    onChange={(date) => onChange?.(date ? dayjs.tz(date.format("YYYY-MM-DD HH:mm"), "Asia/Shanghai").format() : null)} />;
+}
 
 export function FieldInputs({ fields, compact = false }: { fields: Field[]; compact?: boolean }) {
   return fields.map((field) => (
@@ -8,6 +23,7 @@ export function FieldInputs({ fields, compact = false }: { fields: Field[]; comp
       key={field.name}
       name={field.name}
       label={field.label}
+      extra={field.kind === "datetime" ? "北京时间；留空不限制。到期仅下架未承接需求。" : undefined}
       className={compact && field.kind === "long" ? "requirement-field--wide" : undefined}
       normalize={
         field.kind === "date" ? (value: string) => value || null : undefined
@@ -36,6 +52,8 @@ export function FieldInputs({ fields, compact = false }: { fields: Field[]; comp
     >
       {field.kind === "long" ? (
         <Input.TextArea autoSize={compact ? { minRows: 2 } : undefined} rows={compact ? undefined : 3} maxLength={field.max} />
+      ) : field.kind === "datetime" ? (
+        <DeadlinePicker />
       ) : field.kind === "number" ? (
         <InputNumber min={1} max={2147483647} precision={0} />
       ) : field.kind === "bool" ? (

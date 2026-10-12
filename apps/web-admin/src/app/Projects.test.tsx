@@ -208,7 +208,7 @@ it("requirements exposes all confirmed optional field groups", async () => {
     "领域知识",
     "语言要求",
     "工具能力",
-    "认领截止日期",
+    "需求截止时间",
     "人员画像",
     "需求人数",
     "人员级别",

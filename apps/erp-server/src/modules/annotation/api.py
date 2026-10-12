@@ -44,6 +44,7 @@ from .schemas import (
     RequirementOut,
     RequirementPage,
     RequirementSubmit,
+    RequirementUnpublish,
     RequirementUpdate,
     TrialCorrection,
     TrialOut,
@@ -93,7 +94,7 @@ def requirements(
     search: str = "",
     offset: Offset = 0,
     limit: Limit = 50,
-    status: Literal["DRAFT", "INCOMPLETE", "AVAILABLE", "CLAIMED"] | None = None,
+    status: Literal["DRAFT", "INCOMPLETE", "AVAILABLE", "CLAIMED", "OFFLINE"] | None = None,
 ):
     return services.requirements(
         request.auth, search=search, offset=offset, limit=limit, status=status
@@ -125,6 +126,11 @@ def update_requirement(request, requirement_id: int, payload: RequirementUpdate)
 @router.post("requirements/{requirement_id}/submit", response={200: RequirementOut, **ERRORS})
 def submit_requirement(request, requirement_id: int, payload: RequirementSubmit):
     return services.submit_requirement(request.auth, requirement_id, payload.model_dump())
+
+
+@router.post("requirements/{requirement_id}/unpublish", response={200: RequirementOut, **ERRORS})
+def unpublish_requirement(request, requirement_id: int, payload: RequirementUnpublish):
+    return services.unpublish_requirement(request.auth, requirement_id, payload.model_dump())
 
 
 @router.post(

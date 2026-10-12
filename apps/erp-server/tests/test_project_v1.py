@@ -1033,7 +1033,19 @@ def test_options_and_catalogs_deny_pm_and_requirements_keep_snapshot(admin, setu
     update = {
         k: v
         for k, v in original.items()
-        if k not in {"id", "status", "can_edit", "can_submit", "can_claim"}
+        if k
+        not in {
+            "id",
+            "status",
+            "can_edit",
+            "can_submit",
+            "can_claim",
+            "claim",
+            "can_unpublish",
+            "unpublished_at",
+            "unpublish_reason",
+            "unpublish_source",
+        }
     }
     assert patch(admin, path, {**update, "name": "新名称", "headcount": 3}).status_code == 200
     assert patch(admin, path, update).status_code == 409

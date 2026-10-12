@@ -25,7 +25,7 @@ export function RequirementsList({
 }) {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
-  const [status, setStatus] = useState<"ALL" | "DRAFT" | "INCOMPLETE" | "AVAILABLE" | "CLAIMED">(readOnly ? "AVAILABLE" : "ALL");
+  const [status, setStatus] = useState<"ALL" | "DRAFT" | "INCOMPLETE" | "AVAILABLE" | "CLAIMED" | "OFFLINE">(readOnly ? "AVAILABLE" : "ALL");
   const claimMutation = useMutation();
   const loader = useCallback(
     (signal: AbortSignal) =>
@@ -63,6 +63,7 @@ export function RequirementsList({
             { value: "INCOMPLETE", label: enumLabel("requirement", "INCOMPLETE") },
             { value: "AVAILABLE", label: enumLabel("requirement", "AVAILABLE") },
             { value: "CLAIMED", label: enumLabel("requirement", "CLAIMED") },
+            { value: "OFFLINE", label: enumLabel("requirement", "OFFLINE") },
           ]}
         />}
         <Input.Search
