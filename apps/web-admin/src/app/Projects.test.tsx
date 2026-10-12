@@ -183,7 +183,7 @@ it.each([403, 404])(
       response: new Response(null, { status }),
     });
     mount();
-    fireEvent.click(await findPageButton("更新项目进展"));
+    fireEvent.click(await findPageButton("编辑资料"));
     fireEvent.click(screen.getByRole("button", { name: "保存项目" }));
     await waitFor(() =>
       expect(screen.queryByText("AC202609170001")).not.toBeInTheDocument(),

@@ -90,14 +90,22 @@ test("project detail reference layout uses real records, scoped navigation and r
     await expect(page.getByText("最近动态", { exact: true })).toHaveCount(0);
     const people = await (await pm.request.get(`${base}projects/${id}/people-options`)).json();
     expect(people.items.length).toBeGreaterThan(0);
-    await page.getByRole("button", { name: granular ? "维护基础资料" : "编辑资料", exact: true }).click();
-    const editor = page.getByRole("dialog", { name: granular ? "维护基础资料" : "编辑项目资料" });
-    await expect(editor.getByLabel("用途", { exact: true })).toHaveCount(0);
-    await editor.getByLabel("终端", { exact: true }).fill("真实接口测试终端");
-    await editor.getByRole("combobox", { name: "PA", exact: true }).click();
-    await page.locator(".ant-select-dropdown:visible").getByText(people.items[0].label, { exact: true }).click();
-    await editor.getByRole("button", { name: "保存项目", exact: true }).click();
-    await expect(editor).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "维护基础资料", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "更新项目进展", exact: true })).toHaveCount(0);
+    if (granular) {
+      // The API retains its object permission checks; the dedicated UI was removed.
+      await write(pm, `projects/${id}`, { version: project.version, terminal: "真实接口测试终端", pa_id: people.items[0].id }, "PATCH");
+      await page.reload();
+    } else {
+      await page.getByRole("button", { name: "编辑资料", exact: true }).click();
+      const editor = page.getByRole("dialog", { name: "编辑项目资料" });
+      await expect(editor.getByLabel("用途", { exact: true })).toHaveCount(0);
+      await editor.getByLabel("终端", { exact: true }).fill("真实接口测试终端");
+      await editor.getByRole("combobox", { name: "PA", exact: true }).click();
+      await page.locator(".ant-select-dropdown:visible").getByText(people.items[0].label, { exact: true }).click();
+      await editor.getByRole("button", { name: "保存项目", exact: true }).click();
+      await expect(editor).toHaveCount(0);
+    }
     await expect(fields.getByText("真实接口测试终端", { exact: true })).toBeVisible();
     const edited = await (await pm.request.get(`${base}projects/${id}`)).json();
     expect(edited.pa_id).toBe(people.items[0].id);

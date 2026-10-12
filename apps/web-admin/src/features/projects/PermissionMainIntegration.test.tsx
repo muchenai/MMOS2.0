@@ -45,22 +45,22 @@ it("clears mounted current-personnel rows before a revoked reload resolves", asy
   expect(screen.queryByText("私有角色人员")).not.toBeInTheDocument();
 });
 
-it.each([["basics", "维护基础资料", "项目名称"], ["progress", "更新项目进展", "关键进展"]] as const)("closes the mounted %s editor when only its object action is revoked", async (kind, label, field) => {
+it("closes the mounted legacy editor when its object action is revoked", async () => {
   let revoked = false;
   get.mockImplementation(async (path: string) => ok(path.endsWith("/personnel") ? []
     : path.endsWith("/people-options") ? { count: 0, items: [] }
-      : { ...projectFixture, can_edit_basics: !revoked && kind === "basics", can_update_progress: !revoked && kind === "progress" }));
-  const capabilities = { ...EMPTY_CAPABILITIES, operations: { "annotation.view_project": true, "annotation.edit_project_basics": true, "annotation.update_project_progress": true } };
+      : { ...projectFixture, can_edit: !revoked }));
+  const capabilities = { ...EMPTY_CAPABILITIES, permissions_mode: "LEGACY" as const };
   render(<AppProviders><ProjectDetail id={1} capabilities={capabilities} manageAll={false} navigate={vi.fn()} /></AppProviders>);
-  fireEvent.click(await screen.findByRole("button", { name: label }));
+  fireEvent.click(await screen.findByRole("button", { name: "编辑资料" }));
   const dialog = screen.getByRole("dialog");
-  fireEvent.change(within(dialog).getByLabelText(field), { target: { value: "未提交私有编辑" } });
+  fireEvent.change(within(dialog).getByLabelText("项目名称"), { target: { value: "未提交私有编辑" } });
   revoked = true;
   act(() => window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)));
   await screen.findByRole("heading", { name: projectFixture.project_name });
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(screen.queryByDisplayValue("未提交私有编辑")).not.toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: label })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "编辑资料" })).not.toBeInTheDocument();
 });
 
 it("does not request history or offer forbidden compact history, trial, acceptance and finance nodes", async () => {

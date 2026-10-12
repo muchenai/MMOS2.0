@@ -8,13 +8,11 @@ import { useMutation } from "./useResource";
 
 export function ProjectEdit({
   project,
-  category,
   onSaved,
   onDenied,
   onCancel,
 }: {
   project: Project;
-  category?: "basics" | "progress";
   manageAll?: boolean;
   onSaved: () => void;
   onDenied: (error: Error) => void;
@@ -30,7 +28,7 @@ export function ProjectEdit({
       { value: "LOW", label: "低" }, { value: "MEDIUM", label: "中" }, { value: "HIGH", label: "高" },
     ] },
   ];
-  const fields = category === "progress" ? progressFields : category === "basics" ? basics : [...basics, ...progressFields];
+  const fields = [...basics, ...progressFields];
   const roles = [
     ["pa", "PA"], ["qa_lead", "QA 负责人"], ["deputy_pm", "代理 PM"], ["mentor_pm", "带教 PM"],
   ] as const;
@@ -45,7 +43,7 @@ export function ProjectEdit({
           () =>
             api.update(project.project_id, {
               ...pickFields(fields, values),
-              ...(category === "progress" ? {} : Object.fromEntries(roles.map(([role]) => [`${role}_id`, values[`${role}_id`] ?? null]))),
+              ...Object.fromEntries(roles.map(([role]) => [`${role}_id`, values[`${role}_id`] ?? null])),
               version: project.version,
             }),
           onSaved,
@@ -54,7 +52,7 @@ export function ProjectEdit({
     >
       <div className="requirement-fields-grid">
       <FieldInputs fields={fields} compact />
-      {category !== "progress" && roles.map(([role, label]) => <Form.Item key={role} name={`${role}_id`} label={label}>
+      {roles.map(([role, label]) => <Form.Item key={role} name={`${role}_id`} label={label}>
         <RemoteSelect kind="people" initialLabel={project[`${role}_name`]} loadOptions={loadPeople} />
       </Form.Item>)}
       </div>

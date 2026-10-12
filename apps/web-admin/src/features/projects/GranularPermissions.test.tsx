@@ -80,13 +80,14 @@ it("allows requirement creation without showing the requirement read menu", asyn
   expect(await screen.findByLabelText("需求名称")).toBeInTheDocument();
   expect(JSON.stringify(buildNavigation({ capabilities: { ...caps, operations: { "annotation.create_requirement": true } }, canReadAudit: false }))).not.toContain("需求列表");
 });
-it("uses progress-only form even when the obsolete all-projects flag is true", async () => {
+it.each(["LEGACY", "GRANULAR"] as const)("removes dedicated basics and progress actions in %s mode even with object permissions", async (permissions_mode) => {
   const original = get.getMockImplementation()!;
-  get.mockImplementation((path: string) => path.endsWith("{project_id}") ? Promise.resolve(ok({ ...project, can_edit: true, can_update_progress: true })) : original(path));
-  mount(<ProjectDetail id={1} manageAll navigate={vi.fn()} />);
-  fireEvent.click(await screen.findByRole("button", { name: "更新项目进展" }, { timeout: 5000 }));
-  expect(screen.getByLabelText("关键进展")).toBeInTheDocument();
-  expect(screen.queryByLabelText("项目名称")).not.toBeInTheDocument();
+  get.mockImplementation((path: string) => path.endsWith("{project_id}") ? Promise.resolve(ok({ ...project, can_edit: true, can_edit_basics: true, can_update_progress: true })) : original(path));
+  mount(<ProjectDetail id={1} capabilities={{ ...caps, permissions_mode }} manageAll navigate={vi.fn()} />);
+  expect(await screen.findByRole("heading", { name: "合成项目" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "维护基础资料" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "更新项目进展" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
 it("shows people to viewers without create, edit, status or assignment actions", async () => {
   mount(page("/people", { "hr.view_people": true }));
@@ -116,17 +117,19 @@ it.each([false, true])("refreshes shell capabilities and removes the editor afte
   get.mockImplementation(async (path: string) => {
     if (path.endsWith("/session")) return ok(session);
     if (path.endsWith("/capabilities")) return ok({ ...caps, operations: denied && !unchangedCapabilities ? {} : { "annotation.view_project": true } });
-    if (path.endsWith("{project_id}")) return ok({ ...project, can_edit: true, can_update_progress: true });
+    if (path.endsWith("{project_id}")) return ok({ ...project, can_void: true });
     if (path.endsWith("/personnel")) return ok([]);
     if (path.endsWith("/history")) return forbidden();
     return ok({ count: 0, items: [] });
   });
-  patch.mockImplementation(async () => { denied = true; return forbidden(); });
+  post.mockImplementation(async () => { denied = true; return forbidden(); });
   window.history.replaceState(null, "", "/projects/1");
   mount(<App />);
-  fireEvent.click(await screen.findByRole("button", { name: "更新项目进展" }, { timeout: 10000 }));
-  fireEvent.click(screen.getByRole("button", { name: "保存项目" }));
-  await waitFor(() => expect(screen.queryByLabelText("关键进展")).not.toBeInTheDocument());
+  fireEvent.click(await screen.findByRole("button", { name: "更多操作" }, { timeout: 10000 }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "作废项目" }));
+  fireEvent.change(screen.getByLabelText("作废原因"), { target: { value: "合成操作" } });
+  fireEvent.click(screen.getByRole("button", { name: "确认作废" }));
+  await waitFor(() => expect(screen.queryByLabelText("作废原因")).not.toBeInTheDocument());
   if (unchangedCapabilities) {
     expect(await screen.findByText("当前无权访问或记录不存在，已清除页面资料。")).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: "项目主库" })).toBeInTheDocument();
