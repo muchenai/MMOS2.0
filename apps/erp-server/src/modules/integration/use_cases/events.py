@@ -1,28 +1,11 @@
-"""事件持久化；同步任务尚不具备详情拉取闭环。"""
+"""旧原始 dict 审批入口退役；不能以自报 verified 制造可信 Inbox。"""
 
-from django.db import transaction
-
-from modules.integration.models import IntegrationInboxEvent
+from ninja.errors import HttpError
 
 
-@transaction.atomic
-def ingest_feishu_approval_event(payload: dict) -> IntegrationInboxEvent:
-    """保存飞书事件并按 event_id 幂等返回。"""
-    event_id = str(payload.get("event_id", "")).strip()
-    if not event_id:
-        raise ValueError("event_id is required")
-    event, _ = IntegrationInboxEvent.objects.get_or_create(
-        event_id=event_id,
-        defaults={
-            "status": "RECEIVED",
-            "event_type": str(payload.get("event_type", "")),
-            "details": payload,
-        },
-    )
-    return event
+def ingest_feishu_approval_event(payload: dict):
+    raise HttpError(503, "原始审批载荷不能直接入库，需验签后的受限接入")
 
 
 def mark_approval_event_processing(event_id: int) -> None:
-    event = IntegrationInboxEvent.objects.get(pk=event_id)
-    event.status = "PROCESSING"
-    event.save(update_fields=["status", "updated_at"])
+    raise HttpError(503, "占位审批任务已停用，需可信事件及实例详情闭环")

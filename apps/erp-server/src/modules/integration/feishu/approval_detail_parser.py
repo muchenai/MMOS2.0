@@ -4,6 +4,10 @@ from modules.integration.feishu.approval_field_mapping import MAPPINGS
 
 
 def parse_approval_instance(instance: dict) -> dict:
+    """历史纯字段探索，不是可信证据；employee_identity 为发起人，不保证是变更对象。
+
+    禁止将此结果用于自动 HR 生效；需在新链路核实明确员工控件及复合字段真实形状。
+    """
     form = instance.get("form", "[]")
     controls = json.loads(form) if isinstance(form, str) else form
     values = {item.get("id"): item.get("value") for item in controls if isinstance(item, dict)}

@@ -81,19 +81,26 @@ def test_public_approval_failure_rolls_back_hr_transaction():
         },
     )
     assert hasattr(services, "process_approval"), "缺少审批模块公开处理入口"
-    with pytest.raises(ValueError, match="does not allow"):
+    from ninja.errors import HttpError
+
+    with pytest.raises(HttpError) as error:
         services.process_approval(approval)
+    assert error.value.status_code == 503
     person.refresh_from_db()
     assert person.status == "RESIGNED"
     assert not PersonnelChange.objects.exists()
 
 
 @pytest.mark.django_db
-def test_event_task_preserves_existing_processing_behavior():
+def test_event_task_rejects_unverified_placeholder_processing():
     from modules.integration.models import IntegrationInboxEvent
     from modules.integration.tasks import sync_feishu_approval_event
 
     event = IntegrationInboxEvent.objects.create(event_id="arch-event", status="RECEIVED")
-    sync_feishu_approval_event.run(event.pk)
+    from ninja.errors import HttpError
+
+    with pytest.raises(HttpError) as error:
+        sync_feishu_approval_event.run(event.pk)
     event.refresh_from_db()
-    assert event.status == "PROCESSING"
+    assert error.value.status_code == 503
+    assert event.status == "RECEIVED"

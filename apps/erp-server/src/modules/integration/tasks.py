@@ -36,9 +36,9 @@ def recover_directory_imports_task():
     return services.recover_directory_imports()
 
 
-@shared_task(bind=True, autoretry_for=(Exception,), retry_backoff=True, max_retries=3)
+@shared_task(bind=True, max_retries=0)
 def sync_feishu_approval_event(self, event_id: int) -> None:
-    """异步审批同步占位入口；详情查询和业务分发在后续批次实现。"""
+    """旧占位入口拒绝未核验来源；不对永久 503 无差别自动重试。"""
     services.mark_approval_event_processing(event_id)
 
 
