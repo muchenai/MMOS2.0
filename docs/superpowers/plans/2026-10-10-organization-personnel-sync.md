@@ -1,14 +1,18 @@
 # MMOS 组织、人员任职与飞书同步开发计划
 
+**最新保存状态（2026-10-12）：** 第 17～23 节积累的组织同步改动按五个功能批次保存为本地提交，清单与剩余事项见升级说明第 24 节。尚未推送、合并、升级原库或部署 4175。下方执行日志里的“未提交”保留对应批次当时事实，当前状态以第 24 节为准；保存代码不等于 P2/P3 已整体完成。
+
 > **给执行智能体：** 按任务使用 `executing-plans`；用户明确选择并行代理后才使用 `subagent-driven-development`。每项完成测试及评审后再进入下一项，使用下方勾选框记录进展。
 
 **目标：** 在现有项目上交付单公司职位、可靠任职与历史、部门/人员范围权限、统一飞书同步中心、人事审批同步和受控回写，不盲合旧分支。
 
 **2026-10-10 范围确认：** 全部部门与职位属一家企业，不建设多租户。公司主数据只是固定企业归属，不提供公司切换、多公司范围或跨公司业务。公司正式名称已确认：重庆沐晨人工智能科技有限公司。P0 已完成只读工具和本地盘点；发现历史迁移记录不一致，原库升级及 P1 尚未放行。实施代码位于隔离工作树 `codex/organization-sync-integration`，未影响 4175 服务。
 
-**2026-10-12 执行进展：** P0/P1 累计代码本地提交 `dc15e45`；P2 读取首子批本地提交 `30452bf`，均未推送或合并。下一子批落实人员资料/状态修改、任职源及目标范围、搜索选项和幂等重放校验；具体红绿及最终验证见升级说明第 16 节。组织局部维护/层级移动、独立同步权限和受限集成主体继续待后续批次，不能将 P2 整体标为完成。原库未升级、真实公司和人员 ID 未回填；代码测试通过不是原库发布放行。
+**2026-10-12 执行进展：** P0/P1 累计代码本地提交 `dc15e45`；P2 读取首子批提交 `30452bf`，HR 局部写子批提交 `f9fab0d`，均未推送或合并。组织局部维护见升级说明第 17 节，同步授权基础见第 18 节，结构化模型/迁移及状态门槛见第 19 节。第 20 节交付批次/明细范围查询、三类稳定映射维护及旧 JSON 写入口封闭；第 21 节交付结构化只读预览；第 22 节交付逐项人工决策、审阅字段投影和只读确认准备检查。上述后续子批均未提交。view_sync/manage_mapping/preview_sync 三项已接入，其余五项仍 pending；真正导入确认、业务写 Worker、账号开通新链路及前端同步中心未交付，P2/P3 整体不标完成。原库未升级、真实公司和人员 ID 未回填；代码测试通过不是原库发布放行。
 
 **架构：** React 管理端 + Django 模块化单体，复用现有模块与数据库。ERP 拥有业务主数据，飞书通过 `integration` 进入公开业务服务，所有外部写都具有确认、幂等、有限重试和审计。
+
+**领域前置进展（2026-10-12）：** 本次新增 HR 单人导入服务及命令回执，见升级说明第 23 节。真实导入确认、Worker 与权威切换仍未实现；本次只是补齐 Worker 所需的 HR 原子写边界，不能将前述“下一批确认/Worker”自动标完成。原库、4175 和其他工作树均不改变，本次未提交或发布。
 
 **技术栈：** React 19、TypeScript、Vite、Ant Design；Python 3.13、Django 5.2 LTS、Django Ninja、Django ORM；PostgreSQL 18、Redis、Celery；Session/CSRF、TOS、Docker Compose、Nginx；Pytest、Vitest、Playwright。
 
@@ -169,7 +173,8 @@ bind_feishu_position(actor: User, *, app_id: str, tenant_key: str,
 # 复用现有 require_business_permission，领域服务同时限制部门/人员数据范围。
 require_integration_operation(*, principal_user_id: int, app_id: str,
                               tenant_key: str,
-                              operation: str) -> User
+                              company_id: int, operation: str,
+                              expected_version: int) -> User
 ```
 
 公司、部门、职位 DTO 均返回 version；职位入参由 organization_id 改为 company_id，同时更新所有仓库调用者，不增加旧字段兼容分支。目录导入的受限集成调用也只能使用公开服务，并由 IAM 校验其独立主体授权。
@@ -227,15 +232,17 @@ apply_due_personnel_changes(*, limit: int = 100) -> dict[str, int]
 
 ```python
 # integration/services.py
-request_directory_sync(actor: User, *, config_id: int) -> IntegrationSyncBatch
-build_directory_preview(batch_id: int) -> IntegrationSyncBatch
-resolve_directory_item(actor: User, batch_id: int, item_id: int,
-                       resolution: dict, *, expected_version: int) -> IntegrationSyncItem
+# 已实现：payload 由 StrictSchema 约束，决策及准备请求绑定版本/摘要。
+request_directory_preview(actor: User, payload: dict) -> IntegrationSyncBatch
+read_directory_preview(batch_id: int) -> None
+resolve_directory_sync_item(actor: User, batch_id: int, item_id: int, payload: dict) -> dict
+preflight_directory_import(actor: User, batch_id: int, payload: dict) -> dict
+directory_batch(actor: User, batch_id: int) -> dict
+# 下列为后续接口目标，不代表已实现；confirm/accounts 当前仍是退役 503。
 confirm_directory_batch(actor: User, batch_id: int, *, expected_version: int,
                         preview_digest: str, idempotency_key: str) -> IntegrationSyncBatch
 confirm_directory_accounts(actor: User, batch_id: int, *, expected_version: int,
                            preview_digest: str) -> IntegrationSyncBatch
-directory_batch(actor: User, batch_id: int) -> dict
 preview_organization_writeback(actor: User, *, config_id: int,
                               company_id: int) -> IntegrationSyncBatch
 confirm_organization_writeback(actor: User, batch_id: int, *, expected_version: int,
@@ -403,20 +410,22 @@ def test_assignment_same_company_different_departments(company_roster):
 - [ ] 写部门/人员数据范围、显式 deny、撤权即时失效、未知权限 fail-closed 测试；单公司不意味着人人全量访问。
   - [x] 读取首子批：新增 27 项真实数据库/HTTP 测试，覆盖本人、部门、部门树、指定部门/人员、禁止优先、空/坏范围、搜索分页计数、同一用户对象撤权与任职变化后的即时生效。
   - [x] HR 局部写子批：人员资料/启停独立范围，任职源/目标部门交集、主管选项、预览/确认/历史幂等重放即时校验；本轮未推送/部署，不扩大项目/薪资范围。
-  - [ ] 组织局部写入/层级移动的子树影响及独立同步动作继续单独测试。
+  - [x] 组织局部写入子批：新建按上级读写交集，编辑/启停独立范围；移层及启停检查完整子树、当前/未来授权影响与本人/超级管理员关联人员保护，不放宽授权上限。
+  - [x] 独立同步动作注册与基础守卫专项：八项动作保持 pending；管理员不能通过守卫启用未接入动作。精确授予/禁止/过期/LEGACY 拒绝仅在测试中模拟后续 integrated 状态，不能称真实同步已实现。
 
 ```python
 # 针对实际绑定写行为测试：有查看权不能确认导入、直接请求不能越部门范围。
 ```
 
-- [ ] 注册独立同步权限，不给现有角色自动全量新增写权限，不把旧大权限硬映射成新细权限；不新增多公司权限集合。
+- [x] 注册独立同步权限，不给现有角色自动全量新增写权限，不把旧大权限硬映射成新细权限；不新增多公司权限集合。新增 IAM `0016_register_sync_permissions`，逆向保留定义；八项独立动作列入 manual-only，预览仍显示 pending，不阻止原有已接入映射的等价转换；任一转换目标 pending 仍阻断。
 - [ ] 部门/人员局部范围不能被压为 self/all 丢失限制；组织/任职/同步列表、下拉、摘要和计数统一限制范围。
   - [x] `hr.view_people`、`hr.view_assignment_history` 支持六类范围；`organization.view_departments` 支持部门、部门树、指定部门和全部。公开 `business_read_scope` 保留 allow/deny 集合，列表过滤在分页/计数前执行，历史对象范围外返回 404。
   - [x] 会话入口和权限说明新增 `restricted` 粗标签，不能代替实际对象过滤；任职影响预览保留局部范围类型。组织页面仅从已授权记录显示可见子树，不请求隐藏祖先或无权职位。
   - [x] HR 写选项与操作共用结构化范围，先筛范围后搜索/限制数量；源人员、目标部门和直接传入的主管 ID 均校验。指定人员授权只允许原部门内调整，不隐式授予跨部门权；旧公司级部门选项要求明确 all，局部任职改走按人员选项，不借读权扩大入口。
-  - [ ] 组织局部写/维护选项和未来同步列表/下拉仍待收口；组织写操作保持公司级限制，不扩大权限。
+  - [x] 组织维护选项按 `create_department`/`reparent_department` 及源部门返回读写交集，排除源子树和隐藏目标；前端引用生成契约，不要求局部用户可选公司根。选项不是写入凭证，保存时重新检查权限和授权影响。
+  - [ ] 未来同步列表/下拉仍待收口；职位操作继续公司级，不扩大项目/薪资范围。
 - [ ] 同步确认需要独立动作权限和将要调用的领域动作权限交集；只有部门新增权不能借“同步确认”编辑任职/开账号。
-- [ ] 受限集成主体使用不可交互登录的真实 User 记录 + `IntegrationAuthorityGrant`（principal FK、app_id、tenant_key、company FK、operation、is_active、valid_until、version）；每个允许异动类型一行，唯一约束防重复。无 LoginGrant/身份不能登录，禁止给主体 superuser/staff。任务执行每次通过 `require_integration_operation` 重新校验配置，不使用 superuser。
+- [x] 受限集成授权基础：真实 User 增加默认 false 的非交互标识，数据库禁止系统主体拥有密码/staff/superuser；新增 `IntegrationAuthorityGrant` 与 IAM `0015_integration_authority_foundation`。四项既有异动类型各自授权，强制有效期限、唯一约束与合法标识/版本。公开 `require_integration_operation` 每次核验主体、应用、租户、固定公司、动作和期望授权版本；拒绝人员身份/角色混入。未创建任何真实主体或授权；Worker、可信 Inbox 与 HR 业务执行接入仍待 P4，入职定义未确认不注册自动入职动作。
 - [ ] 实现任职权限影响预览和受保护角色检查；禁止非超级管理员改本人任职获取权限；不能授权自己无权管理的高权限目标职位。更改任职/层级/映射后增加授权版本，让页面和 Worker 重检。
   - [x] P1 隔离服务和任职弹窗已实现预览、本人/超级管理员关联人员保护、部门/职位角色授权上限（含未开通账号及未来授权）、公司/部门/职位/任职真实变更版本失效；尚未部署，映射或 Worker 未接入，不标记整个 P2 完成。
 - [ ] 权限页面复用部门/人员范围，增加独立同步动作；接口未实现范围前不可将 permission 标为 integrated。
@@ -427,15 +436,18 @@ def test_assignment_same_company_different_departments(company_roster):
 
 ### P3 / 任务 6：复用批次并结构化同步明细
 
-**修改：** `integration/models/sync.py/models/feishu.py/models/__init__.py`、`organization/models.py`、`integration/dto/directory_review.py`、服务及批次 API。**新增：** `integration/types.py`；拟组织 `0008_feishu_mapping_scope`、集成 `0005_structured_sync` 迁移及 `integration/tests/test_structured_sync_models.py`（编号以当时迁移图为准）。
+**修改：** `integration/models/sync.py/models/feishu.py/models/__init__.py`、`organization/models.py`、`integration/dto/directory_review.py`、服务及批次 API。**新增：** `integration/types.py`，查询/映射用例，实际组织 `0007_feishu_mapping_scope`、集成 `0005_structured_sync` 迁移。模型/迁移和无副作用状态门槛见第 19 节；受控查询、映射维护和旧 JSON 写入口关闭见第 20 节。第 21 节接入只读预览 Worker，导入确认与业务写 Worker 尚未接入。
 
-- [ ] 先测试稳定外键、同 app+tenant 重复外部人员 ID 拒绝、同 batch+item_key 唯一、历史 JSON 保留、新记录无 company=0/tenant 空串。
-- [ ] 按设计文档建立 FeishuSyncConfig、FeishuPersonMapping、FeishuPositionMapping、IntegrationSyncItem；扩展已有租户、部门映射、批次与失败，不另建第二套 batch/inbox。Batch 增加 config FK；历史 schema_version=1 可以为空，新批次强制有 config，并校验 tenant/app 与 config 一致。
+- [x] 先测试稳定外键、同 app+tenant 重复外部人员 ID 拒绝、同 batch+item_key 唯一、历史 JSON 保留、新记录无 company=0/tenant 空串。
+- [x] 按设计文档建立 FeishuSyncConfig、FeishuPersonMapping、FeishuPositionMapping、IntegrationSyncItem；扩展已有租户、部门映射、批次与失败，不另建第二套 batch/inbox。Batch 增加 config FK；历史 schema_version=1 可以为空，新结构化 schema_version=2 批次强制有 config，模型校验 tenant/app 与 config 一致；配置另有必填 company FK，不引入多公司权限。
 - [ ] 映射增加 app_id 的旧记录只按盘点证据和当前应用确认回填；有多应用不猜。历史批次设 schema_version=1 只读；新批次 schema_version=2 使用 FK/结构化状态。
-- [ ] 状态定义：batch `PENDING/READING/PREVIEW/CONFIRMED/RUNNING/SUCCEEDED/PARTIAL_FAILED/FAILED/CANCELLED`；item `PENDING/CONFLICT/READY/SKIPPED/PROCESSING/SUCCEEDED/FAILED/UNKNOWN_RESULT`。合法迁移在服务校验，不使用任意字符串覆盖。
-- [ ] 建索引 batch(config,direction,created_at)、item(batch,status)、item(status,next_attempt_at)，其余外键由 Django 建索引；快照 JSON 不作为主列表筛选源。
-- [ ] 查询明细分页，后台搜索，不返回无权公司的原始数据；0 项确认不是成功导入，明确显示无可处理项。
-- [ ] 运行模型/迁移测试、API Client 生成与 typecheck。
+  - [x] 代码已封闭旧请求、JSON 明细/部门决策、导入确认、账号确认和旧预检任务；有效用户调用返回 503、零写入，旧任务不重试。历史记录保留，不创建伪造结构化明细；仅全量权限交集可看允许租户/应用的安全元数据，原库 app_id 回填仍未执行。
+- [x] 状态定义：batch `PENDING/READING/PREVIEW/CONFIRMED/RUNNING/SUCCEEDED/PARTIAL_FAILED/FAILED/CANCELLED`；item `PENDING/CONFLICT/READY/SKIPPED/PROCESSING/SUCCEEDED/FAILED/UNKNOWN_RESULT`。`use_cases/sync_state.py` 无副作用校验合法变化、版本、确认非空及实际成功项；结果不明先核实，不能直接重试。第 21 节已接入只读预览的锁内授权、状态保存及摘要生成；实际确认和业务写 Worker 仍待后续，不能认为导入执行已完成。
+- [x] 建索引 batch(config,direction,created_at)、item(batch,status)、item(status,next_attempt_at)，其余外键由 Django 建索引；快照 JSON 不作为主列表筛选源。
+- [x] 批次/明细/映射查询在搜索、计数、分页前应用同步与 HR/组织的权限交集及 deny；未映射目标仅对应领域全量交集可见。明细分页/状态/类型过滤，查询不返回原始 JSON、错误正文或敏感快照。
+- [x] 三类映射按明确本地主键维护，应用/租户/公司校验、目标/映射/配置版本冲突、行锁、原子审计；拒绝抢占身份及 SSO 标识冲突。组织映射写由组织公开服务拥有，改变授权版本；不创建人员、任职或账号。
+- [ ] 0 项确认不是成功导入：无副作用状态门槛已拒绝零项确认，实际确认调用者和页面无可处理项提示随任务 7/8 实现。
+- [x] 运行本子批模型/迁移/状态测试、API Client 生成与 typecheck；最终 199 项专项通过，重复生成契约 SHA-256 不变。新增查询/API 交付时仍须另行验证，任务 6 整体未完成。
 
 **验收：** 单一批次有明细、重试与关系闭包；新数据不依赖 JSON 查身份，旧预览仍可只读追溯。
 
@@ -445,13 +457,19 @@ def test_assignment_same_company_different_departments(company_roster):
 
 **接口：** 第 3.3 节 directory 公共接口；保留既有 /feishu/directory/batches 单一入口，改用 config/version/digest/结构化明细。确认 import 和 accounts 是不同授权操作，不做旧 JSON 更新协议兼容。
 
-- [ ] 把现有目录测试作为行为基线；分页重复/末页缺字段/显式授权用户漏回/身份冲突测试先失败。
-- [ ] 读取/映射/差异分类函数无外部写；映射按稳定 ID，建议同名仅提示，不自动绑定。差异分类 `NEW/UNCHANGED/CHANGED/CONFLICT/NOT_VISIBLE`；缺工号、重号、未知公司、多个主任职候选都是冲突。
+- [x] 保留现有目录测试作为行为基线；新增分页重复/末页缺字段/显式授权用户漏回/身份冲突测试，实际红绿验证。不允许尚未展开的 group 授权或读取中变化的 scope 被当作完整快照。
+- [x] 读取/映射/差异分类函数无外部写；映射按稳定 ID，不按姓名自动绑定。差异分类 `NEW/UNCHANGED/CHANGED/CONFLICT/NOT_VISIBLE`；缺工号、重号、未知公司、多个主任职候选都是冲突。生成全快照要求 preview/view/HR/组织全量读取交集，局部生成尚未支持；查看依旧按逐对象范围交集。
 - [ ] 预览 hash 包含 app/tenant/config version、主数据版本、逐项 payload 和映射；修改映射或主数据使旧确认 409。
+  - [x] 新预览固定配置/授权/主数据与映射内容和版本，Worker 领取前、外部读取前、原子保存前即时复核；变化使批次失败并留安全错误码。真正导入确认尚未实现，不能将预览测试当确认完成。
+  - [x] 人工决策与只读 preflight 已复用同一批次证据校验：锁批次/配置/明细，旧版本、摘要或基础变化返回 409。摘要补充逐项版本、外部 ID、before 指纹、人工决策及操作者/时间；主库指纹包含业务日期，避免跨日任职生效导致旧依据仍有效。
+  - [x] 每项 APPLY/KEEP/SKIP 有结构化操作者和时间、版本、审计及数据库完整性约束。冲突只可跳过或维护明确映射后重新预览，不接受自报姓名匹配、目标或载荷。受影响领域写权限即时相交；准备接口解释当前确认范围（保留局部 deny），但固定禁止执行，不把 confirm_import 标为 integrated。
 - [ ] 确认前锁 batch/config，再逐项事务调用 organization/HR 公开服务；成功项不重复；业务服务权限重检；首次初始化两并发确认仅允许一个切换 ERP 权威。
+  - [x] HR 单人导入领域前置服务：新增 `DirectoryPersonCommand`、`import_directory_person` 与独立结构化命令回执；在 HR 内原子完成新人员公司归属、主任职、审计及幂等。存量修改必须明确人员 ID/工号/旧值/任职版本，不按姓名匹配；姓名修改和任职修改分别检查权限，主任职仍经既有预览确认服务。见升级说明第 23 节。该服务尚无 HTTP/Worker 调用者，不开放 confirm_import，不代表批次执行已交付。
 - [ ] 后续外部缺失仅标 NOT_VISIBLE，不停用/离职、不清空主档。已存在身份不被抢占；账号开通只能复用 IAM 公共服务并单独确认。
-- [ ] 默认无新增飞书写；`transaction.on_commit` 队列失败写 FAILED/queue_unavailable 并提供恢复，不将 PENDING 永久悬挂。
+  - [x] 完整预览下已有映射但未读取到的对象标 NOT_VISIBLE/KEEP，无主库或账号写。账号确认与真正导入尚未实现，不勾选整项。
+- [x] 默认无新增飞书写；`transaction.on_commit` 投递专用只读 Worker，队列失败写 FAILED/queue_unavailable；有限批量恢复关闭超时 PENDING/READING，旧 Worker 版本不能覆盖。真实 Broker/Beat 和飞书读取尚未验收。
 - [ ] 运行目录+账号开通+任职+粒度范围专项。重新生成 Client 后切换同一页面，不保留第二个自动导入管理命令旁路。
+  - [x] 本子批实际后端回归、工程检查和契约验证见升级说明第 21 节；前端同步页面未切换，不新增旧 JSON 兼容协议。
 
 **验收：** 首次人工导入、重复确认、后续差异及冲突处置均可追踪，不改写主档或登录绑定之外的未知数据。
 
@@ -474,7 +492,7 @@ def test_assignment_same_company_different_departments(company_roster):
 - [ ] 先写缺签名/错误签名/租户不符/app 不符/时间超窗/重复事件不同 hash/challenge 不可信/正文超限测试；每种拒绝断言 Inbox 与业务表零新增。
 - [ ] 用官方当前验签/解密说明建立测试向量，不能猜算法；确认现有依赖是否足够，确有需要再评审密码依赖并更新 uv.lock。
 - [ ] event verifier 只输出 VerifiedFeishuEnvelope；安全验证通过才持久化。允许可信 challenge 验证但不投递业务；默认入口关闭，不添加跳过验签开关。
-- [ ] Inbox 增加 app_id、tenant FK、external_event_id、instance_code，以 provider/app/tenant/源 event_id 构造新记录规范化 event_id，保留既有 event_id 原值；同 scoped ID 不同 hash 冲突。instance 业务幂等另建于 HR，不沿用 `approval-instance:{code}` 导致第一次 PENDING 固化的问题。此批新增 integration `0006_scoped_personnel_inbox` 迁移，不改写已有 inbox 迁移。
+- [ ] Inbox 增加 app_id、tenant FK、external_event_id、instance_code，以 provider/app/tenant/源 event_id 构造新记录规范化 event_id，保留既有 event_id 原值；同 scoped ID 不同 hash 冲突。instance 业务幂等另建于 HR，不沿用 `approval-instance:{code}` 导致第一次 PENDING 固化的问题。预览已使用 integration `0006_directory_preview_evidence`；此后新增 Inbox 迁移以实际迁移图核对下一可用序号，不覆盖或改写已有迁移。
 - [ ] on_commit 投递详情任务；读取当前 APPROVED 状态及控件，不依赖卡片或通知的自报审批状态。PENDING/REJECTED/CANCELED 只留痕，REVERTED 已生效则转人工补偿。
 - [ ] 网络类异常最多 3 次自动重试，权限缺失停止并可观测；队列中断可恢复，Worker 重复/过期租约不重复执行业务。
 - [ ] 未通过验签评审前回调继续 503；通过后在测试环境显式开接入开关，生产默认关闭。
@@ -658,8 +676,10 @@ git diff --check
 - [ ] 新契约、客户端、页面、迁移、说明和真实验证证据一致。
 - [ ] 现有项目/试标/报价/验收/开票/登录流程回归通过，不以删除测试掩盖失败。
 
-**当前下一步：P2 / 任务 5 的局部写范围子批。** 读取首子批已在隔离工作树验收。下一批将人员维护、任职变更的源/目标部门、组织维护和必要写选项收口到结构化范围及操作交集，并保留权限影响预览、防提权及事务内即时重检；随后单独注册同步动作和受限集成主体。原库未升级，公司节点未初始化；真实显式回填、约束及发布仍是独立门槛，不先启用飞书回写或强行合旧分支。
+**当前下一步：P3 / 任务 7 的受控导入确认及业务写 Worker。** 逐项人工决策与只读确认准备检查已在隔离工作树实施，见升级说明第 22 节；该检查绝不是导入授权，can_confirm/execution_enabled 固定 false，confirm_import 仍 pending。下一批接同一批次的严格确认协议、逐项领域服务写入、幂等与失败记录、首次初始化唯一权威切换；独立账号确认随后实现。任务 8 再替换同一前端同步页面，不恢复旧 JSON 写协议。view_sync/manage_mapping/preview_sync 三项已接入，其余五项 pending，P2/P3 整体不打勾。原库公司初始化、显式 ID 回填、约束及发布仍是独立门槛，不先启用飞书回写或强行合旧分支。
 
-主目录 `main` 与实施工作树基础已在查询契约子批对齐至 `6bbe916`，并保留原改动恢复快照。累计 P0/P1 代码现已在隔离分支本地提交 `dc15e45`；本批 P2 读取改动尚未提交。未推送、合并或覆盖服务目录，也不代表原库已完成升级或真实飞书集成验收。
+实施工作树保留 `6bbe916` 对齐基础和原改动恢复快照。本轮开始时主目录为 `main@4217ede`，收尾只读复核时其他工作已推进到 `main@b1caf41` 并有 SSO/配置等未提交改动；本轮没有写入、覆盖或对齐该主目录。累计 P0/P1、P2 读取与 HR 局部写已有本地提交；第 17～22 节子批仍未提交、推送、合并或发布，也不代表原库已升级或真实飞书集成验收。
 
 执行方式可选：在当前会话逐任务串行执行（适合当前一人维护）；或用户明确授权后按独立任务使用代理并逐批评审。两种方式均保留数据、测试门槛和部署确认。
+
+2026-10-12 补充：HR 受控单人导入领域前置已补齐，见升级说明第 23 节；公司归属、人员、任职、回执与审计原子执行，账号开通独立。第 17～23 节子批仍未提交或部署。下一批仍为批次确认与 Worker，不能将单人领域服务等同完整同步交付。

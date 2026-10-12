@@ -1,6 +1,6 @@
 # 组织与人员任职升级操作说明
 
-创建日期：2026-10-10；本次更新：2026-10-12。适用阶段：P0 / P1 开发与扩展批次、P2 读取范围首子批。P1 任职与部门/职位 HTTP、公开写服务、全局任职资格和页面已统一；P2 组织/人员/任职历史读取范围已实现。累计 P0/P1 已本地提交 `dc15e45`，本批 P2 尚未提交；未推送或合并、未升级原库、未执行真实公司回填。下方逐批记录按当时状态保留，不把历史未完成事项当作当前已发布事实。
+创建日期：2026-10-10；本次更新：2026-10-12。适用阶段：P0/P1 扩展、P2 读取与局部维护、P3 结构化查询/映射、只读预览及 HR 导入前置。累计 P0/P1、P2 读取与 HR 局部维护已有本地提交 `dc15e45` / `30452bf` / `f9fab0d`；第 17～23 节后续子批现按第 24 节保存为本地分批提交，未推送或合并。原库未升级、真实公司/人员 ID 未回填，4175 未部署本批。下方逐批记录按当时状态保留，“未提交”是对应历史批次当时的状态；当前以第 24 节为准，不把已提交当作已发布。
 
 ## 1. 当前放行状态
 
@@ -768,7 +768,7 @@ uv run --env-file ../../../../.env pytest tests/test_sso.py tests/test_identity_
 
 先按用户要求提交读取首批为 `30452bf`（`feat: enforce scoped organization and personnel reads`）。提交前本轮实际复验：Ruff/check/format、Django check、迁移漂移检查通过；读取/任职查询/求值预算专项 48 项通过（20.95 秒）；前端 lint/typecheck、3 文件 12 项专项（8.55 秒）及契约检查通过。没有把上一轮 539 项结果说成本轮重新全跑。
 
-随后串行开发本节；本节新增改动未提交、未推送/合并、未升级原库、未部署 4175，不创建真实公司、不执行 ID 回填。原主目录的两个未跟踪计划/spec 和恢复 stash 保留。
+随后串行开发本节；本节改动于下一轮复验后本地提交 `f9fab0d`，未推送/合并、未升级原库、未部署 4175，不创建真实公司、不执行 ID 回填。原主目录的两个未跟踪计划/spec 和恢复 stash 保留。
 
 | 操作 | 本批接入的范围 | 后端约束 |
 | --- | --- | --- |
@@ -817,3 +817,411 @@ uv run --env-file ../../../../.env pytest tests/test_organization_write_scope.py
 | `git diff --check` | 通过；只在隔离工作树新增本批源码、测试及进度文档，原主目录的两个未跟踪文档保持不变 |
 
 本批没有重跑全平台后端/前端测试、build、Playwright、Docker 镜像、真实飞书/TOS、原库备份恢复/回填/升级，未重启开发服务。审批入口与旧 JSON 导入确认保持隔离。下一子批是组织局部维护和层级移动的完整子树范围/授权影响保护；之后才是独立同步动作与受限非交互主体。不能把本节完成描述为 P2 全部或同步已完成。
+
+## 17. P2 组织局部维护与结构授权影响（2026-10-12）
+
+### 17.1 提交与实际范围
+
+本轮先复验第 16 节并本地提交 `f9fab0d`（`feat: enforce scoped personnel maintenance and assignment writes`）：55 项 HR/组织/任职专项、Ruff、Django check、迁移漂移、契约与 TypeScript 检查通过。随后串行实施本节；本节改动尚未提交、未推送/合并，不升级原库，不部署或重启 4175。
+
+部门四个写动作均支持本部门、部门树、指定部门、全部。新增部门按**上级部门**的创建/读取范围交集校验；只有明确 all 可以在公司根下创建。编辑和启停权独立，混合请求所有字段均须授权。目标不可见返回 404，可见但无写权返回 403；无变化请求仍检查读取范围。没有增加本人范围或自动给已有角色授予权限。
+
+移层必须覆盖完整源子树（包括停用下级）及目标上级；启停同样检查完整子树。保留循环、公司归属、有效上级、并发版本和停用依赖检查。所有检查、版本递增及审计处于结构锁和同一个事务内，失败不留下部分字段或审计。移层不改人员任职、项目角色或历史快照。
+
+IAM 公共 `department_write_authorization` 在事务锁内即时获取一份完整上下文，返回对象范围摘要及仅供该次命令使用的模拟校验闭包。组织通过公开服务调用，不接收客户端范围/授权快照，不跨请求缓存。已确认存在的源记录/子树采用 `department_allowed` 集合检查，与列表 SQL 使用相同 allow 并集减 deny 规则，避免逐字段重复 SQL。
+
+结构模拟同时包含新 parent 和 status，防止“移层+启用”漏检。普通维护人不得调整包含本人或超级管理员关联人员的子树，当前主任职和人员投影任一关联都受保护；本人即使不在子树，也不能通过挂入/移出部门扩大或改动自己的当前/未来授权范围。其他人员因结构变化获得的权限，必须在操作者即时 all 授权上限内。未来生效的部门/职位/人员角色及人员额外授权均检查；未开通登录的有效人员同样保护。每个授权源独立比较，未来禁止不能提前抵消另一个时期的授予。此为保守上限规则，某些实际范围不扩张但授权源变化的操作也可能被拒绝，需更高权限管理人处理；不以粗标签相同推定范围相同。
+
+`GET /api/v1/organization/department-options` 增加 `operation=create_department|reparent_department` 和移层必需的 `department_id`。候选取读写交集，排除源子树、隐藏目标和无效结构；候选仅代表必要的范围/关系条件，不保证授权影响模拟通过，保存时仍重新检查。无 operation 的旧入口继续要求明确公司级 all，局部 HR 任职仍走按人员的专用选项。前端使用生成的 query 类型、搜索选择器和实际可选上级；局部用户无公司根选项时仍可在授权上级下新建。不新增刷新按钮。
+
+### 17.2 红绿、回归修复与复核
+
+- 先写真实数据库/HTTP 测试，复现局部部门写权无法使用、禁止/目标范围遗漏；角色测试先修正不存在的权限编码后，确认高权移层真实红灯。
+- 数据库约束不允许角色绑定 scope 保存 deny：该错误前提的测试改成合法的“其他人员未来直接部门树授权”用例，没有放宽约束。本人未来直接授权、其他人员未来直接授权、未来人员角色三项均先因意外 200 而失败，再补齐全部授权来源模拟。
+- 启用及“移层+启用”两项先因意外 200 而失败，增加完整候选状态模拟后通过。
+- 两项前端测试先失败，修复局部用户没有公司根时表单不可用、移层选项缺操作/源部门 query 的问题。原有三项测试保持。
+- 扩大回归发现旧创建测试只授权创建、没有查看上级；按读写交集补齐测试授权，保留原有启停独立断言，并新增仅有 all 创建权仍被拒绝、无数据/审计残留的反例。
+- 查询预算测试发现组合写有两份上下文（65 次 SQL），改为单次上下文后仍有逐字段重复 SQL（51 次）；进一步共用纯集合范围检查。原 45 次预算和一次求值断言均保留，最终范围/预算组合 65 项通过（18.98 秒）。提取投影时曾出现局部变量错误，由 Ruff/测试检出并修复，没有忽略失败。
+- 串行使用代码评审清单检查模块边界、直接 ID 旁路、未来授权、保护主体、组合状态、权限消费者和查询预算。依已批准的串行计划未委派代理，此记录不是独立第三方评审。
+
+### 17.3 本轮实际验证
+
+所有 Pytest 使用随机独立 `POSTGRES_DB=mmos_department_<用途>_<UUID>`，测试底座创建安全测试库并执行迁移图，不写原业务库。最终扩大回归命令：
+
+```powershell
+uv run --env-file ../../../../.env pytest tests/test_department_write_scope.py tests/test_organization_write_scope.py tests/test_organization_scope.py src/modules/organization/tests src/modules/hr/tests src/modules/iam/tests tests/test_granular_authorization.py tests/test_granular_hr_organization.py tests/test_authorization.py tests/test_authorization_mixed_role.py tests/test_authorization_read_performance.py tests/test_iam_batch_authorization_performance.py tests/test_capability_evaluation_budget.py tests/test_permission_conversion.py tests/test_permission_converter_coverage.py tests/test_organization_assignment_api.py tests/test_directory_accounts.py tests/test_project_authorization_runtime.py tests/test_service_boundaries.py tests/test_module_boundaries.py tests/test_sso.py tests/test_identity_preflight.py tests/test_granular_retained_permissions.py -q -x -o addopts='--strict-markers --tb=short' --junitxml=../../scratch/organization-sync/p2-department-verified.xml -o junit_family=legacy
+```
+
+| 实际命令/范围 | 结果 |
+| --- | --- |
+| 上述最终相关后端组合 | **654 项通过，199.96 秒**；JUnit 为 654 tests / 0 failures / 0 errors / 0 skipped，报告位于忽略目录 `scratch/organization-sync/p2-department-verified.xml`；包含本批 26 项部门边界及 SSO/身份/历史权限/模块边界回归，不重复累计专项 |
+| `uv run ruff check .` / `uv run ruff format --check .` | 最终源码通过，502 文件格式符合要求 |
+| `uv run --env-file ../../../../.env python manage.py check` / `makemigrations --check --dry-run` | 通过，0 问题、无漂移；本批没有新增模型/Migration |
+| `pnpm api-client:generate` / `pnpm contracts:check` | 通过；重复生成前后 schema/client SHA-256 相同，契约差异仅部门选项新增两个 query 参数 |
+| `pnpm lint` / `pnpm typecheck` | 最终代码通过 |
+| `pnpm --filter @mmos/web-admin test src/features/projects/OrganizationPage.test.tsx src/features/projects/AssignmentButton.test.tsx src/features/projects/AssignmentImpact.test.tsx src/features/permissions/PermissionManagementPage.test.tsx` | 4 文件、28 项通过，17.49 秒；组件/mock HTTP |
+| `pnpm build:web` | 通过，6.42 秒；保留既有约 807 KB chunk 警告 |
+| `E2E_BASE_URL=http://127.0.0.1:4191` 下 `pnpm test:e2e organization-assignment.spec.ts --workers=1 --reporter=line` | 4 项通过，9.4 秒；独立 Vite + mock HTTP，不是后端联通或真实飞书/TOS；已核实并停止本批创建的 4191 进程 |
+| `git diff --check` | 通过；主目录仍是 `main@6bbe916`，两个未跟踪计划/spec 及恢复 stash 保留 |
+
+本批未运行全平台前后端测试、Docker 镜像、真实飞书/TOS、原库备份恢复/公司初始化/ID 回填/升级，未启用审批回调或旧 JSON 确认。下一子批为 P2 独立同步动作权限与受限非交互集成主体；之后再进入结构化同步批次、映射和导入，不能将本节描述为飞书同步已交付或 P2 全部完成。
+
+## 18. P2 独立同步权限与受限主体基础（2026-10-12）
+
+### 18.1 范围和安全边界
+
+本批仍在 `codex/organization-sync-integration` 隔离工作树串行实施。第 17 节未提交改动完整保留，本批亦未提交/推送/合并。不升级原库、不创建真实系统主体/授权、不改公司归属、不切换原库权限模式、不启用回调或真实同步、不重启 4175。
+
+新增八项独立操作：`integration.view_sync/preview_sync/confirm_import/manage_mapping/confirm_writeback/retry_sync/view_approval_events`、`iam.provision_directory_accounts`。注册配置但全部保持 **pending**；候选范围支持部门、部门树、指定部门、指定人员和全部，实际接口对象范围及与 HR/组织/IAM 写操作的交集尚待 P3 接入。`require_sync_operation` 在 pending 或 LEGACY 时拒绝，包括管理员；后续 integrated 模拟仅用于单元测试，不能证明同步业务已实现。现有旧账号开通服务只新增系统主体防混入检查，未将其错误标为新同步操作的完整实现。
+
+新增 `User.is_integration_principal`，存量默认 false，不自动把已有员工或管理员改为系统主体；数据库约束要求标记主体无可用密码、无 staff/superuser。新增 `IntegrationAuthorityGrant`：principal、app_id、tenant_key、company、operation、is_active、必填 valid_until、version 及时间戳；每主体/应用/租户/公司/动作唯一，空白身份、未知动作和零版本在数据库拒绝。仅注册既有转正、调岗、调部门、离职类型；未确认入职定义不注册自动入职授权。
+
+公开 `require_integration_operation` 显式接收 principal ID、app、tenant、company、operation、expected_version，每次查库核验 `GRANULAR` 模式、当前应用/租户白名单、启用唯一公司及合法公司根、启用主体、授权期限和版本。拒绝普通人员主体、密码/staff/superuser、LoginGrant/FeishuIdentity/UserPersonLink、人员组和直接 Django 权限混入；不使用管理员兜底。返回 User 只供后续审计，不能缓存为授权凭证；P4 HR 仍必须在执行事务内核验实际人员源/目标公司、可信 Inbox/app/tenant/hash、业务版本和状态，本批没有实现该执行链路。
+
+登录和权限防旁路同步收口：飞书身份解析和 ERP Session 拒绝系统主体；有集成授权的账号即使误改标志仍不能取得该登录身份。普通业务/项目/组织权限即时查询和批量授权上下文排除系统主体；人员绑定和账号开通不会把它变成员工。旧主体停用/授权过期不会自动变成交互账号。使用既有用户/上下文查询过滤，未通过新增重复求值或放宽 SQL 预算来掩盖权限问题。
+
+新增迁移：IAM `0015_integration_authority_foundation`、`0016_register_sync_permissions`；后者仅注册权限并使授权修订失效，逆向保留定义，不给现有用户/组/角色自动授予、不创建实际授权。八项同步操作与四项公司操作均为 manual-only，转换报告仍如实列出 pending；未参与旧权限映射的独立新操作不阻止已接入的原有权限等价转换，任何转换目标 pending 或转换覆盖缺失仍阻断。转换指纹和锁定配置包括系统主体标识及集成授权，避免配置变化后复用旧预览。
+
+### 18.2 红绿与复核
+
+- 新增动作注册及公开授权守卫先因缺少能力失败，随后实现模型/迁移/服务。首次新迁移引用了不存在的 integration 文件名，由 Loader 检出并修正为仓库实际 `0004_fileobject_checksum_fileobject_content_type_and_more`；该环境错误不算功能红灯。
+- 人员绑定测试先发现可误绑系统主体；普通业务服务测试先发现误配登录身份/人员角色可取得项目权限，补齐公共入口与批量上下文过滤后通过。
+- 集成授权/主体标识变更两项先发现转换指纹不变，账号开通一项先发现可创建系统主体的登录身份，补齐配置指纹与防混入后通过。
+- 新目录从 90 项变为 98 项（90 integrated、8 pending）；调整旧“全目录零 pending”断言为实际同步 pending 集合，保留原映射目标 pending 阻断、精确授权集合、权限/身份 ID、迁移和作用域断言。未删除测试、放宽类型检查或伪造 integrated。
+- 使用代码评审清单串行复核唯一/外键约束、有限授权、登录隔离、普通服务旁路、实际迁移依赖、即时撤权、版本、权限转换与性能。不是独立代理/第三方评审。
+
+### 18.3 实际验证
+
+所有 Pytest 使用随机 `POSTGRES_DB=mmos_granular_<用途>_<UUID>`；测试底座创建独立测试库，原业务库不执行迁移。最终命令在后端目录：
+
+```powershell
+uv run --env-file ../../../../.env pytest tests/test_sync_permissions.py tests/test_integration_authority.py tests/test_sync_permission_migrations.py tests/test_department_write_scope.py tests/test_organization_write_scope.py tests/test_organization_scope.py src/modules/organization/tests src/modules/hr/tests src/modules/iam/tests tests/test_granular_authorization.py tests/test_granular_hr_organization.py tests/test_authorization.py tests/test_authorization_mixed_role.py tests/test_authorization_read_performance.py tests/test_iam_batch_authorization_performance.py tests/test_capability_evaluation_budget.py tests/test_permission_conversion.py tests/test_permission_converter_coverage.py tests/test_organization_assignment_api.py tests/test_directory_accounts.py tests/test_project_authorization_runtime.py tests/test_service_boundaries.py tests/test_module_boundaries.py tests/test_sso.py tests/test_identity_preflight.py tests/test_granular_retained_permissions.py tests/test_granular_project_operations.py tests/test_granular_settlement_catalog.py tests/test_granular_settlement_migrations.py tests/test_model_ownership.py -q -x -o addopts='--strict-markers --tb=short' --junitxml=../../scratch/organization-sync/p2-sync-verified.xml -o junit_family=legacy
+```
+
+| 实际命令/范围 | 结果 |
+| --- | --- |
+| 上述最终相关后端组合 | **918 项通过，263.24 秒**；已解析 JUnit：918 tests / 0 failures / 0 errors / 0 skipped，含本批三个新增文件的 57 项，报告为忽略目录 `scratch/organization-sync/p2-sync-verified.xml` |
+| 新迁移/转换/目录专项 | 97 项通过，130.20 秒；后来增加的三项防混入/指纹测试已在最终组合通过，不重复累加 |
+| SSO/账号开通/主体/预算中间组合 | 122 项通过，18.07 秒；不是全平台集成或真实飞书验证 |
+| `uv run ruff check .` / `uv run ruff format --check .` | 最终实现通过，509 文件格式符合要求；初始格式/导入问题已修复，未排除新迁移 |
+| `uv run --env-file ../../../../.env python manage.py check` / `makemigrations --check --dry-run` | 通过，0 问题、无漂移；仅迁移测试库验证新增表和字段 |
+| `pnpm api-client:generate` / `pnpm contracts:check` / `pnpm typecheck` | 通过；重复生成 schema/client SHA-256 不变，本批无新 HTTP DTO/路由；已有差异仍仅第 17 节部门选项参数 |
+| `pnpm lint` | 通过 |
+| `pnpm --filter @mmos/web-admin test src/features/projects/OrganizationPage.test.tsx src/features/projects/AssignmentButton.test.tsx src/features/projects/AssignmentImpact.test.tsx src/features/permissions/PermissionManagementPage.test.tsx` | 4 文件、28 项通过，18.85 秒；组件/mock HTTP，本批无前端生产文件新修改 |
+| `git diff --check` | 通过；主目录保持 `main@6bbe916`，两个未跟踪计划/spec 及恢复快照保留 |
+
+一次在根目录使用后端相对路径的 collect-only 命令报“file not found”，随后在后端目录重跑确认三文件分别 35、1、21 项；不把错误命令标成功。最终相关组合不是全平台后端/前端全量回归。本批未重跑 build、Playwright、Docker、真实飞书/TOS、原库备份/恢复/公司初始化/ID 回填/约束升级，不创建真实授权管理入口，不放行外部业务动作。
+
+**下一批：P3 / 任务 6 结构化同步配置、稳定人员/职位映射、批次明细与关系约束。** P2 未完成的同步接口范围、操作/领域权限交集、确认与 Worker 即时校验将随着 P3/P4 对应调用者接入逐项验收；接入前权限保持 pending，不能宣称 P2 全部或同步中心已完成。
+
+## 19. P3 Task 6 结构化模型与迁移基础（2026-10-12）
+
+### 19.1 本批实际交付
+
+仍在 `codex/organization-sync-integration` 隔离工作树串行开发；第 17/18 节改动完整保留。不提交/推送/合并，不升级原库，不重启 4175，不生成真实飞书调用或实际系统主体。本批不改 HTTP DTO/路由，不开放同步权限；这不是同步中心完整交付。
+
+| 模型 | 实际字段与职责 |
+| --- | --- |
+| `integration.FeishuTenant`（扩展） | 增加可空且唯一的 tenant_key、name；历史 JSON/ID/状态保留，空壳 tenant_key 为 NULL，不从 details 提取或猜测 |
+| `integration.FeishuSyncConfig`（新增） | app_id、tenant/company 保护外键、authority_mode、version、read_enabled/writeback_enabled/approval_enabled、时间戳；应用+租户唯一，默认开关全部关闭，明确指向本公司根节点 |
+| `integration.FeishuPersonMapping`（新增） | app_id、tenant/person 保护外键、open_id、可空 user_id/union_id、employee_no_snapshot、version、时间戳；应用+租户内 open_id、非空 user_id、人员分别唯一；union_id 不作为默认匹配键，不创建登录授权 |
+| `organization.FeishuDepartmentMapping`（扩展） | 增加可空 app_id、version；external_id 明确为 open_department_id；已知 app 下外部 ID 和本地部门分别唯一，未知 app 的历史记录仍受原两项唯一规则保护，不改原 mapping_id |
+| `organization.FeishuPositionMapping`（新增） | app_id、tenant_key、position 保护外键、external_value、external_value_type、version、时间戳；职位/应用/租户唯一，JOB_TITLE 仅是文本映射类型，不假装为飞书职位资源 ID；不同本地职位可使用同一标题，不按标题自动解析 |
+| `integration.IntegrationSyncBatch`（扩展） | 增加 schema_version、config/tenant 保护外键、app_id、direction、version、preview_digest、authorization_version、master_data_digest、completed_at；原 mode/tenant_key/details/操作者保留；schema_version=2 必须有 config/tenant、非空 app/tenant_key、合法方向和状态 |
+| `integration.IntegrationSyncItem`（新增） | batch 保护外键、entity_kind、item_key、可空 person/organization/position 外键、external_id、action、status、version、expected_version、payload_digest、attempt_count、error_code、before/after_snapshot、last/next_attempt_at、processed_at、时间戳；batch+item_key 唯一，目标种类不能混填，目标外键允许未映射前为空 |
+| `integration.IntegrationSyncFailure`（扩展） | 可空 batch/item/event 保护外键、attempt_no、error_code、retryable、occurred_at；历史 details 不补造 FK，明细与批次必须一致，关联事件必须已核验；新用例仅保存脱敏错误码/必要证据，不记录密钥或完整敏感响应 |
+
+关系闭包：配置 → 批次 → 明细 → 失败；配置 → 租户及固定公司；人员映射 → 租户与人员；部门/职位映射 → 本地实体；失败可关联已核验 Inbox。复用原 batch/inbox 表，不引入第二套批次或事件总线。
+
+新增索引为 batch(config,direction,created_at)、item(batch,status)、item(status,next_attempt_at)；其余外键使用 Django 默认索引。数据库负责单表 CHECK、唯一性与外键完整性；跨表应用/租户一致、人员工号快照、公司归属与核验事件关系由模型 `clean/full_clean` 校验。**Django save/update/bulk_create 不自动执行 full_clean**：后续写入服务必须在锁内执行完整关系与即时权限校验，禁止认为这些跨表规则已被数据库 CHECK 强制保证。
+
+### 19.2 状态门槛及未启用边界
+
+`integration/types.py` 定义批次、明细、方向、目标类型和动作；新状态入库有 CHECK，不接受任意拼写。`use_cases/sync_state.py` 是无副作用内部校验器，不导出为公共执行 API，不调用 SDK、不修改状态、不生成审计或发任务；需后续用例在持锁并完成动作权限/范围校验后调用。
+
+- 批次需先读取、预览、确认再处理；旧 schema_version=1 不进入新状态机。
+- 预览确认要求真实可处理 READY 项、无冲突/待分类项及格式有效 SHA-256 摘要；全跳过或 0 项不能变成成功导入。
+- SUCCEEDED 必须存在实际成功项，其他项仅可成功或跳过；PARTIAL_FAILED 要求有成功项和失败/结果未明项，无处理中项。
+- SUCCEEDED/SKIPPED 明细不能重新执行；UNKNOWN_RESULT 不能直接变 READY 盲重试，必须查询核实结果后再决策。
+- 失败/部分失败批次仍可核实 UNKNOWN_RESULT；全部明细最终成功后可结束批次，无需重执行已有成功项。
+- 校验预期版本为正整数（拒绝 bool/字符串/旧版本）；不代替配置版本、当前权限、digest 内容真实性和目标业务版本校验。
+
+历史批次迁移设 schema_version=1，details/状态/操作者保持原值，不伪造同步明细；迁移不自动创建配置/映射、不从旧 JSON 填真实 tenant/app/company。为保留未替换目录预检代码，本批 ORM 默认 schema_version 仍为 1；下一子批替换请求服务时强制所有新中心批次使用 2，封闭旧 JSON 修改入口，并增加确认需要的配置版本快照。本批不能宣称历史 JSON 所有 API 已只读化。
+
+八项同步权限仍 pending；分页搜索、实际对象范围、映射管理、确认与领域写权限交集、受限主体/Worker 和配置管理入口均未接入。没有向管理员或旧组织管理角色自动授予新增模型执行能力，新模型不注册默认 add/change/delete/view Django 权限。
+
+### 19.3 迁移顺序与回退
+
+新增 `organization.0007_feishu_mapping_scope` 和 `integration.0005_structured_sync`，按实际迁移图编号；不改任何原已应用迁移。集成迁移依赖组织 0007、HR 0014、集成 0004 和 swappable User。数据库升级必须完整执行图，不能只迁移 integration 而遗漏 IAM/HR/组织。
+
+原库部署仍需独立确认、备份及恢复演练、显式公司/人员归属清单。扩展迁移不回填应用或公司；历史部门映射 app_id=NULL 不参与新应用稳定映射查询。首次启用配置前需确认真实 tenant_key/app_id 和固定公司 ID，不能靠环境变量猜旧行归属。
+
+回退注意：开始写入结构化明细后，不能直接 reverse 迁移删新表；多应用部门映射也可能无法恢复旧跨应用唯一约束。优先关闭外部开关、停止 Worker 后修复前滚；确需回退应通过已验证备份恢复方案保存新数据，不在原库强制逆迁移或清空数据。测试中的逆迁移仅在受保护随机测试库执行。
+
+### 19.4 红绿和实际验证
+
+模型测试先明确失败于缺少 FeishuSyncConfig；状态测试先失败于缺少结构化校验器。新增约束之后一次测试将 PostgreSQL 延迟外键误认为立即约束：company_id=0 到 teardown 才失败；测试改为在受保护 savepoint 内显式 check_constraints 后正确捕获，没有放宽 FK。初始 Ruff 长行/模型方法顺序和 fixture 导入命名问题已修复。
+
+串行代码复核额外发现 UNKNOWN_RESULT 在已失败批次会被状态门槛卡住，且仅检查摘要长度可接受非 hash 内容。五项新增测试先失败；修复核实路径及摘要格式后，完整状态文件 35 项通过。该路径只验证门槛，不代表真实外部结果核实已经实现。
+
+| 实际命令/范围 | 结果 |
+| --- | --- |
+| 新模型、状态、完整图迁移保留和 ownership 首次组合 | 194 项通过，20.21 秒（当时状态文件 30 项） |
+| 集成/组织/HR/IAM/SSO/权限/边界及迁移组合 | 835 项通过，281.50 秒；该组合在补充五项核实/摘要测试前启动，不假称覆盖新增五项；JUnit 为忽略目录 scratch/organization-sync/p3-models-regression.xml |
+| 最终新模型、完整状态、迁移保留与 ownership 组合 | 199 项通过，21.43 秒；包含新增五项边界测试，JUnit 为 scratch/organization-sync/p3-models-final.xml；与上列重叠不累加 |
+| 新增核实/摘要负向测试红灯 | 5 项失败、1 项通过，29 项 deselected；是预期功能失败，不标为成功 |
+| `uv run --env-file ../../../../.env pytest src/modules/integration/tests/test_sync_state.py -q -x -o addopts='--strict-markers --tb=short'` | 最终状态文件 35 项通过，15.50 秒；随机测试库 |
+| `uv run ruff check .` / `uv run ruff format --check .` | 通过，516 文件格式符合要求 |
+| `uv run --env-file ../../../../.env python manage.py check` / `makemigrations --check --dry-run` | 通过，0 问题、无漂移；原库未 migrate |
+| `pnpm api-client:generate` / `pnpm contracts:check` / `pnpm typecheck` | 通过；本批无新 HTTP DTO/路由，原部门选项契约差异保留 |
+
+上述命令均在隔离工作树实际执行。Pytest 使用随机 POSTGRES_DB，仅迁移受保护测试库；完整迁移演练保留旧 JSON、ID、状态、部门映射、Permission/ContentType ID，不创建配置或人员映射。已解析两份 JUnit，分别 835 / 199 tests，failures/errors/skipped 均为 0。契约二次生成 SHA-256 无变化；最终 Ruff、Django check、迁移漂移、git diff --check 通过。主目录仍为 main@6bbe916，两个未跟踪计划/spec 保留。本批不重跑前端页面 Vitest、build、Playwright、Docker 或真实飞书/TOS；无前端生产文件新增修改，不宣称页面或真实同步已验收。
+
+后端相关组合命令（工作目录 apps/erp-server；先设置随机 POSTGRES_DB）：
+
+```powershell
+uv run --env-file ../../../../.env pytest src/modules/integration/tests src/modules/organization/tests src/modules/hr/tests src/modules/iam/tests tests/test_sync_permissions.py tests/test_sync_permission_migrations.py tests/test_integration_authority.py tests/test_model_ownership.py tests/test_service_boundaries.py tests/test_module_boundaries.py tests/test_directory_accounts.py tests/test_permission_conversion.py tests/test_permission_converter_coverage.py tests/test_sso.py tests/test_identity_preflight.py tests/test_organization_scope.py tests/test_organization_write_scope.py tests/test_department_write_scope.py tests/test_granular_hr_organization.py tests/test_granular_settlement_migrations.py -q -x -o addopts='--strict-markers --tb=short' --junitxml=../../scratch/organization-sync/p3-models-regression.xml
+uv run --env-file ../../../../.env pytest src/modules/integration/tests/test_structured_sync_models.py src/modules/integration/tests/test_sync_state.py src/modules/integration/tests/test_structured_sync_migrations.py tests/test_model_ownership.py -q -x -o addopts='--strict-markers --tb=short' --junitxml=../../scratch/organization-sync/p3-models-final.xml
+```
+
+**下一子批：受控批次/明细查询和映射维护，补齐操作范围、分页搜索及旧 JSON 写入口封闭；之后再做首次导入预览与逐项确认。** 原库、4175 和真实飞书均未部署，不把 P2/P3 整体标完成。
+
+## 20. P3 受控查询、稳定映射与旧写入口退役（2026-10-12）
+
+### 20.1 本批范围与接口
+
+在 `codex/organization-sync-integration` 隔离工作树实现；不升级原库、不创建真实公司/配置、不重启 4175，不执行真实飞书读取、回写或审批。新增接口由 Ninja 生成契约，再生成 TypeScript Client；本批没有新增前端生产页面改动。当前工作树还包含第 17～19 节未提交改动，不能将累计 diff 都描述为本批新增。
+
+路径统一前缀 `/api/v1/integrations/`：
+
+| 方法与路径 | 行为 |
+| --- | --- |
+| GET `feishu/directory/batches` | 按可见明细过滤批次，`limit=20`（1～100）、`offset>=0`、`q<=128`；q 搜索可见明细标识/目标。保持原列表响应，不虚构全库 total |
+| GET `feishu/directory/batches/{batch_id}` | 安全元数据、可见项状态计数、schema/config/version、read_only/restricted；无权限对象 404 |
+| GET `feishu/directory/batches/{batch_id}/items` | items+total，范围在计数/分页前；支持 q、status、entity_kind。关联目标名称批量加载，不回传原始快照 |
+| GET `feishu/configs/{config_id}/mappings/{kind}` | kind=persons/departments/positions；范围内映射搜索分页；返回明确目标、外部标识类型及映射/配置版本，不混用 user_id/open_id |
+| PUT `feishu/configs/{config_id}/mappings/persons/{person_id}` | 必填 open_id、员工编号、config_version、target_version；可选 user_id/union_id；不是按姓名匹配，更不是开账号 |
+| PUT `feishu/configs/{config_id}/mappings/departments/{department_id}` | 必填 external_id（open_department_id）、config_version、target_version |
+| PUT `feishu/configs/{config_id}/mappings/positions/{position_id}` | 必填 external_value、config_version、target_version；external_value_type 固定 JOB_TITLE，允许不同职位保留同标题，但不自动选目标 |
+
+三个 PUT 的 `expected_version`：新映射用 null，修改必须匹配现有映射版本。人员 target_version 是 assignment_version；部门/职位为 version。配置或目标/映射已变化返回 409；字段不合法 422，越界目标 404；保存后返回新的映射与配置版本。当前配置创建、候选目标选项和同步中心 UI 尚未交付，不能称已完成可操作的生产同步中心。
+
+### 20.2 权限、数据范围与审计
+
+- 只接入 `integration.view_sync`、`integration.manage_mapping`，其余六项保持 pending；目录现在 98 项，其中 92 integrated、6 pending。八项同步动作仍全部 manual-only，旧大权限等价转换不自动增加同步授权；管理员遵循既有粒度超级管理员规则，但 pending 动作也不能放行。
+- 查看人员项/映射须 view_sync 与 hr.view_people 的范围交集；部门须 view_departments 交集。职位目前只有公司级领域权限，要求同步全量范围，任何同步对象 deny 都不能假装全量。
+- 映射维护再叠加 manage_mapping 与对应 hr.edit_person / organization.edit_department / edit_position。每次读取即时授权，不接受调用者传入的旧范围快照；SQL allow 并集减 deny 在搜索、计数、分页前执行。
+- 新结构化批次必须匹配当前有效配置的应用、允许租户和已确认单公司。未映射项不能按姓名、工号文本或 JSON 推断对象归属；只有该领域全量交集可见。历史 schema=1 无可靠结构化范围，仅全量交集读取允许应用/租户的安全元数据；NULL/空 app 只保留历史元数据，不据此确认应用或执行写入。显式其他应用不可见。
+- 批次 summary 来自可见结构化项 GROUP BY，不使用历史 details.summary；原始 JSON、错误正文、手机号/凭证等快照不返回。当前公开 error_code 留空，安全错误码/逐项差异展示随后续预览和 Worker 补齐，不宣称诊断界面已完成。
+- 映射不写人员主库、任职、LoginGrant、FeishuIdentity 或 UserPersonLink；已存在 SSO 的不同 open_id/user_id/union_id 或其他人员绑定冲突返回 409，不抢占身份。
+- 部门/职位映射由 organization.services 公开写服务拥有，独立权限校验、版本及业务审计；integration 不跨模块保存组织模型。人员映射由 integration 拥有。结构锁、配置/目标/映射行锁和唯一约束防竞争，审计失败整体回滚。
+- 审计 object_type 分别 feishu_person_mapping / feishu_department_mapping / feishu_position_mapping，避免三张表相同 PK 混淆；配置改版另记 feishu_sync_config。前后版本与身份标识摘要可追溯，人员摘要覆盖 open_id/user_id/union_id/员工编号，不保存标识明文或原始响应。
+- 集成 PUT 同事务增加 config.version；组织独立公开服务增加授权版本。任务 7 的预览指纹必须同时包含配置版本、主数据/授权版本和各类映射版本/内容，不能只检查 config.version。
+
+### 20.3 退役边界及回归调整
+
+旧请求批次、JSON 人员/部门决策、导入确认、账号确认均返回 503，且不创建/修改批次、不派队列、不改主库/身份；无效或非交互主体拒绝。已排队旧 build_directory_preview_task 永久退役，不调用飞书、写 JSON 或重试。审批回调继续固定 503。保留历史记录和旧迁移，不伪造新明细、删除历史 JSON 或读取 JSON 决策当新写入证据。
+
+原目录测试保留并转换为新约束：历史缺工号、重号、非活跃、任职差异的纯分类证据，以及旧入口/队列/上游调用零副作用。原账号 HTTP 测试不再期待旧 JSON 开通，改验 503、账号和批次均不变；IAM 内部既有开通核心规则仍有回归覆盖。**结构化新账号确认调用者仍未实现**，任务 7 必须以单独 provision 权限收口，不能从原广泛权限自动扩展。
+
+TDD 已实际发现并修复：新查询缺权限接入；映射接口未实现；组织公开映射服务未独立审计；异常配置允许部门冒充公司；历史批次应用隔离缺失；SSO user_id/union_id 不一致仍能映射；仅更新可选身份标识时审计摘要未变化。测试 fixture/import 初始错误单独修正，不将 fixture 错误充作有效业务红灯。回归首轮 495 通过/2 失败，失败为权限接入状态旧断言和遗漏导入；修复后执行扩大范围组合及最终审计专项，不删除测试绕过失败。
+
+### 20.4 实际验证与下一步
+
+所有 Pytest 在隔离工作树使用随机 POSTGRES_DB，仅创建/迁移一次性受保护 PostgreSQL 测试库。完整组合：
+
+```powershell
+uv run --env-file ../../../../.env pytest tests/test_sync_queries.py tests/test_sync_mappings.py tests/test_sync_permissions.py tests/test_sync_permission_migrations.py tests/test_integration_authority.py tests/test_directory_accounts.py tests/test_granular_hr_organization.py tests/test_granular_project_operations.py tests/test_granular_settlement_catalog.py tests/test_granular_settlement_migrations.py tests/test_permission_conversion.py tests/test_permission_converter_coverage.py tests/test_organization_scope.py tests/test_organization_write_scope.py tests/test_department_write_scope.py tests/test_sso.py tests/test_identity_preflight.py tests/test_model_ownership.py tests/test_module_boundaries.py tests/test_service_boundaries.py src/modules/integration/tests src/modules/organization/tests src/modules/hr/tests src/modules/iam/tests -q -x -o addopts='--strict-markers --tb=short' --junitxml=../../scratch/organization-sync/p3-query-mapping-final.xml
+uv run --env-file ../../../../.env pytest tests/test_sync_queries.py tests/test_sync_mappings.py tests/test_sync_permissions.py tests/test_service_boundaries.py -q -x -o addopts='--strict-markers --tb=short' --junitxml=../../scratch/organization-sync/p3-query-mapping-verified.xml
+```
+
+| 实际验证 | 结果 |
+| --- | --- |
+| 扩大范围后端组合 | 951 项通过，311.57 秒；含迁移保留、SSO、组织/人员范围、权限转换、模型归属和服务边界 |
+| 最后身份标识审计及异常配置公司类型校验修正后专项 | 78 项通过，24.20 秒；与前者重叠，不累加。摘要变化、部门冒充配置公司的测试均实际先失败后通过 |
+| Ruff check / format check | 通过；全量格式涉及 522 文件；未关闭规则或排除新文件 |
+| Django check / makemigrations --check --dry-run | 通过，0 问题、无模型漂移；本批无新增 Migration，不改写旧迁移 |
+| pnpm api-client:generate / contracts:check / typecheck / lint | 通过；契约与生成客户端相符，前端仍可以编译引用 |
+| 串行代码复核 | 检查范围交集/否决、配置归属、身份不抢占、组织服务归属、版本锁、审计及退役任务；不是独立代理/第三方评审 |
+| 未执行项 | 原库升级、4175 部署、前端页面 Vitest/build/Playwright、Docker 及真实飞书/TOS；不将上述标成通过 |
+
+下一步：任务 7 先实现新 schema=2 的首次导入预览，增加配置版本快照、完整读取证明、稳定 ID 差异分类和预览摘要；再分批做人工逐项决策、导入确认/Worker和独立账号确认。随后任务 8 替换同一同步页面，继续原库显式回填与发布门槛。原库未建公司节点、未确认真实配置/映射、后续权限未接入，P2/P3 整体仍未完成。
+
+本批未提交、推送或合并。主目录复核为 main@4217ede（其他工作的新提交），本批未覆盖其内容；原两个未跟踪计划/spec 保留。
+
+## 21. P3 结构化只读首次预览子批（2026-10-12）
+
+### 21.1 实际交付与不执行边界
+
+在现有 `codex/organization-sync-integration` 隔离工作树实施，不升级原库、不写真实公司/员工数据、不重启 4175。本批只生成读取证据和差异预览，不执行导入、任职修改、账号开通、飞书回写或审批，不将配置从 INITIALIZING 切换为 ERP 权威。前端同步中心和导入确认未交付，旧 JSON 编辑/确认/账号入口及旧 build_directory_preview_task 仍退役；审批回调保持 503。
+
+复用同一 POST `/api/v1/integrations/feishu/directory/batches`，Session + CSRF，严格结构化请求：
+
+```json
+{
+  "config_id": 1,
+  "config_version": 1,
+  "idempotency_key": "directory-preview-20261012-1"
+}
+```
+
+配置必须是当前应用、允许租户、已确认单公司、有效配置且 read_enabled=true；默认读取仍关闭。初始模式 INITIAL、已有 ERP 权威模式 DIFF。本子批没有配置管理 UI，也不自动创建、启用真实配置。客户端不能提交自报快照、公司或授权范围。
+
+事务创建批次并记录配置版本、授权修订、主库/映射指纹；提交后投递 read_directory_preview_task。同配置、发起人、幂等键重放返回同批次且不重复投递，不同配置版本重用键返回 409。若前一次因队列失败已 FAILED，重放不会伪装成功或隐式重试，需创建新预览请求。
+
+batch GET 新增 config_version 和 preview_digest，items GET 新增 classification 与固定白名单错误码。现有列表、详情和明细查询继续按同步与 HR/组织范围交集过滤，原始响应/快照/错误正文不返回。preview_digest 只在完整读取交集下公开；当前所有预览仍 read_only=true，不能据 READY 推断已导入或允许确认。
+
+### 21.2 完整性、分类与性能
+
+- 分页每页必须包含 items 列表及真正布尔 has_more；拒绝缺字段、错误类型、重复游标。scope 必须包含 department_ids/user_ids/has_more；显式授权人员批量回包必须完整对应请求，不能以其他部门查询中曾出现掩盖漏回。
+- 两次读取授权集合必须一致；可选 user_id/union_id 在分页/详情间变化也拒绝。快照须部门父链闭合、无循环，人员部门指向已读取节点，显式授权用户不能漏回。尚未实现 group 展开，非空 group_ids 直接 snapshot_incomplete，而不是声称全量读取完成。
+- 只保留人员和部门预览所需字段白名单，不保存手机号、Token 或完整响应。batch.details.scope_proof 仅保存完整性标记、授权与返回数量、规范化 scope SHA-256，纳入预览摘要；不保存原始 scope ID。该 JSON 是非权威追溯证据，不能用于查身份、授权或取代结构化映射。
+- 分类为 NEW / UNCHANGED / CHANGED / CONFLICT / NOT_VISIBLE。按明确映射 ID，不按姓名绑定；工号缺失/重复、已有同工号无映射、身份标识冲突、未知公司、停用目标、多个部门或任职候选、职位标题多重映射都不能自动 IMPORT。已有 SSO 的 open_id/user_id/union_id 均检查冲突，union_id 单独相撞也不会误判新人员。
+- 已有映射本次未出现仅 NOT_VISIBLE/KEEP，不停用、离职、删除或清空主档；外部 INACTIVE 单独冲突，不直接更新员工就业状态。待人工决策和后续领域服务处理。
+- 生成全快照要求 preview_sync、view_sync、hr.view_people、organization.view_departments 全量范围且无 deny，以及 organization.view_positions=all。局部生成尚未支持，不能借飞书应用全量读取绕过操作者权限；现有查询仍支持局部范围。
+- 分类和校验在结构锁内批量读取关系，标量逐项 clean_fields，数据库继续执行 FK/CHECK/唯一约束；不逐项 full_clean 反复加载同一批次/配置。性能测试比较 3 项与 33 项的 SQL 增长，不依赖与夹具无关的固定绝对阈值。
+
+### 21.3 Worker、失败和恢复
+
+专用 Worker 用短事务领取 PENDING→READING，在事务外调用只读飞书客户端，再短事务原子保存全部明细和 PREVIEW。外部读取前、保存前重新检查发起人 active、即时授权、配置版本/归属、权威模式、授权修订、主库及各类映射内容/版本。配置或主数据改变标 preview_expired，撤权或停用标 authorization_changed，不留下半批明细。重复 Worker 或过期版本不能重写已完成/失败批次。
+
+投递异常在提交后将新批次标 FAILED/queue_unavailable 并记安全失败记录，不让 PENDING 永久悬挂，也不反向宣称创建事务回滚。未知异常仅 preview_failed，不将敏感正文和 traceback 写入批次/API。预览、请求和失败有独立业务审计；保存审计失败则整个明细保存事务回滚。
+
+recover_directory_previews_task 已注册到 Celery Beat 每 60 秒扫描一次，每次最多 100 项，关闭超过 15 分钟的 PENDING/READING 新协议只读批次，标 preview_timeout。stale_seconds 最低 300 秒；扫描只关闭并留痕，不重发、不导入。Worker max_retries=0，避免失败读取悄悄生成新的确认依据；真实 Broker/Beat 调度尚未启动验证。恢复返回候选扫描数量，不是业务成功数量。
+
+八项独立同步动作中 view_sync/manage_mapping/preview_sync 已接入；目录共 98 项，93 integrated、5 pending。其余 confirm_import/confirm_writeback/retry_sync/view_approval_events/provision_directory_accounts 仍 pending；八项均 manual-only，不从旧广泛权限自动扩展。
+
+### 21.4 Migration 与验证
+
+新增 integration `0006_directory_preview_evidence`：可空 config_version、可空 request_key，配置+发起人+请求键条件唯一；item.classification 枚举及 CHECK。历史字段保持 NULL/空分类，不伪造历史版本或来源。原迁移、原表名及历史基线不改写。原库未执行该迁移；隔离随机测试库已完整执行迁移图。未来 Inbox 迁移需按实际下一可用序号创建，不能覆盖已占用 0006。
+
+TDD 先实际发现分页字段缺失仍被当末页、授权用户漏回、scope 变化、group 未展开、失效配置让批次悬挂、未知公司/停用目标未正确分类；后续审查再以失败测试确认 scope 证明未保存、缺部门 scope 被判完整、union_id 相撞被判 NEW。已针对原因修复，不删除测试、不关闭检查。
+
+完整组合回归首轮 803 通过/1 失败：模型归属测试未登记本迁移两个已批准新增字段。只更新新增字段白名单，历史字段与迁移 hash 校验仍保留；修复后扩大组合 930 项全部通过。收尾补强后的最终受影响专项另跑 372 项全部通过，与扩大组合重叠，不累加为新覆盖数量。
+
+| 实际检查 | 结果 |
+| --- | --- |
+| 扩大范围后端组合 | 930 项通过，289.46 秒；包含 SSO/身份、权限与转换、任职/组织范围、迁移和模块归属；日志 scratch/organization-sync/p3-preview-final.xml |
+| 收尾修正后的最终受影响专项 | 372 项通过，55.21 秒；预览、范围查询、映射、模型归属、全部 integration tests；日志 scratch/organization-sync/p3-preview-reviewed.xml |
+| Ruff check / format check | 最终均通过，526 文件格式一致；归属测试注释长度/换行曾被检查检出，修正后重新验证，没有忽略规则 |
+| Django check / makemigrations --check --dry-run | 0 问题、无模型漂移；未执行原库 migrate |
+| pnpm api-client:generate / contracts:check / typecheck / lint | 通过；内部完整性补强不改变对外 Schema，收尾再核对生成契约 |
+| 代码复核 | 串行检查权限交集、配置/身份边界、完整性、指纹、状态/失败恢复、SQL 增长和审计；不是独立代理/第三方审计 |
+| 未执行 | 真实飞书/TOS、真实 Broker/Beat、原库升级、4175 部署、前端同步页面、Vitest/build/Playwright/Docker；不标为已验收 |
+
+最终专项实际命令（后端目录；POSTGRES_DB 为随机受保护测试库）：
+
+```powershell
+uv run --env-file ../../../../.env pytest tests/test_directory_preview.py tests/test_sync_queries.py tests/test_sync_mappings.py tests/test_model_ownership.py src/modules/integration/tests -q -x -o addopts='--strict-markers --tb=short' --junitxml=../../scratch/organization-sync/p3-preview-reviewed.xml
+```
+
+下一批：结构化逐项人工决策和确认前过期校验；再实现受控导入/业务写 Worker，首次初始化权威切换和独立账号确认。前端同步中心随后切换同一路由；P2/P3 整体仍不标完成。本批未提交、推送、合并或发布，不覆盖主目录其他任务改动。
+
+## 22. P3 人工逐项决策与确认准备检查子批（2026-10-12）
+
+### 22.1 实际交付与权限边界
+
+继续在 `codex/organization-sync-integration` 隔离工作树实施。新增严格人工决策和只读准备接口，均处于同一 `/api/v1/integrations/feishu/directory/batches` 下；没有新增导入旁路，也没有真实业务导入。主目录、原 PostgreSQL、4175 服务不修改，不创建真实公司、人员、任职、LoginGrant 或账号，不切换 INITIALIZING 权威，不投递导入任务、不回写飞书。真正 confirm/accounts 与审批回调仍为 503，confirm_import 等五项权限仍 pending。
+
+- `PATCH .../{batch_id}/items/{item_id}/decision` 使用结构化明细主键，不使用 open_id 改 JSON。旧 `items/{open_id}` 仅保留永久 503 的退役墓碑并标记 deprecated，不执行旧协议、不自动转换、不增加兼容导入逻辑。
+- `POST .../{batch_id}/preflight` 是只读确认准备检查，**不是**真正导入确认或可缓存授权。即使 preparation_passed=true，execution_enabled/can_confirm 固定 false，仍明确返回 import_not_implemented；真正执行下一批再实现、再次鉴权并经 HR/组织公开服务。
+- 两者要求 manage_mapping/view_sync/人员/部门完整读取交集且无 deny，以及公司职位读取 all。当前不支持局部目标决策；局部映射维护和查询保持原范围，不因应用全量授权而审阅未知对象。
+- APPLY 检查对应创建/修改领域权限；人员姓名修改与跨部门/职位任职调整分别检查 edit_person/change_primary_assignment，部门编辑与父级调整分开检查，职位创建/编辑使用独立动作。保留/跳过不产生领域写，不要求无关创建权限。
+- 准备检查额外解释当前配置的独立 confirm_import 范围和领域写交集。IAM 对 pending confirm_import 的对象范围只供解释，不开放执行；局部 people/department deny 不能被 all 标签压平。目录仍 98 项、93 integrated/5 pending，不因为检查 API 已交付而宣称导入已接入。
+
+### 22.2 决策、审阅与过期行为
+
+决策请求示例（全部值先从当前批次/明细读取，不可复制旧版本）：
+
+```json
+{
+  "expected_version": 3,
+  "item_version": 1,
+  "preview_digest": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "decision": "APPLY"
+}
+```
+
+`decision` 仅 APPLY（接受预览变更）、KEEP（保留本地，不处理上游差异）、SKIP（跳过）。客户端不能提供新姓名、员工编号、公司、部门、职位或自报载荷。未映射冲突须由既有稳定 ID 映射维护接口显式处理后重新预览，不按姓名猜测；冲突项只能 SKIP，不能 APPLY 或以 KEEP 伪装冲突解决。UNCHANGED/NOT_VISIBLE 只能保留或跳过，NOT_VISIBLE 不离职/停用。
+
+每项一次决策，不允许静默覆盖；纠正选择需重新生成预览。操作记录 decision、decided_by、decided_at 并递增明细及批次 version、重新计算 preview_digest；同事务写安全业务审计，审计失败回滚全部。两并发使用相同旧版本提交只有一个成功，另一个 409；成功记录和审计均只有一次。
+
+明细 GET 与决策结果新增 before_values/proposed_values 强类型投影：姓名、工号、部门 ID、职位 ID、上级部门 ID 白名单；供审阅待导入人员和字段差异，不返回原始快照、phone、user_id/union_id 或任意 JSON。只有完整领域读取交集获得候选投影；局部范围投影为 null，未知目标不可见。冲突项不返回不合法候选目标 ID。这里的投影是差异证据，不是身份绑定或业务主库。
+
+在结构事务锁、批次/配置/明细行锁内复核：schema=2、INBOUND、PREVIEW、版本、摘要、配置/应用/租户/权威模式、发起人当前有效读取权限、授权修订、当前主数据和映射内容/版本、scope 完整性与逐项 payload。新的摘要还绑定 batch ID/direction、外部 ID、明细版本、before 指纹、决策操作者与时间；before/after/ID/version 任意变化拒绝 409。
+
+主库摘要包括业务日期，因为主任职按 effective_from/effective_to 与业务时区的当前日期解释。跨业务日需要重新预览，不能用前一天的任职依据确认。每次决策返回新版本和摘要，下一项必须使用新值；旧项版本、旧 batch version、旧摘要或基础变更均返回 409，无法缓存为后续执行凭证。
+
+准备检查请求仅 expected_version + preview_digest。阻塞码为 conflicts_unresolved、decisions_incomplete、no_changes、confirm_permission_missing、domain_permission_missing，并始终附加 import_not_implemented。READY 是分类器建议，不是人工确认；有变更项必须显式 APPLY，未决策不能通过准备检查。纯 KEEP、全 SKIP 或零变更返回 no_changes，不称成功导入。全批审阅版本只是技术前置检查，未来真正确认/Worker 仍须检验领域业务约束、自我提权、任职影响、幂等与目标版本。
+
+### 22.3 Migration、代码边界与实际验证
+
+新增 integration `0007_directory_item_decisions`：decision 默认空、可空 decided_by PROTECT FK 和 decided_at，CHECK 保证决策/操作人/时间同时为空或同时存在。不会把旧 READY 追认为人工同意；迁移测试保留已有明细 ID、版本、载荷和原字段值。历史 Migration 不改写，原库未执行迁移。
+
+实现拆成 directory_guard（证据核验）、directory_write_scope（权限交集）、directory_resolution（决策和准备），API 只做 DTO/路由，services 显式公开；跨模块只读和公开服务调用，不跨模块写 Model。查询投影、指纹和审计白名单分别维护；没有把逻辑塞进巨大 API 文件。
+
+TDD 先验证新协议缺失；补强测试先发现外部 ID 未纳入摘要、未知人员缺审阅字段、跨业务日未过期，修复后重新验证。首轮扩大专项 42 项通过但有线程连接清理警告；并发测试 finally 改为关闭本线程连接，后续扩大/最终专项均无该警告。格式检查曾检出两处混合换行，修复并重新跑全量 Ruff，不排除文件或关闭检查。
+
+| 实际检查 | 结果 |
+| --- | --- |
+| 扩大后端组合（审阅字段/业务日期收尾补强之前） | 1,043 项通过，376.30 秒；含真实 PostgreSQL 并发决策、SSO、权限转换/范围、HR/组织、迁移/归属与服务边界；p3-decision-final.xml |
+| 收尾补强后的最终受影响专项 | 417 项通过，93.39 秒；两组有重叠，不累计；包含本批 44 项决策测试、预览、查询、映射、模型归属、全部 integration tests 与决策迁移；p3-decision-reviewed.xml |
+| Ruff check / format check | 最终均通过，535 文件格式一致 |
+| Django check / makemigrations --check --dry-run | 0 问题、无模型漂移；只生成新迁移，不执行原库 migrate |
+| pnpm api-client:generate / contracts:check / typecheck / lint | 最终均通过，已导出并重新生成所有新增 DTO/接口；既有前端可编译引用，未开发同步中心页面 |
+| 串行代码审查 | 复核权限/deny、稳定标识、证据绑定、版本锁、零写入、审计回滚和保留迁移；不是独立代理或第三方审计 |
+| 未执行 | 真正导入/账号确认、真实飞书/TOS/Broker/Beat、原库升级/4175 部署、前端 Vitest/build/Playwright/Docker，不标为通过 |
+
+最后专项实际命令（后端目录，POSTGRES_DB 为随机受保护一次性测试库）：
+
+```powershell
+uv run --env-file ../../../../.env pytest tests/test_directory_resolution.py tests/test_directory_preview.py tests/test_sync_queries.py tests/test_sync_mappings.py tests/test_model_ownership.py src/modules/integration/tests -q -x -o addopts='--strict-markers --tb=short' --junitxml=../../scratch/organization-sync/p3-decision-reviewed.xml
+```
+
+下一批：同一批次真正导入确认协议及受控 Worker，逐项调用 HR/组织公开服务、幂等、失败留痕和首次权威唯一切换；不能仅把 preflight 的 can_confirm 改 true 或直接写其他模块 Model。独立账号确认、同步中心前端随后实施。原库显式 ID 回填及发布仍须单独确认。本批未提交、推送、合并或发布。
+
+## 23. P3 HR 受控单人导入前置（2026-10-12）
+
+本批补齐 `hr.services.import_directory_person`，不是开放同步确认入口。明确公司、人员 ID、员工编号、旧值和任职版本；新增遇到既有工号直接拒绝，不按姓名匹配，不抢占身份。人员、公司归属、主任职、幂等回执与审计在同一事务内完成，失败整体回滚。
+
+姓名变更检查人员编辑权限；实际部门/职位变更才检查调岗权限及授权影响预览，保留禁止自调岗等守卫。撤权后的幂等重放仍须重新授权；重放返回原执行结果，不恢复后来人工修改的任职。通讯录不覆盖主管、生命周期或就业类型，不创建登录用户、授权名单或飞书身份。
+
+新增 `hr/0015_directory_person_import_receipt`，只建立技术回执表，不回填历史业务。迁移测试验证既有人事记录保留。仅在随机、受保护 PostgreSQL 测试库验证；原库未升级，4175 未重启。无新增 HTTP/DTO，契约检查通过；`confirm_import` 仍 pending，`can_confirm/execution_enabled` 仍 false，旧确认入口仍隔离。
+
+验证：最终后端组合 804 项通过，178.81 秒，包含真实 PostgreSQL 并发、权限、任职、迁移、模型归属与服务边界。Ruff check、540 文件 format check、Django system check、迁移漂移检查和 contracts:check 通过。最终回归证据见 `scratch/organization-sync/p3-domain-reviewed-final.xml`；该文件为本地测试产物，不提交。回归中修复了姓名修改测试错误前提，以及事务测试 flush 后权限数据迁移不会重跑的夹具隔离问题；不删除失败测试、不放宽生产权限。未执行真实飞书/TOS、Broker/Beat、前端或部署验收，不将领域服务测试称为同步闭环通过。
+
+下一批接入严格批次确认凭证和逐项 Worker，处理执行自身推进版本与初始证据的区别，保留成功项幂等、失败留痕和唯一权威切换。尚未提交、推送、合并或发布。
+
+## 24. 本地分批提交与剩余工作（2026-10-12）
+
+用户授权将积累的组织同步改动按依赖拆分提交，不推送、不合并、不升级原库。五批分别为：IAM 权限及受限集成主体基础；组织局部维护与结构化同步后端/契约；HR 单人导入服务；组织维护前端及测试；设计、开发与升级说明。提交属于同一依赖栈，不意味着每个中间提交可以独立部署；发布仍须完整迁移图和原库升级门槛。
+
+| 批次 | 本地提交 | 内容 |
+| --- | --- | --- |
+| 1 | `332bc9f` | IAM 权限及受限集成主体，含历史权限迁移测试修复 |
+| 2 | `00eae09` | 组织局部写、结构化同步模型/映射/预览/人工决策、旧入口隔离、契约及客户端 |
+| 3 | `483b7d3` | HR 原子单人导入、不可变回执、并发与迁移测试 |
+| 4 | `83a7034` | 组织维护前端的范围选项、组件和浏览器测试 |
+| 5 | 本节所在的文档提交 | 设计、计划、升级证据及剩余事项；避免在文档中自引用未知提交 SHA |
+
+### 24.1 还没完成的内容（按推荐顺序）
+
+1. **P3 批次导入确认与业务写 Worker**：严格确认凭证、逐项领域服务调用、租约/有限重试/失败记录、成功项幂等和首次初始化唯一权威切换。现有 preflight 仍固定禁止执行；HR 单人服务没有 HTTP/Worker 调用者。
+2. **P3 独立账号开通确认**：明确 IAM 授权、身份冲突及版本重检，不把导入人员等同开通账号。
+3. **P3 单一同步中心页面**：批次/差异/映射/人工决策/确认/失败展示，替换旧 JSON 页面协议；补真实后端联通的完整闭环。组织维护 UI 已有，不等于同步中心已交付。
+4. **P4 审批安全闭环**：验签/解密、防重放、可信 Inbox、当前审批详情读取、异动幂等、生效日期、离职访问撤销与补偿；入职定义和离职最后工作日边界仍需确认。未验签回调继续 503。
+5. **P5 ERP→飞书受控回写**：字段白名单、预览/确认、外部旧值比对、结果未明核对、重试/对账、授权撤回与审计，不开放无人确认覆盖。
+6. **P6 机器人与真实集成验收**：真实用户上下文、卡片单次凭证和即时授权，真实飞书读取/审批/允许字段回写、Broker/Beat 和发布回归分别验收。
+7. **原库发布与 main 集成**：公司初始化、明确 ID 清单回填、历史 app_id 映射核对、约束收紧及权限切换；备份恢复/升级演练后另获授权，最后再推送合并并部署。不得把本地提交或测试库迁移当成原库升级。
+
+当前同步权限只有 view_sync/manage_mapping/preview_sync 三项接入，confirm_import/provision_directory_accounts/confirm_writeback/retry_sync/view_approval_events 五项仍 pending。P2/P3 整体仍未验收，原库与 4175 不受本次提交影响。主目录 main 的其他任务改动不纳入本分支提交。
+
+### 24.2 本次验证范围
+
+前端 lint、typecheck、35 项相关 Vitest、build、OpenAPI/客户端重新生成与 contracts:check 通过。构建仍有既有大于 500 kB 的 chunk 警告，不隐去。组织页面 Playwright 4 项通过，使用独立临时端口和 mock API，不是完整真实集成验收；临时服务已关闭。默认 smoke 启动命令第一次因 Windows 保留 18080 端口失败，换独立入口后重跑，不修改系统端口保留规则。
+
+后端提交前全量第一次到 945 项通过时发现旧 API 测试仍期望泄露历史 JSON。按新版安全协议保留测试并覆盖无权限拒绝、有权限安全元数据及原记录不变；修复后的接口/范围专项 25 项通过。第二次全量到 1,849 项通过时，历史归属迁移测试在旧结构上加载最新 User 全字段，因新列不存在而失败；改为只读取历史权限校验所需字段，保留原正反迁移、权限 ID、表和数据断言，不修改历史迁移或生产服务。
+
+随后从实际 collect-only 顺序提取剩余 333 项所在的 49 个文件，并加入两处修复相关文件及 HR 导入测试重新验证。证据为 `scratch/organization-sync/p3-batch-commit-backend-final.xml`（第二次全量中断）和 `p3-batch-commit-tail.xml`（修复后尾部/相关验证）；不把中断日志标为全量通过，不累计有重叠的测试数、不提交测试产物。完整单轮全量仍需在最终合并前重新执行。Ruff、Django check、迁移漂移检查通过。真实飞书/TOS、同步执行、原库升级和完整后端联通浏览器闭环未执行。
+
+修复后的尾部/相关组合实际 **556 项通过，508.04 秒**。两份 JUnit 按 `classname + name` 去重、后续结果覆盖前次结果，共覆盖当前 collect 的 **2,182 项，0 未通过项**；这是分段回归证据，不是完整单轮全量通过，也不以 1,849+556 相加夸大测试数量。未为测试速度跳过历史迁移、关闭校验或缩减断言。

@@ -1,6 +1,8 @@
 # MMOS 组织、人员任职与飞书同步重构设计
 
-日期：2026-10-10，进度更新：2026-10-12。版本：1.5。状态：P0 已验证；P1 扩展字段、显式 ID 回填工具、公司/部门/公司职位命令与 HTTP、任职预览确认及组织维护页面已实施于隔离工作树。全局 IAM 已使用同一公司任职资格；旧组织写入口已收口，旧通讯录确认和未核验审批任职写仍隔离为 503，替代同步闭环未完成。公司权限必须独立粒度授权，不从旧管理权限扩展。公司初始化、真实 ID 回填、约束批次与原库升级仍未完成，不能把隔离代码当成已发布版本。验证记录见实施工作树 `docs/runbooks/organization-personnel-upgrade.md`。
+**本地保存更新（2026-10-12）：** 已按五批保存本地组织同步改动；提交清单、分段回归证据和未交付事项见 `docs/runbooks/organization-personnel-upgrade.md` 第 24 节。未推送、合并或升级原库，设计范围及下方功能边界不因提交而改变。
+
+日期：2026-10-10，进度更新：2026-10-12。版本：1.8。状态：P0 已验证；P1 扩展字段、显式 ID 回填工具、公司/部门/公司职位命令与 HTTP、任职预览确认及组织维护页面已实施于隔离工作树。P2 组织/HR 范围与 P3 稳定映射、结构化只读预览、逐项人工决策、确认准备检查及 HR 单人导入领域服务已分批实现；真正导入确认与业务 Worker、新账号确认、同步中心 UI 未交付，不能称整体同步闭环完成。全局 IAM 已使用同一公司任职资格；旧组织写入口已收口，旧通讯录确认和未核验审批任职写仍隔离为 503。公司权限必须独立粒度授权，不从旧管理权限扩展。公司初始化、真实 ID 回填、约束批次与原库升级仍未完成，不能把隔离代码当成已发布版本。验证记录见实施工作树 `docs/runbooks/organization-personnel-upgrade.md`。
 
 用户最新确认：仅一家企业，正式名称为重庆沐晨人工智能科技有限公司，现有部门及职位全部属于该企业，不建设多租户。保留一个公司主数据节点及公司职位归属用于与部门解耦；不建设多公司权限、公司切换、跨公司任职或关联租户。飞书 tenant_key 只表示接入身份边界，不是 ERP 租户模型。
 
@@ -109,6 +111,8 @@ erDiagram
 
 ## 5. 统一同步中心
 
+**2026-10-12 领域写前置子批（未发布）：** HR 新增受控 `import_directory_person(actor, DirectoryPersonCommand)`，解决普通新增人员未设置公司归属、任职服务却要求明确公司归属的前置缺口。人员创建/显式 ID 修改、公司归属、主任职与审计在 HR 同一事务，主任职变更仍复用既有权限影响预览及单写服务。只改姓名需 edit_person，不额外索要调岗权限；新增或改任职仍检查对应权限、本人保护及未来职位授权上限。新增 `DirectoryPersonImportReceipt` 仅为命令幂等技术回执（actor+key 唯一、请求摘要、person/assignment PROTECT FK、原始结果版本、实际变更布尔、创建时间），不是重复人员主库；不追认历史记录、不创建登录授权或映射。尚未接入同步确认或 Worker，原确认入口和权限 pending 保持不变。
+
 ### 5.1 主数据权威和单一入口
 
 | 数据 | 权威来源 | 接入策略 |
@@ -127,19 +131,23 @@ erDiagram
 | 模型与归属 | 拟调整字段/约束 |
 | --- | --- |
 | `integration.FeishuTenant` | 增加 `tenant_key` 唯一、租户名称；现有历史空壳记录需盘点，不能臆造 tenant_key |
-| `integration.FeishuSyncConfig`（新增） | app_id、tenant FK、authority_mode(INITIALIZING/ERP)、version、读/回写/审批开关；app+tenant 唯一；默认外部写关闭 |
+| `integration.FeishuSyncConfig`（隔离模型已实现） | app_id、tenant FK、必填 company FK、authority_mode(INITIALIZING/ERP)、version、读/回写/审批开关；app+tenant 唯一；开关默认全部关闭；company 固定指向本公司，不增加多公司权限 |
 | `organization.FeishuDepartmentMapping` | 增加 app_id；明确 external_id 为 open_department_id；app+tenant+external 及 app+tenant+organization 唯一；保留原 ID |
 | `organization.FeishuPositionMapping`（新增） | app_id、tenant_key、position FK、外部职位值及类型、version；每个公司职位/应用/租户唯一；不强制不同公司同名职位映射为不同外部标题 |
 | `integration.FeishuPersonMapping`（新增） | app_id、tenant FK、person FK、open_id、user_id、union_id、员工编号校验快照、version；app+tenant+open_id 唯一，app+tenant+person 唯一；不直接授予登录 |
-| `integration.IntegrationSyncBatch` | 扩展 config FK、tenant FK、app_id、direction(INBOUND/OUTBOUND)、schema_version、version、preview_digest、授权/主数据版本、完成时间；历史 JSON 只读保留 |
-| `integration.IntegrationSyncItem`（新增） | batch FK、entity_kind、稳定 item_key、person/organization/position 可空 FK、external_id、action、status、version、expected_version、payload_digest、attempt_count、错误码、前后快照、last/next_attempt_at、处理时间；batch+item_key 唯一 |
+| `integration.IntegrationSyncBatch` | 扩展 config FK、tenant FK、app_id、direction(INBOUND/OUTBOUND)、schema_version、version、config_version、request_key、preview_digest、授权/主数据版本、完成时间；请求幂等唯一 config+requested_by+request_key；历史 JSON 只读保留，新预览 details 仅存非权威完整性计数及摘要 |
+| `integration.IntegrationSyncItem`（新增） | batch FK、entity_kind、稳定 item_key、person/organization/position 可空 FK、external_id、classification、action、status、version、expected_version、payload_digest、decision(APPLY/KEEP/SKIP/未决策)、decided_by FK、decided_at、attempt_count、错误码、前后快照、last/next_attempt_at、处理时间；batch+item_key 唯一，人工决策与操作者/时间须同时存在或同时为空 |
 | `integration.IntegrationSyncFailure` | 补充 batch/item/event 可空 FK、attempt_no、error_code、可重试标志和时间；错误正文脱敏；不作为权威业务实体 |
 | `hr.PersonnelChange` | 结构化 person/company、类型、source/provider、tenant、approval_code、instance_code、版本/哈希、生效日期、状态、序号、来源 inbox FK；幂等唯一键，不仅 JSON 查询 |
 | `hr.PersonLifecycleHistory` | 增加 person/change FK 和变更前后状态；历史记录追加，不回填虚构事件 |
-| `iam.IntegrationAuthorityGrant`（新增） | principal User FK、app_id、tenant_key、company FK、operation、is_active、valid_until、version；主体+app+tenant+company+operation 唯一；只授予明确人事异动类型，不用 JSON/逗号字符串保存授权 |
+| `iam.IntegrationAuthorityGrant`（隔离实现基础） | principal User FK、app_id、tenant_key、company FK、operation、is_active、必填 valid_until、version；主体+app+tenant+company+operation 唯一；本批注册转正/调岗/调部门/离职四种类型，入职定义未确认不启用；只核验配置，不替代可信 Inbox 和 HR 业务约束 |
 | `integration.IntegrationInboxEvent` | 补充 app_id、tenant FK、external_event_id、instance_code；新 event_id 为应用/租户/源事件 ID 的规范化唯一键，既有 event_id 保留；核验时间/hash 与来源用于 HR 校验 |
 
 新同步记录必须结构化；历史 `schema_version=1` 的批次只读，不伪造明细。`details`/快照 JSON 用于原始响应、差异证据或扩展字段，不能承载唯一身份、当前状态约束或范围授权。失败行不能 FK 到未验签请求。
+
+**2026-10-12 受控接口子批（隔离实现，未部署）：** 批次/明细/映射查询先应用同步权限与领域权限的 SQL 交集及 deny，再搜索、计数和分页。未知本地目标不能从 JSON 推断归属，只有对应领域和同步全量交集可见；旧 schema=1 仅全量交集可看安全元数据，显式其他应用/租户不可见，不回传原始 JSON。新映射 PUT 按明确 person/department/position 主键，检查目标、映射及配置版本，拒绝与既有 SSO 的 open_id/user_id/union_id 和人员绑定冲突，组织写通过组织公开服务；操作与配置改版同事务审计，摘要覆盖完整身份标识但不记录明文。旧 JSON 请求/编辑/确认/账号确认/预检任务均退役，历史纯分类器仅保留测试证据，不给新 Worker 使用；已有批次 POST 已换为严格结构化预览请求，不接受无配置和版本的旧请求。view_sync/manage_mapping/preview_sync 三项已接入，其余五项同步权限仍 pending。实际导入/回写/审批/新账号确认和同步中心 UI 均待后续交付。
+
+**结构化预览子批：** 同一 POST `/api/v1/integrations/feishu/directory/batches` 要求 config_id、config_version、idempotency_key；事务后投递专用只读 Worker。生成全快照要求同步预览/查看、人员/部门全量读取及公司职位 all 的明确交集，不借飞书应用全量权限为局部操作者提权；局部生成待后续评审，现有查看仍按对象范围。快照拒绝分页缺字段、显式授权用户漏回、重复/变化身份、读取中变化的授权集合、部门不闭合，以及尚未展开的 group 授权。scope 完整性计数和 SHA-256 摘要纳入预览 hash，不保存原始 scope ID；JSON 证明只用于追溯，绝不作为身份或权限依据。Worker 在外部读取前、原子保存前重新检查用户、配置、授权版本、主数据及完整映射内容/版本；变化则失败，不写部分明细。缺失对象仅 NOT_VISIBLE/KEEP，不自动离职或停用。新旧身份的 union_id 也参与冲突判断，不因 open_id/工号不同而忽略已绑定身份。queue_unavailable 和 preview_timeout 固定错误码可查询；恢复只关闭过期只读批次，不重发、不导入、不开账号、不切换 ERP 权威。配置读取默认关闭，真实飞书、Broker/Beat 和原库发布仍须独立验收。
 
 飞书“职位”是通讯录 job_title 字段还是独立职位资源，需要实施前核实接口与应用许可。默认以通讯录 job_title 文本作为展示映射，不假装它等同于 ERP 职位主键。若只有文本且同公司多个职位同名，审批无法唯一解析时进入冲突，不任选一个。
 
@@ -147,7 +155,7 @@ erDiagram
 
 流程：读取完整授权范围 → 预览 → 指定公司/部门/职位映射 → 检查工号/外部身份冲突 → 逐项确认 → 调目标模块服务 → 留痕。
 
-- tenant_key 是飞书租户，不是公司 ID；一个租户可以显式映射多个公司。
+- tenant_key 是飞书租户，不是公司 ID；本系统只有重庆沐晨人工智能科技有限公司，同步配置必须明确关联本公司的实际 ID，不支持多公司映射或多租户业务隔离。
 - 读取只承诺“应用授权范围完整”，不能称“全公司完整”。分页中断、重复游标或授权用户缺失使批次失败，禁止提交部分结果。
 - 不按同名部门/同名职位自动抢占映射。自动建议可展示，但用户必须确认真实内部 ID。
 - 人员必须有员工编号，现有全局唯一规则不变；缺号、重复工号、已绑定其他人、身份变化均冲突。
@@ -156,6 +164,10 @@ erDiagram
 - 首次确认成功后配置切换到 ERP 权威；后续批次是差异预览，不自动覆盖。
 - 确认绑定 batch version、digest、记录版本和最新权限；变更过期返回 409，不能写入预览之外字段。
 - 每个确认项一个事务；批次允许 PARTIAL_FAILED，成功项不可重复写，失败项可定位重试；不承诺跨整个租户的原子事务。
+
+人工决策接口位于同一批次路径 `PATCH /api/v1/integrations/feishu/directory/batches/{batch_id}/items/{item_id}/decision`；按结构化明细主键，不按 open_id 直接改 JSON。决策必须绑定 batch/item 版本与预览摘要，一次决策后不可静默覆盖；修正需新预览。冲突必须显式维护稳定映射后重新预览或跳过；NOT_VISIBLE/UNCHANGED 只能保留或跳过。明细查询提供强类型 before_values/proposed_values 白名单投影供审阅（未知目标展示候选姓名/工号），仅完整领域读取交集可见，局部查询不泄露候选或原始快照；冲突不暴露不合法目标 ID。
+
+只读 `POST .../{batch_id}/preflight` 检查最新配置、权限修订、含业务日期的主库/映射指纹、完整性及逐项证据，并解释独立确认与领域写权限交集。检查通过不构成授权凭证：can_confirm/execution_enabled 固定 false，import_not_implemented 明确阻塞；confirm_import 仍 pending，实际 confirm/accounts 和旧 JSON 处理墓碑仍 503。当前仅支持全量审阅交集的决策与准备检查，局部映射/查看保持已实现范围。真正写入将在后续批次再次鉴权并经 HR/组织公开服务执行，不把本批称为导入完成。
 
 ### 5.4 受控回写
 
@@ -174,6 +186,8 @@ erDiagram
 不得将复合控件的 `new_department_id/new_position_id` 直接当本地数据库 PK；必须记录标识类型，经映射转换。实例先 PENDING 后 APPROVED 的通知不能因为同一 instance_code 已建 Inbox 而永远跳过；事件幂等与业务变更幂等分开。已生效后撤销/反审进入人工补偿，不自动恢复旧任职或旧权限。
 
 HR 执行上下文区分“真实操作用户”与“受限集成主体”。审批申请人不是系统操作者；Webhook 无 Session，不伪造管理员 Session。集成主体在 IAM 配置允许的应用、飞书租户、固定公司和操作类型；没有授权不生效。机器人确认必须解析已绑定真实用户，再用其即时权限和部门/人员范围执行，不能借机器人应用权限提升用户权限。
+
+P2 隔离基础使用 `User.is_integration_principal`（存量默认 false）显式区分系统主体。数据库要求系统主体无可用密码、无 staff/superuser；即时守卫额外拒绝人员绑定、LoginGrant、飞书登录身份和人员角色混入。SSO、Session、人员绑定、账号开通及普通项目/组织权限查询不把系统主体当员工。授权过期/停用不使其自动变成交互账号；有集成授权的账号即使误改标志也仍拒绝交互身份。公开守卫必须显式提供公司 ID 和授权版本，逐次检查；返回 User 只是审计主体，不是可缓存的执行凭证。原库未新增该字段或授权表，真实主体、管理入口、HR/Worker 接入仍未创建或启用。
 
 离职生效后调用 IAM 公开服务撤销本地登录/Session 资格，并关闭有效任职；交接未完成不能保留访问权限，只产生待处理清单。历史项目归属和工资不删除；项目转交仍由项目业务服务处理。转正保持员工编号与登录绑定不变。
 
