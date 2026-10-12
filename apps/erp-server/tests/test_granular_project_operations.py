@@ -600,6 +600,24 @@ def test_requirement_submit_cannot_reopen_published_or_claimed_state(ctx, mode, 
         assert list(BusinessOperation.objects.values()) == before_audits
 
 
+@pytest.mark.parametrize("mode", ["LEGACY", "GRANULAR"])
+@pytest.mark.parametrize("ordinary_allowed", [True, False])
+def test_own_application_never_advertises_force_withdraw(ctx, mode, ordinary_allowed):
+    from modules.iam.models import BusinessPermissionCutover
+
+    if mode == "LEGACY":
+        BusinessPermissionCutover.objects.filter(pk=1).update(mode=mode)
+        ctx.actor.is_superuser = True
+        ctx.actor.save(update_fields=["is_superuser"])
+    else:
+        grant(ctx, "view_application", "force_withdraw_application")
+        if ordinary_allowed:
+            grant(ctx, "withdraw_application")
+    result = services.application_detail(ctx.actor, ctx.application.pk)
+    assert result["can_withdraw"] is (mode == "LEGACY" or ordinary_allowed)
+    assert result["can_force_withdraw"] is False
+
+
 def test_force_only_actor_can_withdraw_another_initiators_application(ctx, client, settings):
     from modules.iam.models import FeishuIdentity
 

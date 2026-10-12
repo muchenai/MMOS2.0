@@ -144,7 +144,8 @@ def _application_result(
         "can_withdraw": own
         and application.status in {"EDITING", "RETURNED", "SUBMITTED"}
         and operation(actor, application, "withdraw_application"),
-        "can_force_withdraw": application.status in {"EDITING", "RETURNED", "SUBMITTED"}
+        "can_force_withdraw": not own
+        and application.status in {"EDITING", "RETURNED", "SUBMITTED"}
         and (
             operation(actor, application, "force_withdraw_application")
             if granular
