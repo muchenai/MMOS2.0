@@ -1,7 +1,7 @@
-from datetime import date
+from datetime import date, datetime
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, StrictInt
 
 from erp_server.business import NonEmpty, StrictSchema
 
@@ -23,12 +23,6 @@ class MinimalOption(StrictSchema):
     name: str
 
 
-class AssignmentOptions(StrictSchema):
-    departments: list[MinimalOption]
-    positions: list[MinimalOption]
-    managers: list[MinimalOption]
-
-
 class PersonOut(PersonInput):
     person_id: int
     person_type: str
@@ -41,21 +35,113 @@ class PersonOut(PersonInput):
     manager_id: int | None
 
 
+class CurrentAssignmentResource(MinimalOption):
+    code: str
+
+
+class PersonnelDirectoryEntry(PersonOut):
+    current_company: CurrentAssignmentResource | None
+    current_department: CurrentAssignmentResource | None
+    current_position: CurrentAssignmentResource | None
+    assignment_version: int
+    assignment_status: Literal[
+        "VALID",
+        "PERSON_INELIGIBLE",
+        "COMPANY_UNCONFIRMED",
+        "NO_CURRENT_ASSIGNMENT",
+        "ASSIGNMENT_CONFLICT",
+        "PROJECTION_CONFLICT",
+        "STRUCTURE_INVALID",
+        "READ_CHANGED",
+    ]
+    assignment_issue: str | None
+
+
 class PeoplePage(StrictSchema):
-    items: list[PersonOut]
+    items: list[PersonnelDirectoryEntry]
     count: int
 
 
-class AssignmentInput(StrictSchema):
-    organization_id: int = Field(gt=0)
-    position_id: int | None = Field(default=None, gt=0)
-    manager_id: int | None = Field(default=None, gt=0)
-    reason: str = Field(min_length=1, max_length=1000)
+class CompanyAssignmentInput(StrictSchema):
+    company_id: StrictInt = Field(gt=0)
+    department_id: StrictInt = Field(gt=0)
+    position_id: StrictInt | None = Field(default=None, gt=0)
+    manager_id: StrictInt | None = Field(default=None, gt=0)
+    expected_version: StrictInt = Field(ge=0)
+    idempotency_key: NonEmpty = Field(max_length=128)
+    reason: NonEmpty = Field(max_length=1000)
 
 
-class AssignmentOut(StrictSchema):
+class CompanyAssignmentSubmitInput(CompanyAssignmentInput):
+    preview_token: NonEmpty = Field(max_length=8192)
+
+
+class AssignmentCoordinates(StrictSchema):
+    company_id: int
+    department_id: int
+    position_id: int | None
+    manager_id: int | None
+
+
+class PreviousAssignmentCoordinates(StrictSchema):
+    company_id: int | None = None
+    department_id: int | None = None
+    position_id: int | None = None
+    manager_id: int | None = None
+
+
+class AssignmentOperationImpact(StrictSchema):
+    permission_code: str
+    effective_scope: Literal["none", "self", "all", "all_except_self"]
+
+
+class AssignmentPotentialPermission(StrictSchema):
+    permission_code: str
+    scope: Literal["self", "all"]
+
+
+class CompanyAssignmentPreview(StrictSchema):
+    person_id: int
+    assignment_version: int
+    authorization_revision: int
+    preview_token: str
+    before: PreviousAssignmentCoordinates
+    after: AssignmentCoordinates
+    operations_before: list[AssignmentOperationImpact]
+    operations_after: list[AssignmentOperationImpact]
+    login_ready: bool
+    potential_permissions: list[AssignmentPotentialPermission]
+
+
+class CompanyAssignmentOptionsInput(StrictSchema):
+    search: str = Field(default="", max_length=128)
+    limit: StrictInt = Field(default=50, ge=1, le=100)
+
+
+class CompanyResourceOption(StrictSchema):
+    id: int
+    name: str
+    code: str
+    version: int
+
+
+class CompanyManagerOption(MinimalOption):
+    employee_no: str | None
+
+
+class CompanyAssignmentOptions(StrictSchema):
+    company_id: int
+    company_name: str
+    assignment_version: int
+    departments: list[CompanyResourceOption]
+    positions: list[CompanyResourceOption]
+    managers: list[CompanyManagerOption]
+
+
+class CompanyAssignmentHistoryEntry(StrictSchema):
     assignment_id: int
-    organization_id: int
+    company_id: int | None
+    department_id: int
     position_id: int | None
     manager_id: int | None
     effective_from: date
@@ -63,13 +149,26 @@ class AssignmentOut(StrictSchema):
     status: str
     changed_by_id: int | None
     change_reason: str
+    created_at: datetime
+    company_name_snapshot: str | None
+    department_name_snapshot: str | None
+    position_name_snapshot: str | None
+    manager_name_snapshot: str | None
 
 
-class AssignmentHistoryEntry(AssignmentOut):
-    organization_name: str
-    position_name: str | None
-    manager_name: str | None
+class CompanyAssignmentHistoryPage(StrictSchema):
+    items: list[CompanyAssignmentHistoryEntry]
 
 
-class AssignmentHistoryPage(StrictSchema):
-    items: list[AssignmentHistoryEntry]
+class AssignmentSubmissionOut(StrictSchema):
+    assignment_id: int
+    company_id: int
+    department_id: int
+    position_id: int | None
+    manager_id: int | None
+    effective_from: date
+    effective_to: date | None
+    status: str
+    changed_by_id: int | None
+    change_reason: str
+    result_version: int

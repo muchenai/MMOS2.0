@@ -9,6 +9,10 @@ class Organization(models.Model):
         "self", null=True, blank=True, on_delete=models.PROTECT, related_name="children"
     )
     organization_type = models.CharField(max_length=32, default="DEPARTMENT")
+    company = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="company_departments"
+    )
+    version = models.PositiveIntegerField(default=0)
     status = models.CharField(max_length=16, default="ACTIVE")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -17,6 +21,10 @@ class Organization(models.Model):
         db_table = "organization"
         permissions = [
             ("manage_structure", "维护组织和职位结构"),
+            ("view_companies", "查看公司"),
+            ("create_company", "初始化公司"),
+            ("edit_company", "编辑公司资料"),
+            ("set_company_status", "启停公司"),
             ("view_departments", "查看部门"),
             ("create_department", "新增部门"),
             ("edit_department", "编辑部门资料"),
@@ -33,9 +41,17 @@ class Position(models.Model):
     position_code = models.CharField(max_length=64, unique=True)
     position_name = models.CharField(max_length=128)
     organization = models.ForeignKey(
-        Organization, on_delete=models.PROTECT, related_name="positions"
+        Organization, null=True, blank=True, on_delete=models.PROTECT, related_name="positions"
     )
     position_type = models.CharField(max_length=32, default="REGULAR")
+    company = models.ForeignKey(
+        Organization,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="company_positions",
+    )
+    version = models.PositiveIntegerField(default=0)
     status = models.CharField(max_length=16, default="ACTIVE")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

@@ -65,38 +65,36 @@ def setup_project(admin):
     # Legacy creation still requires a real current PMO assignment; superuser
     # status alone deliberately does not bypass the direct-initiation rule.
     from django.contrib.auth.models import Group
+    from django.utils import timezone
 
-    from modules.hr.services import change_primary_assignment
+    from modules.hr.models import EmploymentAssignment
     from modules.iam.models import RoleProfile, User
     from modules.iam.services import initialize_pmo_policy, link_person
-    from modules.organization.services import save_organization, save_position
 
     administrator = User.objects.get(pk=admin.session["_auth_user_id"])
     administrator_person = Person.objects.create(employee_no="ADMIN", name="PMO管理员")
     link_person(administrator, user_id=administrator.pk, person_id=administrator_person.pk)
-    department = save_organization(
-        administrator,
-        {
-            "organization_name": "测试PMO",
-            "parent_id": None,
-            "status": "ACTIVE",
-        },
+    from modules.organization.models import Organization, Position
+
+    company = Organization.objects.create(
+        organization_code="C", organization_name="公司", organization_type="COMPANY"
     )
-    position = save_position(
-        administrator,
-        {
-            "position_name": "治理",
-            "organization_id": department.pk,
-            "status": "ACTIVE",
-        },
+    department = Organization.objects.create(
+        organization_code="D", organization_name="测试PMO", company=company, parent=company
     )
-    change_primary_assignment(
-        administrator,
-        administrator_person.pk,
-        department.pk,
-        position.pk,
-        None,
-        "测试任职",
+    position = Position.objects.create(position_code="P", position_name="治理", company=company)
+    # 旧项目流程回归使用明确的历史 fixture；不重新启用无版本任职接口。
+    administrator_person.organization, administrator_person.position = department, position
+    administrator_person.company = company
+    administrator_person.save()
+    EmploymentAssignment.objects.create(
+        person=administrator_person,
+        company=company,
+        organization=department,
+        position=position,
+        effective_from=timezone.localdate(),
+        changed_by=administrator,
+        change_reason="测试任职",
     )
     role = RoleProfile.objects.create(group=Group.objects.create(name="测试PMO角色"))
     initialize_pmo_policy(department_id=department.pk, role_id=role.pk, actor=administrator)

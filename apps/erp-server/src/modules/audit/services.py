@@ -30,6 +30,8 @@ SECURITY_ACTIONS = {
 
 # Explicit business fields only; credentials, raw JSON, profiles and payroll are excluded.
 BUSINESS_FIELDS = {
+    "company": {"name", "status", "version"},
+    "company_mapping": {"inventory_digest", "manifest_digest", "changes"},
     "project_quote": {
         "id",
         "project_id",
@@ -87,9 +89,16 @@ BUSINESS_FIELDS = {
     },
     "authorization": {"configuration"},
     "person": {"employee_no", "name", "status"},
-    "department": {"organization_name", "parent_id", "status"},
-    "position": {"position_name", "organization_id", "status"},
-    "assignment": {"organization_id", "position_id", "manager_id"},
+    "department": {"organization_name", "parent_id", "status", "company_id", "version"},
+    "position": {"position_name", "organization_id", "status", "company_id", "version"},
+    "assignment": {
+        "company_id",
+        "organization_id",
+        "position_id",
+        "manager_id",
+        "assignment_id",
+        "assignment_version",
+    },
     "person_link": {"user_id", "person_id"},
     "customer": {"customer_code", "customer_name", "project_prefix", "status"},
     "requirement": {
@@ -211,6 +220,9 @@ BUSINESS_FIELDS = {
     },
 }
 BUSINESS_ACTIONS = {
+    "company.created",
+    "company.updated",
+    "company_mapping.applied",
     "quotation.create",
     "quotation.edit",
     "quotation.submit",

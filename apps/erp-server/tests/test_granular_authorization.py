@@ -10,6 +10,7 @@ from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, connection, transaction
 from django.utils import timezone
 from ninja.errors import HttpError
+from tests.granular_helpers import attach_company_fixture
 
 from granular_helpers import activate_granular_permissions, create_ready_actor, grant_operation
 from modules.hr.models import EmploymentAssignment
@@ -179,6 +180,7 @@ def test_role_and_binding_sources_are_rechecked(ready_actor, source):
 
 def test_department_binding_uses_current_primary_assignment(ready_actor):
     actor, person = ready_actor
+    attach_company_fixture(person)
     bind(person, "annotation.view_project", target_type="department")
     assert decision("business_permission_scope", actor, "annotation.view_project") == "all"
     EmploymentAssignment.objects.filter(person=person).update(effective_to=timezone.localdate())

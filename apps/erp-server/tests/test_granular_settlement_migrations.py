@@ -27,8 +27,17 @@ def test_upgrade_from_each_existing_branch_keeps_project_permissions_and_source_
     latest = executor.loader.graph.leaf_nodes()
     assert ("iam", "0014_register_project_configuration_permissions") in latest
     assert ("iam", "0011_register_settlement_permissions") in executor.loader.graph.nodes
-    common = [("annotation", "0034_requirement_code"), ("iam", "0008_safe_pm_project_scope")]
-    origin = [("annotation", annotation_start), ("iam", iam_start)]
+    # 必须同步回退新增独立分支，避免旧 Person 模型向保留的新 NOT NULL 列插入 NULL。
+    company_baseline = [
+        ("organization", "0003_granular_business_permissions"),
+        ("hr", "0012_merge_permission_runtime"),
+    ]
+    common = [
+        ("annotation", "0034_requirement_code"),
+        ("iam", "0008_safe_pm_project_scope"),
+        *company_baseline,
+    ]
+    origin = [("annotation", annotation_start), ("iam", iam_start), *company_baseline]
     try:
         executor.migrate(common)
         executor = MigrationExecutor(connection)
@@ -146,7 +155,7 @@ def test_upgrade_from_each_existing_branch_keeps_project_permissions_and_source_
         )
         from modules.iam.permission_catalog import BUSINESS_CATALOG
 
-        assert len(BUSINESS_CATALOG) == 86
+        assert len(BUSINESS_CATALOG) == 90
         assert all(row.integration_status == "integrated" for row in BUSINESS_CATALOG.values())
         assert (kept.project_code, kept.customer_id) == ("upgrade-project", customer.pk)
         assert (

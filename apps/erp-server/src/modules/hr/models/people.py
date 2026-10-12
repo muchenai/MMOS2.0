@@ -13,6 +13,14 @@ class Person(models.Model):
     employee_no = models.CharField(max_length=64, unique=True, null=True, blank=True)
     name = models.CharField(max_length=128)
     person_type = models.CharField(max_length=32, default="INTERNAL")
+    company = models.ForeignKey(
+        "organization.Organization",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="company_people",
+    )
+    assignment_version = models.PositiveIntegerField(default=0)
     organization = models.ForeignKey(
         "organization.Organization",
         null=True,
@@ -66,6 +74,18 @@ class Person(models.Model):
 
 class EmploymentAssignment(models.Model):
     assignment_id = models.BigAutoField(primary_key=True)
+    company = models.ForeignKey(
+        "organization.Organization",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="company_assignments",
+    )
+    # NULL 表示历史证据未采集，禁止将当前名称补写为过去名称。
+    company_name_snapshot = models.CharField(max_length=128, null=True, blank=True)
+    department_name_snapshot = models.CharField(max_length=128, null=True, blank=True)
+    position_name_snapshot = models.CharField(max_length=128, null=True, blank=True)
+    manager_name_snapshot = models.CharField(max_length=128, null=True, blank=True)
     person = models.ForeignKey(Person, on_delete=models.PROTECT, related_name="assignments")
     organization = models.ForeignKey("organization.Organization", on_delete=models.PROTECT)
     position = models.ForeignKey(

@@ -210,8 +210,19 @@ def child(origin):
         from modules.iam.use_cases.permission_conversion import converter_coverage
 
         assert BusinessPermissionCutover.objects.get(pk=1).mode == "LEGACY"
-        assert len(BUSINESS_CATALOG) == 86
-        assert not converter_coverage()["missing_operations"]
+        assert len(BUSINESS_CATALOG) == 90
+        coverage = converter_coverage()
+        assert not coverage["missing_operations"]
+        assert len(coverage["implemented_operations"]) == 86
+        assert set(coverage["manual_only_operations"]) == {
+            "organization.view_companies",
+            "organization.create_company",
+            "organization.edit_company",
+            "organization.set_company_status",
+        }
+        assert set(coverage["implemented_operations"]) | set(
+            coverage["manual_only_operations"]
+        ) == set(BUSINESS_CATALOG)
         if origin == "fresh":
             assert (
                 AuthorizationBinding.objects.count()

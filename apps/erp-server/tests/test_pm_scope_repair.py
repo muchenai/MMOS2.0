@@ -5,6 +5,7 @@ from django.apps import apps
 from django.contrib.auth.models import Group, Permission
 from django.db.migrations.loader import MigrationLoader
 from django.utils import timezone
+from tests.granular_helpers import attach_company_fixture
 
 from modules.hr.models import EmploymentAssignment, Person
 from modules.iam.models import (
@@ -45,6 +46,7 @@ def test_repair_pm_scope_keeps_only_own_projects_and_preserves_explicit_grants(s
         EmploymentAssignment.objects.create(
             person=person, organization=department, effective_from=timezone.localdate()
         )
+        attach_company_fixture(person)
         LoginGrant.objects.create(
             user=user, tenant_key="tenant", employee_no=number, display_name=number
         )

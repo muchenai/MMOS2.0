@@ -2,7 +2,6 @@ from functools import partial
 
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
-from django.db.models import F, Q
 from django.shortcuts import get_object_or_404
 from ninja.errors import HttpError
 from pydantic import ValidationError
@@ -27,17 +26,6 @@ def require_people_admin(actor, operation="view_people", *, scopes=None):
         require_business_permission(actor, "hr." + operation)
     elif not actor or not actor.is_active or not actor.has_perm("hr.manage_people"):
         raise PermissionDenied
-
-
-def people_page(actor, *, search="", offset=0, limit=50):
-    require_people_admin(actor)
-    rows = Person.objects.filter(
-        Q(name__icontains=search) | Q(employee_no__icontains=search)
-    ).annotate(position_name=F("position__position_name"))
-    return {
-        "count": rows.count(),
-        "items": list(rows.order_by("person_id")[offset : offset + limit]),
-    }
 
 
 @transaction.atomic

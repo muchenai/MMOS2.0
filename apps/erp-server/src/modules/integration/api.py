@@ -1,6 +1,6 @@
 from ninja import Router, Schema, Status
 
-from erp_server.business import ERRORS
+from erp_server.business import ERRORS, Error
 
 from . import services
 from .dto.directory_review import (
@@ -63,7 +63,8 @@ def resolve_directory_department(
 
 
 @router.post(
-    "feishu/directory/batches/{batch_id}/confirm", response={200: DirectoryBatchOut, **ERRORS}
+    "feishu/directory/batches/{batch_id}/confirm",
+    response={200: DirectoryBatchOut, 503: Error, **ERRORS},
 )
 def confirm_directory_batch(request, batch_id: int):
     batch = services.confirm_directory_batch(request.auth, batch_id)

@@ -56,8 +56,10 @@ def seed(fixtures):
     from django.conf import settings
     from django.contrib.auth.models import Group, Permission
     from django.test import Client
-    from modules.hr.models import Person
-    from modules.hr.services import change_primary_assignment
+
+    from django.utils import timezone
+
+    from modules.hr.models import EmploymentAssignment, Person
     from modules.iam.models import (
         AuthorizationBinding,
         FeishuIdentity,
@@ -206,13 +208,17 @@ def seed(fixtures):
             "status": "ACTIVE",
         },
     )
-    change_primary_assignment(
-        policy_admin,
-        output["pmo"]["person_id"],
-        department.pk,
-        position.pk,
-        None,
-        "隔离验收数据库中的PMO任职",
+    # 明确的历史项目资格 fixture，不调用已退役的无版本任职命令。
+    pmo_person = Person.objects.get(pk=output["pmo"]["person_id"])
+    pmo_person.organization, pmo_person.position = department, position
+    pmo_person.save(update_fields=["organization", "position"])
+    EmploymentAssignment.objects.create(
+        person=pmo_person,
+        organization=department,
+        position=position,
+        effective_from=timezone.localdate(),
+        changed_by=policy_admin,
+        change_reason="隔离验收数据库中的PMO任职",
     )
     pmo_role = RoleProfile.objects.create(group=Group.objects.create(name="合成PMO角色"))
     initialize_pmo_policy(department_id=department.pk, role_id=pmo_role.pk, actor=policy_admin)
@@ -222,7 +228,6 @@ def seed(fixtures):
     # Role selection fixtures exist only in the runner-owned disposable database.
     Person.objects.create(employee_no="ROLE-E2E", name="合成角色人员", employment_status="EMPLOYED")
     # This fixture exists only in the runner-owned disposable database.
-    from django.utils import timezone
     from modules.annotation.models import (
         Customer,
         Project,
@@ -406,6 +411,7 @@ def main(mode, arguments):
 
         call_command("migrate", interactive=False, verbosity=0)
         from django.contrib.auth.models import Group, Permission
+
         from modules.iam.models import (
             AuthorizationBinding,
             BusinessPermissionCutover,
@@ -416,10 +422,19 @@ def main(mode, arguments):
         from modules.iam.use_cases.permission_conversion import converter_coverage
 
         assert BusinessPermissionCutover.objects.get(pk=1).mode == "LEGACY"
-        assert len(BUSINESS_CATALOG) == 86
+        assert len(BUSINESS_CATALOG) == 90
         coverage = converter_coverage()
         assert not coverage["missing_operations"]
-        assert set(coverage["implemented_operations"]) == set(BUSINESS_CATALOG)
+        assert len(coverage["implemented_operations"]) == 86
+        assert set(coverage["manual_only_operations"]) == {
+            "organization.view_companies",
+            "organization.create_company",
+            "organization.edit_company",
+            "organization.set_company_status",
+        }
+        assert set(coverage["implemented_operations"]) | set(
+            coverage["manual_only_operations"]
+        ) == set(BUSINESS_CATALOG)
         assert all(row.integration_status == "integrated" for row in BUSINESS_CATALOG.values())
         assert all(
             Permission.objects.filter(
@@ -436,7 +451,7 @@ def main(mode, arguments):
             == 0
         )
         print(
-            "Fresh migrated origin: default LEGACY, exact business catalog 86, "
+            "Fresh migrated origin: default LEGACY, exact business catalog 90 (4 manual-only), "
             "no generated roles/bindings/scopes",
             flush=True,
         )

@@ -1,209 +1,124 @@
-"""人员主任职的唯一写入口。"""
+"""人员主任职的唯一事务写入口，强制公司命令及授权预览。"""
 
-from datetime import date
-
-from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from ninja.errors import HttpError
 
-from modules.audit.services import record_business_operation
-from modules.hr.models import EmploymentAssignment, Person, PersonLifecycleHistory, PersonnelChange
-from modules.organization.models import Organization, Position
+from modules.audit import services as audit
 from modules.organization.services import lock_structure_mutation
 
-
-def _require_assignment_admin(actor, operation):
-    from modules.iam.services import business_permissions_enabled, require_business_permission
-
-    if business_permissions_enabled():
-        require_business_permission(actor, "hr." + operation)
-    elif not actor or not actor.is_active or not actor.has_perm("hr.manage_assignment"):
-        raise PermissionDenied
+from ..models import EmploymentAssignment, Person, PersonnelChange
+from ..types import AssignmentCommand
+from .assignment_preview import command_data, command_digest, current_for_change, validate_preview
+from .assignment_validation import assignment_ids, target_resources
 
 
-def _assignment_snapshot(assignment):
-    return {
-        "organization_id": assignment.organization_id,
-        "position_id": assignment.position_id,
-        "manager_id": assignment.manager_id,
-    }
+@transaction.atomic
+def change_primary_assignment(actor, person_id, command: AssignmentCommand, *, preview_token=""):
+    from modules.iam.services import advance_authorization_revision
 
-
-def _replace_primary_assignment(
-    person, organization, position, manager, *, effective_date, actor=None, reason=""
-):
-    if organization is None or organization.status != "ACTIVE":
-        raise HttpError(422, "部门不存在或已停用")
-    if position and (position.status != "ACTIVE" or position.organization_id != organization.pk):
-        raise HttpError(422, "职位不属于当前部门或已停用")
-    if manager and (manager.pk == person.pk or manager.status != "ACTIVE"):
-        raise HttpError(422, "主管无效")
-    current = (
-        EmploymentAssignment.objects.select_for_update()
-        .filter(person=person, is_primary=True, status="ACTIVE", effective_to__isnull=True)
+    lock_structure_mutation()
+    data = command_data(actor, person_id, command)
+    person = get_object_or_404(Person.objects.select_for_update(), pk=person_id)
+    today = timezone.localdate()
+    current = current_for_change(person, today)
+    digest = command_digest(actor, data)
+    receipt = (
+        PersonnelChange.objects.select_related("assignment")
+        .filter(person=person, idempotency_key=data["idempotency_key"])
         .first()
     )
-    before = _assignment_snapshot(current) if current else {}
-    after = {
-        "organization_id": organization.pk,
-        "position_id": position.pk if position else None,
-        "manager_id": manager.pk if manager else None,
-    }
-    if current and before == after:
-        return current
-    if current:
-        current.status = "CLOSED"
-        current.effective_to = effective_date  # exclusive end date
-        current.save(update_fields=["status", "effective_to", "updated_at"])
-    assignment = EmploymentAssignment.objects.create(
-        person=person,
-        organization=organization,
-        position=position,
-        manager=manager,
-        employment_type=person.employment_type,
-        job_level=person.job_level,
-        effective_from=effective_date,
-        changed_by=actor,
-        change_reason=reason,
+    if receipt:
+        if receipt.request_digest != digest:
+            raise HttpError(409, "幂等键已经用于不同的任职命令")
+        if (
+            receipt.assignment_id is None
+            or receipt.assignment.person_id != person.pk
+            or receipt.status not in {"APPLIED", "UNCHANGED"}
+            or receipt.result_version is None
+            or receipt.result_version > person.assignment_version
+        ):
+            raise HttpError(409, "任职幂等结果不完整，请先核实")
+        return receipt.assignment
+    if person.assignment_version != data["expected_version"]:
+        raise HttpError(409, "任职已更新，请重新加载后编辑")
+    company, department, position, manager = target_resources(person, data)
+    validate_preview(actor, person, data, preview_token)
+    before = assignment_ids(current) if current else {}
+    after = dict(
+        company_id=company.pk,
+        organization_id=department.pk,
+        position_id=position.pk if position else None,
+        manager_id=manager.pk if manager else None,
     )
-    person.organization = organization
-    person.position = position
-    person.manager = manager
-    person.save(update_fields=["organization", "position", "manager", "updated_at"])
-    if actor:
-        record_business_operation(
+    changed = current is None or before != after
+    if changed:
+        if current:
+            current.status = "CLOSED"
+            current.effective_to = today  # 排他结束日；同日调整保持 ID/创建时间顺序。
+            current.save(update_fields=["status", "effective_to", "updated_at"])
+        assignment = EmploymentAssignment.objects.create(
+            person=person,
+            company=company,
+            organization=department,
+            position=position,
+            manager=manager,
+            employment_type=person.employment_type,
+            job_level=person.job_level,
+            effective_from=today,
+            changed_by=actor,
+            change_reason=data["reason"],
+            company_name_snapshot=company.organization_name,
+            department_name_snapshot=department.organization_name,
+            position_name_snapshot=position.position_name if position else None,
+            manager_name_snapshot=manager.name if manager else None,
+        )
+        person.organization, person.position, person.manager = department, position, manager
+        person.assignment_version += 1
+        person.save(
+            update_fields=[
+                "organization",
+                "position",
+                "manager",
+                "assignment_version",
+                "updated_at",
+            ]
+        )
+        advance_authorization_revision()
+        audit.record_business_operation(
             actor=actor,
             action="assignment.changed",
             object_type="assignment",
             object_id=person.pk,
-            before=before,
-            after=after,
-            reason=reason,
+            before={**before, "assignment_version": data["expected_version"]},
+            after={
+                **after,
+                "assignment_id": assignment.pk,
+                "assignment_version": person.assignment_version,
+            },
+            reason=data["reason"],
         )
+    else:
+        assignment = current
+    PersonnelChange.objects.create(
+        person=person,
+        assignment=assignment,
+        idempotency_key=data["idempotency_key"],
+        request_digest=digest,
+        result_version=person.assignment_version,
+        status="APPLIED" if changed else "UNCHANGED",
+        details={
+            "source": "MANUAL_ASSIGNMENT",
+            "actor_id": actor.pk,
+            "before": before,
+            "after": after,
+            "reason": data["reason"],
+        },
+    )
     return assignment
 
 
-@transaction.atomic
-def change_primary_assignment(actor, person_id, organization_id, position_id, manager_id, reason):
-    lock_structure_mutation()
-    _require_assignment_admin(actor, "change_primary_assignment")
-    reason = str(reason).strip()
-    if not reason or len(reason) > 1000:
-        raise HttpError(422, "请填写不超过 1000 字的调整原因")
-    person = get_object_or_404(Person.objects.select_for_update(), pk=person_id)
-    if person.status != "ACTIVE":
-        raise HttpError(409, "仅在职人员可调整任职")
-    organization = get_object_or_404(Organization, pk=organization_id)
-    position = get_object_or_404(Position, pk=position_id) if position_id else None
-    manager = get_object_or_404(Person, pk=manager_id) if manager_id else None
-    return _replace_primary_assignment(
-        person,
-        organization,
-        position,
-        manager,
-        effective_date=date.today(),
-        actor=actor,
-        reason=reason,
-    )
-
-
-def assignment_history(actor, person_id):
-    _require_assignment_admin(actor, "view_assignment_history")
-    get_object_or_404(Person.objects.only("person_id"), pk=person_id)
-    return list(
-        EmploymentAssignment.objects.filter(person_id=person_id, is_primary=True)
-        .select_related("organization", "position", "manager", "changed_by")
-        .order_by("-assignment_id")
-        .values(
-            "assignment_id",
-            "organization_id",
-            "organization__organization_name",
-            "position_id",
-            "position__position_name",
-            "manager_id",
-            "manager__name",
-            "effective_from",
-            "effective_to",
-            "status",
-            "changed_by_id",
-            "change_reason",
-        )
-    )
-
-
-def assignment_options(actor, *, organization_id=None):
-    """Action-qualified IDs/names only; never implies full master-data read access."""
-    from django.db.models import F
-
-    from modules.organization.services import department_options
-
-    _require_assignment_admin(actor, "change_primary_assignment")
-    positions = Position.objects.filter(status="ACTIVE", organization__status="ACTIVE")
-    if organization_id is not None:
-        positions = positions.filter(organization_id=organization_id)
-    return {
-        "departments": department_options(actor),
-        "positions": list(
-            positions.order_by("position_id").values(id=F("position_id"), name=F("position_name"))
-        ),
-        "managers": list(
-            Person.objects.filter(status="ACTIVE")
-            .order_by("person_id")
-            .values("name", id=F("person_id"))
-        ),
-    }
-
-
-@transaction.atomic
 def apply_assignment_approval(payload: dict):
-    lock_structure_mutation()
-    approval_type = str(payload.get("approval_type", "")).upper()
-    if approval_type not in {"POSITION_TRANSFER", "DEPARTMENT_TRANSFER"}:
-        raise ValueError("assignment approval type is required")
-    person = Person.objects.select_for_update().get(
-        employee_no=str(payload.get("employee_no", "")).strip()
-    )
-    instance_code = str(payload.get("instance_code", "")).strip()
-    existing = PersonnelChange.objects.filter(details__instance_code=instance_code).first()
-    if existing:
-        return existing
-    organization = (
-        Organization.objects.get(pk=payload["organization_id"])
-        if payload.get("organization_id")
-        else person.organization
-    )
-    position = (
-        Position.objects.get(pk=payload["position_id"])
-        if payload.get("position_id")
-        else person.position
-    )
-    today = date.fromisoformat(payload.get("effective_date", date.today().isoformat()))
-    if today != date.today():
-        raise ValueError("assignment_effective_date_not_today")
-    _replace_primary_assignment(
-        person,
-        organization,
-        position,
-        person.manager,
-        effective_date=today,
-        reason=f"飞书审批 {instance_code}",
-    )
-    change = PersonnelChange.objects.create(
-        status="APPROVED",
-        details={
-            "instance_code": instance_code,
-            "person_id": person.pk,
-            "change_type": approval_type,
-        },
-    )
-    PersonLifecycleHistory.objects.create(
-        status="RECORDED",
-        details={
-            "person_id": person.pk,
-            "event_type": approval_type,
-            "effective_date": today.isoformat(),
-            "source_instance_code": instance_code,
-        },
-    )
-    return change
+    """旧标准化载荷不具备验签来源及 ID 映射，不允许写入任职。"""
+    raise HttpError(503, "任职审批自动生效尚未开放，需完成可信来源与映射核验")

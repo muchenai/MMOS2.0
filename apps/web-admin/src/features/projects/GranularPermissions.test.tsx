@@ -46,8 +46,8 @@ const person: Schema["PersonOut"] = {
   person_id: 1, employee_no: "E1", name: "员工", status: "ACTIVE", person_type: "INTERNAL",
   organization_id: null, position_id: null, position_name: null, employment_status: null, manager_id: null,
 };
-const department: Schema["OrganizationOut"] = { organization_id: 1, organization_code: "D1", organization_name: "部门甲", organization_type: "DEPARTMENT", parent_id: null, status: "ACTIVE" };
-const position: Schema["PositionOut"] = { position_id: 1, position_code: "P1", position_name: "职位甲", position_type: "STAFF", organization_id: 1, status: "ACTIVE" };
+const department: Schema["OrganizationOut"] = { organization_id: 1, organization_code: "D1", organization_name: "部门甲", organization_type: "DEPARTMENT", parent_id: 10, status: "ACTIVE", company_id: 10, company_name: "重庆沐晨人工智能科技有限公司", version: 0 };
+const position: Schema["PositionOut"] = { position_id: 1, position_code: "P1", position_name: "职位甲", position_type: "STAFF", organization_id: null, status: "ACTIVE", company_id: 10, company_name: "重庆沐晨人工智能科技有限公司", version: 0 };
 const baseState: Schema["AuthorizationState"] = { revision: 1, notice: "目录接入", catalog: [], roles: [], bindings: [], exceptions: [], people: [], departments: [], positions: [], legacy: [], events: [] };
 function mount(node: React.ReactNode) { return render(<AppProviders>{node}</AppProviders>); }
 function page(path: string, operations: Record<string, boolean>) { return <BusinessPages path={path} capabilities={{ ...caps, operations }} navigate={vi.fn()} userId={1} />; }
@@ -60,7 +60,7 @@ beforeEach(() => {
     if (path.endsWith("/people")) return ok({ count: 1, items: [person] });
     if (path.endsWith("/departments")) return ok([department]);
     if (path.endsWith("/positions")) return ok([position]);
-    if (path.endsWith("/department-options")) return ok([{ id: 1, name: "部门甲" }]);
+    if (path.endsWith("/department-options")) return ok([{ id: 10, name: "重庆沐晨人工智能科技有限公司", company_id: 10, kind: "COMPANY", version: 0 }, { id: 1, name: "部门甲", company_id: 10, kind: "DEPARTMENT", version: 0 }]);
     return ok({ count: 0, items: [] });
   });
 });
@@ -286,11 +286,11 @@ it.each(["people", "organization"])("closes the %s editor and signals a capabili
 });
 it("does not fetch assignment history or full organization lists for an assignment-only editor", async () => {
   const original = get.getMockImplementation()!;
-  get.mockImplementation((path: string) => path.endsWith("/assignment-options") ? Promise.resolve(ok({ departments: [{ id: 1, name: "最小部门" }], positions: [], managers: [] })) : path.endsWith("/people") ? original(path) : Promise.resolve(forbidden()));
+  get.mockImplementation((path: string) => path.endsWith("/assignment-options") ? Promise.resolve(ok({ company_id: 1, company_name: "公司", assignment_version: 0, departments: [{ id: 1, name: "最小部门", code: "D1", version: 1 }], positions: [], managers: [] })) : path.endsWith("/people") ? original(path) : Promise.resolve(forbidden()));
   mount(page("/people", { "hr.view_people": true, "hr.change_primary_assignment": true }));
   fireEvent.click(await screen.findByRole("button", { name: "任职管理" }));
   expect(await screen.findByLabelText("主管")).toBeInTheDocument();
-  await waitFor(() => expect(screen.getByRole("button", { name: "保存任职" })).toBeEnabled());
+  await waitFor(() => expect(screen.getByRole("button", { name: "预览变更影响" })).toBeEnabled());
   expect(screen.queryByRole("columnheader", { name: "生效日期" })).not.toBeInTheDocument();
   expect(get.mock.calls.some(([path]) => /\/assignments$|\/departments$|\/positions$/.test(path))).toBe(false);
 });
@@ -300,8 +300,8 @@ it("edits department data without sending hierarchy or status", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "编辑部门" }));
   expect(screen.queryByLabelText("上级部门")).not.toBeInTheDocument();
   expect(within(screen.getByRole("dialog")).queryByLabelText("状态")).not.toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText("部门名称"), { target: { value: "新名称" } });
+  fireEvent.change(await screen.findByLabelText("部门名称"), { target: { value: "新名称" } });
   await waitFor(() => expect(screen.getByRole("button", { name: /^保\s*存$/ })).toBeEnabled());
   fireEvent.click(screen.getByRole("button", { name: /^保\s*存$/ }));
-  await waitFor(() => expect(patch).toHaveBeenCalledWith("/api/v1/organization/departments/{organization_id}", { params: { path: { organization_id: 1 } }, body: { organization_name: "新名称" } }));
+  await waitFor(() => expect(patch).toHaveBeenCalledWith("/api/v1/organization/departments/{organization_id}", { params: { path: { organization_id: 1 } }, body: { name: "新名称", company_id: 10, expected_version: 0 } }));
 });

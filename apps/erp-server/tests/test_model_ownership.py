@@ -9,9 +9,24 @@ from django.db.migrations.state import ModelState
 from django.db.migrations.writer import MigrationWriter
 from tests.architecture.ownership_manifest import BASELINE, OWNERSHIP
 
-# V1 authorizes these additive fields only. Every frozen original field and
+# Approved V1/P1 work authorizes these additive fields only. Every frozen original field and
 # migration still must match; unrelated additions/removals remain a failure.
 V1_ADDITIONS = {
+    "PersonnelChange": {
+        "person",
+        "assignment",
+        "idempotency_key",
+        "request_digest",
+        "result_version",
+    },
+    "Person": {"company", "assignment_version"},
+    "EmploymentAssignment": {
+        "company",
+        "company_name_snapshot",
+        "department_name_snapshot",
+        "position_name_snapshot",
+        "manager_name_snapshot",
+    },
     "ProjectQuote": {
         "previous_quote",
         "submit_idempotency_key",

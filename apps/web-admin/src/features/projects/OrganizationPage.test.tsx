@@ -7,44 +7,42 @@ import { OrganizationPage } from "./OrganizationPage";
 const { get, post, patch } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PATCH: patch } }));
 const ok = (data: unknown) => ({ data, response: new Response() });
+const capabilities = { ...legacyCapabilities, permissions_mode: "GRANULAR" as const, operations: Object.fromEntries(["view_departments", "view_positions", "create_department", "create_position", "set_department_status", "set_position_status"].map((action) => [`organization.${action}`, true])) };
 
 beforeEach(() => {
-  get.mockImplementation((path: string) => Promise.resolve(ok((path.endsWith("/departments") || path.endsWith("/department-options")) ? [] : [])));
+  vi.resetAllMocks();
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/department-options") ? [{ id: 1, name: "本公司", company_id: 1, kind: "COMPANY", version: 0 }] : [])));
   post.mockResolvedValue(ok({ organization_id: 1 }));
 });
 
 it("creates a department through the generated organization route", async () => {
-  render(<AppProviders><OrganizationPage capabilities={{ ...legacyCapabilities, manage_organization: true }} /></AppProviders>);
+  render(<AppProviders><OrganizationPage capabilities={capabilities} /></AppProviders>);
   fireEvent.click(await screen.findByRole("button", { name: "新建部门" }));
-  fireEvent.change(screen.getByRole("textbox", { name: "部门名称" }), { target: { value: "财务部" } });
+  fireEvent.change(await screen.findByRole("textbox", { name: "部门名称" }), { target: { value: "财务部" } });
   await waitFor(() => expect(screen.getByRole("button", { name: /^保\s*存$/ })).toBeEnabled());
   fireEvent.click(screen.getByRole("button", { name: /^保\s*存$/ }));
-  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/organization/departments", { body: { organization_name: "财务部", parent_id: null, status: "ACTIVE" } }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/organization/departments", { body: { name: "财务部", parent_id: 1, company_id: 1, status: "ACTIVE" } }));
 });
 
-it("shows all positions independently of the department tab and supports explicit department filtering", async () => {
+it("shows company positions regardless of the selected department without department filtering", async () => {
   window.history.replaceState(null, "", "/organization?department=9");
   try {
-    get.mockImplementation((path: string) => Promise.resolve(ok((path.endsWith("/departments") || path.endsWith("/department-options")) ? [
-      { id: 9, name: "研发部", organization_id: 9, organization_code: "D9", organization_name: "研发部", parent_id: null, status: "ACTIVE" },
-      { id: 10, name: "销售部", organization_id: 10, organization_code: "D10", organization_name: "销售部", parent_id: null, status: "ACTIVE" },
+    get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/department-options") ? [{ id: 1, name: "本公司", company_id: 1, kind: "COMPANY", version: 0 }] : path.endsWith("/departments") ? [
+      { id: 9, name: "研发部", organization_id: 9, organization_code: "D9", organization_name: "研发部", parent_id: 1, company_id: 1, company_name: "本公司", status: "ACTIVE", version: 0 },
+      { id: 10, name: "销售部", organization_id: 10, organization_code: "D10", organization_name: "销售部", parent_id: 1, company_id: 1, company_name: "本公司", status: "ACTIVE", version: 0 },
     ] : [
-      { position_id: 1, position_code: "P1", position_name: "工程师", organization_id: 9, status: "ACTIVE" },
-      { position_id: 2, position_code: "P2", position_name: "销售", organization_id: 10, status: "ACTIVE" },
+      { position_id: 1, position_code: "P1", position_name: "工程师", organization_id: null, company_id: 1, company_name: "本公司", status: "ACTIVE", version: 0 },
+      { position_id: 2, position_code: "P2", position_name: "销售", organization_id: null, company_id: 1, company_name: "本公司", status: "ACTIVE", version: 0 },
     ])));
-    render(<AppProviders><OrganizationPage capabilities={{ ...legacyCapabilities, manage_organization: true }} /></AppProviders>);
+    render(<AppProviders><OrganizationPage capabilities={capabilities} /></AppProviders>);
     expect((await screen.findAllByText("启用"))[0].closest(".erp-value-tag")).not.toBeNull();
     fireEvent.click(await screen.findByRole("tab", { name: "职位" }));
     expect(screen.getByText("工程师")).toBeInTheDocument();
     expect(screen.getByText("销售")).toBeInTheDocument();
-    fireEvent.mouseDown(screen.getByRole("combobox", { name: "筛选所属部门" }));
-    fireEvent.click(document.querySelector('.ant-select-item-option[title="研发部"]')!);
-    await waitFor(() => expect(screen.queryByText("销售")).not.toBeInTheDocument());
-    expect(screen.getByText("工程师")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /^重\s*置$/ }));
-    expect(screen.getByText("销售")).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "筛选所属部门" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "新建职位" }));
-    await waitFor(() => expect(screen.getByRole("combobox", { name: "所属部门" }).closest(".ant-select")).toHaveTextContent("研发部"));
+    expect(await screen.findByText("本公司", { selector: ".ant-modal span" })).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "所属部门" })).not.toBeInTheDocument();
   } finally {
     window.history.replaceState(null, "", "/");
   }

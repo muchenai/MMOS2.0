@@ -36,21 +36,40 @@ def admin_client(settings):
 
 
 def test_assignment_api_returns_history_and_current_person_fields(admin_client):
-    department = Organization.objects.create(organization_code="D1", organization_name="研发部")
-    position = Position.objects.create(
-        position_code="P1", position_name="工程师", organization=department
+    from tests.granular_helpers import activate_granular_permissions
+
+    activate_granular_permissions()
+    company = Organization.objects.create(
+        organization_code="C1", organization_name="公司", organization_type="COMPANY"
     )
-    person = Person.objects.create(employee_no="E1", name="张三")
+    department = Organization.objects.create(
+        organization_code="D1", organization_name="研发部", company=company, parent=company
+    )
+    position = Position.objects.create(position_code="P1", position_name="工程师", company=company)
+    person = Person.objects.create(employee_no="E1", name="张三", company=company)
+    data = {
+        "company_id": company.pk,
+        "department_id": department.pk,
+        "position_id": position.pk,
+        "expected_version": 0,
+        "idempotency_key": "initial",
+        "reason": "首次任职",
+    }
+    preview = admin_client.post(
+        f"/api/v1/hr/people/{person.pk}/assignments/preview", data, content_type="application/json"
+    )
+    assert preview.status_code == 200, preview.content
     response = admin_client.post(
         f"/api/v1/hr/people/{person.pk}/assignments",
-        {"organization_id": department.pk, "position_id": position.pk, "reason": "首次任职"},
+        {**data, "preview_token": preview.json()["preview_token"]},
         content_type="application/json",
     )
     assert response.status_code == 200, response.content
-    assert response.json()["organization_id"] == department.pk
+    assert response.json()["department_id"] == department.pk
+    assert response.json()["result_version"] == 1
     history = admin_client.get(f"/api/v1/hr/people/{person.pk}/assignments")
     assert history.status_code == 200, history.content
-    assert history.json()["items"][0]["organization_name"] == "研发部"
+    assert history.json()["items"][0]["department_name_snapshot"] == "研发部"
     people = admin_client.get("/api/v1/hr/people")
     assert people.status_code == 200, people.content
     assert people.json()["items"][0]["position_id"] == position.pk
@@ -99,15 +118,27 @@ def test_directory_preview_api_serializes_review_items(admin_client):
     assert response.json()["items"][0]["decision"] == "REVIEW"
 
 
-def test_legacy_partial_master_updates_preserve_omitted_status_and_parent(admin_client):
-    parent = Organization.objects.create(organization_code="parent", organization_name="parent")
+def test_partial_master_updates_preserve_omitted_status_and_parent(admin_client):
+    from tests.granular_helpers import activate_granular_permissions
+
+    activate_granular_permissions()
+    company = Organization.objects.create(
+        organization_code="C", organization_name="公司", organization_type="COMPANY"
+    )
+    parent = Organization.objects.create(
+        organization_code="parent", organization_name="parent", company=company, parent=company
+    )
     department = Organization.objects.create(
-        organization_code="inactive", organization_name="before", parent=parent, status="INACTIVE"
+        organization_code="inactive",
+        organization_name="before",
+        parent=parent,
+        status="INACTIVE",
+        company=company,
     )
     person = Person.objects.create(employee_no="partial", name="before", status="INACTIVE")
     response = admin_client.patch(
         f"/api/v1/organization/departments/{department.pk}",
-        {"organization_name": "changed"},
+        {"name": "changed", "company_id": company.pk, "expected_version": 0},
         content_type="application/json",
     )
     assert response.status_code == 200, response.content

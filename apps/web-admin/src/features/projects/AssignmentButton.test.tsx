@@ -8,10 +8,94 @@ vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }))
 const ok = (data: unknown) => ({ data, response: new Response() });
 
 it("loads assignment context without requesting over 100 people", async () => {
-  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/assignments") ? { person_id: 7, items: [] } : { departments: [], positions: [], managers: [] })));
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/assignments") ? { items: [] } : { company_id: 1, company_name: "公司", assignment_version: 0, departments: [], positions: [], managers: [] })));
   render(<AppProviders><AssignmentButton person={{ id: 7, name: "员工" }} canHistory canChange /></AppProviders>);
   fireEvent.click(screen.getByRole("button", { name: "任职管理" }));
   expect(await screen.findByRole("dialog", { name: /员工 · 任职管理/ })).toBeInTheDocument();
-  await screen.findByRole("button", { name: "保存任职" });
+  await screen.findByRole("button", { name: "预览变更影响" });
   await waitFor(() => expect(get.mock.calls.some(([path, request]) => String(path) === "/api/v1/hr/people" && request?.params?.query?.limit > 100)).toBe(false));
+});
+
+it("previews before confirming and preserves the exact command on a failed confirmation retry", async () => {
+  get.mockClear();
+  post.mockReset();
+  const changed = vi.fn();
+  get.mockResolvedValue(ok({ company_id: 1, company_name: "公司", assignment_version: 3,
+    departments: [{ id: 2, name: "研发部", code: "D2", version: 1 }], positions: [], managers: [] }));
+  post.mockResolvedValueOnce(ok({ person_id: 7, assignment_version: 3, authorization_revision: 8, preview_token: "signed-preview",
+    before: { company_id: null, department_id: null, position_id: null, manager_id: null },
+    after: { company_id: 1, department_id: 2, position_id: null, manager_id: null },
+    operations_before: [], operations_after: [], potential_permissions: [], login_ready: false,
+  })).mockResolvedValueOnce({ error: { detail: "版本冲突" }, response: new Response(null, { status: 409 }) }).mockResolvedValueOnce(ok({ result_version: 4 }));
+  render(<AppProviders><AssignmentButton person={{ id: 7, name: "员工" }} canHistory={false} canChange onChanged={changed} /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "任职管理" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "预览变更影响" })).toBeEnabled());
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "部门" }));
+  fireEvent.click(await screen.findByText("研发部"));
+  fireEvent.change(screen.getByRole("textbox", { name: "变更原因" }), { target: { value: "调岗" } });
+  fireEvent.click(screen.getByRole("button", { name: "预览变更影响" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "确认变更" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "确认变更" }));
+  await screen.findByText(/版本冲突/);
+  expect(post).toHaveBeenCalledTimes(2);
+  expect(post.mock.calls.map(([path]) => path)).toEqual([
+    "/api/v1/hr/people/{person_id}/assignments/preview", "/api/v1/hr/people/{person_id}/assignments",
+  ]);
+  expect(changed).not.toHaveBeenCalled();
+  expect(screen.getByRole("dialog")).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole("button", { name: /确认变更/ })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: /确认变更/ }));
+  await waitFor(() => expect(changed).toHaveBeenCalledOnce());
+  const command = post.mock.calls[0][1].body;
+  expect(command).toEqual({ company_id: 1, department_id: 2, position_id: null, manager_id: null, expected_version: 3, idempotency_key: expect.any(String), reason: "调岗" });
+  expect(post.mock.calls[0][0]).toBe("/api/v1/hr/people/{person_id}/assignments/preview");
+  expect(post.mock.calls[1][1].body).toEqual({ ...command, preview_token: "signed-preview" });
+  expect(post.mock.calls[2][1].body).toEqual(post.mock.calls[1][1].body);
+});
+
+it("loads a person's company context and requires an impact preview before saving", async () => {
+  get.mockClear();
+  post.mockClear();
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/assignments") ? { items: [] } : {
+    company_id: 1, company_name: "重庆沐晨人工智能科技有限公司", assignment_version: 3,
+    departments: [{ id: 2, name: "研发部", code: "D2", version: 1 }],
+    positions: [{ id: 4, name: "工程师", code: "P4", version: 1 }], managers: [],
+  })));
+  render(<AppProviders><AssignmentButton person={{ id: 7, name: "员工" }} canHistory canChange /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "任职管理" }));
+  expect(await screen.findByText("重庆沐晨人工智能科技有限公司")).toBeInTheDocument();
+  expect(get).toHaveBeenCalledWith("/api/v1/hr/assignment-options", expect.objectContaining({ params: { query: { person_id: 7, search: "", limit: 100 } } }));
+  expect(await screen.findByRole("button", { name: "预览变更影响" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "确认变更" })).not.toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
+});
+
+it("keeps a company position on department changes and invalidates a preview when edited", async () => {
+  post.mockReset();
+  const context = { company_id: 1, company_name: "公司", assignment_version: 0,
+    departments: [{ id: 2, name: "研发部", code: "D2", version: 1 }, { id: 3, name: "质量部", code: "D3", version: 1 }],
+    positions: [{ id: 4, name: "工程师", code: "P4", version: 1 }], managers: [] };
+  get.mockResolvedValue(ok(context));
+  post.mockResolvedValue(ok({ person_id: 7, assignment_version: 0, authorization_revision: 1, preview_token: "preview",
+    before: { company_id: null, department_id: null, position_id: null, manager_id: null },
+    after: { company_id: 1, department_id: 2, position_id: 4, manager_id: null },
+    operations_before: [], operations_after: [], potential_permissions: [], login_ready: false }));
+  render(<AppProviders><AssignmentButton person={{ id: 7, name: "员工" }} canHistory={false} canChange /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "任职管理" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "预览变更影响" })).toBeEnabled());
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "职位" }));
+  fireEvent.click(await screen.findByText("工程师"));
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "部门" }));
+  fireEvent.click(await screen.findByText("研发部"));
+  fireEvent.change(screen.getByRole("textbox", { name: "变更原因" }), { target: { value: "调岗" } });
+  fireEvent.click(screen.getByRole("button", { name: "预览变更影响" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: /确认变更/ })).toBeEnabled());
+  expect(post.mock.calls[0][1].body.position_id).toBe(4);
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "部门" }));
+  fireEvent.click(await screen.findByText("质量部"));
+  expect(screen.queryByRole("button", { name: /确认变更/ })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "预览变更影响" }));
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+  expect(post.mock.calls[1][1].body).toEqual({ ...post.mock.calls[0][1].body, department_id: 3, idempotency_key: expect.any(String) });
+  expect(post.mock.calls[1][1].body.idempotency_key).not.toBe(post.mock.calls[0][1].body.idempotency_key);
 });

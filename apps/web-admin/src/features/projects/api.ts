@@ -272,13 +272,15 @@ export const api = {
       : result(erpApi.POST("/api/v1/hr/people", { body })),
   updatePerson: (person_id: number, body: Schema["PersonUpdateInput"]) =>
     result(erpApi.PATCH("/api/v1/hr/people/{person_id}", { params: { path: { person_id } }, body })),
-  assignmentOptions: (signal: AbortSignal, organization_id?: number) =>
-    result(erpApi.GET("/api/v1/hr/assignment-options", { params: { query: { organization_id } }, signal })),
+  assignmentOptions: (person_id: number, signal: AbortSignal, search = "") =>
+    result(erpApi.GET("/api/v1/hr/assignment-options", { params: { query: { person_id, search, limit: 100 } }, signal })),
   departmentOptions: (signal: AbortSignal) =>
     result(erpApi.GET("/api/v1/organization/department-options", { signal })),
   assignmentHistory: (person_id: number, signal: AbortSignal) =>
     result(erpApi.GET("/api/v1/hr/people/{person_id}/assignments", { params: { path: { person_id } }, signal })),
-  changeAssignment: (person_id: number, body: Schema["AssignmentInput"]) =>
+  previewAssignment: (person_id: number, body: Schema["CompanyAssignmentInput"]) =>
+    result(erpApi.POST("/api/v1/hr/people/{person_id}/assignments/preview", { params: { path: { person_id } }, body })),
+  changeAssignment: (person_id: number, body: Schema["CompanyAssignmentSubmitInput"]) =>
     result(erpApi.POST("/api/v1/hr/people/{person_id}/assignments", { params: { path: { person_id } }, body })),
   departments: (signal: AbortSignal) =>
     result(erpApi.GET("/api/v1/organization/departments", { signal })),

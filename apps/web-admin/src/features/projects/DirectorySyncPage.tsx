@@ -49,7 +49,7 @@ export function DirectorySyncPage({ navigate }: { navigate: (path: string) => vo
   const run = (work: () => Promise<Batch>) => void mutation.run(work, (updated) => { setSelectedId(updated.id); setReview(undefined); refresh(); });
   return <EntityListPage title="飞书通讯录导入" actions={<Space><Button type="primary" loading={mutation.pending} onClick={() => run(api.requestDirectoryBatch)}>发起导入</Button></Space>}>
     <Alert type="info" title="读取飞书后可按同租户唯一工号，为人员主库中启用的员工自动建立飞书登录关联。部门与任职差异仍需人工核对。" style={{ marginBottom: 16 }} />
-    {mutation.error && <Alert type="error" title={mutation.error.message} style={{ marginBottom: 16 }} />}
+    {mutation.error && !selectedId && <Alert type="error" title={mutation.error.message} style={{ marginBottom: 16 }} />}
     {!list.data ? <ResourceState error={list.error} reload={list.reload} /> : <Table onRow={(row) => clickableRow(() => { setPeoplePage(1); setActivePreviewTab("departments"); setSelectedId(row.id); })} rowKey="id" dataSource={list.data} pagination={false} columns={[
       { title: "批次", dataIndex: "id", render: (value: number) => <CodeValue value={value} /> }, { title: "创建时间", dataIndex: "created_at", render: (value: string) => <DateTimeValue value={value} /> },
       { title: "类型", dataIndex: "mode", render: (value: string) => <EnumTag domain="directoryMode" value={value} /> },
@@ -57,6 +57,7 @@ export function DirectorySyncPage({ navigate }: { navigate: (path: string) => vo
       { title: "操作", render: (_, row: Batch) => <Button onClick={() => { setPeoplePage(1); setActivePreviewTab("departments"); setSelectedId(row.id); }}>查看预览</Button> },
     ]} />}
     {selectedId && <Modal open title={`导入批次 #${selectedId}`} width={980} footer={null} onCancel={() => setSelectedId(undefined)} destroyOnHidden>
+      {mutation.error && !review && <Alert type="error" title={mutation.error.message} style={{ marginBottom: 16 }} />}
       {!batch ? <ResourceState error={detail.error} reload={detail.reload} /> : <>
         <Descriptions size="small" column={2} items={[{ key: "status", label: "状态", children: <EnumTag domain="directoryBatch" value={batch.status} /> }, { key: "mode", label: "类型", children: <EnumTag domain="directoryMode" value={batch.mode} /> }, { key: "scope", label: "读取范围", children: <pre>{JSON.stringify(batch.scope, null, 2)}</pre> }, { key: "summary", label: "汇总", children: <pre>{JSON.stringify(batch.summary, null, 2)}</pre> }, ...(batch.error_code ? [{ key: "error", label: "错误码", children: batch.error_code }] : [])]} />
         {batch.account_sync && <Alert type="success" title={`账号同步完成：新增人员 ${batch.account_sync.people_imported ?? 0} 人，可登录 ${batch.account_sync.ready ?? 0} 人，新建账号 ${batch.account_sync.accounts_created ?? 0} 个，关联人员 ${batch.account_sync.people_linked ?? 0} 人；待核查 ${batch.account_sync.review_required ?? 0} 人、待配置任职 ${batch.account_sync.assignment_pending ?? 0} 人、绑定冲突 ${batch.account_sync.conflict ?? 0} 人。`} style={{ marginBottom: 16 }} />}
@@ -69,6 +70,7 @@ export function DirectorySyncPage({ navigate }: { navigate: (path: string) => vo
       </>}
     </Modal>}
     {review && batch && <Modal open title={review.kind === "department" ? `处理部门：${review.row.name}` : `处理人员：${review.row.name}`} footer={null} onCancel={() => setReview(undefined)} destroyOnHidden>
+      {mutation.error && <Alert type="error" title={mutation.error.message} style={{ marginBottom: 16 }} />}
       <Form form={form} layout="vertical" preserve={false} onFinish={(values) => {
         if (review.kind === "department") run(() => api.resolveDirectoryDepartment(batch.id, review.row.external_id, values as Schema["DepartmentResolution"]));
         else run(() => api.resolveDirectoryItem(batch.id, review.row.open_id, values as Schema["ItemResolution"]));

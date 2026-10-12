@@ -8,6 +8,7 @@ from django.core.exceptions import PermissionDenied
 from django.http import Http404
 from django.utils import timezone
 from ninja.errors import HttpError
+from tests.granular_helpers import attach_company_fixture
 
 from granular_helpers import activate_granular_permissions, create_ready_actor, grant_operation
 from modules.annotation import services
@@ -64,6 +65,8 @@ def ctx(settings):
     activate_granular_permissions()
     actor, person = create_ready_actor(settings)
     other, other_person = create_ready_actor(settings, suffix="other")
+    attach_company_fixture(person)
+    attach_company_fixture(other_person)
     customer = Customer.objects.create(
         customer_code="GC", customer_name="客户", project_prefix="GC"
     )

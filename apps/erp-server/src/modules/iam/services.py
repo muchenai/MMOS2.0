@@ -20,6 +20,13 @@ from modules.organization.services import lock_structure_mutation
 
 from .models import FeishuIdentity, LoginGrant, OAuthAttempt, User
 from .permission_catalog import business_permission_dependencies  # noqa: F401
+from .use_cases.assignment_authorization import (  # noqa: F401
+    advance_authorization_revision,
+    assignment_authorization_impact,
+    assignment_authorization_stamp,
+    require_assignment_operator,
+    require_company_business_permission,
+)
 from .use_cases.authorization import (  # noqa: F401
     authorization_events,
     authorization_explain,
@@ -37,6 +44,18 @@ from .use_cases.business_authorization import (  # noqa: F401
     business_permission_scope,
     business_permissions_enabled,
     require_business_permission,
+)
+from .use_cases.company_qualification import (
+    company_assignment_options_context as company_assignment_options_context,
+)
+from .use_cases.company_qualification import (
+    company_assignment_qualification as company_assignment_qualification,
+)
+from .use_cases.company_qualification import (
+    company_assignment_qualifications as company_assignment_qualifications,
+)
+from .use_cases.company_qualification import (
+    department_valid as company_department_valid,  # noqa: F401
 )
 from .use_cases.directory_accounts import (  # noqa: F401
     directory_sync_eligible,

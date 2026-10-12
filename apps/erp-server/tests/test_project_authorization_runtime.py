@@ -5,6 +5,7 @@ from django.contrib.auth.models import Group, Permission
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
+from tests.granular_helpers import attach_company_fixture
 
 from modules.annotation.services import capabilities
 from modules.hr.models import EmploymentAssignment, Person
@@ -42,6 +43,9 @@ def runtime(settings):
     assignment = EmploymentAssignment.objects.create(
         person=person, organization=dep, effective_from=timezone.localdate()
     )
+    attach_company_fixture(person)
+    dep.refresh_from_db()
+    assignment.refresh_from_db()
     LoginGrant.objects.create(user=user, tenant_key="tenant", employee_no="pmo", display_name="PMO")
     FeishuIdentity.objects.create(
         user=user, app_id="runtime", tenant_key="tenant", employee_no="pmo", open_id="pmo"

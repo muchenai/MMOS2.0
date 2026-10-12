@@ -125,12 +125,10 @@ def test_complete_batch_endpoint_syncs_accounts_once(administrator):
     assert UserPersonLink.objects.count() == 1
 
 
-def test_unique_new_person_imports_with_existing_department_and_position(administrator):
+def test_account_sync_does_not_import_new_person_or_infer_assignment(administrator):
     actor, _ = administrator
     department = Organization.objects.create(organization_code="D1", organization_name="PMO")
-    position = Position.objects.create(
-        position_code="P1", position_name="Manager", organization=department
-    )
+    Position.objects.create(position_code="P1", position_name="Manager", organization=department)
     FeishuDepartmentMapping.objects.create(
         tenant_key="tenant", external_id="od-pmo", organization=department
     )
@@ -152,15 +150,10 @@ def test_unique_new_person_imports_with_existing_department_and_position(adminis
         },
     )
     result = confirm_directory_accounts(actor, batch.pk)
-    assert result.details["account_sync"]["people_imported"] == 1
-    person = Person.objects.get(employee_no="E2")
-    person.refresh_from_db()
-    assert person.organization_id == department.pk
-    assert person.position_id == position.pk
-    assert (
-        UserPersonLink.objects.get(person=person).user_id
-        == LoginGrant.objects.get(employee_no="E2").user_id
-    )
+    assert result.details["account_sync"]["people_imported"] == 0
+    assert result.details["account_sync"]["person_missing"] == 1
+    assert not Person.objects.filter(employee_no="E2").exists()
+    assert not LoginGrant.objects.filter(employee_no="E2").exists()
 
 
 def test_review_items_do_not_receive_accounts(administrator):
@@ -203,7 +196,7 @@ def test_initial_preview_cannot_open_accounts_before_review(administrator):
     assert not LoginGrant.objects.filter(employee_no="E1").exists()
 
 
-def test_new_person_without_position_is_created_without_assignment(administrator):
+def test_new_person_without_position_requires_separate_hr_import(administrator):
     actor, _ = administrator
     department = Organization.objects.create(organization_code="D1", organization_name="PMO")
     FeishuDepartmentMapping.objects.create(
@@ -227,8 +220,7 @@ def test_new_person_without_position_is_created_without_assignment(administrator
         },
     )
     result = confirm_directory_accounts(actor, batch.pk)
-    assert result.details["account_sync"]["people_imported"] == 1
-    assert result.details["account_sync"]["assignment_pending"] == 1
-    person = Person.objects.get(employee_no="E3")
-    assert person.position_id is None
-    assert UserPersonLink.objects.filter(person=person).exists()
+    assert result.details["account_sync"]["people_imported"] == 0
+    assert result.details["account_sync"]["person_missing"] == 1
+    assert not Person.objects.filter(employee_no="E3").exists()
+    assert not LoginGrant.objects.filter(employee_no="E3").exists()

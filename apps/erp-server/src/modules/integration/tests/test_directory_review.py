@@ -12,7 +12,7 @@ from modules.integration.services import (
     request_directory_sync,
     resolve_directory_item,
 )
-from modules.organization.models import Organization
+from modules.organization.models import FeishuDepartmentMapping, Organization, Position
 
 
 @pytest.fixture
@@ -65,14 +65,13 @@ def test_first_batch_requires_review_and_confirmation_without_login_grant(hr_act
     with pytest.raises(HttpError):
         confirm_directory_batch(hr_actor, batch.pk)
     resolve_directory_item(hr_actor, batch.pk, "ou-2", action="SKIP")
-    result = confirm_directory_batch(hr_actor, batch.pk)
-    assert result.status == "CONFIRMED"
-    person = Person.objects.get(employee_no="E-1")
-    assert person.organization.organization_name == "研发部"
-    assert person.position.position_name == "工程师"
-    assert EmploymentAssignment.objects.filter(person=person, status="ACTIVE").count() == 1
-    assert confirm_directory_batch(hr_actor, batch.pk).pk == batch.pk
-    assert EmploymentAssignment.objects.filter(person=person).count() == 1
+    with pytest.raises(HttpError) as caught:
+        confirm_directory_batch(hr_actor, batch.pk)
+    assert caught.value.status_code == 503
+    assert not Person.objects.exists() and not EmploymentAssignment.objects.exists()
+    assert not Organization.objects.exists()
+    batch.refresh_from_db()
+    assert batch.status == "PREVIEW"
 
 
 @pytest.mark.django_db
@@ -85,10 +84,27 @@ def test_later_batch_is_diff_only_and_preserves_manual_person_data(hr_actor, mon
     first = request_directory_sync(hr_actor, enqueue=False)
     build_directory_preview(first.pk)
     resolve_directory_item(hr_actor, first.pk, "ou-2", action="SKIP")
-    confirm_directory_batch(hr_actor, first.pk)
-    person = Person.objects.get(employee_no="E-1")
-    person.name = "人工维护姓名"
-    person.save(update_fields=["name"])
+    # 明确的历史已确认记录，不经退役 JSON 写链构造 fixture。
+    first.status = "CONFIRMED"
+    first.save(update_fields=["status"])
+    department = Organization.objects.create(organization_code="D", organization_name="研发部")
+    FeishuDepartmentMapping.objects.create(
+        tenant_key="tenant-a", external_id="od-1", organization=department
+    )
+    position = Position.objects.create(
+        position_code="P", position_name="工程师", organization=department
+    )
+    person = Person.objects.create(
+        employee_no="E-1", name="人工维护姓名", organization=department, position=position
+    )
+    from django.utils import timezone
+
+    EmploymentAssignment.objects.create(
+        person=person,
+        organization=department,
+        position=position,
+        effective_from=timezone.localdate(),
+    )
     changed = snapshot()
     changed["departments"][0]["name"] = "产品研发部"
     monkeypatch.setattr(
@@ -185,8 +201,9 @@ def test_duplicate_employee_numbers_are_review_conflicts(hr_actor, monkeypatch):
     assert directory_batch(hr_actor, batch.pk)["summary"]["conflict"] == 2
     resolve_directory_item(hr_actor, batch.pk, "ou-1", action="IMPORT")
     resolve_directory_item(hr_actor, batch.pk, "ou-2", action="IMPORT")
-    with pytest.raises(HttpError, match="员工编号重复"):
+    with pytest.raises(HttpError) as caught:
         confirm_directory_batch(hr_actor, batch.pk)
+    assert caught.value.status_code == 503
     assert not Person.objects.filter(employee_no="E-1").exists()
 
 
@@ -210,6 +227,7 @@ def test_inactive_feishu_person_cannot_be_imported_even_when_position_is_filled(
     batch.refresh_from_db()
     batch.details["items"][1]["decision"] = "IMPORT"
     batch.save(update_fields=["details"])
-    with pytest.raises(HttpError, match="离职"):
+    with pytest.raises(HttpError) as caught:
         confirm_directory_batch(hr_actor, batch.pk)
+    assert caught.value.status_code == 503
     assert not Person.objects.filter(employee_no="E-2").exists()

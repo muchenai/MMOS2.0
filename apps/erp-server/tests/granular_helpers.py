@@ -65,3 +65,17 @@ def grant_operation(person, permission_code, scope="all", *, effect="allow", **k
         effect=effect,
         **kwargs,
     )
+
+
+def attach_company_fixture(person):
+    """显式测试夹具升级，不供生产数据回填；部门/任职关系已由测试明确建立。"""
+    company, _ = Organization.objects.get_or_create(
+        organization_type="COMPANY",
+        defaults={"organization_code": "test-company", "organization_name": "测试公司"},
+    )
+    Organization.objects.filter(pk=person.organization_id).update(company=company, parent=company)
+    Position.objects.filter(pk=person.position_id).update(company=company, organization=None)
+    Person.objects.filter(pk=person.pk).update(company=company)
+    EmploymentAssignment.objects.filter(person=person).update(company=company)
+    person.refresh_from_db()
+    return company

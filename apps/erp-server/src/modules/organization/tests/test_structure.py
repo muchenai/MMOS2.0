@@ -2,6 +2,9 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
 from ninja.errors import HttpError
+from tests.company_commands import department as save_department
+from tests.company_commands import position as save_position
+from tests.granular_helpers import activate_granular_permissions
 
 from modules.hr.models import Person
 from modules.organization.models import Organization
@@ -9,37 +12,52 @@ from modules.organization.services import (
     bind_feishu_department,
     list_organizations,
     list_positions,
-    save_organization,
-    save_position,
+    save_company,
 )
+from modules.organization.types import CompanyCommand
 
 
 @pytest.fixture
 def admin(db):
-    return get_user_model().objects.create_superuser(username="structure-admin", password="test")
+    activate_granular_permissions()
+    actor = get_user_model().objects.create_superuser(username="structure-admin", password="test")
+    save_company(actor, CompanyCommand("重庆沐晨人工智能科技有限公司"))
+    return actor
 
 
 @pytest.mark.django_db
 def test_create_department_tree_and_position_generates_codes(admin):
-    root = save_organization(admin, {"organization_name": "总部"})
-    child = save_organization(admin, {"organization_name": "研发", "parent_id": root.pk})
-    position = save_position(admin, {"position_name": "工程师", "organization_id": child.pk})
+    root = save_department(
+        admin,
+        {
+            "organization_name": "总部",
+            "parent_id": Organization.objects.get(organization_type="COMPANY").pk,
+        },
+    )
+    child = save_department(admin, {"organization_name": "研发", "parent_id": root.pk})
+    position = save_position(admin, {"position_name": "工程师"})
 
     assert root.organization_code.startswith("ORG-")
     assert child.organization_code != root.organization_code
     assert child.parent_id == root.pk
     assert position.position_code.startswith("POS-")
     assert [row.pk for row in list_organizations(admin)] == [root.pk, child.pk]
-    assert [row.pk for row in list_positions(admin, child.pk)] == [position.pk]
+    assert [row.pk for row in list_positions(admin)] == [position.pk]
 
 
 @pytest.mark.django_db
 def test_cannot_move_department_under_descendant(admin):
-    root = save_organization(admin, {"organization_name": "总部"})
-    child = save_organization(admin, {"organization_name": "研发", "parent_id": root.pk})
+    root = save_department(
+        admin,
+        {
+            "organization_name": "总部",
+            "parent_id": Organization.objects.get(organization_type="COMPANY").pk,
+        },
+    )
+    child = save_department(admin, {"organization_name": "研发", "parent_id": root.pk})
 
     with pytest.raises(HttpError) as error:
-        save_organization(
+        save_department(
             admin, {"organization_name": "总部", "parent_id": child.pk}, organization_id=root.pk
         )
     assert error.value.status_code == 409
@@ -47,22 +65,34 @@ def test_cannot_move_department_under_descendant(admin):
 
 @pytest.mark.django_db
 def test_cannot_deactivate_department_with_active_child_or_people(admin):
-    root = save_organization(admin, {"organization_name": "总部"})
-    child = save_organization(admin, {"organization_name": "研发", "parent_id": root.pk})
+    root = save_department(
+        admin,
+        {
+            "organization_name": "总部",
+            "parent_id": Organization.objects.get(organization_type="COMPANY").pk,
+        },
+    )
+    child = save_department(admin, {"organization_name": "研发", "parent_id": root.pk})
     with pytest.raises(HttpError) as error:
-        save_organization(admin, {"organization_name": "总部", "status": "INACTIVE"}, root.pk)
+        save_department(admin, {"organization_name": "总部", "status": "INACTIVE"}, root.pk)
     assert error.value.status_code == 409
 
     Person.objects.create(employee_no="E-901", name="员工", organization=child)
     with pytest.raises(HttpError) as error:
-        save_organization(admin, {"organization_name": "研发", "status": "INACTIVE"}, child.pk)
+        save_department(admin, {"organization_name": "研发", "status": "INACTIVE"}, child.pk)
     assert error.value.status_code == 409
 
 
 @pytest.mark.django_db
 def test_cannot_deactivate_position_assigned_to_person(admin):
-    department = save_organization(admin, {"organization_name": "研发"})
-    position = save_position(admin, {"position_name": "工程师", "organization_id": department.pk})
+    department = save_department(
+        admin,
+        {
+            "organization_name": "研发",
+            "parent_id": Organization.objects.get(organization_type="COMPANY").pk,
+        },
+    )
+    position = save_position(admin, {"position_name": "工程师"})
     Person.objects.create(
         employee_no="E-902", name="员工", organization=department, position=position
     )
@@ -70,35 +100,54 @@ def test_cannot_deactivate_position_assigned_to_person(admin):
     with pytest.raises(HttpError) as error:
         save_position(
             admin,
-            {"position_name": "工程师", "organization_id": department.pk, "status": "INACTIVE"},
+            {"position_name": "工程师", "status": "INACTIVE"},
             position.pk,
         )
     assert error.value.status_code == 409
 
 
 @pytest.mark.django_db
-def test_inactive_department_cannot_receive_position(admin):
-    department = Organization.objects.create(
+def test_inactive_company_cannot_receive_position(admin):
+    Organization.objects.create(
         organization_code="OLD", organization_name="旧部门", status="INACTIVE"
     )
+    Organization.objects.filter(organization_type="COMPANY").update(status="INACTIVE")
     with pytest.raises(HttpError) as error:
-        save_position(admin, {"position_name": "工程师", "organization_id": department.pk})
-    assert error.value.status_code == 409
+        save_position(admin, {"position_name": "工程师"})
+    assert error.value.status_code == 422
 
 
 @pytest.mark.django_db
-def test_non_admin_cannot_manage_structure(db):
+def test_non_admin_cannot_manage_structure(admin):
     actor = get_user_model().objects.create_user(username="ordinary", password="test")
     with pytest.raises(PermissionDenied):
-        save_organization(actor, {"organization_name": "研发"})
+        save_department(
+            actor,
+            {
+                "organization_name": "研发",
+                "parent_id": Organization.objects.get(organization_type="COMPANY").pk,
+            },
+        )
     with pytest.raises(PermissionDenied):
         list_organizations(actor)
 
 
 @pytest.mark.django_db
 def test_feishu_department_mapping_is_stable_per_tenant(admin):
-    first = save_organization(admin, {"organization_name": "研发"})
-    second = save_organization(admin, {"organization_name": "产品"})
+    first = save_department(
+        admin,
+        {
+            "organization_name": "研发",
+            "parent_id": Organization.objects.get(organization_type="COMPANY").pk,
+        },
+    )
+    second = save_department(
+        admin,
+        {
+            "organization_name": "产品",
+            "parent_id": Organization.objects.get(organization_type="COMPANY").pk,
+        },
+    )
     mapping = bind_feishu_department("dept-1", first, "tenant-a")
     assert bind_feishu_department("dept-1", first, "tenant-a").pk == mapping.pk
     with pytest.raises(HttpError) as error:

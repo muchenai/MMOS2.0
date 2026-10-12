@@ -5,6 +5,7 @@ from django.contrib.auth.models import Permission
 from django.core.exceptions import PermissionDenied
 from django.utils import timezone
 from ninja.errors import HttpError
+from tests.granular_helpers import attach_company_fixture
 
 from modules.audit.models import BusinessOperation
 from modules.hr.models import EmploymentAssignment, Person
@@ -41,6 +42,10 @@ def employee():
         position=position,
         effective_from=timezone.localdate(),
     )
+    attach_company_fixture(person)
+    department.refresh_from_db()
+    position.refresh_from_db()
+    assignment.refresh_from_db()
     return person, department, position, assignment
 
 
@@ -107,7 +112,12 @@ def test_combination_scope_denial_and_legacy_isolation(admin, employee):
 
 def test_descendants_and_invalid_assignment(admin, employee):
     person, department, position, assignment = employee
-    parent = Organization.objects.create(organization_code="parent", organization_name="总部")
+    parent = Organization.objects.create(
+        organization_code="parent",
+        organization_name="总部",
+        company_id=person.company_id,
+        parent_id=person.company_id,
+    )
     department.parent = parent
     department.save()
     role_id = role(admin)

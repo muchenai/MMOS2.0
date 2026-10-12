@@ -2,9 +2,18 @@
 
 from .use_cases.assignment import (
     apply_assignment_approval,
+    change_primary_assignment,
+)
+from .use_cases.assignment_preview import preview_assignment
+from .use_cases.assignment_submission import submit_assignment
+from .use_cases.company_assignment_queries import (
     assignment_history,
     assignment_options,
-    change_primary_assignment,
+)
+from .use_cases.company_backfill import (
+    backfill_company_ownership,
+    company_backfill_inventory,
+    lock_company_backfill,
 )
 from .use_cases.display_names import person_display_names
 from .use_cases.execution_recruitment import (
@@ -13,7 +22,8 @@ from .use_cases.execution_recruitment import (
     retry_execution_recruitment,
 )
 from .use_cases.lifecycle import apply_lifecycle_approval
-from .use_cases.people import import_directory_people, people_page, save_person
+from .use_cases.people import import_directory_people, save_person
+from .use_cases.people_queries import people_page
 from .use_cases.probation import apply_probation_approval
 from .use_cases.trial_recruitment import (
     confirm_trial_recruitment_person,
@@ -30,6 +40,11 @@ from .use_cases.trial_recruitment_external import (
 )
 
 __all__ = [
+    "preview_assignment",
+    "submit_assignment",
+    "backfill_company_ownership",
+    "company_backfill_inventory",
+    "lock_company_backfill",
     "person_display_names",
     "apply_assignment_approval",
     "assignment_history",

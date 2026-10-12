@@ -35,11 +35,34 @@ class PersonnelChange(models.Model):
     id = models.BigAutoField(primary_key=True)
     status = models.CharField(max_length=32, default="ACTIVE")
     details = models.JSONField(default=dict, blank=True)
+    # 旧 JSON 异动保留 NULL；手工任职的新记录使用结构化幂等键及结果外键。
+    person = models.ForeignKey(
+        "hr.Person",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="personnel_changes",
+    )
+    assignment = models.ForeignKey(
+        "hr.EmploymentAssignment",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="change_receipts",
+    )
+    idempotency_key = models.CharField(max_length=128, null=True, blank=True)
+    request_digest = models.CharField(max_length=64, blank=True, default="")
+    result_version = models.PositiveIntegerField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         db_table = "personnel_change"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["person", "idempotency_key"], name="hr_person_change_request_unique"
+            )
+        ]
 
     def __str__(self):
         return f"PersonnelChange:{self.pk}"

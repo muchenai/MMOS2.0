@@ -172,7 +172,16 @@ PROJECT_CODES = {VIEW, CHANGE, MANAGE, DIRECT, *FINANCIAL_MAPPINGS, *RETAINED_PR
 # This version certifies the implemented legacy mappings AND domain comparisons,
 # independently of the runtime callers' catalogue integration status. Extend only
 # when both conversion paths really cover the additional operations.
-CONVERTER_COVERAGE_VERSION = "retained-execution-files.v3"
+CONVERTER_COVERAGE_VERSION = "company-manual-grants.v4"
+# 公司维护没有对应旧权限，必须独立授予，禁止加入旧管理权限扩展。
+MANUAL_ONLY_OPERATIONS = frozenset(
+    {
+        "organization.view_companies",
+        "organization.create_company",
+        "organization.edit_company",
+        "organization.set_company_status",
+    }
+)
 IMPLEMENTED_CONVERSION_OPERATIONS = frozenset(
     (
         *VIEW_ACTIONS,
@@ -192,7 +201,10 @@ def converter_coverage():
     return {
         "version": CONVERTER_COVERAGE_VERSION,
         "implemented_operations": sorted(IMPLEMENTED_CONVERSION_OPERATIONS),
-        "missing_operations": sorted(BUSINESS_CATALOG.keys() - IMPLEMENTED_CONVERSION_OPERATIONS),
+        "manual_only_operations": sorted(MANUAL_ONLY_OPERATIONS),
+        "missing_operations": sorted(
+            BUSINESS_CATALOG.keys() - IMPLEMENTED_CONVERSION_OPERATIONS - MANUAL_ONLY_OPERATIONS
+        ),
     }
 
 

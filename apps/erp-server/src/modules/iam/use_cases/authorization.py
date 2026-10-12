@@ -287,6 +287,7 @@ def evaluation_context(now, person_id=None):
     return dict(
         departments={d.pk: d for d in Organization.objects.all()},
         positions={p.pk: p for p in Position.objects.all()},
+        people={p.pk: p for p in Person.objects.all()},
         assignments=assignments,
         links={
             link.person_id: link
@@ -353,20 +354,9 @@ def ancestors(department_id, context):
 
 
 def current_assignment(person, context):
-    rows = context["assignments"].get(person.pk, [])
-    if len(rows) != 1:
-        return None
-    row = rows[0]
-    if row.organization_id != person.organization_id or row.position_id != person.position_id:
-        return None
-    position = context["positions"].get(row.position_id)
-    if row.position_id and (
-        not position
-        or position.status != "ACTIVE"
-        or position.organization_id != row.organization_id
-    ):
-        return None
-    return row if ancestors(row.organization_id, context) else None
+    from .company_qualification import qualify
+
+    return qualify(person, context)[1]
 
 
 def active(row, now):
@@ -600,14 +590,18 @@ def validate_change(data):
         ]:
             if data[field]:
                 get_object_or_404(model, pk=data[field])
-        if (
-            data["department_id"]
-            and data["position_id"]
-            and not Position.objects.filter(
-                pk=data["position_id"], organization_id=data["department_id"]
-            ).exists()
-        ):
-            raise HttpError(422, "职位不属于所选部门")
+        if data["department_id"] and data["position_id"]:
+            from .company_qualification import department_valid
+
+            department = Organization.objects.get(pk=data["department_id"])
+            position = Position.objects.get(pk=data["position_id"])
+            context = {"departments": {row.pk: row for row in Organization.objects.all()}}
+            if (
+                not department_valid(department.pk, department.company_id, context)
+                or position.company_id != department.company_id
+                or position.status != "ACTIVE"
+            ):
+                raise HttpError(422, "部门和职位必须属于同一启用公司")
         if len({s["permission_code"] for s in data["scopes"]}) != len(data["scopes"]):
             raise HttpError(422, "操作重复")
         for s in data["scopes"]:

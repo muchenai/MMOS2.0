@@ -4,6 +4,9 @@ from erp_server.business import ERRORS
 
 from . import services
 from .schemas import (
+    CompanyInput,
+    CompanyOut,
+    CompanyUpdateInput,
     DepartmentOption,
     OrganizationInput,
     OrganizationOut,
@@ -12,8 +15,26 @@ from .schemas import (
     PositionOut,
     PositionUpdateInput,
 )
+from .types import CompanyCommand, DepartmentCommand, PositionCommand
 
 router = Router(tags=["organization"])
+
+
+@router.get("companies", response={200: list[CompanyOut], **ERRORS})
+def companies(request):
+    return services.list_companies(request.auth)
+
+
+@router.post("companies", response={200: CompanyOut, **ERRORS})
+def create_company(request, payload: CompanyInput):
+    return services.save_company(request.auth, CompanyCommand(**payload.model_dump()))
+
+
+@router.patch("companies/{company_id}", response={200: CompanyOut, **ERRORS})
+def update_company(request, company_id: int, payload: CompanyUpdateInput):
+    return services.update_company(
+        request.auth, company_id, **payload.model_dump(exclude_unset=True)
+    )
 
 
 @router.get("departments", response={200: list[OrganizationOut], **ERRORS})
@@ -28,26 +49,28 @@ def department_options(request):
 
 @router.post("departments", response={200: OrganizationOut, **ERRORS})
 def create_department(request, payload: OrganizationInput):
-    return services.save_organization(request.auth, payload.model_dump())
+    return services.save_department(request.auth, DepartmentCommand(**payload.model_dump()))
 
 
 @router.patch("departments/{organization_id}", response={200: OrganizationOut, **ERRORS})
 def update_department(request, organization_id: int, payload: OrganizationUpdateInput):
-    return services.save_organization(
-        request.auth, payload.model_dump(exclude_unset=True), organization_id
+    return services.update_department(
+        request.auth, organization_id, **payload.model_dump(exclude_unset=True)
     )
 
 
 @router.get("positions", response={200: list[PositionOut], **ERRORS})
-def positions(request, organization_id: int | None = None):
-    return services.list_positions(request.auth, organization_id)
+def positions(request):
+    return services.list_positions(request.auth)
 
 
 @router.post("positions", response={200: PositionOut, **ERRORS})
 def create_position(request, payload: PositionInput):
-    return services.save_position(request.auth, payload.model_dump())
+    return services.save_position(request.auth, PositionCommand(**payload.model_dump()))
 
 
 @router.patch("positions/{position_id}", response={200: PositionOut, **ERRORS})
 def update_position(request, position_id: int, payload: PositionUpdateInput):
-    return services.save_position(request.auth, payload.model_dump(exclude_unset=True), position_id)
+    return services.update_position(
+        request.auth, position_id, **payload.model_dump(exclude_unset=True)
+    )

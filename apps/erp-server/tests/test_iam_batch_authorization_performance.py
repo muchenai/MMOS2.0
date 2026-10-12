@@ -8,6 +8,9 @@ from django.core.exceptions import PermissionDenied
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
+from tests.company_commands import department as save_department
+from tests.company_commands import position as save_position
+from tests.granular_helpers import attach_company_fixture
 
 from granular_helpers import activate_granular_permissions, create_ready_actor, grant_operation
 from modules.hr import services as hr_services
@@ -23,7 +26,6 @@ from modules.iam.models import (
     User,
 )
 from modules.iam.use_cases.directory_accounts import DIRECTORY_SYNC_OPERATIONS
-from modules.organization import services as organization_services
 from modules.organization.models import Organization, Position
 from modules.organization.services import department_options
 
@@ -38,6 +40,7 @@ def candidates():
 
 def reviewer(settings, suffix, *, granular):
     actor, person = create_ready_actor(settings, suffix=suffix)
+    attach_company_fixture(person)
     policy = ProjectAuthorizationPolicy.objects.filter(pk=1).first()
     if policy is None:
         role = RoleProfile.objects.create(group=Group.objects.create(name="reviewer-policy"))
@@ -77,6 +80,20 @@ def test_reviewer_scan_does_not_grow_with_eligible_and_unqualified_users(setting
     ]
     assert len(expanded) <= len(initial) + 2
     assert len(expanded) <= 30
+
+
+@pytest.mark.parametrize("granular", [False, True])
+def test_reviewer_scan_keeps_id_order_after_an_indexed_user_update(settings, granular):
+    if granular:
+        activate_granular_permissions()
+    first, first_person, _ = reviewer(settings, "ordered-first", granular=granular)
+    second, second_person, _ = reviewer(settings, "ordered-second", granular=granular)
+    # 更新索引列令 PostgreSQL 生成非 HOT 新元组；不能依赖物理扫描顺序。
+    User.objects.filter(pk=first.pk).update(username="moved-indexed-reviewer")
+    assert candidates() == [
+        (first.pk, first_person.pk if granular else None, "all", "all"),
+        (second.pk, second_person.pk if granular else None, "all", "all"),
+    ]
 
 
 @pytest.mark.parametrize("granular", [False, True])
@@ -173,7 +190,10 @@ def test_department_binding_requires_valid_assignment_and_descendant_policy(sett
         activate_granular_permissions()
     actor, person, binding = reviewer(settings, "descendant", granular=granular)
     parent = Organization.objects.create(
-        organization_code="reviewer-parent", organization_name="上级部门"
+        organization_code="reviewer-parent",
+        organization_name="上级部门",
+        company_id=person.company_id,
+        parent_id=person.company_id,
     )
     department = person.organization
     department.parent = parent
@@ -225,10 +245,12 @@ def test_directory_sync_conjunction_uses_one_context_and_rechecks_same_actor(set
 def test_department_options_last_permission_does_not_repeat_context(settings):
     activate_granular_permissions()
     actor, person = create_ready_actor(settings, suffix="department")
+    company = attach_company_fixture(person)
     grant_operation(person, "hr.change_primary_assignment")
     with CaptureQueriesContext(connection) as queries:
         result = department_options(actor)
-    assert result == [{"id": person.organization_id, "name": "测试部门"}]
+    assert {row["id"] for row in result} == {company.pk, person.organization_id}
+    assert all(set(row) == {"id", "name", "company_id", "kind", "version"} for row in result)
     assert len(queries) <= 24
     LoginGrant.objects.filter(user=actor).update(is_active=False)
     with pytest.raises(PermissionDenied):
@@ -264,7 +286,17 @@ def test_authorization_preview_does_not_query_mode_and_django_grants_per_person(
 
 
 @pytest.mark.parametrize("target", ["person", "department", "position"])
-def test_mixed_field_write_evaluates_one_post_lock_context(settings, target):
+def test_mixed_field_write_evaluates_one_post_lock_context(settings, target, monkeypatch):
+    from modules.iam.use_cases import business_authorization
+
+    evaluations = []
+    original_context = business_authorization.evaluation_context
+
+    def capture_context(*args, **kwargs):
+        evaluations.append(True)
+        return original_context(*args, **kwargs)
+
+    monkeypatch.setattr(business_authorization, "evaluation_context", capture_context)
     activate_granular_permissions()
     actor, person = create_ready_actor(settings, suffix=f"mixed-{target}")
     write, row, data, codes = mixed_write(target)
@@ -275,7 +307,9 @@ def test_mixed_field_write_evaluates_one_post_lock_context(settings, target):
     assert result.pk == row.pk
     row.refresh_from_db()
     assert row.status == "INACTIVE"
-    assert len(queries) <= 35
+    assert len(evaluations) == 1
+    # 公司唯一性/版本检查、授权版本与移层审计增加固定成本；不允许重复权限上下文。
+    assert len(queries) <= (45 if target == "department" else 35)
 
 
 @pytest.mark.parametrize("target", ["person", "department", "position"])
@@ -304,13 +338,25 @@ def mixed_write(target):
             {"name": "after", "status": "INACTIVE"},
             ["hr.view_people", "hr.edit_person", "hr.set_person_status"],
         )
-    parent = Organization.objects.create(
-        organization_code="mixed-parent", organization_name="父部门"
+    company, _ = Organization.objects.get_or_create(
+        organization_type="COMPANY",
+        defaults={"organization_code": "C", "organization_name": "公司"},
     )
-    row = Organization.objects.create(organization_code="mixed-target", organization_name="before")
+    parent = Organization.objects.create(
+        organization_code="mixed-parent",
+        organization_name="父部门",
+        company=company,
+        parent=company,
+    )
+    row = Organization.objects.create(
+        organization_code="mixed-target",
+        organization_name="before",
+        company=company,
+        parent=company,
+    )
     if target == "department":
         return (
-            organization_services.save_organization,
+            save_department,
             row,
             {"organization_name": "after", "parent_id": parent.pk, "status": "INACTIVE"},
             [
@@ -321,10 +367,10 @@ def mixed_write(target):
             ],
         )
     position = Position.objects.create(
-        position_code="mixed-position", position_name="before", organization=row
+        position_code="mixed-position", position_name="before", company=company
     )
     return (
-        organization_services.save_position,
+        save_position,
         position,
         {"position_name": "after", "status": "INACTIVE"},
         [

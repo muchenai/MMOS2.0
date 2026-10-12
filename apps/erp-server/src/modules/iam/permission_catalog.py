@@ -124,6 +124,14 @@ BUSINESS_CATALOG = {
     "hr.change_primary_assignment": PermissionDefinition(
         "变更主任职", "assignment", "change_primary", ("all",)
     ),
+    "organization.view_companies": PermissionDefinition("查看公司", "company", "view", ("all",)),
+    "organization.create_company": PermissionDefinition(
+        "初始化公司", "company", "create", ("all",)
+    ),
+    "organization.edit_company": PermissionDefinition("编辑公司资料", "company", "edit", ("all",)),
+    "organization.set_company_status": PermissionDefinition(
+        "启停公司", "company", "set_status", ("all",)
+    ),
     "organization.view_departments": PermissionDefinition(
         "查看部门", "department", "view", ("all",)
     ),
@@ -329,6 +337,10 @@ INTEGRATED_ANNOTATION_OPERATIONS = frozenset(
 )
 INTEGRATED_HR_ORGANIZATION_OPERATIONS = frozenset(
     {
+        "organization.view_companies",
+        "organization.create_company",
+        "organization.edit_company",
+        "organization.set_company_status",
         "hr.view_people",
         "hr.create_person",
         "hr.edit_person",

@@ -50,7 +50,8 @@ def runtime_context(actor, *, now=None):
     now = now or timezone.now()
     link = UserPersonLink.objects.filter(user=user).first() if user else None
     context = evaluation_context(now, person_id=link.person_id if link else -1)
-    person = Person.objects.filter(pk=link.person_id).first() if link else None
+    # 本次即时上下文已批量读取人员/主管，复用同一读取，不额外查询当前人员。
+    person = context["people"].get(link.person_id) if link else None
     info = explanation(person, now, context) if person else None
     assignment = current_assignment(person, context) if person else None
     return user, person, assignment, info, context, now
@@ -211,7 +212,7 @@ def project_reviewer_candidates(*, granular=None):
 
     granular = business_permissions_enabled() if granular is None else granular
     now = timezone.now()
-    users = list(User.objects.filter(is_active=True))
+    users = list(User.objects.filter(is_active=True).order_by("pk"))
     context = evaluation_context(now)
     context["granular"] = granular
     legacy = legacy_permissions_by_user(u.pk for u in users) if not granular else {}

@@ -4,7 +4,7 @@ import pytest
 from django.contrib.auth import get_user_model
 
 from modules.hr.models import EmploymentAssignment, Person
-from modules.hr.services import apply_lifecycle_approval, change_primary_assignment
+from modules.hr.services import apply_lifecycle_approval
 from modules.organization.models import Organization, Position
 
 
@@ -31,7 +31,16 @@ def test_resignation_closes_current_primary_assignment():
         position_code="P1", position_name="工程师", organization=organization
     )
     person = Person.objects.create(employee_no="E-201", name="离职员工", status="ACTIVE")
-    change_primary_assignment(actor, person.pk, organization.pk, position.pk, None, "首次任职")
+    # 生命周期专项保留旧历史数据，不通过已经退役的无版本写服务建立 fixture。
+    person.organization, person.position = organization, position
+    person.save()
+    EmploymentAssignment.objects.create(
+        person=person,
+        organization=organization,
+        position=position,
+        effective_from=date.today(),
+        changed_by=actor,
+    )
     apply_lifecycle_approval(
         {"approval_type": "RESIGNATION", "employee_no": "E-201", "instance_code": "leave-201"}
     )

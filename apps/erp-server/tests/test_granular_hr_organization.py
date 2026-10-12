@@ -9,12 +9,15 @@ from django.core.exceptions import PermissionDenied
 from django.test import Client
 from django.utils import timezone
 from ninja.errors import HttpError
+from tests.company_commands import department as save_department
+from tests.company_commands import position as save_position
 
 from granular_helpers import activate_granular_permissions, create_ready_actor, grant_operation
 from modules.annotation.services import capabilities
 from modules.audit.models import BusinessOperation
 from modules.hr import services as hr
-from modules.hr.models import Person
+from modules.hr.models import EmploymentAssignment, Person
+from modules.hr.types import AssignmentCommand
 from modules.iam import services as iam
 from modules.iam.models import (
     AuthorizationBinding,
@@ -59,13 +62,23 @@ FULL15 = (
 def ctx(settings):
     activate_granular_permissions()
     actor, person = create_ready_actor(settings)
-    target = Person.objects.create(employee_no="target", name="before")
-    parent = Organization.objects.create(organization_code="parent", organization_name="parent")
+    company = Organization.objects.create(
+        organization_code="company", organization_name="公司", organization_type="COMPANY"
+    )
+    Organization.objects.filter(pk=person.organization_id).update(company=company, parent=company)
+    Position.objects.filter(pk=person.position_id).update(company=company)
+    Person.objects.filter(pk=person.pk).update(company=company)
+    EmploymentAssignment.objects.filter(person=person).update(company=company)
+    person.refresh_from_db()
+    target = Person.objects.create(employee_no="target", name="before", company=company)
+    parent = Organization.objects.create(
+        organization_code="parent", organization_name="parent", company=company, parent=company
+    )
     department = Organization.objects.create(
-        organization_code="target", organization_name="before", parent=parent
+        organization_code="target", organization_name="before", parent=parent, company=company
     )
     position = Position.objects.create(
-        position_code="target", position_name="before", organization=department
+        position_code="target", position_name="before", organization=department, company=company
     )
     return SimpleNamespace(
         actor=actor,
@@ -74,6 +87,7 @@ def ctx(settings):
         parent=parent,
         department=department,
         position=position,
+        company=company,
     )
 
 
@@ -128,14 +142,14 @@ def test_inactive_creation_requires_status_permission_and_default_active_does_no
         "department": (
             "organization.create_department",
             "organization.set_department_status",
-            org.save_organization,
+            save_department,
             {"organization_name": "new", "parent_id": ctx.parent.pk},
         ),
         "position": (
             "organization.create_position",
             "organization.set_position_status",
-            org.save_position,
-            {"position_name": "new", "organization_id": ctx.department.pk},
+            save_position,
+            {"position_name": "new"},
         ),
     }[entity]
     grant(ctx, code)
@@ -147,14 +161,19 @@ def test_inactive_creation_requires_status_permission_and_default_active_does_no
     assert save(ctx.actor, {**data, "status": "INACTIVE"}).status == "INACTIVE"
 
 
-@pytest.mark.parametrize("field,value", [("parent_id", None), ("status", "INACTIVE")])
+@pytest.mark.parametrize("field,value", [("parent_id", "company"), ("status", "INACTIVE")])
 def test_department_editor_cannot_reparent_or_disable_and_no_partial_audit(ctx, field, value):
     ctx.actor.user_permissions.add(Permission.objects.get(codename="manage_structure"))
     grant(ctx, "organization.view_departments", "organization.edit_department")
     before = BusinessOperation.objects.count()
     with pytest.raises(PermissionDenied):
-        org.save_organization(
-            ctx.actor, {"organization_name": "changed", field: value}, ctx.department.pk
+        save_department(
+            ctx.actor,
+            {
+                "organization_name": "changed",
+                field: ctx.company.pk if value == "company" else value,
+            },
+            ctx.department.pk,
         )
     ctx.department.refresh_from_db()
     assert (ctx.department.organization_name, ctx.department.parent_id, ctx.department.status) == (
@@ -169,29 +188,29 @@ def test_department_name_patch_preserves_parent_and_status_and_reparent_is_audit
     grant(ctx, "organization.view_departments", "organization.edit_department")
     ctx.department.status = "INACTIVE"
     ctx.department.save()
-    org.save_organization(ctx.actor, {"organization_name": "changed"}, ctx.department.pk)
+    save_department(ctx.actor, {"organization_name": "changed"}, ctx.department.pk)
     ctx.department.refresh_from_db()
     assert (ctx.department.parent_id, ctx.department.status) == (ctx.parent.pk, "INACTIVE")
     grant(ctx, "organization.reparent_department")
-    org.save_organization(ctx.actor, {"parent_id": None}, ctx.department.pk)
+    save_department(ctx.actor, {"parent_id": ctx.company.pk}, ctx.department.pk)
     audit = BusinessOperation.objects.get(
         action="department.reparented", object_id=ctx.department.pk
     )
     assert audit.before == {"parent_id": ctx.parent.pk}
-    assert audit.after == {"parent_id": None}
+    assert audit.after == {"parent_id": ctx.company.pk, "company_id": ctx.company.pk, "version": 2}
 
 
 def test_position_editor_status_is_independent_and_omission_preserves_status(ctx):
     ctx.actor.user_permissions.add(Permission.objects.get(codename="manage_structure"))
     grant(ctx, "organization.view_positions", "organization.edit_position")
     with pytest.raises(PermissionDenied):
-        org.save_position(
+        save_position(
             ctx.actor, {"position_name": "changed", "status": "INACTIVE"}, ctx.position.pk
         )
-    org.save_position(ctx.actor, {"position_name": "changed", "status": "ACTIVE"}, ctx.position.pk)
+    save_position(ctx.actor, {"position_name": "changed", "status": "ACTIVE"}, ctx.position.pk)
     ctx.position.status = "INACTIVE"
     ctx.position.save()
-    org.save_position(ctx.actor, {"position_name": "again"}, ctx.position.pk)
+    save_position(ctx.actor, {"position_name": "again"}, ctx.position.pk)
     ctx.position.refresh_from_db()
     assert (ctx.position.position_name, ctx.position.status, ctx.position.organization_id) == (
         "again",
@@ -212,25 +231,28 @@ def test_status_only_person_and_position_updates_need_no_edit_permission(ctx):
         hr.save_person(ctx.actor, {"status": "INACTIVE"}, person_id=ctx.target.pk).status
         == "INACTIVE"
     )
-    assert (
-        org.save_position(ctx.actor, {"status": "INACTIVE"}, ctx.position.pk).status == "INACTIVE"
-    )
+    assert save_position(ctx.actor, {"status": "INACTIVE"}, ctx.position.pk).status == "INACTIVE"
 
 
 def test_assignment_history_and_change_are_independent_without_people_view(ctx):
     grant(ctx, "hr.view_assignment_history")
-    assert hr.assignment_history(ctx.actor, ctx.target.pk) == []
-    with pytest.raises(PermissionDenied):
-        hr.change_primary_assignment(
-            ctx.actor, ctx.target.pk, ctx.department.pk, ctx.position.pk, None, "move"
-        )
-    with pytest.raises(PermissionDenied):
-        hr.assignment_options(ctx.actor)
-    grant(ctx, "hr.change_primary_assignment")
-    assignment = hr.change_primary_assignment(
-        ctx.actor, ctx.target.pk, ctx.department.pk, ctx.position.pk, ctx.person.pk, "move"
+    assert hr.assignment_history(ctx.actor, ctx.target.pk) == {"items": []}
+    command = AssignmentCommand(
+        ctx.company.pk, ctx.department.pk, ctx.position.pk, ctx.person.pk, 0, "move", "move"
     )
-    assert hr.assignment_history(ctx.actor, ctx.target.pk)[0]["assignment_id"] == assignment.pk
+    with pytest.raises(PermissionDenied):
+        hr.change_primary_assignment(ctx.actor, ctx.target.pk, command)
+    with pytest.raises(PermissionDenied):
+        hr.assignment_options(ctx.actor, ctx.target.pk)
+    grant(ctx, "hr.change_primary_assignment")
+    info = hr.preview_assignment(ctx.actor, ctx.target.pk, command)
+    assignment = hr.change_primary_assignment(
+        ctx.actor, ctx.target.pk, command, preview_token=info["preview_token"]
+    )
+    assert (
+        hr.assignment_history(ctx.actor, ctx.target.pk)["items"][0]["assignment_id"]
+        == assignment.pk
+    )
     ctx.target.refresh_from_db()
     assert (ctx.target.organization_id, ctx.target.position_id, ctx.target.manager_id) == (
         ctx.department.pk,
@@ -248,17 +270,43 @@ def test_assignment_history_and_change_are_independent_without_people_view(ctx):
 def test_minimal_assignment_options_and_independent_api_full_lists(ctx, settings):
     grant(ctx, "hr.change_primary_assignment")
     client = client_for(ctx, settings)
-    options = client.get("/api/v1/hr/assignment-options")
+    options = client.get("/api/v1/hr/assignment-options", {"person_id": ctx.target.pk})
     assert options.status_code == 200, options.content
     data = options.json()
-    assert set(data) == {"departments", "positions", "managers"}
-    assert all(set(row) == {"id", "name"} for rows in data.values() for row in rows)
-    assert {"id": ctx.position.pk, "name": "before"} in data["positions"]
+    assert set(data) == {
+        "company_id",
+        "company_name",
+        "assignment_version",
+        "departments",
+        "positions",
+        "managers",
+    }
+    assert all(
+        set(row) == {"id", "name", "code", "version"}
+        for row in data["positions"] + data["departments"]
+    )
+    assert all(set(row) == {"id", "name", "employee_no"} for row in data["managers"])
+    assert any(
+        row["id"] == ctx.position.pk and row["name"] == "before" for row in data["positions"]
+    )
     for route in ("/hr/people", "/organization/departments", "/organization/positions"):
         assert client.get("/api/v1" + route).status_code == 403
+    command = {
+        "company_id": ctx.company.pk,
+        "department_id": ctx.department.pk,
+        "expected_version": 0,
+        "idempotency_key": "api-move",
+        "reason": "move",
+    }
+    preview = client.post(
+        f"/api/v1/hr/people/{ctx.target.pk}/assignments/preview",
+        command,
+        content_type="application/json",
+    )
+    assert preview.status_code == 200, preview.content
     changed = client.post(
         f"/api/v1/hr/people/{ctx.target.pk}/assignments",
-        {"organization_id": ctx.department.pk, "reason": "move"},
+        {**command, "preview_token": preview.json()["preview_token"]},
         content_type="application/json",
     )
     assert changed.status_code == 200, changed.content
@@ -270,7 +318,9 @@ def test_department_options_allow_position_creator_without_full_department_read(
     client = client_for(ctx, settings)
     options = client.get("/api/v1/organization/department-options")
     assert options.status_code == 200, options.content
-    assert all(set(row) == {"id", "name"} for row in options.json())
+    assert all(
+        set(row) == {"id", "name", "company_id", "kind", "version"} for row in options.json()
+    )
     assert client.get("/api/v1/organization/departments").status_code == 403
 
 
@@ -364,9 +414,13 @@ def test_existing_domain_constraints_still_block_authorized_updates(ctx):
     with pytest.raises(HttpError):
         hr.save_person(ctx.actor, {"status": "INACTIVE"}, person_id=ctx.person.pk)
     with pytest.raises(HttpError):
-        org.save_organization(ctx.actor, {"parent_id": ctx.department.pk}, ctx.parent.pk)
+        save_department(ctx.actor, {"parent_id": ctx.department.pk}, ctx.parent.pk)
+    # 公司职位不再阻止部门停用；实际在岗人员仍必须阻止。
+    Person.objects.create(
+        employee_no="in-use", name="在岗", company=ctx.company, organization=ctx.department
+    )
     with pytest.raises(HttpError):
-        org.save_organization(ctx.actor, {"status": "INACTIVE"}, ctx.department.pk)
+        save_department(ctx.actor, {"status": "INACTIVE"}, ctx.department.pk)
 
 
 @pytest.mark.parametrize(
@@ -383,12 +437,12 @@ def test_update_needs_own_view_even_when_action_is_granted(ctx, code, service):
         if service == "person":
             hr.save_person(ctx.actor, {"name": "changed"}, person_id=ctx.target.pk)
         elif service == "department":
-            org.save_organization(ctx.actor, {"organization_name": "changed"}, ctx.department.pk)
+            save_department(ctx.actor, {"organization_name": "changed"}, ctx.department.pk)
         else:
-            org.save_position(ctx.actor, {"position_name": "changed"}, ctx.position.pk)
+            save_position(ctx.actor, {"position_name": "changed"}, ctx.position.pk)
 
 
-def test_organization_patch_api_preserves_omissions_and_allows_explicit_parent_null(ctx, settings):
+def test_organization_patch_api_preserves_omissions_and_requires_company_root(ctx, settings):
     grant(
         ctx,
         "organization.view_departments",
@@ -400,16 +454,24 @@ def test_organization_patch_api_preserves_omissions_and_allows_explicit_parent_n
     client = client_for(ctx, settings)
     route = f"/api/v1/organization/departments/{ctx.department.pk}"
     response = client.patch(
-        route, {"organization_name": "renamed"}, content_type="application/json"
+        route,
+        {"name": "renamed", "company_id": ctx.company.pk, "expected_version": 0},
+        content_type="application/json",
     )
     assert response.status_code == 200, response.content
     assert response.json()["parent_id"] == ctx.parent.pk
-    response = client.patch(route, {"parent_id": None}, content_type="application/json")
+    response = client.patch(
+        route,
+        {"parent_id": ctx.company.pk, "company_id": ctx.company.pk, "expected_version": 1},
+        content_type="application/json",
+    )
     assert response.status_code == 200, response.content
-    assert response.json()["parent_id"] is None
+    assert response.json()["parent_id"] == ctx.company.pk
     position_route = f"/api/v1/organization/positions/{ctx.position.pk}"
     response = client.patch(
-        position_route, {"position_name": "renamed"}, content_type="application/json"
+        position_route,
+        {"name": "renamed", "company_id": ctx.company.pk, "expected_version": 0},
+        content_type="application/json",
     )
     assert response.status_code == 200, response.content
     assert response.json()["organization_id"] == ctx.department.pk
@@ -426,7 +488,7 @@ def test_organization_patch_api_preserves_omissions_and_allows_explicit_parent_n
 def test_real_people_and_assignment_reads_revoke_with_current_identity(ctx, revocation):
     grant(ctx, "hr.view_people", "hr.view_assignment_history")
     assert hr.people_page(ctx.actor)["count"] == 2
-    assert hr.assignment_history(ctx.actor, ctx.target.pk) == []
+    assert hr.assignment_history(ctx.actor, ctx.target.pk) == {"items": []}
     if revocation == "account":
         User.objects.filter(pk=ctx.actor.pk).update(is_active=False)
     elif revocation == "person":
@@ -464,7 +526,7 @@ def test_granular_account_sync_provisions_actual_identity_and_link(ctx):
     assert not link.user.has_usable_password()
 
 
-def test_granular_directory_confirmation_rechecks_after_preview_and_keeps_import_projection(
+def test_granular_directory_confirmation_rechecks_permission_but_old_batch_cannot_import(
     ctx, monkeypatch
 ):
     from modules.integration.use_cases.directory_review import FeishuContactClient
@@ -494,15 +556,12 @@ def test_granular_directory_confirmation_rechecks_after_preview_and_keeps_import
         confirm_directory_batch(ctx.actor, batch.pk)
     assert not Person.objects.filter(employee_no="import-person").exists()
     deny.delete()
-    assert confirm_directory_batch(ctx.actor, batch.pk).status == "CONFIRMED"
-    imported = Person.objects.get(employee_no="import-person")
-    assert imported.organization.organization_name == "Imported"
-    assert imported.position.position_name == "Importer"
-    assert imported.employment_status is None
-    assert (
-        hr.assignment_history(ctx.actor, imported.pk)[0]["organization_id"]
-        == imported.organization_id
-    )
+    with pytest.raises(HttpError) as caught:
+        confirm_directory_batch(ctx.actor, batch.pk)
+    assert caught.value.status_code == 503
+    assert not Person.objects.filter(employee_no="import-person").exists()
+    batch.refresh_from_db()
+    assert batch.status == "PREVIEW"
 
 
 @pytest.mark.parametrize("mode", ["LEGACY", "GRANULAR"])
@@ -524,15 +583,31 @@ def test_activation_under_inactive_department_rejects_without_mutation_or_audit(
             "organization.view_positions",
             "organization.set_position_status",
         )
-    org.save_position(ctx.actor, {"status": "INACTIVE"}, ctx.position.pk)
-    org.save_organization(ctx.actor, {"status": "INACTIVE"}, ctx.department.pk)
-    org.save_organization(ctx.actor, {"status": "INACTIVE"}, ctx.parent.pk)
+    if mode == "LEGACY":
+        with pytest.raises(PermissionDenied):
+            save_position(ctx.actor, {"status": "INACTIVE"}, ctx.position.pk)
+        with pytest.raises(PermissionDenied):
+            save_department(ctx.actor, {"status": "INACTIVE"}, ctx.department.pk)
+        return
+    save_position(ctx.actor, {"status": "INACTIVE"}, ctx.position.pk)
+    save_department(ctx.actor, {"status": "INACTIVE"}, ctx.department.pk)
+    save_department(ctx.actor, {"status": "INACTIVE"}, ctx.parent.pk)
     target, save, relation, related_id = (
-        (ctx.department, org.save_organization, "parent_id", ctx.parent.pk)
+        (ctx.department, save_department, "parent_id", ctx.parent.pk)
         if entity == "department"
-        else (ctx.position, org.save_position, "organization_id", ctx.department.pk)
+        else (ctx.position, save_position, "organization_id", ctx.department.pk)
     )
     payload = {"status": "ACTIVE"}
+    if entity == "position":
+        if supply_unchanged_relation:
+            with pytest.raises(TypeError):
+                save(ctx.actor, {**payload, "organization_id": related_id}, target.pk)
+        before = BusinessOperation.objects.count()
+        assert save(ctx.actor, payload, target.pk).status == "ACTIVE"
+        assert BusinessOperation.objects.count() == before + 1
+        ctx.department.refresh_from_db()
+        assert ctx.department.status == "INACTIVE"
+        return
     if supply_unchanged_relation:
         payload[relation] = related_id
     before = BusinessOperation.objects.count()
@@ -544,7 +619,7 @@ def test_activation_under_inactive_department_rejects_without_mutation_or_audit(
     assert getattr(target, relation) == related_id
     assert BusinessOperation.objects.count() == before
 
-    org.save_organization(ctx.actor, {"status": "ACTIVE"}, ctx.parent.pk)
+    save_department(ctx.actor, {"status": "ACTIVE"}, ctx.parent.pk)
     if entity == "position":
-        org.save_organization(ctx.actor, {"status": "ACTIVE"}, ctx.department.pk)
+        save_department(ctx.actor, {"status": "ACTIVE"}, ctx.department.pk)
     assert save(ctx.actor, payload, target.pk).status == "ACTIVE"

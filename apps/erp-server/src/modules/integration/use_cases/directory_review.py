@@ -17,7 +17,7 @@ from modules.integration.feishu.identity_preflight import IdentityRecord, valida
 from modules.integration.feishu.oauth_client import FeishuError
 from modules.integration.models import IntegrationSyncBatch
 from modules.organization import services as organization_services
-from modules.organization.models import FeishuDepartmentMapping, Organization, Position
+from modules.organization.models import FeishuDepartmentMapping, Organization
 
 
 def _require_hr_admin(actor):
@@ -244,7 +244,6 @@ def _batch_result(batch):
 @transaction.atomic
 def confirm_directory_accounts(actor, batch_id):
     """Bind complete Feishu snapshot identities to unique ERP employee numbers."""
-    from modules.hr import services as hr_services
     from modules.iam import services as iam_services
 
     organization_services.lock_structure_mutation()
@@ -276,67 +275,15 @@ def confirm_directory_accounts(actor, batch_id):
             or item.get("decision") == "IMPORT"
         )
     ]
-    employee_counts = Counter(row.get("employee_no") for row in items if row.get("employee_no"))
-    open_id_counts = Counter(row.get("open_id") for row in items if row.get("open_id"))
-    department_map = {
-        row.external_id: row.organization
-        for row in FeishuDepartmentMapping.objects.filter(
-            tenant_key=batch.tenant_key
-        ).select_related("organization")
-    }
-    imported_people = assignment_pending = 0
-    for item in eligible:
-        employee_no = item.get("employee_no")
-        open_id = item.get("open_id")
-        departments = item.get("department_ids", [])
-        if (
-            item.get("classification") != "NEW"
-            or item.get("decision") != "IMPORT"
-            or item.get("status") != "ACTIVE"
-            or not employee_no
-            or not open_id
-            or employee_counts[employee_no] != 1
-            or open_id_counts[open_id] != 1
-            or not item.get("name")
-            or len(departments) != 1
-            or Person.objects.filter(employee_no=employee_no).exists()
-        ):
-            continue
-        person = hr_services.save_person(
-            actor, {"employee_no": employee_no, "name": item["name"], "status": "ACTIVE"}
-        )
-        organization = department_map.get(departments[0])
-        positions = (
-            list(
-                Position.objects.filter(
-                    organization=organization,
-                    position_name=item["job_title"],
-                    status="ACTIVE",
-                )[:2]
-            )
-            if organization and organization.status == "ACTIVE" and item.get("job_title")
-            else []
-        )
-        if len(positions) == 1:
-            hr_services.change_primary_assignment(
-                actor,
-                person.pk,
-                organization.pk,
-                positions[0].pk,
-                None,
-                f"飞书通讯录账号同步批次 {batch.pk}",
-            )
-        else:
-            assignment_pending += 1
-        imported_people += 1
+    # 账号确认只绑定已有主档，不隐式建人员、猜职位或调整任职。
     result = iam_services.sync_directory_accounts(
         actor,
         tenant_key=batch.tenant_key,
         app_id=settings.FEISHU_CLIENT_ID,
         records=eligible,
     )
-    result["people_imported"] = imported_people
-    result["assignment_pending"] = assignment_pending
+    result["people_imported"] = 0
+    result["assignment_pending"] = 0
     result["review_required"] = len(items) - len(eligible)
     details = batch.details
     details["account_sync"] = {**result, "at": timezone.now().isoformat(), "actor_id": actor.pk}
@@ -457,134 +404,7 @@ def resolve_directory_department(actor, batch_id, external_id, *, action, organi
 
 @transaction.atomic
 def confirm_directory_batch(actor, batch_id):
-    from modules.hr import services as hr_services
-
-    organization_services.lock_structure_mutation()
+    """旧 JSON 批次只读；结构化映射与确认服务完成前禁止写入主数据。"""
     _require_hr_admin(actor)
-    batch = get_object_or_404(
-        IntegrationSyncBatch.objects.select_for_update(), pk=batch_id, tenant_key=_tenant_key()
-    )
-    if batch.status == "CONFIRMED":
-        return batch
-    if batch.status != "PREVIEW" or batch.mode != "INITIAL":
-        raise HttpError(409, "仅首次导入预览可确认")
-    if (
-        IntegrationSyncBatch.objects.filter(
-            tenant_key=batch.tenant_key, mode="INITIAL", status="CONFIRMED"
-        )
-        .exclude(pk=batch.pk)
-        .exists()
-    ):
-        raise HttpError(409, "该租户已有首次导入记录，请重新读取差异")
-    details = batch.details
-    departments = details.get("departments", [])
-    items = details.get("items", [])
-    if any(row["decision"] == "REVIEW" for row in departments + items):
-        raise HttpError(409, "请先处理预览中的冲突和缺失项")
-    import_numbers = [row["employee_no"] for row in items if row["decision"] == "IMPORT"]
-    if any(row["status"] != "ACTIVE" for row in items if row["decision"] == "IMPORT"):
-        raise HttpError(422, "飞书离职或停用人员不可导入当前任职")
-    if len(import_numbers) != len(set(import_numbers)):
-        raise HttpError(409, "员工编号重复，请只选择一个人员导入")
-    resolved = {
-        row.external_id: row.organization
-        for row in FeishuDepartmentMapping.objects.filter(
-            tenant_key=batch.tenant_key
-        ).select_related("organization")
-    }
-    pending = {row["external_id"]: row for row in departments if row["external_id"] not in resolved}
-    while pending:
-        progressed = False
-        for external_id, row in list(pending.items()):
-            parent_external_id = row["parent_external_id"]
-            if parent_external_id != "0" and parent_external_id not in resolved:
-                continue
-            if row["decision"] == "USE":
-                organization = get_object_or_404(Organization, pk=row["organization_id"])
-            else:
-                organization = organization_services.save_organization(
-                    actor,
-                    {
-                        "organization_name": row["name"],
-                        "parent_id": resolved[parent_external_id].pk
-                        if parent_external_id != "0"
-                        else None,
-                        "status": "ACTIVE",
-                    },
-                )
-            organization_services.bind_feishu_department(
-                external_id, organization, batch.tenant_key
-            )
-            resolved[external_id] = organization
-            del pending[external_id]
-            progressed = True
-        if not progressed:
-            raise HttpError(422, "飞书部门层级不完整或存在循环")
-    position_cache = {}
-    imported = skipped = 0
-    for item in items:
-        if item["decision"] != "IMPORT":
-            skipped += 1
-            continue
-        external_id = item["chosen_department_id"] or item["department_ids"][0]
-        organization = resolved[external_id]
-        position_id = item["chosen_position_id"]
-        if position_id:
-            position = get_object_or_404(Position, pk=position_id)
-            if position.organization_id != organization.pk or position.status != "ACTIVE":
-                raise HttpError(422, "所选职位不属于所选部门")
-        else:
-            name = item["chosen_position_name"] or item["job_title"]
-            cache_key = (organization.pk, name)
-            position = position_cache.get(cache_key)
-            if position is None:
-                matches = list(
-                    Position.objects.filter(
-                        organization=organization, position_name=name, status="ACTIVE"
-                    )[:2]
-                )
-                if len(matches) > 1:
-                    raise HttpError(409, "职位名称重复，请先明确映射")
-                position = (
-                    matches[0]
-                    if matches
-                    else organization_services.save_position(
-                        actor,
-                        {
-                            "position_name": name,
-                            "organization_id": organization.pk,
-                            "status": "ACTIVE",
-                        },
-                    )
-                )
-                position_cache[cache_key] = position
-        person = Person.objects.select_for_update().filter(employee_no=item["employee_no"]).first()
-        if person is None:
-            person = hr_services.save_person(
-                actor,
-                {"employee_no": item["employee_no"], "name": item["name"], "status": "ACTIVE"},
-            )
-        if (
-            person.status != "ACTIVE"
-            or person.organization_id
-            or person.position_id
-            or (EmploymentAssignment.objects.filter(person=person, status="ACTIVE").exists())
-        ):
-            skipped += 1
-            continue
-        hr_services.change_primary_assignment(
-            actor,
-            person.pk,
-            organization.pk,
-            position.pk,
-            None,
-            f"飞书首次导入批次 {batch.pk}",
-        )
-        imported += 1
-    details["result"] = {"imported": imported, "skipped": skipped}
-    batch.details = details
-    batch.status = "CONFIRMED"
-    batch.confirmed_by = actor
-    batch.confirmed_at = timezone.now()
-    batch.save(update_fields=["details", "status", "confirmed_by", "confirmed_at", "updated_at"])
-    return batch
+    get_object_or_404(IntegrationSyncBatch, pk=batch_id, tenant_key=_tenant_key())
+    raise HttpError(503, "通讯录导入确认升级中，请勿使用旧批次写入人员或任职")

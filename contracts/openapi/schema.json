@@ -1665,7 +1665,98 @@
         "title": "ApprovalApplicationOut",
         "type": "object"
       },
-      "AssignmentHistoryEntry": {
+      "AssignmentCoordinates": {
+        "additionalProperties": false,
+        "properties": {
+          "company_id": {
+            "title": "Company Id",
+            "type": "integer"
+          },
+          "department_id": {
+            "title": "Department Id",
+            "type": "integer"
+          },
+          "manager_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manager Id"
+          },
+          "position_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Id"
+          }
+        },
+        "required": [
+          "company_id",
+          "department_id",
+          "position_id",
+          "manager_id"
+        ],
+        "title": "AssignmentCoordinates",
+        "type": "object"
+      },
+      "AssignmentOperationImpact": {
+        "additionalProperties": false,
+        "properties": {
+          "effective_scope": {
+            "enum": [
+              "none",
+              "self",
+              "all",
+              "all_except_self"
+            ],
+            "title": "Effective Scope",
+            "type": "string"
+          },
+          "permission_code": {
+            "title": "Permission Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "permission_code",
+          "effective_scope"
+        ],
+        "title": "AssignmentOperationImpact",
+        "type": "object"
+      },
+      "AssignmentPotentialPermission": {
+        "additionalProperties": false,
+        "properties": {
+          "permission_code": {
+            "title": "Permission Code",
+            "type": "string"
+          },
+          "scope": {
+            "enum": [
+              "self",
+              "all"
+            ],
+            "title": "Scope",
+            "type": "string"
+          }
+        },
+        "required": [
+          "permission_code",
+          "scope"
+        ],
+        "title": "AssignmentPotentialPermission",
+        "type": "object"
+      },
+      "AssignmentSubmissionOut": {
         "additionalProperties": false,
         "properties": {
           "assignment_id": {
@@ -1686,6 +1777,14 @@
               }
             ],
             "title": "Changed By Id"
+          },
+          "company_id": {
+            "title": "Company Id",
+            "type": "integer"
+          },
+          "department_id": {
+            "title": "Department Id",
+            "type": "integer"
           },
           "effective_from": {
             "format": "date",
@@ -1715,25 +1814,6 @@
             ],
             "title": "Manager Id"
           },
-          "manager_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Manager Name"
-          },
-          "organization_id": {
-            "title": "Organization Id",
-            "type": "integer"
-          },
-          "organization_name": {
-            "title": "Organization Name",
-            "type": "string"
-          },
           "position_id": {
             "anyOf": [
               {
@@ -1745,16 +1825,9 @@
             ],
             "title": "Position Id"
           },
-          "position_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Position Name"
+          "result_version": {
+            "title": "Result Version",
+            "type": "integer"
           },
           "status": {
             "title": "Status",
@@ -1763,7 +1836,8 @@
         },
         "required": [
           "assignment_id",
-          "organization_id",
+          "company_id",
+          "department_id",
           "position_id",
           "manager_id",
           "effective_from",
@@ -1771,191 +1845,9 @@
           "status",
           "changed_by_id",
           "change_reason",
-          "organization_name",
-          "position_name",
-          "manager_name"
+          "result_version"
         ],
-        "title": "AssignmentHistoryEntry",
-        "type": "object"
-      },
-      "AssignmentHistoryPage": {
-        "additionalProperties": false,
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/AssignmentHistoryEntry"
-            },
-            "title": "Items",
-            "type": "array"
-          }
-        },
-        "required": [
-          "items"
-        ],
-        "title": "AssignmentHistoryPage",
-        "type": "object"
-      },
-      "AssignmentInput": {
-        "additionalProperties": false,
-        "properties": {
-          "manager_id": {
-            "anyOf": [
-              {
-                "exclusiveMinimum": 0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Manager Id"
-          },
-          "organization_id": {
-            "exclusiveMinimum": 0,
-            "title": "Organization Id",
-            "type": "integer"
-          },
-          "position_id": {
-            "anyOf": [
-              {
-                "exclusiveMinimum": 0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Position Id"
-          },
-          "reason": {
-            "maxLength": 1000,
-            "minLength": 1,
-            "title": "Reason",
-            "type": "string"
-          }
-        },
-        "required": [
-          "organization_id",
-          "reason"
-        ],
-        "title": "AssignmentInput",
-        "type": "object"
-      },
-      "AssignmentOptions": {
-        "additionalProperties": false,
-        "properties": {
-          "departments": {
-            "items": {
-              "$ref": "#/components/schemas/MinimalOption"
-            },
-            "title": "Departments",
-            "type": "array"
-          },
-          "managers": {
-            "items": {
-              "$ref": "#/components/schemas/MinimalOption"
-            },
-            "title": "Managers",
-            "type": "array"
-          },
-          "positions": {
-            "items": {
-              "$ref": "#/components/schemas/MinimalOption"
-            },
-            "title": "Positions",
-            "type": "array"
-          }
-        },
-        "required": [
-          "departments",
-          "positions",
-          "managers"
-        ],
-        "title": "AssignmentOptions",
-        "type": "object"
-      },
-      "AssignmentOut": {
-        "additionalProperties": false,
-        "properties": {
-          "assignment_id": {
-            "title": "Assignment Id",
-            "type": "integer"
-          },
-          "change_reason": {
-            "title": "Change Reason",
-            "type": "string"
-          },
-          "changed_by_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Changed By Id"
-          },
-          "effective_from": {
-            "format": "date",
-            "title": "Effective From",
-            "type": "string"
-          },
-          "effective_to": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Effective To"
-          },
-          "manager_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Manager Id"
-          },
-          "organization_id": {
-            "title": "Organization Id",
-            "type": "integer"
-          },
-          "position_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Position Id"
-          },
-          "status": {
-            "title": "Status",
-            "type": "string"
-          }
-        },
-        "required": [
-          "assignment_id",
-          "organization_id",
-          "position_id",
-          "manager_id",
-          "effective_from",
-          "effective_to",
-          "status",
-          "changed_by_id",
-          "change_reason"
-        ],
-        "title": "AssignmentOut",
+        "title": "AssignmentSubmissionOut",
         "type": "object"
       },
       "AssistantHealthSchema": {
@@ -3864,6 +3756,600 @@
         "title": "Capabilities",
         "type": "object"
       },
+      "CompanyAssignmentHistoryEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "assignment_id": {
+            "title": "Assignment Id",
+            "type": "integer"
+          },
+          "change_reason": {
+            "title": "Change Reason",
+            "type": "string"
+          },
+          "changed_by_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed By Id"
+          },
+          "company_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Id"
+          },
+          "company_name_snapshot": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Name Snapshot"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "department_id": {
+            "title": "Department Id",
+            "type": "integer"
+          },
+          "department_name_snapshot": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department Name Snapshot"
+          },
+          "effective_from": {
+            "format": "date",
+            "title": "Effective From",
+            "type": "string"
+          },
+          "effective_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective To"
+          },
+          "manager_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manager Id"
+          },
+          "manager_name_snapshot": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manager Name Snapshot"
+          },
+          "position_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Id"
+          },
+          "position_name_snapshot": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Name Snapshot"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "assignment_id",
+          "company_id",
+          "department_id",
+          "position_id",
+          "manager_id",
+          "effective_from",
+          "effective_to",
+          "status",
+          "changed_by_id",
+          "change_reason",
+          "created_at",
+          "company_name_snapshot",
+          "department_name_snapshot",
+          "position_name_snapshot",
+          "manager_name_snapshot"
+        ],
+        "title": "CompanyAssignmentHistoryEntry",
+        "type": "object"
+      },
+      "CompanyAssignmentHistoryPage": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CompanyAssignmentHistoryEntry"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "CompanyAssignmentHistoryPage",
+        "type": "object"
+      },
+      "CompanyAssignmentInput": {
+        "additionalProperties": false,
+        "properties": {
+          "company_id": {
+            "exclusiveMinimum": 0,
+            "title": "Company Id",
+            "type": "integer"
+          },
+          "department_id": {
+            "exclusiveMinimum": 0,
+            "title": "Department Id",
+            "type": "integer"
+          },
+          "expected_version": {
+            "minimum": 0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "manager_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manager Id"
+          },
+          "position_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Id"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "company_id",
+          "department_id",
+          "expected_version",
+          "idempotency_key",
+          "reason"
+        ],
+        "title": "CompanyAssignmentInput",
+        "type": "object"
+      },
+      "CompanyAssignmentOptions": {
+        "additionalProperties": false,
+        "properties": {
+          "assignment_version": {
+            "title": "Assignment Version",
+            "type": "integer"
+          },
+          "company_id": {
+            "title": "Company Id",
+            "type": "integer"
+          },
+          "company_name": {
+            "title": "Company Name",
+            "type": "string"
+          },
+          "departments": {
+            "items": {
+              "$ref": "#/components/schemas/CompanyResourceOption"
+            },
+            "title": "Departments",
+            "type": "array"
+          },
+          "managers": {
+            "items": {
+              "$ref": "#/components/schemas/CompanyManagerOption"
+            },
+            "title": "Managers",
+            "type": "array"
+          },
+          "positions": {
+            "items": {
+              "$ref": "#/components/schemas/CompanyResourceOption"
+            },
+            "title": "Positions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "company_id",
+          "company_name",
+          "assignment_version",
+          "departments",
+          "positions",
+          "managers"
+        ],
+        "title": "CompanyAssignmentOptions",
+        "type": "object"
+      },
+      "CompanyAssignmentPreview": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "$ref": "#/components/schemas/AssignmentCoordinates"
+          },
+          "assignment_version": {
+            "title": "Assignment Version",
+            "type": "integer"
+          },
+          "authorization_revision": {
+            "title": "Authorization Revision",
+            "type": "integer"
+          },
+          "before": {
+            "$ref": "#/components/schemas/PreviousAssignmentCoordinates"
+          },
+          "login_ready": {
+            "title": "Login Ready",
+            "type": "boolean"
+          },
+          "operations_after": {
+            "items": {
+              "$ref": "#/components/schemas/AssignmentOperationImpact"
+            },
+            "title": "Operations After",
+            "type": "array"
+          },
+          "operations_before": {
+            "items": {
+              "$ref": "#/components/schemas/AssignmentOperationImpact"
+            },
+            "title": "Operations Before",
+            "type": "array"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "potential_permissions": {
+            "items": {
+              "$ref": "#/components/schemas/AssignmentPotentialPermission"
+            },
+            "title": "Potential Permissions",
+            "type": "array"
+          },
+          "preview_token": {
+            "title": "Preview Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "person_id",
+          "assignment_version",
+          "authorization_revision",
+          "preview_token",
+          "before",
+          "after",
+          "operations_before",
+          "operations_after",
+          "login_ready",
+          "potential_permissions"
+        ],
+        "title": "CompanyAssignmentPreview",
+        "type": "object"
+      },
+      "CompanyAssignmentSubmitInput": {
+        "additionalProperties": false,
+        "properties": {
+          "company_id": {
+            "exclusiveMinimum": 0,
+            "title": "Company Id",
+            "type": "integer"
+          },
+          "department_id": {
+            "exclusiveMinimum": 0,
+            "title": "Department Id",
+            "type": "integer"
+          },
+          "expected_version": {
+            "minimum": 0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "manager_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manager Id"
+          },
+          "position_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Id"
+          },
+          "preview_token": {
+            "maxLength": 8192,
+            "minLength": 1,
+            "title": "Preview Token",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "company_id",
+          "department_id",
+          "expected_version",
+          "idempotency_key",
+          "reason",
+          "preview_token"
+        ],
+        "title": "CompanyAssignmentSubmitInput",
+        "type": "object"
+      },
+      "CompanyInput": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "status": {
+            "default": "ACTIVE",
+            "enum": [
+              "ACTIVE",
+              "INACTIVE"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "CompanyInput",
+        "type": "object"
+      },
+      "CompanyManagerOption": {
+        "additionalProperties": false,
+        "properties": {
+          "employee_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employee No"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "employee_no"
+        ],
+        "title": "CompanyManagerOption",
+        "type": "object"
+      },
+      "CompanyOut": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "status": {
+            "default": "ACTIVE",
+            "enum": [
+              "ACTIVE",
+              "INACTIVE"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "id",
+          "code",
+          "version"
+        ],
+        "title": "CompanyOut",
+        "type": "object"
+      },
+      "CompanyResourceOption": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "code",
+          "version"
+        ],
+        "title": "CompanyResourceOption",
+        "type": "object"
+      },
+      "CompanyUpdateInput": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_version": {
+            "minimum": 0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "INACTIVE"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected_version"
+        ],
+        "title": "CompanyUpdateInput",
+        "type": "object"
+      },
+      "CurrentAssignmentResource": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "code"
+        ],
+        "title": "CurrentAssignmentResource",
+        "type": "object"
+      },
       "CustomerCreate": {
         "additionalProperties": false,
         "properties": {
@@ -4100,18 +4586,37 @@
       "DepartmentOption": {
         "additionalProperties": false,
         "properties": {
+          "company_id": {
+            "title": "Company Id",
+            "type": "integer"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
           },
+          "kind": {
+            "enum": [
+              "COMPANY",
+              "DEPARTMENT"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
           }
         },
         "required": [
           "id",
-          "name"
+          "name",
+          "company_id",
+          "kind",
+          "version"
         ],
         "title": "DepartmentOption",
         "type": "object"
@@ -4794,25 +5299,6 @@
         "title": "LoggedOut",
         "type": "object"
       },
-      "MinimalOption": {
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name"
-        ],
-        "title": "MinimalOption",
-        "type": "object"
-      },
       "NoticeReadOut": {
         "properties": {
           "ok": {
@@ -4919,23 +5405,33 @@
       "OrganizationInput": {
         "additionalProperties": false,
         "properties": {
-          "organization_name": {
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Organization Name",
-            "type": "string"
+          "company_id": {
+            "exclusiveMinimum": 0,
+            "title": "Company Id",
+            "type": "integer"
           },
-          "parent_id": {
+          "expected_version": {
             "anyOf": [
               {
-                "exclusiveMinimum": 0,
+                "minimum": 0,
                 "type": "integer"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Parent Id"
+            "title": "Expected Version"
+          },
+          "name": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "parent_id": {
+            "exclusiveMinimum": 0,
+            "title": "Parent Id",
+            "type": "integer"
           },
           "status": {
             "default": "ACTIVE",
@@ -4948,7 +5444,9 @@
           }
         },
         "required": [
-          "organization_name"
+          "name",
+          "company_id",
+          "parent_id"
         ],
         "title": "OrganizationInput",
         "type": "object"
@@ -4956,6 +5454,28 @@
       "OrganizationOut": {
         "additionalProperties": false,
         "properties": {
+          "company_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Id"
+          },
+          "company_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Name"
+          },
           "organization_code": {
             "title": "Organization Code",
             "type": "string"
@@ -4994,13 +5514,19 @@
             ],
             "title": "Status",
             "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
           }
         },
         "required": [
           "organization_name",
           "organization_id",
           "organization_code",
-          "organization_type"
+          "organization_type",
+          "company_id",
+          "version"
         ],
         "title": "OrganizationOut",
         "type": "object"
@@ -5008,23 +5534,26 @@
       "OrganizationUpdateInput": {
         "additionalProperties": false,
         "properties": {
-          "organization_name": {
+          "company_id": {
+            "exclusiveMinimum": 0,
+            "title": "Company Id",
+            "type": "integer"
+          },
+          "expected_version": {
+            "minimum": 0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "name": {
             "maxLength": 128,
             "minLength": 1,
-            "title": "Organization Name",
+            "title": "Name",
             "type": "string"
           },
           "parent_id": {
-            "anyOf": [
-              {
-                "exclusiveMinimum": 0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Parent Id"
+            "exclusiveMinimum": 0,
+            "title": "Parent Id",
+            "type": "integer"
           },
           "status": {
             "enum": [
@@ -5035,6 +5564,10 @@
             "type": "string"
           }
         },
+        "required": [
+          "company_id",
+          "expected_version"
+        ],
         "title": "OrganizationUpdateInput",
         "type": "object"
       },
@@ -5120,7 +5653,7 @@
           },
           "items": {
             "items": {
-              "$ref": "#/components/schemas/PersonOut"
+              "$ref": "#/components/schemas/PersonnelDirectoryEntry"
             },
             "title": "Items",
             "type": "array"
@@ -5358,18 +5891,201 @@
         "title": "PersonUpdateInput",
         "type": "object"
       },
+      "PersonnelDirectoryEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "assignment_issue": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignment Issue"
+          },
+          "assignment_status": {
+            "enum": [
+              "VALID",
+              "PERSON_INELIGIBLE",
+              "COMPANY_UNCONFIRMED",
+              "NO_CURRENT_ASSIGNMENT",
+              "ASSIGNMENT_CONFLICT",
+              "PROJECTION_CONFLICT",
+              "STRUCTURE_INVALID",
+              "READ_CHANGED"
+            ],
+            "title": "Assignment Status",
+            "type": "string"
+          },
+          "assignment_version": {
+            "title": "Assignment Version",
+            "type": "integer"
+          },
+          "current_company": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CurrentAssignmentResource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "current_department": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CurrentAssignmentResource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "current_position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CurrentAssignmentResource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "employee_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employee No"
+          },
+          "employment_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "EMPLOYED",
+                  "LEAVING",
+                  "LEFT"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employment Status"
+          },
+          "manager_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manager Id"
+          },
+          "name": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "organization_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization Id"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "person_type": {
+            "title": "Person Type",
+            "type": "string"
+          },
+          "position_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Id"
+          },
+          "position_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Name"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "employee_no",
+          "name",
+          "status",
+          "person_id",
+          "person_type",
+          "organization_id",
+          "position_id",
+          "manager_id",
+          "current_company",
+          "current_department",
+          "current_position",
+          "assignment_version",
+          "assignment_status",
+          "assignment_issue"
+        ],
+        "title": "PersonnelDirectoryEntry",
+        "type": "object"
+      },
       "PositionInput": {
         "additionalProperties": false,
         "properties": {
-          "organization_id": {
+          "company_id": {
             "exclusiveMinimum": 0,
-            "title": "Organization Id",
+            "title": "Company Id",
             "type": "integer"
           },
-          "position_name": {
+          "expected_version": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Version"
+          },
+          "name": {
             "maxLength": 128,
             "minLength": 1,
-            "title": "Position Name",
+            "title": "Name",
             "type": "string"
           },
           "status": {
@@ -5383,8 +6099,8 @@
           }
         },
         "required": [
-          "position_name",
-          "organization_id"
+          "name",
+          "company_id"
         ],
         "title": "PositionInput",
         "type": "object"
@@ -5392,10 +6108,38 @@
       "PositionOut": {
         "additionalProperties": false,
         "properties": {
+          "company_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Id"
+          },
+          "company_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Name"
+          },
           "organization_id": {
-            "exclusiveMinimum": 0,
-            "title": "Organization Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization Id"
           },
           "position_code": {
             "title": "Position Code",
@@ -5406,8 +6150,6 @@
             "type": "integer"
           },
           "position_name": {
-            "maxLength": 128,
-            "minLength": 1,
             "title": "Position Name",
             "type": "string"
           },
@@ -5416,7 +6158,51 @@
             "type": "string"
           },
           "status": {
-            "default": "ACTIVE",
+            "enum": [
+              "ACTIVE",
+              "INACTIVE"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "position_name",
+          "status",
+          "organization_id",
+          "position_id",
+          "position_code",
+          "position_type",
+          "company_id",
+          "version"
+        ],
+        "title": "PositionOut",
+        "type": "object"
+      },
+      "PositionUpdateInput": {
+        "additionalProperties": false,
+        "properties": {
+          "company_id": {
+            "exclusiveMinimum": 0,
+            "title": "Company Id",
+            "type": "integer"
+          },
+          "expected_version": {
+            "minimum": 0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "status": {
             "enum": [
               "ACTIVE",
               "INACTIVE"
@@ -5426,39 +6212,61 @@
           }
         },
         "required": [
-          "position_name",
-          "organization_id",
-          "position_id",
-          "position_code",
-          "position_type"
+          "company_id",
+          "expected_version"
         ],
-        "title": "PositionOut",
+        "title": "PositionUpdateInput",
         "type": "object"
       },
-      "PositionUpdateInput": {
+      "PreviousAssignmentCoordinates": {
         "additionalProperties": false,
         "properties": {
-          "organization_id": {
-            "exclusiveMinimum": 0,
-            "title": "Organization Id",
-            "type": "integer"
-          },
-          "position_name": {
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Position Name",
-            "type": "string"
-          },
-          "status": {
-            "enum": [
-              "ACTIVE",
-              "INACTIVE"
+          "company_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
             ],
-            "title": "Status",
-            "type": "string"
+            "title": "Company Id"
+          },
+          "department_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department Id"
+          },
+          "manager_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manager Id"
+          },
+          "position_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Id"
           }
         },
-        "title": "PositionUpdateInput",
+        "title": "PreviousAssignmentCoordinates",
         "type": "object"
       },
       "PricingMethod": {
@@ -20606,18 +21414,35 @@
         "parameters": [
           {
             "in": "query",
-            "name": "organization_id",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Person Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Organization Id"
+              "default": "",
+              "maxLength": 128,
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
             }
           }
         ],
@@ -20626,7 +21451,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AssignmentOptions"
+                  "$ref": "#/components/schemas/CompanyAssignmentOptions"
                 }
               }
             },
@@ -21006,7 +21831,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AssignmentHistoryPage"
+                  "$ref": "#/components/schemas/CompanyAssignmentHistoryPage"
                 }
               }
             },
@@ -21090,7 +21915,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AssignmentInput"
+                "$ref": "#/components/schemas/CompanyAssignmentSubmitInput"
               }
             }
           },
@@ -21101,7 +21926,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AssignmentOut"
+                  "$ref": "#/components/schemas/AssignmentSubmissionOut"
                 }
               }
             },
@@ -21164,6 +21989,103 @@
           }
         ],
         "summary": "Change Assignment",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/people/{person_id}/assignments/preview": {
+      "post": {
+        "operationId": "modules_hr_api_preview_assignment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "title": "Person Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompanyAssignmentInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyAssignmentPreview"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Preview Assignment",
         "tags": [
           "hr"
         ]
@@ -22700,6 +23622,16 @@
               }
             },
             "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -23130,6 +24062,269 @@
         ]
       }
     },
+    "/api/v1/organization/companies": {
+      "get": {
+        "operationId": "modules_organization_api_companies",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CompanyOut"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Companies",
+        "tags": [
+          "organization"
+        ]
+      },
+      "post": {
+        "operationId": "modules_organization_api_create_company",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompanyInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Create Company",
+        "tags": [
+          "organization"
+        ]
+      }
+    },
+    "/api/v1/organization/companies/{company_id}": {
+      "patch": {
+        "operationId": "modules_organization_api_update_company",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "title": "Company Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompanyUpdateInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Update Company",
+        "tags": [
+          "organization"
+        ]
+      }
+    },
     "/api/v1/organization/department-options": {
       "get": {
         "operationId": "modules_organization_api_department_options",
@@ -23477,24 +24672,7 @@
     "/api/v1/organization/positions": {
       "get": {
         "operationId": "modules_organization_api_positions",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "organization_id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Organization Id"
-            }
-          }
-        ],
+        "parameters": [],
         "responses": {
           "200": {
             "content": {

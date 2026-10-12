@@ -3,8 +3,6 @@
 from django.core.exceptions import PermissionDenied
 from django.utils import timezone
 
-from modules.hr.models import Person
-
 from ..models import BusinessPermissionCutover, User, UserPersonLink
 from ..permission_catalog import BUSINESS_CATALOG
 from .authorization import active, code, current_assignment, evaluation_context, matches, scope_data
@@ -122,10 +120,14 @@ def _decision(actor, permission_code):
     if user.is_superuser:
         return "all", None
     link = UserPersonLink.objects.filter(user_id=user.pk).first()
-    person = Person.objects.filter(pk=link.person_id).first() if link else None
+    if not link:
+        return "none", None
+    now = timezone.now()
+    context = evaluation_context(now, person_id=link.person_id)
+    person = context["people"].get(link.person_id)
     if not person:
         return "none", None
-    info = business_explanation(person)
+    info = business_explanation(person, now, context)
     if not info["login_ready"]:
         return "none", None
     operation = next(

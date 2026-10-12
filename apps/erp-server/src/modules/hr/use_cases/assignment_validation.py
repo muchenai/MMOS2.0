@@ -1,0 +1,97 @@
+"""公司任职的关系及投影检查。调用方须先持有结构/人员事务锁。"""
+
+from django.shortcuts import get_object_or_404
+from ninja.errors import HttpError
+
+from modules.organization.models import Organization, Position
+
+from ..models import Person
+
+
+def valid_employee(person):
+    return (
+        person.status == "ACTIVE"
+        and person.person_type == "INTERNAL"
+        and person.employment_status in {None, "EMPLOYED"}
+    )
+
+
+def assignment_ids(assignment):
+    return {
+        "company_id": assignment.company_id,
+        "organization_id": assignment.organization_id,
+        "position_id": assignment.position_id,
+        "manager_id": assignment.manager_id,
+    }
+
+
+def check_projection(person, current, today):
+    if not valid_employee(person) or person.company_id is None:
+        raise HttpError(409, "人员必须为有效内部员工且公司归属已确认")
+    if current is None:
+        if any([person.organization_id, person.position_id, person.manager_id]):
+            raise HttpError(409, "任职事实与人员投影冲突，请先核实")
+        return
+    projected = {key: getattr(person, key) for key in assignment_ids(current)}
+    if (
+        assignment_ids(current) != projected
+        or current.employment_type != person.employment_type
+        or current.job_level != person.job_level
+        or current.status != "ACTIVE"
+        or current.effective_from > today
+    ):
+        raise HttpError(409, "当前任职事实、日期或人员投影冲突，请先核实")
+
+
+def target_resources(person, data):
+    company = get_object_or_404(Organization.objects.select_for_update(), pk=data["company_id"])
+    if company.organization_type != "COMPANY" or company.status != "ACTIVE":
+        raise HttpError(422, "请选择启用的公司")
+    if (
+        company.parent_id is not None
+        or company.company_id is not None
+        or Organization.objects.filter(organization_type="COMPANY").count() != 1
+    ):
+        raise HttpError(409, "公司结构异常，请先核实")
+    if person.company_id != company.pk:
+        raise HttpError(422, "不允许改变人员的公司归属")
+    department = get_object_or_404(
+        Organization.objects.select_for_update(), pk=data["department_id"]
+    )
+    seen, node = set(), department
+    while node.pk != company.pk:
+        if node.pk in seen:
+            raise HttpError(409, "部门层级存在循环")
+        seen.add(node.pk)
+        if (
+            node.organization_type != "DEPARTMENT"
+            or node.company_id != company.pk
+            or node.status != "ACTIVE"
+        ):
+            raise HttpError(422, "部门或上级部门未启用或不属于本公司")
+        if node.parent_id is None:
+            raise HttpError(409, "部门未连接公司根，请先核实")
+        node = get_object_or_404(Organization, pk=node.parent_id)
+    if department.pk == company.pk:
+        raise HttpError(422, "任职部门不能是公司节点")
+    position = (
+        get_object_or_404(Position.objects.select_for_update(), pk=data["position_id"])
+        if data["position_id"] is not None
+        else None
+    )
+    if position and (position.status != "ACTIVE" or position.company_id != company.pk):
+        raise HttpError(422, "职位未启用或不属于本公司")
+    manager = (
+        get_object_or_404(Person.objects.select_for_update(), pk=data["manager_id"])
+        if data["manager_id"] is not None
+        else None
+    )
+    seen, node = {person.pk}, manager
+    while node:
+        if node.pk in seen:
+            raise HttpError(422, "主管不能是本人、下属或形成汇报循环")
+        seen.add(node.pk)
+        if not valid_employee(node) or node.company_id != company.pk:
+            raise HttpError(422, "主管链必须为本公司有效内部人员")
+        node = get_object_or_404(Person, pk=node.manager_id) if node.manager_id else None
+    return company, department, position, manager

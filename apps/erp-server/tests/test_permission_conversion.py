@@ -6,6 +6,7 @@ from django.contrib.auth.models import Group, Permission
 from django.core.exceptions import PermissionDenied
 from django.utils import timezone
 from ninja.errors import HttpError
+from tests.granular_helpers import attach_company_fixture
 
 from granular_helpers import create_ready_actor, grant_operation
 from modules.audit.models import BusinessOperation
@@ -62,6 +63,8 @@ def integrated(monkeypatch):
 
 
 def role_source(person, codes, *, target="person", until=None):
+    if target == "department":
+        attach_company_fixture(person)
     group = Group.objects.create(name=f"source-{RoleProfile.objects.count()}")
     role = RoleProfile.objects.create(group=group)
     role.permissions.set([perm(c) for c in codes])
@@ -693,8 +696,13 @@ def test_conversion_migration_graph_preserves_historical_sources(start):
                     assert cursor.fetchone() == (True,)
                     cursor.execute(sql.SQL("DROP DATABASE {}").format(sql.Identifier(database)))
         else:
-            executor.migrate([("iam", "0008_safe_pm_project_scope")])
-            old_apps = executor.loader.project_state([("iam", "0008_safe_pm_project_scope")]).apps
+            targets = [
+                ("iam", "0008_safe_pm_project_scope"),
+                ("organization", "0003_granular_business_permissions"),
+                ("hr", "0012_merge_permission_runtime"),
+            ]
+            executor.migrate(targets)
+            old_apps = executor.loader.project_state(targets).apps
             old_group = old_apps.get_model("auth", "Group").objects.create(name="historical-source")
             old_role = old_apps.get_model("iam", "RoleProfile").objects.create(group=old_group)
             old_person = old_apps.get_model("hr", "Person").objects.create(

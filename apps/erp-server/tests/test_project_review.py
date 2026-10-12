@@ -564,6 +564,7 @@ def test_resubmission_requires_available_reviewer():
 def _qualify_pm_for_direct(pmo, pm, *, department_member=True):
     from django.contrib.auth.models import Group
     from django.utils import timezone
+    from tests.granular_helpers import attach_company_fixture
 
     from modules.hr.models import EmploymentAssignment
     from modules.iam.models import AuthorizationBinding, PermissionScope, RoleProfile, User
@@ -584,6 +585,7 @@ def _qualify_pm_for_direct(pmo, pm, *, department_member=True):
         EmploymentAssignment.objects.create(
             person=person, organization=department, effective_from=timezone.localdate()
         )
+        attach_company_fixture(person)
     else:
         binding = AuthorizationBinding.objects.create(
             role=role, target_type="person", person=person, reason="跨部门审核"

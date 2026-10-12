@@ -7,15 +7,18 @@ from erp_server.business import ERRORS
 
 from . import services
 from .schemas import (
-    AssignmentHistoryPage,
-    AssignmentInput,
-    AssignmentOptions,
-    AssignmentOut,
+    AssignmentSubmissionOut,
+    CompanyAssignmentHistoryPage,
+    CompanyAssignmentInput,
+    CompanyAssignmentOptions,
+    CompanyAssignmentPreview,
+    CompanyAssignmentSubmitInput,
     PeoplePage,
     PersonInput,
     PersonOut,
     PersonUpdateInput,
 )
+from .types import AssignmentCommand
 
 router = Router(tags=["hr"])
 
@@ -42,34 +45,37 @@ def update_person(request, person_id: int, payload: PersonUpdateInput):
     )
 
 
-@router.get("assignment-options", response={200: AssignmentOptions, **ERRORS})
-def assignment_options(request, organization_id: int | None = None):
-    return services.assignment_options(request.auth, organization_id=organization_id)
+@router.get("assignment-options", response={200: CompanyAssignmentOptions, **ERRORS})
+def assignment_options(
+    request,
+    person_id: Annotated[int, Field(gt=0)],
+    search: Annotated[str, Field(max_length=128)] = "",
+    limit: Annotated[int, Field(ge=1, le=100)] = 50,
+):
+    return services.assignment_options(request.auth, person_id, search=search, limit=limit)
 
 
-@router.post("people/{person_id}/assignments", response={200: AssignmentOut, **ERRORS})
-def change_assignment(request, person_id: int, payload: AssignmentInput):
-    return services.change_primary_assignment(
-        request.auth,
-        person_id,
-        payload.organization_id,
-        payload.position_id,
-        payload.manager_id,
-        payload.reason,
+@router.post(
+    "people/{person_id}/assignments/preview", response={200: CompanyAssignmentPreview, **ERRORS}
+)
+def preview_assignment(request, person_id: int, payload: CompanyAssignmentInput):
+    return services.preview_assignment(
+        request.auth, person_id, AssignmentCommand(**payload.model_dump())
     )
 
 
-@router.get("people/{person_id}/assignments", response={200: AssignmentHistoryPage, **ERRORS})
+@router.post("people/{person_id}/assignments", response={200: AssignmentSubmissionOut, **ERRORS})
+def change_assignment(request, person_id: int, payload: CompanyAssignmentSubmitInput):
+    return services.submit_assignment(
+        request.auth,
+        person_id,
+        AssignmentCommand(**payload.model_dump(exclude={"preview_token"})),
+        preview_token=payload.preview_token,
+    )
+
+
+@router.get(
+    "people/{person_id}/assignments", response={200: CompanyAssignmentHistoryPage, **ERRORS}
+)
 def get_assignment_history(request, person_id: int):
-    rows = services.assignment_history(request.auth, person_id)
-    return {
-        "items": [
-            {
-                **{key: value for key, value in row.items() if "__" not in key},
-                "organization_name": row["organization__organization_name"],
-                "position_name": row["position__position_name"],
-                "manager_name": row["manager__name"],
-            }
-            for row in rows
-        ]
-    }
+    return services.assignment_history(request.auth, person_id)
