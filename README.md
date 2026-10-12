@@ -150,12 +150,12 @@ pnpm 会按 `pnpm-workspace.yaml` 自动准备并使用该 Node 运行仓库脚�
 Django 已接入 state/PKCE、工号授权匹配、身份绑定、Session/CSRF 和安全事件。
 默认未配置飞书时显示“飞书登录暂未开放”，不会提供模拟登录或本地密码绕过。
 
-员工无需注册 ERP 密码。人事管理员可从完整飞书通讯录快照按同租户唯一工号同步人员、登录授权、飞书身份与人员关联；存在冲突或被停用的账号不会自动恢复。
+员工无需注册 ERP 密码。结构化目录流程先预览、明确映射及逐项确认，再经领域服务导入人员；不自动开通账号。账号通过独立人员选择、预览和确认，由 IAM 维护登录授权、飞书身份与人员关联；存在冲突或被停用的账号不会自动恢复。导入和独立账号默认关闭，原库升级未完成不能启用。
 LoginGrant 仍是登录技术授权记录，不等于人员主库；
-自动离职同步、完整组织/薪资数据权限仍未完成；组织维护权限仅控制本版部门、职位及任职操作。
+组织/HR 的粒度读取、维护及公司任职资格已在隔离代码实现；原库公司/任职回填和权限切换仍待发布。自动离职同步、完整薪资数据权限尚未完成。
 
 飞书审批回调当前已在 Nginx 和 Django 双层隔离：统一返回 503，不解析事件、不回显 challenge、不写入收件箱。
-验签、租户验证、重放防护、JSON 事件接收、可靠入队、详情拉取和业务生效闭环仍待实现；没有允许绕过安全实现的开关。
+已有可单测的官方 v1 验签/解密及受限详情读取适配器，但没有接通可信 Inbox、持久化重放防护、可靠入队和 HR 生效链路；没有允许绕过安全实现的开关。`FEISHU_EVENT_ENCRYPT_KEY`、`FEISHU_EVENT_VERIFICATION_TOKEN` 仅预留配置，必须从平台加密策略复制并保持一致，不能用本地随机值替代。填写密钥不会打开隔离入口。
 2026-09-17 已在保留原数据库和数据卷的前提下应用 7 个模型归属迁移并恢复服务，详见
 [`docs/runbooks/model-ownership-upgrade.md`](docs/runbooks/model-ownership-upgrade.md)。审批同步暂停不影响飞书登录路由。
 
@@ -178,11 +178,13 @@ docker compose --env-file .env -f deploy/compose/compose.yaml -f deploy/compose/
 新增模型字段或 Migration 后需重新执行上述命令；代码热加载不会自动应用数据库迁移。
 已有业务数据先备份，迁移失败时检查日志，不得通过清空数据卷解决。
 数据库和用户的 `enterprise_erp` 名称为兼容现有部署而有意保留，不代表当前产品名称。
-运行后端测试前启动 PostgreSQL 18；Pytest 创建独立 `test_enterprise_erp` 测试库，
+运行后端测试前启动 PostgreSQL 18；Pytest 创建 `test_mmos_granular_<连接库名 SHA256 前20位>` 独立测试库，
 不要将测试连接指向生产。Playwright 默认自动启动 Django:18080 与 Vite:4173；
 设置 `E2E_BASE_URL` 时使用已有部署，不另启动进程。
 
-`pnpm test:e2e:project` 是独立的本地业务验收：连接本机 PostgreSQL 18 的维护库 `postgres`，创建随机命名的 `erp_e2e_<UUID>` 空库，完整迁移并离线构造合成 SSO 身份、数据库 Session 和角色；启动 Django:18082 与 Vite:4175，通过真实页面表单读写 ERP。不会迁移 `POSTGRES_DB` 指向的原库，也不调用真实飞书/TOS。需要数据库账号具备建库/删库权限；连接参数取 `POSTGRES_USER/PASSWORD/HOST/PORT`，默认与本地开发配置一致。
+`pnpm test:e2e:project` 是独立的本地业务验收：连接本机 PostgreSQL 18 的维护库 `postgres`，创建随机命名的 `erp_e2e_<UUID>` 空库，完整迁移并离线构造合成 SSO 身份、数据库 Session 和角色；启动独立随机端口的 Django/Vite（拒绝占用 4175），通过真实页面表单读写 ERP。不会迁移 `POSTGRES_DB` 指向的原库，也不调用真实飞书/TOS。需要数据库账号具备建库/删库权限；连接参数取 `POSTGRES_USER/PASSWORD/HOST/PORT`，默认与本地开发配置一致。当前组织重构分支中该脚本仍含旧权限数量和旧组织夹具，待最终回归适配；不能把同步中心验收通过视为此脚本已通过。
+
+`pnpm test:e2e:sync` 使用 Pytest-owned 随机 PostgreSQL、随机 Django/Vite 端口和 Playwright 验收统一同步中心。差异预览→确认业务导入→ERP 权威切换→独立账号确认通过真实 ERP HTTP；只在外部飞书 HTTP、缓存和队列边界使用测试替身，不代表真实飞书/Redis/Celery Worker 验收。需要本地 PostgreSQL 18 和已安装 Chromium。配置路径可通过 `--env-file <本地路径>` 指定，详情见[同步升级说明](docs/runbooks/organization-personnel-upgrade.md#27-统一飞书同步中心2026-10-12隔离开发)。
 
 专项命令拒绝 `E2E_BASE_URL` 和非本机数据库地址；现网 Smoke 与本地业务验收应分别运行。会话只存放在忽略的 `.tmp/erp_e2e_<UUID>/sessions.json`，不记录 trace；结束后清理本次创建的精确数据库和会话文件。强制结束后的核查、截图位置与清理方法见[操作手册](docs/runbooks/project-management-v1.md#真实浏览器验收)。合成身份验收不代表真实 OAuth 授权或原库已部署。
 

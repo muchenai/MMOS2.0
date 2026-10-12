@@ -1257,3 +1257,41 @@ IAM 单人公开服务自行检查独立 `iam.provision_directory_accounts` 权�
 正式开关仍关闭。`pnpm test:e2e:sync` 使用 Pytest 自己的随机 PostgreSQL、随机本地端口和合成 Session，不操作 4175/原库；可用 `pnpm test:e2e:sync --env-file ../../.env` 在隔离 worktree 读取主 checkout 的本地连接配置，凭证不进入日志。拒绝外部 E2E_BASE_URL。飞书 HTTP 使用 MockTransport，缓存/队列使用本进程测试配置，不能算真实飞书、Redis、分布式 Worker 验收。测试会清理拥有的 Vite/临时会话；不要强停来代替正常退出。
 
 验证：真实 HTTP/Playwright 1 项通过并复跑新入口；桌面与 393px 截图已检查。后端相关 315 项、前端 34 项通过，非总量累计；lint、强制 `tsc -b --force`、build、契约、Ruff、Django check/漂移通过。build 的既有大块警告仍存在。原库升级、真实 SSO/飞书、分布式 Worker 与全部单轮回归待后续，不是最终发布证明。
+
+## 28. 第 4 步安全基础检查点（2026-10-12，未完成审批生效）
+
+已核对官方 [事件接收与加密](https://open.feishu.cn/document/server-docs/event-subscription-guide/event-subscription-configure-/encrypt-key-encryption-configuration-case.md)、[审批 v1 实例事件](https://open.feishu.cn/document/server-docs/approval-v4/event/common-event/approval-instance-event.md) 和 [实例详情](https://open.feishu.cn/document/server-docs/approval-v4/instance/get.md)。不将 v1 外层 uuid/token/ts 误当 v2 header；采用原始字节签名、AES-CBC 官方解密向量及严格 PKCS7。提供签名时必须先验签后解密；无签名仅允许继续核验加密 URL challenge，不允许业务事件。App、租户、状态、时间窗、重复 JSON 键、体积、非法 Unicode 和类型均安全拒绝。解析器无入库副作用，语义摘要不等于持久化重放防护。
+
+详情适配固定域名和 open_id 类型，核对实例/定义，限制表单和响应体积，不保留评论/附件，不记录表单或凭证。只有网络/429/5xx 为可重试分类；未实现 Worker 时不得称“重试闭环”。cryptography 50.0.1 已在锁文件中，本次仅声明直接依赖，未升级其版本。
+
+旧原始 dict 入库/标准化实例写入、HR 转正/离职 raw payload 和占位任务已拒绝，不能以自报 verified 或同名/发起人推断改员工。保留旧场景测试，按退役协议改为无可信来源零写，新增安全正向/负向测试，不删除失败测试。历史数据和迁移未修改。
+
+`FEISHU_EVENT_ENCRYPT_KEY`、`FEISHU_EVENT_VERIFICATION_TOKEN` 加入设置及空白模板，但真实 `.env` 没有生成/填入任意值。必须与飞书后台“事件与回调 > 加密策略”一致。Django/Nginx 回调仍强制 503；即使填写开发密钥也不能绕开未完成的接入。没有公网接入和真实测试对象，不修改正式飞书人员/部门，也不发机器人消息。
+
+最后工作日次日北京时间零点的纯时间规则已实现并测试跨年/闰日。可信员工字段、调岗复合字段真实形状、Inbox 重放/租约、受限系统主体、HR 待生效记录和 IAM 定时/实时撤权尚未接通；不能把时间函数测试称为离职生效或撤权验收。当前 IAM 拒绝 LEAVING，不能提前写入此状态而违背最后工作日仍有访问权的规则。已向用户询问明确被变更员工字段，不按发起人猜测。
+
+### 实际验证记录
+
+| 命令/范围 | 结果 |
+| --- | --- |
+| 依赖 `uv lock`、`uv sync --locked --dev` | 通过，锁仅增加直接依赖声明 |
+| 安全基础最终组合（见执行计划） | 100 项通过，14.35 秒；非真实飞书调用 |
+| 后端整轮首次 `pytest -q -x` | 890 通过后在过期 93 integrated 断言失败；修复为 95、明确剩余三项 pending |
+| 后端整轮第二次 `pytest -q` | 2368 通过、4 失败、1 夹具错误、1 明确 opt-in 浏览器跳过；1013.19 秒，不记为通过 |
+| 失败根因定向复跑 | 65 项通过，103.52 秒；含真实迁移路径/历史 ID 保留和独立账号并发，不改写 Migration |
+| 前端整轮 `pnpm test:web` 首次 | 520 通过、1 异步断言失败；权限重读通知还未发生即断言次数 |
+| 等待真实条件后 Vitest 整轮 | 59 文件、521 项通过，192.56 秒；仍断言恰好两次权限读取，不扩大超时或跳过测试 |
+| Ruff check / format | 通过，573 文件符合格式；修复新测试导入顺序 |
+| Django check / makemigrations --check --dry-run | 通过，0 问题、无漂移，本安全基础无新增 Migration |
+| 根 lint / 强制 TypeScript 构建 / 契约生成检查 / Compose config | 通过；契约重生未出现差异 |
+
+后端最后修复后尚未再次完整整轮执行，不能拼接专项结果称全量放行。项目 E2E 和独立迁移演练脚本仍有旧 90 项目录/旧公司任职夹具，未执行适配后的完整项目浏览器验收；同步中心验收不能代替它们。第 5～7 步未实施完毕，不推送/合 main，不升级原库，不改变 4175 服务；下一检查点需先确认审批变更员工来源。
+
+可复跑的实际命令（以下在隔离后端 `apps/erp-server` 执行，env-file 指向主 checkout 的本地配置，不输出值）：
+
+```powershell
+uv run --env-file ../../../../.env pytest tests/test_approval_unverified_boundary.py tests/test_approval_callback_isolation.py tests/test_approval_event_verifier.py tests/test_approval_detail_client.py tests/test_resignation_timing.py src/modules/hr/tests/test_lifecycle_services.py src/modules/hr/tests/test_probation_service.py src/modules/integration/tests/test_approval_apply.py src/modules/integration/tests/test_event_ingest.py tests/test_service_boundaries.py -q -x -o addopts='--strict-markers --tb=short' --junitxml=../../scratch/organization-sync/step4-security-final.xml
+uv run --env-file ../../../../.env pytest tests/test_directory_account_confirmation.py tests/test_sync_queries.py tests/test_granular_settlement_catalog.py tests/test_granular_settlement_migrations.py tests/test_sync_permission_migrations.py src/modules/hr/tests/test_company_assignment_api.py -q -x -o addopts='--strict-markers --tb=short' -o junit_family=legacy --junitxml=../../scratch/organization-sync/checkpoint-regression-fixes.xml
+```
+
+独立账号权限缺失回归在修复前确实失败，修复只恢复测试定义，不为任何人创建授权。已分批本地保存第 3 步 `ad9e0b2`、第 4 步安全基础 `e5911de`；不是全步骤发布或 main 放行。
