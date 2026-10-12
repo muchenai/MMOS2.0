@@ -92,6 +92,9 @@ def sync_directory_accounts(actor, *, tenant_key, app_id, records):
         person_link = UserPersonLink.objects.filter(person=person).first()
         if grant:
             user = grant.user
+            if user.is_integration_principal or user.integration_authorities.exists():
+                counts["conflict"] += 1
+                continue
             if not grant.is_active or not user.is_active:
                 counts["disabled"] += 1
                 continue

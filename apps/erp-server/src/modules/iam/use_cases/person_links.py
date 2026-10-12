@@ -107,6 +107,8 @@ def link_person(actor, *, user_id, person_id):
     )
     if (
         not user.is_active
+        or user.is_integration_principal
+        or user.integration_authorities.exists()
         or not grant.is_active
         or person.status != "ACTIVE"
         or person.person_type != "INTERNAL"

@@ -6,6 +6,7 @@ from .identity import (
     OAuthAttempt,
     User,
 )
+from .integration_authority import IntegrationAuthorityGrant
 from .legacy import (
     LegacyFeishuIdentity,
 )
@@ -22,6 +23,7 @@ __all__ = [
     "FeishuIdentity",
     "OAuthAttempt",
     "UserPersonLink",
+    "IntegrationAuthorityGrant",
 ]
 
 from .authorization import (

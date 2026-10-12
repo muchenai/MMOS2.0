@@ -43,6 +43,14 @@ class OrganizationObjectScope:
         allowed = Q() if self.allow_all else Q(pk__in=self.allow_departments)
         return allowed & ~Q(pk__in=self.deny_departments)
 
+    def department_allowed(self, department_id):
+        """已确认存在的部门 ID 与 SQL 范围使用相同 allow/deny 规则。"""
+        return (
+            self.has_grant
+            and department_id not in self.deny_departments
+            and (self.allow_all or department_id in self.allow_departments)
+        )
+
     def assignment_department_allowed(self, person, department_id):
         """人员授权只允许原部门内调整，不隐式授予跨部门目标权限。"""
         return (

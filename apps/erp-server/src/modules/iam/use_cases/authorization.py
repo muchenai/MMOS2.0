@@ -291,7 +291,11 @@ def evaluation_context(now, person_id=None):
         assignments=assignments,
         links={
             link.person_id: link
-            for link in UserPersonLink.objects.select_related("user").filter(**person_filter)
+            for link in UserPersonLink.objects.select_related("user").filter(
+                user__is_integration_principal=False,
+                user__integration_authorities__isnull=True,
+                **person_filter,
+            )
         },
         grants={g.user_id: g for g in LoginGrant.objects.filter(**user_filter)},
         identities={

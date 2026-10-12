@@ -29,6 +29,7 @@ from ..models import (
     AuthorizationRevision,
     BusinessPermissionCutover,
     FeishuIdentity,
+    IntegrationAuthorityGrant,
     LoginGrant,
     PermissionScope,
     ProjectAuthorizationPolicy,
@@ -36,7 +37,7 @@ from ..models import (
     User,
     UserPersonLink,
 )
-from ..permission_catalog import BUSINESS_CATALOG, business_permission_dependencies
+from ..permission_catalog import BUSINESS_CATALOG, SYNC_OPERATIONS, business_permission_dependencies
 from .authorization import active, code, encode, evaluation_context, revision
 from .business_authorization import business_explanation
 
@@ -172,15 +173,18 @@ PROJECT_CODES = {VIEW, CHANGE, MANAGE, DIRECT, *FINANCIAL_MAPPINGS, *RETAINED_PR
 # This version certifies the implemented legacy mappings AND domain comparisons,
 # independently of the runtime callers' catalogue integration status. Extend only
 # when both conversion paths really cover the additional operations.
-CONVERTER_COVERAGE_VERSION = "company-manual-grants.v4"
+CONVERTER_COVERAGE_VERSION = "company-sync-manual-grants.v5"
 # 公司维护没有对应旧权限，必须独立授予，禁止加入旧管理权限扩展。
-MANUAL_ONLY_OPERATIONS = frozenset(
-    {
-        "organization.view_companies",
-        "organization.create_company",
-        "organization.edit_company",
-        "organization.set_company_status",
-    }
+MANUAL_ONLY_OPERATIONS = (
+    frozenset(
+        {
+            "organization.view_companies",
+            "organization.create_company",
+            "organization.edit_company",
+            "organization.set_company_status",
+        }
+    )
+    | SYNC_OPERATIONS
 )
 IMPLEMENTED_CONVERSION_OPERATIONS = frozenset(
     (
@@ -236,6 +240,7 @@ def configuration_models():
         UserPersonLink,
         LoginGrant,
         FeishuIdentity,
+        IntegrationAuthorityGrant,
         ProjectAuthorizationPolicy,
         Organization,
         Position,
@@ -264,7 +269,9 @@ def configuration_fingerprint(now):
         m._meta.label: list(m.objects.order_by("pk").values()) for m in configuration_models()
     }
     values["users"] = list(
-        User.objects.order_by("pk").values("id", "is_active", "is_superuser", "auth_version")
+        User.objects.order_by("pk").values(
+            "id", "is_active", "is_superuser", "auth_version", "is_integration_principal"
+        )
     )
     values["runtime"] = {
         "converter_coverage": converter_coverage(),
@@ -913,7 +920,12 @@ def apply_permission_conversion(actor, *, preview_token: str, reason: str):
     ):
         raise HttpError(409, "配置、身份、任职、策略或有效期已变化，请重新预览")
     report = build_report(now)
-    if report["blocked_reasons"] or report["pending_integrations"]:
+    # 未映射的独立新动作保留 pending 展示，但不阻止原有权限等价转换。
+    # 任何映射目标未接入仍阻断，不能通过将目标随意标 manual 来绕过。
+    pending_mapped = set(report["pending_integrations"]) & (
+        IMPLEMENTED_CONVERSION_OPERATIONS | (BUSINESS_CATALOG.keys() - MANUAL_ONLY_OPERATIONS)
+    )
+    if report["blocked_reasons"] or pending_mapped:
         raise HttpError(409, "存在无法等价的授权或尚未接入的业务操作，禁止切换")
     materialize(report["candidate_sources"])
     rev.version += 1

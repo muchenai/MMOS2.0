@@ -46,7 +46,16 @@ PROJECT_PERMISSIONS = LEGACY_PMO_PERMISSIONS + (
 
 
 def runtime_context(actor, *, now=None):
-    user = User.objects.filter(pk=actor.pk, is_active=True).first() if actor else None
+    user = (
+        User.objects.filter(
+            pk=actor.pk,
+            is_active=True,
+            is_integration_principal=False,
+            integration_authorities__isnull=True,
+        ).first()
+        if actor
+        else None
+    )
     now = now or timezone.now()
     link = UserPersonLink.objects.filter(user=user).first() if user else None
     context = evaluation_context(now, person_id=link.person_id if link else -1)

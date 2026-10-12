@@ -21,7 +21,11 @@ from modules.iam.models import (
     RoleProfile,
     User,
 )
-from modules.iam.permission_catalog import BUSINESS_CATALOG
+from modules.iam.permission_catalog import (
+    BUSINESS_CATALOG,
+    INTEGRATED_SYNC_OPERATIONS,
+    SYNC_OPERATIONS,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -55,7 +59,7 @@ def ready(settings):
 
 @pytest.fixture
 def integrated(monkeypatch):
-    # Simulate the completed release. Production pending metadata must block apply.
+    # 模拟完成接入的转换目标；生产目标 pending 必须阻断，独立新动作仍不自动授权。
     for code, definition in list(BUSINESS_CATALOG.items()):
         monkeypatch.setitem(
             BUSINESS_CATALOG, code, replace(definition, integration_status="integrated")
@@ -99,7 +103,7 @@ def test_pm_mapping_preserves_exact_operations_and_self_scope(admin, ready):
     report = preview(admin)
     assert report["blocked_reasons"] == []
     # Release acceptance consumes real integrated metadata, without the task-2 simulation.
-    assert report["pending_integrations"] == []
+    assert set(report["pending_integrations"]) == SYNC_OPERATIONS - INTEGRATED_SYNC_OPERATIONS
     apply(admin, report)
     assert allowed(actor) == {
         "annotation.view_quotation",
@@ -198,7 +202,9 @@ def test_release_readiness_blocks_real_cutover(admin, monkeypatch):
         BUSINESS_CATALOG, "hr.view_people", replace(definition, integration_status="pending")
     )
     report = preview(admin)
-    assert report["pending_integrations"] == ["hr.view_people"]
+    assert set(report["pending_integrations"]) == (SYNC_OPERATIONS - INTEGRATED_SYNC_OPERATIONS) | {
+        "hr.view_people"
+    }
     with pytest.raises(HttpError):
         apply(admin, report)
     assert not services.business_permissions_enabled()
@@ -478,7 +484,7 @@ def test_cli_preview_writes_outside_repository_and_apply_requires_token(admin, t
     call_command("permission_cutover", actor_id=admin.pk, preview=True, output=str(output))
     report = json.loads(output.read_text(encoding="utf-8"))
     assert report["fingerprint"]
-    assert not report["pending_integrations"]
+    assert set(report["pending_integrations"]) == SYNC_OPERATIONS - INTEGRATED_SYNC_OPERATIONS
     with pytest.raises(CommandError):
         call_command("permission_cutover", actor_id=admin.pk, apply=True, reason="test")
 

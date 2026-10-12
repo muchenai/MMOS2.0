@@ -57,12 +57,24 @@ from .use_cases.company_qualification import (
 from .use_cases.company_qualification import (
     department_valid as company_department_valid,  # noqa: F401
 )
+from .use_cases.department_authorization import (
+    department_write_authorization as department_write_authorization,
+)
 from .use_cases.directory_accounts import (  # noqa: F401
     directory_sync_eligible,
     sync_directory_accounts,
 )
 from .use_cases.display_names import attach_user_names, user_display_names  # noqa: F401
 from .use_cases.hr_roles import initialize_hr_roles  # noqa: F401
+from .use_cases.integration_authorization import (
+    interactive_login_forbidden,
+)
+from .use_cases.integration_authorization import (
+    require_integration_operation as require_integration_operation,
+)
+from .use_cases.integration_authorization import (
+    require_sync_operation as require_sync_operation,
+)
 from .use_cases.organization_scope import business_object_scope as business_object_scope
 from .use_cases.organization_scope import business_read_scope as business_read_scope
 from .use_cases.permission_conversion import (  # noqa: F401
@@ -218,7 +230,7 @@ def resolve_identity(profile):
     if not grant:
         raise LoginRejected("employee_not_provisioned")
     user = User.objects.select_for_update().get(pk=grant.user_id)
-    if not user.is_active:
+    if not user.is_active or interactive_login_forbidden(user.pk):
         raise LoginRejected("account_inactive")
     identity = FeishuIdentity.objects.filter(
         app_id=settings.FEISHU_CLIENT_ID,
@@ -278,6 +290,8 @@ def current_actor(request):
         pk=request.session.get("iam_identity_id"),
         user=user,
         is_active=True,
+        user__is_integration_principal=False,
+        user__integration_authorities__isnull=True,
         app_id=settings.FEISHU_CLIENT_ID,
         tenant_key__in=settings.FEISHU_ALLOWED_TENANT_KEYS,
     ).first()

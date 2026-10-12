@@ -7,6 +7,16 @@ class User(AbstractUser):
     """Django 授权主体；员工无需维护登录密码。"""
 
     auth_version = models.PositiveIntegerField(default=1)
+    is_integration_principal = models.BooleanField(default=False)
+
+    class Meta(AbstractUser.Meta):
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(is_integration_principal=False)
+                | models.Q(is_staff=False, is_superuser=False, password__startswith="!"),
+                name="iam_principal_noninteractive",
+            )
+        ]
 
 
 class LoginGrant(models.Model):

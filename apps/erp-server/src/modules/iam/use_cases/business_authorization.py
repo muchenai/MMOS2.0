@@ -38,6 +38,7 @@ def business_explanation(person, now=None, context=None):
     ready = bool(
         link
         and link.user.is_active
+        and not link.user.is_integration_principal
         and grant
         and grant.is_active
         and grant.tenant_key in settings.FEISHU_ALLOWED_TENANT_KEYS
@@ -119,7 +120,12 @@ def business_explanation(person, now=None, context=None):
 def _decision(actor, permission_code):
     if permission_code not in BUSINESS_CATALOG or not business_permissions_enabled():
         return "none", None
-    user = User.objects.filter(pk=getattr(actor, "pk", None), is_active=True).first()
+    user = User.objects.filter(
+        pk=getattr(actor, "pk", None),
+        is_active=True,
+        is_integration_principal=False,
+        integration_authorities__isnull=True,
+    ).first()
     if not user:
         return "none", None
     if user.is_superuser:
@@ -149,14 +155,19 @@ def business_permission_scope(actor, permission_code: str) -> str:
 def business_authorization_summary(actor, *, granular=None):
     """All registered scopes from one fresh, call-local granular evaluation."""
     from ..types import OrganizationObjectScope
-    from .organization_scope import OBJECT_OPERATIONS, READ_OPERATIONS, resolve_read_scope
+    from .organization_scope import OBJECT_OPERATIONS, READ_OPERATIONS
 
     enabled = business_permissions_enabled() if granular is None else granular
     scopes = dict.fromkeys(BUSINESS_CATALOG, "none")
     result = dict(scopes=scopes, person_id=None, read_scopes={}, object_scopes={})
     if not enabled:
         return result
-    user = User.objects.filter(pk=getattr(actor, "pk", None), is_active=True).first()
+    user = User.objects.filter(
+        pk=getattr(actor, "pk", None),
+        is_active=True,
+        is_integration_principal=False,
+        integration_authorities__isnull=True,
+    ).first()
     if not user:
         return result
     if user.is_superuser:
@@ -174,9 +185,22 @@ def business_authorization_summary(actor, *, granular=None):
     person = context["people"].get(link.person_id)
     if person is None:
         return result
-    info = business_explanation(person, now, context)
+    return _summary_for_context(person, business_explanation(person, now, context), context)
+
+
+def _summary_for_context(person, info, context):
+    """IAM 内部纯投影；部门写入可复用锁内完整上下文，不接受外部授权快照。"""
+    from .organization_scope import OBJECT_OPERATIONS, READ_OPERATIONS, resolve_read_scope
+
+    result = dict(
+        scopes=dict.fromkeys(BUSINESS_CATALOG, "none"),
+        person_id=None,
+        read_scopes={},
+        object_scopes={},
+    )
+    scopes = result["scopes"]
     if info["login_ready"]:
-        result["person_id"] = link.person_id
+        result["person_id"] = person.pk
         scopes.update(
             {row["permission_code"]: row["effective_scope"] for row in info["operations"]}
         )
@@ -195,7 +219,12 @@ def business_authorization_summary(actor, *, granular=None):
 
 def audit_permission_scope(actor):
     """Union all audit allows, then subtract every deny, across both view codes."""
-    user = User.objects.filter(pk=getattr(actor, "pk", None), is_active=True).first()
+    user = User.objects.filter(
+        pk=getattr(actor, "pk", None),
+        is_active=True,
+        is_integration_principal=False,
+        integration_authorities__isnull=True,
+    ).first()
     if not user or not business_permissions_enabled():
         return "none"
     if user.is_superuser:

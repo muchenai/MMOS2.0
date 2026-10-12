@@ -157,16 +157,25 @@ BUSINESS_CATALOG = {
         "查看部门", "department", "view", ("department", "department_tree", "departments", "all")
     ),
     "organization.create_department": PermissionDefinition(
-        "新增部门", "department", "create", ("all",)
+        "新增部门", "department", "create", ("department", "department_tree", "departments", "all")
     ),
     "organization.edit_department": PermissionDefinition(
-        "编辑部门资料", "department", "edit", ("all",)
+        "编辑部门资料",
+        "department",
+        "edit",
+        ("department", "department_tree", "departments", "all"),
     ),
     "organization.reparent_department": PermissionDefinition(
-        "调整部门层级", "department", "reparent", ("all",)
+        "调整部门层级",
+        "department",
+        "reparent",
+        ("department", "department_tree", "departments", "all"),
     ),
     "organization.set_department_status": PermissionDefinition(
-        "启停部门", "department", "set_status", ("all",)
+        "启停部门",
+        "department",
+        "set_status",
+        ("department", "department_tree", "departments", "all"),
     ),
     "organization.view_positions": PermissionDefinition("查看职位", "position", "view", ("all",)),
     "organization.create_position": PermissionDefinition(
@@ -237,6 +246,30 @@ SETTLEMENT_READ_DEPENDENCIES: dict[str, tuple[str, ...]] = {
     for key, _, object_name, _ in SETTLEMENT_DEFINITIONS
 }
 BUSINESS_CATALOG.update(SETTLEMENT_OPERATIONS)
+
+# 仅已交付查询/映射调用者标记接入；其余同步动作保持 pending，由拥有者收口。
+SYNC_DEFINITIONS = (
+    ("integration.view_sync", "查看同步批次", "sync", "view"),
+    ("integration.preview_sync", "生成同步预览", "sync", "preview"),
+    ("integration.confirm_import", "确认人员组织导入", "sync", "confirm_import"),
+    ("integration.manage_mapping", "维护飞书映射", "sync", "manage_mapping"),
+    ("integration.confirm_writeback", "确认飞书回写", "sync", "confirm_writeback"),
+    ("integration.retry_sync", "重试同步明细", "sync", "retry"),
+    ("integration.view_approval_events", "查看人事审批事件", "approval_event", "view"),
+    ("iam.provision_directory_accounts", "开通通讯录人员登录", "directory_account", "provision"),
+)
+SYNC_OPERATIONS = frozenset(code for code, *_ in SYNC_DEFINITIONS)
+INTEGRATED_SYNC_OPERATIONS = frozenset(
+    {"integration.view_sync", "integration.manage_mapping", "integration.preview_sync"}
+)
+BUSINESS_CATALOG.update(
+    {
+        code: PermissionDefinition(
+            name, obj, action, ("department", "department_tree", "departments", "people", "all")
+        )
+        for code, name, obj, action in SYNC_DEFINITIONS
+    }
+)
 
 RETAINED_DEFINITIONS = (
     ("annotation.manage_customers", "管理客户", "customer", "manage", ("all",)),
@@ -381,7 +414,10 @@ INTEGRATED_HR_ORGANIZATION_OPERATIONS = frozenset(
 )
 BUSINESS_CATALOG = {
     code: replace(definition, integration_status="integrated")
-    if code in INTEGRATED_ANNOTATION_OPERATIONS | INTEGRATED_HR_ORGANIZATION_OPERATIONS
+    if code
+    in INTEGRATED_ANNOTATION_OPERATIONS
+    | INTEGRATED_HR_ORGANIZATION_OPERATIONS
+    | INTEGRATED_SYNC_OPERATIONS
     else definition
     for code, definition in BUSINESS_CATALOG.items()
 }

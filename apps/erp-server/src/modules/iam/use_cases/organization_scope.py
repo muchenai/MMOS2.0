@@ -16,9 +16,27 @@ READ_OPERATIONS = frozenset(
     }
 )
 WRITE_OPERATIONS = frozenset(
-    {"hr.edit_person", "hr.set_person_status", "hr.change_primary_assignment"}
+    {
+        "hr.edit_person",
+        "hr.set_person_status",
+        "hr.change_primary_assignment",
+        "organization.create_department",
+        "organization.edit_department",
+        "organization.reparent_department",
+        "organization.set_department_status",
+    }
 )
-OBJECT_OPERATIONS = READ_OPERATIONS | WRITE_OPERATIONS
+SYNC_OBJECT_OPERATIONS = frozenset(
+    {
+        "integration.view_sync",
+        "integration.manage_mapping",
+        "integration.preview_sync",
+        # 只供准备检查解释已配置范围；执行仍由 pending 门槛拒绝，不能压平局部 deny。
+        "integration.confirm_import",
+    }
+)
+# 同步目标仍为同公司部门/人员；具体用例必须与领域读取/维护范围相交。
+OBJECT_OPERATIONS = READ_OPERATIONS | WRITE_OPERATIONS | SYNC_OBJECT_OPERATIONS
 
 
 def _company(context):
@@ -123,12 +141,17 @@ def business_read_scope(actor, permission_code):
 
 
 def business_object_scope(actor, permission_code):
-    """仅已完整接入对象范围的操作；写调用方必须在结构锁内即时取值。"""
+    """解释已定义对象范围，不代替执行权限；写调用方须在结构锁内即时取值。"""
     from .business_authorization import business_explanation, business_permissions_enabled
 
     if permission_code not in OBJECT_OPERATIONS or not business_permissions_enabled():
         raise PermissionDenied
-    user = User.objects.filter(pk=getattr(actor, "pk", None), is_active=True).first()
+    user = User.objects.filter(
+        pk=getattr(actor, "pk", None),
+        is_active=True,
+        is_integration_principal=False,
+        integration_authorities__isnull=True,
+    ).first()
     if not user:
         raise PermissionDenied
     if user.is_superuser:

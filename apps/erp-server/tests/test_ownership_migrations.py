@@ -118,7 +118,13 @@ def test_forward_and_reverse_preserve_rows_constraints_and_permissions(old_state
     # Fresh user instances avoid masking stale authorization labels with permission caches.
     from django.contrib.auth import get_user_model
 
-    user = get_user_model().objects.get(pk=permissions["PersonnelChange"][2])
+    # 这里只验证历史结构上的 Django 权限标签，不在旧结构上加载后续新增的 User 列。
+    # 最新业务服务仍必须在完整迁移图执行完成后运行。
+    user = (
+        get_user_model()
+        .objects.only("id", "is_active", "is_superuser")
+        .get(pk=permissions["PersonnelChange"][2])
+    )
     assert user.has_perm("hr.view_personnelchange")
     assert not user.has_perm("annotation.view_personnelchange")
 

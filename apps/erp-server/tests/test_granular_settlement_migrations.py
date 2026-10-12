@@ -25,7 +25,7 @@ def test_upgrade_from_each_existing_branch_keeps_project_permissions_and_source_
     assert str(connection.settings_dict["NAME"]).startswith("test_mmos_granular_")
     executor = MigrationExecutor(connection)
     latest = executor.loader.graph.leaf_nodes()
-    assert ("iam", "0014_register_project_configuration_permissions") in latest
+    assert ("iam", "0016_register_sync_permissions") in latest
     assert ("iam", "0011_register_settlement_permissions") in executor.loader.graph.nodes
     # 必须同步回退新增独立分支，避免旧 Person 模型向保留的新 NOT NULL 列插入 NULL。
     company_baseline = [
@@ -153,10 +153,21 @@ def test_upgrade_from_each_existing_branch_keeps_project_permissions_and_source_
             )
             == old_content_types
         )
-        from modules.iam.permission_catalog import BUSINESS_CATALOG
+        from modules.iam.permission_catalog import (
+            BUSINESS_CATALOG,
+            INTEGRATED_SYNC_OPERATIONS,
+            SYNC_OPERATIONS,
+        )
 
-        assert len(BUSINESS_CATALOG) == 90
-        assert all(row.integration_status == "integrated" for row in BUSINESS_CATALOG.values())
+        assert len(BUSINESS_CATALOG) == 98
+        assert {
+            code for code, row in BUSINESS_CATALOG.items() if row.integration_status == "pending"
+        } == SYNC_OPERATIONS - INTEGRATED_SYNC_OPERATIONS
+        assert all(
+            row.integration_status == "integrated"
+            for code, row in BUSINESS_CATALOG.items()
+            if code not in SYNC_OPERATIONS - INTEGRATED_SYNC_OPERATIONS
+        )
         assert (kept.project_code, kept.customer_id) == ("upgrade-project", customer.pk)
         assert (
             dict(

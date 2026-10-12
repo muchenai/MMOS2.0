@@ -848,7 +848,9 @@ def test_granular_business_catalog_is_integrated_after_hr_organization_callers(c
     report = preview_permission_conversion(ctx.actor)
     assert all(not code.startswith("annotation.") for code in report["pending_integrations"])
     assert len([code for code in BUSINESS_CATALOG if code.startswith("annotation.")]) == 67
-    assert report["pending_integrations"] == []
+    from modules.iam.permission_catalog import INTEGRATED_SYNC_OPERATIONS, SYNC_OPERATIONS
+
+    assert set(report["pending_integrations"]) == SYNC_OPERATIONS - INTEGRATED_SYNC_OPERATIONS
 
 
 def test_conversion_reports_active_requirements_supported_by_legacy_create(ctx, monkeypatch):
