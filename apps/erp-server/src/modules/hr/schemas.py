@@ -92,12 +92,12 @@ class PreviousAssignmentCoordinates(StrictSchema):
 
 class AssignmentOperationImpact(StrictSchema):
     permission_code: str
-    effective_scope: Literal["none", "self", "all", "all_except_self"]
+    effective_scope: Literal["none", "self", "all", "all_except_self", "restricted"]
 
 
 class AssignmentPotentialPermission(StrictSchema):
     permission_code: str
-    scope: Literal["self", "all"]
+    scope: Literal["self", "department", "department_tree", "departments", "people", "all"]
 
 
 class CompanyAssignmentPreview(StrictSchema):

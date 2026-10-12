@@ -4,6 +4,10 @@ import { EnumTag } from "./EnumTag";
 import { enumPresentation } from "./enumPresentation";
 
 describe("business value presentation", () => {
+  it("labels scoped read permissions without claiming full access", () => {
+    render(<EnumTag domain="permissionScope" value="restricted" />);
+    expect(screen.getByText("限定部门 / 人员范围")).toBeInTheDocument();
+  });
   it("renders operating projects as 进行中 with the processing tone", () => {
     render(<EnumTag domain="project" value="OPERATING" />);
     expect(screen.getByText("进行中")).toBeInTheDocument();

@@ -202,6 +202,8 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
         "self": {"self"},
         "all_except_self": {"other"},
         "none": set(),
+        # 这里只决定功能入口可见性；局部 HR/组织对象由所属域的结构化范围过滤。
+        "restricted": {"self", "other"},
     }
     operations = {}
     for code, definition in catalog.items():

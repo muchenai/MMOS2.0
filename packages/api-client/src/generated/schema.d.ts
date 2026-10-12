@@ -2620,7 +2620,7 @@ export interface components {
              * Effective Scope
              * @enum {string}
              */
-            effective_scope: "none" | "self" | "all" | "all_except_self";
+            effective_scope: "none" | "self" | "all" | "all_except_self" | "restricted";
             /** Permission Code */
             permission_code: string;
         };
@@ -2632,7 +2632,7 @@ export interface components {
              * Scope
              * @enum {string}
              */
-            scope: "self" | "all";
+            scope: "self" | "department" | "department_tree" | "departments" | "people" | "all";
         };
         /** AssignmentSubmissionOut */
         AssignmentSubmissionOut: {
@@ -2857,7 +2857,7 @@ export interface components {
              * Effective Scope
              * @enum {string}
              */
-            effective_scope: "none" | "self" | "all" | "all_except_self";
+            effective_scope: "none" | "self" | "all" | "all_except_self" | "restricted";
             /** Permission Code */
             permission_code: string;
         };

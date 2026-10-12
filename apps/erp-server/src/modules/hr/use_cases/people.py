@@ -30,13 +30,23 @@ def require_people_admin(actor, operation="view_people", *, scopes=None):
 
 @transaction.atomic
 def save_person(actor, data, *, person_id=None):
-    from modules.iam.services import business_authorization_summary, business_permissions_enabled
+    from modules.iam.services import (
+        business_authorization_summary,
+        business_permissions_enabled,
+    )
 
     lock_structure_mutation()
     granular = business_permissions_enabled()
-    scopes = business_authorization_summary(actor, granular=True)["scopes"] if granular else None
+    authorization = business_authorization_summary(actor, granular=True) if granular else None
+    scopes = authorization["scopes"] if authorization is not None else None
     require_people = partial(require_people_admin, actor, scopes=scopes)
     require_people("view_people" if person_id is not None else "create_person")
+    if granular and person_id is not None:
+        # 结构锁内的同次新鲜求值；不重复查权限，不接受客户端或跨请求快照。
+        scope = authorization["read_scopes"]["hr.view_people"]
+        get_object_or_404(
+            Person.objects.filter(scope.people_filter()).only("person_id"), pk=person_id
+        )
     if person_id is None:
         data = validated(PersonInput, data)
     else:

@@ -4,6 +4,7 @@ from datetime import timedelta
 
 import pytest
 from django.core.exceptions import PermissionDenied
+from django.http import Http404
 from django.utils import timezone
 from tests.granular_helpers import create_ready_actor, grant_operation
 
@@ -123,13 +124,12 @@ def test_history_and_options_obey_object_permissions_and_live_revocation(roster,
     granted = grant_operation(person, "hr.view_assignment_history", scope="self")
     grant_operation(person, "hr.change_primary_assignment", scope="self")
     assert callable(getattr(services, "assignment_history", None)), "缺少历史快照查询"
-    with pytest.raises(PermissionDenied):
+    with pytest.raises(Http404):
         services.assignment_history(actor, r.person.pk)
     with pytest.raises(PermissionDenied):
         services.assignment_options(actor, r.person.pk)
-    # 当前目录尚未注册 HR self 范围；不能为了让测试通过暗中扩大权限。
-    with pytest.raises(PermissionDenied):
-        services.assignment_history(actor, person.pk)
+    # P2 已注册本人历史读取，但任职写选项仍不接受 self 授权。
+    assert len(services.assignment_history(actor, person.pk)["items"]) == 1
     granted.scope = "all"
     granted.save(update_fields=["scope"])
     services.assignment_history(actor, person.pk)

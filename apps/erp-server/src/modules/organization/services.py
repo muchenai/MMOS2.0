@@ -43,12 +43,16 @@ def _require_read(actor, operation):
 
 
 def list_organizations(actor):
-    _require_read(actor, "view_departments")
-    return list(
-        Organization.objects.filter(organization_type="DEPARTMENT")
-        .select_related("company")
-        .order_by("organization_id")
-    )
+    from modules.iam.services import business_permissions_enabled, business_read_scope
+
+    rows = Organization.objects.filter(organization_type="DEPARTMENT")
+    if business_permissions_enabled():
+        rows = rows.filter(
+            business_read_scope(actor, "organization.view_departments").departments_filter()
+        )
+    else:
+        _require_read(actor, "view_departments")
+    return list(rows.select_related("company").order_by("organization_id"))
 
 
 def list_positions(actor):

@@ -10,12 +10,10 @@ from ..schemas import CompanyAssignmentOptionsInput
 
 
 def assignment_history(actor, person_id):
-    from modules.iam.services import require_company_business_permission
+    from modules.iam.services import business_read_scope
 
-    require_company_business_permission(
-        actor, "hr.view_assignment_history", owner_person_id=person_id
-    )
-    get_object_or_404(Person.objects.only("person_id"), pk=person_id)
+    scope = business_read_scope(actor, "hr.view_assignment_history")
+    get_object_or_404(Person.objects.filter(scope.people_filter()).only("person_id"), pk=person_id)
     fields = [
         "assignment_id",
         "company_id",

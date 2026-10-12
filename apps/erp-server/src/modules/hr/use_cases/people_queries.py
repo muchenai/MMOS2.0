@@ -28,11 +28,18 @@ def _resource(row, prefix):
 
 
 def people_page(actor, *, search="", offset=0, limit=50):
-    from modules.iam.services import company_assignment_qualifications
+    from modules.iam.services import (
+        business_permissions_enabled,
+        business_read_scope,
+        company_assignment_qualifications,
+    )
 
     # 必须先检查权限，再读取任何人员或任职数据；授权上下文不复用为写准入。
-    require_people_admin(actor)
     rows = Person.objects.filter(Q(name__icontains=search) | Q(employee_no__icontains=search))
+    if business_permissions_enabled():
+        rows = rows.filter(business_read_scope(actor, "hr.view_people").people_filter())
+    else:
+        require_people_admin(actor)
     count = rows.count()
     page = list(
         rows.select_related("company", "organization", "position").order_by("person_id")[

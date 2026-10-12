@@ -120,7 +120,7 @@ class AuthorizationSource(Schema):
 
 
 class AuthorizationOperation(Schema):
-    effective_scope: Literal["none", "self", "all", "all_except_self"]
+    effective_scope: Literal["none", "self", "all", "all_except_self", "restricted"]
     permission_code: str
     allows: list[AuthorizationSource]
     denies: list[AuthorizationSource]

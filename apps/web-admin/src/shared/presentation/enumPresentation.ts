@@ -87,6 +87,7 @@ const catalog = {
   permissionScope: {
     none: error("无（拒绝）"), self: neutral("本人 / 本人负责"),
     all: neutral("全部"), all_except_self: attention("全部扣除本人 / 本人负责"),
+    restricted: attention("限定部门 / 人员范围"),
   },
   auditOutcome: { ok: success("成功") },
 } as const satisfies Record<string, Record<string, Entry>>;

@@ -14,7 +14,9 @@ type Category = "data" | "parent" | "status";
 type Editor = { kind: "department"; row?: Department; category: Category } | { kind: "position"; row?: Position; category: Category };
 
 function treeData(rows: Department[], parent: number | null = null): { key: number; title: string; children: ReturnType<typeof treeData> }[] {
-  return rows.filter((row) => parent === null ? row.company_id !== null && row.parent_id === row.company_id : row.parent_id === parent).map((row) => ({ key: row.organization_id, title: `${row.organization_name}${row.status === "INACTIVE" ? "（已停用）" : ""}`, children: treeData(rows, row.organization_id) }));
+  // 局部范围可能不包含上级；只用已授权记录组成可见子树，不补查隐藏祖先。
+  const visibleIds = new Set(rows.map((row) => row.organization_id));
+  return rows.filter((row) => parent === null ? row.company_id !== null && !visibleIds.has(row.parent_id ?? 0) : row.parent_id === parent).map((row) => ({ key: row.organization_id, title: `${row.organization_name}${row.status === "INACTIVE" ? "（已停用）" : ""}`, children: treeData(rows, row.organization_id) }));
 }
 
 export function OrganizationPage({ capabilities = EMPTY_CAPABILITIES }: { capabilities?: Capabilities }) {

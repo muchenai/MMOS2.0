@@ -1,5 +1,5 @@
 import { legacyCapabilities } from "../../test/fixtures";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
 import { OrganizationPage } from "./OrganizationPage";
@@ -22,6 +22,21 @@ it("creates a department through the generated organization route", async () => 
   await waitFor(() => expect(screen.getByRole("button", { name: /^保\s*存$/ })).toBeEnabled());
   fireEvent.click(screen.getByRole("button", { name: /^保\s*存$/ }));
   await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/organization/departments", { body: { name: "财务部", parent_id: 1, company_id: 1, status: "ACTIVE" } }));
+});
+
+it("shows an authorized subtree without fetching its hidden ancestors or positions", async () => {
+  get.mockResolvedValue(ok([
+    { organization_id: 9, organization_code: "D9", organization_name: "可见子部门", parent_id: 2, company_id: 1, company_name: "本公司", status: "ACTIVE", version: 0 },
+    { organization_id: 10, organization_code: "D10", organization_name: "可见下级", parent_id: 9, company_id: 1, company_name: "本公司", status: "ACTIVE", version: 0 },
+  ]));
+  render(<AppProviders><OrganizationPage capabilities={{ ...capabilities, operations: { "organization.view_departments": true } }} /></AppProviders>);
+  await screen.findByRole("cell", { name: "可见子部门" });
+  const tree = screen.getByRole("tree", { name: "部门树" });
+  expect(within(tree).getByText("可见子部门")).toBeInTheDocument();
+  expect(within(tree).getByText("可见下级")).toBeInTheDocument();
+  expect(get.mock.calls.map(([path]) => path)).toEqual(["/api/v1/organization/departments"]);
+  expect(screen.queryByRole("tab", { name: "职位" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "新建部门" })).not.toBeInTheDocument();
 });
 
 it("shows company positions regardless of the selected department without department filtering", async () => {

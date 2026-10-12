@@ -114,12 +114,20 @@ BUSINESS_CATALOG = {
     "annotation.request_trial_recruitment": PermissionDefinition(
         "申请人员招聘", "trial", "request_recruitment", ("self", "all")
     ),
-    "hr.view_people": PermissionDefinition("查看人员", "person", "view", ("all",)),
+    "hr.view_people": PermissionDefinition(
+        "查看人员",
+        "person",
+        "view",
+        ("self", "department", "department_tree", "departments", "people", "all"),
+    ),
     "hr.create_person": PermissionDefinition("新增人员", "person", "create", ("all",)),
     "hr.edit_person": PermissionDefinition("编辑人员资料", "person", "edit", ("all",)),
     "hr.set_person_status": PermissionDefinition("启停人员", "person", "set_status", ("all",)),
     "hr.view_assignment_history": PermissionDefinition(
-        "查看任职历史", "assignment", "view_history", ("all",)
+        "查看任职历史",
+        "assignment",
+        "view_history",
+        ("self", "department", "department_tree", "departments", "people", "all"),
     ),
     "hr.change_primary_assignment": PermissionDefinition(
         "变更主任职", "assignment", "change_primary", ("all",)
@@ -133,7 +141,7 @@ BUSINESS_CATALOG = {
         "启停公司", "company", "set_status", ("all",)
     ),
     "organization.view_departments": PermissionDefinition(
-        "查看部门", "department", "view", ("all",)
+        "查看部门", "department", "view", ("department", "department_tree", "departments", "all")
     ),
     "organization.create_department": PermissionDefinition(
         "新增部门", "department", "create", ("all",)

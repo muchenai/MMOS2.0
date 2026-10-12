@@ -1716,7 +1716,8 @@
               "none",
               "self",
               "all",
-              "all_except_self"
+              "all_except_self",
+              "restricted"
             ],
             "title": "Effective Scope",
             "type": "string"
@@ -1743,6 +1744,10 @@
           "scope": {
             "enum": [
               "self",
+              "department",
+              "department_tree",
+              "departments",
+              "people",
               "all"
             ],
             "title": "Scope",
@@ -2352,7 +2357,8 @@
               "none",
               "self",
               "all",
-              "all_except_self"
+              "all_except_self",
+              "restricted"
             ],
             "title": "Effective Scope",
             "type": "string"

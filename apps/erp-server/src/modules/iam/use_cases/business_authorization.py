@@ -27,6 +27,8 @@ def effective_scope(allows, denies) -> str:
 
 def business_explanation(person, now=None, context=None):
     """Explain configured granular sources without Django permission expansion."""
+    from .organization_scope import READ_OPERATIONS, read_scope_label
+
     now = now or timezone.now()
     context = context if context is not None else evaluation_context(now, person_id=person.pk)
     link = context["links"].get(person.pk)
@@ -105,9 +107,12 @@ def business_explanation(person, now=None, context=None):
         data.update(source=source, valid_until=min(periods) if periods else None)
         item["denies" if scope.effect == "deny" else "allows"].append(data)
     for item in operations.values():
-        item["effective_scope"] = effective_scope(
-            {row["scope"] for row in item["allows"]}, {row["scope"] for row in item["denies"]}
-        )
+        if item["permission_code"] in READ_OPERATIONS:
+            item["effective_scope"] = read_scope_label(person, item, context)
+        else:
+            item["effective_scope"] = effective_scope(
+                {row["scope"] for row in item["allows"]}, {row["scope"] for row in item["denies"]}
+            )
     return dict(login_ready=ready, operations=list(operations.values()))
 
 
@@ -143,9 +148,12 @@ def business_permission_scope(actor, permission_code: str) -> str:
 
 def business_authorization_summary(actor, *, granular=None):
     """All registered scopes from one fresh, call-local granular evaluation."""
+    from ..types import OrganizationReadScope
+    from .organization_scope import READ_OPERATIONS, resolve_read_scope
+
     enabled = business_permissions_enabled() if granular is None else granular
     scopes = dict.fromkeys(BUSINESS_CATALOG, "none")
-    result = dict(scopes=scopes, person_id=None)
+    result = dict(scopes=scopes, person_id=None, read_scopes={})
     if not enabled:
         return result
     user = User.objects.filter(pk=getattr(actor, "pk", None), is_active=True).first()
@@ -153,16 +161,29 @@ def business_authorization_summary(actor, *, granular=None):
         return result
     if user.is_superuser:
         result["scopes"] = dict.fromkeys(BUSINESS_CATALOG, "all")
+        result["read_scopes"] = {
+            code: OrganizationReadScope(allow_all=True) for code in READ_OPERATIONS
+        }
         return result
-    link = UserPersonLink.objects.select_related("person").filter(user=user).first()
+    link = UserPersonLink.objects.filter(user=user).first()
     if not link:
         return result
-    info = business_explanation(link.person)
+    now = timezone.now()
+    context = evaluation_context(now, person_id=link.person_id)
+    person = context["people"].get(link.person_id)
+    if person is None:
+        return result
+    info = business_explanation(person, now, context)
     if info["login_ready"]:
         result["person_id"] = link.person_id
         scopes.update(
             {row["permission_code"]: row["effective_scope"] for row in info["operations"]}
         )
+        result["read_scopes"] = {
+            row["permission_code"]: resolve_read_scope(person, row, context)
+            for row in info["operations"]
+            if row["permission_code"] in READ_OPERATIONS
+        }
     return result
 
 
@@ -196,6 +217,16 @@ def business_has_permission(
     Without an owner this asks for functional capability, not object access.
     Business state and required view intersections remain the caller's responsibility.
     """
+    from .organization_scope import READ_OPERATIONS, business_read_scope
+
+    if permission_code in READ_OPERATIONS and owner_person_id is not None:
+        from modules.hr.models import Person
+
+        try:
+            scope = business_read_scope(actor, permission_code)
+        except PermissionDenied:
+            return False
+        return Person.objects.filter(scope.people_filter(), pk=owner_person_id).exists()
     scope, person_id = _decision(actor, permission_code)
     if owner_person_id is None:
         return scope != "none"
