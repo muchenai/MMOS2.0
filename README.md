@@ -155,7 +155,7 @@ LoginGrant 仍是登录技术授权记录，不等于人员主库；
 组织/HR 的粒度读取、维护及公司任职资格已在隔离代码实现；原库公司/任职回填和权限切换仍待发布。自动离职同步、完整薪资数据权限尚未完成。
 
 飞书审批回调当前已在 Nginx 和 Django 双层隔离：统一返回 503，不解析事件、不回显 challenge、不写入收件箱。
-已有可单测的官方 v1 验签/解密及受限详情读取适配器，但没有接通可信 Inbox、持久化重放防护、可靠入队和 HR 生效链路；没有允许绕过安全实现的开关。`FEISHU_EVENT_ENCRYPT_KEY`、`FEISHU_EVENT_VERIFICATION_TOKEN` 仅预留配置，必须从平台加密策略复制并保持一致，不能用本地随机值替代。填写密钥不会打开隔离入口。
+隔离开发分支已接通内部 v1 验签/解密、可信 Inbox、持久化去重、有限重试、当前详情读取及 HR 生效服务，并提供显式审批部门/职位选项映射。离职截止为最后工作日次日北京时间零点，Session/SSO 检查不等待 Worker；截止后的反审只进入人工补偿，不自动恢复访问。`FEISHU_APPROVAL_PROCESSING_ENABLED` 默认关闭，尚未升级原库及验收真实事件接入。`FEISHU_EVENT_ENCRYPT_KEY`、`FEISHU_EVENT_VERIFICATION_TOKEN` 必须与平台加密策略一致，不能用本地随机值替代；填写密钥或开启 Worker 均不会打开 HTTP 隔离入口。真实读取与未完成事项见[升级说明第 29 节](docs/runbooks/organization-personnel-upgrade.md#29-审批持久化生效与真实读取2026-10-13隔离开发)。
 2026-09-17 已在保留原数据库和数据卷的前提下应用 7 个模型归属迁移并恢复服务，详见
 [`docs/runbooks/model-ownership-upgrade.md`](docs/runbooks/model-ownership-upgrade.md)。审批同步暂停不影响飞书登录路由。
 
