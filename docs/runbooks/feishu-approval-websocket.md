@@ -18,7 +18,7 @@ HTTP 和 Nginx 审批入口仍为 503。不要为长连接打开这些入口，�
 4. 同步配置绑定有效公司根节点、有效租户，`read_enabled=true`。仅观察允许 INITIALIZING，不要求也不改变首次权威切换。
 5. 在私有 `.env` 设置 `FEISHU_APPROVAL_WEBSOCKET_ENABLED=true`，保持 `FEISHU_APPROVAL_PROCESSING_ENABLED=false`。不提交 `.env`，不在聊天中发送凭证。
 
-本手册的命令都是未来操作步骤，不代表已经执行原库升级或真实平台发布。
+本手册描述操作步骤，不凭命令示例宣称已执行。2026-10-13 本地实际升级、通道和订阅结果见 [启用记录](feishu-websocket-activation-2026-10-13.md)，其他环境仍需独立确认和验收。
 
 ## 本地原生进程
 
