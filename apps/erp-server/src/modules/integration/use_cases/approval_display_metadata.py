@@ -228,7 +228,13 @@ def queue_approval_display_reads(*, limit=20):
         )
     )
     exhausted = metadata.filter(attempt_count__gte=4)
-    ids = ids.filter(~Exists(completed), ~Exists(exhausted))
+    ids = (
+        ids.filter(~Exists(completed), ~Exists(exhausted))
+        .annotate(display_read_at=Subquery(metadata.values("read_at")[:1]))
+        # Successful periodic refreshes move behind older waiting work. Missing
+        # current-source/config projections come first; receipt order only breaks ties.
+        .order_by(F("display_read_at").asc(nulls_first=True), "created_at", "pk")
+    )
     selected = list(ids.values_list("pk", flat=True)[: max(1, min(limit, 100))])
     for pk in selected:
         transaction.on_commit(lambda pk=pk: enrich_approval_display_task.delay(pk))

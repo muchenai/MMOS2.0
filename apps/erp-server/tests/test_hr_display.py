@@ -661,3 +661,99 @@ def test_received_date_query_rejects_reversed_bounds(roster):
         ).status_code
         == 422
     )
+
+
+def test_repeated_capped_scans_refresh_every_expired_instance_and_prioritize_new_unread(
+    roster, monkeypatch, django_capture_on_commit_callbacks
+):
+    """Real SQL scan of 121 expired transfers over two hours; successful worker timestamps
+    are advanced at the external delivery boundary, never by mocking the eligibility query.
+    """
+    from collections import Counter
+
+    from modules.integration.models import ApprovalDisplayMetadata, ApprovalEvidence
+    from modules.integration.tasks import enrich_approval_display_task
+
+    r = roster
+    start = timezone.now()
+    clock = [start]
+    monkeypatch.setattr(timezone, "now", lambda: clock[0])
+    mapping = map_person(r)
+    rows = [
+        event(
+            r,
+            instance=f"fair-transfer-{index:03d}",
+            approval_code=MAPPINGS["POSITION_TRANSFER"].approval_code,
+        )
+        for index in range(121)
+    ]
+    ApprovalDisplayMetadata.objects.bulk_create(
+        [
+            ApprovalDisplayMetadata(
+                config=r.config,
+                config_version=r.config.version,
+                instance_code=row.instance_code,
+                approval_code=row.approval_code,
+                source_event=row,
+                source_event_version=row.event_version,
+                person_mapping=mapping,
+                mapping_version=mapping.version,
+                status="READ",
+                read_at=start - timedelta(minutes=10),
+            )
+            for row in rows
+        ]
+    )
+    original_receipts = list(IntegrationInboxEvent.objects.order_by("pk").values())
+    batches, queued, refreshes = [], [], Counter()
+    monkeypatch.setattr(enrich_approval_display_task, "delay", queued.append)
+    new_row = None
+    for tick in range(120):
+        clock[0] = start + timedelta(seconds=60 * tick)
+        if tick == 6:
+            new_row = event(
+                r,
+                instance="later-unread-transfer",
+                approval_code=MAPPINGS["POSITION_TRANSFER"].approval_code,
+            )
+        queued.clear()
+        with django_capture_on_commit_callbacks(execute=True):
+            result = services.queue_approval_display_reads()
+        assert result == len(queued)
+        assert len(queued) <= 20
+        assert len(set(queued)) == len(queued)
+        batches.append(list(queued))
+        refreshes.update(queued)
+        if new_row and new_row.pk in queued:
+            ApprovalDisplayMetadata.objects.get_or_create(
+                config=r.config,
+                instance_code=new_row.instance_code,
+                defaults=dict(
+                    config_version=r.config.version,
+                    approval_code=new_row.approval_code,
+                    source_event=new_row,
+                    source_event_version=new_row.event_version,
+                    person_mapping=mapping,
+                    mapping_version=mapping.version,
+                    status="READ",
+                ),
+            )
+        # A completed background read has precisely this scheduler-visible state.
+        ApprovalDisplayMetadata.objects.filter(source_event_id__in=queued).update(
+            status="READ", read_at=clock[0] + timedelta(seconds=1)
+        )
+    assert refreshes[rows[-1].pk] >= 2
+    assert set(row.pk for row in rows) <= refreshes.keys()
+    assert min(refreshes[row.pk] for row in rows) >= 2
+    assert new_row.pk in batches[6]
+    assert set(refreshes) == {row.pk for row in rows} | {new_row.pk}
+    assert (
+        list(
+            IntegrationInboxEvent.objects.filter(pk__in=[r["id"] for r in original_receipts])
+            .order_by("pk")
+            .values()
+        )
+        == original_receipts
+    )
+    assert not PersonnelChange.objects.exists()
+    assert not ApprovalEvidence.objects.exists()
