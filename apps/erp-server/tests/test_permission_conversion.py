@@ -89,6 +89,35 @@ def allowed(actor):
     return {c for c in BUSINESS_CATALOG if services.business_has_permission(actor, c)}
 
 
+@pytest.mark.parametrize("with_policy", [False, True])
+def test_direct_creation_compares_only_own_applications_and_policy_qualification(
+    admin, ready, with_policy
+):
+    actor, person = ready
+    attach_company_fixture(person)
+    role, _ = role_source(
+        person,
+        {
+            "annotation.view_project": "self",
+            "annotation.change_project": "self",
+            "annotation.view_quotation": "self",
+            "annotation.change_quotation": "self",
+            "annotation.direct_create_project": "all",
+        },
+    )
+    if with_policy:
+        ProjectAuthorizationPolicy.objects.create(pk=1, role=role, department=person.organization)
+    before = services.project_direct_eligibility(actor)
+    report = preview(admin)
+    assert report["blocked_reasons"] == []
+    row = next(item for item in report["comparisons"] if item["user_id"] == actor.pk)
+    expected = "self" if with_policy else "none"
+    assert row["before"]["annotation.direct_create_project"] == expected
+    assert row["after"]["annotation.direct_create_project"] == expected
+    apply(admin, report)
+    assert services.project_direct_eligibility(actor) == before
+
+
 def test_pm_mapping_preserves_exact_operations_and_self_scope(admin, ready):
     actor, person = ready
     role_source(

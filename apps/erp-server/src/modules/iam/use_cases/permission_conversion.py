@@ -38,8 +38,17 @@ from ..models import (
     UserPersonLink,
 )
 from ..permission_catalog import BUSINESS_CATALOG, SYNC_OPERATIONS, business_permission_dependencies
-from .authorization import active, code, encode, evaluation_context, revision
-from .business_authorization import business_explanation
+from .authorization import (
+    active,
+    code,
+    current_assignment,
+    encode,
+    evaluation_context,
+    explanation,
+    legacy_permissions_by_user,
+    revision,
+)
+from .business_authorization import business_explanation, business_permissions_enabled
 
 SALT = "iam.permission-conversion.v1"
 VIEW = "annotation.view_project"
@@ -583,7 +592,7 @@ def _scope(owners):
     )
 
 
-def _domain_projection(scopes, *, review_qualified, legacy=False):
+def _domain_projection(scopes, *, review_qualified, direct_qualified=False, legacy=False):
     """Compare synthetic self/other objects, independent of existing row counts.
 
     These are the approved domain intersections, not additional runtime grants.
@@ -592,6 +601,15 @@ def _domain_projection(scopes, *, review_qualified, legacy=False):
     third public owner class. Its pure adapter decision is not a public ability.
     """
     result = dict(scopes)
+    # The direct path requires policy qualification and an application created by
+    # the caller. A nominal "all" grant never permits initiating someone else's.
+    result[DIRECT] = (
+        "self"
+        if direct_qualified
+        and "self" in _owners(scopes.get(DIRECT, "none"))
+        and "self" in _owners(scopes.get("annotation.view_application", "none"))
+        else "none"
+    )
     audit_owners = _owners(scopes.get("audit.view_auditevent", "none")) | _owners(
         scopes.get("audit.view_all_audit_events", "none")
     )
@@ -599,6 +617,8 @@ def _domain_projection(scopes, *, review_qualified, legacy=False):
         result[key] = _scope(audit_owners)
     if not legacy:
         for operation, definition in BUSINESS_CATALOG.items():
+            if operation == DIRECT:
+                continue
             allowed = _owners(scopes.get(operation, "none"))
             reads = list(business_permission_dependencies(operation))
             if reads:
@@ -722,15 +742,36 @@ def compare_candidates(candidates, now):
 
 def _compare_at(candidates, now):
     from .project_authorization import (
-        project_permission_scope,
-        reviewer_qualified,
+        direct_eligibility_from_context,
+        permission_scope_from_context,
+        reviewer_from_context,
     )
 
     users = list(User.objects.filter(is_active=True, is_superuser=False))
+    valid_users = set(
+        User.objects.filter(
+            pk__in=[u.pk for u in users],
+            is_integration_principal=False,
+            integration_authorities__isnull=True,
+        ).values_list("pk", flat=True)
+    )
+    legacy = legacy_permissions_by_user(u.pk for u in users)
+    context = evaluation_context(now)
+    granular = business_permissions_enabled()
+    context.update(granular=granular, legacy_permissions=legacy)
+    links = {link.user_id: link for link in context["links"].values()}
+    policy = ProjectAuthorizationPolicy.objects.filter(pk=1).first()
     before, review = {}, {}
     for user in users:
+        actor = user if user.pk in valid_users else None
+        link = links.get(user.pk)
+        person = context["people"].get(link.person_id) if link else None
+        info = explanation(person, now, context) if person else None
         scopes = {}
-        legacy_scopes = {key: project_permission_scope(user, key, now=now) for key in PROJECT_CODES}
+        legacy_scopes = {
+            key: permission_scope_from_context(actor, person, info, legacy[user.pk], key)
+            for key in PROJECT_CODES
+        }
         for key in (VIEW, CHANGE, MANAGE, DIRECT):
             old = legacy_scopes[key]
             if old == "none":
@@ -756,9 +797,10 @@ def _compare_at(candidates, now):
             for operation in operations:
                 scopes[operation] = _scope(permitted)
         for key, operations in DJANGO_ACTIONS.items():
-            if user.has_perm(key):
-                if key == "audit.view_all_audit_events" and not user.has_perm(
-                    "audit.view_auditevent"
+            if key in legacy[user.pk]:
+                if (
+                    key == "audit.view_all_audit_events"
+                    and "audit.view_auditevent" not in legacy[user.pk]
                 ):
                     continue
                 scopes.update(
@@ -771,13 +813,38 @@ def _compare_at(candidates, now):
             scopes[key] = legacy_scopes[key]
         if legacy_scopes[MANAGE] == "none":
             scopes["annotation.review_quotation"] = "none"
-        review[user.pk] = reviewer_qualified(user, granular=False, now=now)
-        before[user.pk] = _domain_projection(scopes, review_qualified=review[user.pk], legacy=True)
+        review[user.pk] = reviewer_from_context(
+            actor,
+            person,
+            current_assignment(person, context) if person else None,
+            info,
+            context,
+            now,
+            policy,
+            False,
+            {key: legacy_scopes[key] for key in (MANAGE, VIEW)},
+        )
+        before[user.pk] = _domain_projection(
+            scopes,
+            review_qualified=review[user.pk],
+            direct_qualified=bool(
+                direct_eligibility_from_context(
+                    actor,
+                    person,
+                    current_assignment(person, context) if person else None,
+                    info,
+                    policy,
+                    legacy_scopes[DIRECT] != "none",
+                )
+            ),
+            legacy=True,
+        )
         before[user.pk].update(_file_projection(before[user.pk], legacy_change=change))
     comparisons, differences = [], []
     with transaction.atomic():
         materialize(candidates)
         context = evaluation_context(now)
+        context.update(granular=granular, legacy_permissions=legacy)
         people = {p.pk: p for p in Person.objects.all()}
         links = {link.user_id: link for link in context["links"].values()}
         for user in users:
@@ -788,8 +855,31 @@ def _compare_at(candidates, now):
                 if info and info["login_ready"]
                 else {}
             )
+            person = people.get(link.person_id) if link else None
+            legacy_info = explanation(person, now, context) if person else None
             after = _domain_projection(
-                scopes, review_qualified=reviewer_qualified(user, granular=True, now=now)
+                scopes,
+                direct_qualified=bool(
+                    direct_eligibility_from_context(
+                        user if user.pk in valid_users else None,
+                        person,
+                        current_assignment(person, context) if person else None,
+                        legacy_info,
+                        policy,
+                        scopes.get(DIRECT, "none") != "none",
+                    )
+                ),
+                review_qualified=reviewer_from_context(
+                    user if user.pk in valid_users else None,
+                    person,
+                    current_assignment(person, context) if person else None,
+                    legacy_info,
+                    context,
+                    now,
+                    policy,
+                    True,
+                    {},
+                ),
             )
             after.update(_file_projection(after))
             if any(value != "none" for value in before[user.pk].values()) or any(
