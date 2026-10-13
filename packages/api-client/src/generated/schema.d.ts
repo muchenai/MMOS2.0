@@ -1457,7 +1457,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Person Detail */
+        get: operations["modules_hr_api_person_detail"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1496,6 +1497,40 @@ export interface paths {
         put?: never;
         /** Preview Assignment */
         post: operations["modules_hr_api_preview_assignment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/personnel-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Personnel Changes */
+        get: operations["modules_hr_api_personnel_changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/personnel-changes/{change_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Personnel Change Detail */
+        get: operations["modules_hr_api_personnel_change_detail"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1751,6 +1786,40 @@ export interface paths {
         put?: never;
         /** Feishu Approval Event */
         post: operations["modules_integration_api_feishu_approval_event"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/feishu/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Feishu Approvals */
+        get: operations["modules_integration_approval_display_api_feishu_approvals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/feishu/approvals/{instance_code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Feishu Approval Detail */
+        get: operations["modules_integration_approval_display_api_feishu_approval_detail"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2810,6 +2879,193 @@ export interface components {
             updated_at: string;
             /** Version */
             version: number;
+        };
+        /** ApprovalDisplayDetail */
+        ApprovalDisplayDetail: {
+            /**
+             * Approval Type
+             * @enum {string}
+             */
+            approval_type: "RESIGNATION" | "PROBATION_CONVERSION" | "POSITION_TRANSFER";
+            /** Effective At */
+            effective_at: string | null;
+            /** Employee No */
+            employee_no: string | null;
+            /**
+             * Erp Status
+             * @enum {string}
+             */
+            erp_status: "OBSERVED" | "RECEIVED" | "PROCESSING" | "PROCESSED" | "FAILED" | "IGNORED_STALE" | "CONFLICT" | "WAITING" | "APPLIED" | "REVIEW_REQUIRED" | "CANCELED" | "COMPENSATION_REQUIRED" | "UNCHANGED";
+            /** Feishu Status */
+            feishu_status: string;
+            /** Instance Code */
+            instance_code: string;
+            /** Latest Event Id */
+            latest_event_id: number;
+            /** Metadata Error Code */
+            metadata_error_code: string;
+            /**
+             * Metadata Status
+             * @enum {string}
+             */
+            metadata_status: "NOT_READ" | "READ" | "FAILED";
+            /** Occurred At */
+            occurred_at: string | null;
+            /** Person Id */
+            person_id: number | null;
+            /** Person Name */
+            person_name: string | null;
+            /** Personnel Change Ids */
+            personnel_change_ids: number[];
+            /**
+             * Read Only
+             * @default true
+             */
+            read_only: boolean;
+            /**
+             * Received At
+             * Format: date-time
+             */
+            received_at: string;
+            /** Serial Number */
+            serial_number: string | null;
+            target: components["schemas"]["ApprovalSafeTarget"];
+            /** Timeline */
+            timeline: components["schemas"]["ApprovalDisplayEvent"][];
+            /** Unprocessed Reason */
+            unprocessed_reason: string | null;
+        };
+        /** ApprovalDisplayEntry */
+        ApprovalDisplayEntry: {
+            /**
+             * Approval Type
+             * @enum {string}
+             */
+            approval_type: "RESIGNATION" | "PROBATION_CONVERSION" | "POSITION_TRANSFER";
+            /** Effective At */
+            effective_at: string | null;
+            /** Employee No */
+            employee_no: string | null;
+            /**
+             * Erp Status
+             * @enum {string}
+             */
+            erp_status: "OBSERVED" | "RECEIVED" | "PROCESSING" | "PROCESSED" | "FAILED" | "IGNORED_STALE" | "CONFLICT" | "WAITING" | "APPLIED" | "REVIEW_REQUIRED" | "CANCELED" | "COMPENSATION_REQUIRED" | "UNCHANGED";
+            /** Feishu Status */
+            feishu_status: string;
+            /** Instance Code */
+            instance_code: string;
+            /** Latest Event Id */
+            latest_event_id: number;
+            /** Metadata Error Code */
+            metadata_error_code: string;
+            /**
+             * Metadata Status
+             * @enum {string}
+             */
+            metadata_status: "NOT_READ" | "READ" | "FAILED";
+            /** Occurred At */
+            occurred_at: string | null;
+            /** Person Id */
+            person_id: number | null;
+            /** Person Name */
+            person_name: string | null;
+            /** Personnel Change Ids */
+            personnel_change_ids: number[];
+            /**
+             * Read Only
+             * @default true
+             */
+            read_only: boolean;
+            /**
+             * Received At
+             * Format: date-time
+             */
+            received_at: string;
+            /** Serial Number */
+            serial_number: string | null;
+        };
+        /** ApprovalDisplayEvent */
+        ApprovalDisplayEvent: {
+            /** Erp Status */
+            erp_status: string;
+            /** Event Version */
+            event_version: number;
+            /** Feishu Status */
+            feishu_status: string;
+            /** Id */
+            id: number;
+            /** Occurred At */
+            occurred_at: string | null;
+            /**
+             * Received At
+             * Format: date-time
+             */
+            received_at: string;
+            /** Transport */
+            transport: string;
+        };
+        /** ApprovalDisplayPage */
+        ApprovalDisplayPage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["ApprovalDisplayEntry"][];
+            statistics: components["schemas"]["ApprovalDisplayStatistics"];
+            /** Summary */
+            summary: {
+                [key: string]: number;
+            };
+        };
+        /** ApprovalDisplayQuery */
+        ApprovalDisplayQuery: {
+            /** Approval Type */
+            approval_type?: ("RESIGNATION" | "PROBATION_CONVERSION" | "POSITION_TRANSFER") | null;
+            /** Erp Status */
+            erp_status?: ("OBSERVED" | "RECEIVED" | "PROCESSING" | "PROCESSED" | "FAILED" | "IGNORED_STALE" | "CONFLICT" | "WAITING" | "APPLIED" | "REVIEW_REQUIRED" | "CANCELED" | "COMPENSATION_REQUIRED" | "UNCHANGED") | null;
+            /** Feishu Status */
+            feishu_status?: ("PENDING" | "APPROVED" | "REJECTED" | "CANCELED" | "DELETED" | "REVERTED") | null;
+            /**
+             * Limit
+             * @default 50
+             */
+            limit: number;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+            /** Person Id */
+            person_id?: number | null;
+            /**
+             * Q
+             * @default
+             */
+            q: string;
+        };
+        /** ApprovalDisplayStatistics */
+        ApprovalDisplayStatistics: {
+            /** Approved */
+            approved: number;
+            /** Needs Attention */
+            needs_attention: number;
+            /** Observed */
+            observed: number;
+            /** Pending */
+            pending: number;
+            /** Waiting */
+            waiting: number;
+        };
+        /** ApprovalSafeTarget */
+        ApprovalSafeTarget: {
+            /** Department Id */
+            department_id?: number | null;
+            /** Department Name */
+            department_name?: string | null;
+            /** Position Id */
+            position_id?: number | null;
+            /** Position Name */
+            position_name?: string | null;
         };
         /** ApprovalTargetMappingInput */
         ApprovalTargetMappingInput: {
@@ -4515,6 +4771,52 @@ export interface components {
             /** Items */
             items: components["schemas"]["PersonnelDirectoryEntry"][];
         };
+        /** PersonDetail */
+        PersonDetail: {
+            /** Assignment Issue */
+            assignment_issue: string | null;
+            /**
+             * Assignment Status
+             * @enum {string}
+             */
+            assignment_status: "VALID" | "PERSON_INELIGIBLE" | "COMPANY_UNCONFIRMED" | "NO_CURRENT_ASSIGNMENT" | "ASSIGNMENT_CONFLICT" | "PROJECTION_CONFLICT" | "STRUCTURE_INVALID" | "READ_CHANGED";
+            /** Assignment Version */
+            assignment_version: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            current_company: components["schemas"]["CurrentAssignmentResource"] | null;
+            current_department: components["schemas"]["CurrentAssignmentResource"] | null;
+            current_position: components["schemas"]["CurrentAssignmentResource"] | null;
+            /** Employee No */
+            employee_no: string | null;
+            /** Employment Status */
+            employment_status?: ("EMPLOYED" | "LEAVING" | "LEFT") | null;
+            /** Employment Type */
+            employment_type: string;
+            /** Hire Date */
+            hire_date: string | null;
+            /** Job Level */
+            job_level: string;
+            /** Manager Id */
+            manager_id: number | null;
+            /** Name */
+            name: string;
+            /** Organization Id */
+            organization_id: number | null;
+            /** Person Id */
+            person_id: number;
+            /** Person Type */
+            person_type: string;
+            /** Position Id */
+            position_id: number | null;
+            /** Position Name */
+            position_name?: string | null;
+            /** Status */
+            status: string;
+        };
         /** PersonInput */
         PersonInput: {
             /** Employee No */
@@ -4600,6 +4902,122 @@ export interface components {
              * @enum {string}
              */
             status?: "ACTIVE" | "INACTIVE";
+        };
+        /** PersonnelChangeDetail */
+        PersonnelChangeDetail: {
+            after: components["schemas"]["PersonnelChangeSummary"];
+            /** Applied At */
+            applied_at: string | null;
+            before: components["schemas"]["PersonnelChangeSummary"];
+            /** Change Type */
+            change_type: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Effective At */
+            effective_at: string | null;
+            /** Employee No */
+            employee_no: string | null;
+            /** Id */
+            id: number;
+            /** Person Id */
+            person_id: number;
+            /** Person Name */
+            person_name: string;
+            /** Result Available */
+            result_available: boolean;
+            /** Result Version */
+            result_version: number | null;
+            /** Source Instance Code */
+            source_instance_code: string | null;
+            /** Status */
+            status: string;
+            /** Unprocessed Reason */
+            unprocessed_reason: string | null;
+        };
+        /** PersonnelChangeEntry */
+        PersonnelChangeEntry: {
+            /** Applied At */
+            applied_at: string | null;
+            /** Change Type */
+            change_type: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Effective At */
+            effective_at: string | null;
+            /** Employee No */
+            employee_no: string | null;
+            /** Id */
+            id: number;
+            /** Person Id */
+            person_id: number;
+            /** Person Name */
+            person_name: string;
+            /** Result Version */
+            result_version: number | null;
+            /** Source Instance Code */
+            source_instance_code: string | null;
+            /** Status */
+            status: string;
+        };
+        /** PersonnelChangeQuery */
+        PersonnelChangeQuery: {
+            /** Change Type */
+            change_type?: ("RESIGNATION" | "PROBATION_CONVERSION" | "POSITION_TRANSFER" | "ASSIGNMENT") | null;
+            /**
+             * Limit
+             * @default 50
+             */
+            limit: number;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+            /** Person Id */
+            person_id?: number | null;
+            /**
+             * Q
+             * @default
+             */
+            q: string;
+            /** Status */
+            status?: ("WAITING" | "APPLIED" | "REVIEW_REQUIRED" | "CONFLICT" | "CANCELED" | "COMPENSATION_REQUIRED" | "UNCHANGED") | null;
+        };
+        /** PersonnelChangeSummary */
+        PersonnelChangeSummary: {
+            /** Company Id */
+            company_id: number | null;
+            /** Company Name */
+            company_name: string | null;
+            /** Conversion Date */
+            conversion_date: string | null;
+            /** Department Id */
+            department_id: number | null;
+            /** Department Name */
+            department_name: string | null;
+            /** Employment Status */
+            employment_status: string | null;
+            /** Manager Id */
+            manager_id: number | null;
+            /** Manager Name */
+            manager_name: string | null;
+            /** Position Id */
+            position_id: number | null;
+            /** Position Name */
+            position_name: string | null;
+        };
+        /** PersonnelChangesPage */
+        PersonnelChangesPage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["PersonnelChangeEntry"][];
         };
         /** PersonnelDirectoryEntry */
         PersonnelDirectoryEntry: {
@@ -13685,6 +14103,73 @@ export interface operations {
             };
         };
     };
+    modules_hr_api_person_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonDetail"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_hr_api_update_person: {
         parameters: {
             query?: never;
@@ -13916,6 +14401,145 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CompanyAssignmentPreview"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_hr_api_personnel_changes: {
+        parameters: {
+            query?: {
+                q?: string;
+                offset?: number;
+                limit?: number;
+                person_id?: number | null;
+                change_type?: ("RESIGNATION" | "PROBATION_CONVERSION" | "POSITION_TRANSFER" | "ASSIGNMENT") | null;
+                status?: ("WAITING" | "APPLIED" | "REVIEW_REQUIRED" | "CONFLICT" | "CANCELED" | "COMPENSATION_REQUIRED" | "UNCHANGED") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonnelChangesPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_hr_api_personnel_change_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                change_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonnelChangeDetail"];
                 };
             };
             /** @description Unauthorized */
@@ -14747,6 +15371,146 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CallbackUnavailable"];
+                };
+            };
+        };
+    };
+    modules_integration_approval_display_api_feishu_approvals: {
+        parameters: {
+            query?: {
+                q?: string;
+                offset?: number;
+                limit?: number;
+                person_id?: number | null;
+                approval_type?: ("RESIGNATION" | "PROBATION_CONVERSION" | "POSITION_TRANSFER") | null;
+                feishu_status?: ("PENDING" | "APPROVED" | "REJECTED" | "CANCELED" | "DELETED" | "REVERTED") | null;
+                erp_status?: ("OBSERVED" | "RECEIVED" | "PROCESSING" | "PROCESSED" | "FAILED" | "IGNORED_STALE" | "CONFLICT" | "WAITING" | "APPLIED" | "REVIEW_REQUIRED" | "CANCELED" | "COMPENSATION_REQUIRED" | "UNCHANGED") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalDisplayPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_integration_approval_display_api_feishu_approval_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instance_code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalDisplayDetail"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };

@@ -165,6 +165,10 @@ TRIAL_RESOURCE_DISPATCH_SCAN_LIMIT = int(os.getenv("TRIAL_RESOURCE_DISPATCH_SCAN
 TRIAL_RESOURCE_INBOX_STALE_SECONDS = int(os.getenv("TRIAL_RESOURCE_INBOX_STALE_SECONDS", "300"))
 TRIAL_RESOURCE_INBOX_SCAN_LIMIT = int(os.getenv("TRIAL_RESOURCE_INBOX_SCAN_LIMIT", "100"))
 CELERY_BEAT_SCHEDULE = {
+    "read-approval-display-metadata": {
+        "task": "modules.integration.tasks.queue_approval_display_reads_task",
+        "schedule": 60.0,
+    },
     "recover-approval-events": {
         "task": "modules.integration.tasks.recover_approval_events_task",
         "schedule": 60.0,

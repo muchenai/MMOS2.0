@@ -1665,6 +1665,625 @@
         "title": "ApprovalApplicationOut",
         "type": "object"
       },
+      "ApprovalDisplayDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "approval_type": {
+            "enum": [
+              "RESIGNATION",
+              "PROBATION_CONVERSION",
+              "POSITION_TRANSFER"
+            ],
+            "title": "Approval Type",
+            "type": "string"
+          },
+          "effective_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective At"
+          },
+          "employee_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employee No"
+          },
+          "erp_status": {
+            "enum": [
+              "OBSERVED",
+              "RECEIVED",
+              "PROCESSING",
+              "PROCESSED",
+              "FAILED",
+              "IGNORED_STALE",
+              "CONFLICT",
+              "WAITING",
+              "APPLIED",
+              "REVIEW_REQUIRED",
+              "CANCELED",
+              "COMPENSATION_REQUIRED",
+              "UNCHANGED"
+            ],
+            "title": "Erp Status",
+            "type": "string"
+          },
+          "feishu_status": {
+            "title": "Feishu Status",
+            "type": "string"
+          },
+          "instance_code": {
+            "title": "Instance Code",
+            "type": "string"
+          },
+          "latest_event_id": {
+            "title": "Latest Event Id",
+            "type": "integer"
+          },
+          "metadata_error_code": {
+            "title": "Metadata Error Code",
+            "type": "string"
+          },
+          "metadata_status": {
+            "enum": [
+              "NOT_READ",
+              "READ",
+              "FAILED"
+            ],
+            "title": "Metadata Status",
+            "type": "string"
+          },
+          "occurred_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Occurred At"
+          },
+          "person_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Id"
+          },
+          "person_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Name"
+          },
+          "personnel_change_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Personnel Change Ids",
+            "type": "array"
+          },
+          "read_only": {
+            "default": true,
+            "title": "Read Only",
+            "type": "boolean"
+          },
+          "received_at": {
+            "format": "date-time",
+            "title": "Received At",
+            "type": "string"
+          },
+          "serial_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serial Number"
+          },
+          "target": {
+            "$ref": "#/components/schemas/ApprovalSafeTarget"
+          },
+          "timeline": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalDisplayEvent"
+            },
+            "title": "Timeline",
+            "type": "array"
+          },
+          "unprocessed_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unprocessed Reason"
+          }
+        },
+        "required": [
+          "instance_code",
+          "latest_event_id",
+          "serial_number",
+          "approval_type",
+          "person_id",
+          "employee_no",
+          "person_name",
+          "feishu_status",
+          "erp_status",
+          "metadata_status",
+          "metadata_error_code",
+          "received_at",
+          "occurred_at",
+          "effective_at",
+          "personnel_change_ids",
+          "timeline",
+          "target",
+          "unprocessed_reason"
+        ],
+        "title": "ApprovalDisplayDetail",
+        "type": "object"
+      },
+      "ApprovalDisplayEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "approval_type": {
+            "enum": [
+              "RESIGNATION",
+              "PROBATION_CONVERSION",
+              "POSITION_TRANSFER"
+            ],
+            "title": "Approval Type",
+            "type": "string"
+          },
+          "effective_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective At"
+          },
+          "employee_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employee No"
+          },
+          "erp_status": {
+            "enum": [
+              "OBSERVED",
+              "RECEIVED",
+              "PROCESSING",
+              "PROCESSED",
+              "FAILED",
+              "IGNORED_STALE",
+              "CONFLICT",
+              "WAITING",
+              "APPLIED",
+              "REVIEW_REQUIRED",
+              "CANCELED",
+              "COMPENSATION_REQUIRED",
+              "UNCHANGED"
+            ],
+            "title": "Erp Status",
+            "type": "string"
+          },
+          "feishu_status": {
+            "title": "Feishu Status",
+            "type": "string"
+          },
+          "instance_code": {
+            "title": "Instance Code",
+            "type": "string"
+          },
+          "latest_event_id": {
+            "title": "Latest Event Id",
+            "type": "integer"
+          },
+          "metadata_error_code": {
+            "title": "Metadata Error Code",
+            "type": "string"
+          },
+          "metadata_status": {
+            "enum": [
+              "NOT_READ",
+              "READ",
+              "FAILED"
+            ],
+            "title": "Metadata Status",
+            "type": "string"
+          },
+          "occurred_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Occurred At"
+          },
+          "person_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Id"
+          },
+          "person_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Name"
+          },
+          "personnel_change_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Personnel Change Ids",
+            "type": "array"
+          },
+          "read_only": {
+            "default": true,
+            "title": "Read Only",
+            "type": "boolean"
+          },
+          "received_at": {
+            "format": "date-time",
+            "title": "Received At",
+            "type": "string"
+          },
+          "serial_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serial Number"
+          }
+        },
+        "required": [
+          "instance_code",
+          "latest_event_id",
+          "serial_number",
+          "approval_type",
+          "person_id",
+          "employee_no",
+          "person_name",
+          "feishu_status",
+          "erp_status",
+          "metadata_status",
+          "metadata_error_code",
+          "received_at",
+          "occurred_at",
+          "effective_at",
+          "personnel_change_ids"
+        ],
+        "title": "ApprovalDisplayEntry",
+        "type": "object"
+      },
+      "ApprovalDisplayEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "erp_status": {
+            "title": "Erp Status",
+            "type": "string"
+          },
+          "event_version": {
+            "title": "Event Version",
+            "type": "integer"
+          },
+          "feishu_status": {
+            "title": "Feishu Status",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "occurred_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Occurred At"
+          },
+          "received_at": {
+            "format": "date-time",
+            "title": "Received At",
+            "type": "string"
+          },
+          "transport": {
+            "title": "Transport",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "event_version",
+          "feishu_status",
+          "erp_status",
+          "transport",
+          "occurred_at",
+          "received_at"
+        ],
+        "title": "ApprovalDisplayEvent",
+        "type": "object"
+      },
+      "ApprovalDisplayPage": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalDisplayEntry"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "statistics": {
+            "$ref": "#/components/schemas/ApprovalDisplayStatistics"
+          },
+          "summary": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Summary",
+            "type": "object"
+          }
+        },
+        "required": [
+          "count",
+          "items",
+          "summary",
+          "statistics"
+        ],
+        "title": "ApprovalDisplayPage",
+        "type": "object"
+      },
+      "ApprovalDisplayQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "approval_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "RESIGNATION",
+                  "PROBATION_CONVERSION",
+                  "POSITION_TRANSFER"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Type"
+          },
+          "erp_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "OBSERVED",
+                  "RECEIVED",
+                  "PROCESSING",
+                  "PROCESSED",
+                  "FAILED",
+                  "IGNORED_STALE",
+                  "CONFLICT",
+                  "WAITING",
+                  "APPLIED",
+                  "REVIEW_REQUIRED",
+                  "CANCELED",
+                  "COMPENSATION_REQUIRED",
+                  "UNCHANGED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Erp Status"
+          },
+          "feishu_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "PENDING",
+                  "APPROVED",
+                  "REJECTED",
+                  "CANCELED",
+                  "DELETED",
+                  "REVERTED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feishu Status"
+          },
+          "limit": {
+            "default": 50,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "person_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Id"
+          },
+          "q": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Q",
+            "type": "string"
+          }
+        },
+        "title": "ApprovalDisplayQuery",
+        "type": "object"
+      },
+      "ApprovalDisplayStatistics": {
+        "additionalProperties": false,
+        "properties": {
+          "approved": {
+            "title": "Approved",
+            "type": "integer"
+          },
+          "needs_attention": {
+            "title": "Needs Attention",
+            "type": "integer"
+          },
+          "observed": {
+            "title": "Observed",
+            "type": "integer"
+          },
+          "pending": {
+            "title": "Pending",
+            "type": "integer"
+          },
+          "waiting": {
+            "title": "Waiting",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "pending",
+          "approved",
+          "waiting",
+          "needs_attention",
+          "observed"
+        ],
+        "title": "ApprovalDisplayStatistics",
+        "type": "object"
+      },
+      "ApprovalSafeTarget": {
+        "additionalProperties": false,
+        "properties": {
+          "department_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department Id"
+          },
+          "department_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department Name"
+          },
+          "position_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Id"
+          },
+          "position_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Name"
+          }
+        },
+        "title": "ApprovalSafeTarget",
+        "type": "object"
+      },
       "ApprovalTargetMappingInput": {
         "additionalProperties": false,
         "properties": {
@@ -6359,6 +6978,206 @@
         "title": "PeoplePage",
         "type": "object"
       },
+      "PersonDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "assignment_issue": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignment Issue"
+          },
+          "assignment_status": {
+            "enum": [
+              "VALID",
+              "PERSON_INELIGIBLE",
+              "COMPANY_UNCONFIRMED",
+              "NO_CURRENT_ASSIGNMENT",
+              "ASSIGNMENT_CONFLICT",
+              "PROJECTION_CONFLICT",
+              "STRUCTURE_INVALID",
+              "READ_CHANGED"
+            ],
+            "title": "Assignment Status",
+            "type": "string"
+          },
+          "assignment_version": {
+            "title": "Assignment Version",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "current_company": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CurrentAssignmentResource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "current_department": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CurrentAssignmentResource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "current_position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CurrentAssignmentResource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "employee_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employee No"
+          },
+          "employment_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "EMPLOYED",
+                  "LEAVING",
+                  "LEFT"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employment Status"
+          },
+          "employment_type": {
+            "title": "Employment Type",
+            "type": "string"
+          },
+          "hire_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hire Date"
+          },
+          "job_level": {
+            "title": "Job Level",
+            "type": "string"
+          },
+          "manager_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manager Id"
+          },
+          "name": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "organization_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization Id"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "person_type": {
+            "title": "Person Type",
+            "type": "string"
+          },
+          "position_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Id"
+          },
+          "position_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Name"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "employee_no",
+          "name",
+          "status",
+          "person_id",
+          "person_type",
+          "organization_id",
+          "position_id",
+          "manager_id",
+          "current_company",
+          "current_department",
+          "current_position",
+          "assignment_version",
+          "assignment_status",
+          "assignment_issue",
+          "hire_date",
+          "employment_type",
+          "job_level",
+          "created_at"
+        ],
+        "title": "PersonDetail",
+        "type": "object"
+      },
       "PersonInput": {
         "additionalProperties": false,
         "properties": {
@@ -6659,6 +7478,462 @@
           }
         },
         "title": "PersonUpdateInput",
+        "type": "object"
+      },
+      "PersonnelChangeDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "$ref": "#/components/schemas/PersonnelChangeSummary"
+          },
+          "applied_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applied At"
+          },
+          "before": {
+            "$ref": "#/components/schemas/PersonnelChangeSummary"
+          },
+          "change_type": {
+            "title": "Change Type",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "effective_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective At"
+          },
+          "employee_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employee No"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "person_name": {
+            "title": "Person Name",
+            "type": "string"
+          },
+          "result_available": {
+            "title": "Result Available",
+            "type": "boolean"
+          },
+          "result_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Version"
+          },
+          "source_instance_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Instance Code"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "unprocessed_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unprocessed Reason"
+          }
+        },
+        "required": [
+          "id",
+          "person_id",
+          "employee_no",
+          "person_name",
+          "change_type",
+          "status",
+          "source_instance_code",
+          "effective_at",
+          "applied_at",
+          "created_at",
+          "result_version",
+          "before",
+          "after",
+          "result_available",
+          "unprocessed_reason"
+        ],
+        "title": "PersonnelChangeDetail",
+        "type": "object"
+      },
+      "PersonnelChangeEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "applied_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applied At"
+          },
+          "change_type": {
+            "title": "Change Type",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "effective_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective At"
+          },
+          "employee_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employee No"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "person_name": {
+            "title": "Person Name",
+            "type": "string"
+          },
+          "result_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Version"
+          },
+          "source_instance_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Instance Code"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "person_id",
+          "employee_no",
+          "person_name",
+          "change_type",
+          "status",
+          "source_instance_code",
+          "effective_at",
+          "applied_at",
+          "created_at",
+          "result_version"
+        ],
+        "title": "PersonnelChangeEntry",
+        "type": "object"
+      },
+      "PersonnelChangeQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "change_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "RESIGNATION",
+                  "PROBATION_CONVERSION",
+                  "POSITION_TRANSFER",
+                  "ASSIGNMENT"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Type"
+          },
+          "limit": {
+            "default": 50,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "person_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Id"
+          },
+          "q": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Q",
+            "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "WAITING",
+                  "APPLIED",
+                  "REVIEW_REQUIRED",
+                  "CONFLICT",
+                  "CANCELED",
+                  "COMPENSATION_REQUIRED",
+                  "UNCHANGED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "title": "PersonnelChangeQuery",
+        "type": "object"
+      },
+      "PersonnelChangeSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "company_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Id"
+          },
+          "company_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Name"
+          },
+          "conversion_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversion Date"
+          },
+          "department_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department Id"
+          },
+          "department_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department Name"
+          },
+          "employment_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employment Status"
+          },
+          "manager_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manager Id"
+          },
+          "manager_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manager Name"
+          },
+          "position_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Id"
+          },
+          "position_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Name"
+          }
+        },
+        "required": [
+          "company_id",
+          "company_name",
+          "department_id",
+          "department_name",
+          "position_id",
+          "position_name",
+          "manager_id",
+          "manager_name",
+          "employment_status",
+          "conversion_date"
+        ],
+        "title": "PersonnelChangeSummary",
+        "type": "object"
+      },
+      "PersonnelChangesPage": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PersonnelChangeEntry"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "items"
+        ],
+        "title": "PersonnelChangesPage",
         "type": "object"
       },
       "PersonnelDirectoryEntry": {
@@ -23156,6 +24431,91 @@
       }
     },
     "/api/v1/hr/people/{person_id}": {
+      "get": {
+        "operationId": "modules_hr_api_person_detail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "title": "Person Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Person Detail",
+        "tags": [
+          "hr"
+        ]
+      },
       "patch": {
         "operationId": "modules_hr_api_update_person",
         "parameters": [
@@ -23526,6 +24886,269 @@
           }
         ],
         "summary": "Preview Assignment",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/personnel-changes": {
+      "get": {
+        "operationId": "modules_hr_api_personnel_changes",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 128,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "person_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Person Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "change_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "RESIGNATION",
+                    "PROBATION_CONVERSION",
+                    "POSITION_TRANSFER",
+                    "ASSIGNMENT"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Change Type"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "WAITING",
+                    "APPLIED",
+                    "REVIEW_REQUIRED",
+                    "CONFLICT",
+                    "CANCELED",
+                    "COMPENSATION_REQUIRED",
+                    "UNCHANGED"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonnelChangesPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Personnel Changes",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/personnel-changes/{change_id}": {
+      "get": {
+        "operationId": "modules_hr_api_personnel_change_detail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "change_id",
+            "required": true,
+            "schema": {
+              "title": "Change Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonnelChangeDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Personnel Change Detail",
         "tags": [
           "hr"
         ]
@@ -24654,6 +26277,300 @@
         },
         "summary": "Feishu Approval Event",
         "tags": [
+          "integration"
+        ]
+      }
+    },
+    "/api/v1/integrations/feishu/approvals": {
+      "get": {
+        "operationId": "modules_integration_approval_display_api_feishu_approvals",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 128,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "person_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Person Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "approval_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "RESIGNATION",
+                    "PROBATION_CONVERSION",
+                    "POSITION_TRANSFER"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Approval Type"
+            }
+          },
+          {
+            "in": "query",
+            "name": "feishu_status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "PENDING",
+                    "APPROVED",
+                    "REJECTED",
+                    "CANCELED",
+                    "DELETED",
+                    "REVERTED"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Feishu Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "erp_status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "OBSERVED",
+                    "RECEIVED",
+                    "PROCESSING",
+                    "PROCESSED",
+                    "FAILED",
+                    "IGNORED_STALE",
+                    "CONFLICT",
+                    "WAITING",
+                    "APPLIED",
+                    "REVIEW_REQUIRED",
+                    "CANCELED",
+                    "COMPENSATION_REQUIRED",
+                    "UNCHANGED"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Erp Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalDisplayPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Feishu Approvals",
+        "tags": [
+          "integration",
+          "integration"
+        ]
+      }
+    },
+    "/api/v1/integrations/feishu/approvals/{instance_code}": {
+      "get": {
+        "operationId": "modules_integration_approval_display_api_feishu_approval_detail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "instance_code",
+            "required": true,
+            "schema": {
+              "title": "Instance Code",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalDisplayDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Feishu Approval Detail",
+        "tags": [
+          "integration",
           "integration"
         ]
       }

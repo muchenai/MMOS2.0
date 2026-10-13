@@ -1,0 +1,232 @@
+"""Scope filtering precedes aggregation, search, totals and pagination."""
+
+from django.core.exceptions import PermissionDenied
+from django.db.models import Count, F, OuterRef, Q, Subquery
+from django.db.models.functions import Coalesce
+from django.http import Http404
+
+from modules.hr.models import Person
+
+from ..feishu.approval_field_mapping import MAPPINGS
+from ..models import ApprovalDisplayMetadata
+from .approval_display_access import bound_metadata, display_events, display_metadata, full_scope
+from .approval_display_metadata import SAFE_ERRORS
+
+
+def _scope(actor):
+    from modules.iam.services import business_read_scope, require_sync_operation
+
+    require_sync_operation(actor, "integration.view_approval_events")
+    approvals = business_read_scope(actor, "integration.view_approval_events")
+    people = business_read_scope(actor, "hr.view_people")
+    ids = Person.objects.filter(approvals.people_filter(), people.people_filter()).values("pk")
+    return ids, full_scope(approvals) and full_scope(people)
+
+
+def _visible(actor):
+    people, full = _scope(actor)
+    latest = (
+        display_events()
+        .filter(config_id=OuterRef("config_id"), instance_code=OuterRef("instance_code"))
+        .order_by("-event_version", "-pk")
+    )
+    metadata = display_metadata().filter(
+        config_id=OuterRef("config_id"),
+        instance_code=OuterRef("instance_code"),
+        approval_code=OuterRef("approval_code"),
+        source_event_id=OuterRef("instance_latest_id"),
+    )
+    bound = bound_metadata().filter(pk=OuterRef("metadata_id"))
+    rows = (
+        display_events()
+        .annotate(instance_latest_id=Subquery(latest.values("pk")[:1]))
+        .annotate(
+            metadata_id=Subquery(metadata.values("pk")[:1]),
+        )
+        .annotate(person_id=Subquery(bound.values("person_mapping__person_id")[:1]))
+    )
+    visible = Q(person_id__in=people)
+    if full:
+        visible |= Q(person_id__isnull=True)
+    return rows.filter(visible)
+
+
+def _entries(actor, rows):
+    from modules.hr.services import personnel_change_references
+
+    rows = list(rows)
+    metadata = {
+        m.pk: m
+        for m in ApprovalDisplayMetadata.objects.filter(
+            pk__in=[r.metadata_id for r in rows]
+        ).select_related("person_mapping__person", "target_department", "target_position")
+    }
+    persons = {p.pk: p for p in Person.objects.filter(pk__in=[r.person_id for r in rows])}
+    all_events = list(
+        _visible(actor)
+        .filter(instance_code__in=[r.instance_code for r in rows])
+        .values("pk", "instance_code")
+    )
+    try:
+        changes = personnel_change_references(actor, [e["pk"] for e in all_events])
+    except PermissionDenied:
+        changes = []
+    instance_for_event = {e["pk"]: e["instance_code"] for e in all_events}
+    grouped = {}
+    for change in changes:
+        grouped.setdefault(instance_for_event[change["source_event_id"]], []).append(change)
+    result = []
+    for row in rows:
+        projection = metadata.get(row.metadata_id)
+        person = persons.get(row.person_id)
+        linked = grouped.get(row.instance_code, [])
+        kind = next(
+            m.approval_type for m in MAPPINGS.values() if m.approval_code == row.approval_code
+        )
+        result.append(
+            dict(
+                instance_code=row.instance_code,
+                latest_event_id=row.pk,
+                serial_number=projection.serial_number if projection else None,
+                approval_type=kind,
+                person_id=person.pk if person else None,
+                employee_no=person.employee_no if person else None,
+                person_name=person.name if person else None,
+                feishu_status=row.approval_status,
+                erp_status=getattr(
+                    row, "erp_status", linked[-1]["status"] if linked else row.status
+                ),
+                metadata_status=projection.status if projection else "NOT_READ",
+                metadata_error_code=projection.error_code
+                if projection and projection.error_code in SAFE_ERRORS
+                else "",
+                received_at=row.created_at,
+                occurred_at=row.occurred_at,
+                effective_at=projection.effective_at if projection else None,
+                personnel_change_ids=[c["id"] for c in linked],
+                read_only=True,
+            )
+        )
+    return result
+
+
+def _with_erp_status(actor, rows):
+    from modules.hr.services import personnel_change_status_projection
+
+    try:
+        changes = (
+            personnel_change_status_projection(actor)
+            .filter(
+                source_event__config_id=OuterRef("config_id"),
+                source_event__instance_code=OuterRef("instance_code"),
+                source_event_id__in=_visible(actor).values("pk"),
+            )
+            .order_by("-pk")
+        )
+        return rows.annotate(
+            erp_status=Coalesce(Subquery(changes.values("status")[:1]), F("status"))
+        )
+    except PermissionDenied:
+        return rows.annotate(erp_status=F("status"))
+
+
+def approval_display_page(
+    actor,
+    *,
+    q="",
+    offset=0,
+    limit=50,
+    person_id=None,
+    approval_type=None,
+    feishu_status=None,
+    erp_status=None,
+):
+    visible = _visible(actor)
+    latest = (
+        visible.order_by("config_id", "instance_code", "-event_version", "-pk")
+        .distinct("config_id", "instance_code")
+        .values("pk")
+    )
+    rows = visible.filter(pk__in=Subquery(latest)).order_by("-created_at", "-pk")
+    if person_id is not None:
+        rows = rows.filter(person_id=person_id)
+    if approval_type:
+        rows = rows.filter(approval_code=MAPPINGS[approval_type].approval_code)
+    if feishu_status:
+        rows = rows.filter(approval_status=feishu_status)
+    q = q.strip()
+    if q:
+        persons = Person.objects.filter(Q(name__icontains=q) | Q(employee_no__icontains=q)).values(
+            "pk"
+        )
+        metas = display_metadata().filter(serial_number__icontains=q).values("pk")
+        rows = rows.filter(Q(person_id__in=persons) | Q(metadata_id__in=metas))
+    rows = _with_erp_status(actor, rows)
+    if erp_status:
+        rows = rows.filter(erp_status=erp_status)
+    statistics = rows.aggregate(
+        pending=Count("pk", filter=Q(approval_status="PENDING")),
+        approved=Count("pk", filter=Q(approval_status="APPROVED")),
+        waiting=Count("pk", filter=Q(erp_status="WAITING")),
+        needs_attention=Count(
+            "pk",
+            filter=Q(
+                erp_status__in=["FAILED", "CONFLICT", "REVIEW_REQUIRED", "COMPENSATION_REQUIRED"]
+            ),
+        ),
+        observed=Count("pk", filter=Q(erp_status="OBSERVED")),
+    )
+    summary = dict(
+        rows.order_by().values("erp_status").annotate(n=Count("pk")).values_list("erp_status", "n")
+    )
+    return {
+        "count": sum(summary.values()),
+        "summary": summary,
+        "statistics": statistics,
+        "items": _entries(actor, rows[offset : offset + limit]),
+    }
+
+
+def approval_display_detail(actor, instance_code):
+    rows = _visible(actor).filter(instance_code=instance_code).order_by("event_version", "pk")
+    timeline = list(rows)
+    if not timeline:
+        raise Http404
+    row = timeline[-1]
+    result = _entries(actor, [row])[0]
+    projection = (
+        display_metadata()
+        .select_related("target_department", "target_position")
+        .filter(pk=row.metadata_id)
+        .first()
+    )
+    target = dict(department_id=None, department_name=None, position_id=None, position_name=None)
+    if projection:
+        for key, label in [("department", "organization_name"), ("position", "position_name")]:
+            obj = getattr(projection, "target_" + key)
+            if obj and obj.company_id == row.config.company_id:
+                target[key + "_id"], target[key + "_name"] = obj.pk, getattr(obj, label)
+    reason = "仅观察留存，尚未执行 ERP 人事变更" if row.status == "OBSERVED" else None
+    if result["metadata_status"] == "NOT_READ":
+        reason = (reason + "；" if reason else "") + "详情未读取"
+    return dict(
+        **result,
+        target=target,
+        unprocessed_reason=reason,
+        timeline=[
+            dict(
+                id=e.pk,
+                event_version=e.event_version,
+                feishu_status=e.approval_status,
+                erp_status=e.status,
+                transport=e.transport,
+                occurred_at=e.occurred_at,
+                received_at=e.created_at,
+            )
+            for e in timeline
+        ],
+    )
+
+
+def approval_display_references(actor, event_ids):
+    return dict(_visible(actor).filter(pk__in=event_ids).values_list("pk", "instance_code"))

@@ -1,0 +1,92 @@
+from datetime import datetime
+from typing import Literal
+
+from pydantic import Field
+
+from erp_server.business import StrictSchema
+
+ApprovalType = Literal["RESIGNATION", "PROBATION_CONVERSION", "POSITION_TRANSFER"]
+ERPStatus = Literal[
+    "OBSERVED",
+    "RECEIVED",
+    "PROCESSING",
+    "PROCESSED",
+    "FAILED",
+    "IGNORED_STALE",
+    "CONFLICT",
+    "WAITING",
+    "APPLIED",
+    "REVIEW_REQUIRED",
+    "CANCELED",
+    "COMPENSATION_REQUIRED",
+    "UNCHANGED",
+]
+
+
+class ApprovalDisplayQuery(StrictSchema):
+    q: str = Field(default="", max_length=128)
+    offset: int = Field(default=0, ge=0)
+    limit: int = Field(default=50, ge=1, le=100)
+    person_id: int | None = Field(default=None, gt=0)
+    approval_type: ApprovalType | None = None
+    feishu_status: (
+        Literal["PENDING", "APPROVED", "REJECTED", "CANCELED", "DELETED", "REVERTED"] | None
+    ) = None
+    erp_status: ERPStatus | None = None
+
+
+class ApprovalDisplayEntry(StrictSchema):
+    instance_code: str
+    latest_event_id: int
+    serial_number: str | None
+    approval_type: ApprovalType
+    person_id: int | None
+    employee_no: str | None
+    person_name: str | None
+    feishu_status: str
+    erp_status: ERPStatus
+    metadata_status: Literal["NOT_READ", "READ", "FAILED"]
+    metadata_error_code: str
+    received_at: datetime
+    occurred_at: datetime | None
+    effective_at: datetime | None
+    personnel_change_ids: list[int]
+    read_only: bool = True
+
+
+class ApprovalDisplayStatistics(StrictSchema):
+    pending: int
+    approved: int
+    waiting: int
+    needs_attention: int
+    observed: int
+
+
+class ApprovalDisplayPage(StrictSchema):
+    count: int
+    items: list[ApprovalDisplayEntry]
+    summary: dict[str, int]
+    statistics: ApprovalDisplayStatistics
+
+
+class ApprovalDisplayEvent(StrictSchema):
+    id: int
+    event_version: int
+    feishu_status: str
+    erp_status: str
+    transport: str
+    occurred_at: datetime | None
+    received_at: datetime
+
+
+class ApprovalSafeTarget(StrictSchema):
+    department_id: int | None = None
+    department_name: str | None = None
+    position_id: int | None = None
+    position_name: str | None = None
+
+
+class ApprovalDisplayDetail(ApprovalDisplayEntry):
+    timeline: list[ApprovalDisplayEvent]
+    target: ApprovalSafeTarget
+    unprocessed_reason: str | None

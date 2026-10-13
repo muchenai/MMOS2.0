@@ -1,0 +1,188 @@
+"""Only structured HR receipts and historical records are facts; old JSON stays opaque."""
+
+from django.core.exceptions import PermissionDenied
+from django.db.models import Q
+from django.shortcuts import get_object_or_404
+
+from ..models import (
+    EmploymentAssignment,
+    Person,
+    PersonLifecycleHistory,
+    PersonnelChange,
+    ProbationConversion,
+)
+from .people_queries import directory_entries
+
+
+def person_detail(actor, person_id):
+    from modules.iam.services import business_read_scope
+
+    scope = business_read_scope(actor, "hr.view_people")
+    person = get_object_or_404(
+        Person.objects.filter(scope.people_filter()).select_related(
+            "company", "organization", "position"
+        ),
+        pk=person_id,
+    )
+    return dict(
+        **directory_entries([person])[0],
+        hire_date=person.hire_date,
+        employment_type=person.employment_type,
+        job_level=person.job_level,
+        created_at=person.created_at,
+    )
+
+
+def _changes(actor):
+    from modules.iam.services import business_read_scope
+
+    people = business_read_scope(actor, "hr.view_people")
+    history = business_read_scope(actor, "hr.view_assignment_history")
+    ids = Person.objects.filter(people.people_filter(), history.people_filter()).values("pk")
+    return (
+        PersonnelChange.objects.filter(person_id__in=ids)
+        .filter(
+            Q(change_type__in=["PROBATION_CONVERSION", "RESIGNATION", "POSITION_TRANSFER"])
+            | Q(assignment__isnull=False, result_version__isnull=False)
+        )
+        .select_related("person", "assignment")
+    )
+
+
+def personnel_change_references(actor, source_event_ids):
+    return list(
+        _changes(actor)
+        .filter(source_event_id__in=source_event_ids)
+        .order_by("pk")
+        .values("id", "source_event_id", "status")
+    )
+
+
+def personnel_change_status_projection(actor):
+    """Public read-only queryset for approval display aggregation; never a write authority."""
+    return _changes(actor).values("id", "status", "source_event_id")
+
+
+def _entry(change, references):
+    return dict(
+        id=change.pk,
+        person_id=change.person_id,
+        employee_no=change.person.employee_no,
+        person_name=change.person.name,
+        change_type=change.change_type or "ASSIGNMENT",
+        status=change.status,
+        source_instance_code=references.get(change.source_event_id),
+        effective_at=change.effective_at,
+        applied_at=change.applied_at,
+        created_at=change.created_at,
+        result_version=change.result_version,
+    )
+
+
+def _approval_refs(actor, rows):
+    from modules.integration.services import approval_display_references
+
+    try:
+        return approval_display_references(
+            actor, [row.source_event_id for row in rows if row.source_event_id]
+        )
+    except PermissionDenied:
+        return {}
+
+
+def personnel_changes_page(
+    actor, *, q="", offset=0, limit=50, person_id=None, change_type=None, status=None
+):
+    rows = _changes(actor)
+    if person_id is not None:
+        rows = rows.filter(person_id=person_id)
+    q = q.strip()
+    if q:
+        rows = rows.filter(Q(person__name__icontains=q) | Q(person__employee_no__icontains=q))
+    if change_type:
+        rows = (
+            rows.filter(change_type=change_type)
+            if change_type != "ASSIGNMENT"
+            else rows.filter(change_type__isnull=True)
+        )
+    if status:
+        rows = rows.filter(status=status)
+    count = rows.count()
+    page = list(rows.order_by("-created_at", "-pk")[offset : offset + limit])
+    refs = _approval_refs(actor, page)
+    return {"count": count, "items": [_entry(row, refs) for row in page]}
+
+
+def _summary(assignment=None):
+    result = {
+        key: None
+        for key in [
+            "company_id",
+            "company_name",
+            "department_id",
+            "department_name",
+            "position_id",
+            "position_name",
+            "manager_id",
+            "manager_name",
+            "employment_status",
+            "conversion_date",
+        ]
+    }
+    if assignment:
+        result.update(
+            company_id=assignment.company_id,
+            company_name=assignment.company_name_snapshot,
+            department_id=assignment.organization_id,
+            department_name=assignment.department_name_snapshot,
+            position_id=assignment.position_id,
+            position_name=assignment.position_name_snapshot,
+            manager_id=assignment.manager_id,
+            manager_name=assignment.manager_name_snapshot,
+        )
+    return result
+
+
+def personnel_change_detail(actor, change_id):
+    change = get_object_or_404(_changes(actor), pk=change_id)
+    before, after = _summary(), _summary(change.assignment)
+    if change.assignment:
+        previous = (
+            EmploymentAssignment.objects.filter(
+                person_id=change.person_id,
+                is_primary=True,
+                effective_from__lte=change.assignment.effective_from,
+                pk__lt=change.assignment_id,
+            )
+            .order_by("-effective_from", "-pk")
+            .first()
+        )
+        same_assignment = change.status == "UNCHANGED" or change.change_type in {
+            "RESIGNATION",
+            "PROBATION_CONVERSION",
+        }
+        before = _summary(change.assignment if same_assignment else previous)
+    lifecycle = (
+        PersonLifecycleHistory.objects.filter(change=change, person_id=change.person_id)
+        .order_by("-pk")
+        .first()
+    )
+    if lifecycle:
+        before["employment_status"] = lifecycle.before_employment_status
+        after["employment_status"] = lifecycle.after_employment_status
+    conversion = ProbationConversion.objects.filter(
+        change=change, person_id=change.person_id
+    ).first()
+    if conversion:
+        after["conversion_date"] = conversion.conversion_date
+    return dict(
+        **_entry(change, _approval_refs(actor, [change])),
+        before=before,
+        after=after,
+        result_available=change.assignment_id is not None
+        or lifecycle is not None
+        or conversion is not None,
+        unprocessed_reason=None
+        if change.status in {"APPLIED", "UNCHANGED"}
+        else "尚未生效，请核实业务处理状态",
+    )

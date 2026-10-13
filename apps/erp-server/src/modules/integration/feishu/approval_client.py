@@ -2,7 +2,7 @@
 
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from urllib.parse import quote
 
 import httpx
@@ -35,6 +35,12 @@ class ApprovalInstanceDetail:
     @property
     def actionable(self):
         return self.status == "APPROVED" and not self.reverted
+
+
+@dataclass(frozen=True)
+class ApprovalDisplayDetail:
+    instance: ApprovalInstanceDetail = field(repr=False)
+    serial_number: str | None
 
 
 def _identifier(value):
@@ -75,6 +81,15 @@ class FeishuApprovalClient:
 
     @sensitive_variables()
     def fetch_instance(self, instance_code, approval_code) -> ApprovalInstanceDetail:
+        return self._fetch_instance(instance_code, approval_code)[0]
+
+    @sensitive_variables()
+    def fetch_display_metadata(self, instance_code, approval_code) -> ApprovalDisplayDetail:
+        detail, serial = self._fetch_instance(instance_code, approval_code, display=True)
+        return ApprovalDisplayDetail(detail, serial)
+
+    @sensitive_variables()
+    def _fetch_instance(self, instance_code, approval_code, *, display=False):
         instance_code, approval_code = _identifier(instance_code), _identifier(approval_code)
         mapping = next((m for m in MAPPINGS.values() if m.approval_code == approval_code), None)
         if mapping is None or not settings.FEISHU_CLIENT_ID or not settings.FEISHU_CLIENT_SECRET:
@@ -136,9 +151,32 @@ class FeishuApprovalClient:
         if any(not isinstance(i, str) for i in ids) or len(ids) != len(set(ids)):
             raise ApprovalReadError()
         try:
-            safe = project_approval_controls(controls, mapping)
+            projection = mapping
+            if display:
+                # Only identifiers, dates and explicit target option values survive;
+                # resignation reason and narrative probation fields never leave the adapter.
+                keys = {
+                    "last_workday",
+                    "conversion_date",
+                    "effective_date",
+                    "department",
+                    "position",
+                    "application_type",
+                }
+                projection = replace(
+                    mapping, fields={k: v for k, v in mapping.fields.items() if k in keys}
+                )
+            safe = project_approval_controls(controls, projection)
         except ValueError:
             raise ApprovalReadError() from None
-        return ApprovalInstanceDetail(
-            instance_code, approval_code, data["status"], data["reverted"], open_id, safe
+        serial = data.get("serial_number") if display else None
+        if serial is not None and (
+            not isinstance(serial, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", serial)
+        ):
+            raise ApprovalReadError()
+        return (
+            ApprovalInstanceDetail(
+                instance_code, approval_code, data["status"], data["reverted"], open_id, safe
+            ),
+            serial,
         )

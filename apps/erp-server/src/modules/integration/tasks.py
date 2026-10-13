@@ -4,8 +4,22 @@ from celery import shared_task
 from django.conf import settings
 
 from . import services
+from .feishu.approval_client import ApprovalReadError
 from .use_cases.trial_resource_dispatch import RetryableTrialResourceDispatchError
 from .use_cases.trial_resource_processing import RetryableInboxProcessingError
+
+
+@shared_task(bind=True, max_retries=3)
+def enrich_approval_display_task(self, event_id: int):
+    try:
+        return services.enrich_approval_display(event_id)
+    except ApprovalReadError as exc:
+        raise self.retry(exc=exc, countdown=min(30 * (self.request.retries + 1), 120)) from None
+
+
+@shared_task(max_retries=0)
+def queue_approval_display_reads_task():
+    return services.queue_approval_display_reads()
 
 
 @shared_task(max_retries=0)

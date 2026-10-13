@@ -1,0 +1,473 @@
+"""Read-only HR projections enforce both grants before totals and pagination."""
+
+import json
+from contextlib import suppress
+from datetime import datetime
+
+import httpx
+import pytest
+from django.utils import timezone
+
+from granular_helpers import grant_operation
+from modules.hr.models import PersonnelChange
+from modules.iam.models import BusinessPermissionCutover
+from modules.integration import services
+from modules.integration.feishu.approval_client import FeishuApprovalClient
+from modules.integration.feishu.approval_field_mapping import MAPPINGS
+from modules.integration.models import FeishuPersonMapping, IntegrationInboxEvent
+from test_sync_queries import sync_roster  # noqa: F401 -- fixture
+
+pytestmark = pytest.mark.django_db
+BASE = "/api/v1/integrations/feishu/approvals"
+CODE = MAPPINGS["RESIGNATION"].approval_code
+
+
+@pytest.fixture
+def roster(request, settings):
+    r = request.getfixturevalue("sync_roster")
+    settings.FEISHU_CLIENT_SECRET = "synthetic-secret"
+    r.config.read_enabled = True
+    r.config.save()
+    return r
+
+
+def event(r, *, instance="synthetic-instance", version=100, state="APPROVED", **overrides):
+    values = dict(
+        config=r.config,
+        config_version=r.config.version,
+        tenant=r.tenant,
+        app_id=r.config.app_id,
+        external_event_id=f"event-{instance}-{version}",
+        event_id=f"event-{instance}-{version}",
+        instance_code=instance,
+        approval_code=CODE,
+        approval_status=state,
+        event_version=version,
+        provider="FEISHU_APPROVAL_V1",
+        transport="SDK_WEBSOCKET",
+        status="OBSERVED",
+        verified_at=timezone.now(),
+        occurred_at=timezone.now(),
+        payload_hash="a" * 64,
+        correlation_key=instance,
+    )
+    values.update(overrides)
+    return IntegrationInboxEvent.objects.create(**values)
+
+
+def allow(r, approval_scope="all", people_scope="all"):
+    grant_operation(r.person, "integration.view_approval_events", approval_scope)
+    grant_operation(r.person, "hr.view_people", people_scope)
+
+
+def metadata_client(settings, *, open_id="ou_visible", private="private-body", status="APPROVED"):
+    def respond(request):
+        if request.method == "POST":
+            return httpx.Response(200, json={"code": 0, "tenant_access_token": "synthetic-token"})
+        return httpx.Response(
+            200,
+            json={
+                "code": 0,
+                "data": dict(
+                    instance_code="synthetic-instance",
+                    approval_code=CODE,
+                    status=status,
+                    reverted=False,
+                    open_id=open_id,
+                    serial_number="202610130001",
+                    form=json.dumps(
+                        [
+                            {
+                                "id": "widget16510500562920001",
+                                "type": "date",
+                                "value": "2026-10-15T00:00:00+08:00",
+                            },
+                            {"id": "widget16510500485890001", "type": "input", "value": private},
+                        ]
+                    ),
+                    comment_list=[{"comment": private}],
+                ),
+            },
+        )
+
+    return FeishuApprovalClient(httpx.MockTransport(respond))
+
+
+def map_person(r, person=None, open_id="ou_visible"):
+    p = person or r.person
+    return FeishuPersonMapping.objects.create(
+        app_id=r.config.app_id,
+        tenant=r.tenant,
+        person=p,
+        open_id=open_id,
+        employee_no_snapshot=p.employee_no,
+    )
+
+
+def test_observed_instances_aggregate_by_version_without_hr_execution(roster):
+    r = roster
+    allow(r)
+    newest = event(r, version=200, state="CANCELED")
+    event(r, version=100)
+    response = r.client.get(BASE)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["count"] == 1
+    assert data["summary"] == {"OBSERVED": 1}
+    assert data["items"][0]["latest_event_id"] == newest.pk
+    assert data["items"][0]["feishu_status"] == "CANCELED"
+    assert data["items"][0]["erp_status"] == "OBSERVED"
+    assert data["items"][0]["metadata_status"] == "NOT_READ"
+    detail = r.client.get(f"{BASE}/synthetic-instance").json()
+    assert [row["event_version"] for row in detail["timeline"]] == [100, 200]
+    assert detail["personnel_change_ids"] == []
+    assert not PersonnelChange.objects.exists()
+
+
+def test_department_intersection_hides_unmatched_and_other_people_before_count(roster, settings):
+    r = roster
+    allow(r, "all", "department")
+    row = event(r)
+    map_person(r)
+    services.enrich_approval_display(row.pk, client=metadata_client(settings))
+    event(r, instance="unmatched")
+    assert r.client.get(BASE).json()["count"] == 1
+    assert r.client.get(f"{BASE}/unmatched").status_code == 404
+    assert r.client.get(BASE, {"q": "隐藏"}).json()["count"] == 0
+    mapping = FeishuPersonMapping.objects.get(open_id="ou_visible")
+    mapping.person = r.outsider
+    mapping.employee_no_snapshot = r.outsider.employee_no
+    mapping.version += 1
+    mapping.save()
+    assert r.client.get(BASE).json()["count"] == 0
+    assert r.client.get(f"{BASE}/synthetic-instance").status_code == 404
+
+
+def test_metadata_is_separate_safe_idempotent_and_never_uses_names(roster, settings):
+    r = roster
+    allow(r)
+    row = event(r)
+    original = {f.attname: getattr(row, f.attname) for f in row._meta.fields}
+    services.enrich_approval_display(row.pk, client=metadata_client(settings))
+    detail = r.client.get(f"{BASE}/synthetic-instance").json()
+    assert detail["serial_number"] == "202610130001"
+    assert detail["person_id"] is None
+    assert datetime.fromisoformat(detail["effective_at"]) == datetime.fromisoformat(
+        "2026-10-16T00:00:00+08:00"
+    )
+    assert "private-body" not in json.dumps(detail)
+    row.refresh_from_db()
+    assert {f.attname: getattr(row, f.attname) for f in row._meta.fields} == original
+    from modules.integration.models import ApprovalDisplayMetadata, ApprovalEvidence
+
+    services.enrich_approval_display(row.pk, client=metadata_client(settings))
+    assert ApprovalDisplayMetadata.objects.count() == 1
+    assert not ApprovalEvidence.objects.exists()
+    assert not PersonnelChange.objects.exists()
+
+
+@pytest.mark.parametrize("gate", ["grant", "hr", "legacy", "read", "app", "tenant"])
+def test_missing_or_stale_authorization_never_exposes_approval(roster, settings, gate):
+    r = roster
+    event(r)
+    if gate != "grant":
+        grant_operation(r.person, "integration.view_approval_events")
+    if gate != "hr":
+        grant_operation(r.person, "hr.view_people")
+    if gate == "legacy":
+        BusinessPermissionCutover.objects.filter(pk=1).update(mode="LEGACY")
+    elif gate == "read":
+        r.config.read_enabled = False
+        r.config.save()
+    elif gate == "app":
+        IntegrationInboxEvent.objects.update(app_id="foreign")
+    elif gate == "tenant":
+        settings.FEISHU_ALLOWED_TENANT_KEYS = ["foreign"]
+    response = r.client.get(BASE)
+    assert response.status_code in {200, 401, 403}
+    if response.status_code == 200:
+        assert response.json()["count"] == 0
+    assert r.client.get(f"{BASE}/synthetic-instance").status_code in {401, 403, 404}
+
+
+def test_local_deny_masks_unmatched_and_revoked_grant_removes_cached_projection(roster, settings):
+    r = roster
+    allow(r)
+    row = event(r)
+    map_person(r)
+    services.enrich_approval_display(row.pk, client=metadata_client(settings))
+    event(r, instance="unmatched")
+    deny = grant_operation(r.person, "integration.view_approval_events", "people", effect="deny")
+    deny.people.add(r.outsider)
+    assert r.client.get(BASE).json()["count"] == 1
+    grant_operation(r.person, "hr.view_people", "all", effect="deny")
+    assert r.client.get(BASE).status_code == 403
+
+
+def test_hr_details_and_changes_read_structured_records_not_legacy_json(roster):
+    r = roster
+    grant_operation(r.person, "hr.view_people", "department")
+    grant_operation(r.person, "hr.view_assignment_history", "department")
+    assignment = r.person.assignments.get()
+    change = PersonnelChange.objects.create(
+        person=r.person,
+        assignment=assignment,
+        status="APPLIED",
+        result_version=1,
+        details={"before": {"name": "private-body"}},
+    )
+    PersonnelChange.objects.create(person=r.outsider, status="APPLIED")
+    legacy = PersonnelChange.objects.create(details={"person_id": r.person.pk})
+    response = r.client.get(f"/api/v1/hr/people/{r.person.pk}")
+    assert response.status_code == 200
+    assert response.json()["person_id"] == r.person.pk
+    assert response.json()["assignment_status"] == "VALID"
+    assert r.client.get(f"/api/v1/hr/people/{r.outsider.pk}").status_code == 404
+    data = r.client.get("/api/v1/hr/personnel-changes").json()
+    assert data["count"] == 1
+    assert data["items"][0]["id"] == change.pk
+    detail = r.client.get(f"/api/v1/hr/personnel-changes/{change.pk}").json()
+    assert detail["after"]["department_id"] == r.person.organization_id
+    assert "private-body" not in json.dumps(detail)
+    assert r.client.get(f"/api/v1/hr/personnel-changes/{legacy.pk}").status_code == 404
+
+
+@pytest.mark.parametrize(
+    "params", [{"limit": 0}, {"offset": -1}, {"q": "x" * 129}, {"approval_type": "BOGUS"}]
+)
+def test_query_validation(roster, params):
+    allow(roster)
+    assert roster.client.get(BASE, params).status_code == 422
+
+
+def test_summary_is_for_all_visible_instances_and_filters_are_after_latest_event(roster, settings):
+    r = roster
+    allow(r)
+    event(r, version=100, state="PENDING")
+    row = event(r, version=200, state="APPROVED")
+    map_person(r)
+    services.enrich_approval_display(row.pk, client=metadata_client(settings))
+    event(r, instance="second", state="PENDING")
+    data = r.client.get(BASE, {"limit": 1}).json()
+    assert data["count"] == 2
+    assert len(data["items"]) == 1
+    assert data["statistics"] == {
+        "pending": 1,
+        "approved": 1,
+        "waiting": 0,
+        "needs_attention": 0,
+        "observed": 2,
+    }
+    assert r.client.get(BASE, {"feishu_status": "PENDING"}).json()["count"] == 1
+    assert r.client.get(BASE, {"person_id": r.person.pk}).json()["count"] == 1
+    assert r.client.get(BASE, {"q": "202610130001"}).json()["count"] == 1
+
+
+def test_enrichment_network_failures_are_bounded_and_redacted(roster):
+    from modules.integration.feishu.approval_client import ApprovalReadError
+    from modules.integration.models import ApprovalDisplayMetadata
+
+    row = event(roster)
+    calls = []
+
+    class FailingClient:
+        def fetch_display_metadata(self, instance, code):
+            calls.append(instance)
+            raise ApprovalReadError("private-upstream-body", retryable=True)
+
+    for _ in range(6):
+        with suppress(ApprovalReadError):
+            services.enrich_approval_display(row.pk, client=FailingClient())
+    projection = ApprovalDisplayMetadata.objects.get()
+    assert projection.status == "FAILED"
+    assert projection.attempt_count == 4
+    assert len(calls) == 4
+    assert projection.error_code == "approval_display_invalid"
+    row.refresh_from_db()
+    assert row.status == "OBSERVED"
+    assert row.attempt_count == 0
+
+
+def test_enrichment_rechecks_config_after_network_and_never_stores_a_stale_read(roster, settings):
+    from modules.integration.models import ApprovalDisplayMetadata
+
+    row = event(roster)
+    real = metadata_client(settings)
+
+    class ChangingClient:
+        def fetch_display_metadata(self, instance, code):
+            value = real.fetch_display_metadata(instance, code)
+            roster.config.read_enabled = False
+            roster.config.save()
+            return value
+
+    assert services.enrich_approval_display(row.pk, client=ChangingClient()) is None
+    assert ApprovalDisplayMetadata.objects.get().serial_number is None
+
+
+def test_metadata_adapter_drops_narratives_even_before_persistence(settings):
+    settings.FEISHU_CLIENT_ID = "synthetic-app"
+    settings.FEISHU_CLIENT_SECRET = "synthetic-secret"
+    value = metadata_client(settings).fetch_display_metadata("synthetic-instance", CODE)
+    assert "private-body" not in repr(value.instance.controls)
+    assert value.serial_number == "202610130001"
+
+
+def test_queue_is_bounded_and_only_current_accepted_instances_are_selected(
+    roster, monkeypatch, django_capture_on_commit_callbacks
+):
+    from modules.integration.tasks import enrich_approval_display_task
+
+    selected = []
+    monkeypatch.setattr(enrich_approval_display_task, "delay", selected.append)
+    rows = [event(roster, instance=f"bounded-{i}") for i in range(4)]
+    event(roster, instance="foreign", app_id="other-app")
+    with django_capture_on_commit_callbacks(execute=True):
+        assert services.queue_approval_display_reads(limit=2) == 2
+    assert set(selected) <= {r.pk for r in rows}
+    assert len(set(selected)) == 2
+
+
+@pytest.mark.parametrize("scope", ["department", "department_tree", "departments", "people"])
+def test_approval_object_scopes_are_not_expanded_to_all(roster, settings, scope):
+    r = roster
+    grant = grant_operation(r.person, "integration.view_approval_events", scope)
+    if scope == "departments":
+        grant.departments.add(r.person.organization)
+    if scope == "people":
+        grant.people.add(r.person)
+    grant_operation(r.person, "hr.view_people")
+    row = event(r)
+    map_person(r)
+    services.enrich_approval_display(row.pk, client=metadata_client(settings))
+    event(r, instance="unmatched")
+    assert r.client.get(BASE).json()["count"] == 1
+
+
+def test_changes_require_history_scope_and_support_person_filter(roster):
+    r = roster
+    grant_operation(r.person, "hr.view_people")
+    assert r.client.get("/api/v1/hr/personnel-changes").status_code == 403
+    grant_operation(r.person, "hr.view_assignment_history")
+    change = PersonnelChange.objects.create(
+        person=r.person, assignment=r.person.assignments.get(), result_version=1, status="APPLIED"
+    )
+    PersonnelChange.objects.create(
+        person=r.outsider,
+        assignment=r.outsider.assignments.get(),
+        result_version=1,
+        status="APPLIED",
+    )
+    data = r.client.get("/api/v1/hr/personnel-changes", {"person_id": r.person.pk}).json()
+    assert data["count"] == 1
+    assert data["items"][0]["id"] == change.pk
+
+
+def test_new_current_config_can_rebuild_display_projection_without_rewriting_event(
+    roster, settings
+):
+    from modules.integration.models import ApprovalDisplayMetadata
+
+    first = event(roster)
+    services.enrich_approval_display(first.pk, client=metadata_client(settings))
+    roster.config.version += 1
+    roster.config.save()
+    second = event(roster, version=200)
+    services.enrich_approval_display(second.pk, client=metadata_client(settings))
+    assert ApprovalDisplayMetadata.objects.get().config_version == roster.config.version
+    first.refresh_from_db()
+    assert first.config_version == 1
+
+
+def test_duplicate_enrichment_during_network_read_is_inert(roster, settings):
+    row = event(roster)
+    real = metadata_client(settings)
+
+    class ReentrantClient:
+        def fetch_display_metadata(self, instance, code):
+            assert services.enrich_approval_display(row.pk, client=real) is None
+            return real.fetch_display_metadata(instance, code)
+
+    assert services.enrich_approval_display(row.pk, client=ReentrantClient()) is not None
+
+
+def test_lifecycle_summary_uses_its_own_structured_assignment_and_statuses(roster):
+    from modules.hr.models import PersonLifecycleHistory
+
+    r = roster
+    grant_operation(r.person, "hr.view_people")
+    grant_operation(r.person, "hr.view_assignment_history")
+    change = PersonnelChange.objects.create(
+        person=r.person,
+        assignment=r.person.assignments.get(),
+        change_type="RESIGNATION",
+        status="APPLIED",
+    )
+    PersonLifecycleHistory.objects.create(
+        person=r.person,
+        change=change,
+        before_employment_status="EMPLOYED",
+        after_employment_status="LEFT",
+    )
+    detail = r.client.get(f"/api/v1/hr/personnel-changes/{change.pk}").json()
+    assert detail["before"]["department_id"] == r.person.organization_id
+    assert detail["before"]["employment_status"] == "EMPLOYED"
+    assert detail["after"]["employment_status"] == "LEFT"
+
+
+def test_new_event_requires_fresh_subject_projection_and_is_queued_for_read(
+    roster, settings, monkeypatch, django_capture_on_commit_callbacks
+):
+    from modules.integration.tasks import enrich_approval_display_task
+
+    r = roster
+    allow(r, "department", "department")
+    first = event(r)
+    map_person(r)
+    services.enrich_approval_display(first.pk, client=metadata_client(settings))
+    assert r.client.get(BASE).json()["count"] == 1
+    second = event(r, version=200, state="PENDING")
+    assert r.client.get(BASE).json()["count"] == 0
+    selected = []
+    monkeypatch.setattr(enrich_approval_display_task, "delay", selected.append)
+    with django_capture_on_commit_callbacks(execute=True):
+        assert services.queue_approval_display_reads() == 1
+    assert selected == [second.pk]
+    services.enrich_approval_display(second.pk, client=metadata_client(settings, status="PENDING"))
+    data = r.client.get(BASE).json()
+    assert data["count"] == 1
+    assert data["items"][0]["latest_event_id"] == second.pk
+
+
+def test_late_read_cannot_overwrite_new_event_subject_or_reveal_old_scope(roster, settings):
+    from modules.integration.models import ApprovalDisplayMetadata
+
+    r = roster
+    allow(r, "department", "department")
+    first = event(r)
+    map_person(r)
+    map_person(r, r.outsider, "ou_hidden")
+    real = metadata_client(settings)
+    new_rows = []
+
+    class RacingClient:
+        def fetch_display_metadata(self, instance, code):
+            old = real.fetch_display_metadata(instance, code)
+            new_rows.append(event(r, version=200))
+            return old
+
+    assert services.enrich_approval_display(first.pk, client=RacingClient()) is None
+    assert r.client.get(BASE).json()["count"] == 0
+    assert (
+        services.enrich_approval_display(
+            new_rows[0].pk, client=metadata_client(settings, open_id="ou_hidden")
+        )
+        is not None
+    )
+    projection = ApprovalDisplayMetadata.objects.get()
+    assert projection.source_event_id == new_rows[0].pk
+    assert projection.person_mapping.person_id == r.outsider.pk
+    assert services.enrich_approval_display(first.pk, client=real) is None
+    projection.refresh_from_db()
+    assert projection.source_event_id == new_rows[0].pk
+    assert r.client.get(BASE).json()["count"] == 0

@@ -13,6 +13,7 @@ READ_OPERATIONS = frozenset(
         "organization.view_departments",
         "hr.view_people",
         "hr.view_assignment_history",
+        "integration.view_approval_events",
     }
 )
 WRITE_OPERATIONS = frozenset(

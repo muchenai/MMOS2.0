@@ -1,0 +1,87 @@
+"""One current app/tenant/company boundary shared by projection reads and enrichment."""
+
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.db.models import F
+
+from ..feishu.approval_field_mapping import MAPPINGS
+from ..models import ApprovalDisplayMetadata, FeishuSyncConfig, IntegrationInboxEvent
+
+
+def display_configs():
+    if not settings.FEISHU_CLIENT_ID or len(settings.FEISHU_ALLOWED_TENANT_KEYS) != 1:
+        return FeishuSyncConfig.objects.none()
+    return FeishuSyncConfig.objects.filter(
+        app_id=settings.FEISHU_CLIENT_ID,
+        tenant__tenant_key=settings.FEISHU_ALLOWED_TENANT_KEYS[0],
+        tenant__status="ACTIVE",
+        read_enabled=True,
+        company__organization_type="COMPANY",
+        company__status="ACTIVE",
+        company__company_id__isnull=True,
+        company__parent_id__isnull=True,
+    )
+
+
+def display_events():
+    return IntegrationInboxEvent.objects.filter(
+        config__in=display_configs(),
+        config_version=F("config__version"),
+        app_id=F("config__app_id"),
+        tenant_id=F("config__tenant_id"),
+        provider="FEISHU_APPROVAL_V1",
+        verified_at__isnull=False,
+        event_version__isnull=False,
+        instance_code__isnull=False,
+        approval_code__in=[m.approval_code for m in MAPPINGS.values()],
+        transport__in=["HTTP_SIGNED", "SDK_WEBSOCKET"],
+    ).exclude(instance_code="")
+
+
+def display_metadata():
+    return ApprovalDisplayMetadata.objects.filter(
+        config__in=display_configs(),
+        config_version=F("config__version"),
+    )
+
+
+def bound_metadata():
+    return display_metadata().filter(
+        status="READ",
+        person_mapping__version=F("mapping_version"),
+        person_mapping__app_id=F("config__app_id"),
+        person_mapping__tenant_id=F("config__tenant_id"),
+        person_mapping__person__company_id=F("config__company_id"),
+        person_mapping__person__person_type="INTERNAL",
+        person_mapping__employee_no_snapshot=F("person_mapping__person__employee_no"),
+    )
+
+
+def current_event(event_id, *, lock=False):
+    query = display_events().select_related("config__tenant", "config__company")
+    if lock:
+        query = query.filter(
+            config__isnull=False, config__tenant__isnull=False, config__company__isnull=False
+        ).select_for_update(of=("self", "config", "config__tenant", "config__company"))
+    row = query.filter(pk=event_id).first()
+    if row:
+        latest = (
+            display_events()
+            .filter(config_id=row.config_id, instance_code=row.instance_code)
+            .order_by("-event_version", "-pk")
+            .values_list("pk", flat=True)
+            .first()
+        )
+        if latest != row.pk:
+            return None
+        try:
+            row.config.full_clean()
+        except ValidationError:
+            return None
+    return row
+
+
+def full_scope(scope):
+    return (
+        scope.has_grant and scope.allow_all and not scope.deny_people and not scope.deny_departments
+    )

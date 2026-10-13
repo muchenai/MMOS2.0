@@ -62,6 +62,74 @@ class PeoplePage(StrictSchema):
     count: int
 
 
+class PersonDetail(PersonnelDirectoryEntry):
+    hire_date: date | None
+    employment_type: str
+    job_level: str
+    created_at: datetime
+
+
+class PersonnelChangeQuery(StrictSchema):
+    q: str = Field(default="", max_length=128)
+    offset: int = Field(default=0, ge=0)
+    limit: int = Field(default=50, ge=1, le=100)
+    person_id: int | None = Field(default=None, gt=0)
+    change_type: (
+        Literal["RESIGNATION", "PROBATION_CONVERSION", "POSITION_TRANSFER", "ASSIGNMENT"] | None
+    ) = None
+    status: (
+        Literal[
+            "WAITING",
+            "APPLIED",
+            "REVIEW_REQUIRED",
+            "CONFLICT",
+            "CANCELED",
+            "COMPENSATION_REQUIRED",
+            "UNCHANGED",
+        ]
+        | None
+    ) = None
+
+
+class PersonnelChangeEntry(StrictSchema):
+    id: int
+    person_id: int
+    employee_no: str | None
+    person_name: str
+    change_type: str
+    status: str
+    source_instance_code: str | None
+    effective_at: datetime | None
+    applied_at: datetime | None
+    created_at: datetime
+    result_version: int | None
+
+
+class PersonnelChangesPage(StrictSchema):
+    count: int
+    items: list[PersonnelChangeEntry]
+
+
+class PersonnelChangeSummary(StrictSchema):
+    company_id: int | None
+    company_name: str | None
+    department_id: int | None
+    department_name: str | None
+    position_id: int | None
+    position_name: str | None
+    manager_id: int | None
+    manager_name: str | None
+    employment_status: str | None
+    conversion_date: date | None
+
+
+class PersonnelChangeDetail(PersonnelChangeEntry):
+    before: PersonnelChangeSummary
+    after: PersonnelChangeSummary
+    result_available: bool
+    unprocessed_reason: str | None
+
+
 class CompanyAssignmentInput(StrictSchema):
     company_id: StrictInt = Field(gt=0)
     department_id: StrictInt = Field(gt=0)

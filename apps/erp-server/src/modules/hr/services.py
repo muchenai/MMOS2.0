@@ -33,6 +33,13 @@ from .use_cases.execution_recruitment import (
 from .use_cases.lifecycle import apply_lifecycle_approval
 from .use_cases.people import import_directory_people, save_person
 from .use_cases.people_queries import people_page
+from .use_cases.personnel_queries import (
+    person_detail,
+    personnel_change_detail,
+    personnel_change_references,
+    personnel_change_status_projection,
+    personnel_changes_page,
+)
 from .use_cases.probation import apply_probation_approval
 from .use_cases.trial_recruitment import (
     confirm_trial_recruitment_person,
@@ -49,6 +56,11 @@ from .use_cases.trial_recruitment_external import (
 )
 
 __all__ = [
+    "person_detail",
+    "personnel_change_detail",
+    "personnel_change_references",
+    "personnel_change_status_projection",
+    "personnel_changes_page",
     "apply_approval_change",
     "due_approval_event_ids",
     "hold_unprocessable_approval_change",

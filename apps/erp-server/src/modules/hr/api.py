@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from ninja import Router
+from ninja import Query, Router
 from pydantic import Field
 
 from erp_server.business import ERRORS
@@ -14,13 +14,32 @@ from .schemas import (
     CompanyAssignmentPreview,
     CompanyAssignmentSubmitInput,
     PeoplePage,
+    PersonDetail,
     PersonInput,
+    PersonnelChangeDetail,
+    PersonnelChangeQuery,
+    PersonnelChangesPage,
     PersonOut,
     PersonUpdateInput,
 )
 from .types import AssignmentCommand
 
 router = Router(tags=["hr"])
+
+
+@router.get("people/{person_id}", response={200: PersonDetail, **ERRORS})
+def person_detail(request, person_id: int):
+    return services.person_detail(request.auth, person_id)
+
+
+@router.get("personnel-changes", response={200: PersonnelChangesPage, **ERRORS})
+def personnel_changes(request, query: Query[PersonnelChangeQuery]):
+    return services.personnel_changes_page(request.auth, **query.model_dump())
+
+
+@router.get("personnel-changes/{change_id}", response={200: PersonnelChangeDetail, **ERRORS})
+def personnel_change_detail(request, change_id: int):
+    return services.personnel_change_detail(request.auth, change_id)
 
 
 @router.get("people", response={200: PeoplePage, **ERRORS})

@@ -2,6 +2,15 @@
 
 from .adapters import trial_resource_capabilities
 from .feishu.oauth_client import AUTHORIZE_URL, FeishuError, FeishuOAuthClient
+from .use_cases.approval_display import (
+    approval_display_detail,
+    approval_display_page,
+    approval_display_references,
+)
+from .use_cases.approval_display_metadata import (
+    enrich_approval_display,
+    queue_approval_display_reads,
+)
 from .use_cases.approval_inbox import receive_approval_request
 from .use_cases.approval_instances import (
     apply_feishu_approval_instance,
@@ -55,6 +64,11 @@ from .use_cases.trial_resource_processing import (
 )
 
 __all__ = [
+    "approval_display_detail",
+    "approval_display_page",
+    "approval_display_references",
+    "enrich_approval_display",
+    "queue_approval_display_reads",
     "approval_target_mappings",
     "save_approval_target_mapping",
     "recover_approval_events",

@@ -1,0 +1,227 @@
+"""Asynchronous safe metadata reads; independent of SDK ACK and execution evidence."""
+
+import re
+from datetime import datetime, time, timedelta
+from zoneinfo import ZoneInfo
+
+from django.db import transaction
+from django.db.models import Exists, F, OuterRef, Q, Subquery
+from django.utils import timezone
+from django.views.decorators.debug import sensitive_variables
+
+from ..feishu.approval_client import ApprovalReadError, FeishuApprovalClient
+from ..feishu.approval_field_mapping import MAPPINGS
+from ..models import ApprovalDisplayMetadata, ApprovalTargetMapping, FeishuPersonMapping
+from .approval_display_access import current_event, display_events, display_metadata
+
+SAFE_ERRORS = frozenset(
+    {
+        "approval_detail_invalid",
+        "approval_read_unavailable",
+        "approval_read_rejected",
+        "approval_read_not_configured",
+        "approval_display_invalid",
+        "approval_display_stale",
+    }
+)
+
+
+def _subject(detail, mapping):
+    if mapping.subject_policy == "SELF_APPLICANT":
+        return detail.initiator_open_id, None
+    controls = [c for c in detail.controls if c.get("id") == mapping.subject_widget_id]
+    if len(controls) != 1 or controls[0].get("type") != "contact":
+        return None, None
+    ids, users = controls[0].get("open_ids"), controls[0].get("value", [])
+    if not isinstance(ids, list) or len(ids) != 1 or not isinstance(users, list) or len(users) > 1:
+        return None, None
+    if not isinstance(ids[0], str) or not re.fullmatch(r"ou_[a-zA-Z0-9_-]{1,125}", ids[0]):
+        return None, None
+    user = users[0] if users else None
+    if user is not None and (
+        not isinstance(user, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", user)
+    ):
+        return None, None
+    return ids[0], user
+
+
+def _effective(detail, mapping):
+    key = {
+        "RESIGNATION": "last_workday",
+        "PROBATION_CONVERSION": "conversion_date",
+        "POSITION_TRANSFER": "effective_date",
+    }[mapping.approval_type]
+    controls = [c for c in detail.controls if c.get("id") == mapping.fields[key]]
+    if not controls:
+        return None
+    value = controls[0].get("value")
+    if (
+        controls[0].get("type") != "date"
+        or not isinstance(value, str)
+        or not re.fullmatch(
+            r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})", value
+        )
+    ):
+        raise ApprovalReadError("approval_display_invalid")
+    try:
+        day = datetime.fromisoformat(value).astimezone(ZoneInfo("Asia/Shanghai")).date()
+        if mapping.approval_type == "RESIGNATION":
+            day += timedelta(days=1)
+        return datetime.combine(day, time.min, ZoneInfo("Asia/Shanghai"))
+    except (ValueError, OverflowError):
+        raise ApprovalReadError("approval_display_invalid") from None
+
+
+def _target(event, detail, mapping, key, kind):
+    if mapping.approval_type != "POSITION_TRANSFER":
+        return None
+    controls = [c for c in detail.controls if c.get("id") == mapping.fields[key]]
+    if len(controls) != 1 or not isinstance(controls[0].get("value"), str):
+        return None
+    row = (
+        ApprovalTargetMapping.objects.select_related("department", "position")
+        .filter(
+            config=event.config,
+            approval_code=event.approval_code,
+            widget_id=mapping.fields[key],
+            external_value=controls[0]["value"],
+            kind=kind,
+            is_active=True,
+        )
+        .first()
+    )
+    target = getattr(row, key, None)
+    return target if target and target.company_id == event.config.company_id else None
+
+
+@sensitive_variables()
+def enrich_approval_display(event_id, *, client=None):
+    with transaction.atomic():
+        event = current_event(event_id, lock=True)
+        if event is None:
+            return None
+        projection, _ = ApprovalDisplayMetadata.objects.select_for_update().get_or_create(
+            config=event.config,
+            instance_code=event.instance_code,
+            defaults={"config_version": event.config_version, "approval_code": event.approval_code},
+        )
+        if projection.approval_code != event.approval_code:
+            return None
+        if projection.lease_until and projection.lease_until > timezone.now():
+            return None
+        if (
+            projection.config_version != event.config_version
+            or projection.source_event_id != event.pk
+        ):
+            projection.config_version = event.config_version
+            projection.status, projection.error_code, projection.attempt_count = "NOT_READ", "", 0
+            projection.person_mapping = projection.mapping_version = None
+            projection.serial_number = projection.effective_at = projection.read_at = None
+            projection.target_department = projection.target_position = None
+        projection.source_event = event
+        projection.source_event_version = event.event_version
+        if projection.attempt_count >= 4:
+            return None
+        lease = timezone.now() + timedelta(seconds=120)
+        projection.lease_until = lease
+        projection.save()
+    try:
+        payload = (client or FeishuApprovalClient()).fetch_display_metadata(
+            event.instance_code, event.approval_code
+        )
+        detail = payload.instance
+        mapping = next(m for m in MAPPINGS.values() if m.approval_code == event.approval_code)
+        effective_at = _effective(detail, mapping)
+        with transaction.atomic():
+            current = current_event(event_id, lock=True)
+            projection = ApprovalDisplayMetadata.objects.select_for_update().get(pk=projection.pk)
+            if current is None or current.config_version != event.config_version:
+                if projection.lease_until == lease:
+                    projection.lease_until = None
+                    projection.save(update_fields=["lease_until", "updated_at"])
+                return None
+            if (
+                projection.lease_until != lease
+                or projection.config_version != event.config_version
+                or projection.source_event_id != event.pk
+            ):
+                return None
+            open_id, user_id = _subject(detail, mapping)
+            person_mapping = (
+                FeishuPersonMapping.objects.select_related("person")
+                .filter(
+                    app_id=event.app_id,
+                    tenant_id=event.tenant_id,
+                    open_id=open_id,
+                    person__company_id=event.config.company_id,
+                    person__person_type="INTERNAL",
+                )
+                .first()
+                if open_id
+                else None
+            )
+            if person_mapping and (
+                person_mapping.employee_no_snapshot != person_mapping.person.employee_no
+                or user_id is not None
+                and person_mapping.user_id != user_id
+            ):
+                person_mapping = None
+            projection.person_mapping = person_mapping
+            projection.mapping_version = person_mapping.version if person_mapping else None
+            projection.serial_number = payload.serial_number
+            projection.effective_at = effective_at
+            projection.target_department = _target(
+                event, detail, mapping, "department", "DEPARTMENT"
+            )
+            projection.target_position = _target(event, detail, mapping, "position", "POSITION")
+            projection.status, projection.error_code = "READ", ""
+            projection.read_at = timezone.now()
+            projection.lease_until = None
+            projection.save()
+            return projection.pk
+    except ApprovalReadError as exc:
+        with transaction.atomic():
+            projection = ApprovalDisplayMetadata.objects.select_for_update().get(pk=projection.pk)
+            if projection.lease_until != lease:
+                return None
+            projection.status = "FAILED"
+            projection.error_code = (
+                exc.code if exc.code in SAFE_ERRORS else "approval_display_invalid"
+            )
+            projection.attempt_count += 1
+            if not exc.retryable:
+                projection.attempt_count = 4
+            projection.lease_until = None
+            projection.save(
+                update_fields=["status", "error_code", "attempt_count", "lease_until", "updated_at"]
+            )
+        if exc.retryable and projection.attempt_count < 4:
+            raise ApprovalReadError(projection.error_code, retryable=True) from None
+        return None
+
+
+def queue_approval_display_reads(*, limit=20):
+    """A bounded scheduler/command entry; never called by the receiver or user GET."""
+    from ..tasks import enrich_approval_display_task
+
+    latest = (
+        display_events()
+        .order_by("config_id", "instance_code", "-event_version", "-pk")
+        .distinct("config_id", "instance_code")
+    )
+    ids = display_events().filter(pk__in=Subquery(latest.values("pk"))).order_by("created_at", "pk")
+    metadata = display_metadata().filter(
+        config_id=OuterRef("config_id"),
+        instance_code=OuterRef("instance_code"),
+        source_event_id=OuterRef("pk"),
+    )
+    completed = metadata.filter(status="READ").filter(
+        Q(person_mapping__version=F("mapping_version"))
+        | Q(person_mapping__isnull=True, read_at__gte=timezone.now() - timedelta(minutes=5))
+    )
+    exhausted = metadata.filter(attempt_count__gte=4)
+    ids = ids.filter(~Exists(completed), ~Exists(exhausted))
+    selected = list(ids.values_list("pk", flat=True)[: max(1, min(limit, 100))])
+    for pk in selected:
+        transaction.on_commit(lambda pk=pk: enrich_approval_display_task.delay(pk))
+    return len(selected)

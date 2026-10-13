@@ -1,5 +1,6 @@
 """本模块模型的显式导出。"""
 
+from .approval_display import ApprovalDisplayMetadata
 from .approval_evidence import ApprovalEvidence
 from .approval_mapping import ApprovalTargetMapping
 from .directory_accounts import DirectoryAccountConfirmation, DirectoryAccountEntry
@@ -21,6 +22,7 @@ from .sync import (
 )
 
 __all__ = [
+    "ApprovalDisplayMetadata",
     "ApprovalEvidence",
     "ApprovalTargetMapping",
     "DirectoryAccountConfirmation",

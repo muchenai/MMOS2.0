@@ -266,6 +266,7 @@ INTEGRATED_SYNC_OPERATIONS = frozenset(
         "integration.preview_sync",
         "integration.confirm_import",
         "iam.provision_directory_accounts",
+        "integration.view_approval_events",
     }
 )
 BUSINESS_CATALOG.update(

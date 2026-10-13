@@ -31,7 +31,6 @@ def people_page(actor, *, search="", offset=0, limit=50):
     from modules.iam.services import (
         business_permissions_enabled,
         business_read_scope,
-        company_assignment_qualifications,
     )
 
     # 必须先检查权限，再读取任何人员或任职数据；授权上下文不复用为写准入。
@@ -46,31 +45,34 @@ def people_page(actor, *, search="", offset=0, limit=50):
             offset : offset + limit
         ]
     )
+    return {"count": count, "items": directory_entries(page)}
+
+
+def directory_entries(page):
+    from modules.iam.services import company_assignment_qualifications
+
     statuses = company_assignment_qualifications(
         (person.pk for person in page),
         expected_versions={person.pk: person.assignment_version for person in page},
     )
-    return {
-        "count": count,
-        "items": [
-            {
-                "person_id": person.pk,
-                "employee_no": person.employee_no,
-                "name": person.name,
-                "person_type": person.person_type,
-                "status": person.status,
-                "employment_status": person.employment_status,
-                "organization_id": person.organization_id,
-                "position_id": person.position_id,
-                "position_name": person.position.position_name if person.position else None,
-                "manager_id": person.manager_id,
-                "current_company": _resource(person.company, "organization"),
-                "current_department": _resource(person.organization, "organization"),
-                "current_position": _resource(person.position, "position"),
-                "assignment_version": person.assignment_version,
-                "assignment_status": statuses[person.pk],
-                "assignment_issue": ASSIGNMENT_ISSUES[statuses[person.pk]],
-            }
-            for person in page
-        ],
-    }
+    return [
+        {
+            "person_id": person.pk,
+            "employee_no": person.employee_no,
+            "name": person.name,
+            "person_type": person.person_type,
+            "status": person.status,
+            "employment_status": person.employment_status,
+            "organization_id": person.organization_id,
+            "position_id": person.position_id,
+            "position_name": person.position.position_name if person.position else None,
+            "manager_id": person.manager_id,
+            "current_company": _resource(person.company, "organization"),
+            "current_department": _resource(person.organization, "organization"),
+            "current_position": _resource(person.position, "position"),
+            "assignment_version": person.assignment_version,
+            "assignment_status": statuses[person.pk],
+            "assignment_issue": ASSIGNMENT_ISSUES[statuses[person.pk]],
+        }
+        for person in page
+    ]
