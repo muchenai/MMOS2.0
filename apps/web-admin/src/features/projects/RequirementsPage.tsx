@@ -307,7 +307,7 @@ export function RequirementDetail({
   if (!state.data)
     return <ResourceState error={state.error} reload={refresh} />;
   const row = state.data;
-  const currentClaim = row.status === "CLAIMED" ? row.claim : null;
+  const currentClaim = ["CLAIMING", "CLAIMED"].includes(row.status) ? row.claim : null;
   const detailSection = (title: string, names: string[]) => (
     <section className="requirement-detail-section" aria-label={title}>
       <h2>{title}</h2>

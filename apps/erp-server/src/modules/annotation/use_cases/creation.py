@@ -77,7 +77,7 @@ def create_project_from_application(actor, application, *, trial_started_at, dir
     if application.status != "SUBMITTED":
         raise HttpError(409, "只有已提交申请可以审核通过")
     requirement = ProjectRequirement.objects.select_for_update().get(pk=application.requirement_id)
-    if requirement.is_legacy or requirement.status != "CLAIMED":
+    if requirement.is_legacy or requirement.status != "CLAIMING":
         raise HttpError(409, "需求已不在可审核状态")
     snapshot = application.snapshot
     role_snapshots(snapshot)
@@ -114,6 +114,22 @@ def create_project_from_application(actor, application, *, trial_started_at, dir
     application.status = "APPROVED"
     application.version += 1
     application.save(update_fields=["project", "status", "version", "updated_at"])
+    requirement.status = "CLAIMED"
+    requirement.version += 1
+    requirement.save(update_fields=["status", "version", "updated_at"])
+    record_business_operation(
+        actor=actor,
+        action="requirement.claim_completed",
+        object_type="requirement",
+        object_id=requirement.pk,
+        before={"status": "CLAIMING", "version": requirement.version - 1},
+        after={
+            "status": "CLAIMED",
+            "version": requirement.version,
+            "application_id": application.pk,
+            "project_id": project.pk,
+        },
+    )
     ProjectStatusHistory.objects.create(
         project=project,
         to_status=ProjectStatus.TRIAL,

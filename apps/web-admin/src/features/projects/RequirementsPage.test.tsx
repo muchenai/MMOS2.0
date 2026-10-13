@@ -53,6 +53,34 @@ beforeEach(() => {
   });
 });
 
+it.each([
+  ["available", "可申请需求", "AVAILABLE"],
+  ["applying", "申请中的需求", "CLAIMING"],
+  ["claimed", "已承接需求", "CLAIMED"],
+  ["offline", "已下架的需求", "OFFLINE"],
+])("opens the %s requirement page with its fixed filter", async (path, title, status) => {
+  render(<BusinessPages path={`/requirements/${path}`} navigate={vi.fn()} userId={1}
+    capabilities={{ ...legacyCapabilities, manage_all_projects: true, can_view_projects: true }} />);
+  expect(await screen.findByRole("tab", { name: title, selected: true })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "需求列表" })).toBeInTheDocument();
+  await waitFor(() => expect(get).toHaveBeenCalledWith(
+    "/api/v1/annotation-projects/requirements",
+    expect.objectContaining({ params: { query: { search: "", offset: 0, limit: 20, status } } }),
+  ));
+  expect(screen.queryByRole("combobox", { name: "需求状态" })).not.toBeInTheDocument();
+});
+
+it("shows claiming before approval and opens the related application", async () => {
+  const navigate = vi.fn();
+  get.mockResolvedValue({ data: { ...requirementFixture, status: "CLAIMING", claim: {
+    application_id: 91, claimant_name: "测试承接人", claimed_at: "2026-10-12T00:00:00Z", application_status: "SUBMITTED",
+  } }, response: new Response() });
+  render(<RequirementDetail id={2} navigate={navigate} canClaim={false} />);
+  expect(await screen.findByText("承接中", { selector: ".ant-tag" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "查看承接详情" }));
+  expect(navigate).toHaveBeenCalledWith("/applications/91");
+});
+
 it("offers an optional deadline with an Ant Design date and time picker", async () => {
   get.mockResolvedValue({ data: { count: 0, items: [] }, response: new Response() });
   render(<RequirementCreate navigate={vi.fn()} canViewList canViewCreatedRecord />);
@@ -170,7 +198,7 @@ it("shows requirement statuses in one list and requests the selected status", as
   render(<RequirementsList navigate={vi.fn()} />);
 
   expect(await screen.findByText("待补充需求")).toBeInTheDocument();
-  expect(screen.queryByRole("tab", { name: /可承接/ })).not.toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "可申请需求" })).toBeInTheDocument();
 
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "需求状态" }));
   fireEvent.click(screen.getByText("可承接", { selector: ".ant-select-item-option-content" }));
@@ -205,7 +233,7 @@ it("shows the requirement ID in the requirement list", async () => {
 
 it("distinguishes actionable and claimed requirements and hides the technical version column", async () => {
   render(<RequirementsList navigate={vi.fn()} />);
-  await screen.findByText("已承接需求");
+  await screen.findByRole("row", { name: /已承接需求/ });
 
   expect(screen.getByText("可承接", { selector: ".ant-tag" })).toHaveClass("ant-tag-processing");
   expect(screen.getByText("已承接", { selector: ".ant-tag" })).toHaveClass("ant-tag-default");

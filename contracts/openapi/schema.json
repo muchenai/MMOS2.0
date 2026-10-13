@@ -17506,6 +17506,7 @@
                     "DRAFT",
                     "INCOMPLETE",
                     "AVAILABLE",
+                    "CLAIMING",
                     "CLAIMED",
                     "OFFLINE"
                   ],

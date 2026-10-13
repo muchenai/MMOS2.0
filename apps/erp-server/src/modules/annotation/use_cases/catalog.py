@@ -1,6 +1,6 @@
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import OuterRef, Q, Subquery
 from django.shortcuts import get_object_or_404
 from ninja.errors import HttpError
 
@@ -111,8 +111,7 @@ def save_customer(actor, data, *, customer_id=None):
     return row
 
 
-def requirements(actor, *, search="", offset=0, limit=50, status=None):
-    authorization = ProjectReadAuthorization(actor)
+def _visible_requirements(actor, *, authorization):
     granular = authorization.granular
     permitted = authorization.has_permission
     is_pmo = (
@@ -127,15 +126,37 @@ def requirements(actor, *, search="", offset=0, limit=50, status=None):
     )
     if not actor.is_active or not (is_pmo or allowed):
         raise PermissionDenied
-    rows = (
-        ProjectRequirement.objects.select_related("customer")
-        .filter(is_legacy=False)
-        .filter(Q(name__icontains=search) | Q(requirement_code__icontains=search))
-    )
+    rows = ProjectRequirement.objects.select_related("customer").filter(is_legacy=False)
     if not is_pmo:
-        rows = rows.filter(status="AVAILABLE", customer__status="ACTIVE").exclude(
-            due_requirements()
-        )
+        available = Q(status="AVAILABLE", customer__status="ACTIVE") & ~due_requirements()
+        # Choose the current claim before applying its owner's permission scope.
+        # A withdrawn historical application must never grant access to a later claim.
+        current = ProjectInitiationRequest.objects.filter(
+            requirement_id=OuterRef("pk"),
+            status__in=("EDITING", "RETURNED", "SUBMITTED", "APPROVED"),
+        ).order_by("-id")
+        rows = rows.alias(_claim_pm=Subquery(current.values("responsible_pm_id")[:1]))
+        claimed = Q(status__in=("CLAIMING", "CLAIMED"), _claim_pm__isnull=False)
+        code = "annotation.view_application" if granular else "annotation.view_project"
+        scope = authorization.scopes.get(code, "none")
+        if scope == "self":
+            claimed &= (
+                Q(_claim_pm=authorization.person_id) if authorization.person_id else Q(pk__in=[])
+            )
+        elif scope == "all_except_self":
+            if authorization.person_id:
+                claimed &= ~Q(_claim_pm=authorization.person_id)
+        elif scope != "all":
+            claimed &= Q(pk__in=[])
+        rows = rows.filter(available | claimed)
+    return rows
+
+
+def requirements(actor, *, search="", offset=0, limit=50, status=None):
+    authorization = ProjectReadAuthorization(actor)
+    rows = _visible_requirements(actor, authorization=authorization).filter(
+        Q(name__icontains=search) | Q(requirement_code__icontains=search)
+    )
     if status == "DRAFT":
         rows = rows.filter(status__in=("ACTIVE", "DRAFT"))
     elif status == "OFFLINE":
@@ -248,7 +269,9 @@ def _requirement_detail_result(actor, row, *, authorization):
     permission = (
         "annotation.view_application" if authorization.granular else "annotation.view_project"
     )
-    if row.status != "CLAIMED" or not authorization.has_permission(actor, permission):
+    if row.status not in {"CLAIMING", "CLAIMED"} or not authorization.has_permission(
+        actor, permission
+    ):
         return row
     application = (
         ProjectInitiationRequest.objects.filter(
@@ -278,36 +301,10 @@ def _requirement_detail_result(actor, row, *, authorization):
 
 def requirement_detail(actor, requirement_id):
     authorization = ProjectReadAuthorization(actor)
-    rows = ProjectRequirement.objects.select_related("customer")
-    if authorization.granular:
-        if authorization.has_permission(actor, "annotation.view_all_requirements"):
-            row = get_object_or_404(rows, pk=requirement_id, is_legacy=False)
-        else:
-            row = get_object_or_404(
-                visible_available_requirements(actor, authorization=authorization),
-                pk=requirement_id,
-            )
-        return _requirement_detail_result(actor, row, authorization=authorization)
-    if manages_projects(actor, authorization=authorization):
-        return _requirement_detail_result(
-            actor,
-            get_object_or_404(rows, pk=requirement_id, is_legacy=False),
-            authorization=authorization,
-        )
-    if (
-        not actor.is_active
-        or not authorization.has_permission(actor, "annotation.view_project")
-        or not authorization.person_id
-    ):
-        raise PermissionDenied
     row = get_object_or_404(
-        rows.exclude(due_requirements()),
+        _visible_requirements(actor, authorization=authorization),
         pk=requirement_id,
-        is_legacy=False,
-        status="AVAILABLE",
-        customer__status="ACTIVE",
     )
-    row.source_text = ""
     return _requirement_detail_result(actor, row, authorization=authorization)
 
 
@@ -375,7 +372,10 @@ def save_requirement(actor, data, *, requirement_id=None):
         version = data.pop("version")
         if row.version != version:
             raise HttpError(409, "需求已更新，请刷新后重试")
-        if row.status in {"AVAILABLE", "CLAIMED"} and data["pricing_method"] not in PricingMethod:
+        if (
+            row.status in {"AVAILABLE", "CLAIMING", "CLAIMED"}
+            and data["pricing_method"] not in PricingMethod
+        ):
             raise HttpError(422, "已提交需求必须选择有效的计价方式")
         if row.customer_id != data["customer_id"]:
             raise HttpError(422, "需求客户创建后不可修改")

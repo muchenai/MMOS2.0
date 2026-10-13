@@ -116,7 +116,7 @@ def test_pricing_historical_values_are_readable_but_need_correction_for_submit(p
     assert corrected.json()["pricing_method"] == "包天"
 
 
-@pytest.mark.parametrize("status", ["AVAILABLE", "CLAIMED"])
+@pytest.mark.parametrize("status", ["AVAILABLE", "CLAIMING", "CLAIMED"])
 @pytest.mark.parametrize("pricing_fields", [{}, {"pricing_method": ""}])
 def test_pricing_cannot_be_cleared_after_submission(pricing_context, status, pricing_fields):
     pmo, body = pricing_context
@@ -617,9 +617,9 @@ def test_pm_claims_available_requirement_into_private_application_without_mutati
 
     source = pmo.get(f"/api/v1/annotation-projects/requirements/{requirement['id']}").json()
     assert source["name"] == "可承接需求"
-    assert source["status"] == "CLAIMED"
+    assert source["status"] == "CLAIMING"
     assert (
-        pm.get(f"/api/v1/annotation-projects/requirements/{requirement['id']}").status_code == 404
+        pm.get(f"/api/v1/annotation-projects/requirements/{requirement['id']}").status_code == 200
     )
 
     saved = pm.patch(

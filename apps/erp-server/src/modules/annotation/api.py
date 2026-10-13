@@ -94,7 +94,8 @@ def requirements(
     search: str = "",
     offset: Offset = 0,
     limit: Limit = 50,
-    status: Literal["DRAFT", "INCOMPLETE", "AVAILABLE", "CLAIMED", "OFFLINE"] | None = None,
+    status: Literal["DRAFT", "INCOMPLETE", "AVAILABLE", "CLAIMING", "CLAIMED", "OFFLINE"]
+    | None = None,
 ):
     return services.requirements(
         request.auth, search=search, offset=offset, limit=limit, status=status

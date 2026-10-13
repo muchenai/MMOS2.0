@@ -5,6 +5,13 @@ const items = [{ key: "project-center", label: "项目中心", children: [
   { key: "/trials", label: "试标管理" }, { key: "/applications", label: "立项申请" },
 ] }];
 
+it("preserves the requirement parent for direct section links", () => {
+  const navigation = [{ key: "/requirements", label: "需求列表" }];
+  expect(buildBreadcrumbs("/requirements/applying", "MMOS", navigation)).toEqual([
+    { label: "MMOS", href: "/" }, { label: "需求列表", href: "/requirements" }, { label: "申请中的需求" },
+  ]);
+});
+
 it("derives a four-level stage trail from a directly opened URL", () => {
   expect(buildBreadcrumbs("/projects/12/stages/acceptance/", "MMOS", items)).toEqual([
     { label: "MMOS", href: "/" }, { label: "项目主库", href: "/projects" },

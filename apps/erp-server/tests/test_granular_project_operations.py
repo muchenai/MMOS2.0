@@ -138,7 +138,7 @@ def submitted(ctx):
     ctx.application.status = "SUBMITTED"
     ctx.application.details = {"submissions": [{"round": 1}]}
     ctx.application.save()
-    ctx.requirement.status = "CLAIMED"
+    ctx.requirement.status = "CLAIMING"
     ctx.requirement.save()
     return approvals.open_project_task(
         application_id=ctx.application.pk,
@@ -551,7 +551,9 @@ def test_requirement_intake_sources_submit_and_correct_incomplete(ctx, mode):
 
 
 @pytest.mark.parametrize("mode", ["LEGACY", "GRANULAR"])
-@pytest.mark.parametrize("status", ["ACTIVE", "DRAFT", "INCOMPLETE", "AVAILABLE", "CLAIMED"])
+@pytest.mark.parametrize(
+    "status", ["ACTIVE", "DRAFT", "INCOMPLETE", "AVAILABLE", "CLAIMING", "CLAIMED"]
+)
 def test_requirement_submit_flags_match_intake_states(ctx, mode, status):
     requirement_submit_actor(ctx, mode)
     ctx.requirement.status = status
@@ -562,7 +564,7 @@ def test_requirement_submit_flags_match_intake_states(ctx, mode, status):
 
 
 @pytest.mark.parametrize("mode", ["LEGACY", "GRANULAR"])
-@pytest.mark.parametrize("status", ["AVAILABLE", "CLAIMED"])
+@pytest.mark.parametrize("status", ["AVAILABLE", "CLAIMING", "CLAIMED"])
 def test_requirement_submit_cannot_reopen_published_or_claimed_state(ctx, mode, status):
     requirement_submit_actor(ctx, mode)
     ctx.requirement.status = status
@@ -581,7 +583,7 @@ def test_requirement_submit_cannot_reopen_published_or_claimed_state(ctx, mode, 
     )
     assert list(ProjectInitiationRequest.objects.values()) == before_applications
     assert list(BusinessOperation.objects.values()) == before_audits
-    if status == "CLAIMED":
+    if status in {"CLAIMING", "CLAIMED"}:
         with pytest.raises(HttpError) as competing:
             services.claim_requirement(
                 ctx.other,
@@ -624,7 +626,7 @@ def test_force_only_actor_can_withdraw_another_initiators_application(ctx, clien
     settings.FEISHU_SSO_ENABLED = True
     settings.SESSION_COOKIE_SECURE = False
     grant(ctx, "view_application", "force_withdraw_application", person=ctx.other_person)
-    ctx.requirement.status = "CLAIMED"
+    ctx.requirement.status = "CLAIMING"
     ctx.requirement.save(update_fields=["status"])
     client.force_login(ctx.other)
     session = client.session
@@ -689,7 +691,7 @@ def test_direct_eligibility_does_not_turn_normal_submit_into_direct(ctx):
     reviewer(ctx, "approve_application")
     ProjectAuthorizationPolicy.objects.filter(pk=1).update(department=ctx.person.organization)
     grant(ctx, "view_application", "submit_application", "direct_create_project")
-    ctx.requirement.status = "CLAIMED"
+    ctx.requirement.status = "CLAIMING"
     ctx.requirement.save()
     result = services.submit_application(ctx.actor, ctx.application.pk, {"version": 1})
     assert result["status"] == "SUBMITTED"

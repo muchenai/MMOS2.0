@@ -22,6 +22,11 @@ describe("buildNavigation", () => {
 
     expect(serialized).toContain("项目主库");
     expect(serialized).toContain("需求列表");
+    expect(serialized).not.toContain("全部需求");
+    expect(serialized).not.toContain("可申请需求");
+    expect(serialized).not.toContain("申请中的需求");
+    expect(serialized).not.toContain("已承接需求");
+    expect(serialized).not.toContain("已下架的需求");
     expect(serialized).not.toContain("可承接需求");
     expect(serialized).not.toContain("客户管理");
   });
@@ -119,6 +124,12 @@ describe("buildNavigation", () => {
     expect(center?.children?.some((item) => item.key === "project-management")).toBe(false);
     expect(items.some((item) => item.key === "finance-management")).toBe(false);
   });
+});
+it("keeps a single sidebar requirement entry for managers", () => {
+  const items = buildNavigation({ capabilities: { ...base, manage_all_projects: true }, canReadAudit: false });
+  const entry = items.find(item => item.key === "project-center")?.children?.find(item => item.key === "/requirements");
+  expect(entry).toEqual({ key: "/requirements", label: "需求列表" });
+  expect(findNavigationLabel(items, "/requirements/applying")).toBe("需求列表");
 });
 it("requires finance viewing permission in addition to project viewing permission", () => {
   const names = (capabilities: Capabilities) => JSON.stringify(buildNavigation({ capabilities, canReadAudit: false }));
