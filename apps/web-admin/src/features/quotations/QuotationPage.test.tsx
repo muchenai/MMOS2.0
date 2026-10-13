@@ -43,6 +43,19 @@ const fillPrice = async (price = "1.123456") => {
   fireEvent.change(screen.getByRole("spinbutton", { name: "单价" }), { target: { value: price } });
 };
 
+it("focuses the current quote and separates records and related identifiers", async () => {
+  current = { ...context, latest_quote: quote, capabilities: quote.capabilities };
+  await open();
+  expect(await screen.findByRole("tab", { name: "报价内容", selected: true })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "报价项目" })).toBeInTheDocument();
+  expect(screen.getByText("保留计划")).toBeVisible();
+  expect(screen.queryByText("试标标识")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("tab", { name: "关联信息" }));
+  expect(await screen.findByText("试标标识")).toBeVisible();
+  fireEvent.click(screen.getByRole("tab", { name: "处理记录" }));
+  expect(await screen.findByRole("columnheader", { name: "操作人" })).toBeVisible();
+});
+
 it("refreshes object quotation capabilities when write authorization is revoked", async () => {
   await open();
   await screen.findByRole("button", { name: "提交项目报价" });
@@ -106,7 +119,9 @@ it("loads aggregate tabs and backend pagination", async () => {
 it("opens unquoted projects directly with real IDs and submits decimal text", async () => {
   current = { ...context, source: { ...source, requirement_pricing_method: "" } };
   const dialog = await open(); await screen.findByText("提交后生成");
+  fireEvent.click(screen.getByRole("tab", { name: "关联信息" }));
   for (const id of ["12", "REQ-3", "5", "4"]) expect(within(dialog).getByText(id, { exact: true })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("tab", { name: "报价内容" }));
   fireEvent.click(dialogButton("提交项目报价"));
   await screen.findByText("请选择计价方式"); expect(post).not.toHaveBeenCalled();
   await fillPrice();

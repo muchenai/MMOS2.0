@@ -79,13 +79,17 @@ test("quotation drafts, immutable returns, independent review and planned start 
     await drawer.getByRole("button", { name: "提交项目报价", exact: true }).scrollIntoViewIfNeeded();
     await pmPage.screenshot({ path: resolve(captures, "quotation-form-bottom.png"), fullPage: true });
     await pmPage.setViewportSize({ width: 390, height: 844 });
+    await drawer.getByRole("tab", { name: "关联信息", exact: true }).click();
     await expect(pmPage.locator(".quotation-source-grid")).toHaveCSS("grid-template-columns", /^\d+(?:\.\d+)?px$/);
+    const sourceBounds = await drawer.getByText("项目关联字段", { exact: true }).boundingBox();
+    expect(sourceBounds).not.toBeNull(); expect(sourceBounds!.x + sourceBounds!.width).toBeLessThanOrEqual(390);
+    await drawer.getByRole("tab", { name: "报价内容", exact: true }).click();
     await expect(pmPage.locator(".quotation-form-grid")).toHaveCSS("grid-template-columns", /^\d+(?:\.\d+)?px$/);
-    for (const field of [drawer.getByText("项目关联字段", { exact: true }), pmPage.getByLabel("计价方式", { exact: true }), pmPage.getByLabel("项目计划", { exact: true }), drawer.getByRole("button", { name: "提交项目报价", exact: true })]) {
+    for (const field of [pmPage.getByLabel("计价方式", { exact: true }), pmPage.getByLabel("项目计划", { exact: true }), drawer.getByRole("button", { name: "提交项目报价", exact: true })]) {
       await field.scrollIntoViewIfNeeded(); const bounds = await field.boundingBox(); expect(bounds).not.toBeNull();
       expect(bounds!.x).toBeGreaterThanOrEqual(0); expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(390);
     }
-    await drawer.getByText("项目关联字段", { exact: true }).scrollIntoViewIfNeeded();
+    await drawer.getByRole("tab", { name: "报价内容", exact: true }).scrollIntoViewIfNeeded();
     await pmPage.screenshot({ path: resolve(captures, "quotation-form-mobile.png"), fullPage: true });
     await pmPage.setViewportSize({ width: 1440, height: 1000 });
     const saved = pmPage.waitForResponse(response => response.url().endsWith("/quotations") && response.request().method() === "POST");
@@ -101,6 +105,11 @@ test("quotation drafts, immutable returns, independent review and planned start 
       expect(Number.isFinite(bounds!.height)).toBe(true);
     }
     await pmPage.getByLabel("理论利润测算表", { exact: true }).fill("https://example.com/synthetic-profit");
+    await drawer.getByRole("tab", { name: "关联信息", exact: true }).click();
+    await drawer.getByRole("tab", { name: /历史报价/ }).click();
+    await drawer.getByRole("tab", { name: "报价内容", exact: true }).click();
+    await expect(pmPage.getByLabel("单价", { exact: true })).toHaveValue("1.123456");
+    await expect(pmPage.getByLabel("项目计划", { exact: true })).toHaveValue("分两期执行的合成计划");
     const first = await submit(pmPage);
     await expect(drawer.getByText("当前报价", { exact: true })).toBeVisible();
     await expect(drawer.getByRole("button", { name: "通过报价", exact: true })).toHaveCount(0);

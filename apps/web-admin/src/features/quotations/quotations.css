@@ -9,4 +9,15 @@
 .quotation-form-wide { grid-column: 1 / -1; }
 .quotation-multiline { white-space: pre-wrap; overflow-wrap: anywhere; }
 .quotation-drawer .ant-btn:focus-visible { outline: 2px solid #2563eb; outline-offset: 3px; }
+.quotation-detail-layout { display: grid; gap: 20px; min-width: 0; }
+.quotation-detail-page .commercial-detail-body { padding: 0; border: 0; background: transparent; }
+.quotation-detail-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+.quotation-detail-heading .ant-typography { margin: 0 0 6px; overflow-wrap: anywhere; }
+.quotation-detail-heading h3 { font-size: 22px; }
+.quotation-detail-reference { display: flex; flex-wrap: wrap; gap: 10px 24px; margin-top: 20px; padding-top: 12px; border-top: 1px solid #edf0f5; color: #66758a; font-size: 13px; }
+.quotation-delivery-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; padding-top: 16px; border-top: 1px solid #edf0f5; }
+.quotation-history-detail { padding-top: 24px; margin-top: 20px; border-top: 1px solid #edf0f5; }
+.quotation-detail-layout .quotation-source-grid > div { border: 0; background: transparent; border-radius: 0; padding: 10px 0; }
+.quotation-detail-layout .ant-tabs-tabpane { min-width: 0; }
+@media (max-width: 600px) { .quotation-detail-heading { flex-direction: column; } .quotation-delivery-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 600px) { .quotation-summary, .quotation-source-grid, .quotation-form-grid { grid-template-columns: minmax(0, 1fr); } }

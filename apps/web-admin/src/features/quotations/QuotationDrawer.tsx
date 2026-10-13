@@ -1,6 +1,6 @@
 import { personName } from "../../shared/presentation/personName";
 import { useCallback, useEffect, useState } from "react";
-import { Alert, Button, Descriptions, Drawer, Space, Table, Typography } from "antd";
+import { Alert, Button, Descriptions, Drawer, Empty, Space, Table, Tabs, Typography } from "antd";
 import type { Schema } from "../projects/api";
 import { ApiError, api } from "../projects/api";
 import { ResourceState } from "../projects/ResourceState";
@@ -18,21 +18,29 @@ import { CommercialDetail } from "@mmos/ui";
 
 const actionLabels: Record<string, string> = { CREATE: "创建报价", EDIT: "修改草稿", SUBMIT: "提交报价", APPROVE: "通过报价", RETURN: "退回报价" };
 
-export function QuotationReadOnly({ quote }: { quote: Quote }) {
-  return <>
-    <Descriptions bordered column={{ xs: 1, sm: 2 }} items={[
-      { key: "id", label: "报价标识", children: quote.quote_id }, { key: "round", label: "报价轮次", children: quote.round },
-      { key: "status", label: "报价状态", children: <EnumTag domain="quotation" value={quote.status} /> }, { key: "pricing", label: "计价方式", children: quote.pricing_method || "—" },
-      { key: "price", label: "单价（CNY）", children: quote.unit_price ?? "—" }, { key: "submitted", label: "提交时间", children: formatDateTime(quote.submitted_at) },
-      { key: "plan", label: "项目计划", span: 2, children: <span className="quotation-multiline">{quote.project_plan || "—"}</span> },
-      { key: "output", label: "理论产值", children: <span className="quotation-multiline">{quote.theoretical_output || "—"}</span> },
-      { key: "profit", label: "理论利润测算表", children: safeLink(quote.profit_url) ? <Typography.Link href={quote.profit_url} target="_blank" rel="noopener noreferrer">查看测算表</Typography.Link> : quote.profit_file_id ? <Typography.Link href={`/api/v1/integrations/files/${quote.profit_file_id}/download`} target="_blank" rel="noopener noreferrer">已关联附件 #{quote.profit_file_id}</Typography.Link> : "—" },
-    ]} />
-    <Typography.Title level={5}>处理记录</Typography.Title>
-    <Table<Schema["QuotationEventOut"]> size="small" rowKey="id" dataSource={quote.events} pagination={false} scroll={{ x: 500 }} columns={[
-      { title: "时间", dataIndex: "recorded_at", render: formatDateTime }, { title: "动作", dataIndex: "action", render: (value: string) => actionLabels[value] || value }, { title: "操作人", dataIndex: "actor_name", render: personName }, { title: "原因", dataIndex: "reason" },
-    ]} />
-  </>;
+function QuotationEvents({ quote }: { quote: Quote }) {
+  return <Table<Schema["QuotationEventOut"]> size="small" rowKey="id" dataSource={quote.events} pagination={false} scroll={{ x: 500 }} columns={[
+    { title: "时间", dataIndex: "recorded_at", render: formatDateTime }, { title: "动作", dataIndex: "action", render: (value: string) => actionLabels[value] || value }, { title: "操作人", dataIndex: "actor_name", render: personName }, { title: "原因", dataIndex: "reason" },
+  ]} />;
+}
+
+export function QuotationReadOnly({ quote, compact = false }: { quote: Quote; compact?: boolean }) {
+  return <div className="quotation-readonly">
+    {!compact && <Descriptions size="small" colon={false} column={{ xs: 1, sm: 2 }} items={[
+      { key: "round", label: "报价轮次", children: `第 ${quote.round} 轮` },
+      { key: "status", label: "报价状态", children: <EnumTag domain="quotation" value={quote.status} /> },
+      { key: "price", label: "单价（CNY）", children: quote.unit_price ?? "—" },
+      { key: "pricing", label: "计价方式", children: quote.pricing_method || "—" },
+    ]} />}
+    <section className="stage-detail-section">
+      <h2>项目计划</h2><p className="stage-detail-prose">{quote.project_plan || "—"}</p>
+      <div className="quotation-delivery-grid">
+        <div><h2>理论产值</h2><p className="stage-detail-prose">{quote.theoretical_output || "—"}</p></div>
+        <div><h2>理论利润测算表</h2>{safeLink(quote.profit_url) ? <Typography.Link href={quote.profit_url} target="_blank" rel="noopener noreferrer">查看测算表</Typography.Link> : quote.profit_file_id ? <Typography.Link href={`/api/v1/integrations/files/${quote.profit_file_id}/download`} target="_blank" rel="noopener noreferrer">已关联附件 #{quote.profit_file_id}</Typography.Link> : "—"}</div>
+      </div>
+    </section>
+    {!compact && <section className="stage-detail-section"><h2>处理记录</h2><QuotationEvents quote={quote} /></section>}
+  </div>;
 }
 
 function HistoricQuote({ id, onDenied }: { id: number; onDenied: (error: Error) => void }) {
@@ -47,37 +55,63 @@ function Content({ projectId, onChanged }: { projectId: number; onChanged: () =>
     return { context, project };
   }, [projectId]), { refreshOnPermissionsChanged: true });
   const [editing, setEditing] = useState(false);
+  const [activeTab, setActiveTab] = useState("content");
   const [historyId, setHistoryId] = useState<number | null>(null);
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   const { context, project } = state.data;
   const quote = context.latest_quote;
-  const changed = () => { setEditing(false); setHistoryId(null); refreshTodos(); state.reload(); onChanged(); };
+  const changed = () => { setActiveTab("content"); setEditing(false); setHistoryId(null); refreshTodos(); state.reload(); onChanged(); };
   const canWrite = context.capabilities.can_create || context.capabilities.can_edit || context.capabilities.can_requote;
   const source = context.source;
-  return <Space orientation="vertical" size="large" style={{ width: "100%" }}>
-    <Space wrap>{canWrite && quote && quote.status !== "DRAFT" && !editing && <Button type="primary" onClick={() => { setHistoryId(null); setEditing(true); }}>提交项目报价</Button>}</Space>
-    <section aria-label="项目关联字段">
-      <Typography.Title level={5}>项目关联字段</Typography.Title>
-      <dl className="quotation-source-grid">{[
-        ["报价标识", quote?.quote_id ?? "提交后生成"], ["项目标识", source.project_id], ["项目编号", source.project_code],
-        ["需求标识", source.requirement_code || source.requirement_id], ["试标标识", source.trial_id ?? "—"], ["立项申请标识", source.initiation_id ?? "—"],
-        ["客户", source.customer_name], ["项目状态", enumLabel("project", project.status)], ["报价次数", quote?.submitted_round_count ?? 0],
-      ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+  const content = <>
+    {canWrite && (!quote || editing || quote.status === "DRAFT")
+      ? <section className="stage-detail-section"><h2>报价内容</h2><QuotationForm key={`${quote?.quote_id ?? "new"}-${quote?.version ?? 0}`} context={context} onChanged={changed} onDenied={state.deny} onCancel={quote && quote.status !== "DRAFT" ? () => setEditing(false) : undefined} /></section>
+      : quote ? <section className="stage-detail-section">
+        <h2>当前报价</h2><QuotationReadOnly quote={quote} compact />
+        <QuotationActions quote={quote} onChanged={changed} onDenied={state.deny} />
+        {quote.status === "SUCCEEDED" && project.status === "ESTABLISHED" && <ProjectLifecycle projectId={projectId} projectVersion={project.version} executionPlan={project.execution_plan} actions={project.lifecycle_actions as Schema["DeliveryAction"]["action"][]} onChanged={changed} onDenied={state.deny} />}
+      </section> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无报价内容" />}
+  </>;
+  const history = <section className="stage-detail-section">
+    <Table<Schema["QuotationHistoryOut"]> size="small" rowKey="id" pagination={false} scroll={{ x: 600 }} dataSource={context.history} columns={[
+      { title: "报价标识", dataIndex: "id" }, { title: "轮次", dataIndex: "round" }, { title: "状态", dataIndex: "status", render: (value: string) => <EnumTag domain="quotation" value={value} /> }, { title: "计价方式", dataIndex: "pricing_method" }, { title: "单价（CNY）", dataIndex: "unit_price" }, { title: "提交时间", dataIndex: "submitted_at", render: formatDateTime },
+      { title: "操作", render: (_, row) => <Button type="link" onClick={() => setHistoryId(row.id)}>查看历史</Button> },
+    ]} />
+    {historyId && <section className="quotation-history-detail" aria-label="历史报价详情"><Space><Typography.Title level={5}>历史报价详情</Typography.Title><Button onClick={() => setHistoryId(null)}>收起历史</Button></Space><HistoricQuote key={historyId} id={historyId} onDenied={state.deny} /></section>}
+  </section>;
+  return <div className="quotation-detail-layout">
+    <section className="stage-detail-summary" aria-label="报价概况">
+      <div className="quotation-detail-heading">
+        <div><Typography.Title level={3}>{source.project_name}</Typography.Title>
+          <Typography.Text type="secondary">{source.project_code} · {source.customer_name} · {source.pm_name || "—"}</Typography.Text></div>
+        {canWrite && quote && quote.status !== "DRAFT" && !editing && <Button type="primary" onClick={() => { setActiveTab("content"); setHistoryId(null); setEditing(true); }}>提交项目报价</Button>}
+      </div>
+      <Space wrap><span>报价状态</span><EnumTag domain="quotation" value={quote?.status ?? "WAITING_QUOTE"} />
+        {quote && <><span>项目状态</span><EnumTag domain="project" value={project.status} /></>}</Space>
+      <dl className="stage-detail-facts">
+        <div><dt>单价（CNY）</dt><dd>{quote?.unit_price ?? "—"}</dd></div>
+        <div><dt>计价方式</dt><dd>{quote?.pricing_method || "—"}</dd></div>
+        <div><dt>已提交报价</dt><dd>{quote?.submitted_round_count ?? 0} 次</dd></div>
+      </dl>
+      <div className="quotation-detail-reference"><span>报价标识：<span>{quote?.quote_id ?? "提交后生成"}</span></span>{quote?.submitted_at && <span>提交时间：{formatDateTime(quote.submitted_at)}</span>}</div>
     </section>
     {context.blocked_reason && <Alert type="info" showIcon title={context.blocked_reason} />}
-    {canWrite && (!quote || editing || quote.status === "DRAFT") ? <section><Typography.Title level={5}>报价内容</Typography.Title><QuotationForm key={`${quote?.quote_id ?? "new"}-${quote?.version ?? 0}`} context={context} onChanged={changed} onDenied={state.deny} onCancel={quote && quote.status !== "DRAFT" ? () => setEditing(false) : undefined} /></section> : quote && <section>
-      <Typography.Title level={5}>当前报价</Typography.Title><QuotationReadOnly quote={quote} />
-      <QuotationActions quote={quote} onChanged={changed} onDenied={state.deny} />
-      {quote.status === "SUCCEEDED" && project.status === "ESTABLISHED" && <ProjectLifecycle projectId={projectId} projectVersion={project.version} executionPlan={project.execution_plan} actions={project.lifecycle_actions as Schema["DeliveryAction"]["action"][]} onChanged={changed} onDenied={state.deny} />}
-    </section>}
-    {context.history.length > 0 && <section><Typography.Title level={5}>历史报价</Typography.Title>
-      <Table<Schema["QuotationHistoryOut"]> size="small" rowKey="id" pagination={false} scroll={{ x: 600 }} dataSource={context.history} columns={[
-        { title: "报价标识", dataIndex: "id" }, { title: "轮次", dataIndex: "round" }, { title: "状态", dataIndex: "status", render: (value: string) => <EnumTag domain="quotation" value={value} /> }, { title: "计价方式", dataIndex: "pricing_method" }, { title: "单价（CNY）", dataIndex: "unit_price" }, { title: "提交时间", dataIndex: "submitted_at", render: formatDateTime },
-        { title: "操作", render: (_, row) => <Button type="link" onClick={() => setHistoryId(row.id)}>查看历史</Button> },
+    <section className="stage-detail-tabs" aria-label="报价资料">
+      <Tabs activeKey={activeTab} onChange={setActiveTab} tabBarGutter={16} items={[
+        { key: "content", label: "报价内容", children: content },
+        { key: "events", label: "处理记录", children: <section className="stage-detail-section">{quote ? <QuotationEvents quote={quote} /> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无处理记录" />}</section> },
+        { key: "history", label: `历史报价（${context.history.length}）`, children: history },
+        { key: "source", label: "关联信息", children: <section className="stage-detail-section" aria-label="项目关联字段">
+          <h2>项目关联字段</h2>
+          <dl className="quotation-source-grid">{[
+            ["项目标识", source.project_id], ["项目编号", source.project_code], ["需求标识", source.requirement_code || source.requirement_id],
+            ["试标标识", source.trial_id ?? "—"], ["立项申请标识", source.initiation_id ?? "—"], ["客户", source.customer_name], ["项目状态", enumLabel("project", project.status)],
+          ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+        </section> },
       ]} />
-      {historyId && <section aria-label="历史报价详情"><Space><Typography.Title level={5}>历史报价详情</Typography.Title><Button onClick={() => setHistoryId(null)}>收起历史</Button></Space><HistoricQuote key={historyId} id={historyId} onDenied={state.deny} /></section>}
-    </section>}
-  </Space>;
+    </section>
+  </div>;
+
 }
 
 export function QuotationDrawer({ projectId, onClose, onChanged }: { projectId: number; onClose: () => void; onChanged: () => void }) {
@@ -85,5 +119,5 @@ export function QuotationDrawer({ projectId, onClose, onChanged }: { projectId: 
 }
 
 export function QuotationDetailPage({ projectId, onClose }: { projectId: number; onClose: () => void }) {
-  return <CommercialDetail title="项目报价" onBack={onClose}><Content key={projectId} projectId={projectId} onChanged={() => {}} /></CommercialDetail>;
+  return <div className="quotation-detail-page"><CommercialDetail title="项目报价" onBack={onClose}><Content key={projectId} projectId={projectId} onChanged={() => {}} /></CommercialDetail></div>;
 }

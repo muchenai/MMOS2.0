@@ -182,7 +182,7 @@ it.each(["/trials", "/trials/12"])("routes %s through the business pages", async
   if (path === "/trials")
     expect(await screen.findByText("合成试标项目", {}, { timeout: 30_000 })).toBeInTheDocument();
   else
-    expect(await screen.findByText("复核后更正", {}, { timeout: 30_000 })).toBeInTheDocument();
+    expect(await screen.findByRole("tab", { name: "失败复盘", selected: true }, { timeout: 30_000 })).toBeInTheDocument();
 }, 60_000);
 
 it("requests the next server page", async () => {
@@ -265,8 +265,11 @@ it("shows only the project trial GET detail and its revision history", async () 
   get.mockResolvedValue(ok(trial));
   render(<TrialDetail id={12} navigate={vi.fn()} />);
 
+  expect(await screen.findByText("增加样本预检")).toBeInTheDocument();
+  expect(screen.queryByText("复核后更正")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("tab", { name: /结果历史/ }));
   expect(await screen.findByText("复核后更正")).toBeInTheDocument();
-  expect(screen.getAllByText("扩充训练样本")).toHaveLength(2);
+  expect(screen.getByText("扩充训练样本")).toBeInTheDocument();
   expect(screen.getByText("试标失败")).toBeInTheDocument();
   expect(screen.getByText("试标失败").closest(".erp-value-tag")).not.toBeNull();
   expect(get).toHaveBeenCalledTimes(1);
@@ -335,6 +338,7 @@ it.each([403, 404, 500])("clears old detail when a newly opened trial returns %s
   });
   const { rerender } = render(<TrialDetail id={12} navigate={vi.fn()} />);
 
+  fireEvent.click(await screen.findByRole("tab", { name: /结果历史/ }));
   expect(await screen.findByText("复核后更正")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "刷新试标" })).not.toBeInTheDocument();
   rerender(<TrialDetail id={13} navigate={vi.fn()} />);
