@@ -11162,7 +11162,7 @@ export interface operations {
                 search?: string;
                 offset?: number;
                 limit?: number;
-                status?: ("DRAFT" | "INCOMPLETE" | "AVAILABLE" | "CLAIMED" | "OFFLINE") | null;
+                status?: ("DRAFT" | "INCOMPLETE" | "AVAILABLE" | "CLAIMING" | "CLAIMED" | "OFFLINE") | null;
             };
             header?: never;
             path?: never;

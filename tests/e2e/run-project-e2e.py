@@ -56,9 +56,7 @@ def seed(fixtures):
     from django.conf import settings
     from django.contrib.auth.models import Group, Permission
     from django.test import Client
-
     from django.utils import timezone
-
     from modules.hr.models import EmploymentAssignment, Person
     from modules.iam.models import (
         AuthorizationBinding,
@@ -72,11 +70,57 @@ def seed(fixtures):
         link_person,
         provision_access,
     )
-    from modules.organization.services import save_organization, save_position
+    from modules.organization.models import Organization, Position
 
     database = settings.DATABASES["default"]["NAME"]
     if not re.fullmatch(r"erp_e2e_[0-9a-f]{32}", database) or fixtures.parent.name != database:
         raise RuntimeError("Seeding requires this runner's exact owned database")
+
+    # Owned database fixture, not a production bootstrap or an authorization bypass.
+    company = Organization.objects.create(
+        organization_code="SYNTH-COMPANY",
+        organization_name="合成公司",
+        organization_type="COMPANY",
+    )
+    department = Organization.objects.create(
+        organization_code="SYNTH-PMO",
+        organization_name="合成PMO经营治理办公室",
+        company=company,
+        parent=company,
+    )
+    staff_department = Organization.objects.create(
+        organization_code="SYNTH-STAFF",
+        organization_name="合成业务部门",
+        company=company,
+        parent=company,
+    )
+    position = Position.objects.create(
+        position_code="SYNTH-POSITION",
+        position_name="合成治理专员",
+        company=company,
+    )
+
+    def ready_person(number, name, *, pmo=False):
+        row = Person.objects.create(
+            employee_no=number,
+            name=name,
+            company=company,
+            organization=department if pmo else staff_department,
+            position=position,
+            employment_status="EMPLOYED",
+            assignment_version=1,
+        )
+        EmploymentAssignment.objects.create(
+            person=row,
+            company=company,
+            organization=row.organization,
+            position=position,
+            employment_type=row.employment_type,
+            job_level=row.job_level,
+            effective_from=timezone.localdate(),
+            change_reason="隔离验收库中的明确任职",
+        )
+        return row
 
     roles = {
         "admin": ("合成管理员", "ERP Project Administrator"),
@@ -127,7 +171,7 @@ def seed(fixtures):
             open_id=f"synthetic-open-{role}",
             employee_no=number,
         )
-        person = Person.objects.create(employee_no=number, name=name)
+        person = ready_person(number, name, pmo=role == "pmo")
         link_person(administrator, user_id=grant.user.pk, person_id=person.pk)
         # Model an existing historical role, not a person's permission snapshot.
         # The ordinary GRANULAR UI recipient has no overlapping converted source.
@@ -192,41 +236,13 @@ def seed(fixtures):
             },
         }
     policy_admin = User.objects.get(pk=output["permission_admin"]["user_id"])
-    department = save_organization(
-        policy_admin,
-        {
-            "organization_name": "合成PMO经营治理办公室",
-            "parent_id": None,
-            "status": "ACTIVE",
-        },
-    )
-    position = save_position(
-        policy_admin,
-        {
-            "position_name": "合成治理专员",
-            "organization_id": department.pk,
-            "status": "ACTIVE",
-        },
-    )
-    # 明确的历史项目资格 fixture，不调用已退役的无版本任职命令。
-    pmo_person = Person.objects.get(pk=output["pmo"]["person_id"])
-    pmo_person.organization, pmo_person.position = department, position
-    pmo_person.save(update_fields=["organization", "position"])
-    EmploymentAssignment.objects.create(
-        person=pmo_person,
-        organization=department,
-        position=position,
-        effective_from=timezone.localdate(),
-        changed_by=policy_admin,
-        change_reason="隔离验收数据库中的PMO任职",
-    )
     pmo_role = RoleProfile.objects.create(group=Group.objects.create(name="合成PMO角色"))
     initialize_pmo_policy(department_id=department.pk, role_id=pmo_role.pk, actor=policy_admin)
     output["pmo"]["role_id"] = pmo_role.pk
     output["pmo"]["department_id"] = department.pk
     # Historical V1 must be exercised without downgrading a newly created V2 project.
     # Role selection fixtures exist only in the runner-owned disposable database.
-    Person.objects.create(employee_no="ROLE-E2E", name="合成角色人员", employment_status="EMPLOYED")
+    ready_person("ROLE-E2E", "合成角色人员")
     # This fixture exists only in the runner-owned disposable database.
     from modules.annotation.models import (
         Customer,
@@ -315,7 +331,12 @@ def seed(fixtures):
 
         preview = preview_permission_conversion(policy_admin)
         assert not preview["blocked_reasons"], preview["blocked_reasons"]
-        assert not preview["pending_integrations"]
+        # 仅未映射的独立新动作仍待接入；公开转换服务继续自行阻止未接入映射目标。
+        assert set(preview["pending_integrations"]) == {
+            "integration.confirm_writeback",
+            "integration.retry_sync",
+            "integration.view_approval_events",
+        }
         converted = apply_permission_conversion(
             policy_admin,
             preview_token=preview["preview_token"],
@@ -411,7 +432,6 @@ def main(mode, arguments):
 
         call_command("migrate", interactive=False, verbosity=0)
         from django.contrib.auth.models import Group, Permission
-
         from modules.iam.models import (
             AuthorizationBinding,
             BusinessPermissionCutover,
@@ -422,7 +442,7 @@ def main(mode, arguments):
         from modules.iam.use_cases.permission_conversion import converter_coverage
 
         assert BusinessPermissionCutover.objects.get(pk=1).mode == "LEGACY"
-        assert len(BUSINESS_CATALOG) == 90
+        assert len(BUSINESS_CATALOG) == 98
         coverage = converter_coverage()
         assert not coverage["missing_operations"]
         assert len(coverage["implemented_operations"]) == 86
@@ -431,11 +451,27 @@ def main(mode, arguments):
             "organization.create_company",
             "organization.edit_company",
             "organization.set_company_status",
+            "integration.view_sync",
+            "integration.manage_mapping",
+            "integration.preview_sync",
+            "integration.confirm_import",
+            "integration.confirm_writeback",
+            "integration.retry_sync",
+            "integration.view_approval_events",
+            "iam.provision_directory_accounts",
         }
         assert set(coverage["implemented_operations"]) | set(
             coverage["manual_only_operations"]
         ) == set(BUSINESS_CATALOG)
-        assert all(row.integration_status == "integrated" for row in BUSINESS_CATALOG.values())
+        pending = {
+            "integration.confirm_writeback",
+            "integration.retry_sync",
+            "integration.view_approval_events",
+        }
+        assert all(
+            row.integration_status == ("pending" if code in pending else "integrated")
+            for code, row in BUSINESS_CATALOG.items()
+        )
         assert all(
             Permission.objects.filter(
                 content_type__app_label=code.split(".")[0], codename=code.split(".")[1]
@@ -451,7 +487,7 @@ def main(mode, arguments):
             == 0
         )
         print(
-            "Fresh migrated origin: default LEGACY, exact business catalog 90 (4 manual-only), "
+            "Fresh migrated origin: default LEGACY, exact catalog 98 (12 manual-only, 3 pending), "
             "no generated roles/bindings/scopes",
             flush=True,
         )

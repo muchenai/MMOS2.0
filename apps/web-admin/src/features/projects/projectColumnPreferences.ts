@@ -6,7 +6,7 @@ export const defaultProjectColumnKeys = [
 
 export type ProjectColumnKey = (typeof defaultProjectColumnKeys)[number];
 
-const required = new Set<ProjectColumnKey>(["project_code", "project_name", "phase"]);
+const required = new Set<ProjectColumnKey>(["project_code", "project_name"]);
 const storageKey = (userId: number) => `erp.project-columns.v1.${userId}`;
 
 function normalize(keys: readonly string[]): ProjectColumnKey[] {

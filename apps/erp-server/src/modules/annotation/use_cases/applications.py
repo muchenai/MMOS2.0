@@ -268,7 +268,7 @@ def claim_requirement(actor, requirement_id, data):
         )
     except IntegrityError:
         raise HttpError(409, "需求已被其他 PM 承接") from None
-    requirement.status = "CLAIMED"
+    requirement.status = "CLAIMING"
     requirement.version += 1
     requirement.save(update_fields=["status", "version", "updated_at"])
     record_business_operation(
@@ -651,7 +651,8 @@ def _withdraw_locked(actor, application, data):
     application.status = "WITHDRAWN"
     application.version += 1
     application.save(update_fields=["status", "version", "updated_at"])
-    if requirement.status == "CLAIMED":
+    before_status = requirement.status
+    if requirement.status == "CLAIMING":
         requirement.status = "AVAILABLE"
         requirement.version += 1
         requirement.save(update_fields=["status", "version", "updated_at"])
@@ -661,7 +662,7 @@ def _withdraw_locked(actor, application, data):
         action="requirement.withdrawn",
         object_type="requirement",
         object_id=requirement.pk,
-        before={"status": "CLAIMED"},
+        before={"status": before_status},
         after={"status": requirement.status, "application_id": application.pk},
         reason=payload["reason"],
     )

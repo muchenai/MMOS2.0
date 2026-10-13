@@ -55,7 +55,7 @@ test("project stage dots navigate by mouse and keyboard, preserve context and su
   await trial.focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/trials\/12$/);
-  await expect(page.getByRole("heading", { name: "试标详情 · 项目 12" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "试标详情", exact: true })).toBeVisible();
   await page.goBack();
   await page.setViewportSize({ width: 390, height: 844 });
   await row.getByRole("link", { name: /结算/ }).scrollIntoViewIfNeeded();

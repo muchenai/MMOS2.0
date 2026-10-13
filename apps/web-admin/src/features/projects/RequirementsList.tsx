@@ -1,14 +1,15 @@
 import { useCallback, useState } from "react";
 import { Alert, Button, Input, Select, Table } from "antd";
-import { EntityListPage, FilterPanel, ProjectNameCell } from "@mmos/ui";
+import { CommercialWorkbench, ProjectNameCell } from "@mmos/ui";
 import { FileTextOutlined } from "@ant-design/icons";
-import { api, type Schema } from "./api";
+import { api, type RequirementQuery, type Schema } from "./api";
 import { ResourceState } from "./ResourceState";
 import { useMutation, useResource } from "./useResource";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import { enumLabel } from "../../shared/presentation/enumPresentation";
 import { CodeValue, DateTimeValue } from "../../shared/presentation/DataValue";
 import { RequirementTableLoading } from "./RequirementListLoading";
+import { requirementSections } from "./requirementSections";
 
 export function RequirementsList({
   navigate,
@@ -16,30 +17,35 @@ export function RequirementsList({
   title = "需求列表",
   canCreate = !readOnly,
   canClaim = readOnly,
+  fixedStatus,
+  canViewApplications = true,
 }: {
   navigate: (path: string) => void;
   readOnly?: boolean;
   title?: string;
   canCreate?: boolean;
   canClaim?: boolean;
+  fixedStatus?: RequirementQuery["status"];
+  canViewApplications?: boolean;
 }) {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
-  const [status, setStatus] = useState<"ALL" | "DRAFT" | "INCOMPLETE" | "AVAILABLE" | "CLAIMED" | "OFFLINE">(readOnly ? "AVAILABLE" : "ALL");
+  const [status, setStatus] = useState<"ALL" | NonNullable<RequirementQuery["status"]>>("ALL");
   const claimMutation = useMutation();
   const loader = useCallback(
     (signal: AbortSignal) =>
       api.requirements(
-        { search, offset: (page - 1) * 20, limit: 20, status: status === "ALL" ? undefined : status },
+        { search, offset: (page - 1) * 20, limit: 20, status: fixedStatus ?? (status === "ALL" ? undefined : status) },
         signal,
       ),
-    [search, page, status],
+    [search, page, status, fixedStatus],
   );
   const state = useResource(loader);
   return (
-    <EntityListPage
-      variant="commercial"
+    <CommercialWorkbench
       title={title}
+      description="查看可申请需求、承接申请进度与下架记录。"
+      stats={[]}
       actions={
         canCreate && (
           <Button type="primary" onClick={() => navigate("/requirements/new")}>
@@ -47,9 +53,8 @@ export function RequirementsList({
           </Button>
         )
       }
-    >
-      <FilterPanel>
-        {!readOnly && <Select
+      toolbar={<>
+        {!readOnly && !fixedStatus && <Select
           aria-label="需求状态"
           value={status}
           style={{ minWidth: 160 }}
@@ -62,6 +67,7 @@ export function RequirementsList({
             { value: "DRAFT", label: enumLabel("requirement", "DRAFT") },
             { value: "INCOMPLETE", label: enumLabel("requirement", "INCOMPLETE") },
             { value: "AVAILABLE", label: enumLabel("requirement", "AVAILABLE") },
+            { value: "CLAIMING", label: enumLabel("requirement", "CLAIMING") },
             { value: "CLAIMED", label: enumLabel("requirement", "CLAIMED") },
             { value: "OFFLINE", label: enumLabel("requirement", "OFFLINE") },
           ]}
@@ -76,7 +82,15 @@ export function RequirementsList({
           }}
         />
 
-      </FilterPanel>
+      </>}
+      tabs={{
+        activeKey: requirementSections.find(section => section.status === fixedStatus)?.path ?? "/requirements",
+        onChange: navigate,
+        items: requirementSections.filter(section => (section.status !== "OFFLINE" || !readOnly)
+          && (!["CLAIMING", "CLAIMED"].includes(section.status ?? "") || !readOnly || canViewApplications))
+          .map(section => ({ key: section.path, label: section.label })),
+      }}
+    >
       {!state.data ? (
         state.loading ? <RequirementTableLoading readOnly={readOnly} /> :
         <ResourceState error={state.error} reload={state.reload} />
@@ -163,7 +177,7 @@ export function RequirementsList({
       {claimMutation.error && (
         <Alert type="error" title={claimMutation.error.message} />
       )}
-    </EntityListPage>
+    </CommercialWorkbench>
   );
 }
 import { clickableRow } from "@mmos/ui";

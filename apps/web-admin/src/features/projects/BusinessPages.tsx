@@ -5,6 +5,7 @@ import type { Capabilities } from "./api";
 import { canViewRequirements, hasBusinessAccess } from "./permissions";
 import { projectStages } from "./projectStages";
 import { RequirementsListLoading } from "./RequirementListLoading";
+import { requirementSection } from "./requirementSections";
 
 const ProjectList = lazy(() => import("./ProjectList").then((module) => ({ default: module.ProjectList })));
 const ProjectDetail = lazy(() => import("./ProjectDetail").then((module) => ({ default: module.ProjectDetail })));
@@ -32,8 +33,9 @@ type BusinessPagesProps = {
 };
 
 export default function BusinessPages(props: BusinessPagesProps) {
-  return <Suspense fallback={props.path === "/requirements"
-    ? <RequirementsListLoading readOnly={!props.capabilities.manage_all_projects} />
+  const section = requirementSection(props.path);
+  return <Suspense fallback={section
+    ? <RequirementsListLoading readOnly={!hasBusinessAccess(props.capabilities, "annotation.view_all_requirements")} fixedStatus={section.status} />
     : <PageState state="loading" />}>
     <BusinessRoute {...props} />
   </Suspense>;
@@ -54,14 +56,20 @@ function BusinessRoute({
     return <MasterDataPage key="customers" kind="customers" />;
   if (path === "/person-links" && capabilities.manage_person_links)
     return <PersonLinksPage capabilities={capabilities} />;
-  if (path === "/requirements" && canViewRequirements(capabilities))
+  const section = requirementSection(path);
+  if (section && canViewRequirements(capabilities)
+    && (section.status !== "OFFLINE" || can("annotation.view_all_requirements"))
+    && (!["CLAIMING", "CLAIMED"].includes(section.status ?? "") || can("annotation.view_all_requirements") || can("annotation.view_application")))
     return (
       <RequirementsList
+        key={path}
         navigate={navigate}
         readOnly={!can("annotation.view_all_requirements")}
         canCreate={can("annotation.create_requirement")}
         canClaim={can("annotation.claim_requirement")}
         title="需求列表"
+        fixedStatus={section.status}
+        canViewApplications={can("annotation.view_application")}
       />
     );
   if (path === "/applications" && can("annotation.view_application"))

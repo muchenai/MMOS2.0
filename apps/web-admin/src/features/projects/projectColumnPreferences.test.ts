@@ -3,12 +3,13 @@ import { defaultProjectColumnKeys, readProjectColumns, saveProjectColumns } from
 
 beforeEach(() => localStorage.clear());
 
-it("keeps identifier and phase columns while saving only selected fields for one user", () => {
+it("keeps only identifier columns required while saving selected fields for one user", () => {
   expect(saveProjectColumns(7, ["customer_name", "project_code", "unknown", "customer_name"])).toEqual([
-    "project_code", "project_name", "customer_name", "phase",
+    "project_code", "project_name", "customer_name",
   ]);
-  expect(readProjectColumns(7)).toEqual(["project_code", "project_name", "customer_name", "phase"]);
+  expect(readProjectColumns(7)).toEqual(["project_code", "project_name", "customer_name"]);
   expect(readProjectColumns(8)).toEqual(defaultProjectColumnKeys);
+  expect(readProjectColumns(8)).toContain("phase");
 });
 
 it("uses the default columns when a stored preference is malformed", () => {

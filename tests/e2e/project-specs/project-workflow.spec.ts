@@ -41,12 +41,11 @@ async function readAfter(page: Page, label: string, path: string | RegExp, actio
   const onFailed = (request: Request) => { if (watched.has(request)) log(request, "failed"); };
   page.on("request", onStart); page.on("requestfinished", onFinished); page.on("requestfailed", onFailed);
   // Bind completion to a new UI-triggered request, not an old in-flight response.
-  const completed = page.waitForRequest(matches).then(async request => {
-    const response = await request.response();
-    expect(response, `${label}: missing response`).not.toBeNull();
-    expect(await response!.finished(), `${label}: transfer failed`).toBeNull();
-    const body = await response!.json();
-    expect(response!.status(), `${label}: completed response status`).toBe(status);
+  const completed = page.waitForResponse(async response =>
+    matches(response.request()) && watched.has(response.request()) && await response.finished() === null,
+  ).then(async response => {
+    const body = await response.json();
+    expect(response.status(), `${label}: completed response status`).toBe(status);
     return body;
   });
   try {
@@ -96,10 +95,10 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
     await readAfter(pmo.page, "created-requirement", /^\/api\/v1\/annotation-projects\/requirements\/\d+$/,
       () => pmo.page.getByRole("button", { name: "创建需求", exact: true }).click());
     await expect(pmo.page).toHaveURL(/\/requirements\/\d+$/);
-    const originalSource = pmo.page.getByRole("button", { name: "原始需求文字", exact: true });
-    await expect(originalSource).toHaveAttribute("aria-expanded", "false");
+    const originalSource = pmo.page.getByRole("tab", { name: "原始需求", exact: true });
+    await expect(originalSource).toHaveAttribute("aria-selected", "false");
     await originalSource.click();
-    await expect(originalSource).toHaveAttribute("aria-expanded", "true");
+    await expect(originalSource).toHaveAttribute("aria-selected", "true");
     await expect(pmo.page.getByText(sourceText, { exact: true })).toBeVisible();
     await expect(pmo.page.getByText(/需求 ID REQ-SYNTH-001/)).toBeVisible();
     await expect(pmo.page.getByRole("region", { name: "需求概况", exact: true }).getByText("计件", { exact: true })).toBeVisible();
@@ -108,9 +107,9 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
     await readAfter(pmo.page, "saved-requirement", /^\/api\/v1\/annotation-projects\/requirements\/\d+$/,
       () => pmo.page.getByRole("button", { name: "保存需求", exact: true }).click());
     await expect(pmo.page.getByRole("region", { name: "需求概况", exact: true }).getByText("包月", { exact: true })).toBeVisible();
-    await expect(originalSource).toHaveAttribute("aria-expanded", "false");
+    await expect(originalSource).toHaveAttribute("aria-selected", "false");
     await originalSource.click();
-    await expect(originalSource).toHaveAttribute("aria-expanded", "true");
+    await expect(originalSource).toHaveAttribute("aria-selected", "true");
     await expect(pmo.page.getByText(sourceText, { exact: true })).toBeVisible();
     await readAfter(pmo.page, "requirement-list", `${base}requirements`, () => pmo.page.goto("/requirements"));
     await expect(pmo.page.getByRole("row", { name: /合成语料需求/ })).toContainText("REQ-SYNTH-001");
@@ -500,7 +499,7 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
       0,
     );
   } finally {
-    await Promise.all(
+    await Promise.allSettled(
       [admin, pmo, pm1, pm2, outsider].map(({ context }) => context.close()),
     );
   }
@@ -571,10 +570,10 @@ test("PM starts an editing application from a separate available requirement", a
     await pmo.page.getByRole("button", { name: "创建需求", exact: true }).click();
     await expect(pmo.page).toHaveURL(/\/requirements\/\d+$/);
     const requirementId = Number(new URL(pmo.page.url()).pathname.split("/").pop());
-    const originalSource = pmo.page.getByRole("button", { name: "原始需求文字", exact: true });
-    await expect(originalSource).toHaveAttribute("aria-expanded", "false");
+    const originalSource = pmo.page.getByRole("tab", { name: "原始需求", exact: true });
+    await expect(originalSource).toHaveAttribute("aria-selected", "false");
     await originalSource.click();
-    await expect(originalSource).toHaveAttribute("aria-expanded", "true");
+    await expect(originalSource).toHaveAttribute("aria-selected", "true");
     await expect(pmo.page.getByText(source, { exact: true })).toBeVisible();
     const submitted = pmo.page.waitForResponse((response) =>
       response.url().endsWith(`/requirements/${requirementId}/submit`) &&
@@ -590,6 +589,7 @@ test("PM starts an editing application from a separate available requirement", a
     await expect(pm.page.locator("#page-title")).toContainText("合成申请需求");
     await expect(pm.page.getByText(source, { exact: true })).toHaveCount(0);
     await expect(pm.page.getByText("原始需求文字", { exact: true })).toHaveCount(0);
+    await expect(pm.page.getByRole("tab", { name: "原始需求", exact: true })).toHaveCount(0);
     await expect(pm.page.getByRole("button", { name: "编辑需求" })).toHaveCount(0);
     await expect(pm.page.getByRole("button", { name: "提交校验" })).toHaveCount(0);
     const claimed = pm.page.waitForResponse((response) =>

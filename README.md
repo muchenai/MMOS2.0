@@ -182,7 +182,7 @@ docker compose --env-file .env -f deploy/compose/compose.yaml -f deploy/compose/
 不要将测试连接指向生产。Playwright 默认自动启动 Django:18080 与 Vite:4173；
 设置 `E2E_BASE_URL` 时使用已有部署，不另启动进程。
 
-`pnpm test:e2e:project` 是独立的本地业务验收：连接本机 PostgreSQL 18 的维护库 `postgres`，创建随机命名的 `erp_e2e_<UUID>` 空库，完整迁移并离线构造合成 SSO 身份、数据库 Session 和角色；启动独立随机端口的 Django/Vite（拒绝占用 4175），通过真实页面表单读写 ERP。不会迁移 `POSTGRES_DB` 指向的原库，也不调用真实飞书/TOS。需要数据库账号具备建库/删库权限；连接参数取 `POSTGRES_USER/PASSWORD/HOST/PORT`，默认与本地开发配置一致。当前组织重构分支中该脚本仍含旧权限数量和旧组织夹具，待最终回归适配；不能把同步中心验收通过视为此脚本已通过。
+`pnpm test:e2e:project` 是独立的本地业务验收：连接本机 PostgreSQL 18 的维护库 `postgres`，创建随机命名的 `erp_e2e_<UUID>` 空库，完整迁移并离线构造合成 SSO 身份、数据库 Session 和角色；启动独立随机端口的 Django/Vite（拒绝占用 4175），通过真实页面表单读写 ERP。不会迁移 `POSTGRES_DB` 指向的原库，也不调用真实飞书/TOS。需要数据库账号具备建库/删库权限；连接参数取 `POSTGRES_USER/PASSWORD/HOST/PORT`，默认与本地开发配置一致。组织重构合并验收已适配公司/主任职夹具及权限目录，分别通过 LEGACY 13 项、GRANULAR 22 项；细粒度模式仍执行真实签名权限转换，不为待实现的同步操作隐式授权。验收记录见[远端合并验收](docs/runbooks/organization-sync-merge-2026-10-13.md)。
 
 `pnpm test:e2e:sync` 使用 Pytest-owned 随机 PostgreSQL、随机 Django/Vite 端口和 Playwright 验收统一同步中心。差异预览→确认业务导入→ERP 权威切换→独立账号确认通过真实 ERP HTTP；只在外部飞书 HTTP、缓存和队列边界使用测试替身，不代表真实飞书/Redis/Celery Worker 验收。需要本地 PostgreSQL 18 和已安装 Chromium。配置路径可通过 `--env-file <本地路径>` 指定，详情见[同步升级说明](docs/runbooks/organization-personnel-upgrade.md#27-统一飞书同步中心2026-10-12隔离开发)。
 

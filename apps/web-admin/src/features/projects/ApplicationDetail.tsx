@@ -115,6 +115,7 @@ export function ApplicationDetail({ id, navigate }: { id: number; navigate: (pat
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
       <Typography.Paragraph type="secondary" className="application-form-hint">
         从需求带入的字段可在申请中调整；调整不会修改原需求。带 * 的字段在提交时必填。
+        {editable && !application.can_submit && !application.can_direct_initiate && " 补齐后点击“保存并继续”，系统将根据资料和权限显示可用的立项操作。"}
       </Typography.Paragraph>
       <Form<ApplicationFields>
         className="application-detail-form"
@@ -126,15 +127,15 @@ export function ApplicationDetail({ id, navigate }: { id: number; navigate: (pat
       >
         <div className="application-fields-grid">
           {textFields.slice(0, 2).map(({ name, label, required }) => (
-            <Form.Item key={name} name={name} label={label} rules={required ? [{ required: true, whitespace: true }] : undefined}><Input /></Form.Item>
+            <Form.Item key={name} name={name} label={label} rules={required ? [{ required: true, whitespace: true, message: `请填写${label}` }] : undefined}><Input /></Form.Item>
           ))}
-          {editable ? <Form.Item name="customer_id" label="客户" rules={[{ required: true }]}>
+          {editable ? <Form.Item name="customer_id" label="客户" rules={[{ required: true, message: "请选择客户" }]}>
             <RemoteSelect kind="customers" initialLabel={String(snapshot.customer_name ?? "")} disabled={mutation.pending} />
           </Form.Item> : <Form.Item label="客户"><Input value={String(snapshot.customer_name ?? (snapshot.customer_id ? `客户 #${snapshot.customer_id}` : "—"))} disabled /></Form.Item>}
           {textFields.slice(2, 4).map(({ name, label, required }) => (
-            <Form.Item key={name} name={name} label={label} rules={required ? [{ required: true, whitespace: true }] : undefined}><Input /></Form.Item>
+            <Form.Item key={name} name={name} label={label} rules={required ? [{ required: true, whitespace: true, message: `请填写${label}` }] : undefined}><Input /></Form.Item>
           ))}
-          <Form.Item name="start_date" label="起始日期" rules={[{ required: true }]}><Input type="date" /></Form.Item>
+          <Form.Item name="start_date" label="起始日期" rules={[{ required: true, message: "请选择起始日期" }]}><Input type="date" /></Form.Item>
           {textFields.slice(4, 6).map(({ name, label, required }) => (
             <Form.Item key={name} name={name} label={label} rules={name === "security_level" ? [{ validator: (_, value) => !value || securityOptions.some((option) => option.value === value) ? Promise.resolve() : Promise.reject(new Error("请选择 L1、L2、L3 或 L4")) }] : required ? [{ required: true, whitespace: true }] : undefined}>{name === "security_level" ? <Select allowClear options={securityOptions} placeholder="请选择密级" /> : <Input />}</Form.Item>
           ))}
@@ -145,9 +146,13 @@ export function ApplicationDetail({ id, navigate }: { id: number; navigate: (pat
           ))}
           <Form.Item name="project_tag" label="项目标记"><Input /></Form.Item>
         </div>
-        {editable && <Button loading={mutation.pending} onClick={() => void mutation.run(
-          () => save(form.getFieldsValue()), state.reload,
-        )}>保存草稿</Button>}
+        {editable && <Space wrap>
+          {!application.can_submit && !application.can_direct_initiate && <Button type="primary" loading={mutation.pending}
+            onClick={() => void form.validateFields().then(values => mutation.run(() => save(values), state.reload)).catch(() => undefined)}>保存并继续</Button>}
+          <Button loading={mutation.pending} onClick={() => void mutation.run(
+            () => save(form.getFieldsValue()), state.reload,
+          )}>保存草稿</Button>
+        </Space>}
       </Form>
     </ObjectDetailPage>
   );

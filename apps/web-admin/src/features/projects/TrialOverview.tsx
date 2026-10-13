@@ -1,0 +1,70 @@
+import { Collapse, Descriptions, Empty, Space, Tabs, Typography } from "antd";
+import type { Schema } from "./api";
+import { safeLink } from "./fieldDefinitions";
+import { DateTimeValue } from "../../shared/presentation/DataValue";
+import { EnumTag } from "../../shared/presentation/EnumTag";
+import { personName } from "../../shared/presentation/personName";
+
+const material = (url: string) => url && safeLink(url)
+  ? <Typography.Link href={url} target="_blank" rel="noopener noreferrer">查看复盘资料</Typography.Link> : url || "—";
+
+export function TrialOverview({ trial }: { trial: Schema["TrialOut"] }) {
+  return <>
+    <section className="stage-detail-summary" aria-label="试标概况">
+      <Space wrap><span>试标状态</span><EnumTag domain="trial" value={trial.status} />
+        <span>项目状态</span><EnumTag domain="project" value={trial.project_status} /></Space>
+      <dl className="stage-detail-facts">
+        <div><dt>当前结果</dt><dd><EnumTag domain="trialResult" value={trial.result} /></dd></div>
+        <div><dt>开始时间</dt><dd><DateTimeValue value={trial.started_at} /></dd></div>
+        <div><dt>首次登记时间</dt><dd><DateTimeValue value={trial.first_result_at} /></dd></div>
+      </dl>
+    </section>
+    <section className="stage-detail-tabs" aria-label="试标资料">
+      <Tabs defaultActiveKey={trial.result === "FAILURE" ? "review" : "overview"} destroyOnHidden items={[
+        { key: "overview", label: "试标信息", children: <section className="stage-detail-section">
+          <h2>试标记录</h2>
+          <Descriptions size="small" colon={false} column={{ xs: 1, sm: 2, lg: 3 }} items={[
+            { key: "id", label: "试标编号", children: trial.trial_id },
+            { key: "project", label: "项目 ID", children: trial.project_id },
+            { key: "version", label: "记录版本", children: trial.version },
+            { key: "completed", label: "复盘完成时间", children: <DateTimeValue value={trial.retrospective_completed_at} /> },
+          ]} />
+        </section> },
+        { key: "review", label: "失败复盘", children: <section className="stage-detail-section">
+          {trial.result !== "FAILURE" && !trial.failure_reason && !trial.retrospective_content
+            ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无失败复盘内容" />
+            : <>
+              <h2>失败原因</h2><p className="stage-detail-prose">{trial.failure_reason || "—"}</p>
+              <h2>失败复盘内容</h2><p className="stage-detail-prose">{trial.retrospective_content || "—"}</p>
+              <Descriptions size="small" colon={false} column={{ xs: 1, sm: 2 }} items={[
+                { key: "material", label: "复盘资料", children: material(trial.material_url) },
+                { key: "completed", label: "复盘完成时间", children: <DateTimeValue value={trial.retrospective_completed_at} /> },
+              ]} />
+            </>}
+          {(trial.lessons_learned || trial.improvement_actions) && <Collapse ghost items={[{
+            key: "legacy", label: "历史经验与改进", children: <Descriptions column={1} items={[
+              { key: "lessons", label: "经验教训", children: <span className="stage-detail-prose">{trial.lessons_learned || "—"}</span> },
+              { key: "actions", label: "改进措施", children: <span className="stage-detail-prose">{trial.improvement_actions || "—"}</span> },
+            ]} />,
+          }]} />}
+        </section> },
+        { key: "history", label: `结果历史（${trial.revisions.length}）`, children: <section className="stage-detail-section">
+          {!trial.revisions.length ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无结果修订记录" /> :
+            <Collapse defaultActiveKey={[String(trial.revisions.at(-1)?.revision)]} items={trial.revisions.map(revision => ({
+              key: String(revision.revision), label: `第 ${revision.revision} 版 · ${revision.is_correction ? "更正" : "首次登记"}`,
+              extra: <EnumTag domain="trialResult" value={revision.result} />,
+              children: <Descriptions size="small" colon={false} column={1} items={[
+                { key: "actor", label: "登记人", children: personName(revision.recorded_by_name) },
+                { key: "time", label: "登记时间", children: <DateTimeValue value={revision.recorded_at} /> },
+                { key: "reason", label: "登记原因", children: revision.reason || "—" },
+                { key: "failure", label: "失败原因", children: revision.failure_reason || "—" },
+                { key: "lessons", label: "经验教训", children: revision.lessons_learned || "—" },
+                { key: "actions", label: "改进措施", children: revision.improvement_actions || "—" },
+                { key: "material", label: "复盘资料", children: material(revision.material_url) },
+              ]} />,
+            }))} />}
+        </section> },
+      ]} />
+    </section>
+  </>;
+}

@@ -157,11 +157,21 @@ test("HR administrator can adjust an assignment in the personnel dialog", async 
 
 test("old Feishu preview confirmation fails closed during the upgrade", async ({ page }) => {
   await authorizeHr(page);
+  await page.route("**/api/v1/annotation-projects/capabilities", route => route.fulfill({ json: {
+    permissions_mode: "GRANULAR", operations: { "integration.view_sync": true, "integration.confirm_import": true },
+  } }));
+  await page.route("**/api/v1/integrations/feishu/configs", route => route.fulfill({ json: [{
+    id: 1, version: 1, company_name: "合成公司", tenant_key: "tenant-1", read_enabled: true,
+    authority_mode: "INITIALIZING", can_confirm_import: true, can_manage_mapping: false,
+  }] }));
   const batch = {
     id: 5,
     created_at: "2026-09-28T10:00:00Z",
     status: "PREVIEW",
     mode: "INITIAL",
+    schema_version: 1,
+    version: 1,
+    read_only: true,
     scope: { department_ids: ["dep-1"], visible_users: 1 },
     summary: { departments: 1, people: 1 },
     error_code: "",
@@ -172,12 +182,13 @@ test("old Feishu preview confirmation fails closed during the upgrade", async ({
     departments: [{ external_id: "dep-1", parent_external_id: "0", name: "研发部", classification: "NEW", decision: "CREATE", organization_id: null }],
     items: [{ open_id: "ou-1", employee_no: "E010", name: "张三", status: "ACTIVE", job_title: "工程师", department_ids: ["dep-1"], classification: "NEW", decision: "IMPORT", chosen_department_id: "dep-1", chosen_position_id: null, chosen_position_name: "工程师", person_id: null }],
   };
-  await page.route("**/api/v1/integrations/feishu/directory/batches", (route) =>
+  await page.route(/\/api\/v1\/integrations\/feishu\/directory\/batches(?:\?.*)?$/, (route) =>
     route.fulfill({ json: [batch] }),
   );
   await page.route("**/api/v1/integrations/feishu/directory/batches/5", (route) =>
     route.fulfill({ json: batch }),
   );
+  await page.route(/\/api\/v1\/integrations\/feishu\/directory\/batches\/5\/items(?:\?.*)?$/, route => route.fulfill({ json: { items: [], total: 0 } }));
   await page.route("**/api/v1/organization/departments", (route) =>
     route.fulfill({ json: [] }),
   );
@@ -191,12 +202,12 @@ test("old Feishu preview confirmation fails closed during the upgrade", async ({
   });
 
   await page.goto("/directory-sync");
-  await page.getByRole("button", { name: "查看预览" }).click();
-  const dialog = page.getByRole("dialog", { name: "导入批次 #5" });
-  await expect(dialog.getByText("研发部")).toBeVisible();
+  await page.getByRole("button", { name: "查看批次" }).click();
+  const dialog = page.getByRole("dialog", { name: "同步批次 #5" });
+  await expect(dialog.getByText("历史批次仅查看安全元数据，不提供旧 JSON 编辑或执行入口。")).toBeVisible();
+  await expect(dialog.getByText("张三", { exact: true })).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "检查导入准备" })).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: /确认.*导入/ })).toHaveCount(0);
   expect(confirmations).toBe(0);
-  await dialog.getByRole("button", { name: "确认首次导入" }).click();
-  await expect.poll(() => confirmations).toBe(1);
-  await expect(dialog.getByText("通讯录导入确认升级中，请勿使用旧批次写入人员或任职")).toBeVisible();
   await expect(dialog).toBeVisible();
 });

@@ -6,6 +6,7 @@ import { SystemPage } from "./SystemPage";
 import { PersonalSettingsPage } from "./PersonalSettingsPage";
 import BusinessPages from "../features/projects/BusinessPages";
 import { RequirementsListLoading } from "../features/projects/RequirementListLoading";
+import { requirementSection } from "../features/projects/requirementSections";
 
 const SecurityEventsPage = lazy(() =>
   import("../features/audit/SecurityEventsPage").then((module) => ({
@@ -61,7 +62,8 @@ export function AppRoutes({
     );
   if (isBusinessRoute) {
     if (!capabilities) {
-      if (path === "/requirements" && !capabilitiesFailed) return <RequirementsListLoading />;
+      const section = requirementSection(path);
+      if (section && !capabilitiesFailed) return <RequirementsListLoading fixedStatus={section.status} />;
       return <PageState state={capabilitiesFailed ? "error" : "loading"} />;
     }
     return (

@@ -1,6 +1,7 @@
 import type { AppBreadcrumbItem, NavigationItem } from "@mmos/ui";
 import { projectStages } from "../features/projects/projectStages";
 import { normalizePath } from "./router";
+import { requirementSection } from "../features/projects/requirementSections";
 
 const detailLabels: Record<string, string> = {
   projects: "项目详情", requirements: "需求详情", applications: "立项申请详情",
@@ -22,6 +23,10 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
   collect(navigation);
   const currentPath = normalizePath(path);
   const currentLabel = labels.get(currentPath);
+  const requirementTab = requirementSection(currentPath);
+  if (requirementTab?.status && labels.has("/requirements")) {
+    return [root, { label: "需求列表", href: "/requirements" }, { label: requirementTab.label }];
+  }
   if (currentLabel) return [root, { label: currentLabel }];
 
   const creation = /^\/(projects|requirements)\/new$/.exec(currentPath);

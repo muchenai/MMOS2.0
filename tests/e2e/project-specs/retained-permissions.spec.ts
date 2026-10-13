@@ -64,7 +64,10 @@ test("retained IAM and audit rights use real UI preview, scoped access, explicit
     const page = await admin.newPage();
     await page.goto("/permissions");
     const state = await (await admin.request.get(`${auth}state`)).json();
-    expect(state.catalog).toHaveLength(94);
+    expect(state.catalog).toHaveLength(106);
+    expect(state.catalog.filter((row: { deprecated: boolean; integration_status: string }) => !row.deprecated && row.integration_status === "pending").map((row: { code: string }) => row.code).sort()).toEqual([
+      "integration.confirm_writeback", "integration.retry_sync", "integration.view_approval_events",
+    ]);
     const labels = Object.fromEntries(state.catalog.map((row: { code: string; name: string }) => [row.code, row.name]));
     const roleName = "合成账号审计浏览器角色";
     await page.getByRole("button", { name: "新建角色", exact: true }).click();

@@ -23,7 +23,7 @@ export type ProjectQuery = Query & {
 };
 export type ProjectFilterKind = "customer" | "pm" | "risk" | "security";
 export type RequirementQuery = Query & {
-  status?: "DRAFT" | "INCOMPLETE" | "AVAILABLE" | "CLAIMED" | "OFFLINE";
+  status?: "DRAFT" | "INCOMPLETE" | "AVAILABLE" | "CLAIMING" | "CLAIMED" | "OFFLINE";
 };
 export type ApplicationStage = "ACTIONABLE" | "PENDING" | "APPROVED";
 export type ApplicationQuery = Query & { stage?: ApplicationStage; pm_id?: number };

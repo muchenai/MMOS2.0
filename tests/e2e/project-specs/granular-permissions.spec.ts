@@ -191,12 +191,17 @@ test("converted assignment and organization actors retain bounded APIs without p
   const organization = await session(browser, "organization_only");
   try {
     for (const context of [assignment, organization]) expect((await context.request.get("/api/v1/hr/people")).status()).toBe(403);
-    const options = await (await assignment.request.get("/api/v1/hr/assignment-options")).json();
+    expect((await assignment.request.get("/api/v1/hr/assignment-options")).status()).toBe(422);
+    const optionResponse = await assignment.request.get(`/api/v1/hr/assignment-options?person_id=${identities.pmo.person_id}`);
+    expect(optionResponse.status()).toBe(200);
+    const options = await optionResponse.json();
     expect(options.departments.length).toBeGreaterThan(0);
-    for (const row of [...options.departments, ...options.positions, ...options.managers]) expect(Object.keys(row).sort()).toEqual(["id", "name"]);
+    for (const row of [...options.departments, ...options.positions]) expect(Object.keys(row).sort()).toEqual(["code", "id", "name", "version"]);
+    for (const row of options.managers) expect(Object.keys(row).sort()).toEqual(["employee_no", "id", "name"]);
     expect((await assignment.request.get(`/api/v1/hr/people/${identities.pmo.person_id}/assignments`)).status()).toBe(200);
-    expect((await request(assignment, "/api/v1/organization/departments", { organization_name: "越权部门" })).status()).toBe(403);
-    const created = await write(organization, "/api/v1/organization/departments", { organization_name: "组织专员合成部门", status: "ACTIVE" });
+    const command = { name: "组织专员合成部门", company_id: options.company_id, parent_id: options.company_id, status: "ACTIVE" };
+    expect((await request(assignment, "/api/v1/organization/departments", command)).status()).toBe(403);
+    const created = await write(organization, "/api/v1/organization/departments", command);
     expect(created.organization_name).toBe("组织专员合成部门");
     expect((await organization.request.get(`/api/v1/hr/people/${identities.pmo.person_id}/assignments`)).status()).toBe(403);
   } finally { await assignment.close(); await organization.close(); }

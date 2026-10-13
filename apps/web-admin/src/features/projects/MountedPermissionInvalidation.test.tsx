@@ -56,6 +56,7 @@ it.each([
     return Promise.resolve(forbidden());
   });
   render(page(path, { [view]: true }));
+  if (path.startsWith("/trials/")) fireEvent.click(await screen.findByRole("tab", { name: "失败复盘" }));
   expect(await screen.findByText(privateText)).toBeInTheDocument();
   changed();
   await waitFor(() => expect(reads).toBe(2));

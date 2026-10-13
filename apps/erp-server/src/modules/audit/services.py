@@ -172,6 +172,7 @@ BUSINESS_FIELDS = {
         "status",
         "missing_fields",
         "application_id",
+        "project_id",
         "responsible_pm_id",
     },
     "project": {
@@ -331,6 +332,7 @@ BUSINESS_ACTIONS = {
     "requirement.unpublished",
     "requirement.expired",
     "requirement.claimed",
+    "requirement.claim_completed",
     "requirement.withdrawn",
     "requirement.force_withdrawn",
     "project.created",
