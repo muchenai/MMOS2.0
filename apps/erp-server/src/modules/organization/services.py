@@ -6,6 +6,7 @@ from ninja.errors import HttpError
 
 from .models import Organization, Position
 from .use_cases.company_mapping import apply_company_mapping as apply_company_mapping
+from .use_cases.company_upgrade import initialize_company_upgrade as initialize_company_upgrade
 from .use_cases.departments import save_department as save_department
 from .use_cases.departments import update_department as update_department
 from .use_cases.mappings import bind_feishu_department as bind_feishu_department
