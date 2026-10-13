@@ -57,7 +57,7 @@ export function AppRoutes({
   }
 
   const isBusinessRoute =
-    /^\/(projects|requirements|applications|trials|quotations|acceptances|invoices|receipts|customers|people|person-links|organization|directory-sync)(\/|$)/.test(
+    /^\/(projects|requirements|applications|trials|quotations|acceptances|invoices|receipts|customers|people|hr-approvals|personnel-changes|organization|directory-sync)(\/|$)/.test(
       path,
     );
   if (isBusinessRoute) {

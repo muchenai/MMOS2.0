@@ -1,0 +1,5 @@
+import type { Capabilities } from '../projects/api';
+import { canOperate } from '../projects/permissions';
+
+export const canReadApprovals = (caps: Capabilities) => caps.permissions_mode === 'GRANULAR' && canOperate(caps, 'hr.view_people') && canOperate(caps, 'integration.view_approval_events');
+export const canReadChanges = (caps: Capabilities) => caps.permissions_mode === 'GRANULAR' && canOperate(caps, 'hr.view_people') && canOperate(caps, 'hr.view_assignment_history');

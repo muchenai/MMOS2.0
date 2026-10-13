@@ -6,6 +6,7 @@ import { requirementSection } from "../features/projects/requirementSections";
 const detailLabels: Record<string, string> = {
   projects: "项目详情", requirements: "需求详情", applications: "立项申请详情",
   trials: "试标详情", todos: "待办详情", quotations: "报价详情",
+  people: '人员详情', 'hr-approvals': '人事审批详情', 'personnel-changes': '人事异动详情',
 };
 
 /** Canonical page ancestry, independent of visit history and menu-only groups. */
@@ -34,11 +35,11 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
     return [root, { label: labels.get(`/${creation[1]}`)!, href: `/${creation[1]}` },
       { label: creation[1] === "projects" ? "创建项目" : "创建需求" }];
   }
-  const detail = /^\/(projects|requirements|applications|trials|todos|quotations)\/(\d+)$/.exec(currentPath);
+  const detail = /^\/(projects|requirements|applications|trials|todos|quotations|people|hr-approvals|personnel-changes)\/([^/]+)$/.exec(currentPath);
   if (/^\/quotations\/\d+\/edit$/.test(currentPath) && labels.has("/quotations")) {
     return [root, { label: labels.get("/quotations")!, href: "/quotations" }, { label: "项目报价" }];
   }
-  if (detail && labels.has(`/${detail[1]}`)) {
+  if (detail && (detail[1] === 'hr-approvals' || /^\d+$/.test(detail[2])) && labels.has(`/${detail[1]}`)) {
     return [root, { label: labels.get(`/${detail[1]}`)!, href: `/${detail[1]}` }, { label: detailLabels[detail[1]] }];
   }
   const section = /^\/projects\/(\d+)\/(stages|acceptances|finance|history)$/.exec(currentPath);

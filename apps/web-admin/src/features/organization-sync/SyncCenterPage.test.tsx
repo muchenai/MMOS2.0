@@ -1,7 +1,7 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { AppProviders } from '../../app/AppProviders';
-import { EMPTY_CAPABILITIES } from '../projects/permissions';
+import { EMPTY_CAPABILITIES, PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
 import type { Schema } from '../projects/api';
 import { SyncCenterPage } from './SyncCenterPage';
 
@@ -29,6 +29,17 @@ it('uses the unified center and never displays legacy JSON snapshots', async () 
   expect(screen.queryByText(/自动建立飞书登录关联/)).not.toBeInTheDocument();
   expect(document.querySelector('pre')).toBeNull();
   expect(screen.queryByRole('button', { name: /刷新/ })).not.toBeInTheDocument();
+});
+
+it('separates import, accounts and mapping tabs without widening account authorization', async () => {
+  page();
+  expect(await screen.findByRole('tab', { name: '目录导入' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('tab', { name: '账号开通' }));
+  expect(screen.queryByRole('button', { name: '生成目录预览' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '确认业务导入' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '预览账号开通' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('tab', { name: '映射与配置' }));
+  expect(await screen.findByRole('button', { name: '审批选项映射' })).toBeInTheDocument();
 });
 
 it('generates a preview with selected configuration version and idempotency key', async () => {
@@ -134,6 +145,7 @@ it('opens approval option mappings and saves explicit target with current versio
   get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/configs') ? [config] : path.endsWith('/batches') ? [batch] : path.includes('/approval-mappings/') ? { items: [mapping], total: 1 } : path === '/api/v1/organization/departments' ? [{ organization_id: 2, organization_name: '目标部门', status: 'ACTIVE', version: 4 }] : batch)));
   put.mockResolvedValue(ok({ ...mapping, version: 4 }));
   page();
+  fireEvent.click(await screen.findByRole('tab', { name: '映射与配置' }));
   fireEvent.click(await screen.findByRole('button', { name: '审批选项映射' }));
   fireEvent.click(await screen.findByRole('button', { name: '编辑映射' }));
   expect(await screen.findByLabelText('审批选项原文')).toBeDisabled();
@@ -146,7 +158,32 @@ it('opens approval option mappings and saves explicit target with current versio
 it('does not allow read-only users to create approval mappings', async () => {
   get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/configs') ? [config] : path.endsWith('/batches') ? [batch] : { items: [], total: 0 })));
   render(<AppProviders><SyncCenterPage capabilities={{ ...EMPTY_CAPABILITIES, operations: { 'integration.view_sync': true } }} navigate={vi.fn()} /></AppProviders>);
+  fireEvent.click(await screen.findByRole('tab', { name: '映射与配置' }));
   fireEvent.click(await screen.findByRole('button', { name: '审批选项映射' }));
   expect(await screen.findByText('岗位变动审批选项映射')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '新建明确映射' })).not.toBeInTheDocument();
+});
+
+it('opens independent account preview from a successful batch without import actions', async () => {
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/configs') ? [{ ...config, can_provision_accounts: true }] : path.endsWith('/batches') ? [{ ...batch, status: 'SUCCEEDED' }] : path.endsWith('/items') ? { items: [{ ...item, target_id: 7, target_name: '合成员工', employee_no: 'E007', status: 'SUCCEEDED' }], total: 1 } : { ...batch, status: 'SUCCEEDED' })));
+  render(<AppProviders><SyncCenterPage capabilities={{ ...capabilities, operations: { ...capabilities.operations, 'iam.provision_directory_accounts': true } }} navigate={vi.fn()} /></AppProviders>);
+  fireEvent.click(await screen.findByRole('tab', { name: '账号开通' }));
+  fireEvent.click(await screen.findByRole('button', { name: '查看账号开通' }));
+  expect(await screen.findByRole('button', { name: '预览账号开通' })).toBeDisabled();
+  expect(screen.getByRole('combobox', { name: '选择开通账号人员' })).toBeEnabled();
+  expect(screen.queryByRole('button', { name: '检查导入准备' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '确认业务导入' })).not.toBeInTheDocument();
+});
+
+it('discards an open mapping editor when the mapping read permission is revoked', async () => {
+  let revoked = false;
+  get.mockImplementation((path: string) => Promise.resolve(path.includes('/mappings/') && revoked ? { error: { detail: 'revoked' }, response: new Response('', { status: 403 }) } : ok(path.endsWith('/configs') ? [config] : path.endsWith('/batches') ? [batch] : path.includes('/mappings/') ? { items: [{ id: 8, kind: 'persons', target_id: 7, target_name: '合成员工', employee_no: 'E007', external_value: 'ou-protected', external_value_type: 'OPEN_ID', version: 1, config_version: 2 }], total: 1 } : { items: [], count: 0 })));
+  page(); fireEvent.click(await screen.findByRole('tab', { name: '映射与配置' }));
+  fireEvent.click(await screen.findByRole('button', { name: '编辑映射' }));
+  expect(await screen.findByLabelText('飞书 open_id')).toHaveValue('ou-protected');
+  revoked = true;
+  act(() => window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)));
+  await screen.findByText(/已清除页面资料/);
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(screen.queryByText('ou-protected')).not.toBeInTheDocument();
 });

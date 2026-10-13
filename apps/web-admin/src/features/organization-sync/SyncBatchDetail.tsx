@@ -12,7 +12,7 @@ import { MappingEditor } from './MappingEditor';
 import { AccountConfirmation } from './AccountConfirmation';
 import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
 
-export function SyncBatchDetail({ batch, config, capabilities, error, retry, onClose, onChanged, onDenied, navigate }: { batch?: SyncSchema['DirectoryBatchOut'] | null; config?: SyncSchema['SyncConfigurationOut']; capabilities: Capabilities; error?: Error; retry: () => void; onClose: () => void; onChanged: () => void; onDenied: (error: Error) => void; navigate: (path: string) => void }) {
+export function SyncBatchDetail({ batch, config, capabilities, error, retry, onClose, onChanged, onDenied, navigate, section = 'directory' }: { batch?: SyncSchema['DirectoryBatchOut'] | null; config?: SyncSchema['SyncConfigurationOut']; capabilities: Capabilities; error?: Error; retry: () => void; onClose: () => void; onChanged: () => void; onDenied: (error: Error) => void; navigate: (path: string) => void; section?: 'directory' | 'accounts' }) {
   const [page, setPage] = useState(1);
   const [q, setQ] = useState('');
   const [preflight, setPreflight] = useState<SyncSchema['DirectoryPreflightOut']>();
@@ -49,13 +49,13 @@ export function SyncBatchDetail({ batch, config, capabilities, error, retry, onC
       {batch.schema_version !== 2 && <Alert type="warning" title="历史批次仅查看安全元数据，不提供旧 JSON 编辑或执行入口。" />}
       {invalidPreview && <Alert type="warning" title="映射或配置已变化，请重新生成目录预览；本批确认已关闭。" />}
       <Tabs items={[
-        { key: 'items', label: '目录差异', children: <><Input.Search aria-label="搜索目录明细" placeholder="搜索人员、部门或外部编号" onSearch={value => { setQ(value); setPage(1); }} />{!items.data ? <ResourceState error={items.error} reload={items.reload} /> : <SyncItemTable items={items.data.items} total={items.data.total} page={page} loading={mutation.pending} review={review && !conflict} onPage={setPage} decide={decide} navigate={navigate} />}
+        ...(section === 'directory' ? [{ key: 'items', label: '目录差异', children: <><Input.Search aria-label="搜索目录明细" placeholder="搜索人员、部门或外部编号" onSearch={value => { setQ(value); setPage(1); }} />{!items.data ? <ResourceState error={items.error} reload={items.reload} /> : <SyncItemTable items={items.data.items} total={items.data.total} page={page} loading={mutation.pending} review={review && !conflict} onPage={setPage} decide={decide} navigate={navigate} />}
           {batch.schema_version === 2 && batch.status === 'PREVIEW' && can('integration.confirm_import') && config?.can_confirm_import && !invalidPreview && <Space wrap><Button loading={mutation.pending} disabled={conflict || mutation.pending} onClick={check}>检查导入准备</Button>{preflight && !conflict && <Button type="primary" disabled={!preflight.can_confirm || mutation.pending} loading={mutation.pending} onClick={() => void mutation.run(() => syncApi.confirm(batch.id, { expected_version: preflight.version, preview_digest: preflight.preview_digest, idempotency_key: nonce.current }), onChanged)}>确认业务导入</Button>}</Space>}
           {preflight?.blocked_reasons.length ? <Alert type="warning" title={`暂不能确认：${preflight.blocked_reasons.join('、')}`} /> : null}
           {can('integration.confirm_import') && ['CONFIRMED', 'RUNNING', 'FAILED', 'PARTIAL_FAILED'].includes(batch.status) && batch.schema_version === 2 && <Popconfirm title="停止未完成批次？已成功导入的数据不会删除。" onConfirm={() => mutation.run(() => syncApi.cancel(batch.id, { expected_version: batch.version ?? 1 }), onChanged)}><Button danger loading={mutation.pending}>取消未完成批次</Button></Popconfirm>}
-        </> },
-        ...(config ? [{ key: 'mappings', label: '稳定映射', children: <MappingEditor config={config} enabled={can('integration.manage_mapping') && config.can_manage_mapping} onChanged={() => { setStale(true); setPreflight(undefined); onChanged(); }} onDenied={onDenied} /> }] : []),
-        ...(batch.status === 'SUCCEEDED' && can('iam.provision_directory_accounts') ? [{ key: 'accounts', label: '独立账号', children: <AccountConfirmation batchId={batch.id} version={batch.version ?? 1} enabled={!!config?.can_provision_accounts} onDenied={onDenied} /> }] : []),
+        </> }] : []),
+        ...(section === 'directory' && config ? [{ key: 'mappings', label: '稳定映射', children: <MappingEditor config={config} enabled={can('integration.manage_mapping') && config.can_manage_mapping} onChanged={() => { setStale(true); setPreflight(undefined); onChanged(); }} onDenied={onDenied} /> }] : []),
+        ...(section === 'accounts' && batch.schema_version === 2 && batch.status === 'SUCCEEDED' && can('iam.provision_directory_accounts') ? [{ key: 'accounts', label: '独立账号', children: <AccountConfirmation batchId={batch.id} version={batch.version ?? 1} enabled={!!config?.can_provision_accounts} onDenied={onDenied} /> }] : []),
       ]} />
     </>}
   </Modal>;

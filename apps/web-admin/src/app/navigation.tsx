@@ -2,6 +2,7 @@ import type { NavigationItem } from "@mmos/ui";
 import type { Capabilities } from "../features/projects/api";
 import { canViewRequirements, hasBusinessAccess } from "../features/projects/permissions";
 import { activeNavigationKey } from "./router";
+import { canReadApprovals, canReadChanges } from '../features/hr/permissions';
 
 export interface NavigationContext {
   capabilities: Capabilities;
@@ -47,11 +48,10 @@ export function buildNavigation({
   if (can("hr.view_people")) {
     hrItems.push({ key: "/people", label: "人员主库" });
   }
+  if (canReadApprovals(capabilities)) hrItems.push({ key: '/hr-approvals', label: '人事审批' });
+  if (canReadChanges(capabilities)) hrItems.push({ key: '/personnel-changes', label: '人事异动' });
   if (can("organization.view_departments") || can("organization.view_positions")) organizationItems.push({ key: "/organization", label: "组织与职位维护" });
   if (can('integration.view_sync')) hrItems.push({ key: "/directory-sync", label: "飞书同步中心" });
-  if (capabilities.manage_person_links) {
-    hrItems.push({ key: "/person-links", label: "身份关联" });
-  }
 
   if (canReadAudit) {
     systemItems.push({ key: "/audit", label: "安全审计" });

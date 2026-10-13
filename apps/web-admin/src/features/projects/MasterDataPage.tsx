@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { Alert, Button, Form, Input, Modal, Space, Table } from "antd";
-import { EntityListPage, FilterPanel } from "@mmos/ui";
+import { EntityListPage, FilterPanel, clickableRow } from "@mmos/ui";
 import { api, type Capabilities, type Schema } from "./api";
 import { EMPTY_CAPABILITIES, hasBusinessAccess } from "./permissions";
 import { FieldInputs } from "./Fields";
@@ -29,6 +29,8 @@ type Row = {
   name: string;
   status: string;
   positionName?: string | null;
+  departmentName?: string | null;
+  companyName?: string | null;
   employmentStatus?: Schema["PersonOut"]["employment_status"];
   prefix?: string | null;
 };
@@ -129,7 +131,7 @@ function MasterForm({
     </Modal>
   );
 }
-export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manageAssignments = false, manageDirectorySync = false }: { kind: "people" | "customers"; capabilities?: Capabilities; manageAssignments?: boolean; manageDirectorySync?: boolean }) {
+export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manageAssignments = false, manageDirectorySync = false, navigate }: { kind: "people" | "customers"; capabilities?: Capabilities; manageAssignments?: boolean; manageDirectorySync?: boolean; navigate?: (path: string) => void }) {
   const [search, setSearch] = useState(() => kind === "people" ? new URLSearchParams(window.location.search).get("search") ?? "" : "");
   const [page, setPage] = useState(1);
   const loader = useCallback(
@@ -150,6 +152,8 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
             name: row.name,
             status: row.status,
             positionName: row.position_name,
+            departmentName: row.current_department?.name,
+            companyName: row.current_company?.name,
             employmentStatus: row.employment_status,
           })),
         };
@@ -183,6 +187,7 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
     <LoadedMasterDataPage
       kind={kind}
       capabilities={capabilities}
+      navigate={navigate}
       manageAssignments={manageAssignments}
       manageDirectorySync={manageDirectorySync}
       search={search}
@@ -206,6 +211,7 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
 function LoadedMasterDataPage({
   kind,
   capabilities,
+  navigate,
   manageAssignments,
   manageDirectorySync,
   search,
@@ -216,6 +222,7 @@ function LoadedMasterDataPage({
 }: {
   kind: "people" | "customers";
   capabilities: Capabilities;
+  navigate?: (path: string) => void;
   manageAssignments: boolean;
   manageDirectorySync: boolean;
   search: string;
@@ -275,6 +282,8 @@ function LoadedMasterDataPage({
 
       </FilterPanel>
       <Table<Row>
+        bordered
+        onRow={kind === 'people' && navigate ? row => clickableRow(() => navigate(`/people/${row.id}`)) : undefined}
         rowKey="id"
         dataSource={state.data.items}
         scroll={{ x: 650 }}
@@ -295,14 +304,16 @@ function LoadedMasterDataPage({
           },
           ...(kind === "people"
             ? [
-                { title: "职位", dataIndex: "positionName", render: (value: string | null | undefined) => value ?? "未分配" },
+                { title: "部门", dataIndex: "departmentName", render: (value: string | null | undefined) => value ?? "未分配" },
+                { title: "公司", dataIndex: "companyName", render: (value: string | null | undefined) => value ?? "未确认" },
+                { title: "公司职位", dataIndex: "positionName", render: (value: string | null | undefined) => value ?? "未分配" },
                 { title: "在职状态", dataIndex: "employmentStatus", render: (value: Row["employmentStatus"]) => value ? <EnumTag domain="employment" value={value} /> : "待确认" },
               ]
             : []),
           ...(kind === "customers"
             ? [{ title: "项目编号前缀", dataIndex: "prefix", render: (value: string | null) => <CodeValue value={value} /> }]
             : []),
-          { title: "状态", dataIndex: "status", render: (value: string) => <EnumTag domain={kind === "people" ? "person" : "customer"} value={value} /> },
+          { title: kind === 'people' ? '档案状态' : '状态', dataIndex: "status", render: (value: string) => <EnumTag domain={kind === "people" ? "person" : "customer"} value={value} /> },
           {
             title: "操作",
             render: (_, row) => (

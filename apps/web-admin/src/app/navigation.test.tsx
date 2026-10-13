@@ -51,7 +51,7 @@ describe("buildNavigation", () => {
     const serialized = JSON.stringify(items);
 
     expect(serialized).toContain("人员主库");
-    expect(serialized).toContain("身份关联");
+    expect(serialized).not.toContain("身份关联");
     expect(serialized).toContain("安全审计");
     expect(serialized).not.toContain("项目主库");
   });
@@ -72,7 +72,7 @@ describe("buildNavigation", () => {
     expect(items.find((item) => item.key === "project-center")?.children?.map((item) => item.key)).toEqual(["/customers"]);
     expect(items.find((item) => item.key === "hr-management")?.label).toBe("人事管理");
     expect(items.find((item) => item.key === "hr-management")?.children?.map((item) => item.key)).toEqual([
-      "/people", "/person-links",
+      "/people",
     ]);
     expect(items.find((item) => item.key === "organization-management")?.label).toBe("组织管理");
     expect(items.find((item) => item.key === "organization-management")?.children?.map((item) => item.key)).toEqual(["/organization"]);

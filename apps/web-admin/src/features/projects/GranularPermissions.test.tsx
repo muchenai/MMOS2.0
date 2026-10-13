@@ -204,11 +204,11 @@ it("lets a submit-only application user submit the saved snapshot without editin
   await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/annotation-projects/applications/{application_id}/submit", { params: { path: { application_id: 1 } }, body: { version: 1 } }));
   expect(patch).not.toHaveBeenCalled();
 });
-it("keeps trial start and correction separate from result and completion", async () => {
+it("keeps trial start separate from result and completion while result correction stays retired", async () => {
   get.mockResolvedValue(ok({ ...trialFixture, result: "FAILURE", status: "RETROSPECTIVE", can_start_retrospective: true, can_correct_result: true }));
   mount(<TrialDetail id={1} navigate={vi.fn()} />);
   expect(await screen.findByRole("button", { name: "启动试标复盘" })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "更正试标结果" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "更正试标结果" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "试标通过" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "提交失败复盘" })).not.toBeInTheDocument();
 });
@@ -217,11 +217,10 @@ it("does not infer operations from coarse flags or a linked owner", () => {
   expect(canOperate(linked, "annotation.edit_project_basics")).toBe(false);
   expect(canOperate({ ...linked, operations: { "annotation.edit_project_basics": false } }, "annotation.edit_project_basics")).toBe(false);
 });
-it("does not use obsolete people flags to fetch personnel for identity linking", async () => {
+it("does not render removed identity linking even when obsolete coarse flags are enabled", async () => {
   mount(<BusinessPages path="/person-links" capabilities={{ ...caps, manage_person_links: true, manage_people: true, manage_all_projects: true }} navigate={vi.fn()} userId={1} />);
-  expect(await screen.findByLabelText("关联人员")).toBeInTheDocument();
-  await waitFor(() => expect(get).toHaveBeenCalled());
-  expect(get.mock.calls.some(([path]) => String(path).endsWith("/people") || String(path).endsWith("options/people"))).toBe(false);
+  expect(await screen.findByText('对象不存在或当前账号无权访问')).toBeInTheDocument();
+  expect(get).not.toHaveBeenCalled();
 });
 it("does not recursively refresh when the capabilities request itself is denied", async () => {
   const refreshed = vi.fn();

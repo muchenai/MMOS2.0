@@ -8,6 +8,10 @@ const success = (label: string): Entry => ({ label, tone: "success" });
 const error = (label: string): Entry => ({ label, tone: "error" });
 
 const catalog = {
+  hrApprovalType: { RESIGNATION: neutral('离职'), PROBATION_CONVERSION: neutral('转正'), POSITION_TRANSFER: neutral('岗位变动'), ASSIGNMENT: neutral('任职维护') },
+  feishuApproval: { PENDING: attention('待审批'), APPROVED: success('已通过'), REJECTED: error('已拒绝'), CANCELED: neutral('已取消'), DELETED: neutral('已删除'), REVERTED: attention('已撤销') },
+  hrExecution: { OBSERVED: neutral('仅观察'), RECEIVED: neutral('已接收'), PROCESSING: processing('处理中'), PROCESSED: processing('事件处理完成'), FAILED: error('处理失败'), IGNORED_STALE: neutral('旧事件已忽略'), CONFLICT: error('冲突'), WAITING: attention('待生效'), APPLIED: success('已生效'), REVIEW_REQUIRED: attention('待人工核实'), CANCELED: neutral('已取消'), COMPENSATION_REQUIRED: error('需补偿处理'), UNCHANGED: neutral('无变更') },
+  approvalMetadata: { NOT_READ: neutral('待读取'), READ: success('已读取'), FAILED: error('读取失败') },
   security: { L1: processing("L1"), L2: { label: "L2", tone: "purple" }, L3: attention("L3"), L4: error("L4") },
   businessType: {},
   acceptance: {

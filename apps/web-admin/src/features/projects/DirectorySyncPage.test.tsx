@@ -40,11 +40,12 @@ it('does not issue a bodyless preview request when reading is unavailable', asyn
 });
 it('requires a separate account preview before account confirmation', async () => {
   currentBatch = { ...batch, status: 'SUCCEEDED' }; currentItem = { ...item, status: 'SUCCEEDED' };
-  page(); await open();
-  fireEvent.click(screen.getByRole('tab', { name: '独立账号' }));
+  page();
+  fireEvent.click(await screen.findByRole('tab', { name: '账号开通' }));
+  fireEvent.click(await screen.findByRole('button', { name: '查看账号开通' }));
   expect(await screen.findByText(/账号开通与人员导入独立/)).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '确认账号开通' })).not.toBeInTheDocument();
-  expect(screen.getByRole('button', { name: '预览账号开通' })).toBeDisabled();
+  expect(await screen.findByRole('button', { name: '预览账号开通' })).toBeDisabled();
 });
 it('pages server personnel results without a refresh control', async () => {
   get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/configs') ? [config] : path.endsWith('/batches') ? [batch] : path.endsWith('/items') ? { items: [item], total: 45 } : batch)));

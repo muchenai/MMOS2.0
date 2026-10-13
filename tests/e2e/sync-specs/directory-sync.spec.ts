@@ -12,7 +12,9 @@ test('directory preview, confirmed import and separate account opening use real 
   await page.getByRole('button', { name: '检查导入准备' }).click();
   await page.getByRole('button', { name: '确认业务导入' }).click();
   await expect(page.getByRole('dialog').getByText('全部成功', { exact: true })).toBeVisible();
-  await page.getByRole('tab', { name: '独立账号' }).click();
+  await page.getByRole('button', { name: '关闭' }).click();
+  await page.getByRole('tab', { name: '账号开通', exact: true }).click();
+  await page.getByRole('button', { name: '查看账号开通' }).first().click();
   await page.getByRole('combobox', { name: '选择开通账号人员' }).click();
   await page.getByText('浏览器验收人员 · BROWSER-NEW', { exact: true }).click();
   await page.getByRole('combobox', { name: '选择开通账号人员' }).press('Escape');

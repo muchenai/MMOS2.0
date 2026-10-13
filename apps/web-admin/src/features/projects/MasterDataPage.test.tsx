@@ -25,6 +25,20 @@ it("shows the current position in the personnel master", async () => {
   expect(screen.getByRole("textbox", { name: "当前职位" })).toHaveValue("项目经理");
 });
 
+it('opens person detail by row and keyboard while preserving the independent edit action', async () => {
+  get.mockResolvedValue({ data: { count: 1, items: [{ person_id: 8, employee_no: 'E8', name: '合成员工', status: 'ACTIVE', current_company: { id: 1, name: '合成公司', code: 'C1' }, current_department: { id: 2, name: '合成部门', code: 'D2' }, current_position: { id: 3, name: '项目经理', code: 'P3' }, position_name: '项目经理' }] }, response: new Response() });
+  const navigate = vi.fn();
+  render(<AppProviders><MasterDataPage kind="people" navigate={navigate} capabilities={{ ...legacyCapabilities, manage_people: true }} /></AppProviders>);
+  const row = (await screen.findByText('合成员工')).closest('tr')!;
+  fireEvent.keyDown(row, { key: 'Enter' });
+  fireEvent.click(screen.getByText('合成部门'));
+  expect(navigate).toHaveBeenCalledTimes(2);
+  expect(navigate).toHaveBeenLastCalledWith('/people/8');
+  fireEvent.click(screen.getByRole('button', { name: '编辑人员' }));
+  expect(await screen.findByRole('dialog', { name: '编辑人员' })).toBeInTheDocument();
+  expect(navigate).toHaveBeenCalledTimes(2);
+});
+
 it.each([[null, "待确认"], ["LEAVING", "离职中"]] as const)(
   "shows read-only employment status %s",
   async (employment_status, label) => {
@@ -35,7 +49,7 @@ it.each([[null, "待确认"], ["LEAVING", "离职中"]] as const)(
     render(<AppProviders><MasterDataPage kind="people" capabilities={{ ...legacyCapabilities, manage_people: true }} /></AppProviders>);
     expect(await screen.findByText(label)).toBeInTheDocument();
     const headers = screen.getAllByRole("columnheader").map((node) => node.textContent);
-    expect(headers.slice(-4)).toEqual(["职位", "在职状态", "状态", "操作"]);
+    expect(headers.slice(-4)).toEqual(["公司职位", "在职状态", "档案状态", "操作"]);
     fireEvent.click(screen.getByRole("button", { name: "编辑人员" }));
     expect(screen.getByRole("textbox", { name: "在职状态" })).toHaveValue(label);
     expect(screen.getByRole("textbox", { name: "在职状态" })).toBeDisabled();

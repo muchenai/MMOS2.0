@@ -6,12 +6,17 @@ import { canViewRequirements, hasBusinessAccess } from "./permissions";
 import { projectStages } from "./projectStages";
 import { RequirementsListLoading } from "./RequirementListLoading";
 import { requirementSection } from "./requirementSections";
+import { canReadApprovals, canReadChanges } from '../hr/permissions';
 
 const ProjectList = lazy(() => import("./ProjectList").then((module) => ({ default: module.ProjectList })));
 const ProjectDetail = lazy(() => import("./ProjectDetail").then((module) => ({ default: module.ProjectDetail })));
 const ProjectCreate = lazy(() => import("./ProjectForms").then((module) => ({ default: module.ProjectCreate })));
 const MasterDataPage = lazy(() => import("./MasterDataPage").then((module) => ({ default: module.MasterDataPage })));
-const PersonLinksPage = lazy(() => import("./PersonLinksPage").then((module) => ({ default: module.PersonLinksPage })));
+const PersonDetailPage = lazy(() => import('../hr/PersonDetailPage').then(module => ({ default: module.PersonDetailPage })));
+const ApprovalListPage = lazy(() => import('../hr/ApprovalListPage').then(module => ({ default: module.ApprovalListPage })));
+const ApprovalDetailPage = lazy(() => import('../hr/ApprovalDetailPage').then(module => ({ default: module.ApprovalDetailPage })));
+const PersonnelChangesPage = lazy(() => import('../hr/PersonnelChangesPage').then(module => ({ default: module.PersonnelChangesPage })));
+const PersonnelChangeDetailPage = lazy(() => import('../hr/PersonnelChangeDetailPage').then(module => ({ default: module.PersonnelChangeDetailPage })));
 const RequirementCreate = lazy(() => import("./RequirementsPage").then((module) => ({ default: module.RequirementCreate })));
 const RequirementDetail = lazy(() => import("./RequirementsPage").then((module) => ({ default: module.RequirementDetail })));
 const RequirementsList = lazy(() => import("./RequirementsList").then((module) => ({ default: module.RequirementsList })));
@@ -49,13 +54,27 @@ function BusinessRoute({
 }: BusinessPagesProps) {
   const can = (code: string) => hasBusinessAccess(capabilities, code);
   if (path === "/people" && can("hr.view_people"))
-    return <MasterDataPage key="people" kind="people" capabilities={capabilities} manageAssignments={capabilities.manage_assignments} manageDirectorySync={can('integration.view_sync')} />;
+    return <MasterDataPage key="people" kind="people" capabilities={capabilities} navigate={navigate} manageAssignments={capabilities.manage_assignments} manageDirectorySync={can('integration.view_sync')} />;
+  const person = /^\/people\/(\d+)$/.exec(path);
+  if (person && can('hr.view_people')) return <PersonDetailPage key={path} id={Number(person[1])} capabilities={capabilities} navigate={navigate} />;
+  if (canReadApprovals(capabilities)) {
+    if (path === '/hr-approvals') return <ApprovalListPage navigate={navigate} />;
+    const approval = /^\/hr-approvals\/([^/]+)$/.exec(path);
+    if (approval) {
+      let instanceCode: string;
+      try { instanceCode = decodeURIComponent(approval[1]); } catch { return <PageState state="forbidden" />; }
+      return <ApprovalDetailPage key={path} instanceCode={instanceCode} capabilities={capabilities} navigate={navigate} />;
+    }
+  }
+  if (canReadChanges(capabilities)) {
+    if (path === '/personnel-changes') return <PersonnelChangesPage navigate={navigate} capabilities={capabilities} />;
+    const change = /^\/personnel-changes\/(\d+)$/.exec(path);
+    if (change) return <PersonnelChangeDetailPage key={path} id={Number(change[1])} capabilities={capabilities} navigate={navigate} />;
+  }
   if (path === "/organization" && (can("organization.view_departments") || can("organization.view_positions"))) return <OrganizationPage capabilities={capabilities} />;
   if (path === "/directory-sync" && can('integration.view_sync')) return <SyncCenterPage capabilities={capabilities} navigate={navigate} />;
   if (path === "/customers" && capabilities.manage_customers)
     return <MasterDataPage key="customers" kind="customers" />;
-  if (path === "/person-links" && capabilities.manage_person_links)
-    return <PersonLinksPage capabilities={capabilities} />;
   const section = requirementSection(path);
   if (section && canViewRequirements(capabilities)
     && (section.status !== "OFFLINE" || can("annotation.view_all_requirements"))

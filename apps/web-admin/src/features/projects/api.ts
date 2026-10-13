@@ -319,8 +319,6 @@ export const api = {
     result(
       erpApi.GET("/api/v1/iam/user-options", { params: { query }, signal }),
     ),
-  link: (body: Schema["PersonLinkInput"]) =>
-    result(erpApi.POST("/api/v1/iam/person-links", { body })),
 };
 export type OptionKind =
   | "people"
