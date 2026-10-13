@@ -23,6 +23,42 @@ spec.loader.exec_module(runner)
 
 
 class RunnerSafetyTests(unittest.TestCase):
+    def test_hr_runner_loads_explicit_environment_before_database_guard(self):
+        hr_path = Path(__file__).with_name("run-hr-e2e.py")
+        hr_spec = importlib.util.spec_from_file_location("hr_runner", hr_path)
+        hr_runner = importlib.util.module_from_spec(hr_spec)
+        hr_spec.loader.exec_module(hr_runner)
+        with tempfile.TemporaryDirectory() as directory:
+            env_file = Path(directory) / "dedicated.env"
+            env_file.touch()
+            with (
+                patch.object(hr_runner.shutil, "which", return_value="uv"),
+                patch.object(hr_runner.psycopg, "connect") as connect,
+                patch.object(
+                    hr_runner.subprocess, "run", return_value=unittest.mock.Mock(returncode=23)
+                ) as run,
+            ):
+                self.assertEqual(hr_runner.main(["--env-file", str(env_file)]), 23)
+                connect.assert_not_called()
+                resolved_env = env_file.resolve()
+                try:
+                    expected_env = Path(
+                        os.path.relpath(resolved_env, hr_path.parents[2] / "apps/erp-server")
+                    ).as_posix()
+                except ValueError:
+                    expected_env = resolved_env.as_posix()
+                self.assertEqual(
+                    run.call_args.args[0],
+                    [
+                        "uv",
+                        "run",
+                        "--env-file",
+                        expected_env,
+                        "python",
+                        "../../tests/e2e/run-hr-e2e.py",
+                    ],
+                )
+
     def test_postgresql_major_guard_rejects_an_incompatible_server(self):
         guard = getattr(runner, "require_postgresql18", None)
         self.assertIsNotNone(guard, "runner must reject incompatible database major versions")

@@ -14,6 +14,8 @@
 
 档案启停与在职状态分别展示。任职维护保留现有影响预览、版本校验及权限约束，不能用页面删除替代安全验证。
 
+新增人员详情只在 GRANULAR 且具有 `hr.view_people` 时开放整行点击和 Enter；关联任职、审批与异动仍分别检查权限交集。LEGACY 保留原人员列表、基础编辑、启停及任职维护，不提供新详情行点击、Enter 或 tabIndex；直接访问详情路径明确拒绝且不发送详情 GET。真实旧模式管理员可读取列表（200），新增详情 API 拒绝（403）。旧权限不能据此自动扩大为新增资料字段权限。
+
 ## 人事审批
 
 只显示已接收到的审批实例。同一实例的多条事件合并为一条列表记录，详情保留时间线。缺少元数据时显示“详情未读取/未匹配”，不把发起人默认当作变更员工。
@@ -42,7 +44,9 @@
 
 ### 隔离验收命令
 
-从本交付 worktree 运行；每个新 PowerShell 会话先加载拥有的测试环境。环境脚本含测试凭据，不打印内容，不提交它：
+从本交付 worktree 运行；复测前必须启动专属 PostgreSQL 18 及所需测试 Redis，确认仅绑定 localhost 的专属端口。此前测试后曾停止容器，保留数据并不代表服务正在运行；本次最终修复复测重新启动同一 owned 容器。当前专属实例名为 `mmos-ws-test-20261013` / `mmos-ws-redis-test-20261013`，端口为 55434 / 56434。只在核对这两个实例归属及端口后启动，不切换原 ERP 或 4175 服务。
+
+每个新 PowerShell 会话可加载本次忽略的临时环境脚本；它含测试凭据，不打印内容，不提交它：
 
 ```powershell
 Set-Location 'D:/project/Intelligent Business Analysis Platform/.worktrees/hr-approval-ui'
@@ -56,6 +60,15 @@ pnpm --filter @mmos/web-admin exec tsc --noEmit --module nodenext --target es202
 ```
 
 HR runner 在本地 PG18 验证主版本后生成随机基库名称，Pytest 仅创建 `test_mmos_granular_<20位hash>` 数据库并在退出时销毁。Vite 与 Django live_server 使用独立随机 127.0.0.1 端口，拒绝外部 `E2E_BASE_URL` 与原前端端口 4175。测试 Session 仅写私有临时 JSON，最终删除，关闭 trace/video，不新增生产测试登录接口。环境脚本选择专属 PG18 55434/Redis8 56434；缓存是进程内测试缓存，同步 Celery 使用 eager/memory，因此不代表分布式队列验收。
+
+该临时脚本不是长期复测依赖。其他 checkout 应自行准备受限 ACL、未提交的专属 dotenv 文件，至少配置 `POSTGRES_HOST=127.0.0.1`、专属 `POSTGRES_PORT`、`POSTGRES_USER`、`POSTGRES_PASSWORD`、与正式库不同的 `POSTGRES_DB`、专属 `REDIS_URL`，以及非正式 `DJANGO_SECRET_KEY`。数据库角色须能连接专属实例的 `postgres` 库、创建并删除自己拥有的测试数据库（CREATEDB）；不得使用正式实例凭据。禁止配置 `E2E_BASE_URL`。不复制或输出正式密钥；业务身份与提供方内容由合成夹具建立。
+
+HR runner 支持显式 `--env-file`，由 uv 在本地服务器版本和主机校验前加载；不存在的文件立即拒绝。同步 runner 也支持该参数。示例使用自行创建的私有文件路径（不包含密钥）：
+
+```powershell
+pnpm test:e2e:hr --env-file 'D:/private/mmos-owned-tests.env'
+pnpm test:e2e:sync --env-file 'D:/private/mmos-owned-tests.env'
+```
 
 HR 数据全部是测试夹具：人员、任职历史、已存在异动与 OBSERVED 审批。浏览器请求真实 ERP HTTP、Django Session、权限/范围及 PostgreSQL；没有模拟 ERP 响应。外部飞书 token/审批资料 GET 使用 `httpx.MockTransport` 合成响应，同步通讯录外部边界也使用合成响应，不调用真实提供方或机器人写接口。通过数据库读取前后快照确认资料补读和页面查询没有修改人员、任职、异动，也没有生成 ApprovalEvidence。同步闭环的导入和账号开通只写测试库。
 
@@ -74,7 +87,11 @@ uv run pytest --create-db --junitxml=../../scratch/hr-display/backend-final.xml
 
 本次联通覆盖四个菜单、身份页面入口移除、人员列表点击及 Enter、详情当前任职与缺失历史提示、person_id 关联过滤、审批待审批/仅观察统计、仅观察不生效、安全摘要、真实异动前后对比、直接跨范围 404/缺权限 403。现有同步测试覆盖目录预览→接受→预检→确认导入→独立账号预览→确认开通，确认合成人员及账号关联各生成一条；账号开通不混入导入对话框。
 
-最终前端完整 Vitest 为 64 个文件、604/604 通过（218.22s）；局部修复后的 HR 14/14、ESLint、TypeScript、e2e TypeScript 与生产构建也通过。HR 与同步真实 HTTP 浏览器各 1 项通过（10.7s / 8.8s）。契约重新导出比对一致、Ruff 检查及格式、Django check 与迁移漂移检查均通过。既有 jsdom 导航提示和约 811kB 的共享 chunk 警告保留，不计为功能验证失败。
+最终审查修复补充真实 LEGACY 能力返回、列表 200/详情 403、维护按钮保留、直接详情路径不发 GET；GRANULAR 原点击和 Enter 继续验收。新增同部门第二人员及其审批/结构化异动，在全局列表可见；人员详情分别断言审批与异动的精确路径、person_id、200 状态和每行人员归属。全局仅观察/待审批统计更新为 3/2，人员自身关联计数仍为 2 个审批和 1 个异动。夹具建立后继续比较全量人员、任职、异动快照并禁止生成 ApprovalEvidence。
+
+Task 3 完整前端 Vitest 为 64 个文件、604/604 通过（218.22s）；局部修复后的 HR 14/14、ESLint、TypeScript、e2e TypeScript 与生产构建也通过。当时 HR 与同步真实 HTTP 浏览器各 1 项通过（10.7s / 8.8s）。契约重新导出比对一致、Ruff 检查及格式、Django check 与迁移漂移检查均通过。
+
+最终审查修复后再次完整运行前端一次：64 个文件、606/606 通过（213.76s）；人员详情/列表/任职/粒度权限专项 60/60（24.90s）。全新 owned PG18 的完整 HR 展示文件 38/38（34.59s），runner 安全 10/10（3.196s）。更新夹具及缓存清理后的实际 `--env-file` HR 复测两种模式的 Pytest wrapper 为 2/2（JUnit 40.488s，无失败/跳过）；Playwright GRANULAR / LEGACY 场景各通过 1 项（11.3s / 1.9s），每次只跳过另一模式的场景，没有未执行的对应模式验收。ESLint、TypeScript、e2e TypeScript、生产构建、契约检查、Ruff/格式、Django check 和迁移漂移检查均通过。没有重复完整后端或完整项目浏览器。既有 jsdom 导航提示、约 811kB 的共享 chunk 警告，以及浏览器启动时 NO_COLOR/FORCE_COLOR 环境提示保留，不宣称输出无警告。
 
 后端一次完整初跑为 2590 通过、1 失败、2 跳过、9 警告（1393.46s）。唯一失败是旧目录测试仍期待 95 个已接入动作和三个 pending；审批读取已在本分支接入，实际应为 96/两个 pending。经复核只修测试及项目 runner 的旧期望，保留总目录 98、默认 LEGACY、零自动授权、manual_only12 项及范围约束。新建测试库运行完整权限目录与 HR 展示两文件，41/41 通过（32.89s）。未重复完整后端，不把初跑描述为全量通过。两个跳过项是需显式启用的 HR/同步浏览器，已另外成功运行。9 条警告分别来自 TOS 正则转义、6 条 JUnit performance property 兼容提示及2条 Lark SDK 弃用提示；无正式凭据或 Session 输出，不在本交付更换 SDK 或隐藏警告。
 

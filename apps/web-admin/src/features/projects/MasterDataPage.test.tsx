@@ -28,7 +28,7 @@ it("shows the current position in the personnel master", async () => {
 it('opens person detail by row and keyboard while preserving the independent edit action', async () => {
   get.mockResolvedValue({ data: { count: 1, items: [{ person_id: 8, employee_no: 'E8', name: '合成员工', status: 'ACTIVE', current_company: { id: 1, name: '合成公司', code: 'C1' }, current_department: { id: 2, name: '合成部门', code: 'D2' }, current_position: { id: 3, name: '项目经理', code: 'P3' }, position_name: '项目经理' }] }, response: new Response() });
   const navigate = vi.fn();
-  render(<AppProviders><MasterDataPage kind="people" navigate={navigate} capabilities={{ ...legacyCapabilities, manage_people: true }} /></AppProviders>);
+  render(<AppProviders><MasterDataPage kind="people" navigate={navigate} capabilities={{ ...legacyCapabilities, permissions_mode: 'GRANULAR', operations: { 'hr.view_people': true, 'hr.edit_person': true } }} /></AppProviders>);
   const row = (await screen.findByText('合成员工')).closest('tr')!;
   fireEvent.keyDown(row, { key: 'Enter' });
   fireEvent.click(screen.getByText('合成部门'));
@@ -37,6 +37,24 @@ it('opens person detail by row and keyboard while preserving the independent edi
   fireEvent.click(screen.getByRole('button', { name: '编辑人员' }));
   expect(await screen.findByRole('dialog', { name: '编辑人员' })).toBeInTheDocument();
   expect(navigate).toHaveBeenCalledTimes(2);
+});
+
+it('keeps legacy maintenance actions without advertising granular person detail', async () => {
+  get.mockResolvedValue({ data: { count: 1, items: [{ person_id: 8, employee_no: 'E8', name: '合成员工', status: 'ACTIVE' }] }, response: new Response() });
+  const navigate = vi.fn();
+  render(<AppProviders><MasterDataPage kind="people" navigate={navigate} manageAssignments capabilities={{ ...legacyCapabilities, manage_people: true }} /></AppProviders>);
+  const row = (await screen.findByText('合成员工')).closest('tr')!;
+  expect(row).not.toHaveAttribute('tabindex');
+  expect(row).not.toHaveClass('mmos-clickable-row');
+  fireEvent.keyDown(row, { key: 'Enter' });
+  fireEvent.click(screen.getByText('合成员工'));
+  expect(navigate).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: '编辑人员' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '启停人员' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '任职管理' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '编辑人员' }));
+  expect(await screen.findByRole('dialog', { name: '编辑人员' })).toBeInTheDocument();
+  expect(navigate).not.toHaveBeenCalled();
 });
 
 it.each([[null, "待确认"], ["LEAVING", "离职中"]] as const)(

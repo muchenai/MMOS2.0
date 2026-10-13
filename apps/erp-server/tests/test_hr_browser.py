@@ -10,12 +10,14 @@ from datetime import timedelta
 import httpx
 import pytest
 from django.conf import settings as django_settings
+from django.contrib.auth.models import Permission
+from django.core.cache import cache
 from django.test import Client
 from django.utils import timezone
 
 from granular_helpers import create_ready_actor, grant_operation
 from modules.hr.models import EmploymentAssignment, Person, PersonnelChange
-from modules.iam.models import FeishuIdentity
+from modules.iam.models import BusinessPermissionCutover, FeishuIdentity
 from modules.integration import services
 from modules.integration.feishu.approval_client import FeishuApprovalClient
 from modules.integration.models import ApprovalEvidence
@@ -46,7 +48,8 @@ def session_cookies(client, settings):
     ]
 
 
-def test_hr_display_real_http_browser(request, settings, live_server, tmp_path):
+@pytest.mark.parametrize("mode", ["GRANULAR", "LEGACY"])
+def test_hr_display_real_http_browser(request, settings, live_server, tmp_path, mode):
     database = django_settings.DATABASES["default"]["NAME"]
     if not str(database).startswith("test_mmos_granular_") or os.getenv("E2E_BASE_URL"):
         raise RuntimeError("HR browser acceptance requires the Pytest-owned database")
@@ -94,8 +97,24 @@ def test_hr_display_real_http_browser(request, settings, live_server, tmp_path):
         change_type="POSITION_TRANSFER",
         status="WAITING",
     )
+    second_person = Person.objects.create(
+        employee_no="HR-SAME-DEPT",
+        name="同部门关联隔离人员",
+        company=r.company,
+        organization=r.person.organization,
+    )
+    second_assignment = EmploymentAssignment.objects.create(
+        person=second_person,
+        company=r.company,
+        organization=r.person.organization,
+        effective_from=timezone.localdate(),
+    )
+    second_change = PersonnelChange.objects.create(
+        person=second_person, assignment=second_assignment, result_version=1, status="APPLIED"
+    )
     map_person(r, open_id="ou_visible")
     map_person(r, person=r.outsider, open_id="ou_hidden")
+    map_person(r, person=second_person, open_id="ou_same_department")
     before_metadata = {
         "people": list(Person.objects.values()),
         "assignments": list(EmploymentAssignment.objects.values()),
@@ -105,6 +124,7 @@ def test_hr_display_real_http_browser(request, settings, live_server, tmp_path):
         ("synthetic-instance", "APPROVED"),
         ("synthetic-pending", "PENDING"),
         ("synthetic-hidden", "APPROVED"),
+        ("synthetic-same-department", "PENDING"),
     ):
         row = event(r, instance=instance, state=state)
 
@@ -123,11 +143,15 @@ def test_hr_display_real_http_browser(request, settings, live_server, tmp_path):
                         approval_code=approval_code,
                         status=state,
                         reverted=False,
-                        open_id="ou_hidden" if instance.endswith("hidden") else "ou_visible",
+                        open_id={
+                            "synthetic-hidden": "ou_hidden",
+                            "synthetic-same-department": "ou_same_department",
+                        }.get(instance, "ou_visible"),
                         serial_number={
                             "synthetic-instance": "HR-SYNTH-001",
                             "synthetic-pending": "HR-SYNTH-002",
                             "synthetic-hidden": "HR-HIDDEN",
+                            "synthetic-same-department": "HR-SAME-DEPT-APPROVAL",
                         }[instance],
                         form=json.dumps(
                             [
@@ -158,6 +182,14 @@ def test_hr_display_real_http_browser(request, settings, live_server, tmp_path):
     session["iam_identity_id"] = FeishuIdentity.objects.get(user=denied_actor).pk
     session["iam_auth_version"] = denied_actor.auth_version
     session.save()
+    if mode == "LEGACY":
+        BusinessPermissionCutover.objects.filter(pk=1).update(mode="LEGACY")
+        r.actor.user_permissions.add(
+            *Permission.objects.filter(
+                content_type__app_label="hr", codename__in=["manage_people", "manage_assignment"]
+            )
+        )
+        cache.clear()
     baseline = {
         "people": list(Person.objects.values()),
         "assignments": list(EmploymentAssignment.objects.values()),
@@ -179,6 +211,8 @@ def test_hr_display_real_http_browser(request, settings, live_server, tmp_path):
             hiddenPersonId=r.outsider.pk,
             changeId=visible_change.pk,
             hiddenChangeId=hidden_change.pk,
+            secondPersonId=second_person.pk,
+            secondChangeId=second_change.pk,
         ),
     )
     environment = {
@@ -187,6 +221,7 @@ def test_hr_display_real_http_browser(request, settings, live_server, tmp_path):
         "HR_E2E_ORIGIN": origin,
         "HR_E2E_DATABASE": database,
         "HR_E2E_FIXTURES": str(fixtures),
+        "HR_E2E_MODE": mode,
     }
     frontend = None
     try:
@@ -254,6 +289,7 @@ def test_hr_display_real_http_browser(request, settings, live_server, tmp_path):
         }
         assert not ApprovalEvidence.objects.exists()
     finally:
+        cache.clear()
         fixtures.unlink(missing_ok=True)
         if frontend and frontend.poll() is None:
             if os.name == "nt":

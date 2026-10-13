@@ -73,7 +73,7 @@ it('shows real before/after change evidence without inventing a source approval'
   expect(screen.getByText('新部门')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /来源审批/ })).not.toBeInTheDocument();
 });
-it.each(['/person-links', '/hr-approvals', '/personnel-changes'])('denies removed or granular-only route %s in legacy mode', async path => {
+it.each(['/people/7', '/person-links', '/hr-approvals', '/personnel-changes'])('denies removed or granular-only route %s in legacy mode', async path => {
   page(path, { ...capabilities, permissions_mode: 'LEGACY', manage_people: true, manage_person_links: true });
   expect(await screen.findByText('对象不存在或当前账号无权访问')).toBeInTheDocument();
   expect(get).not.toHaveBeenCalled();

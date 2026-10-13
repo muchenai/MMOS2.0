@@ -232,6 +232,20 @@ def test_hr_details_and_changes_read_structured_records_not_legacy_json(roster):
     assert r.client.get(f"/api/v1/hr/personnel-changes/{legacy.pk}").status_code == 404
 
 
+def test_legacy_people_admin_can_read_list_but_not_new_detail(roster):
+    from django.contrib.auth.models import Permission
+
+    r = roster
+    BusinessPermissionCutover.objects.filter(pk=1).update(mode="LEGACY")
+    r.actor.user_permissions.add(Permission.objects.get(codename="manage_people"))
+    response = r.client.get("/api/v1/annotation-projects/capabilities")
+    assert response.status_code == 200
+    assert response.json()["permissions_mode"] == "LEGACY"
+    assert response.json()["operations"]["hr.view_people"] is True
+    assert r.client.get("/api/v1/hr/people").status_code == 200
+    assert r.client.get(f"/api/v1/hr/people/{r.person.pk}").status_code == 403
+
+
 @pytest.mark.parametrize(
     "params", [{"limit": 0}, {"offset": -1}, {"q": "x" * 129}, {"approval_type": "BOGUS"}]
 )

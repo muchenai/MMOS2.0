@@ -6,7 +6,7 @@ import { canViewRequirements, hasBusinessAccess } from "./permissions";
 import { projectStages } from "./projectStages";
 import { RequirementsListLoading } from "./RequirementListLoading";
 import { requirementSection } from "./requirementSections";
-import { canReadApprovals, canReadChanges } from '../hr/permissions';
+import { canReadApprovals, canReadChanges, canReadPersonDetail } from '../hr/permissions';
 
 const ProjectList = lazy(() => import("./ProjectList").then((module) => ({ default: module.ProjectList })));
 const ProjectDetail = lazy(() => import("./ProjectDetail").then((module) => ({ default: module.ProjectDetail })));
@@ -56,7 +56,7 @@ function BusinessRoute({
   if (path === "/people" && can("hr.view_people"))
     return <MasterDataPage key="people" kind="people" capabilities={capabilities} navigate={navigate} manageAssignments={capabilities.manage_assignments} manageDirectorySync={can('integration.view_sync')} />;
   const person = /^\/people\/(\d+)$/.exec(path);
-  if (person && can('hr.view_people')) return <PersonDetailPage key={path} id={Number(person[1])} capabilities={capabilities} navigate={navigate} />;
+  if (person && canReadPersonDetail(capabilities)) return <PersonDetailPage key={path} id={Number(person[1])} capabilities={capabilities} navigate={navigate} />;
   if (canReadApprovals(capabilities)) {
     if (path === '/hr-approvals') return <ApprovalListPage navigate={navigate} />;
     const approval = /^\/hr-approvals\/([^/]+)$/.exec(path);

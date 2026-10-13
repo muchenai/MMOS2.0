@@ -11,6 +11,7 @@ import { CodeValue } from "../../shared/presentation/DataValue";
 import { ResourceState } from "./ResourceState";
 import { useMutation, useResource } from "./useResource";
 import { AssignmentButton } from "./AssignmentButton";
+import { canReadPersonDetail } from "../hr/permissions";
 
 const personFields: Field[] = [
   { name: "employee_no", label: "员工编号", required: true, max: 64 },
@@ -283,7 +284,7 @@ function LoadedMasterDataPage({
       </FilterPanel>
       <Table<Row>
         bordered
-        onRow={kind === 'people' && navigate ? row => clickableRow(() => navigate(`/people/${row.id}`)) : undefined}
+        onRow={kind === 'people' && navigate && canReadPersonDetail(capabilities) ? row => clickableRow(() => navigate(`/people/${row.id}`)) : undefined}
         rowKey="id"
         dataSource={state.data.items}
         scroll={{ x: 650 }}

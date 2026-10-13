@@ -14,16 +14,26 @@ const feishuOptions = ['PENDING', 'APPROVED', 'REJECTED', 'CANCELED', 'DELETED',
 const erpOptions = ['OBSERVED', 'RECEIVED', 'PROCESSING', 'PROCESSED', 'FAILED', 'IGNORED_STALE', 'CONFLICT', 'WAITING', 'APPLIED', 'REVIEW_REQUIRED', 'CANCELED', 'COMPENSATION_REQUIRED', 'UNCHANGED'] as const;
 
 export function ApprovalTable({ data, navigate, page = 1, onPage }: { data: Schema['ApprovalDisplayPage']; navigate: (path: string) => void; page?: number; onPage?: (page: number) => void }) {
-  return <Table bordered rowKey="instance_code" dataSource={data.items} scroll={{ x: 1100 }} pagination={{ current: page, pageSize: 20, total: data.count, showSizeChanger: false, onChange: onPage }} onRow={row => clickableRow(() => navigate(approvalPath(row.instance_code)))} columns={[
-    { title: '审批编号', dataIndex: 'serial_number', render: value => value ?? '待读取' },
-    { title: '审批类型', dataIndex: 'approval_type', render: value => <EnumTag domain="hrApprovalType" value={value} /> },
-    { title: '工号', dataIndex: 'employee_no', render: value => value ?? '未匹配' },
-    { title: '姓名', dataIndex: 'person_name', render: value => value ?? '未匹配' },
-    { title: '飞书审批状态', dataIndex: 'feishu_status', render: value => <EnumTag domain="feishuApproval" value={value} /> },
-    { title: 'ERP同步状态', dataIndex: 'erp_status', render: value => <EnumTag domain="hrExecution" value={value} /> },
-    { title: '接收时间', dataIndex: 'received_at', render: formatDateTime },
-    { title: '生效时间', dataIndex: 'effective_at', render: formatDateTime },
-  ]} />;
+  return (
+    <Table
+      bordered
+      rowKey="instance_code"
+      dataSource={data.items}
+      scroll={{ x: 1100 }}
+      pagination={{ current: page, pageSize: 20, total: data.count, showSizeChanger: false, onChange: onPage }}
+      onRow={row => clickableRow(() => navigate(approvalPath(row.instance_code)))}
+      columns={[
+        { title: '审批编号', dataIndex: 'serial_number', render: value => value ?? '待读取' },
+        { title: '审批类型', dataIndex: 'approval_type', render: value => <EnumTag domain="hrApprovalType" value={value} /> },
+        { title: '工号', dataIndex: 'employee_no', render: value => value ?? '未匹配' },
+        { title: '姓名', dataIndex: 'person_name', render: value => value ?? '未匹配' },
+        { title: '飞书审批状态', dataIndex: 'feishu_status', render: value => <EnumTag domain="feishuApproval" value={value} /> },
+        { title: 'ERP同步状态', dataIndex: 'erp_status', render: value => <EnumTag domain="hrExecution" value={value} /> },
+        { title: '接收时间', dataIndex: 'received_at', render: formatDateTime },
+        { title: '生效时间', dataIndex: 'effective_at', render: formatDateTime },
+      ]}
+    />
+  );
 }
 export function ApprovalListPage({ navigate, personId, embedded = false }: { navigate: (path: string) => void; personId?: number; embedded?: boolean }) {
   const [query, setQuery] = useState<ApprovalQuery>({ q: '', offset: 0, limit: 20 });
@@ -40,7 +50,28 @@ export function ApprovalListPage({ navigate, personId, embedded = false }: { nav
   const content = !state.data ? <ResourceState error={state.error} reload={state.reload} /> : <ApprovalTable data={state.data} navigate={navigate} page={(query.offset ?? 0) / 20 + 1} onPage={page => update({ offset: (page - 1) * 20 })} />;
   if (embedded) return <>{filters}{content}</>;
   const stats = state.data?.statistics;
-  return <EntityListPage title="人事审批" description="已接收的飞书审批实例；接收日期按北京时间筛选，结束日包含整天。" filters={filters} summary={<SummaryCards items={[{ label: '待审批', value: stats?.pending }, { label: '已通过', value: stats?.approved }, { label: '待生效', value: stats?.waiting }, { label: '需关注', value: stats?.needs_attention }, { label: '仅观察', value: stats?.observed }]} />}>
-    <Alert type="info" showIcon title="仅观察未产生人事业务变更；事件处理完成也不代表人员异动已生效。" description="只展示已接收实例，不自动补齐飞书历史审批。" />{content}
-  </EntityListPage>;
+  return (
+    <EntityListPage
+      title="人事审批"
+      description="已接收的飞书审批实例；接收日期按北京时间筛选，结束日包含整天。"
+      filters={filters}
+      summary={
+        <SummaryCards items={[
+          { label: '待审批', value: stats?.pending },
+          { label: '已通过', value: stats?.approved },
+          { label: '待生效', value: stats?.waiting },
+          { label: '需关注', value: stats?.needs_attention },
+          { label: '仅观察', value: stats?.observed },
+        ]} />
+      }
+    >
+      <Alert
+        type="info"
+        showIcon
+        title="仅观察未产生人事业务变更；事件处理完成也不代表人员异动已生效。"
+        description="只展示已接收实例，不自动补齐飞书历史审批。"
+      />
+      {content}
+    </EntityListPage>
+  );
 }
