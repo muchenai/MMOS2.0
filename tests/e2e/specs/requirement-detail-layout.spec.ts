@@ -7,7 +7,7 @@ test("requirement detail groups content and adapts to narrow screens", async ({ 
     if (path.endsWith("/iam/session")) json = { authenticated: true, configured: true, sso_enabled: true, user: { id: 1, display_name: "测试 PMO", employee_no: "E001", permissions: [] } };
     else if (path.endsWith("/capabilities")) json = { permissions_mode: "LEGACY", operations: {}, can_view_projects: true, manage_all_projects: true, person_id: 7 };
     else if (path.endsWith("/todos/count")) json = { count: 0 };
-    else if (path.endsWith("/requirements/2")) json = { id: 2, name: "智能客服语音标注需求", requirement_code: "REQ-2026-028", version: 1, customer_id: 2, status: "AVAILABLE", business_type: "语音标注", pricing_method: "包月", headcount: 20, claim_deadline: "2026-10-15", confidentiality_level: "内部", business_tags: "语音 / 客服", domain_knowledge: "熟悉客户服务场景，能准确识别对话意图与情绪。\n标注结果需遵循统一的业务规则。", languages: "普通话", tool_capabilities: "熟练使用音频标注平台", personnel_profile: "有语音标注经验，能够稳定参与项目交付。", personnel_level: "中级", accepts_part_time: false, expected_city: "上海", resource_start_date: "2026-10-01", resource_end_date: "2026-12-31", daily_hours: "每天 8 小时", target_efficiency: "每天完成 200 条有效标注", target_accuracy: "准确率不低于 98%", rule_document_url: "https://example.com/rules", source_text: "客户原始需求说明" };
+    else if (path.endsWith("/requirements/2")) json = { id: 2, name: "智能客服语音标注需求", requirement_code: "REQ-2026-028", version: 1, customer_id: 2, status: "AVAILABLE", can_edit: true, can_submit: false, can_claim: true, can_unpublish: true, expires_at: "2026-10-15T04:00:00Z", business_type: "语音标注", pricing_method: "包月", headcount: 20, claim_deadline: "2026-10-15", confidentiality_level: "内部", business_tags: "语音 / 客服", domain_knowledge: "熟悉客户服务场景，能准确识别对话意图与情绪。\n标注结果需遵循统一的业务规则。", languages: "普通话", tool_capabilities: "熟练使用音频标注平台", personnel_profile: "有语音标注经验，能够稳定参与项目交付。", personnel_level: "中级", accepts_part_time: false, expected_city: "上海", resource_start_date: "2026-10-01", resource_end_date: "2026-12-31", daily_hours: "每天 8 小时", target_efficiency: "每天完成 200 条有效标注", target_accuracy: "准确率不低于 98%", rule_document_url: "https://example.com/rules", source_text: "客户原始需求说明" };
     else return route.fulfill({ status: 404, json: { detail: "Not found" } });
     await route.fulfill({ json });
   });
@@ -15,11 +15,17 @@ test("requirement detail groups content and adapts to narrow screens", async ({ 
   await page.goto("/requirements/2");
   await expect(page.getByRole("heading", { name: "智能客服语音标注需求" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "人员要求" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "需求内容", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText("准确率不低于 98%", { exact: true })).not.toBeVisible();
   await expect(page.getByText("客户原始需求说明")).not.toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("requirement-desktop.png"), fullPage: true });
-  await page.getByRole("button", { name: "原始需求文字" }).click();
+  await page.getByRole("tab", { name: "资源与交付", exact: true }).click();
+  await expect(page.getByText("准确率不低于 98%", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "打开规则文档", exact: true })).toHaveAttribute("href", "https://example.com/rules");
+  await page.getByRole("tab", { name: "原始需求", exact: true }).click();
   await expect(page.getByText("客户原始需求说明")).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("tab", { name: "需求内容", exact: true }).click();
   await page.screenshot({ path: testInfo.outputPath("requirement-mobile.png"), fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });

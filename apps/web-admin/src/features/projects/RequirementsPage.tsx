@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
   Button,
-  Collapse,
   Form,
   Input,
   Modal,
@@ -13,12 +12,12 @@ import {
 } from "@mmos/ui";
 import { api, options, type Schema } from "./api";
 import { FieldInputs } from "./Fields";
-import { display, safeLink, pickFields, pricingMethods, requirementGroups } from "./fieldDefinitions";
+import { pickFields, pricingMethods, requirementGroups } from "./fieldDefinitions";
 import { recognizeRequirement } from "./recognizeRequirement";
 import { RemoteSelect } from "./RemoteSelect";
 import { ResourceState } from "./ResourceState";
 import { useMutation, useResource } from "./useResource";
-import { EnumTag } from "../../shared/presentation/EnumTag";
+import { RequirementOverview } from "./RequirementOverview";
 import { DateTimeValue } from "../../shared/presentation/DataValue";
 
 function RequirementForm({
@@ -308,27 +307,11 @@ export function RequirementDetail({
     return <ResourceState error={state.error} reload={refresh} />;
   const row = state.data;
   const currentClaim = ["CLAIMING", "CLAIMED"].includes(row.status) ? row.claim : null;
-  const detailSection = (title: string, names: string[]) => (
-    <section className="requirement-detail-section" aria-label={title}>
-      <h2>{title}</h2>
-      <dl className="requirement-detail-fields">
-        {requirementGroups.flatMap((group) => group.fields).filter((field) => names.includes(field.name)).map((field) => {
-          const value = row[field.name as keyof typeof row];
-          return <div key={field.name} className={field.kind === "long" ? "requirement-detail-field--wide" : undefined}>
-            <dt>{field.label}</dt>
-            <dd>{field.kind === "url" && typeof value === "string" && safeLink(value)
-              ? <a href={value} target="_blank" rel="noopener noreferrer">打开规则文档 ↗</a>
-              : display(value)}</dd>
-          </div>;
-        })}
-      </dl>
-    </section>
-  );
   return (
     <div className="requirement-detail-page">
     <ObjectDetailPage
       title={row.name}
-      description={`需求 ID ${row.requirement_code ?? row.id} · 需求版本 ${row.version} · 客户编号 ${row.customer_id}`}
+      description={`需求 ID ${row.requirement_code ?? row.id}`}
       actions={
         <Space wrap>
           <Button onClick={() => navigate("/requirements")}>
@@ -337,6 +320,7 @@ export function RequirementDetail({
           {currentClaim && <Button type="primary" onClick={() => navigate(`/applications/${currentClaim.application_id}`)}>查看承接详情</Button>}
           {row.can_submit && (
             <Button
+              type="primary"
               loading={submit.pending}
               onClick={() => void submit.run(() => api.submitRequirement(row.id, row.version), refresh)}
             >
@@ -401,35 +385,7 @@ export function RequirementDetail({
           onDenied={state.deny}
         />
       ) : (
-        <>
-          <section className="requirement-detail-summary" aria-label="需求概况">
-            <div><span>当前状态</span><EnumTag domain="requirement" value={row.status === "ACTIVE" ? "DRAFT" : row.status} /></div>
-            <div><span>业务类型</span><strong>{display(row.business_type)}</strong></div>
-            <div><span>需求人数</span><strong>{row.headcount == null ? "—" : `${row.headcount} 人`}</strong></div>
-            <div><span>计价方式</span><strong>{display(row.pricing_method)}</strong></div>
-            <div><span>需求截止时间</span><DateTimeValue value={row.expires_at} />
-              {!row.expires_at && row.claim_deadline && <small>历史日期 {row.claim_deadline}（未启用自动下架）</small>}</div>
-          </section>
-          {currentClaim && <section className="requirement-detail-summary" aria-label="承接信息">
-            <div><span>承接人</span><strong>{currentClaim.claimant_name}</strong></div>
-            <div><span>承接时间</span><DateTimeValue value={currentClaim.claimed_at} /></div>
-            <div><span>申请状态</span><EnumTag domain="application" value={currentClaim.application_status} /></div>
-          </section>}
-          <div className="requirement-detail-columns">
-            <div>
-              {detailSection("需求说明", ["confidentiality_level", "business_tags", "domain_knowledge", "languages", "tool_capabilities"])}
-              {detailSection("交付目标与文档", ["rule_document_url", "target_efficiency", "target_accuracy"])}
-            </div>
-            <div>
-              {detailSection("人员要求", ["personnel_profile", "personnel_level", "accepts_part_time"])}
-              {detailSection("资源排期", ["expected_city", "resource_start_date", "resource_end_date", "daily_hours"])}
-            </div>
-          </div>
-          {!readOnly && <Collapse className="requirement-detail-source" items={[{
-            key: "source", label: "原始需求文字",
-            children: <p>{row.source_text || "创建时未提供原始需求文字"}</p>,
-          }]} />}
-        </>
+        <RequirementOverview row={row} readOnly={readOnly} />
       )}
     </ObjectDetailPage>
     </div>

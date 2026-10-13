@@ -596,10 +596,27 @@ it("preserves PMO editing and submit validation on requirement detail", async ()
   });
   render(<RequirementDetail id={2} navigate={vi.fn()} canClaim />);
 
-  fireEvent.click(await screen.findByRole("button", { name: /原始需求文字/ }));
+  fireEvent.click(await screen.findByRole("tab", { name: "原始需求" }));
   expect(await screen.findByText("只给 PMO 的客户原文")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "编辑需求" })).toBeEnabled();
   expect(screen.getByRole("button", { name: "提交校验" })).toBeEnabled();
   expect(screen.queryByRole("button", { name: "刷新需求" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "发起立项申请" })).not.toBeInTheDocument();
+});
+
+it("prioritizes staffing and keeps delivery details in their own tab", async () => {
+  get.mockResolvedValue({ data: { ...requirementFixture, headcount: 12,
+    personnel_profile: "熟悉复杂文本评估，能够清晰说明判断依据。", personnel_level: "中级", accepts_part_time: false,
+    target_accuracy: "准确率 98%", rule_document_url: "https://example.com/rules", source_text: "私有原文",
+  }, response: new Response() });
+  render(<RequirementDetail id={1} navigate={vi.fn()} canClaim={false} readOnly />);
+  expect(await screen.findByRole("tab", { name: "需求内容", selected: true })).toBeInTheDocument();
+  expect(screen.getByText("熟悉复杂文本评估，能够清晰说明判断依据。")).toBeVisible();
+  expect(within(screen.getByRole("region", { name: "需求概况" })).getByText("12 人")).toBeVisible();
+  expect(screen.queryByText("准确率 98%")).not.toBeInTheDocument();
+  expect(screen.queryByRole("tab", { name: "原始需求" })).not.toBeInTheDocument();
+  expect(screen.queryByText(/需求版本|客户编号/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("tab", { name: "资源与交付" }));
+  expect(await screen.findByText("准确率 98%")).toBeVisible();
+  expect(screen.getByRole("link", { name: "打开规则文档" })).toHaveAttribute("href", "https://example.com/rules");
 });
