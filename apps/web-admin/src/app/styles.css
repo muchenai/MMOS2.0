@@ -8,6 +8,7 @@
 .erp-workspace .ant-form > .ant-alert { margin-bottom: 20px; }
 .erp-workspace > .ant-alert { margin-block: 16px; }
 .erp-workspace .ant-descriptions-item-content { overflow-wrap: anywhere; white-space: pre-wrap; }
+.hr-detail-page > .erp-workspace { grid-template-columns: minmax(0, 1fr); }
 
 .erp-workspace .requirement-create-form {
   display: grid;

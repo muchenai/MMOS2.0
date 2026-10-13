@@ -57,6 +57,7 @@ def seed(fixtures):
     from django.contrib.auth.models import Group, Permission
     from django.test import Client
     from django.utils import timezone
+
     from modules.hr.models import EmploymentAssignment, Person
     from modules.iam.models import (
         AuthorizationBinding,
@@ -335,7 +336,6 @@ def seed(fixtures):
         assert set(preview["pending_integrations"]) == {
             "integration.confirm_writeback",
             "integration.retry_sync",
-            "integration.view_approval_events",
         }
         converted = apply_permission_conversion(
             policy_admin,
@@ -432,6 +432,7 @@ def main(mode, arguments):
 
         call_command("migrate", interactive=False, verbosity=0)
         from django.contrib.auth.models import Group, Permission
+
         from modules.iam.models import (
             AuthorizationBinding,
             BusinessPermissionCutover,
@@ -446,6 +447,8 @@ def main(mode, arguments):
         coverage = converter_coverage()
         assert not coverage["missing_operations"]
         assert len(coverage["implemented_operations"]) == 86
+        # 查询已经接入，仍必须显式授权，不能加入历史权限自动转换。
+        assert "integration.view_approval_events" in coverage["manual_only_operations"]
         assert set(coverage["manual_only_operations"]) == {
             "organization.view_companies",
             "organization.create_company",
@@ -466,7 +469,6 @@ def main(mode, arguments):
         pending = {
             "integration.confirm_writeback",
             "integration.retry_sync",
-            "integration.view_approval_events",
         }
         assert all(
             row.integration_status == ("pending" if code in pending else "integrated")
@@ -487,7 +489,7 @@ def main(mode, arguments):
             == 0
         )
         print(
-            "Fresh migrated origin: default LEGACY, exact catalog 98 (12 manual-only, 3 pending), "
+            "Fresh migrated origin: default LEGACY, exact catalog 98 (12 manual-only, 2 pending), "
             "no generated roles/bindings/scopes",
             flush=True,
         )

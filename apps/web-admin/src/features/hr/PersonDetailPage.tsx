@@ -25,7 +25,7 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
   const row = state.data;
   const history = hasBusinessAccess(capabilities, 'hr.view_assignment_history');
   const change = hasBusinessAccess(capabilities, 'hr.change_primary_assignment');
-  return <ObjectDetailPage title="人员详情" actions={<Button onClick={() => navigate('/people')}>返回人员主库</Button>}>
+  return <div className="hr-detail-page"><ObjectDetailPage title="人员详情" actions={<Button onClick={() => navigate('/people')}>返回人员主库</Button>}>
     {!row ? <ResourceState error={state.error} reload={state.reload} /> : <>
       <Typography.Title level={2}>基础资料</Typography.Title>
       <Descriptions bordered column={{ xs: 1, md: 2 }} items={[
@@ -43,5 +43,5 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
       {canReadApprovals(capabilities) && <><Typography.Title level={2}>关联审批</Typography.Title><ApprovalListPage embedded personId={id} navigate={navigate} /></>}
       {canReadChanges(capabilities) && <><Typography.Title level={2}>人事异动</Typography.Title><PersonnelChangesPage embedded personId={id} navigate={navigate} capabilities={capabilities} /></>}
     </>}
-  </ObjectDetailPage>;
+  </ObjectDetailPage></div>;
 }

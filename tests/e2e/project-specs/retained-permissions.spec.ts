@@ -19,9 +19,8 @@ async function post(context: BrowserContext, path: string, data: unknown) {
 
 async function choose(page: Page, label: string, name: string) {
   await page.getByLabel(label, { exact: true }).click();
-  const exact = label === "已开通账号" ? "SYNTH-PM2 · 合成PM二（已关联）" : label === "关联人员" ? "合成PM二 · SYNTH-PM2" : undefined;
   const choices = page.locator(".ant-select-dropdown:visible .ant-select-item-option-content");
-  const option = exact ? choices.getByText(exact, { exact: true }) : choices.filter({ hasText: name });
+  const option = choices.filter({ hasText: name });
   if (label === "角色") {
     // Ant Design virtualizes long role lists; off-screen roles are not DOM options yet.
     const holder = page.locator(".ant-select-dropdown:visible .ant-select-dropdown-list-holder");
@@ -66,8 +65,9 @@ test("retained IAM and audit rights use real UI preview, scoped access, explicit
     const state = await (await admin.request.get(`${auth}state`)).json();
     expect(state.catalog).toHaveLength(106);
     expect(state.catalog.filter((row: { deprecated: boolean; integration_status: string }) => !row.deprecated && row.integration_status === "pending").map((row: { code: string }) => row.code).sort()).toEqual([
-      "integration.confirm_writeback", "integration.retry_sync", "integration.view_approval_events",
+      "integration.confirm_writeback", "integration.retry_sync",
     ]);
+    expect(state.catalog.find((row: { code: string }) => row.code === "integration.view_approval_events").integration_status).toBe("integrated");
     const labels = Object.fromEntries(state.catalog.map((row: { code: string; name: string }) => [row.code, row.name]));
     const roleName = "合成账号审计浏览器角色";
     await page.getByRole("button", { name: "新建角色", exact: true }).click();
@@ -93,16 +93,15 @@ test("retained IAM and audit rights use real UI preview, scoped access, explicit
     await employee.goto("/permissions");
     await expect(employee.getByRole("heading", { name: "权限管理", exact: true })).toBeVisible();
     await expect(employee.getByRole("button", { name: "新建角色", exact: true })).toHaveCount(0);
-    const linkOptions = employee.waitForResponse(response => new URL(response.url()).pathname === "/api/v1/iam/user-options" && response.request().method() === "GET");
     await employee.goto("/person-links");
-    expect((await linkOptions).status()).toBe(200);
-    await expect(employee.getByRole("heading", { name: "身份关联", exact: true })).toBeVisible();
-    await choose(employee, "已开通账号", "合成PM二");
-    await choose(employee, "关联人员", "合成PM二");
-    const linked = employee.waitForResponse(response => response.url().endsWith("/iam/person-links") && response.request().method() === "POST");
-    await employee.getByRole("button", { name: "保存身份关联", exact: true }).click();
-    expect((await linked).status()).toBe(200);
-    await expect(employee.getByText("身份关联已保存", { exact: true })).toBeVisible();
+    await expect(employee.getByText("对象不存在或当前账号无权访问", { exact: true })).toBeVisible();
+    await expect(employee.getByRole("heading", { name: "身份关联", exact: true })).toHaveCount(0);
+    await expect(employee.getByRole("menuitem", { name: "身份关联", exact: true })).toHaveCount(0);
+    // The page was removed; the explicitly granted IAM service still validates a known identity.
+    const link = { user_id: identities.pm2.user_id, person_id: identities.pm2.person_id };
+    const linked = await post(ordinary, "/api/v1/iam/person-links", link);
+    expect(linked.status()).toBe(200);
+    expect(await linked.json()).toEqual(link);
     expect((await foreign.request.get("/api/v1/iam/session")).status()).toBe(200);
     const auditLoaded = employee.waitForResponse(response => new URL(response.url()).pathname === "/api/v1/audit/security-events" && response.request().method() === "GET");
     await employee.goto("/audit");

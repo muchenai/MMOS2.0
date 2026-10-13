@@ -15,11 +15,11 @@ export function PersonnelChangeDetailPage({ id, capabilities, navigate }: { id: 
   const state = useResource(useCallback((signal: AbortSignal) => hrApi.change(id, signal), [id]), { refreshOnPermissionsChanged: true });
   const row = state.data;
   const display = (key: keyof Schema['PersonnelChangeSummary'], value: string | number | null) => value === null ? '历史未采集' : key === 'employment_status' ? enumLabel('employment', String(value)) : value;
-  return <ObjectDetailPage title="人事异动详情" actions={<Button onClick={() => navigate('/personnel-changes')}>返回异动列表</Button>}>
+  return <div className="hr-detail-page"><ObjectDetailPage title="人事异动详情" actions={<Button onClick={() => navigate('/personnel-changes')}>返回异动列表</Button>}>
     {!row ? <ResourceState error={state.error} reload={state.reload} /> : <>
-      <Descriptions bordered column={{ xs: 1, md: 2 }} items={[
+      <Descriptions bordered column={{ xs: 1, md: 2 }} styles={{ label: { width: 144, minWidth: 144 } }} items={[
         { key: 'id', label: '异动编号', children: row.id }, { key: 'type', label: '异动类型', children: <EnumTag domain="hrApprovalType" value={row.change_type} /> },
-        { key: 'person', label: '人员', children: <Button type="link" onClick={() => navigate(`/people/${row.person_id}`)}>{row.employee_no ?? '未匹配'} · {row.person_name}</Button> },
+        { key: 'person', label: '人员', children: <Button type="link" style={{ whiteSpace: 'normal', height: 'auto', textAlign: 'start' }} onClick={() => navigate(`/people/${row.person_id}`)}>{row.employee_no ?? '未匹配'} · {row.person_name}</Button> },
         { key: 'status', label: '状态', children: <EnumTag domain="hrExecution" value={row.status} /> },
         { key: 'effective', label: '生效时间', children: formatDateTime(row.effective_at) }, { key: 'applied', label: '实际执行时间', children: formatDateTime(row.applied_at) },
         { key: 'created', label: '创建时间', children: formatDateTime(row.created_at) }, { key: 'version', label: '结果版本', children: row.result_version ?? '—' },
@@ -30,5 +30,5 @@ export function PersonnelChangeDetailPage({ id, capabilities, navigate }: { id: 
       <Typography.Title level={2}>变更前后</Typography.Title>
       <Table bordered rowKey="key" pagination={false} dataSource={fields.map(field => ({ ...field, before: display(field.key, row.before[field.key]), after: display(field.key, row.after[field.key]) }))} columns={[{ title: '项目', dataIndex: 'label' }, { title: '变更前', dataIndex: 'before' }, { title: '变更后', dataIndex: 'after' }]} />
     </>}
-  </ObjectDetailPage>;
+  </ObjectDetailPage></div>;
 }

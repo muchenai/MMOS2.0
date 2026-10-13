@@ -12,7 +12,7 @@ import { canReadChanges } from './permissions';
 export function ApprovalDetailPage({ instanceCode, capabilities, navigate }: { instanceCode: string; capabilities: Capabilities; navigate: (path: string) => void }) {
   const state = useResource(useCallback((signal: AbortSignal) => hrApi.approval(instanceCode, signal), [instanceCode]), { refreshOnPermissionsChanged: true });
   const row = state.data;
-  return <ObjectDetailPage title="人事审批详情" actions={<Button onClick={() => navigate('/hr-approvals')}>返回审批列表</Button>}>
+  return <div className="hr-detail-page"><ObjectDetailPage title="人事审批详情" actions={<Button onClick={() => navigate('/hr-approvals')}>返回审批列表</Button>}>
     {!row ? <ResourceState error={state.error} reload={state.reload} /> : <>
       {row.erp_status === 'OBSERVED' && <Alert type="info" showIcon title="仅观察未产生人事业务变更。" />}
       {row.erp_status === 'PROCESSED' && <Alert type="info" showIcon title="事件处理完成不代表人员异动已生效，请以真实异动结果为准。" />}
@@ -34,5 +34,5 @@ export function ApprovalDetailPage({ instanceCode, capabilities, navigate }: { i
         { title: '事件时间', dataIndex: 'occurred_at', render: formatDateTime }, { title: '接收时间', dataIndex: 'received_at', render: formatDateTime }, { title: '接收方式', dataIndex: 'transport' },
       ]} />
     </>}
-  </ObjectDetailPage>;
+  </ObjectDetailPage></div>;
 }
