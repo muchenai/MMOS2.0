@@ -58,6 +58,15 @@ it("offers the three approved application stages", async () => {
   expect(screen.getByRole("tab", { name: "申请通过项目" })).toBeInTheDocument();
 });
 
+it("opens the requirement picker from the application page and hides the entry without claim permission", async () => {
+  const view = render(<ApplicationList navigate={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "发起项目立项申请" }));
+  expect(await screen.findByRole("dialog", { name: "选择需求" })).toBeInTheDocument();
+  view.rerender(<ApplicationList navigate={vi.fn()} canClaim={false} />);
+  expect(screen.queryByRole("button", { name: "发起项目立项申请" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("dialog", { name: "选择需求" })).not.toBeInTheDocument();
+});
+
 it("opens requirements and drafts from their project name without creating an application", async () => {
   const navigate = vi.fn();
   render(<ApplicationList navigate={navigate} />);

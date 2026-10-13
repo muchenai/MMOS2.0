@@ -176,6 +176,35 @@ it("saves the current form before submitting its new version", async () => {
   );
 });
 
+it.each([false, true])("requires all four mandatory fields before submitting (direct=%s)", async direct => {
+  get.mockResolvedValue({ data: { ...application, can_direct_initiate: direct, snapshot: { project_name: "", task_type: "", customer_id: null, start_date: null } }, response: new Response() });
+  render(<ApplicationDetail id={9} navigate={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: direct ? "确认立项" : "提交审核" }));
+  if (direct) fireEvent.click(screen.getAllByRole("button", { name: "确认立项" }).at(-1)!);
+  for (const message of ["请填写项目名称", "请选择客户", "请填写任务类型", "请选择起始日期"])
+    expect(await screen.findByText(message)).toBeInTheDocument();
+  expect(patch).not.toHaveBeenCalled();
+  expect(post).not.toHaveBeenCalled();
+});
+
+it("validates and saves incomplete granular drafts before asking the server for submission capabilities", async () => {
+  let saved = false;
+  get.mockImplementation((path: string) => Promise.resolve({ data: path.includes("options")
+    ? { count: 0, items: [] }
+    : { ...application, can_submit: saved, snapshot: { ...application.snapshot, start_date: saved ? "2026-10-13" : null } }, response: new Response() }));
+  patch.mockImplementation(() => { saved = true; return Promise.resolve({ data: { ...application, version: 2 }, response: new Response() }); });
+  render(<ApplicationDetail id={9} navigate={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "保存并继续" }));
+  expect(await screen.findByText("请选择起始日期")).toBeInTheDocument();
+  expect(patch).not.toHaveBeenCalled();
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("起始日期"), { target: { value: "2026-10-13" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存并继续" }));
+  expect(await screen.findByRole("button", { name: "提交审核" })).toBeInTheDocument();
+  expect(patch).toHaveBeenCalledExactlyOnceWith("/api/v1/annotation-projects/applications/{application_id}", expect.objectContaining({ body: expect.objectContaining({ start_date: "2026-10-13", version: 1 }) }));
+  expect(post).not.toHaveBeenCalled();
+});
+
 it("submits when risk level, purpose and security level are left blank", async () => {
   get.mockImplementation((path: string) => Promise.resolve({
     data: path.includes("/options/")

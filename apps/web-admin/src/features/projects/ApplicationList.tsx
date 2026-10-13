@@ -1,9 +1,11 @@
 import { useState } from "react";
-import { Input } from "antd";
+import { Button, Input } from "antd";
+import { PlusOutlined } from "@ant-design/icons";
 import { CommercialWorkbench } from "@mmos/ui";
 import { ApplicationStageTable } from "./ApplicationStageTable";
 import { ApplicationCandidatesTable } from "./ApplicationCandidatesTable";
 import { ApplicationSummary } from "./WorkflowSummary";
+import { ApplicationRequirementPicker } from "./ApplicationRequirementPicker";
 
 export function ApplicationList({
   navigate,
@@ -14,11 +16,13 @@ export function ApplicationList({
 }) {
   const [activeStage, setActiveStage] = useState("available");
   const [search, setSearch] = useState("");
+  const [creating, setCreating] = useState(false);
 
   return (
     <CommercialWorkbench
       title="立项申请"
       description="从可承接需求发起申请，跟踪待审核及已通过项目。"
+      actions={canClaim && <Button type="primary" icon={<PlusOutlined aria-hidden />} onClick={() => setCreating(true)}>发起项目立项申请</Button>}
       stats={[]}
       summary={<ApplicationSummary />}
       toolbar={
@@ -79,7 +83,7 @@ export function ApplicationList({
           },
         ] }}
     >
-      {null}
+      {creating && canClaim && <ApplicationRequirementPicker navigate={navigate} onClose={() => setCreating(false)} />}
     </CommercialWorkbench>
   );
 }
