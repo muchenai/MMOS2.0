@@ -10,6 +10,7 @@ import { syncApi, type SyncSchema } from './api';
 import { SyncItemTable } from './SyncItemTable';
 import { MappingEditor } from './MappingEditor';
 import { AccountConfirmation } from './AccountConfirmation';
+import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
 
 export function SyncBatchDetail({ batch, config, capabilities, error, retry, onClose, onChanged, onDenied, navigate }: { batch?: SyncSchema['DirectoryBatchOut'] | null; config?: SyncSchema['SyncConfigurationOut']; capabilities: Capabilities; error?: Error; retry: () => void; onClose: () => void; onChanged: () => void; onDenied: (error: Error) => void; navigate: (path: string) => void }) {
   const [page, setPage] = useState(1);
@@ -18,7 +19,7 @@ export function SyncBatchDetail({ batch, config, capabilities, error, retry, onC
   const [stale, setStale] = useState(false);
   const can = (code: string) => canOperate(capabilities, code);
   const mutation = useMutation(onDenied);
-  const nonce = useRef(crypto.randomUUID());
+  const nonce = useRef(createIdempotencyKey());
   const items = useResource(useCallback((signal: AbortSignal) => batch ? syncApi.items(batch.id, signal, (page - 1) * 20, q) : Promise.resolve(null), [batch, page, q]), { refreshOnPermissionsChanged: true });
   useEffect(() => {
     if (items.error instanceof ApiError && [401, 403, 404].includes(items.error.status)) onDenied(items.error);

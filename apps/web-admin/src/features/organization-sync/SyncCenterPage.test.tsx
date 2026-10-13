@@ -37,6 +37,23 @@ it('generates a preview with selected configuration version and idempotency key'
   await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/integrations/feishu/directory/batches', expect.objectContaining({ body: { config_id: 1, config_version: 2, idempotency_key: expect.any(String) } })));
 });
 
+it('opens batch details and requests a preview on LAN HTTP without randomUUID', async () => {
+  const webCrypto = globalThis.crypto;
+  vi.stubGlobal('crypto', { getRandomValues: webCrypto.getRandomValues.bind(webCrypto) });
+  try {
+    page();
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+    fireEvent.click(screen.getByRole('button', { name: '生成目录预览' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith(
+      '/api/v1/integrations/feishu/directory/batches',
+      expect.objectContaining({ body: expect.objectContaining({ idempotency_key: expect.stringMatching(/^[0-9a-f]{32}$/) }) }),
+    ));
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it('requires server preflight before confirming an import', async () => {
   post.mockResolvedValue(ok({ batch_id: 3, version: 4, preview_digest: batch.preview_digest, preparation_passed: true, execution_enabled: true, can_confirm: false, blocked_reasons: ['decisions_incomplete'] }));
   page(); await open();

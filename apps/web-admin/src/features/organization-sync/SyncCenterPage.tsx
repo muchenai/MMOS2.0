@@ -9,6 +9,7 @@ import { EnumTag } from '../../shared/presentation/EnumTag';
 import { SyncBatchDetail } from './SyncBatchDetail';
 import { MappingEditor } from './MappingEditor';
 import { syncApi } from './api';
+import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
 
 export function SyncCenterPage({ capabilities, navigate }: { capabilities: Capabilities; navigate: (path: string) => void }) {
   const configs = useResource(useCallback((signal: AbortSignal) => syncApi.configs(signal), []), { refreshOnPermissionsChanged: true });
@@ -50,7 +51,7 @@ export function SyncCenterPage({ capabilities, navigate }: { capabilities: Capab
   const create = () => {
     if (!config) return;
     const basis = `${config.id}:${config.version}`;
-    if (nonce.current?.basis !== basis) nonce.current = { basis, key: crypto.randomUUID() };
+    if (nonce.current?.basis !== basis) nonce.current = { basis, key: createIdempotencyKey() };
     void mutation.run(() => syncApi.preview({ config_id: config.id, config_version: config.version, idempotency_key: nonce.current!.key }), row => { nonce.current = undefined; setBatchId(row.id); reload(); });
   };
   const canPreview = canOperate(capabilities, 'integration.preview_sync') && config?.can_request_preview;
