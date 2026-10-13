@@ -98,7 +98,7 @@ it("PMO can open the current source requirement rather than a historical snapsho
   expect(navigate).toHaveBeenLastCalledWith("/requirements/9");
 });
 
-it("places compact state nodes beside the title before the summary and categories", async () => {
+it("places project identity and compact state nodes inside the summary before categories", async () => {
   render(<ProjectDetail id={42} manageAll={false} navigate={vi.fn()} />);
   const stages = await screen.findByRole("navigation", { name: "项目状态节点" });
   expect(screen.queryByRole("tab", { name: "概况" })).not.toBeInTheDocument();
@@ -108,9 +108,11 @@ it("places compact state nodes beside the title before the summary and categorie
   expect(screen.getAllByRole("tablist")).toHaveLength(1);
   const summary = screen.getByRole("region", { name: "项目摘要" });
   const categories = screen.getByRole("tablist");
+  expect(within(summary).getByRole("heading", { name: "真实语音项目", level: 1 })).toBeInTheDocument();
+  expect(within(summary).getByText("P-0042")).toBeInTheDocument();
+  expect(summary).toContainElement(stages);
   expect(stages.closest(".pd-title-row")).not.toBeNull();
   expect(screen.queryByRole("heading", { name: "状态节点" })).not.toBeInTheDocument();
-  expect(stages.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(stages.compareDocumentPosition(categories) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 

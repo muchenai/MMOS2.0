@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Button, Dropdown, Modal, Space } from "antd";
+import { App, Button, Dropdown, Modal, Space } from "antd";
 import { ArrowLeftOutlined, EditOutlined, HistoryOutlined, MoreOutlined } from "@ant-design/icons";
 import { PageState } from "@mmos/ui";
 import { api, type Capabilities, type Schema } from "./api";
@@ -13,6 +13,9 @@ import { ProjectLifecycle } from "./ProjectLifecycle";
 import { ProjectHistoryPanel } from "./ProjectHistoryPanel";
 import { ProjectAcceptances } from "../settlement/ProjectAcceptances";
 import { ProjectFinance } from "../settlement/ProjectFinance";
+import { AcceptanceEditor } from "../settlement/AcceptanceActions";
+import { AcceptanceV2Editor } from "../settlement/AcceptanceV2";
+import type { Acceptance } from "../settlement/api";
 import { ProjectDetailOverview } from "./detail/ProjectDetailOverview";
 import { ProjectCompactStages } from "./detail/ProjectCompactStages";
 import { projectRisk } from "./detail/projectDetailGroups";
@@ -24,6 +27,7 @@ import { hasBusinessAccess } from "./permissions";
 export function ProjectDetail({ id, manageAll, navigate, section = "overview", stageKey, capabilities }: {
   id: number; manageAll: boolean; navigate: (path: string) => void; section?: ProjectSection; stageKey?: ProjectStageKey; capabilities?: Capabilities;
 }) {
+  const { message } = App.useApp();
   const state = useResource(useCallback((signal: AbortSignal) => api.project(id, signal), [id]), { refreshOnPermissionsChanged: true });
   const [mode, setMode] = useState<"edit" | "reassign" | "void" | null>(null);
   const [authority, setAuthority] = useState(capabilities);
@@ -39,7 +43,11 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
     : mode === "reassign" ? project.can_reassign : mode === "void" ? project.can_void : true;
   if (mode && !modeAllowed) setMode(null);
   const canViewAcceptance = currentRead(project.can_view_acceptance, "annotation.view_acceptance");
-  const canCreateAcceptance = can("annotation.create_acceptance") && (capabilities?.permissions_mode === "GRANULAR" ? project.can_create_acceptance === true : project.status === "OPERATING" || (project.commercial_workflow_version === 2 && project.status === "PAUSED"));
+  const canCreateAcceptance = currentRead(project.can_create_acceptance, "annotation.create_acceptance");
+  const acceptanceSaved = (batch?: Acceptance) => {
+    void message?.success(batch?.status === "SUBMITTED" ? "验收已提交" : project.commercial_workflow_version === 2 ? "验收草稿已保存" : "验收批次已创建");
+    refresh();
+  };
   const financePermissions = {
     can_view_settlement_summary: currentRead(project.can_view_settlement_summary, "annotation.view_settlement_summary"),
     can_view_settlement_invoice: currentRead(project.can_view_settlement_invoice, "annotation.view_settlement_invoice"),
@@ -64,10 +72,11 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
     <header className="pd-screen-bar">
       <div className="pd-screen-main">
         <Button className="pd-back" icon={<ArrowLeftOutlined aria-hidden />} onClick={() => navigate("/projects")}>返回项目列表</Button>
-        <div className="pd-kicker">项目主库 · <CodeValue value={project.project_code} /></div>
-        <div className="pd-title-row"><h1 id="page-title" tabIndex={-1}>{project.project_name}</h1><EnumTag domain="project" value={project.status} />{activeSection === "overview" && <ProjectCompactStages project={project} navigate={navigate} onDenied={state.deny} />}</div>
       </div>
       <Space wrap className="pd-screen-actions">
+        {canCreateAcceptance && (project.commercial_workflow_version === 2
+          ? <AcceptanceV2Editor key={`acceptance:${id}`} allowed={canCreateAcceptance} canSubmit={!capabilities || legacy || can("annotation.submit_acceptance")} triggerLabel="发起验收" triggerType="primary" projectId={id} projectSource={project} onChanged={acceptanceSaved} onDenied={state.deny} />
+          : <AcceptanceEditor key={`acceptance:${id}`} allowed={canCreateAcceptance} triggerLabel="发起验收" triggerType="primary" projectId={id} projectSource={project} onChanged={acceptanceSaved} onDenied={state.deny} />)}
         {canUseLifecycle && ["OPERATING", "PAUSED"].includes(project.status) && <ProjectLifecycle key={project.version} projectId={id} projectVersion={project.version} actions={lifecycleActions.filter(action => action === "PAUSE" || action === "RESUME")} onChanged={refresh} onDenied={state.deny} />}
         {["WAITING_QUOTE", "QUOTING"].includes(project.status) && <Button onClick={() => navigate(`/quotations/${id}`)}>{project.can_edit ? "提交项目报价" : "查看项目报价"}</Button>}
         {project.can_view_history && <Button icon={<HistoryOutlined aria-hidden />} onClick={() => navigate(paths.history)}>状态记录</Button>}
@@ -76,6 +85,10 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
       </Space>
     </header>
     <section className="pd-hero" aria-label="项目摘要">
+      <div className="pd-hero-identity">
+        <div className="pd-kicker">项目编号：<CodeValue value={project.project_code} /></div>
+        <div className="pd-title-row"><h1 id="page-title" tabIndex={-1}>{project.project_name}</h1><EnumTag domain="project" value={project.status} />{activeSection === "overview" && <ProjectCompactStages project={project} navigate={navigate} onDenied={state.deny} />}</div>
+      </div>
       <div className="pd-hero-head"><div><div className="pd-customer"><strong>{project.customer_name}</strong><EnumTag domain="businessType" value={project.business_type} /><EnumTag domain="security" value={project.confidentiality_level} /></div><p>主项目：{project.parent ? `${project.parent.project_code} · ${project.parent.project_name}` : "无主项目"}</p></div></div>
       <dl className="pd-stats"><div><dt>PM</dt><dd>{project.pm_name || "未填写"}</dd></div><div><dt>开始日期</dt><dd>{project.started_on || "未填写"}</dd></div><div><dt>风险等级</dt><dd>{projectRisk(project.risk_level)}</dd></div><div><dt>人效</dt><dd className="pd-unavailable">暂未接入</dd></div></dl>
     </section>

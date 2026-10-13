@@ -35,7 +35,26 @@ test("staged acceptance keeps delivery independent from invoices and receipts un
       return response.json();
     };
     const delivery = async (action: string, extra = {}, expected = 200) => write(admin, `${base}projects/${projectId}/delivery-action`, { version: (await project()).version, action, reason: "合成端到端凭证核验", ...extra }, expected);
-    const first = await write(pm, `${base}acceptances`, { project_id: projectId, title: `第一期-${suffix}`, delivery_scope: "首批交付", amount: "100.00", material_url: "https://example.com/batch1", is_final: false });
+    const pmPage = await pm.newPage();
+    await pmPage.goto(`/projects/${projectId}`);
+    await pmPage.getByRole("button", { name: "发起验收", exact: true }).click();
+    const creator = pmPage.getByRole("dialog", { name: "发起验收", exact: true });
+    await expect(creator.getByText(`${(await project()).project_code} · ${title}`, { exact: true })).toBeVisible();
+    await expect(creator.getByRole("combobox", { name: "项目", exact: true })).toHaveCount(0);
+    await creator.getByLabel("批次名称", { exact: true }).fill(`第一期-${suffix}`);
+    await creator.getByLabel("交付范围", { exact: true }).fill("首批交付");
+    await creator.getByLabel("验收金额（CNY）", { exact: true }).fill("100.00");
+    await creator.getByLabel("交付材料链接", { exact: true }).fill("https://example.com/batch1");
+    const createdResponse = pmPage.waitForResponse(response => new URL(response.url()).pathname === `${base}acceptances` && response.request().method() === "POST");
+    await creator.getByRole("button", { name: /^保\s*存$/ }).click();
+    const response = await createdResponse;
+    expect(response.status()).toBe(200);
+    const first = await response.json();
+    expect(first.project_id).toBe(projectId);
+    expect(first.status).toBe("DRAFT");
+    await expect(creator).toHaveCount(0);
+    await expect(pmPage).toHaveURL(new RegExp(`/projects/${projectId}$`));
+    await expect(pmPage.getByText("验收批次已创建", { exact: true })).toBeVisible();
     const last = await write(pm, `${base}acceptances`, { project_id: projectId, title: `最终期-${suffix}`, delivery_scope: "尾批交付", amount: "100.00", material_url: "https://example.com/batch2", is_final: true });
     const invoiceData = { project_id: projectId, invoice_no: `INV-${suffix}`, issued_on: today, amount: "200.00", evidence_url: "https://example.com/invoice", idempotency_key: `invoice-${suffix}`, allocations: [{ batch_id: first.acceptance_id, amount: "100.00", due_date: today }, { batch_id: last.acceptance_id, amount: "100.00", due_date: today }] };
     await write(pm, `${base}settlement/invoices`, invoiceData, 403);
@@ -50,7 +69,6 @@ test("staged acceptance keeps delivery independent from invoices and receipts un
     await delivery("FINAL_REVIEW", { scope_complete: false }, 422);
 
     // Complete one batch through the real acceptance screens, using independent PM/PMO sessions.
-    const pmPage = await pm.newPage();
     const pmListRequest = pmPage.waitForRequest(request => new URL(request.url()).pathname === `${base}acceptances` && request.method() === "GET");
     await pmPage.goto("/acceptances");
     const pmListUrl = (await pmListRequest).url();

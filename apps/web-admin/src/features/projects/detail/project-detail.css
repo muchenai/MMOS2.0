@@ -6,16 +6,19 @@
   --pd-tint: #f4f2ff;
   min-width: 0; width: 100%; color: var(--pd-ink);
 }
-.pd-screen-bar { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 18px; }
+.pd-screen-bar { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-bottom: 14px; }
 .pd-screen-main { min-width: 0; }
 .pd-screen .pd-back { height: 30px; border-radius: 6px; font-size: 12px; color: var(--pd-muted); margin-bottom: 12px; }
+.pd-screen-bar .pd-back { margin-bottom: 0; }
 .pd-kicker { color: var(--pd-muted); font-size: 12px; }
 .pd-kicker .erp-code-value { font-size: inherit; color: inherit; }
 .pd-title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 6px; }
 .pd-screen h1 { margin: 0; font-size: 24px; font-weight: 650; line-height: 1.45; color: var(--pd-ink); overflow-wrap: anywhere; }
-.pd-screen-actions { justify-content: flex-end; flex-shrink: 0; max-width: 55%; padding-bottom: 2px; }
+.pd-screen-actions { justify-content: flex-end; min-width: 0; max-width: 80%; }
 .pd-screen-actions .ant-btn { height: 34px; font-size: 13px; border-radius: 6px; }
 .pd-hero { display: grid; grid-template-columns: minmax(220px, 1.1fr) minmax(0, 2.4fr); gap: 24px; align-items: center; padding: 20px 24px; border: 1px solid var(--pd-border); border-radius: 10px; background: #fff; }
+.pd-hero-identity { grid-column: 1 / -1; min-width: 0; padding-bottom: 18px; border-bottom: 1px solid var(--pd-border); }
+.pd-hero-identity .pd-title-row h1 { min-width: 0; }
 .pd-hero-head { min-width: 0; }
 .pd-customer { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 14px; overflow-wrap: anywhere; }
 .pd-customer strong { font-weight: 600; margin-right: 4px; }

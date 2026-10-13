@@ -46,11 +46,23 @@ test("paused final acceptance completes delivery while existing stages continue 
   const pmo = await session(browser, "pmo");
   const pm = await session(browser, "pm1");
   try {
-    const title = `V2验收合成-${Date.now()}`;
+    const title = `V2验收合成-${Date.now()}-跨阶段交付质量与资料验收项目长名称布局验证`;
     const id = await executingProject(admin, pmo, pm, title);
     const prior = await write(pm, `${base}acceptances`, { project_id: id, title: "待补一期", delivery_scope: "一期", amount: "100.00" });
     const page = await pm.newPage();
     await page.goto(`/projects/${id}`);
+    const summary = page.getByRole("region", { name: "项目摘要", exact: true });
+    await expect(summary.getByRole("heading", { name: title, exact: true })).toBeVisible();
+    const project = await (await pm.request.get(`${base}projects/${id}`)).json();
+    await expect(summary.getByText(project.project_code, { exact: true })).toBeVisible();
+    await expect(summary.getByRole("navigation", { name: "项目状态节点" })).toBeVisible();
+    mkdirSync(captures, { recursive: true });
+    await page.screenshot({ path: resolve(captures, "project-summary-desktop.png"), fullPage: true });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(summary.getByRole("heading", { name: title, exact: true })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.screenshot({ path: resolve(captures, "project-summary-mobile.png"), fullPage: true });
+    await page.setViewportSize({ width: 1440, height: 1000 });
     await page.getByRole("button", { name: "项目暂停", exact: true }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await page.getByRole("button", { name: "项目恢复", exact: true }).click();
@@ -59,9 +71,10 @@ test("paused final acceptance completes delivery while existing stages continue 
     const history = await (await pm.request.get(`${base}projects/${id}/history`)).json();
     expect(history.statuses.some((row: { reason: string }) => row.reason === "项目暂停")).toBe(true);
     expect(history.statuses.some((row: { reason: string }) => row.reason === "项目恢复")).toBe(true);
-    await page.goto(`/projects/${id}/acceptances`);
-    await page.getByRole("button", { name: "新增验收批次", exact: true }).click();
+    await page.getByRole("button", { name: "发起验收", exact: true }).click();
     const dialog = page.getByRole("dialog");
+    await expect(dialog.getByText(`${project.project_code} · ${title}`, { exact: true })).toBeVisible();
+    await expect(dialog.getByRole("combobox", { name: "项目", exact: true })).toHaveCount(0);
     await dialog.getByLabel("验收类型", { exact: true }).click();
     await page.getByText("最终验收", { exact: true }).click();
     await dialog.getByPlaceholder("开始日期", { exact: true }).fill("2026-10-01");
@@ -98,6 +111,9 @@ test("paused final acceptance completes delivery while existing stages continue 
     expect(submitted.title).toBe("第 2 批验收");
     expect(submitted.acceptance_file_name).toBe("acceptance.png");
     expect(submitted.is_final).toBe(true);
+    await expect(dialog).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`/projects/${id}$`));
+    await expect(page.getByText("验收已提交", { exact: true })).toBeVisible();
     const reviewPage = await pmo.newPage();
     await reviewPage.goto(`/todos/${await acceptanceTask(pmo, submitted.acceptance_id)}`);
     const finalReview = reviewPage.waitForResponse(response => /\/todos\/\d+\/review$/.test(new URL(response.url()).pathname) && response.request().method() === "POST");
@@ -121,6 +137,8 @@ test("paused final acceptance completes delivery while existing stages continue 
     await expect(pickerPage.locator(".ant-select-dropdown:visible .ant-select-item-option")).toHaveCount(0);
     await pickerPage.close();
     await page.reload();
+    await expect(page.getByRole("button", { name: "发起验收", exact: true })).toHaveCount(0);
+    await page.goto(`/projects/${id}/acceptances`);
     await expect(page.getByRole("button", { name: "新增验收批次", exact: true })).toHaveCount(0);
     const existing = page.getByRole("row", { name: /待补一期/ });
     await existing.getByRole("button", { name: "编辑批次", exact: true }).click();

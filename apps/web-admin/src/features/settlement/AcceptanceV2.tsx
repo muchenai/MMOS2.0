@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { Alert, Button, Descriptions, Form, Modal, Space, Typography } from "antd";
+import { useLayoutEffect, useRef, useState } from "react";
+import { Alert, Button, Descriptions, Form, Modal, Space, Typography, type ButtonProps } from "antd";
 import dayjs from "dayjs";
 import type { Project } from "../projects/api";
 import { useMutation } from "../projects/useResource";
@@ -7,10 +7,16 @@ import { AcceptanceFormFields, type AcceptanceFields } from "./AcceptanceFormFie
 import { settlementApi, type Acceptance } from "./api";
 import { AcceptanceReview } from "./AcceptanceReview";
 
-type Props = { batch?: Acceptance; canSubmit?: boolean; projectId: number; projectSource?: Pick<Project, "project_code" | "project_name" | "customer_name" | "pm_name" | "started_on" | "ended_on">; acceptanceSource?: Record<string, unknown>; onChanged: () => void; onDenied: (error: Error) => void };
+type Props = { batch?: Acceptance; allowed?: boolean; canSubmit?: boolean; triggerLabel?: string; triggerType?: ButtonProps["type"]; projectId: number; projectSource?: Pick<Project, "project_code" | "project_name" | "customer_name" | "pm_name" | "started_on" | "ended_on">; acceptanceSource?: Record<string, unknown>; onChanged: (batch?: Acceptance) => void; onDenied: (error: Error) => void };
 
-export function AcceptanceV2Editor({ batch, canSubmit = true, projectId, projectSource, acceptanceSource, onChanged, onDenied }: Props) {
+export function AcceptanceV2Editor({ batch, allowed = true, canSubmit = true, triggerLabel, triggerType, projectId, projectSource, acceptanceSource, onChanged, onDenied }: Props) {
+  const saveAllowed = allowed && (!batch || batch.can_edit);
   const submitAllowed = batch ? batch.can_submit : canSubmit;
+  const authority = useRef({ save: saveAllowed, submit: submitAllowed });
+  useLayoutEffect(() => {
+    authority.current = { save: saveAllowed, submit: submitAllowed };
+    return () => { authority.current = { save: false, submit: false }; };
+  }, [saveAllowed, submitAllowed, projectId]);
   const [open, setOpen] = useState(false);
   const [evidenceId, setEvidenceId] = useState<number | null>(batch?.evidence_file_id ?? null);
   const [attachmentId, setAttachmentId] = useState<number | null>(batch?.acceptance_file_id ?? null);
@@ -23,10 +29,11 @@ export function AcceptanceV2Editor({ batch, canSubmit = true, projectId, project
   const requireSubmit = useRef(false);
   const saved = useRef(batch);
   const save = async (submit: boolean) => {
-    if (mutation.pending || uploading || (submit && !submitAllowed)) return;
+    if (mutation.pending || uploading || !authority.current.save || (submit && !authority.current.submit)) return;
     requireSubmit.current = submit;
     let values: AcceptanceFields;
     try { values = await form.validateFields(); } catch { return; }
+    if (!authority.current.save || (submit && !authority.current.submit)) return;
     if (submit && evidenceId == null) { setMissingEvidence(true); return; }
     const start = values.period?.[0]?.format("YYYY-MM-DD") || null;
     const end = values.period?.[1]?.format("YYYY-MM-DD") || null;
@@ -36,9 +43,9 @@ export function AcceptanceV2Editor({ batch, canSubmit = true, projectId, project
       saved.current = saved.current
         ? await settlementApi.updateAcceptance(saved.current.acceptance_id, { ...fields, version: saved.current.version })
         : await settlementApi.createAcceptance({ ...fields, project_id: projectId, workflow_version: 2 });
-      if (!submit || !saved.current.can_submit) return saved.current;
+      if (!submit || !saved.current.can_submit || !authority.current.submit) return saved.current;
       return settlementApi.submit(saved.current.acceptance_id, { version: saved.current.version });
-    }, () => { setOpen(false); if (!batch) { saved.current = undefined; form.resetFields(); setEvidenceId(null); setAttachmentId(null); } onChanged(); });
+    }, (result) => { setOpen(false); if (!batch) { saved.current = undefined; form.resetFields(); setEvidenceId(null); setAttachmentId(null); } onChanged(result); });
   };
   const openEditor = () => {
     saved.current = batch; requireSubmit.current = false; setMissingEvidence(false);
@@ -51,8 +58,10 @@ export function AcceptanceV2Editor({ batch, canSubmit = true, projectId, project
     } : { amount: "0" });
     setOpen(true);
   };
-  return <><Button onClick={openEditor}>{batch ? "编辑批次" : "新增验收批次"}</Button>
-    <Modal title={batch ? `编辑第 ${batch.sequence} 批验收` : "发起验收"} open={open} destroyOnHidden width="min(1080px, calc(100vw - 32px))" footer={null} onCancel={() => !mutation.pending && !uploading && setOpen(false)}>
+  if (open && !saveAllowed) setOpen(false);
+  if (!saveAllowed) return null;
+  return <><Button type={triggerType} onClick={openEditor}>{triggerLabel ?? (batch ? "编辑批次" : "新增验收批次")}</Button>
+    <Modal title={batch ? `编辑第 ${batch.sequence} 批验收` : "发起验收"} open={open} destroyOnHidden width="min(1080px, calc(100vw - 32px))" footer={null} closable={!mutation.pending && !uploading} mask={{ closable: !mutation.pending && !uploading }} keyboard={!mutation.pending && !uploading} onCancel={() => !mutation.pending && !uploading && setOpen(false)}>
       {mutation.error && <Alert showIcon type="error" title={mutation.error.message} style={{ marginBottom: 12 }} />}
       {(projectSource || acceptanceSource) && <Descriptions size="small" column={{ xs: 1, sm: 2 }} items={[{ key: "project", label: "项目", children: `${String(acceptanceSource?.project_code ?? projectSource?.project_code ?? "") } · ${String(acceptanceSource?.project_name ?? projectSource?.project_name ?? "")}` }, { key: "customer", label: "客户", children: String(acceptanceSource?.customer_name ?? projectSource?.customer_name ?? "—") }, { key: "pm", label: "PM", children: String(acceptanceSource?.pm_name ?? projectSource?.pm_name ?? "—") }, { key: "pricing", label: "计价方式", children: String(acceptanceSource?.pricing_method || "—") }, { key: "unit-price", label: "报价单价", children: acceptanceSource?.unit_price == null ? "—" : `${String(acceptanceSource.unit_price)} ${String(acceptanceSource.currency || "CNY")}` }]} />}
       <Typography.Title level={5}>{submitAllowed ? "填写后提交" : "填写后保存草稿"}</Typography.Title>

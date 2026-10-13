@@ -39,6 +39,17 @@ it("create-only V2 editor creates a draft without a save-then-forbidden-submit",
   expect(post.mock.calls[0][0]).toBe("/api/v1/annotation-projects/acceptances");
 });
 
+it("does not submit when permission is revoked during asynchronous form validation", async () => {
+  const view = render(<AppProviders><AcceptanceV2Editor batch={batch} projectId={12} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "编辑批次" }));
+  fireEvent.click(screen.getByRole("button", { name: "提交验收" }));
+  view.rerender(<AppProviders><AcceptanceV2Editor batch={{ ...batch, can_submit: false }} projectId={12} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  await act(async () => {});
+  expect(post).not.toHaveBeenCalled();
+  expect(patch).not.toHaveBeenCalled();
+  expect(screen.queryByRole("button", { name: "提交验收" })).not.toBeInTheDocument();
+});
+
 async function chooseStage() {
   fireEvent.mouseDown(screen.getByLabelText("验收类型"));
   fireEvent.click(await screen.findByText("阶段验收"));

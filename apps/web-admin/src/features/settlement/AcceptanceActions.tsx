@@ -1,14 +1,14 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { Alert, Button, Checkbox, Form, Input, Modal, Space } from "antd";
-import type { Capabilities, Schema } from "../projects/api";
+import { Alert, Button, Checkbox, Descriptions, Form, Input, Modal, Space, type ButtonProps } from "antd";
+import type { Capabilities, Project, Schema } from "../projects/api";
 import { canUseObjectAction } from "../projects/permissions";
 import { useMutation } from "../projects/useResource";
 import { settlementApi, type Acceptance } from "./api";
 import { ProjectSelect } from "./ProjectSelect";
 import { moneyRules } from "./validation";
 
-type Props = { batch?: Acceptance; projectId?: number; allowed?: boolean; capabilities?: Capabilities; onChanged: () => void; onDenied: (error: Error) => void };
-export function AcceptanceEditor({ batch, projectId, allowed = true, onChanged, onDenied }: Props) {
+type Props = { batch?: Acceptance; projectId?: number; allowed?: boolean; capabilities?: Capabilities; projectSource?: Pick<Project, "project_code" | "project_name" | "customer_name" | "pm_name">; triggerLabel?: string; triggerType?: ButtonProps["type"]; onChanged: (batch?: Acceptance) => void; onDenied: (error: Error) => void };
+export function AcceptanceEditor({ batch, projectId, allowed = true, projectSource, triggerLabel, triggerType, onChanged, onDenied }: Props) {
   const [open, setOpen] = useState(false);
   const [form] = Form.useForm<Schema["AcceptanceCreate"]>();
   const mutation = useMutation(onDenied);
@@ -17,10 +17,11 @@ export function AcceptanceEditor({ batch, projectId, allowed = true, onChanged, 
   useLayoutEffect(() => { saveAuthority.current = canSave; return () => { saveAuthority.current = false; }; }, [canSave]);
   if (open && !canSave) setOpen(false);
   if (!canSave) return null;
-  return <><Button onClick={() => { form.setFieldsValue(batch ? { ...batch } : { project_id: projectId, is_final: false, material_url: "" }); setOpen(true); }}>{batch ? "编辑批次" : "新增验收批次"}</Button>
-    <Modal title={batch ? `编辑第 ${batch.sequence} 批验收` : "新增验收批次"} open={open} destroyOnHidden confirmLoading={mutation.pending} okText="保存" cancelText="取消" onCancel={() => setOpen(false)} onOk={() => form.submit()}>
+  return <><Button type={triggerType} onClick={() => { form.setFieldsValue(batch ? { ...batch } : { project_id: projectId, is_final: false, material_url: "" }); setOpen(true); }}>{triggerLabel ?? (batch ? "编辑批次" : "新增验收批次")}</Button>
+    <Modal title={batch ? `编辑第 ${batch.sequence} 批验收` : triggerLabel ?? "新增验收批次"} open={open} destroyOnHidden confirmLoading={mutation.pending} okText="保存" cancelText="取消" cancelButtonProps={{ disabled: mutation.pending }} closable={!mutation.pending} mask={{ closable: !mutation.pending }} keyboard={!mutation.pending} onCancel={() => !mutation.pending && setOpen(false)} onOk={() => form.submit()}>
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
-      <Form form={form} layout="vertical" onFinish={(values) => { if (saveAuthority.current) void mutation.run(() => batch ? settlementApi.updateAcceptance(batch.acceptance_id, { title: values.title, delivery_scope: values.delivery_scope, amount: values.amount, material_url: values.material_url ?? "", is_final: values.is_final, version: batch.version, acceptance_url: "", quantity_description: "", remarks: "" }) : settlementApi.createAcceptance({ ...values, acceptance_url: "", quantity_description: "", remarks: "" }), () => { setOpen(false); form.resetFields(); onChanged(); }); }}>
+      {projectSource && <Descriptions size="small" column={1} items={[{ key: "project", label: "项目", children: `${projectSource.project_code} · ${projectSource.project_name}` }, { key: "customer", label: "客户", children: projectSource.customer_name }, { key: "pm", label: "PM", children: projectSource.pm_name }]} />}
+      <Form form={form} layout="vertical" disabled={mutation.pending} onFinish={(values) => { if (saveAuthority.current) void mutation.run(() => batch ? settlementApi.updateAcceptance(batch.acceptance_id, { title: values.title, delivery_scope: values.delivery_scope, amount: values.amount, material_url: values.material_url ?? "", is_final: values.is_final, version: batch.version, acceptance_url: "", quantity_description: "", remarks: "" }) : settlementApi.createAcceptance({ ...values, project_id: projectId ?? values.project_id, acceptance_url: "", quantity_description: "", remarks: "" }), (result) => { setOpen(false); form.resetFields(); onChanged(result); }); }}>
         {!batch && !projectId && <Form.Item name="project_id" label="项目" rules={[{ required: true }]}><ProjectSelect /></Form.Item>}
         {!batch && projectId && <Form.Item hidden name="project_id"><Input /></Form.Item>}
         <Form.Item name="title" label="批次名称" rules={[{ required: true, whitespace: true }]}><Input maxLength={200} /></Form.Item>
