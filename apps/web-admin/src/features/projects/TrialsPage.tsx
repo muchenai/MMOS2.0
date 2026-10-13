@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { Alert, Button, Select, Space, Table } from "antd";
 import { EntityListPage, FilterPanel, ObjectDetailPage, ProjectNameCell } from "@mmos/ui";
 import { FileTextOutlined } from "@ant-design/icons";
@@ -12,6 +12,7 @@ import { formatDateTime } from "../../shared/presentation/dateTime";
 import { TrialOverview } from "./TrialOverview";
 import { TrialActions } from "./TrialActions";
 import { TrialSummary } from "./WorkflowSummary";
+import { quotationApi } from "../quotations/api";
 
 type TrialListItem = Schema["TrialListItem"];
 type TrialStatus = Schema["TrialStatus"];
@@ -19,11 +20,18 @@ const trialStatuses: TrialStatus[] = ["IN_PROGRESS", "RETROSPECTIVE", "SUCCEEDED
 
 const shownDate = formatDateTime;
 
-export function TrialsList({ navigate }: { navigate: (path: string) => void }) {
+export function TrialsList({ navigate, canViewQuotation = false }: { navigate: (path: string) => void; canViewQuotation?: boolean }) {
   const [page, setPage] = useState(1);
   const [summaryRevision, setSummaryRevision] = useState(0);
   const [status, setStatus] = useState<TrialStatus>();
   const [mutationTrialId, setMutationTrialId] = useState<number | null>(null);
+  const [quotationNotice, setQuotationNotice] = useState<string>();
+  const quotationCheck = useRef<AbortController | null>(null);
+  const quotationAccess = useRef(canViewQuotation);
+  useLayoutEffect(() => {
+    quotationAccess.current = canViewQuotation;
+    return () => { quotationCheck.current?.abort(); };
+  }, [canViewQuotation]);
   const changeStatus = (value: TrialStatus | undefined) => {
     setStatus(value);
     setPage(1);
@@ -40,6 +48,22 @@ export function TrialsList({ navigate }: { navigate: (path: string) => void }) {
     state.deny(error);
     setSummaryRevision(value => value + 1);
   });
+  const afterResult = (result?: Schema["TrialOut"]) => {
+    state.reload();
+    setSummaryRevision(value => value + 1);
+    setQuotationNotice(undefined);
+    quotationCheck.current?.abort();
+    if (result?.result !== "SUCCESS" || !quotationAccess.current) return;
+    const controller = new AbortController();
+    quotationCheck.current = controller;
+    // Operation permission alone does not guarantee access to this project's quotation.
+    void quotationApi.context(result.project_id, controller.signal).then(() => {
+      if (!controller.signal.aborted) navigate(`/quotations/${result.project_id}/edit`);
+    }, () => {
+      if (!controller.signal.aborted)
+        setQuotationNotice("试标已通过，报价页面暂时无法访问，可稍后从报价管理进入。");
+    });
+  };
 
   return (
     <EntityListPage variant="commercial" title="试标管理" description="查看权限范围内的试标记录与结果修订。" summary={<TrialSummary key={summaryRevision} />}
@@ -58,6 +82,7 @@ export function TrialsList({ navigate }: { navigate: (path: string) => void }) {
       </FilterPanel>}
     >
       {mutation.error && state.data && <Alert type="error" title={mutation.error.message} />}
+      {quotationNotice && <Alert type="info" title={quotationNotice} />}
       {!state.data ? (
         <ResourceState error={state.error} reload={state.reload} />
       ) : (
@@ -111,10 +136,7 @@ export function TrialsList({ navigate }: { navigate: (path: string) => void }) {
                   setMutationTrialId(row.trial_id);
                   return mutation.run(work, success);
                 },
-              }} onChanged={() => {
-                state.reload();
-                setSummaryRevision((value) => value + 1);
-              }} />,
+              }} onChanged={afterResult} />,
             },
           ]}
         />

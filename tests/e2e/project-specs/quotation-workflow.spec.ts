@@ -35,9 +35,18 @@ async function candidate(admin: BrowserContext, pmo: BrowserContext, pm: Browser
   const prepared = await write(pm, `${base}applications/${draft.id}`, { version: draft.version, project_name: title, task_type: "文本", start_date: "2026-09-30" }, 200, "PATCH");
   const submitted = await write(pm, `${base}applications/${draft.id}/submit`, { version: prepared.version });
   const approved = await write(pmo, `${base}applications/${draft.id}/review`, { version: submitted.version, decision: "APPROVE" });
-  const trials = await (await pm.request.get(`${base}trials`)).json();
-  const trial = trials.items.find((row: { project_id: number }) => row.project_id === approved.project_id);
-  await write(pm, `${base}trials/${trial.trial_id}/result`, { version: trial.version, result: "SUCCESS" });
+  const trialPage = await pm.newPage();
+  try {
+    await trialPage.goto("/trials");
+    const row = trialPage.getByRole("row", { name: new RegExp(title) });
+    await row.getByRole("button", { name: "试标通过", exact: true }).click();
+    await expect(trialPage).toHaveURL(/\/trials$/);
+    const passed = trialPage.waitForResponse(response => /\/trials\/\d+\/result$/.test(new URL(response.url()).pathname) && response.request().method() === "POST");
+    await trialPage.getByRole("button", { name: "确认通过", exact: true }).click();
+    expect((await passed).status()).toBe(200);
+    await expect(trialPage).toHaveURL(new RegExp(`/quotations/${approved.project_id}/edit$`));
+    await expect(trialPage.getByLabel("单价", { exact: true })).toBeVisible();
+  } finally { await trialPage.close(); }
   return approved.project_id as number;
 }
 async function price(page: Page, value: string) {

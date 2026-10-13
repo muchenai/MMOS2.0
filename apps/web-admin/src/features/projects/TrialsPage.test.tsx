@@ -109,25 +109,85 @@ it("omits the result column while retaining trial status and result actions", as
   expect(table.getByRole("button", { name: "试标通过" })).toBeInTheDocument();
 });
 
-it("reloads the selected status after an in-flight result survives a filter change", async () => {
+it("opens the returned project's quotation page after a successful result survives a filter change", async () => {
+  const navigate = vi.fn();
   let finish: ((result: ReturnType<typeof ok>) => void) | undefined;
   let committed = false;
   post.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
-  get.mockImplementation((_path, config) => Promise.resolve(ok({ count: 1, items:
+  get.mockImplementation((path, config) => Promise.resolve(ok(path.endsWith("/quotation-context") ? { project_id: 15 } : { count: 1, items:
     config.params.query.status === "SUCCEEDED"
       ? committed ? [{ ...trialItem, status: "SUCCEEDED", result: "SUCCESS", can_record_result: false }] : []
       : [trialItem],
   })));
-  render(<TrialsList navigate={vi.fn()} />);
+  render(<TrialsList navigate={navigate} canViewQuotation />);
   fireEvent.click(await screen.findByRole("button", { name: "试标通过" }));
   fireEvent.click(screen.getByRole("button", { name: "确认通过" }));
   await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "试标状态" }));
   fireEvent.click(await screen.findByRole("option", { name: "试标成功" }));
   await screen.findByText("没有符合条件的试标");
-  await act(async () => { committed = true; finish?.(ok({ ...trialItem, status: "SUCCEEDED" })); });
-  expect(await screen.findByRole("button", { name: "合成试标项目" })).toBeInTheDocument();
-  expect(within(screen.getByRole("table")).getByText("试标成功")).toBeInTheDocument();
+  expect(navigate).not.toHaveBeenCalled();
+  await act(async () => { committed = true; finish?.(ok({ ...trialItem, project_id: 15, status: "SUCCEEDED", result: "SUCCESS" })); });
+  await waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith("/quotations/15/edit"));
+});
+
+it("stays on trial management when result submission fails", async () => {
+  const navigate = vi.fn();
+  post.mockResolvedValue({ error: { detail: "版本冲突" }, response: new Response(null, { status: 409 }) });
+  render(<TrialsList navigate={navigate} />);
+  fireEvent.click(await screen.findByRole("button", { name: "试标通过" }));
+  expect(post).not.toHaveBeenCalled();
+  expect(navigate).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "确认通过" }));
+  expect(await screen.findByText(/版本冲突/)).toBeInTheDocument();
+  expect(navigate).not.toHaveBeenCalled();
+});
+
+it("refreshes a successful result without redirecting a trial-only operator", async () => {
+  const navigate = vi.fn();
+  let passed = false;
+  const success = { ...trialItem, result: "SUCCESS", status: "SUCCEEDED", project_status: "WAITING_QUOTE", can_record_result: false, can_record_failure: false };
+  get.mockImplementation(() => Promise.resolve(ok({ count: 1, items: [passed ? success : trialItem] })));
+  post.mockImplementation(() => { passed = true; return Promise.resolve(ok(success)); });
+  render(<TrialsList navigate={navigate} canViewQuotation={false} />);
+  fireEvent.click(await screen.findByRole("button", { name: "试标通过" }));
+  fireEvent.click(screen.getByRole("button", { name: "确认通过" }));
+  await waitFor(() => expect(within(screen.getByRole("table")).getByText("试标成功")).toBeInTheDocument());
+  expect(navigate).not.toHaveBeenCalled();
+});
+
+it.each([403, 404])("keeps the passed result when quotation access for the project is denied (%s)", async (status) => {
+  const navigate = vi.fn();
+  let passed = false;
+  const success = { ...trialItem, result: "SUCCESS", status: "SUCCEEDED", project_status: "WAITING_QUOTE", can_record_result: false, can_record_failure: false };
+  get.mockImplementation((path) => Promise.resolve(path.endsWith("/quotation-context")
+    ? { error: { detail: "无权访问该项目报价" }, response: new Response(null, { status }) }
+    : ok({ count: 1, items: [passed ? success : trialItem] })));
+  post.mockImplementation(() => { passed = true; return Promise.resolve(ok(success)); });
+  render(<TrialsList navigate={navigate} canViewQuotation />);
+  fireEvent.click(await screen.findByRole("button", { name: "试标通过" }));
+  fireEvent.click(screen.getByRole("button", { name: "确认通过" }));
+  await screen.findByText("试标已通过，报价页面暂时无法访问，可稍后从报价管理进入。");
+  await waitFor(() => expect(within(screen.getByRole("table")).getByText("试标成功")).toBeInTheDocument());
+  expect(navigate).not.toHaveBeenCalled();
+});
+
+it("does not redirect after leaving while quotation access is being checked", async () => {
+  const navigate = vi.fn();
+  let finish: ((result: ReturnType<typeof ok>) => void) | undefined;
+  let signal: AbortSignal | undefined;
+  get.mockImplementation((path, config) => path.endsWith("/quotation-context")
+    ? new Promise(resolve => { finish = resolve; signal = config.signal; })
+    : Promise.resolve(ok({ count: 1, items: [trialItem] })));
+  post.mockResolvedValue(ok({ ...trialItem, result: "SUCCESS", status: "SUCCEEDED" }));
+  const view = render(<TrialsList navigate={navigate} canViewQuotation />);
+  fireEvent.click(await screen.findByRole("button", { name: "试标通过" }));
+  fireEvent.click(screen.getByRole("button", { name: "确认通过" }));
+  await waitFor(() => expect(finish).toBeDefined());
+  view.unmount();
+  expect(signal?.aborted).toBe(true);
+  await act(async () => finish?.(ok({ project_id: 12 })));
+  expect(navigate).not.toHaveBeenCalled();
 });
 
 it("reloads the trial detail when a pending result completes after a permission refresh", async () => {

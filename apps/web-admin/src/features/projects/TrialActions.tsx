@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { Alert, Button, Form, Input, Modal, Popconfirm, Select, Space } from "antd";
+import { Alert, Button, Form, Input, Modal, Popconfirm, Space } from "antd";
 import { api, type Schema } from "./api";
 import type { useMutation } from "./useResource";
 
@@ -21,19 +21,14 @@ const materialUrlRule = {
 
 export function TrialActions({ trial, onChanged, mutation }: {
   trial: TrialActionItem;
-  onChanged: () => void;
+  onChanged: (result?: Schema["TrialOut"]) => void;
   mutation: ReturnType<typeof useMutation>;
 }) {
   const [reviewMode, setReviewMode] = useState<"record" | "complete" | null>(null);
-  const [correctionOpen, setCorrectionOpen] = useState(false);
-  const [correctionResult, setCorrectionResult] = useState<"SUCCESS" | "FAILURE">();
-  const [correctionForm] = Form.useForm<Schema["TrialCorrection"]>();
   const [form] = Form.useForm<ReviewFields>();
   const currentTrial = useRef(trial);
   useLayoutEffect(() => { currentTrial.current = trial; }, [trial]);
   const canSubmitReview = reviewMode === "record" ? trial.can_record_failure : trial.can_complete_retrospective;
-  const canSubmitCorrection = "can_correct_result" in trial && trial.can_correct_result &&
-    (correctionResult !== "FAILURE" || ("can_correct_failure" in trial && trial.can_correct_failure));
   const outcome = () => {
     if (mutation.pending || !currentTrial.current.can_record_result) return;
     void mutation.run(() => api.recordTrialResult(trial.trial_id, {
@@ -74,26 +69,11 @@ export function TrialActions({ trial, onChanged, mutation }: {
       },
     )).catch(() => undefined);
   };
-  const submitCorrection = () => {
-    if (mutation.pending || !canSubmitCorrection) return;
-    void correctionForm.validateFields().then((values) => mutation.run(() => {
-      const latest = currentTrial.current;
-      if (!("can_correct_result" in latest && latest.can_correct_result) ||
-        (values.result === "FAILURE" && !("can_correct_failure" in latest && latest.can_correct_failure)))
-        throw new Error("当前无权更正试标结果，请刷新后重试。");
-      return api.correctTrialResult(latest.trial_id, {
-        ...values, version: latest.version, failure_reason: values.failure_reason?.trim() ?? "",
-        retrospective_content: values.retrospective_content?.trim() ?? "", lessons_learned: values.lessons_learned ?? "",
-        improvement_actions: values.improvement_actions ?? "", material_url: values.material_url?.trim() ?? "",
-      });
-    }, () => { setCorrectionOpen(false); correctionForm.resetFields(); onChanged(); })).catch(() => undefined);
-  };
 
   return (
     <>
       <Space wrap>
         {"can_start_retrospective" in trial && trial.can_start_retrospective && <Button loading={mutation.pending} onClick={() => void mutation.run(() => api.startTrialRetrospective(trial.trial_id, trial.version), onChanged)}>启动试标复盘</Button>}
-        {"can_correct_result" in trial && trial.can_correct_result && <Button disabled={mutation.pending} onClick={() => { correctionForm.resetFields(); setCorrectionResult(undefined); setCorrectionOpen(true); }}>更正试标结果</Button>}
         {trial.can_record_result && (
           <>
             <Popconfirm title="确认试标通过？" onConfirm={outcome}
@@ -127,24 +107,6 @@ export function TrialActions({ trial, onChanged, mutation }: {
             rules={[materialUrlRule]}>
             <Input maxLength={2000} />
           </Form.Item>
-        </Form>
-      </Modal>
-      <Modal title="更正试标结果" open={correctionOpen} okText="确认更正" cancelText="取消"
-        okButtonProps={{ loading: mutation.pending, disabled: !canSubmitCorrection }}
-        cancelButtonProps={{ disabled: mutation.pending }} closable={!mutation.pending}
-        mask={{ closable: !mutation.pending }} keyboard={!mutation.pending}
-        onCancel={() => { if (!mutation.pending) setCorrectionOpen(false); }} destroyOnHidden onOk={submitCorrection}>
-        {correctionResult === "FAILURE" && <p>提交成功后，试标记为失败，项目结束。</p>}
-        <Form form={correctionForm} layout="vertical" disabled={mutation.pending}
-          onValuesChange={(_, values: Schema["TrialCorrection"]) => setCorrectionResult(values.result)}>
-          <Form.Item name="result" label="更正后结果" rules={[{ required: true }]}><Select virtual={false} options={[{ value: "SUCCESS", label: "通过" }, { value: "FAILURE", label: "失败", disabled: !("can_correct_failure" in trial && trial.can_correct_failure) }]} /></Form.Item>
-          <Form.Item name="reason" label="更正原因" rules={[{ required: true, whitespace: true }]}><Input.TextArea maxLength={1000} /></Form.Item>
-          <Form.Item name="failure_reason" label="失败原因" dependencies={["result"]} rules={correctionResult === "FAILURE" ? [{ required: true, whitespace: true, message: "请填写试标失败原因" }] : []}><Input.TextArea maxLength={4000} /></Form.Item>
-          <Form.Item name="retrospective_content" label="失败复盘内容" dependencies={["result"]} rules={correctionResult === "FAILURE" ? [{ required: true, whitespace: true, message: "请填写失败复盘内容" }] : []}><Input.TextArea rows={4} maxLength={9000} /></Form.Item>
-          <Form.Item name="lessons_learned" label="经验教训"><Input.TextArea maxLength={4000} /></Form.Item>
-          <Form.Item name="improvement_actions" label="改进措施"><Input.TextArea maxLength={4000} /></Form.Item>
-          <Form.Item name="material_url" label="材料链接" rules={[materialUrlRule]}><Input maxLength={2000} /></Form.Item>
-          {mutation.error && <Alert type="error" title={mutation.error.message} />}
         </Form>
       </Modal>
     </>

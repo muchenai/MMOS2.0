@@ -75,7 +75,7 @@ function BusinessRoute({
   if (path === "/applications" && can("annotation.view_application"))
     return <ApplicationList navigate={navigate} canClaim={can("annotation.claim_requirement")} />;
   if (path === "/trials" && can("annotation.view_trial"))
-    return <TrialsList navigate={navigate} />;
+    return <TrialsList navigate={navigate} canViewQuotation={capabilities.permissions_mode === "LEGACY" ? capabilities.can_view_projects : can("annotation.view_quotation")} />;
   if (can("annotation.view_project")) {
     if (path === "/quotations") return <ProjectList canViewFinance={can("annotation.view_settlement_summary")} manageAll={false} quoting navigate={navigate} userId={userId} />;
     if (path === "/acceptances" && (can("annotation.view_acceptance") || can("annotation.create_acceptance"))) return <AcceptancePage capabilities={capabilities} navigate={navigate} canView={can("annotation.view_acceptance")} canCreate={can("annotation.create_acceptance")} />;

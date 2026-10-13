@@ -16,12 +16,6 @@ const fillReview = (reason = "样本不足", content = "增加预检") => {
   fireEvent.change(screen.getByRole("textbox", { name: "试标失败原因" }), { target: { value: reason } });
   fireEvent.change(screen.getByRole("textbox", { name: "失败复盘内容" }), { target: { value: content } });
 };
-const selectFailureCorrection = async () => {
-  fireEvent.click(screen.getByRole("button", { name: "更正试标结果" }));
-  fireEvent.mouseDown(screen.getByRole("combobox", { name: "更正后结果" }));
-  fireEvent.click(await screen.findByRole("option", { name: "失败" }));
-  fireEvent.change(screen.getByRole("textbox", { name: "更正原因" }), { target: { value: "复核结果" } });
-};
 beforeEach(() => {
   vi.resetAllMocks();
   post.mockResolvedValue({ data: trialFixture, response: new Response() });
@@ -112,61 +106,11 @@ it.each(["javascript:alert(1)", "ftp://example.com/review", "not-a-url"])(
   },
 );
 
-it("requires failure reason and retrospective before correcting to failure", async () => {
+it("no longer offers result correction even when the server grants it", () => {
   render(<Actions />);
-  await selectFailureCorrection();
-  fireEvent.click(screen.getByRole("button", { name: "确认更正" }));
-  await screen.findByText("请填写试标失败原因");
-  await screen.findByText("请填写失败复盘内容");
+  expect(screen.queryByRole("button", { name: "更正试标结果" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("combobox", { name: "更正后结果" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "试标通过" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "试标失败" })).toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
-  fireEvent.change(screen.getByRole("textbox", { name: "失败原因" }), { target: { value: "   " } });
-  fireEvent.change(screen.getByRole("textbox", { name: "失败复盘内容" }), { target: { value: "\n\t" } });
-  fireEvent.click(screen.getByRole("button", { name: "确认更正" }));
-  await screen.findByText("请填写试标失败原因");
-  await screen.findByText("请填写失败复盘内容");
-  expect(post).not.toHaveBeenCalled();
-  fireEvent.change(screen.getByRole("textbox", { name: "失败原因" }), { target: { value: "  样本不足  " } });
-  fireEvent.change(screen.getByRole("textbox", { name: "失败复盘内容" }), { target: { value: "  增加预检  " } });
-  fireEvent.change(screen.getByRole("textbox", { name: "材料链接" }), { target: { value: "ftp://example.com/review" } });
-  fireEvent.click(screen.getByRole("button", { name: "确认更正" }));
-  await screen.findByText("请输入有效的 HTTP(S) 链接");
-  expect(post).not.toHaveBeenCalled();
-  fireEvent.change(screen.getByRole("textbox", { name: "材料链接" }), { target: { value: "" } });
-  fireEvent.click(screen.getByRole("button", { name: "确认更正" }));
-  await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
-  expect(post).toHaveBeenCalledWith("/api/v1/annotation-projects/trials/{trial_id}/correction", expect.objectContaining({ body: expect.objectContaining({
-    version: 1, result: "FAILURE", reason: "复核结果", failure_reason: "样本不足", retrospective_content: "增加预检", material_url: "",
-  }) }));
-});
-
-it("disables failure correction without the permission to complete a review", async () => {
-  render(<Actions trial={{ ...activeTrial, can_correct_failure: false }} />);
-  fireEvent.click(screen.getByRole("button", { name: "更正试标结果" }));
-  fireEvent.mouseDown(screen.getByRole("combobox", { name: "更正后结果" }));
-  const failure = await screen.findByRole("option", { name: "失败" });
-  expect(failure).toHaveAttribute("aria-disabled", "true");
-});
-
-it("rechecks correction permission after failure has been selected", async () => {
-  const { rerender } = render(<Actions />);
-  await selectFailureCorrection();
-  fireEvent.change(screen.getByRole("textbox", { name: "失败原因" }), { target: { value: "样本不足" } });
-  fireEvent.change(screen.getByRole("textbox", { name: "失败复盘内容" }), { target: { value: "增加预检" } });
-  rerender(<Actions trial={{ ...activeTrial, can_correct_failure: false }} />);
-  expect(screen.getByRole("button", { name: "确认更正" })).toBeDisabled();
-  fireEvent.click(screen.getByRole("button", { name: "确认更正" }));
-  expect(post).not.toHaveBeenCalled();
-});
-
-it("keeps success correction available without failure review permission", async () => {
-  render(<Actions trial={{ ...activeTrial, can_correct_failure: false }} />);
-  fireEvent.click(screen.getByRole("button", { name: "更正试标结果" }));
-  fireEvent.mouseDown(screen.getByRole("combobox", { name: "更正后结果" }));
-  fireEvent.click(await screen.findByRole("option", { name: "通过" }));
-  fireEvent.change(screen.getByRole("textbox", { name: "更正原因" }), { target: { value: "复核通过" } });
-  fireEvent.click(screen.getByRole("button", { name: "确认更正" }));
-  await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
-  expect(post).toHaveBeenCalledWith("/api/v1/annotation-projects/trials/{trial_id}/correction", expect.objectContaining({ body: expect.objectContaining({
-    result: "SUCCESS", reason: "复核通过", failure_reason: "", retrospective_content: "",
-  }) }));
 });
