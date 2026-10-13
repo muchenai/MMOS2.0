@@ -334,7 +334,6 @@ export function RequirementDetail({
           <Button onClick={() => navigate("/requirements")}>
             返回需求列表
           </Button>
-          <Button onClick={refresh}>刷新需求</Button>
           {currentClaim && <Button type="primary" onClick={() => navigate(`/applications/${currentClaim.application_id}`)}>查看承接详情</Button>}
           {row.can_submit && (
             <Button

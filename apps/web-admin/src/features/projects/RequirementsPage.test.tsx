@@ -572,6 +572,6 @@ it("preserves PMO editing and submit validation on requirement detail", async ()
   expect(await screen.findByText("只给 PMO 的客户原文")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "编辑需求" })).toBeEnabled();
   expect(screen.getByRole("button", { name: "提交校验" })).toBeEnabled();
-  expect(screen.getByRole("button", { name: "刷新需求" })).toBeEnabled();
+  expect(screen.queryByRole("button", { name: "刷新需求" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "发起立项申请" })).not.toBeInTheDocument();
 });
