@@ -100,11 +100,6 @@ export function TrialsList({ navigate }: { navigate: (path: string) => void }) {
               dataIndex: "project_status",
               render: (value: string) => <EnumTag domain="project" value={value} />,
             },
-            {
-              title: "结果",
-              dataIndex: "result",
-              render: (value: string) => <EnumTag domain="trialResult" value={value} />,
-            },
             { title: "开始时间", width: 160, dataIndex: "started_at", render: shownDate },
             { title: "更新时间", width: 160, dataIndex: "updated_at", render: shownDate },
             {

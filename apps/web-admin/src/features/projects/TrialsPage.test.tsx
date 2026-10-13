@@ -96,6 +96,16 @@ beforeEach(() => {
   get.mockResolvedValue(ok({ count: 1, items: [trialItem] }));
 });
 
+it("omits the result column while retaining trial status and result actions", async () => {
+  render(<TrialsList navigate={vi.fn()} />);
+
+  await screen.findByRole("button", { name: "合成试标项目" });
+  const table = within(screen.getByRole("table"));
+  expect(table.queryByRole("columnheader", { name: "结果" })).not.toBeInTheDocument();
+  expect(table.getByRole("columnheader", { name: "试标状态" })).toBeInTheDocument();
+  expect(table.getByRole("button", { name: "试标通过" })).toBeInTheDocument();
+});
+
 it("reloads the selected status after an in-flight result survives a filter change", async () => {
   let finish: ((result: ReturnType<typeof ok>) => void) | undefined;
   let committed = false;
