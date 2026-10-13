@@ -188,9 +188,9 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
       onCancel={() => setColumnsOpen(false)}
       destroyOnHidden
     >
-      <Typography.Paragraph type="secondary">选择要显示的字段。项目编号、项目名称和项目阶段始终显示。</Typography.Paragraph>
+      <Typography.Paragraph type="secondary">选择要显示的字段。项目编号和项目名称始终显示。</Typography.Paragraph>
       <Checkbox.Group className="project-column-options" value={draftKeys} onChange={(values) => setDraftKeys(values as ProjectColumnKey[])}>
-        {defaultProjectColumnKeys.map((key) => <Checkbox key={key} value={key} disabled={key === "project_code" || key === "project_name" || key === "phase"}>{columnLabels[key]}</Checkbox>)}
+        {defaultProjectColumnKeys.map((key) => <Checkbox key={key} value={key} disabled={key === "project_code" || key === "project_name"}>{columnLabels[key]}</Checkbox>)}
       </Checkbox.Group>
       <Button type="link" onClick={() => setDraftKeys([...defaultProjectColumnKeys])}>恢复默认</Button>
     </Modal>}

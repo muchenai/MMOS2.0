@@ -144,6 +144,32 @@ it("applies column visibility only on save and restores it for the same browser 
   expect(screen.queryByRole("columnheader", { name: "客户" })).not.toBeInTheDocument();
 }, 30000);
 
+it("allows hiding the default phase column, remembers it and restores defaults", async () => {
+  get.mockResolvedValue({ data: { count: 0, items: [] }, response: new Response() });
+  const page = render(<ProjectList manageAll navigate={vi.fn()} userId={7} />);
+  await screen.findByText("暂无项目");
+  expect(screen.getByRole("columnheader", { name: "项目阶段" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "列配置" }));
+  const phase = screen.getByRole("checkbox", { name: "项目阶段" });
+  expect(phase).toBeChecked();
+  expect(phase).toBeEnabled();
+  expect(screen.getByRole("checkbox", { name: "项目编号" })).toBeDisabled();
+  expect(screen.getByRole("checkbox", { name: "项目名称" })).toBeDisabled();
+  fireEvent.click(phase);
+  fireEvent.click(screen.getByRole("button", { name: "应用配置" }));
+  expect(screen.queryByRole("columnheader", { name: "项目阶段" })).not.toBeInTheDocument();
+  page.unmount();
+  render(<ProjectList manageAll navigate={vi.fn()} userId={7} />);
+  await screen.findByText("暂无项目");
+  expect(screen.queryByRole("columnheader", { name: "项目阶段" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "列配置" }));
+  expect(screen.getByRole("checkbox", { name: "项目阶段" })).not.toBeChecked();
+  fireEvent.click(screen.getByRole("button", { name: "恢复默认" }));
+  expect(screen.getByRole("checkbox", { name: "项目阶段" })).toBeChecked();
+  fireEvent.click(screen.getByRole("button", { name: "应用配置" }));
+  expect(screen.getByRole("columnheader", { name: "项目阶段" })).toBeInTheDocument();
+});
+
 it("sends combined acceptance and overdue filters and clears them", async () => {
   get.mockResolvedValue({ data: { count: 0, items: [] }, response: new Response() });
   render(<ProjectList manageAll canViewFinance navigate={vi.fn()} userId={8} />);
