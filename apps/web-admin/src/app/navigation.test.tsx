@@ -23,10 +23,10 @@ describe("buildNavigation", () => {
     expect(serialized).toContain("项目主库");
     expect(serialized).toContain("需求列表");
     expect(serialized).not.toContain("全部需求");
-    expect(serialized).not.toContain("可申请需求");
-    expect(serialized).not.toContain("申请中的需求");
-    expect(serialized).not.toContain("已承接需求");
-    expect(serialized).not.toContain("已下架的需求");
+    expect(serialized).not.toContain("可承接");
+    expect(serialized).not.toContain("承接中");
+    expect(serialized).not.toContain("已承接");
+    expect(serialized).not.toContain("已下架");
     expect(serialized).not.toContain("可承接需求");
     expect(serialized).not.toContain("客户管理");
   });

@@ -36,8 +36,8 @@ test("requirement sections show claiming until approval and retain completed and
     const errors: string[] = [];
     page.on("pageerror", error => errors.push(error.message));
     await page.goto("/requirements");
-    await page.getByRole("tab", { name: "可申请需求", exact: true }).click();
-    await expect(page.getByRole("tab", { name: "可申请需求", exact: true })).toHaveAttribute("aria-selected", "true");
+    await page.getByRole("tab", { name: "可承接", exact: true }).click();
+    await expect(page.getByRole("tab", { name: "可承接", exact: true })).toHaveAttribute("aria-selected", "true");
     await page.getByRole("row", { name: /需求分类审批项目/ }).getByRole("button", { name: "承接需求", exact: true }).click();
     await expect(page).toHaveURL(/\/applications\/\d+$/);
     const applicationId = Number(new URL(page.url()).pathname.split("/").at(-1));
@@ -68,8 +68,8 @@ test("requirement sections show claiming until approval and retain completed and
     expect(approved.project_id).toBeTruthy();
     await page.goto("/requirements/claimed");
     await expect(page.getByRole("row", { name: /需求分类审批项目/ }).getByText("已承接", { exact: true })).toBeVisible();
-    await page.getByRole("tab", { name: "申请中的需求", exact: true }).click();
-    await expect(page.getByRole("tab", { name: "申请中的需求", exact: true })).toHaveAttribute("aria-selected", "true");
+    await page.getByRole("tab", { name: "承接中", exact: true }).click();
+    await expect(page.getByRole("tab", { name: "承接中", exact: true })).toHaveAttribute("aria-selected", "true");
     await expect(page.getByRole("row", { name: /需求分类审批项目/ })).toHaveCount(0);
 
     const pending = await write(pmo, "requirements", { name: "需求分类未完善", customer_id: customer.customer_id, business_type: "文本" });

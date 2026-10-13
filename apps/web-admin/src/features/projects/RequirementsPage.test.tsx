@@ -54,10 +54,10 @@ beforeEach(() => {
 });
 
 it.each([
-  ["available", "可申请需求", "AVAILABLE"],
-  ["applying", "申请中的需求", "CLAIMING"],
-  ["claimed", "已承接需求", "CLAIMED"],
-  ["offline", "已下架的需求", "OFFLINE"],
+  ["available", "可承接", "AVAILABLE"],
+  ["applying", "承接中", "CLAIMING"],
+  ["claimed", "已承接", "CLAIMED"],
+  ["offline", "已下架", "OFFLINE"],
 ])("opens the %s requirement page with its fixed filter", async (path, title, status) => {
   render(<BusinessPages path={`/requirements/${path}`} navigate={vi.fn()} userId={1}
     capabilities={{ ...legacyCapabilities, manage_all_projects: true, can_view_projects: true }} />);
@@ -198,7 +198,7 @@ it("shows requirement statuses in one list and requests the selected status", as
   render(<RequirementsList navigate={vi.fn()} />);
 
   expect(await screen.findByText("待补充需求")).toBeInTheDocument();
-  expect(screen.getByRole("tab", { name: "可申请需求" })).toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "可承接" })).toBeInTheDocument();
 
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "需求状态" }));
   fireEvent.click(screen.getByText("可承接", { selector: ".ant-select-item-option-content" }));

@@ -8,7 +8,7 @@ const items = [{ key: "project-center", label: "项目中心", children: [
 it("preserves the requirement parent for direct section links", () => {
   const navigation = [{ key: "/requirements", label: "需求列表" }];
   expect(buildBreadcrumbs("/requirements/applying", "MMOS", navigation)).toEqual([
-    { label: "MMOS", href: "/" }, { label: "需求列表", href: "/requirements" }, { label: "申请中的需求" },
+    { label: "MMOS", href: "/" }, { label: "需求列表", href: "/requirements" }, { label: "承接中" },
   ]);
 });
 
