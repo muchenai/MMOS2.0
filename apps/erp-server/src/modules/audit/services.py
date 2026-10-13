@@ -286,6 +286,7 @@ BUSINESS_ACTIONS = {
     "company.updated",
     "company_mapping.applied",
     "company_upgrade.initialized",
+    "feishu_sync.config_initialized",
     "quotation.create",
     "quotation.edit",
     "quotation.submit",

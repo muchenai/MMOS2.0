@@ -36,6 +36,7 @@ from .use_cases.directory_snapshot import (
 )
 from .use_cases.events import ingest_feishu_approval_event, mark_approval_event_processing
 from .use_cases.sync_configuration import directory_configs
+from .use_cases.sync_initialization import initialize_directory_config
 from .use_cases.trial_resource_dispatch import (
     dispatch_trial_resource_request,
     recover_trial_resource_dispatches,
@@ -57,6 +58,7 @@ __all__ = [
     "process_due_approval_changes",
     "receive_approval_request",
     "directory_configs",
+    "initialize_directory_config",
     "preview_directory_accounts",
     "provision_directory_accounts",
     "confirm_directory_import",

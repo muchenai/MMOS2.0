@@ -16,6 +16,7 @@ SCOPES_URL = "https://open.feishu.cn/open-apis/contact/v3/scopes"
 DEPARTMENTS_URL = "https://open.feishu.cn/open-apis/contact/v3/departments/"
 FIND_USERS_URL = "https://open.feishu.cn/open-apis/contact/v3/users/find_by_department"
 BATCH_USERS_URL = "https://open.feishu.cn/open-apis/contact/v3/users/batch"
+GROUPS_URL = "https://open.feishu.cn/open-apis/contact/v3/group/"
 _INACTIVE_FLAGS = ("is_exited", "is_resigned", "is_frozen", "is_unjoin")
 
 
@@ -131,7 +132,7 @@ class FeishuContactClient:
                 "employee_no": identifier(contact, "employee_no", 64, required=False),
             }
 
-    def _paged_items(self, client, headers, url, params):
+    def _paged_items(self, client, headers, url, params, *, items_key="items"):
         page_token, seen = "", set()
         while True:
             query = {**params, "page_size": 50}
@@ -140,7 +141,8 @@ class FeishuContactClient:
             data = self._json(client, "GET", url, headers=headers, params=query).get("data")
             if not isinstance(data, dict):
                 raise FeishuError("upstream_invalid")
-            items = data.get("items")
+            # 空的末页可能只返回 has_more=false；显式 null 或缺失续页数据不接受。
+            items = data.get(items_key, [] if data.get("has_more") is False else None)
             if not isinstance(items, list) or type(data.get("has_more")) is not bool:
                 raise FeishuError("snapshot_incomplete")
             yield items
@@ -152,7 +154,7 @@ class FeishuContactClient:
             seen.add(page_token)
 
     def _scope_ids(self, client, headers):
-        departments, users = [], []
+        departments, users, groups = [], [], []
         page_token, seen = "", set()
         while True:
             params = {
@@ -165,17 +167,34 @@ class FeishuContactClient:
             data = self._json(client, "GET", SCOPES_URL, headers=headers, params=params).get("data")
             if not isinstance(data, dict):
                 raise FeishuError("upstream_invalid")
-            if (
-                not all(key in data for key in ("department_ids", "user_ids", "has_more"))
-                or type(data["has_more"]) is not bool
+            if type(data.get("has_more")) is not bool or not any(
+                key in data for key in ("department_ids", "user_ids", "group_ids")
             ):
                 raise FeishuError("snapshot_incomplete")
-            departments.extend(_id_list(data["department_ids"]))
-            if data.get("group_ids"):
-                # 没有展开用户组授权，不能声称应用可见范围完整。
-                raise FeishuError("snapshot_incomplete")
-            users.extend(_id_list(data["user_ids"]))
+            # 飞书会省略空列表；显式 null/错误类型仍拒绝，不跳过分页或组成员。
+            departments.extend(_id_list(data.get("department_ids", [])))
+            users.extend(_id_list(data.get("user_ids", [])))
+            groups.extend(_id_list(data.get("group_ids", [])))
             if data.get("has_more") is not True:
+                for group_id in _unique(groups):
+                    for kind, id_type, targets in (
+                        ("user", "open_id", users),
+                        ("department", "department_id", departments),
+                    ):
+                        for members in self._paged_items(
+                            client,
+                            headers,
+                            GROUPS_URL + quote(group_id, safe="") + "/member/simplelist",
+                            {"member_type": kind, "member_id_type": id_type},
+                            items_key="memberlist",
+                        ):
+                            for member in members:
+                                if (
+                                    not isinstance(member, dict)
+                                    or member.get("member_type") != kind
+                                ):
+                                    raise FeishuError("upstream_invalid")
+                                targets.append(identifier(member, "member_id"))
                 return _unique(departments), _unique(users)
             page_token = data.get("page_token")
             if not isinstance(page_token, str) or not page_token or page_token in seen:
