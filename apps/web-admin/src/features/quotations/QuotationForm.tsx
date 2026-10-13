@@ -29,8 +29,12 @@ export function QuotationForm({ context, onChanged, onDenied, onCancel }: { cont
     const profitUrl = (values.profit_url || "").trim();
     const fields = { ...values, pricing_method: values.pricing_method ?? null, unit_price: values.unit_price == null ? null : String(values.unit_price), project_plan: values.project_plan || "", theoretical_output: values.theoretical_output || "", profit_url: profitUrl, profit_file_id: profitUrl ? null : profitFileId };
     const content = JSON.stringify({ fields, submit });
-    if (request.current.content !== content) request.current = { content, key: crypto.randomUUID() };
     void mutation.run(async () => {
+      if (request.current.content !== content) {
+        // LAN HTTP does not expose randomUUID; getRandomValues is available there.
+        const key = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join("");
+        request.current = { content, key };
+      }
       if (!saved.current) return quotationApi.create({ ...fields, project_id: context.project_id, submit, idempotency_key: request.current.key });
       if (submitting.current) {
         if (submitting.current.content !== content) throw new ApiError(409, "上次提交结果尚未确认，请重新打开报价页面核实");
