@@ -144,19 +144,13 @@ test("PM review, failed trial retrospective, and PMO direct initiation", async (
     await pmPage.goto("/trials");
     const failedRow = pmPage.getByRole("row", { name: /待办审核验收项目/ });
     await failedRow.getByRole("button", { name: "试标失败" }).click();
+    await pmPage.getByRole("textbox", { name: "试标失败原因" }).fill("试标验收未达标");
+    await pmPage.getByRole("textbox", { name: "失败复盘内容" }).fill("增加样本预检");
     const recorded = pmPage.waitForResponse((response) =>
       /\/trials\/\d+\/result$/.test(response.url()) && response.request().method() === "POST"
     );
-    await pmPage.getByRole("button", { name: "确认失败" }).click();
-    expect((await recorded).status()).toBe(200);
-    await expect(failedRow.getByRole("button", { name: "提交失败复盘" })).toBeVisible();
-    await expect.poll(async () =>
-      (await (await pm.request.get(`${base}projects/${approved.project_id}`)).json()).status
-    ).toBe("RETROSPECTIVE");
-    await failedRow.getByRole("button", { name: "提交失败复盘" }).click();
-    await pmPage.getByRole("textbox", { name: "试标失败原因" }).fill("试标验收未达标");
-    await pmPage.getByRole("textbox", { name: "失败复盘内容" }).fill("增加样本预检");
     await pmPage.getByRole("button", { name: "提交并结束项目" }).click();
+    expect((await recorded).status()).toBe(200);
     await expect(failedRow.getByText("项目结束")).toBeVisible();
     const finished = await (await pmo.request.get(`${base}projects/${approved.project_id}`)).json();
     expect(finished.status).toBe("ENDED");

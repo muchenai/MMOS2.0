@@ -32,6 +32,7 @@ const trialItem = {
   updated_at: "2026-09-24T09:00:00Z",
   version: 1,
   can_record_result: true,
+  can_record_failure: true,
   can_complete_retrospective: false,
 };
 const trial = {
@@ -40,6 +41,8 @@ const trial = {
   status: "FAILED",
   project_status: "ENDED",
   can_record_result: false,
+  can_record_failure: false,
+  can_correct_failure: false,
   can_start_retrospective: false,
   can_complete_retrospective: false,
   result: "FAILURE",
@@ -313,22 +316,26 @@ it("submits a failed retrospective from the trial detail", async () => {
   ));
 });
 
-it("records a failure from the trial detail before retrospective material", async () => {
+it("records a failure and its required retrospective together from the trial detail", async () => {
   const active = { ...trial, status: "IN_PROGRESS", result: "", project_status: "TRIAL",
-    first_result_at: null, retrospective_completed_at: null, can_record_result: true, version: 1 };
+    first_result_at: null, retrospective_completed_at: null, can_record_result: true,
+    can_record_failure: true, failure_reason: "", retrospective_content: "", material_url: "", version: 1 };
   get.mockResolvedValue(ok(active));
-  post.mockResolvedValue(ok({ ...active, project_status: "RETROSPECTIVE" }));
+  post.mockResolvedValue(ok({ ...active, status: "FAILED", project_status: "ENDED" }));
   render(<TrialDetail id={12} navigate={vi.fn()} />);
 
   fireEvent.click(await screen.findByRole("button", { name: "试标失败" }));
   expect(post).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "确认失败" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "试标失败原因" }), { target: { value: "样本问题" } });
+  fireEvent.change(screen.getByRole("textbox", { name: "失败复盘内容" }), { target: { value: "增加预检" } });
+  fireEvent.click(screen.getByRole("button", { name: "提交并结束项目" }));
   await waitFor(() => expect(post).toHaveBeenCalledWith(
     "/api/v1/annotation-projects/trials/{trial_id}/result",
     expect.objectContaining({ params: { path: { trial_id: 8 } }, body: expect.objectContaining({
-      version: 1, result: "FAILURE", failure_reason: "",
+      version: 1, result: "FAILURE", failure_reason: "样本问题", retrospective_content: "增加预检",
     }) }),
   ));
+  expect(post).toHaveBeenCalledTimes(1);
 });
 
 it.each([403, 404, 500])("clears old detail when a newly opened trial returns %s", async (status) => {

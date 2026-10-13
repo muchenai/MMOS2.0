@@ -246,6 +246,7 @@ def test_quoting_trial_correction_requires_prepayment_reversal():
         "result": "FAILURE",
         "reason": "复核发现问题",
         "failure_reason": "准确率不达标",
+        "retrospective_content": "复检样本",
         "lessons_learned": "补充检查",
         "improvement_actions": "复检样本",
     }
@@ -260,7 +261,7 @@ def test_quoting_trial_correction_requires_prepayment_reversal():
     ledger.settlement_reverse_receipt(actor, receipt["id"], reverse_payload())
     corrected = pmo.post(route, payload, content_type="application/json")
     assert corrected.status_code == 200, corrected.content
-    assert corrected.json()["project_status"] == "RETROSPECTIVE"
+    assert corrected.json()["project_status"] == "ENDED"
 
 
 @pytest.mark.parametrize("mode", ["LEGACY", "GRANULAR"])

@@ -37,6 +37,7 @@ export const applicationFixture: Schema["InitiationApplicationOut"] = {
 export const trialFixture: Schema["TrialOut"] = {
   trial_id: 1, project_id: 1, status: "IN_PROGRESS", project_status: "TRIAL", result: "", version: 1,
   can_record_result: false, can_start_retrospective: false, can_complete_retrospective: false,
+  can_record_failure: false, can_correct_failure: false,
   can_correct_result: false, can_request_recommendation: false, can_request_secondment: false, can_request_recruitment: false,
   started_at: null, first_result_at: null, retrospective_completed_at: null, revisions: [],
   failure_reason: "", retrospective_content: "", lessons_learned: "", improvement_actions: "", material_url: "",

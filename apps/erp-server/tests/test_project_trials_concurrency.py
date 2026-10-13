@@ -22,7 +22,8 @@ def settings_override(settings):
     settings.SESSION_COOKIE_SECURE = False
 
 
-def test_concurrent_result_registration_has_one_winner():
+@pytest.mark.parametrize("result", ["SUCCESS", "FAILURE"])
+def test_concurrent_result_registration_has_one_winner(result):
     _pmo, pm, project, trial = _approved_trial()
     actor_id = int(pm.session.get("_auth_user_id"))
     barrier = Barrier(2)
@@ -36,7 +37,12 @@ def test_concurrent_result_registration_has_one_winner():
                 return record_trial_result(
                     actor,
                     trial.pk,
-                    {"version": trial.version, "result": "SUCCESS"},
+                    {
+                        "version": trial.version,
+                        "result": result,
+                        "failure_reason": "failure",
+                        "retrospective_content": "review",
+                    },
                 )
             except HttpError as exc:
                 return exc.status_code
@@ -50,10 +56,12 @@ def test_concurrent_result_registration_has_one_winner():
     assert 409 in results
     trial.refresh_from_db()
     project.refresh_from_db()
-    assert trial.status == "SUCCEEDED"
-    assert project.status == "QUOTING"
+    assert trial.status == ("SUCCEEDED" if result == "SUCCESS" else "FAILED")
+    assert project.status == ("QUOTING" if result == "SUCCESS" else "ENDED")
     assert ProjectTrialResultRevision.objects.filter(trial=trial).count() == 1
-    assert ProjectStatusHistory.objects.filter(project=project).count() == 2
+    assert ProjectStatusHistory.objects.filter(project=project).count() == (
+        2 if result == "SUCCESS" else 3
+    )
 
 
 def test_result_registration_rolls_back_when_revision_write_fails():

@@ -320,7 +320,13 @@ def test_quote_source_prevents_trial_correction():
     result = post(
         pmo,
         f"/api/v1/annotation-projects/trials/{trial.pk}/correction",
-        dict(version=trial.version, result="FAILURE", reason="更正", failure_reason="原因"),
+        dict(
+            version=trial.version,
+            result="FAILURE",
+            reason="更正",
+            failure_reason="原因",
+            retrospective_content="复核内容",
+        ),
     )
     assert result.status_code == 409, result.content
 

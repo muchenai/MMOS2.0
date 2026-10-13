@@ -390,6 +390,50 @@ def test_project_editor_cannot_read_trial_without_trial_view(ctx):
     assert services.project_detail(ctx.actor, ctx.project.pk)["can_view_trial"] is True
 
 
+def test_trial_failure_requires_both_result_and_review_permissions(ctx):
+    grant(ctx, "view_project", "view_trial", "record_trial_result")
+    detail = services.trial_detail(ctx.actor, ctx.project.pk)
+    assert detail["can_record_result"] is True
+    assert detail["can_record_failure"] is False
+    assert services.trials(ctx.actor)["items"][0]["can_record_failure"] is False
+    payload = {
+        "version": 1,
+        "result": "FAILURE",
+        "failure_reason": "failure",
+        "retrospective_content": "review",
+    }
+    with pytest.raises(PermissionDenied):
+        services.record_trial_result(ctx.actor, ctx.trial.pk, payload)
+    ctx.trial.refresh_from_db()
+    assert ctx.trial.result == ""
+    grant(ctx, "complete_trial_retrospective")
+    assert services.trial_detail(ctx.actor, ctx.project.pk)["can_record_failure"] is True
+    assert services.trials(ctx.actor)["items"][0]["can_record_failure"] is True
+    result = services.record_trial_result(ctx.actor, ctx.trial.pk, payload)
+    assert (result["status"], result["project_status"]) == ("FAILED", "ENDED")
+
+
+def test_correcting_to_failure_requires_review_permission_and_closes_project(ctx):
+    grant(ctx, "view_project", "view_trial", "record_trial_result", "correct_trial_result")
+    succeeded = services.record_trial_result(
+        ctx.actor, ctx.trial.pk, {"version": 1, "result": "SUCCESS"}
+    )
+    assert succeeded["can_correct_failure"] is False
+    payload = {
+        "version": succeeded["version"],
+        "result": "FAILURE",
+        "reason": "correction",
+        "failure_reason": "failure",
+        "retrospective_content": "review",
+    }
+    with pytest.raises(PermissionDenied):
+        services.correct_trial_result(ctx.actor, ctx.trial.pk, payload)
+    grant(ctx, "complete_trial_retrospective")
+    assert services.trial_detail(ctx.actor, ctx.project.pk)["can_correct_failure"] is True
+    result = services.correct_trial_result(ctx.actor, ctx.trial.pk, payload)
+    assert (result["status"], result["project_status"]) == ("FAILED", "ENDED")
+
+
 def test_trial_result_grant_does_not_imply_correction(ctx):
     old_manager(ctx.actor)
     grant(ctx, "view_project", "view_trial", "record_trial_result")
@@ -407,6 +451,7 @@ def test_trial_result_grant_does_not_imply_correction(ctx):
                 "result": "FAILURE",
                 "reason": "correction",
                 "failure_reason": "failure",
+                "retrospective_content": "review",
                 "lessons_learned": "lesson",
                 "improvement_actions": "improve",
             },

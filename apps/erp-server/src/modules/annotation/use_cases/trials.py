@@ -105,6 +105,8 @@ def _trial_result(trial, actor=None, *, authorization=None):
     )
     is_pmo = bool(actor and manages_projects(actor, authorization=authorization) and can_change)
     result = {
+        "can_record_failure": False,
+        "can_correct_failure": False,
         "trial_id": trial.pk,
         "project_id": trial.project_id,
         "project_status": project.status,
@@ -147,6 +149,11 @@ def _trial_result(trial, actor=None, *, authorization=None):
             and operation(actor, project, "complete_trial_retrospective"),
             can_correct_result=trial.status in {TrialStatus.SUCCEEDED, TrialStatus.RETROSPECTIVE}
             and operation(actor, project, "correct_trial_result"),
+        )
+        can_review = operation(actor, project, "complete_trial_retrospective")
+        result["can_record_failure"] = result["can_record_result"] and can_review
+        result["can_correct_failure"] = (
+            result["can_correct_result"] and trial.result != TrialResult.FAILURE and can_review
         )
         for action in ("recommendation", "secondment", "recruitment"):
             result["can_request_" + action] = (
@@ -198,6 +205,19 @@ def trials(actor, *, offset=0, limit=50, status=None):
                 "can_complete_retrospective": bool(
                     row.project.status == ProjectStatus.RETROSPECTIVE
                     and row.status == TrialStatus.RETROSPECTIVE
+                    and trial_operation(
+                        actor,
+                        row.project,
+                        "complete_trial_retrospective",
+                        authorization=authorization,
+                    )
+                ),
+                "can_record_failure": bool(
+                    row.project.status == ProjectStatus.TRIAL
+                    and row.status == TrialStatus.IN_PROGRESS
+                    and trial_operation(
+                        actor, row.project, "record_trial_result", authorization=authorization
+                    )
                     and trial_operation(
                         actor,
                         row.project,
@@ -264,15 +284,6 @@ def _result_material(payload):
         "improvement_actions": "",
         "material_url": "",
     }
-
-
-def _legacy_retrospective_content(material):
-    parts = []
-    if material["lessons_learned"]:
-        parts.append(f"经验总结：{material['lessons_learned']}")
-    if material["improvement_actions"]:
-        parts.append(f"改进措施：{material['improvement_actions']}")
-    return "\n".join(parts)
 
 
 def _transition_project(actor, project, to_status, *, reason, action, ended_at=None):
@@ -354,6 +365,10 @@ def record_trial_result(actor, trial_id, data):
     _require_result_editor(actor)
     payload = validated(TrialResultInput, data)
     project, trial = _locked_trial_for_actor(actor, trial_id, "record_trial_result")
+    if payload["result"] == TrialResult.FAILURE and not trial_operation(
+        actor, project, "complete_trial_retrospective"
+    ):
+        raise PermissionDenied
     _check_trial_version(trial, payload["version"])
     if trial.status != TrialStatus.IN_PROGRESS or trial.result:
         raise HttpError(409, "试标结果已经登记")
@@ -371,7 +386,9 @@ def record_trial_result(actor, trial_id, data):
     trial.first_result_at = occurred_at
     for field, value in material.items():
         setattr(trial, field, value)
-    trial.retrospective_content = _legacy_retrospective_content(material)
+    trial.retrospective_content = (
+        payload["retrospective_content"] if payload["result"] == TrialResult.FAILURE else ""
+    )
     trial.version += 1
     trial.save()
     _save_revision(
@@ -399,6 +416,8 @@ def record_trial_result(actor, trial_id, data):
         action="project.trial_result_recorded",
     )
     _audit_trial(actor, trial, action="trial.result_recorded", before=before)
+    if payload["result"] == TrialResult.FAILURE:
+        _finish_failed_trial(actor, project, trial, payload, completed_at=occurred_at)
     return _trial_result(trial, actor)
 
 
@@ -439,9 +458,15 @@ def complete_trial_retrospective(actor, trial_id, data):
     if project.status != ProjectStatus.RETROSPECTIVE:
         raise HttpError(409, "项目尚未进入复盘")
     check_url(payload["material_url"])
+    _finish_failed_trial(actor, project, trial, payload)
+    return _trial_result(trial, actor)
+
+
+def _finish_failed_trial(actor, project, trial, payload, *, completed_at=None):
+    """Finish a validated review while the caller holds both rows in one transaction."""
     before = {"status": trial.status, "result": trial.result, "version": trial.version}
     trial.status = TrialStatus.FAILED
-    completed_at = timezone.now()
+    completed_at = completed_at or timezone.now()
     trial.retrospective_completed_at = completed_at
     trial.failure_reason = payload["failure_reason"]
     trial.retrospective_content = payload["retrospective_content"]
@@ -467,7 +492,6 @@ def complete_trial_retrospective(actor, trial_id, data):
         ended_at=completed_at,
     )
     _audit_trial(actor, trial, action="trial.retrospective_completed", before=before)
-    return _trial_result(trial, actor)
 
 
 @transaction.atomic
@@ -477,6 +501,10 @@ def correct_trial_result(actor, trial_id, data):
         raise PermissionDenied
     payload = validated(TrialCorrection, data)
     project, trial = _locked_trial_for_actor(actor, trial_id, "correct_trial_result")
+    if payload["result"] == TrialResult.FAILURE and not trial_operation(
+        actor, project, "complete_trial_retrospective"
+    ):
+        raise PermissionDenied
     _check_trial_version(trial, payload["version"])
     if trial.status not in {TrialStatus.SUCCEEDED, TrialStatus.RETROSPECTIVE}:
         raise HttpError(409, "当前试标结果不可更正")
@@ -500,7 +528,9 @@ def correct_trial_result(actor, trial_id, data):
     )
     for field, value in material.items():
         setattr(trial, field, value)
-    trial.retrospective_content = _legacy_retrospective_content(material)
+    trial.retrospective_content = (
+        payload["retrospective_content"] if payload["result"] == TrialResult.FAILURE else ""
+    )
     trial.version += 1
     trial.save()
     _save_revision(
@@ -534,4 +564,6 @@ def correct_trial_result(actor, trial_id, data):
         before=before,
         reason=payload["reason"],
     )
+    if payload["result"] == TrialResult.FAILURE:
+        _finish_failed_trial(actor, project, trial, payload, completed_at=occurred_at)
     return _trial_result(trial, actor)

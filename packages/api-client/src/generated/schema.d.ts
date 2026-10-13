@@ -6648,6 +6648,11 @@ export interface components {
              * @enum {string}
              */
             result: "SUCCESS" | "FAILURE";
+            /**
+             * Retrospective Content
+             * @default
+             */
+            retrospective_content: string;
             /** Version */
             version: number;
         };
@@ -6655,6 +6660,11 @@ export interface components {
         TrialListItem: {
             /** Can Complete Retrospective */
             can_complete_retrospective: boolean;
+            /**
+             * Can Record Failure
+             * @default false
+             */
+            can_record_failure: boolean;
             /** Can Record Result */
             can_record_result: boolean;
             /** Failure Reason */
@@ -6692,10 +6702,20 @@ export interface components {
             /** Can Complete Retrospective */
             can_complete_retrospective: boolean;
             /**
+             * Can Correct Failure
+             * @default false
+             */
+            can_correct_failure: boolean;
+            /**
              * Can Correct Result
              * @default false
              */
             can_correct_result: boolean;
+            /**
+             * Can Record Failure
+             * @default false
+             */
+            can_record_failure: boolean;
             /** Can Record Result */
             can_record_result: boolean;
             /**
@@ -6823,6 +6843,11 @@ export interface components {
              * @enum {string}
              */
             result: "SUCCESS" | "FAILURE";
+            /**
+             * Retrospective Content
+             * @default
+             */
+            retrospective_content: string;
             /** Version */
             version: number;
         };

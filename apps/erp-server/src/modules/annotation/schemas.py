@@ -259,9 +259,19 @@ class TrialResultInput(StrictSchema):
     version: PositiveId
     result: Literal["SUCCESS", "FAILURE"]
     failure_reason: str = Field(default="", max_length=4000)
+    retrospective_content: str = Field(default="", max_length=9000)
     lessons_learned: str = Field(default="", max_length=4000)
     improvement_actions: str = Field(default="", max_length=4000)
     material_url: str = Field(default="", max_length=2000)
+
+    @model_validator(mode="after")
+    def require_failure_review(self):
+        if self.result == "FAILURE":
+            self.failure_reason = self.failure_reason.strip()
+            self.retrospective_content = self.retrospective_content.strip()
+            if not self.failure_reason or not self.retrospective_content:
+                raise ValueError("试标失败必须填写失败原因和失败复盘内容")
+        return self
 
 
 class TrialRetrospectiveComplete(StrictSchema):
@@ -295,6 +305,8 @@ class TrialResultRevisionOut(Schema):
 
 class TrialOut(Schema):
     can_correct_result: bool = False
+    can_correct_failure: bool = False
+    can_record_failure: bool = False
     can_request_recommendation: bool = False
     can_request_secondment: bool = False
     can_request_recruitment: bool = False
@@ -319,6 +331,7 @@ class TrialOut(Schema):
 
 
 class TrialListItem(Schema):
+    can_record_failure: bool = False
     trial_id: int
     project_id: int
     project_status: str

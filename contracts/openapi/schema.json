@@ -12313,6 +12313,12 @@
             "title": "Result",
             "type": "string"
           },
+          "retrospective_content": {
+            "default": "",
+            "maxLength": 9000,
+            "title": "Retrospective Content",
+            "type": "string"
+          },
           "version": {
             "exclusiveMinimum": 0,
             "title": "Version",
@@ -12331,6 +12337,11 @@
         "properties": {
           "can_complete_retrospective": {
             "title": "Can Complete Retrospective",
+            "type": "boolean"
+          },
+          "can_record_failure": {
+            "default": false,
+            "title": "Can Record Failure",
             "type": "boolean"
           },
           "can_record_result": {
@@ -12425,9 +12436,19 @@
             "title": "Can Complete Retrospective",
             "type": "boolean"
           },
+          "can_correct_failure": {
+            "default": false,
+            "title": "Can Correct Failure",
+            "type": "boolean"
+          },
           "can_correct_result": {
             "default": false,
             "title": "Can Correct Result",
+            "type": "boolean"
+          },
+          "can_record_failure": {
+            "default": false,
+            "title": "Can Record Failure",
             "type": "boolean"
           },
           "can_record_result": {
@@ -12728,6 +12749,12 @@
               "FAILURE"
             ],
             "title": "Result",
+            "type": "string"
+          },
+          "retrospective_content": {
+            "default": "",
+            "maxLength": 9000,
+            "title": "Retrospective Content",
             "type": "string"
           },
           "version": {
