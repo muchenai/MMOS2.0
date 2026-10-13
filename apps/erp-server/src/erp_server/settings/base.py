@@ -165,6 +165,14 @@ TRIAL_RESOURCE_DISPATCH_SCAN_LIMIT = int(os.getenv("TRIAL_RESOURCE_DISPATCH_SCAN
 TRIAL_RESOURCE_INBOX_STALE_SECONDS = int(os.getenv("TRIAL_RESOURCE_INBOX_STALE_SECONDS", "300"))
 TRIAL_RESOURCE_INBOX_SCAN_LIMIT = int(os.getenv("TRIAL_RESOURCE_INBOX_SCAN_LIMIT", "100"))
 CELERY_BEAT_SCHEDULE = {
+    "recover-approval-events": {
+        "task": "modules.integration.tasks.recover_approval_events_task",
+        "schedule": 60.0,
+    },
+    "apply-due-approval-changes": {
+        "task": "modules.integration.tasks.process_due_approval_changes_task",
+        "schedule": 60.0,
+    },
     "recover-directory-imports": {
         "task": "modules.integration.tasks.recover_directory_imports_task",
         "schedule": 60.0,
@@ -196,6 +204,7 @@ FEISHU_DIRECTORY_IMPORT_ENABLED = env_bool("FEISHU_DIRECTORY_IMPORT_ENABLED")
 FEISHU_DIRECTORY_ACCOUNTS_ENABLED = env_bool("FEISHU_DIRECTORY_ACCOUNTS_ENABLED")
 FEISHU_EVENT_ENCRYPT_KEY = os.getenv("FEISHU_EVENT_ENCRYPT_KEY", "")
 FEISHU_EVENT_VERIFICATION_TOKEN = os.getenv("FEISHU_EVENT_VERIFICATION_TOKEN", "")
+FEISHU_APPROVAL_PROCESSING_ENABLED = env_bool("FEISHU_APPROVAL_PROCESSING_ENABLED")
 FEISHU_ALLOWED_TENANT_KEYS = env_list("FEISHU_ALLOWED_TENANT_KEYS")
 FEISHU_OAUTH_SCOPES = env_list("FEISHU_OAUTH_SCOPES", "contact:user.employee_id:readonly")
 

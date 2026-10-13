@@ -8,6 +8,21 @@ from .use_cases.trial_resource_dispatch import RetryableTrialResourceDispatchErr
 from .use_cases.trial_resource_processing import RetryableInboxProcessingError
 
 
+@shared_task(max_retries=0)
+def process_approval_event_task(event_id: int):
+    services.process_approval_inbox_event(event_id)
+
+
+@shared_task(max_retries=0)
+def recover_approval_events_task():
+    return services.recover_approval_events()
+
+
+@shared_task(max_retries=0)
+def process_due_approval_changes_task():
+    return services.process_due_approval_changes()
+
+
 @shared_task(bind=True, max_retries=0)
 def build_directory_preview_task(self, batch_id: int):
     # 永久退役返回 503，不对旧 JSON 任务反复重试。

@@ -8,10 +8,11 @@ from ninja.errors import HttpError
 from modules.audit import services as audit
 from modules.organization.services import lock_structure_mutation
 
-from ..models import EmploymentAssignment, Person, PersonnelChange
+from ..models import Person, PersonnelChange
 from ..types import AssignmentCommand
 from .assignment_preview import command_data, command_digest, current_for_change, validate_preview
 from .assignment_validation import assignment_ids, target_resources
+from .assignment_write import replace_assignment
 
 
 @transaction.atomic
@@ -54,36 +55,16 @@ def change_primary_assignment(actor, person_id, command: AssignmentCommand, *, p
     )
     changed = current is None or before != after
     if changed:
-        if current:
-            current.status = "CLOSED"
-            current.effective_to = today  # 排他结束日；同日调整保持 ID/创建时间顺序。
-            current.save(update_fields=["status", "effective_to", "updated_at"])
-        assignment = EmploymentAssignment.objects.create(
+        assignment = replace_assignment(
+            actor=actor,
             person=person,
+            current=current,
             company=company,
-            organization=department,
+            department=department,
             position=position,
             manager=manager,
-            employment_type=person.employment_type,
-            job_level=person.job_level,
-            effective_from=today,
-            changed_by=actor,
-            change_reason=data["reason"],
-            company_name_snapshot=company.organization_name,
-            department_name_snapshot=department.organization_name,
-            position_name_snapshot=position.position_name if position else None,
-            manager_name_snapshot=manager.name if manager else None,
-        )
-        person.organization, person.position, person.manager = department, position, manager
-        person.assignment_version += 1
-        person.save(
-            update_fields=[
-                "organization",
-                "position",
-                "manager",
-                "assignment_version",
-                "updated_at",
-            ]
+            date=today,
+            reason=data["reason"],
         )
         advance_authorization_revision()
         audit.record_business_operation(

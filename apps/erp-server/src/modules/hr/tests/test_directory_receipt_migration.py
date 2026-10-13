@@ -51,7 +51,24 @@ def test_receipt_upgrade_preserves_existing_people_assignments_and_changes():
         MigrationExecutor(connection).migrate(leaves)
         final = MigrationExecutor(connection).loader.project_state(leaves).apps
         for name, (pk, values) in evidence.items():
-            assert final.get_model("hr", name).objects.values().get(pk=pk) == values
+            assert final.get_model("hr", name).objects.values(*values).get(pk=pk) == values
         assert not final.get_model("hr", "DirectoryPersonImportReceipt").objects.exists()
+        upgraded = final.get_model("hr", "PersonnelChange").objects.get(pk=change.pk)
+        for field in (
+            "source_event_id",
+            "approval_evidence_id",
+            "source_key",
+            "company_id",
+            "change_type",
+            "effective_at",
+            "access_cutoff_at",
+            "expected_version",
+            "applied_at",
+        ):
+            assert getattr(upgraded, field) is None
+        assert upgraded.error_code == ""
+        assert not final.get_model("integration", "ApprovalEvidence").objects.exists()
+        assert not final.get_model("hr", "Resignation").objects.exists()
+        assert not final.get_model("hr", "ProbationConversion").objects.exists()
     finally:
         MigrationExecutor(connection).migrate(leaves)

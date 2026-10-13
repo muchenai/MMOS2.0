@@ -28,10 +28,7 @@ def parse_approval_instance(instance: dict) -> dict:
         result["resignation_reason"] = values.get(mapping.fields["reason"], "")
         result["handover_person"] = values.get(mapping.fields["handover_person"])
     elif mapping.approval_type == "POSITION_TRANSFER":
-        transfer = values.get(mapping.fields["job_adjust_group"]) or {}
-        result["organization_id"] = transfer.get("new_department_id")
-        result["position_id"] = transfer.get("new_position_id")
-        result["effective_date"] = transfer.get("effective_date")
+        raise ValueError("岗位变动必须经可信实例与显式选项映射处理")
     elif mapping.approval_type == "PROBATION_CONVERSION":
         result["effective_date"] = values.get(mapping.fields["conversion_date"])
     return result

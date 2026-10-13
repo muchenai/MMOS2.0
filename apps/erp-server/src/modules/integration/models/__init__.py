@@ -1,5 +1,7 @@
 """本模块模型的显式导出。"""
 
+from .approval_evidence import ApprovalEvidence
+from .approval_mapping import ApprovalTargetMapping
 from .directory_accounts import DirectoryAccountConfirmation, DirectoryAccountEntry
 from .directory_execution import DirectoryImportConfirmation, DirectoryImportEntry
 from .feishu import (
@@ -19,6 +21,8 @@ from .sync import (
 )
 
 __all__ = [
+    "ApprovalEvidence",
+    "ApprovalTargetMapping",
     "DirectoryAccountConfirmation",
     "DirectoryAccountEntry",
     "DirectoryImportConfirmation",

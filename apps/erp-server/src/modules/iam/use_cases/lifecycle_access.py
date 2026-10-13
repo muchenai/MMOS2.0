@@ -1,0 +1,76 @@
+"""访问边界按 HR 接受的离职计划即时判断，Worker 延迟不延长 Session 权限。"""
+
+from django.core.exceptions import PermissionDenied
+from django.db import transaction
+from django.db.models import F
+from django.utils import timezone
+
+from modules.audit.services import record_security_event
+from modules.hr.models import PersonnelChange
+from modules.organization.services import lock_structure_mutation
+
+from ..models import LoginGrant, User, UserPersonLink
+
+
+def access_ended_person_ids(now):
+    return (
+        PersonnelChange.objects.filter(
+            change_type="RESIGNATION",
+            access_cutoff_at__lte=now,
+            source_event__provider="FEISHU_APPROVAL_V1",
+            source_event__verified_at__isnull=False,
+        )
+        .exclude(status="CANCELED")
+        .values_list("person_id", flat=True)
+    )
+
+
+def person_access_ended(user_id):
+    return UserPersonLink.objects.filter(
+        user_id=user_id, person_id__in=access_ended_person_ids(timezone.now())
+    ).exists()
+
+
+@transaction.atomic
+def revoke_resigned_person_access(change_id):
+    from .integration_authorization import require_integration_operation
+
+    lock_structure_mutation()
+    change = PersonnelChange.objects.select_related(
+        "person", "approval_evidence__authority", "source_event__config__tenant"
+    ).get(pk=change_id)
+    if (
+        change.change_type != "RESIGNATION"
+        or change.status != "APPLIED"
+        or change.applied_at is None
+        or change.effective_at > timezone.now()
+        or change.person.employment_status != "LEFT"
+        or change.approval_evidence_id is None
+        or change.source_event.provider != "FEISHU_APPROVAL_V1"
+        or change.source_event.verified_at is None
+    ):
+        raise PermissionDenied
+    grant = change.approval_evidence.authority
+    actor = require_integration_operation(
+        principal_user_id=grant.principal_id,
+        app_id=change.source_event.app_id,
+        tenant_key=change.source_event.config.tenant.tenant_key,
+        company_id=change.person.company_id,
+        operation="RESIGNATION",
+        expected_version=change.approval_evidence.authority_version,
+    )
+    linked = UserPersonLink.objects.filter(person_id=change.person_id).values_list(
+        "user_id", flat=True
+    )
+    for user_id in linked:
+        # 与现有登录一致：先授权，再 User。绑定本身保留供历史追溯。
+        grants = list(LoginGrant.objects.select_for_update().filter(user_id=user_id))
+        user = User.objects.select_for_update().get(pk=user_id)
+        if user.is_active or any(item.is_active for item in grants):
+            LoginGrant.objects.filter(user_id=user_id).update(
+                is_active=False, updated_at=timezone.now()
+            )
+            User.objects.filter(pk=user_id).update(
+                is_active=False, auth_version=F("auth_version") + 1
+            )
+            record_security_event("access_disabled", actor=actor, target_user=user)

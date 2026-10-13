@@ -30,6 +30,15 @@ SECURITY_ACTIONS = {
 
 # Explicit business fields only; credentials, raw JSON, profiles and payroll are excluded.
 BUSINESS_FIELDS = {
+    "approval_target_mapping": {"kind", "target_id", "version", "external_fingerprint"},
+    "personnel_change": {
+        "person_id",
+        "change_type",
+        "status",
+        "effective_at",
+        "source_event_id",
+        "error_code",
+    },
     "directory_account_confirmation": {
         "confirmation_id",
         "accounts_created",
@@ -255,6 +264,10 @@ BUSINESS_FIELDS = {
     },
 }
 BUSINESS_ACTIONS = {
+    "lifecycle.staged",
+    "lifecycle.applied",
+    "lifecycle.review_required",
+    "lifecycle.processing_blocked",
     "directory_accounts.confirmed",
     "feishu_directory.import_cancelled",
     "feishu_directory.authority_switched",
@@ -352,7 +365,10 @@ def record_business_operation(
     from django.core.serializers.json import DjangoJSONEncoder
 
     before, after = before or {}, after or {}
-    if actor is None and (action != "requirement.expired" or object_type != "requirement"):
+    if actor is None and (action, object_type) not in {
+        ("requirement.expired", "requirement"),
+        ("lifecycle.processing_blocked", "personnel_change"),
+    }:
         raise ValueError("Only approved system operations may omit an actor")
     allowed = BUSINESS_FIELDS.get(object_type, set())
     if action not in BUSINESS_ACTIONS or not (set(before) | set(after)) <= allowed:

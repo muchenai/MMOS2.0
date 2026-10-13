@@ -26,6 +26,23 @@ class IntegrationInboxEvent(models.Model):
         CONFLICT = "CONFLICT", "事件冲突"
 
     id = models.BigAutoField(primary_key=True)
+    config = models.ForeignKey(
+        "integration.FeishuSyncConfig", null=True, blank=True, on_delete=models.PROTECT
+    )
+    config_version = models.PositiveIntegerField(null=True, blank=True)
+    app_id = models.CharField(max_length=64, null=True, blank=True)
+    tenant = models.ForeignKey(
+        "integration.FeishuTenant", null=True, blank=True, on_delete=models.PROTECT
+    )
+    external_event_id = models.CharField(max_length=128, null=True, blank=True)
+    instance_code = models.CharField(max_length=128, null=True, blank=True)
+    approval_code = models.CharField(max_length=128, null=True, blank=True)
+    approval_status = models.CharField(max_length=32, null=True, blank=True)
+    worker_token = models.UUIDField(null=True, blank=True)
+    enqueue_attempts = models.PositiveIntegerField(default=0)
+    round_attempt_count = models.PositiveIntegerField(default=0)
+    lease_until = models.DateTimeField(null=True, blank=True)
+    next_attempt_at = models.DateTimeField(null=True, blank=True)
     event_id = models.CharField(max_length=256, unique=True, null=True, blank=True)
     event_type = models.CharField(max_length=128, blank=True)
     provider = models.CharField(max_length=64, null=True, blank=True)
@@ -53,13 +70,32 @@ class IntegrationInboxEvent(models.Model):
     class Meta:
         db_table = "integration_inbox_event"
         constraints = [
+            models.CheckConstraint(
+                condition=~models.Q(provider="FEISHU_APPROVAL_V1")
+                | models.Q(
+                    config__isnull=False,
+                    config_version__gte=1,
+                    config_version__isnull=False,
+                    app_id__isnull=False,
+                    tenant__isnull=False,
+                    external_event_id__isnull=False,
+                    instance_code__isnull=False,
+                    approval_code__isnull=False,
+                    approval_status__isnull=False,
+                    verified_at__isnull=False,
+                    event_id__isnull=False,
+                    payload_hash__isnull=False,
+                ),
+                name="inbox_approval_source_required",
+            ),
             models.UniqueConstraint(
                 fields=["provider", "event_key"],
                 condition=models.Q(provider__isnull=False, event_key__isnull=False),
                 name="inbox_provider_event_uq",
-            )
+            ),
         ]
         indexes = [
+            models.Index(fields=["config", "instance_code"], name="inbox_approval_instance_idx"),
             models.Index(
                 fields=["status", "updated_at"],
                 name="inbox_status_updated_idx",

@@ -1,6 +1,13 @@
 """HR 公开用例入口；事务由内部用例持有。"""
 
 from .lifecycle_policy import resignation_effective_at
+from .use_cases.approval_changes import (
+    apply_approval_change,
+    due_approval_event_ids,
+    hold_unprocessable_approval_change,
+    reconcile_revoked_approval,
+    stage_approval_change,
+)
 from .use_cases.assignment import (
     apply_assignment_approval,
     change_primary_assignment,
@@ -42,6 +49,11 @@ from .use_cases.trial_recruitment_external import (
 )
 
 __all__ = [
+    "apply_approval_change",
+    "due_approval_event_ids",
+    "hold_unprocessable_approval_change",
+    "reconcile_revoked_approval",
+    "stage_approval_change",
     "resignation_effective_at",
     "import_directory_person",
     "preview_assignment",

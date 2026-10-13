@@ -8,6 +8,9 @@ class ApprovalFieldMapping:
     fields: dict[str, str]
     identity_source: str
     notes: str = ""
+    subject_policy: str = "UNCONFIGURED"
+    subject_widget_id: str = ""
+    container_widget_ids: tuple[str, ...] = ()
 
 
 MAPPINGS = {
@@ -27,15 +30,28 @@ MAPPINGS = {
         },
         identity_source="form.applicant -> Feishu user -> employee_no",
         notes="部门、职位和入职时间来自多维表格引用控件，不直接当作员工主数据。",
+        subject_policy="FORM_CONTACT",
+        subject_widget_id="widget17885105883830001",
+        container_widget_ids=("widget17885105649660001",),
     ),
     "POSITION_TRANSFER": ApprovalFieldMapping(
         approval_type="POSITION_TRANSFER",
-        approval_code="2CBDD706-C468-40E2-AC88-EB96C08F7DAF",
-        fields={"job_adjust_group": "widget17157433620"},
-        identity_source="approval initiator or detail applicant -> Feishu user -> employee_no",
+        approval_code="BAAD6E8C-6B51-4F1A-A32D-A91499D2AC4F",
+        fields={
+            "applicant": "widget17890243254280001",
+            "application_type": "widget17890161568090001",
+            "department": "widget17890217505770001",
+            "position": "widget17890217505770002",
+            "effective_date": "widget17891113699580001",
+        },
+        identity_source="form.work_account contact -> scoped FeishuPersonMapping -> employee_no",
         notes=(
-            "apaascorehrJobAdjustGroup 是复合控件，必须从审批实例详情解析新部门、新岗位和生效日期。"
+            "2026-10-13 按用户提供的 202609140113 核实岗位变动申请。"
+            "部门/职位为文本选项，必须显式映射 ERP ID；只接调岗，不推断晋升、留任或地点变更。"
         ),
+        subject_policy="FORM_CONTACT",
+        subject_widget_id="widget17890243254280001",
+        container_widget_ids=("widget17890191910310001", "widget17890217505760001"),
     ),
     "RESIGNATION": ApprovalFieldMapping(
         approval_type="RESIGNATION",
@@ -45,8 +61,9 @@ MAPPINGS = {
             "last_workday": "widget16510500562920001",
             "handover_person": "widget17889510181050001",
         },
-        identity_source="approval initiator or detail applicant -> Feishu user -> employee_no",
-        notes="离职生效日期使用预计最后工作日，不使用审批完成时间。",
+        identity_source="instance.open_id -> scoped FeishuPersonMapping -> employee_no",
+        notes="2026-10-13 用户确认申请人就是离职人员；交接人不是变更对象。最后工作日次日零点生效。",
+        subject_policy="SELF_APPLICANT",
     ),
 }
 

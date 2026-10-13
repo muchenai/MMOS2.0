@@ -5,6 +5,12 @@ from django.db import models
 
 class PersonLifecycleHistory(models.Model):
     id = models.BigAutoField(primary_key=True)
+    person = models.ForeignKey("hr.Person", null=True, blank=True, on_delete=models.PROTECT)
+    change = models.ForeignKey(
+        "hr.PersonnelChange", null=True, blank=True, on_delete=models.PROTECT
+    )
+    before_employment_status = models.CharField(max_length=16, null=True, blank=True)
+    after_employment_status = models.CharField(max_length=16, null=True, blank=True)
     status = models.CharField(max_length=32, default="ACTIVE")
     details = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -33,6 +39,22 @@ class EmploymentContract(models.Model):
 
 class PersonnelChange(models.Model):
     id = models.BigAutoField(primary_key=True)
+    source_event = models.ForeignKey(
+        "integration.IntegrationInboxEvent", null=True, blank=True, on_delete=models.PROTECT
+    )
+    approval_evidence = models.ForeignKey(
+        "integration.ApprovalEvidence", null=True, blank=True, on_delete=models.PROTECT
+    )
+    source_key = models.CharField(max_length=64, null=True, blank=True, unique=True)
+    company = models.ForeignKey(
+        "organization.Organization", null=True, blank=True, on_delete=models.PROTECT
+    )
+    change_type = models.CharField(max_length=32, null=True, blank=True)
+    effective_at = models.DateTimeField(null=True, blank=True)
+    access_cutoff_at = models.DateTimeField(null=True, blank=True)
+    expected_version = models.PositiveIntegerField(null=True, blank=True)
+    applied_at = models.DateTimeField(null=True, blank=True)
+    error_code = models.CharField(max_length=64, blank=True, default="")
     status = models.CharField(max_length=32, default="ACTIVE")
     details = models.JSONField(default=dict, blank=True)
     # 旧 JSON 异动保留 NULL；手工任职的新记录使用结构化幂等键及结果外键。
@@ -58,10 +80,45 @@ class PersonnelChange(models.Model):
 
     class Meta:
         db_table = "personnel_change"
+        indexes = [
+            models.Index(fields=["status", "effective_at"], name="hr_change_due_idx"),
+            models.Index(fields=["person", "access_cutoff_at"], name="hr_change_access_cutoff_idx"),
+        ]
         constraints = [
+            models.CheckConstraint(
+                condition=models.Q(source_key__isnull=True)
+                | models.Q(
+                    source_event__isnull=False,
+                    approval_evidence__isnull=False,
+                    person__isnull=False,
+                    company__isnull=False,
+                    effective_at__isnull=False,
+                    expected_version__isnull=False,
+                    change_type__in=["PROBATION_CONVERSION", "RESIGNATION", "POSITION_TRANSFER"],
+                    change_type__isnull=False,
+                    status__in=[
+                        "WAITING",
+                        "APPLIED",
+                        "REVIEW_REQUIRED",
+                        "CONFLICT",
+                        "CANCELED",
+                        "COMPENSATION_REQUIRED",
+                    ],
+                ),
+                name="hr_approval_change_source_valid",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(access_cutoff_at__isnull=True)
+                | models.Q(
+                    source_key__isnull=False,
+                    change_type="RESIGNATION",
+                    effective_at=models.F("access_cutoff_at"),
+                ),
+                name="hr_approval_access_cutoff_valid",
+            ),
             models.UniqueConstraint(
                 fields=["person", "idempotency_key"], name="hr_person_change_request_unique"
-            )
+            ),
         ]
 
     def __str__(self):
@@ -70,6 +127,11 @@ class PersonnelChange(models.Model):
 
 class ProbationConversion(models.Model):
     id = models.BigAutoField(primary_key=True)
+    person = models.ForeignKey("hr.Person", null=True, blank=True, on_delete=models.PROTECT)
+    change = models.OneToOneField(
+        "hr.PersonnelChange", null=True, blank=True, on_delete=models.PROTECT
+    )
+    conversion_date = models.DateField(null=True, blank=True)
     status = models.CharField(max_length=32, default="ACTIVE")
     details = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -140,6 +202,11 @@ class IdentityChange(models.Model):
 
 class Resignation(models.Model):
     id = models.BigAutoField(primary_key=True)
+    person = models.ForeignKey("hr.Person", null=True, blank=True, on_delete=models.PROTECT)
+    change = models.OneToOneField(
+        "hr.PersonnelChange", null=True, blank=True, on_delete=models.PROTECT
+    )
+    last_working_date = models.DateField(null=True, blank=True)
     status = models.CharField(max_length=32, default="ACTIVE")
     details = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)

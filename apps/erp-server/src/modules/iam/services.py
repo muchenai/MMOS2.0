@@ -82,6 +82,10 @@ from .use_cases.integration_authorization import (
 from .use_cases.integration_authorization import (
     require_sync_operation as require_sync_operation,
 )
+from .use_cases.lifecycle_access import person_access_ended
+from .use_cases.lifecycle_access import (
+    revoke_resigned_person_access as revoke_resigned_person_access,
+)
 from .use_cases.organization_scope import business_object_scope as business_object_scope
 from .use_cases.organization_scope import business_read_scope as business_read_scope
 from .use_cases.permission_conversion import (  # noqa: F401
@@ -255,7 +259,7 @@ def resolve_identity(profile):
     if not grant:
         raise LoginRejected("employee_not_provisioned")
     user = User.objects.select_for_update().get(pk=grant.user_id)
-    if not user.is_active or interactive_login_forbidden(user.pk):
+    if not user.is_active or interactive_login_forbidden(user.pk) or person_access_ended(user.pk):
         raise LoginRejected("account_inactive")
     identity = FeishuIdentity.objects.filter(
         app_id=settings.FEISHU_CLIENT_ID,
@@ -329,6 +333,7 @@ def current_actor(request):
         or user.auth_version != request.session.get("iam_auth_version")
         or grant.employee_no != identity.employee_no
         or grant.tenant_key != identity.tenant_key
+        or person_access_ended(user.pk)
     ):
         record_security_event("session_revoked", actor=user, request_id=request.request_id)
         logout(request)

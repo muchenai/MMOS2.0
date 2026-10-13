@@ -3,6 +3,7 @@ from ninja import Query, Router, Schema, Status
 from erp_server.business import ERRORS, Error
 
 from . import services
+from .approval_mapping_api import router as approval_mapping_router
 from .dto.directory_accounts import (
     DirectoryAccountConfirmInput,
     DirectoryAccountConfirmOut,
@@ -34,6 +35,7 @@ from .file_api import router as file_router
 
 router = Router(tags=["integration"])
 router.add_router("files", file_router)
+router.add_router("feishu/configs", approval_mapping_router)
 
 
 @router.get("feishu/configs", response={200: list[SyncConfigurationOut], **ERRORS})

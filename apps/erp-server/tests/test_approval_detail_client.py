@@ -47,6 +47,7 @@ def test_reads_fixed_domain_with_explicit_open_id_type_and_minimal_projection(se
     ).fetch_instance("synthetic-instance", CODE)
     assert requests[1].url.host == "open.feishu.cn"
     assert requests[1].url.params["user_id_type"] == "open_id"
+    assert requests[1].url.params["nested_mutable_group"] == "false"
     assert requests[1].headers["authorization"] == "Bearer synthetic-access-token"
     assert value.initiator_open_id == "ou_synthetic"
     assert "private-comment" not in repr(value)
@@ -119,3 +120,79 @@ def test_invalid_unicode_form_is_a_controlled_read_error(settings):
     response = httpx.Response(200, content=json.dumps({"code": 0, "data": payload}).encode())
     with pytest.raises(ApprovalReadError):
         adapter(settings, response, []).fetch_instance("synthetic-instance", CODE)
+
+
+def test_explicit_nested_contact_survives_projection_without_private_siblings(settings):
+    from modules.integration.feishu.approval_field_mapping import MAPPINGS
+    from modules.integration.feishu.approval_subject import resolve_approval_subject
+
+    mapping = MAPPINGS["PROBATION_CONVERSION"]
+    payload = detail()
+    payload["approval_code"] = mapping.approval_code
+    payload["form"] = json.dumps(
+        [
+            {
+                "id": mapping.container_widget_ids[0],
+                "type": "mutableGroup",
+                "value": [
+                    [
+                        {
+                            "id": mapping.subject_widget_id,
+                            "type": "contact",
+                            "open_ids": ["ou_employee"],
+                            "value": [],
+                        },
+                        {"id": "private-unmapped", "type": "input", "value": "private-sibling"},
+                    ]
+                ],
+            },
+        ]
+    )
+    value = adapter(
+        settings, httpx.Response(200, json={"code": 0, "data": payload}), []
+    ).fetch_instance("synthetic-instance", mapping.approval_code)
+    assert resolve_approval_subject(value).open_id == "ou_employee"
+    assert "private-sibling" not in str(value.controls)
+
+
+def test_duplicate_nested_subject_controls_are_not_collapsed(settings):
+    from modules.integration.feishu.approval_field_mapping import MAPPINGS
+
+    mapping = MAPPINGS["PROBATION_CONVERSION"]
+    payload = detail()
+    payload["approval_code"] = mapping.approval_code
+    control = {"id": mapping.subject_widget_id, "type": "contact", "open_ids": ["ou_subject"]}
+    payload["form"] = json.dumps(
+        [
+            {
+                "id": mapping.container_widget_ids[0],
+                "type": "mutableGroup",
+                "value": [[control], [control]],
+            },
+        ]
+    )
+    with pytest.raises(ApprovalReadError):
+        adapter(
+            settings, httpx.Response(200, json={"code": 0, "data": payload}), []
+        ).fetch_instance("synthetic-instance", mapping.approval_code)
+
+
+@pytest.mark.parametrize("status,retryable", [(429, True), (503, True), (403, False)])
+def test_approval_contact_distinguishes_transient_errors_from_denied_permissions(
+    settings, status, retryable
+):
+    from modules.integration.feishu.approval_contact_client import FeishuApprovalContactClient
+
+    settings.FEISHU_CLIENT_ID, settings.FEISHU_CLIENT_SECRET = "cli_synthetic", "synthetic-secret"
+
+    def handle(request):
+        if request.url.path.endswith("tenant_access_token/internal"):
+            return httpx.Response(200, json={"code": 0, "tenant_access_token": "synthetic-token"})
+        return httpx.Response(status, json={"code": 99991672, "msg": "private upstream detail"})
+
+    with pytest.raises(ApprovalReadError) as failure:
+        FeishuApprovalContactClient(httpx.MockTransport(handle)).fetch_contact(
+            "ou_synthetic", user_id_type="open_id"
+        )
+    assert failure.value.retryable is retryable
+    assert "private upstream detail" not in str(failure.value)

@@ -7,7 +7,10 @@ from modules.integration.feishu.approval_field_mapping import get_approval_mappi
     ("approval_type", "field"),
     [
         ("PROBATION_CONVERSION", "conversion_date"),
-        ("POSITION_TRANSFER", "job_adjust_group"),
+        ("POSITION_TRANSFER", "applicant"),
+        ("POSITION_TRANSFER", "department"),
+        ("POSITION_TRANSFER", "position"),
+        ("POSITION_TRANSFER", "effective_date"),
         ("RESIGNATION", "last_workday"),
     ],
 )

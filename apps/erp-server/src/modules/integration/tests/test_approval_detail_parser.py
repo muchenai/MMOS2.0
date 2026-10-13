@@ -1,3 +1,5 @@
+import pytest
+
 from modules.integration.feishu.approval_detail_parser import parse_approval_instance
 
 
@@ -16,17 +18,16 @@ def test_parse_resignation_form():
 
 
 def test_parse_transfer_compound_control():
-    result = parse_approval_instance(
-        {
-            "instance_code": "i-2",
-            "approval_code": "2CBDD706-C468-40E2-AC88-EB96C08F7DAF",
-            "user_id": "ou-user",
-            "form": (
-                '[{"id":"widget17157433620","value":{"new_department_id":"d-2",'
-                '"new_position_id":"p-2","effective_date":"2026-10-01"}}]'
-            ),
-            "status": "APPROVED",
-        }
-    )
-    assert result["organization_id"] == "d-2"
-    assert result["position_id"] == "p-2"
+    with pytest.raises(ValueError, match="unsupported approval code"):
+        parse_approval_instance(
+            {
+                "instance_code": "i-2",
+                "approval_code": "2CBDD706-C468-40E2-AC88-EB96C08F7DAF",
+                "user_id": "ou-user",
+                "form": (
+                    '[{"id":"widget17157433620","value":{"new_department_id":"d-2",'
+                    '"new_position_id":"p-2","effective_date":"2026-10-01"}}]'
+                ),
+                "status": "APPROVED",
+            }
+        )

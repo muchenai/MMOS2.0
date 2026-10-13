@@ -10,6 +10,8 @@ from modules.organization.models import Organization, Position
 
 
 def assignment_context(now):
+    from .lifecycle_access import access_ended_person_ids
+
     assignments = {}
     today = timezone.localdate(now)
     for row in (
@@ -25,6 +27,7 @@ def assignment_context(now):
         positions={row.pk: row for row in Position.objects.order_by("pk")},
         people={row.pk: row for row in Person.objects.order_by("pk")},
         assignments=assignments,
+        access_ended=set(access_ended_person_ids(now)),
     )
 
 
@@ -85,6 +88,8 @@ def manager_valid(manager_id, person, context):
 
 def qualify(person, context):
     if not employee_valid(person):
+        return "PERSON_INELIGIBLE", None
+    if person.pk in context.get("access_ended", set()):
         return "PERSON_INELIGIBLE", None
     if person.company_id is None:
         return "COMPANY_UNCONFIRMED", None

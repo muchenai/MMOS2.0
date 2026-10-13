@@ -2,10 +2,17 @@
 
 from .adapters import trial_resource_capabilities
 from .feishu.oauth_client import AUTHORIZE_URL, FeishuError, FeishuOAuthClient
+from .use_cases.approval_inbox import receive_approval_request
 from .use_cases.approval_instances import (
     apply_feishu_approval_instance,
     normalize_approval_instance,
 )
+from .use_cases.approval_mappings import approval_target_mappings, save_approval_target_mapping
+from .use_cases.approval_processing import (
+    process_approval_inbox_event,
+    process_due_approval_changes,
+)
+from .use_cases.approval_recovery import recover_approval_events
 from .use_cases.controlled_files import download_file, upload_file, validate_file_reference
 from .use_cases.directory_accounts import preview_directory_accounts, provision_directory_accounts
 from .use_cases.directory_confirmation import cancel_directory_import, confirm_directory_import
@@ -43,6 +50,12 @@ from .use_cases.trial_resource_processing import (
 )
 
 __all__ = [
+    "approval_target_mappings",
+    "save_approval_target_mapping",
+    "recover_approval_events",
+    "process_approval_inbox_event",
+    "process_due_approval_changes",
+    "receive_approval_request",
     "directory_configs",
     "preview_directory_accounts",
     "provision_directory_accounts",

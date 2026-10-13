@@ -1,0 +1,118 @@
+"""审批文本选项到 ERP 主键的显式绑定，授权与目标读取范围相交。"""
+
+import hashlib
+
+from django.db import transaction
+from django.shortcuts import get_object_or_404
+from ninja.errors import HttpError
+
+from erp_server.business import validated
+from modules.audit.services import record_business_operation
+from modules.iam import services as iam
+from modules.organization.services import lock_structure_mutation
+
+from ..dto.approval_mapping import ApprovalTargetMappingInput
+from ..dto.directory_review import SyncPageQuery
+from ..feishu.approval_field_mapping import MAPPINGS
+from ..models import ApprovalTargetMapping
+from .directory_mappings import _targets
+from .sync_access import current_configs, locked_config, sync_context
+
+
+def _field(kind):
+    if kind not in {"departments", "positions"}:
+        raise HttpError(422, "只支持审批部门和职位选项映射")
+    return "department" if kind == "departments" else "position"
+
+
+def _result(row, kind, config):
+    target = getattr(row, _field(kind))
+    return dict(
+        id=row.pk,
+        kind=kind,
+        target_id=target.pk,
+        target_name=target.organization_name if kind == "departments" else target.position_name,
+        employee_no=None,
+        external_value=row.external_value,
+        external_value_type="APPROVAL_TEXT",
+        version=row.version,
+        config_version=config.version,
+    )
+
+
+def approval_target_mappings(actor, config_id, kind, *, limit=20, offset=0, q=""):
+    field = _field(kind)
+    data = validated(SyncPageQuery, dict(limit=limit, offset=offset, q=q))
+    context = sync_context(actor)
+    config = get_object_or_404(current_configs(), pk=config_id)
+    targets = _targets(context, config, kind)
+    rows = ApprovalTargetMapping.objects.filter(
+        config=config,
+        kind=field.upper(),
+        **{field + "__in": targets},
+        is_active=True,
+        approval_code=MAPPINGS["POSITION_TRANSFER"].approval_code,
+    )
+    if data["q"]:
+        rows = rows.filter(external_value__icontains=data["q"])
+    total = rows.count()
+    page = rows.select_related(field).order_by("pk")[
+        data["offset"] : data["offset"] + data["limit"]
+    ]
+    return dict(items=[_result(row, kind, config) for row in page], total=total)
+
+
+@transaction.atomic
+def save_approval_target_mapping(actor, config_id, kind, payload):
+    field = _field(kind)
+    data = validated(ApprovalTargetMappingInput, payload)
+    lock_structure_mutation()
+    context = sync_context(actor, "integration.manage_mapping")
+    iam.require_sync_operation(actor, "integration.view_sync")
+    config = locked_config(config_id, data["config_version"])
+    allowed = _targets(context, config, kind, writing=True)
+    target = get_object_or_404(allowed.select_for_update(), pk=data["target_id"])
+    if target.version != data["target_version"] or target.status != "ACTIVE":
+        raise HttpError(409, "目标组织资料已经变化，请重新选择")
+    mapping = MAPPINGS["POSITION_TRANSFER"]
+    row = (
+        ApprovalTargetMapping.objects.select_for_update()
+        .filter(
+            config=config,
+            approval_code=mapping.approval_code,
+            widget_id=mapping.fields[field],
+            external_value=data["external_value"],
+        )
+        .first()
+    )
+    if row:
+        get_object_or_404(allowed, pk=getattr(row, field + "_id"))
+        if row.version != data["expected_version"]:
+            raise HttpError(409, "映射已经变化，请重新读取")
+        row.version += 1
+    else:
+        if data["expected_version"] is not None:
+            raise HttpError(409, "映射不存在")
+        row = ApprovalTargetMapping(
+            config=config,
+            approval_code=mapping.approval_code,
+            widget_id=mapping.fields[field],
+            kind=field.upper(),
+            external_value=data["external_value"],
+        )
+    setattr(row, field, target)
+    row.is_active, row.updated_by = True, actor
+    row.save()
+    record_business_operation(
+        actor=actor,
+        action="feishu_mapping.saved",
+        object_type="approval_target_mapping",
+        object_id=row.pk,
+        after=dict(
+            kind=kind,
+            target_id=target.pk,
+            version=row.version,
+            external_fingerprint=hashlib.sha256(row.external_value.encode()).hexdigest(),
+        ),
+    )
+    return _result(row, kind, config)
