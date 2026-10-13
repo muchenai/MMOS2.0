@@ -2,7 +2,7 @@
 
 import json
 from contextlib import suppress
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import httpx
 import pytest
@@ -471,3 +471,193 @@ def test_late_read_cannot_overwrite_new_event_subject_or_reveal_old_scope(roster
     projection.refresh_from_db()
     assert projection.source_event_id == new_rows[0].pk
     assert r.client.get(BASE).json()["count"] == 0
+
+
+def test_config_only_version_change_retains_receipts_and_links_but_invalidates_metadata(
+    roster, settings, monkeypatch, django_capture_on_commit_callbacks
+):
+    from modules.integration.tasks import enrich_approval_display_task
+
+    r = roster
+    allow(r)
+    first = event(r)
+    map_person(r)
+    services.enrich_approval_display(first.pk, client=metadata_client(settings))
+    r.config.version += 1
+    r.config.save()
+    data = r.client.get(BASE).json()
+    assert data["count"] == 1
+    assert data["items"][0]["metadata_status"] == "NOT_READ"
+    assert data["items"][0]["person_id"] is None
+    assert services.approval_display_references(r.actor, [first.pk]) == {
+        first.pk: "synthetic-instance"
+    }
+    detail = r.client.get(f"{BASE}/synthetic-instance").json()
+    assert [item["id"] for item in detail["timeline"]] == [first.pk]
+    queued = []
+    monkeypatch.setattr(enrich_approval_display_task, "delay", queued.append)
+    with django_capture_on_commit_callbacks(execute=True):
+        assert services.queue_approval_display_reads() == 1
+    assert queued == [first.pk]
+    services.enrich_approval_display(first.pk, client=metadata_client(settings))
+    assert r.client.get(BASE).json()["items"][0]["person_id"] == r.person.pk
+    second = event(r, version=200)
+    detail = r.client.get(f"{BASE}/synthetic-instance").json()
+    assert [item["id"] for item in detail["timeline"]] == [first.pk, second.pk]
+    first.refresh_from_db()
+    assert first.config_version == 1
+
+
+def test_config_only_version_change_cannot_reuse_stale_department_binding(roster, settings):
+    r = roster
+    allow(r, "department", "department")
+    first = event(r)
+    map_person(r)
+    services.enrich_approval_display(first.pk, client=metadata_client(settings))
+    r.config.version += 1
+    r.config.save()
+    assert r.client.get(BASE).json()["count"] == 0
+    services.enrich_approval_display(first.pk, client=metadata_client(settings))
+    assert r.client.get(BASE).json()["count"] == 1
+
+
+def transfer_metadata_client():
+    mapping = MAPPINGS["POSITION_TRANSFER"]
+
+    def respond(request):
+        if request.method == "POST":
+            return httpx.Response(200, json={"code": 0, "tenant_access_token": "synthetic-token"})
+        return httpx.Response(
+            200,
+            json={
+                "code": 0,
+                "data": dict(
+                    instance_code="synthetic-instance",
+                    approval_code=mapping.approval_code,
+                    status="APPROVED",
+                    reverted=False,
+                    open_id="ou_initiator",
+                    serial_number="202610130002",
+                    form=json.dumps(
+                        [
+                            {
+                                "id": mapping.subject_widget_id,
+                                "type": "contact",
+                                "open_ids": ["ou_visible"],
+                                "value": [],
+                            },
+                            {
+                                "id": mapping.fields["department"],
+                                "type": "input",
+                                "value": "confirmed-option",
+                            },
+                            {
+                                "id": mapping.fields["effective_date"],
+                                "type": "date",
+                                "value": "2026-10-15T00:00:00+08:00",
+                            },
+                            {
+                                "id": "private-unmapped",
+                                "type": "input",
+                                "value": "private-transfer-body",
+                            },
+                        ]
+                    ),
+                ),
+            },
+        )
+
+    return FeishuApprovalClient(httpx.MockTransport(respond))
+
+
+@pytest.mark.parametrize("initial_target", ["MISSING", "A"])
+def test_transfer_targets_are_automatically_refreshed_after_mapping_add_or_correction(
+    roster, initial_target, monkeypatch, django_capture_on_commit_callbacks
+):
+    from modules.integration.models import ApprovalDisplayMetadata
+    from modules.integration.tasks import enrich_approval_display_task
+
+    r = roster
+    allow(r)
+    for permission in [
+        "integration.view_sync",
+        "integration.manage_mapping",
+        "organization.view_departments",
+        "organization.edit_department",
+    ]:
+        grant_operation(r.person, permission)
+
+    def save_target(target, expected=None):
+        return services.save_approval_target_mapping(
+            r.actor,
+            r.config.pk,
+            "departments",
+            dict(
+                config_version=r.config.version,
+                external_value="confirmed-option",
+                target_id=target.pk,
+                target_version=target.version,
+                expected_version=expected,
+            ),
+        )
+
+    existing = save_target(r.person.organization) if initial_target == "A" else None
+    first = event(r, approval_code=MAPPINGS["POSITION_TRANSFER"].approval_code)
+    map_person(r)
+    services.enrich_approval_display(first.pk, client=transfer_metadata_client())
+    detail = r.client.get(f"{BASE}/synthetic-instance").json()
+    assert detail["target"]["department_id"] == (r.person.organization_id if existing else None)
+    save_target(r.other, expected=existing["version"] if existing else None)
+    r.config.refresh_from_db()
+    assert r.config.version == 1
+    read_at = ApprovalDisplayMetadata.objects.get().read_at
+    monkeypatch.setattr(timezone, "now", lambda: read_at + timedelta(minutes=5, seconds=1))
+    queued = []
+    monkeypatch.setattr(enrich_approval_display_task, "delay", queued.append)
+    with django_capture_on_commit_callbacks(execute=True):
+        assert services.queue_approval_display_reads() == 1
+    assert queued == [first.pk]
+    services.enrich_approval_display(first.pk, client=transfer_metadata_client())
+    detail = r.client.get(f"{BASE}/synthetic-instance").json()
+    assert detail["target"]["department_id"] == r.other.pk
+    assert detail["target"]["department_name"] == "隐藏部门"
+    assert "private-transfer-body" not in json.dumps(detail)
+    assert detail["erp_status"] == "OBSERVED"
+    assert not PersonnelChange.objects.exists()
+
+
+def test_received_date_filter_uses_inclusive_business_days_for_rows_and_statistics(roster):
+    r = roster
+    allow(r)
+    for index, stamp in enumerate(
+        [
+            "2026-10-12T23:59:59.999999+08:00",
+            "2026-10-13T00:00:00+08:00",
+            "2026-10-13T23:59:59.999999+08:00",
+            "2026-10-14T00:00:00+08:00",
+        ]
+    ):
+        row = event(r, instance=f"boundary-{index}")
+        IntegrationInboxEvent.objects.filter(pk=row.pk).update(
+            created_at=datetime.fromisoformat(stamp)
+        )
+    data = r.client.get(
+        BASE, {"received_from": "2026-10-13", "received_to": "2026-10-13", "limit": 1}
+    ).json()
+    assert data["count"] == 2
+    assert len(data["items"]) == 1
+    assert data["summary"] == {"OBSERVED": 2}
+    assert data["statistics"]["approved"] == 2
+    assert data["statistics"]["observed"] == 2
+    assert r.client.get(BASE, {"received_from": "2026-10-14"}).json()["count"] == 1
+    assert r.client.get(BASE, {"received_to": "2026-10-12"}).json()["count"] == 1
+
+
+def test_received_date_query_rejects_reversed_bounds(roster):
+    allow(roster)
+    assert (
+        roster.client.get(
+            BASE, {"received_from": "2026-10-14", "received_to": "2026-10-13"}
+        ).status_code
+        == 422
+    )

@@ -1,7 +1,7 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from erp_server.business import StrictSchema
 
@@ -33,6 +33,14 @@ class ApprovalDisplayQuery(StrictSchema):
         Literal["PENDING", "APPROVED", "REJECTED", "CANCELED", "DELETED", "REVERTED"] | None
     ) = None
     erp_status: ERPStatus | None = None
+    received_from: date | None = None
+    received_to: date | None = None
+
+    @model_validator(mode="after")
+    def validate_received_range(self):
+        if self.received_from and self.received_to and self.received_from > self.received_to:
+            raise ValueError("接收日期开始日不能晚于结束日")
+        return self
 
 
 class ApprovalDisplayEntry(StrictSchema):

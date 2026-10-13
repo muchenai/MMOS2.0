@@ -3042,6 +3042,10 @@ export interface components {
              * @default
              */
             q: string;
+            /** Received From */
+            received_from?: string | null;
+            /** Received To */
+            received_to?: string | null;
         };
         /** ApprovalDisplayStatistics */
         ApprovalDisplayStatistics: {
@@ -15385,6 +15389,8 @@ export interface operations {
                 approval_type?: ("RESIGNATION" | "PROBATION_CONVERSION" | "POSITION_TRANSFER") | null;
                 feishu_status?: ("PENDING" | "APPROVED" | "REJECTED" | "CANCELED" | "DELETED" | "REVERTED") | null;
                 erp_status?: ("OBSERVED" | "RECEIVED" | "PROCESSING" | "PROCESSED" | "FAILED" | "IGNORED_STALE" | "CONFLICT" | "WAITING" | "APPLIED" | "REVIEW_REQUIRED" | "CANCELED" | "COMPENSATION_REQUIRED" | "UNCHANGED") | null;
+                received_from?: string | null;
+                received_to?: string | null;
             };
             header?: never;
             path?: never;

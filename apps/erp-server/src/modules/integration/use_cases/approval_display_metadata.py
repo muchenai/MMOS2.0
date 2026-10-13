@@ -100,20 +100,18 @@ def enrich_approval_display(event_id, *, client=None):
         event = current_event(event_id, lock=True)
         if event is None:
             return None
+        config_version = event.config.version
         projection, _ = ApprovalDisplayMetadata.objects.select_for_update().get_or_create(
             config=event.config,
             instance_code=event.instance_code,
-            defaults={"config_version": event.config_version, "approval_code": event.approval_code},
+            defaults={"config_version": config_version, "approval_code": event.approval_code},
         )
         if projection.approval_code != event.approval_code:
             return None
         if projection.lease_until and projection.lease_until > timezone.now():
             return None
-        if (
-            projection.config_version != event.config_version
-            or projection.source_event_id != event.pk
-        ):
-            projection.config_version = event.config_version
+        if projection.config_version != config_version or projection.source_event_id != event.pk:
+            projection.config_version = config_version
             projection.status, projection.error_code, projection.attempt_count = "NOT_READ", "", 0
             projection.person_mapping = projection.mapping_version = None
             projection.serial_number = projection.effective_at = projection.read_at = None
@@ -135,14 +133,14 @@ def enrich_approval_display(event_id, *, client=None):
         with transaction.atomic():
             current = current_event(event_id, lock=True)
             projection = ApprovalDisplayMetadata.objects.select_for_update().get(pk=projection.pk)
-            if current is None or current.config_version != event.config_version:
+            if current is None or current.config.version != config_version:
                 if projection.lease_until == lease:
                     projection.lease_until = None
                     projection.save(update_fields=["lease_until", "updated_at"])
                 return None
             if (
                 projection.lease_until != lease
-                or projection.config_version != event.config_version
+                or projection.config_version != config_version
                 or projection.source_event_id != event.pk
             ):
                 return None
@@ -215,9 +213,19 @@ def queue_approval_display_reads(*, limit=20):
         instance_code=OuterRef("instance_code"),
         source_event_id=OuterRef("pk"),
     )
-    completed = metadata.filter(status="READ").filter(
-        Q(person_mapping__version=F("mapping_version"))
-        | Q(person_mapping__isnull=True, read_at__gte=timezone.now() - timedelta(minutes=5))
+    completed = (
+        metadata.filter(status="READ")
+        .filter(
+            Q(person_mapping__version=F("mapping_version"))
+            | Q(person_mapping__isnull=True, read_at__gte=timezone.now() - timedelta(minutes=5))
+        )
+        .filter(
+            # Transfer options can be added or corrected without a config-version bump.
+            # Refresh their independent display snapshot after five minutes even when
+            # the exact employee/source binding remains current.
+            ~Q(approval_code=MAPPINGS["POSITION_TRANSFER"].approval_code)
+            | Q(read_at__gte=timezone.now() - timedelta(minutes=5))
+        )
     )
     exhausted = metadata.filter(attempt_count__gte=4)
     ids = ids.filter(~Exists(completed), ~Exists(exhausted))

@@ -1,5 +1,8 @@
 """Scope filtering precedes aggregation, search, totals and pagination."""
 
+from datetime import datetime, time
+from zoneinfo import ZoneInfo
+
 from django.core.exceptions import PermissionDenied
 from django.db.models import Count, F, OuterRef, Q, Subquery
 from django.db.models.functions import Coalesce
@@ -140,6 +143,8 @@ def approval_display_page(
     approval_type=None,
     feishu_status=None,
     erp_status=None,
+    received_from=None,
+    received_to=None,
 ):
     visible = _visible(actor)
     latest = (
@@ -148,6 +153,14 @@ def approval_display_page(
         .values("pk")
     )
     rows = visible.filter(pk__in=Subquery(latest)).order_by("-created_at", "-pk")
+    if received_from:
+        rows = rows.filter(
+            created_at__gte=datetime.combine(received_from, time.min, ZoneInfo("Asia/Shanghai"))
+        )
+    if received_to:
+        rows = rows.filter(
+            created_at__lte=datetime.combine(received_to, time.max, ZoneInfo("Asia/Shanghai"))
+        )
     if person_id is not None:
         rows = rows.filter(person_id=person_id)
     if approval_type:

@@ -26,7 +26,6 @@ def display_configs():
 def display_events():
     return IntegrationInboxEvent.objects.filter(
         config__in=display_configs(),
-        config_version=F("config__version"),
         app_id=F("config__app_id"),
         tenant_id=F("config__tenant_id"),
         provider="FEISHU_APPROVAL_V1",
