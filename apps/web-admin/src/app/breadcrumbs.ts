@@ -35,6 +35,9 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
       { label: creation[1] === "projects" ? "创建项目" : "创建需求" }];
   }
   const detail = /^\/(projects|requirements|applications|trials|todos|quotations)\/(\d+)$/.exec(currentPath);
+  if (/^\/quotations\/\d+\/edit$/.test(currentPath) && labels.has("/quotations")) {
+    return [root, { label: labels.get("/quotations")!, href: "/quotations" }, { label: "项目报价" }];
+  }
   if (detail && labels.has(`/${detail[1]}`)) {
     return [root, { label: labels.get(`/${detail[1]}`)!, href: `/${detail[1]}` }, { label: detailLabels[detail[1]] }];
   }

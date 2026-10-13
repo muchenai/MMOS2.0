@@ -12,6 +12,12 @@ it("preserves the requirement parent for direct section links", () => {
   ]);
 });
 
+it("labels the standalone quotation form and links back to quotation management", () => {
+  expect(buildBreadcrumbs("/quotations/12/edit", "MMOS", [{ key: "/quotations", label: "报价管理" }])).toEqual([
+    { label: "MMOS", href: "/" }, { label: "报价管理", href: "/quotations" }, { label: "项目报价" },
+  ]);
+});
+
 it("derives a four-level stage trail from a directly opened URL", () => {
   expect(buildBreadcrumbs("/projects/12/stages/acceptance/", "MMOS", items)).toEqual([
     { label: "MMOS", href: "/" }, { label: "项目主库", href: "/projects" },

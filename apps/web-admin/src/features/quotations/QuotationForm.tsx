@@ -9,7 +9,7 @@ import { ControlledFileUpload } from "../../shared/components/ControlledFileUplo
 type Values = Pick<Schema["QuotationCreate"], "pricing_method" | "unit_price" | "project_plan" | "theoretical_output" | "profit_url">;
 const priceError = "单价须为正数，最多六位小数、十二位整数";
 
-export function QuotationForm({ context, onChanged, onDenied, onCancel }: { context: Schema["QuotationContext"]; onChanged: () => void; onDenied: (error: Error) => void; onCancel?: () => void }) {
+export function QuotationForm({ context, onChanged, onDenied, onCancel }: { context: Schema["QuotationContext"]; onChanged: (quote: Quote) => void; onDenied: (error: Error) => void; onCancel?: () => void }) {
   const previous = context.latest_quote;
   const initialPricing = previous ? previous.pricing_method || undefined : pricingMethods.find(method => method === context.source.requirement_pricing_method);
   const [form] = Form.useForm<Values>();

@@ -10,6 +10,8 @@
 .quotation-multiline { white-space: pre-wrap; overflow-wrap: anywhere; }
 .quotation-drawer .ant-btn:focus-visible { outline: 2px solid #2563eb; outline-offset: 3px; }
 .quotation-detail-layout { display: grid; gap: 20px; min-width: 0; }
+.quotation-entry-page { max-width: 1040px; margin: 0 auto; }
+.quotation-entry-page .quotation-entry-project { margin: 0 0 24px; overflow-wrap: anywhere; }
 .quotation-detail-page .commercial-detail-body { padding: 0; border: 0; background: transparent; }
 .quotation-detail-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
 .quotation-detail-heading .ant-typography { margin: 0 0 6px; overflow-wrap: anywhere; }

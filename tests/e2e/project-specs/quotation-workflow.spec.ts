@@ -72,24 +72,22 @@ test("quotation drafts, immutable returns, independent review and planned start 
     const row = pmPage.getByRole("row", { name: new RegExp(title) }); await expect(row).toBeVisible();
     mkdirSync(captures, { recursive: true }); await pmPage.screenshot({ path: resolve(captures, "quotation-list.png"), fullPage: true });
     await row.getByRole("button", { name: "提交项目报价", exact: true }).click();
-    const drawer = pmPage.getByRole("region", { name: "项目报价", exact: true }); await expect(drawer.getByText("提交后生成", { exact: true })).toBeVisible();
-    await expect(drawer.getByText("待报价", { exact: true })).toBeVisible();
+    await expect(pmPage).toHaveURL(new RegExp(`/quotations/${id}/edit$`));
+    const drawer = pmPage.getByRole("region", { name: "项目报价", exact: true });
+    await expect(pmPage.getByLabel("单价", { exact: true })).toBeVisible();
+    await expect(drawer.getByRole("tab")).toHaveCount(0);
+    await expect(drawer.getByText("项目关联字段", { exact: true })).toHaveCount(0);
     await expect(drawer.getByText("客户报价确认资料", { exact: true })).toHaveCount(0);
     await pmPage.screenshot({ path: resolve(captures, "quotation-form.png"), fullPage: true });
     await drawer.getByRole("button", { name: "提交项目报价", exact: true }).scrollIntoViewIfNeeded();
     await pmPage.screenshot({ path: resolve(captures, "quotation-form-bottom.png"), fullPage: true });
     await pmPage.setViewportSize({ width: 390, height: 844 });
-    await drawer.getByRole("tab", { name: "关联信息", exact: true }).click();
-    await expect(pmPage.locator(".quotation-source-grid")).toHaveCSS("grid-template-columns", /^\d+(?:\.\d+)?px$/);
-    const sourceBounds = await drawer.getByText("项目关联字段", { exact: true }).boundingBox();
-    expect(sourceBounds).not.toBeNull(); expect(sourceBounds!.x + sourceBounds!.width).toBeLessThanOrEqual(390);
-    await drawer.getByRole("tab", { name: "报价内容", exact: true }).click();
     await expect(pmPage.locator(".quotation-form-grid")).toHaveCSS("grid-template-columns", /^\d+(?:\.\d+)?px$/);
     for (const field of [pmPage.getByLabel("计价方式", { exact: true }), pmPage.getByLabel("项目计划", { exact: true }), drawer.getByRole("button", { name: "提交项目报价", exact: true })]) {
       await field.scrollIntoViewIfNeeded(); const bounds = await field.boundingBox(); expect(bounds).not.toBeNull();
       expect(bounds!.x).toBeGreaterThanOrEqual(0); expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(390);
     }
-    await drawer.getByRole("tab", { name: "报价内容", exact: true }).scrollIntoViewIfNeeded();
+    await pmPage.getByRole("heading", { name: "项目报价", exact: true }).scrollIntoViewIfNeeded();
     await pmPage.screenshot({ path: resolve(captures, "quotation-form-mobile.png"), fullPage: true });
     await pmPage.setViewportSize({ width: 1440, height: 1000 });
     const saved = pmPage.waitForResponse(response => response.url().endsWith("/quotations") && response.request().method() === "POST");
@@ -105,14 +103,16 @@ test("quotation drafts, immutable returns, independent review and planned start 
       expect(Number.isFinite(bounds!.height)).toBe(true);
     }
     await pmPage.getByLabel("理论利润测算表", { exact: true }).fill("https://example.com/synthetic-profit");
-    await drawer.getByRole("tab", { name: "关联信息", exact: true }).click();
-    await drawer.getByRole("tab", { name: /历史报价/ }).click();
-    await drawer.getByRole("tab", { name: "报价内容", exact: true }).click();
     await expect(pmPage.getByLabel("单价", { exact: true })).toHaveValue("1.123456");
     await expect(pmPage.getByLabel("项目计划", { exact: true })).toHaveValue("分两期执行的合成计划");
     const first = await submit(pmPage);
+    await expect(pmPage).toHaveURL(new RegExp(`/quotations/${id}$`));
     await expect(drawer.getByText("当前报价", { exact: true })).toBeVisible();
     await expect(drawer.getByRole("button", { name: "通过报价", exact: true })).toHaveCount(0);
+    await pmPage.goBack();
+    await expect(pmPage).toHaveURL(/\/quotations$/);
+    await expect(pmPage.getByRole("tab", { name: "全部", exact: true })).toBeVisible();
+    await pmPage.goto(`/quotations/${id}`);
     await write(pm, `${base}quotations/${first.quote_id}/review`, { version: first.version, decision: "APPROVE" }, 403);
     expect((await other.request.get(`${base}projects/${id}/quotation-context`)).status()).toBe(404);
     await pmoPage.goto(`/quotations/${id}`); const review = pmoPage.getByRole("region", { name: "项目报价", exact: true });
@@ -147,6 +147,10 @@ test("quotation drafts, immutable returns, independent review and planned start 
     await expect(drawer.getByText("进行中", { exact: true })).toBeVisible();
     // Browser reload remounts the list with its default filter.
     await pmPage.getByRole("button", { name: "返回列表", exact: true }).click(); await expect(pmPage.getByRole("tab", { name: "全部", exact: true })).toHaveAttribute("aria-selected", "true");
+    await pmPage.getByRole("tab", { name: "报价结果", exact: true }).click();
+    await pmPage.getByRole("row", { name: new RegExp(title) }).getByRole("button", { name: "查看项目", exact: true }).click();
+    await expect(pmPage).toHaveURL(new RegExp(`/projects/${id}$`));
+    await expect(pmPage.getByRole("heading", { name: title, exact: true })).toBeVisible();
     await pmPage.goto(`/projects/${id}/stages/quotation`); await expect(pmPage.getByRole("button", { name: "登记报价确认", exact: true })).toHaveCount(0);
     const projectsLoaded = pmPage.waitForResponse(response => new URL(response.url()).pathname === `${base}projects` && response.request().method() === "GET");
     await pmPage.goto("/projects");

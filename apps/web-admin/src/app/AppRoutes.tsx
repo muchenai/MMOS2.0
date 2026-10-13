@@ -28,7 +28,7 @@ interface AppRoutesProps {
   capabilities: Capabilities | null;
   capabilitiesFailed: boolean;
   canReadAudit: boolean;
-  navigate: (path: string) => void;
+  navigate: (path: string, options?: { replace?: boolean }) => void;
 }
 
 export function AppRoutes({

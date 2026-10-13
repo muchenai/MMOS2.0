@@ -23,14 +23,88 @@ beforeEach(() => {
   patch.mockResolvedValue(ok(quote));
 });
 const mount = (path = "/quotations") => render(<AppProviders><QuotationPage path={path} navigate={vi.fn()} /></AppProviders>);
-it("opens quotation details from the price cell without submitting", async () => {
+it("opens the quotation form from the price cell without submitting", async () => {
   const navigate = vi.fn();
   render(<AppProviders><QuotationPage path="/quotations" navigate={navigate} /></AppProviders>);
   const record = await screen.findByRole("row", { name: /AC202609300012/ });
   fireEvent.click(within(record).getByText("项目PM"));
-  expect(navigate).toHaveBeenCalledExactlyOnceWith("/quotations/12");
+  expect(navigate).toHaveBeenCalledExactlyOnceWith("/quotations/12/edit");
   expect(post).not.toHaveBeenCalled();
   expect(patch).not.toHaveBeenCalled();
+});
+
+it.each(["WAITING_QUOTE", "DRAFT", "RETURNED"] as const)("opens %s rows directly in the quotation form", async stage => {
+  get.mockResolvedValue(ok({ count: 1, summary: {}, items: [{ ...row, stage }] }));
+  const navigate = vi.fn();
+  const view = render(<AppProviders><QuotationPage path="/quotations" navigate={navigate} /></AppProviders>);
+  fireEvent.click(await within(view.container).findByRole("button", { name: "报价项目" }));
+  expect(navigate).toHaveBeenLastCalledWith("/quotations/12/edit");
+});
+
+it("opens successful quotation rows and their action in project detail", async () => {
+  get.mockResolvedValue(ok({ count: 1, summary: {}, items: [{ ...row, stage: "SUCCEEDED", quote_id: 9, project_status: "OPERATING" }] }));
+  const navigate = vi.fn();
+  render(<AppProviders><QuotationPage path="/quotations" navigate={navigate} /></AppProviders>);
+  const record = await screen.findByRole("row", { name: /AC202609300012/ });
+  fireEvent.click(within(record).getByRole("button", { name: "报价项目" }));
+  fireEvent.click(within(record).getByRole("button", { name: "查看项目" }));
+  expect(navigate.mock.calls).toEqual([["/projects/12"], ["/projects/12"]]);
+  expect(post).not.toHaveBeenCalled();
+});
+
+it("keeps existing quotation details accessible to read-only returned quote viewers", async () => {
+  get.mockResolvedValue(ok({ count: 1, summary: {}, items: [{ ...row, stage: "RETURNED", quote_id: 9, capabilities: { ...caps, can_create: false } }] }));
+  const navigate = vi.fn();
+  render(<AppProviders><QuotationPage path="/quotations" navigate={navigate} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "查看详情" }));
+  expect(navigate).toHaveBeenCalledWith("/quotations/12");
+});
+
+it("shows only the quotation form on the editing route and keeps draft saves there", async () => {
+  post.mockImplementation(async () => {
+    const draft = { ...quote, status: "DRAFT", capabilities: { ...caps, can_create: false, can_edit: true } };
+    current = { ...context, latest_quote: draft, capabilities: draft.capabilities } as Schema["QuotationContext"];
+    return ok(draft);
+  });
+  const navigate = vi.fn();
+  render(<AppProviders><QuotationPage path="/quotations/12/edit" navigate={navigate} /></AppProviders>);
+  expect(await screen.findByLabelText("单价")).toBeInTheDocument();
+  expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+  expect(screen.queryByText("项目关联字段")).not.toBeInTheDocument();
+  expect(screen.queryByText("报价标识：")).not.toBeInTheDocument();
+  expect(get).not.toHaveBeenCalledWith("/api/v1/annotation-projects/projects/{project_id}", expect.anything());
+  fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+  await waitFor(() => expect(screen.getByLabelText("单价")).toHaveValue("1.123456"));
+  expect(navigate).not.toHaveBeenCalled();
+});
+
+it("validates and submits from the standalone quotation form", async () => {
+  const navigate = vi.fn();
+  render(<AppProviders><QuotationPage path="/quotations/12/edit" navigate={navigate} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "提交项目报价" }));
+  expect(await screen.findByText("请填写单价")).toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
+  await fillPrice();
+  fireEvent.click(screen.getByRole("button", { name: "提交项目报价" }));
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith("/quotations/12", { replace: true }));
+  expect(post).toHaveBeenCalledWith("/api/v1/annotation-projects/quotations", expect.objectContaining({ body: expect.objectContaining({ project_id: 12, submit: true, unit_price: "1.123456" }) }));
+});
+
+it("redirects a stale editing link to project detail after quotation success", async () => {
+  current = { ...context, latest_quote: { ...quote, status: "SUCCEEDED" }, capabilities: { ...caps, can_create: false } };
+  const navigate = vi.fn();
+  render(<AppProviders><QuotationPage path="/quotations/12/edit" navigate={navigate} /></AppProviders>);
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith("/projects/12", { replace: true }));
+  expect(screen.queryByLabelText("单价")).not.toBeInTheDocument();
+});
+
+it("clears the editing form after permission revocation", async () => {
+  render(<AppProviders><QuotationPage path="/quotations/12/edit" navigate={vi.fn()} /></AppProviders>);
+  await screen.findByLabelText("单价");
+  get.mockResolvedValue({ error: { detail: "权限已撤销" }, response: new Response(null, { status: 403 }) });
+  act(() => window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)));
+  expect(await screen.findByText(/已清除页面资料/)).toBeInTheDocument();
+  expect(screen.queryByLabelText("单价")).not.toBeInTheDocument();
 });
 const open = async () => { mount("/quotations/12"); return screen.findByRole("region", { name: "项目报价" }); };
 const dialogButton = (name: string) => within(screen.getByRole("region", { name: "项目报价" })).getByRole("button", { name });
@@ -100,7 +174,7 @@ it("keeps the selected list stage when returning from a project-name link", asyn
   await screen.findByText("报价项目");
   fireEvent.click(screen.getByRole("tab", { name: "待报价" }));
   fireEvent.click(await screen.findByRole("button", { name: "报价项目" }));
-  await screen.findByText("提交后生成");
+  await screen.findByLabelText("单价");
   fireEvent.click(screen.getByRole("button", { name: "返回列表" }));
   expect(screen.getByRole("tab", { name: "待报价" })).toHaveAttribute("aria-selected", "true");
 });
