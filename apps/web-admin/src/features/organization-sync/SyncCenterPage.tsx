@@ -1,18 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { EntityListPage, FilterPanel, clickableRow } from '@mmos/ui';
-import { Alert, Button, Empty, Input, Select, Space, Table } from 'antd';
+import { Alert, Button, Empty, Input, Modal, Select, Space, Table } from 'antd';
 import { ApiError, type Capabilities } from '../projects/api';
 import { canOperate } from '../projects/permissions';
 import { ResourceState } from '../projects/ResourceState';
 import { useMutation, useResource } from '../projects/useResource';
 import { EnumTag } from '../../shared/presentation/EnumTag';
 import { SyncBatchDetail } from './SyncBatchDetail';
+import { MappingEditor } from './MappingEditor';
 import { syncApi } from './api';
 
 export function SyncCenterPage({ capabilities, navigate }: { capabilities: Capabilities; navigate: (path: string) => void }) {
   const configs = useResource(useCallback((signal: AbortSignal) => syncApi.configs(signal), []), { refreshOnPermissionsChanged: true });
   const [configId, setConfigId] = useState<number>();
   const [batchId, setBatchId] = useState<number>();
+  const [showApprovalMappings, setShowApprovalMappings] = useState(false);
   const [offset, setOffset] = useState(0);
   const [q, setQ] = useState('');
   const batches = useResource(useCallback((signal: AbortSignal) => syncApi.batches(signal, offset, q), [offset, q]), { refreshOnPermissionsChanged: true });
@@ -56,6 +58,7 @@ export function SyncCenterPage({ capabilities, navigate }: { capabilities: Capab
     {mutation.error && <Alert type="error" showIcon title={mutation.error.message} />}
     {configs.error || !configs.data ? <ResourceState error={configs.error} reload={configs.reload} /> : !configs.data.length ? <Empty description="尚无已核实的同步配置，请按升级说明完成公司及飞书配置初始化。" /> : <>
       <Alert type="info" showIcon title={config?.authority_mode === 'ERP' ? 'ERP 为数据权威源；飞书差异需明确接受，不会自动覆盖。' : '首次导入待确认；未完成批次不会切换数据权威源。'} description={!config?.read_enabled ? '飞书读取尚未开放。' : '导入不会自动开通账号；没有出现在通讯录中的人员不会被自动离职。'} />
+      {config && <Button onClick={() => setShowApprovalMappings(true)}>审批选项映射</Button>}
       {!batches.data ? <ResourceState error={batches.error} reload={batches.reload} /> : <><Table rowKey="id" dataSource={batches.data} pagination={false} scroll={{ x: 720 }} onRow={row => clickableRow(() => { setBatchId(row.id); if (row.config_id) setConfigId(row.config_id); })} columns={[
         { title: '批次', dataIndex: 'id' }, { title: '创建时间', dataIndex: 'created_at', render: (value: string) => new Date(value).toLocaleString('zh-CN') },
         { title: '类型', dataIndex: 'mode', render: value => <EnumTag domain="directoryMode" value={value} /> },
@@ -64,5 +67,6 @@ export function SyncCenterPage({ capabilities, navigate }: { capabilities: Capab
       ]} /><Space><Button disabled={offset === 0} onClick={() => setOffset(value => Math.max(0, value - 20))}>上一页批次</Button><span>第 {offset / 20 + 1} 页</span><Button disabled={batches.data.length < 20} onClick={() => setOffset(value => value + 20)}>下一页批次</Button></Space></>}
     </>}
     {!accessLost && batchId && <SyncBatchDetail key={`${batchId}:${detail.data?.version ?? 'loading'}`} batch={detail.data} error={detail.error} retry={detail.reload} config={config} capabilities={capabilities} onClose={() => setBatchId(undefined)} onChanged={reload} onDenied={deny} navigate={navigate} />}
+    {!accessLost && config && showApprovalMappings && <Modal open title="岗位变动审批选项映射" width={860} footer={null} onCancel={() => setShowApprovalMappings(false)} destroyOnHidden><MappingEditor key={`approval:${config.id}`} approval config={config} enabled={canOperate(capabilities, 'integration.manage_mapping') && config.can_manage_mapping} onChanged={reload} onDenied={deny} /></Modal>}
   </EntityListPage>;
 }

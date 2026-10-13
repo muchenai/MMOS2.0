@@ -111,3 +111,25 @@ it('reloads configuration and batch list when a polled import finishes', async (
   await waitFor(() => expect(get.mock.calls.filter(([path]) => path.endsWith('/configs')).length).toBeGreaterThan(before));
   expect(screen.queryByText('导入中')).not.toBeInTheDocument();
 });
+
+it('opens approval option mappings and saves explicit target with current versions', async () => {
+  const mapping = { id: 8, kind: 'departments', target_id: 2, target_name: '目标部门', employee_no: null, external_value: '审批部门原文', external_value_type: 'APPROVAL_TEXT', version: 3, config_version: 2 };
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/configs') ? [config] : path.endsWith('/batches') ? [batch] : path.includes('/approval-mappings/') ? { items: [mapping], total: 1 } : path === '/api/v1/organization/departments' ? [{ organization_id: 2, organization_name: '目标部门', status: 'ACTIVE', version: 4 }] : batch)));
+  put.mockResolvedValue(ok({ ...mapping, version: 4 }));
+  page();
+  fireEvent.click(await screen.findByRole('button', { name: '审批选项映射' }));
+  fireEvent.click(await screen.findByRole('button', { name: '编辑映射' }));
+  expect(await screen.findByLabelText('审批选项原文')).toBeDisabled();
+  const save = screen.getByRole('button', { name: '保存明确映射' });
+  await waitFor(() => expect(save).toBeEnabled());
+  fireEvent.click(save);
+  await waitFor(() => expect(put).toHaveBeenCalledWith('/api/v1/integrations/feishu/configs/{config_id}/approval-mappings/{kind}', expect.objectContaining({ params: { path: { config_id: 1, kind: 'departments' } }, body: { config_version: 2, target_version: 4, target_id: 2, external_value: '审批部门原文', expected_version: 3 } })));
+});
+
+it('does not allow read-only users to create approval mappings', async () => {
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/configs') ? [config] : path.endsWith('/batches') ? [batch] : { items: [], total: 0 })));
+  render(<AppProviders><SyncCenterPage capabilities={{ ...EMPTY_CAPABILITIES, operations: { 'integration.view_sync': true } }} navigate={vi.fn()} /></AppProviders>);
+  fireEvent.click(await screen.findByRole('button', { name: '审批选项映射' }));
+  expect(await screen.findByText('岗位变动审批选项映射')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '新建明确映射' })).not.toBeInTheDocument();
+});
