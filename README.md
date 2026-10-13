@@ -155,7 +155,9 @@ LoginGrant 仍是登录技术授权记录，不等于人员主库；
 组织/HR 的粒度读取、维护及公司任职资格已部署到本地原库；公司/任职回填及细粒度权限切换已完成。目录首次业务导入和数据权威切换仍需真实差异确认。发布状态、初始化命令及验收边界见[本地飞书入口启用记录](docs/runbooks/feishu-local-activation-2026-10-13.md)。自动离职同步、完整薪资数据权限尚未完成。
 
 飞书审批回调当前已在 Nginx 和 Django 双层隔离：统一返回 503，不解析事件、不回显 challenge、不写入收件箱。
-已接通内部 v1 验签/解密、可信 Inbox、持久化去重、有限重试、当前详情读取及 HR 生效服务，并提供显式审批部门/职位选项映射。离职截止为最后工作日次日北京时间零点，Session/SSO 检查不等待 Worker；截止后的反审只进入人工补偿，不自动恢复访问。原库迁移已完成，但 `FEISHU_APPROVAL_PROCESSING_ENABLED` 仍关闭，真实事件接入未验收且暂无公网 HTTPS 回调地址。`FEISHU_EVENT_ENCRYPT_KEY`、`FEISHU_EVENT_VERIFICATION_TOKEN` 必须与平台加密策略一致，不能用本地随机值替代；填写密钥或开启 Worker 均不会打开 HTTP 隔离入口。真实读取与未完成事项见[升级说明第 29 节](docs/runbooks/organization-personnel-upgrade.md#29-审批持久化生效与真实读取2026-10-13隔离开发)。
+已接通内部 v1 验签/解密、可信 Inbox、持久化去重、有限重试、当前详情读取及 HR 生效服务，并提供显式审批部门/职位选项映射。离职截止为最后工作日次日北京时间零点，Session/SSO 检查不等待 Worker；截止后的反审只进入人工补偿，不自动恢复访问。`FEISHU_APPROVAL_PROCESSING_ENABLED` 仍关闭，真实事件接入未验收。HTTP 接收若将来启用，公网地址和 `FEISHU_EVENT_ENCRYPT_KEY`、`FEISHU_EVENT_VERIFICATION_TOKEN` 必须与平台配置一致；填写密钥或开启 Worker 均不会打开 HTTP 隔离入口。真实读取与未完成事项见[升级说明第 29 节](docs/runbooks/organization-personnel-upgrade.md#29-审批持久化生效与真实读取2026-10-13隔离开发)。
+
+本地审批事件选择官方 SDK 长连接，不需要公网回调，也不改变 SSO OAuth 回调。新增独立 `listen_feishu_approvals` 命令及 `feishu-events` Compose profile；`FEISHU_APPROVAL_WEBSOCKET_ENABLED` 默认关闭。首批事件固定为仅观察的 `OBSERVED`，不会投递人事任务，即使开启处理开关也不自动释放历史观察事件。新增迁移须经备份升级后才能在原库启动，本批代码验证不代表运行环境已升级或真实事件已接入。预检、启停、平台配置与验收边界见[长连接接收手册](docs/runbooks/feishu-approval-websocket.md)。
 2026-09-17 已在保留原数据库和数据卷的前提下应用 7 个模型归属迁移并恢复服务，详见
 [`docs/runbooks/model-ownership-upgrade.md`](docs/runbooks/model-ownership-upgrade.md)。审批同步暂停不影响飞书登录路由。
 

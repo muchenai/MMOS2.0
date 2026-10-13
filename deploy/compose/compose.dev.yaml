@@ -11,6 +11,13 @@ services:
       - ../../apps/erp-server/src:/app/src:ro
 
   # Celery loads local source at startup; restart these services after task changes.
+  # A listener has its own lifecycle; never start it inside runserver autoreload.
+  feishu-approval-listener:
+    environment:
+      DJANGO_SETTINGS_MODULE: erp_server.settings.local
+    volumes:
+      - ../../apps/erp-server/src:/app/src:ro
+
   celery-worker:
     volumes:
       - ../../apps/erp-server/src:/app/src:ro

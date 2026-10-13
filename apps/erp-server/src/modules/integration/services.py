@@ -8,6 +8,10 @@ from .use_cases.approval_instances import (
     normalize_approval_instance,
 )
 from .use_cases.approval_mappings import approval_target_mappings, save_approval_target_mapping
+from .use_cases.approval_observation import (
+    check_approval_observation_config,
+    observe_approval_event,
+)
 from .use_cases.approval_processing import (
     process_approval_inbox_event,
     process_due_approval_changes,
@@ -57,6 +61,8 @@ __all__ = [
     "process_approval_inbox_event",
     "process_due_approval_changes",
     "receive_approval_request",
+    "check_approval_observation_config",
+    "observe_approval_event",
     "directory_configs",
     "initialize_directory_config",
     "preview_directory_accounts",

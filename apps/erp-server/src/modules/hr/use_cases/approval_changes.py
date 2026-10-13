@@ -217,6 +217,7 @@ def hold_unprocessable_approval_change(event_id):
         IntegrationInboxEvent.objects.filter(
             provider=event.provider, correlation_key=event.correlation_key
         )
+        .exclude(status="OBSERVED")
         .order_by("-event_version", "-pk")
         .values_list("pk", flat=True)
         .first()

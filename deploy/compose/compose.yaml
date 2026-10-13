@@ -73,6 +73,7 @@ services:
       FEISHU_DIRECTORY_IMPORT_ENABLED: ${FEISHU_DIRECTORY_IMPORT_ENABLED:-false}
       FEISHU_DIRECTORY_ACCOUNTS_ENABLED: ${FEISHU_DIRECTORY_ACCOUNTS_ENABLED:-false}
       FEISHU_APPROVAL_PROCESSING_ENABLED: ${FEISHU_APPROVAL_PROCESSING_ENABLED:-false}
+      FEISHU_APPROVAL_WEBSOCKET_ENABLED: ${FEISHU_APPROVAL_WEBSOCKET_ENABLED:-false}
       FEISHU_ALLOWED_TENANT_KEYS: ${FEISHU_ALLOWED_TENANT_KEYS:-}
       FEISHU_OAUTH_SCOPES: ${FEISHU_OAUTH_SCOPES:-contact:user.employee_id:readonly}
       GUNICORN_CMD_ARGS: "--access-logformat '%(m)s %(U)s %(s)s %(L)s'"
@@ -93,6 +94,21 @@ services:
     volumes:
       - django-static:/app/staticfiles
     restart: unless-stopped
+
+  # Explicit profile only: no inbound port, no automatic schema upgrade, no HR writes.
+  feishu-approval-listener:
+    image: enterprise-erp-server:local
+    user: "65534:65534"
+    profiles: ["feishu-events"]
+    environment:
+      <<: *erp-environment
+      FEISHU_APPROVAL_PROCESSING_ENABLED: "false"
+    command: ["python", "manage.py", "listen_feishu_approvals"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    stop_grace_period: 15s
+    restart: "on-failure:3"
 
   celery-worker:
     image: enterprise-erp-server:local

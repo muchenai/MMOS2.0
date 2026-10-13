@@ -37,6 +37,7 @@ def _latest(event):
         IntegrationInboxEvent.objects.filter(
             provider=PROVIDER, correlation_key=event.correlation_key
         )
+        .exclude(status="OBSERVED")
         .order_by("-event_version", "-pk")
         .values_list("pk", flat=True)
         .first()
@@ -48,6 +49,8 @@ def _latest(event):
 def _claim(event_id, due):
     lock_structure_mutation()
     event = _event(event_id)
+    if event.status == "OBSERVED" or event.transport == "SDK_WEBSOCKET":
+        return None
     now = timezone.now()
     if event.worker_token and event.lease_until and event.lease_until > now:
         return None
@@ -184,10 +187,12 @@ def process_due_approval_changes():
             IntegrationInboxEvent.objects.filter(
                 provider=PROVIDER, correlation_key=source.correlation_key
             )
+            .exclude(status="OBSERVED")
             .order_by("-event_version", "-pk")
             .values_list("pk", flat=True)
             .first()
         )
-        process_approval_inbox_event(latest, due=True)
-        hr.hold_unprocessable_approval_change(latest)
+        if latest is not None:
+            process_approval_inbox_event(latest, due=True)
+            hr.hold_unprocessable_approval_change(latest)
     return len(ids)

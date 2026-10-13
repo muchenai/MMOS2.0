@@ -187,6 +187,7 @@ V1_ADDITIONS = {
         "version",
     },
     "IntegrationInboxEvent": {
+        "transport",
         "config",
         "config_version",
         "app_id",

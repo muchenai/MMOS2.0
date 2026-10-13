@@ -72,6 +72,7 @@ def receive_approval_request(body: bytes, headers):
             event_id=f"feishu-approval:{event_key}",
             event_key=event_key,
             provider=PROVIDER,
+            transport="HTTP_SIGNED",
             event_type="approval_instance",
             correlation_key=scoped_digest(event.app_id, event.tenant_key, event.instance_code),
             event_version=event.operation_time,

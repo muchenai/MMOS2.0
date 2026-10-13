@@ -205,6 +205,7 @@ FEISHU_DIRECTORY_ACCOUNTS_ENABLED = env_bool("FEISHU_DIRECTORY_ACCOUNTS_ENABLED"
 FEISHU_EVENT_ENCRYPT_KEY = os.getenv("FEISHU_EVENT_ENCRYPT_KEY", "")
 FEISHU_EVENT_VERIFICATION_TOKEN = os.getenv("FEISHU_EVENT_VERIFICATION_TOKEN", "")
 FEISHU_APPROVAL_PROCESSING_ENABLED = env_bool("FEISHU_APPROVAL_PROCESSING_ENABLED")
+FEISHU_APPROVAL_WEBSOCKET_ENABLED = env_bool("FEISHU_APPROVAL_WEBSOCKET_ENABLED")
 FEISHU_ALLOWED_TENANT_KEYS = env_list("FEISHU_ALLOWED_TENANT_KEYS")
 FEISHU_OAUTH_SCOPES = env_list("FEISHU_OAUTH_SCOPES", "contact:user.employee_id:readonly")
 
@@ -218,5 +219,10 @@ LOGGING = {
         "django.server": {"handlers": ["safe_console"], "level": "INFO", "propagate": False},
         "httpx": {"level": "WARNING"},
         "httpcore": {"level": "WARNING"},
+        "modules.integration.feishu.approval_websocket": {
+            "handlers": ["safe_console"],
+            "level": "INFO",
+            "propagate": False,
+        },
     },
 }

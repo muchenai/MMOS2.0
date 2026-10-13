@@ -19,6 +19,9 @@ def activate_granular_permissions():
 
 
 def create_ready_actor(settings, *, suffix="one"):
+    # A ready Feishu actor requires SSO enabled as well as app/tenant/session
+    # evidence; synthetic HTTP fixtures must not depend on a private .env.
+    settings.FEISHU_SSO_ENABLED = True
     settings.FEISHU_CLIENT_ID = "granular-tests"
     settings.FEISHU_ALLOWED_TENANT_KEYS = ["test-tenant"]
     department = Organization.objects.create(

@@ -26,6 +26,8 @@ def authority_for(event):
     config = event.config
     if (
         not settings.FEISHU_APPROVAL_PROCESSING_ENABLED
+        or event.status == "OBSERVED"
+        or event.transport == "SDK_WEBSOCKET"
         or config is None
         or not config.approval_enabled
         or config.authority_mode != "ERP"

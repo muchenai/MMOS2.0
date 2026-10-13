@@ -1,0 +1,87 @@
+"""SDK 通道的仅观察接收：不投递、不读取审批详情、不触及 HR。"""
+
+import time
+from datetime import UTC, datetime
+
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.db import connection, transaction
+from django.utils import timezone
+from django.views.decorators.debug import sensitive_variables
+
+from ..feishu.event_verifier import VerificationError, parse_approval_notification
+from ..models import FeishuSyncConfig, IntegrationInboxEvent
+from .approval_inbox import PROVIDER, scoped_digest
+
+
+def _config(*, lock=False):
+    if (
+        not settings.FEISHU_APPROVAL_WEBSOCKET_ENABLED
+        or not settings.FEISHU_CLIENT_ID
+        or not settings.FEISHU_CLIENT_SECRET
+        or len(settings.FEISHU_ALLOWED_TENANT_KEYS) != 1
+    ):
+        raise VerificationError("approval_observation_not_configured")
+    query = FeishuSyncConfig.objects.select_related("tenant", "company")
+    if lock:
+        query = query.select_for_update(of=("self", "tenant", "company"))
+    row = query.filter(
+        app_id=settings.FEISHU_CLIENT_ID,
+        tenant__tenant_key=settings.FEISHU_ALLOWED_TENANT_KEYS[0],
+    ).first()
+    if not row or not row.read_enabled or row.tenant.status != "ACTIVE":
+        raise VerificationError("approval_observation_not_configured")
+    try:
+        row.full_clean()
+    except ValidationError:
+        raise VerificationError("approval_observation_not_configured") from None
+    return row
+
+
+def check_approval_observation_config():
+    """无联网、无写入的预检；接收事务内再次核验配置。"""
+    return _config()
+
+
+@sensitive_variables()
+def observe_approval_event(body: bytes):
+    """仅供 SDK 适配器调用；没有对外 HTTP/字典入口，不构造业务执行证据。"""
+    event = parse_approval_notification(
+        body,
+        app_id=settings.FEISHU_CLIENT_ID,
+        allowed_tenants=settings.FEISHU_ALLOWED_TENANT_KEYS,
+        now=time.time(),
+    )
+    with transaction.atomic():
+        # 在 SDK 三秒响应预算内快速失败；不能让数据库锁占满接收线程。
+        with connection.cursor() as cursor:
+            cursor.execute("SET LOCAL statement_timeout = '1500ms'")
+            cursor.execute("SET LOCAL lock_timeout = '1000ms'")
+        config = _config(lock=True)
+        event_key = scoped_digest(event.app_id, event.tenant_key, event.event_id)
+        row, created = IntegrationInboxEvent.objects.get_or_create(
+            event_id=f"feishu-approval:{event_key}",
+            defaults=dict(
+                config=config,
+                config_version=config.version,
+                app_id=event.app_id,
+                tenant=config.tenant,
+                external_event_id=event.event_id,
+                instance_code=event.instance_code,
+                approval_code=event.approval_code,
+                approval_status=event.status,
+                event_key=event_key,
+                provider=PROVIDER,
+                transport="SDK_WEBSOCKET",
+                event_type="approval_instance",
+                correlation_key=scoped_digest(event.app_id, event.tenant_key, event.instance_code),
+                event_version=event.operation_time,
+                payload_hash=event.payload_hash,
+                verified_at=timezone.now(),
+                occurred_at=datetime.fromtimestamp(event.operation_time / 1000, UTC),
+                status="OBSERVED",
+            ),
+        )
+        if not created and (row.provider != PROVIDER or row.payload_hash != event.payload_hash):
+            raise VerificationError("approval_observation_conflict")
+        return row

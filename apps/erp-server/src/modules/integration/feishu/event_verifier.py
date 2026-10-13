@@ -152,6 +152,38 @@ def verify_approval_request(
     if envelope.get("type") != "event_callback" or signature is None:
         raise VerificationError()
     nonce, timestamp = signature
+    return normalize_approval_notification(
+        envelope,
+        app_id=app_id,
+        allowed_tenants=allowed_tenants,
+        now=now,
+        nonce=nonce,
+        timestamp=timestamp,
+    )
+
+
+def parse_approval_notification(body: bytes, *, app_id, allowed_tenants, now):
+    """只解析 SDK 可信通道的最小事件摘要；该函数不授予业务执行许可。"""
+    if not isinstance(body, bytes) or not body or len(body) > MAX_BODY:
+        raise VerificationError()
+    return normalize_approval_notification(
+        _json(body),
+        app_id=app_id,
+        allowed_tenants=allowed_tenants,
+        now=now,
+        nonce="",
+        timestamp=int(now),
+    )
+
+
+def normalize_approval_notification(envelope, *, app_id, allowed_tenants, now, nonce, timestamp):
+    if (
+        not app_id
+        or not allowed_tenants
+        or envelope.get("type") != "event_callback"
+        or "schema" in envelope
+    ):
+        raise VerificationError()
     sent = envelope.get("ts")
     if not isinstance(sent, str) or not re.fullmatch(r"[0-9]{10}(?:\.[0-9]{1,20})?", sent):
         raise VerificationError()

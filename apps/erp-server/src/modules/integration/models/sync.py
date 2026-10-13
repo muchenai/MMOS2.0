@@ -24,6 +24,11 @@ class IntegrationInboxEvent(models.Model):
         FAILED = "FAILED", "处理失败"
         IGNORED_STALE = "IGNORED_STALE", "已忽略旧版本"
         CONFLICT = "CONFLICT", "事件冲突"
+        OBSERVED = "OBSERVED", "仅观察留存"
+
+    class Transport(models.TextChoices):
+        HTTP_SIGNED = "HTTP_SIGNED", "HTTP 签名"
+        SDK_WEBSOCKET = "SDK_WEBSOCKET", "SDK 长连接"
 
     id = models.BigAutoField(primary_key=True)
     config = models.ForeignKey(
@@ -46,6 +51,7 @@ class IntegrationInboxEvent(models.Model):
     event_id = models.CharField(max_length=256, unique=True, null=True, blank=True)
     event_type = models.CharField(max_length=128, blank=True)
     provider = models.CharField(max_length=64, null=True, blank=True)
+    transport = models.CharField(max_length=32, choices=Transport.choices, null=True, blank=True)
     event_key = models.CharField(max_length=256, null=True, blank=True)
     resource_kind = models.CharField(max_length=32, null=True, blank=True)
     external_request_id = models.CharField(max_length=128, null=True, blank=True)
@@ -70,6 +76,23 @@ class IntegrationInboxEvent(models.Model):
     class Meta:
         db_table = "integration_inbox_event"
         constraints = [
+            models.CheckConstraint(
+                condition=models.Q(transport__isnull=True)
+                | models.Q(transport__in=["HTTP_SIGNED", "SDK_WEBSOCKET"]),
+                name="inbox_transport_valid",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(transport="SDK_WEBSOCKET", transport__isnull=False)
+                | models.Q(
+                    provider="FEISHU_APPROVAL_V1", provider__isnull=False, status="OBSERVED"
+                ),
+                name="inbox_websocket_observe_only",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(status="OBSERVED")
+                | models.Q(transport="SDK_WEBSOCKET", transport__isnull=False),
+                name="inbox_observation_transport",
+            ),
             models.CheckConstraint(
                 condition=~models.Q(provider="FEISHU_APPROVAL_V1")
                 | models.Q(

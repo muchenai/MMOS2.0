@@ -1,6 +1,6 @@
 # 飞书审批 SDK 长连接接入设计
 
-日期：2026-10-13，北京时间。状态：聊天设计已确认，书面规格待确认。
+日期：2026-10-13，北京时间。状态：用户已确认书面规格，进入实现。
 
 ## 1. 本次交付
 
@@ -82,6 +82,7 @@ HTTP/Nginx 审批入口继续返回 503。SSO OAuth 回调配置保持原样；�
 ## 7. 失败、响应与日志
 
 - SDK 回调不能直接在异步事件循环中执行 Django 同步 ORM，也不能开启 `DJANGO_ALLOW_ASYNC_UNSAFE`。
+- SDK 1.7.4 的同步 callback 会阻塞其事件循环，实际实现增加锁定版本的异步帧桥接：有界分发线程处理 SDK callback，异步等待不占住心跳；原 SDK 保留分片缓存、连接与 200/500 ACK。完成结果仅绑定当前 dispatcher 和原始帧，不能跨帧复用。
 - 使用有界执行线程及在途限制；回调等待持久化完成，数据库事务采用短锁/语句超时，接收预算应小于飞书事件处理时限。
 - 入库失败或接收超时不得返回成功，转为固定安全错误，由平台重推；在途线程不得无限增长。超时后可能提交的事务仍依赖唯一键实现幂等。
 - 不在接收事务里调用审批详情接口、通讯录、TOS、HR 服务或 Celery Broker。
@@ -96,6 +97,7 @@ HTTP/Nginx 审批入口继续返回 503。SSO OAuth 回调配置保持原样；�
 | --- | --- |
 | `apps/erp-server/pyproject.toml`、`uv.lock` | 固定官方 SDK 可验证依赖，确认 Python 3.13 兼容性 |
 | `src/modules/integration/feishu/approval_websocket.py` | SDK 生命周期、事件上下文适配、有界线程和安全日志 |
+| `src/modules/integration/feishu/approval_websocket_client.py` | 锁定 SDK 版本的异步帧桥接、繁忙拒绝、分片及原 ACK 路径 |
 | `src/modules/integration/use_cases/approval_observation.py` | 校验、事务和只观察幂等入库 |
 | `src/modules/integration/services.py` | 导出本模块专用公开服务 |
 | `src/modules/integration/management/commands/listen_feishu_approvals.py` | 显式启动及无副作用预检 |

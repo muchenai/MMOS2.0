@@ -54,7 +54,9 @@ def recover_approval_events(*, limit=100):
     if not settings.FEISHU_APPROVAL_PROCESSING_ENABLED:
         return 0
     now = timezone.now()
-    query = IntegrationInboxEvent.objects.filter(provider=PROVIDER, config__approval_enabled=True)
+    query = IntegrationInboxEvent.objects.filter(
+        provider=PROVIDER, config__approval_enabled=True
+    ).exclude(status="OBSERVED")
     exhausted = query.filter(status="PROCESSING", lease_until__lte=now, round_attempt_count__gte=4)
     exhausted.update(
         status="FAILED",
