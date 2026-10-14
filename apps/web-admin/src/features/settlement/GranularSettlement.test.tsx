@@ -448,3 +448,17 @@ it("blocks deferred real form completion after mounted allocation authority refr
     validator.mockRestore();
   }
 });
+
+it("propagates invoice denial once before the global permission event", async () => {
+  const order: string[] = [];
+  const denied = vi.fn(() => order.push("parent denied"));
+  const refreshed = () => order.push("global refresh");
+  window.addEventListener(PERMISSIONS_CHANGED_EVENT, refreshed);
+  try {
+    get.mockResolvedValue({ error: { detail: "无权限" }, response: new Response(null, { status: 403 }) });
+    render(<InvoiceLedger embedded projectId={7} canManage={false} onDenied={denied} />);
+    await waitFor(() => expect(order).toEqual(["parent denied", "global refresh"]));
+    expect(denied).toHaveBeenCalledTimes(1);
+    expect(get).toHaveBeenCalledTimes(1);
+  } finally { window.removeEventListener(PERMISSIONS_CHANGED_EVENT, refreshed); }
+});

@@ -27,8 +27,16 @@ export function InvoiceLedger(props: ScopeProps & { canManage: boolean; embedded
 }
 function InvoiceRecords({ canManage, capabilities, projectId, onChanged, onDenied }: ScopeProps & { canManage: boolean }) {
   const filter = useFilters(projectId);
-  const state = useResource(useCallback((signal: AbortSignal) => settlementApi.invoices({ search: filter.search, project_id: filter.projectId, offset: (filter.page - 1) * 20, limit: 20 }, signal), [filter.search, filter.projectId, filter.page]));
-  useDenied(state.error, onDenied);
+  const state = useResource(useCallback(async (signal: AbortSignal) => {
+    try {
+      return await settlementApi.invoices({ search: filter.search, project_id: filter.projectId, offset: (filter.page - 1) * 20, limit: 20 }, signal);
+    } catch (error) {
+      // Mark the parent denied before the deferred app-wide permission refresh.
+      // A React effect may run after that event when rendering is busy.
+      if (!signal.aborted && error instanceof ApiError && [401, 403, 404].includes(error.status)) onDenied?.(error);
+      throw error;
+    }
+  }, [filter.search, filter.projectId, filter.page, onDenied]));
   const [authority, setAuthority] = useState(capabilities);
   if (authority !== capabilities && !state.error) { setAuthority(capabilities); state.reload(); }
   const changed = () => { state.reload(); onChanged?.(); };
