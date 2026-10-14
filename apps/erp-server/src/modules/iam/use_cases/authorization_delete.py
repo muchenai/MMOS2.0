@@ -2,12 +2,14 @@
 
 import hashlib
 import json
+from datetime import datetime
 
 from django.conf import settings
 from django.contrib.auth.models import Group, Permission
 from django.contrib.contenttypes.models import ContentType
 from django.core import signing
 from django.core.exceptions import PermissionDenied
+from django.core.serializers.json import DjangoJSONEncoder
 from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
@@ -17,8 +19,9 @@ from ninja.errors import HttpError
 from erp_server.business import validated
 from modules.audit.models import BusinessOperation
 from modules.audit.services import record_business_operation
-from modules.hr.models import Person
+from modules.hr.models import EmploymentAssignment, Person
 from modules.hr.services import person_display_names
+from modules.organization.models import Organization, Position
 from modules.organization.services import lock_structure_mutation
 
 from ..authorization_schemas import AuthorizationDelete, AuthorizationDeleteSave
@@ -26,19 +29,20 @@ from ..models import (
     AuthorizationBinding,
     AuthorizationRevision,
     BusinessPermissionCutover,
+    FeishuIdentity,
     IntegrationAuthorityGrant,
+    LoginGrant,
     PermissionScope,
     RoleProfile,
     User,
+    UserPersonLink,
 )
 from .authorization import (
     NOTICE,
     batch_evaluation_context,
     binding_data,
-    encode,
     exception_data,
     explanation,
-    fingerprint,
     require,
     revision,
     role_data,
@@ -48,6 +52,19 @@ from .display_names import attach_user_names
 
 SALT = "iam.authorization.delete"
 STALE = "配置、组织任职、身份或有效期已变化，请重新预览"
+
+
+class _LosslessEncoder(DjangoJSONEncoder):
+    def default(self, value):
+        if isinstance(value, datetime):
+            return value.isoformat(timespec="microseconds").replace("+00:00", "Z")
+        return super().default(value)
+
+
+def _encode(value):
+    # Django's default datetime encoder truncates to milliseconds. Archives and
+    # stale-preview digests must retain the database's full timestamp precision.
+    return json.loads(json.dumps(value, cls=_LosslessEncoder))
 
 
 def _fresh_actor(actor, *, write=False):
@@ -96,11 +113,23 @@ def _configuration_stamp():
         User.user_permissions.through,
         Group.permissions.through,
     )
+    master_models = (
+        Organization,
+        Position,
+        Person,
+        EmploymentAssignment,
+        UserPersonLink,
+        LoginGrant,
+        FeishuIdentity,
+    )
     state = dict(
-        master=fingerprint(),
+        # Do not reuse fingerprint(): its shared serializer also loses microseconds.
+        master=[list(model.objects.order_by("pk").values()) for model in master_models],
         configuration=[list(model.objects.order_by("pk").values()) for model in models],
         users=list(
-            User.objects.order_by("pk").values("id", "auth_version", "is_integration_principal")
+            User.objects.order_by("pk").values(
+                "id", "is_active", "is_superuser", "auth_version", "is_integration_principal"
+            )
         ),
         environment=[
             settings.FEISHU_SSO_ENABLED,
@@ -109,7 +138,7 @@ def _configuration_stamp():
             settings.AUTHENTICATION_BACKENDS,
         ],
     )
-    return hashlib.sha256(json.dumps(encode(state), sort_keys=True).encode()).hexdigest()
+    return hashlib.sha256(json.dumps(_encode(state), sort_keys=True).encode()).hexdigest()
 
 
 def _time_rows():
@@ -164,7 +193,7 @@ def _snapshot(target, kind):
             department_name=target.department.organization_name if target.department_id else None,
             position_name=target.position.position_name if target.position_id else None,
         )
-    return encode(values)
+    return _encode(values)
 
 
 @transaction.atomic

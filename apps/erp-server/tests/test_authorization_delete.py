@@ -1,6 +1,6 @@
 """Removal must revoke live grants while preserving a durable, complete audit archive."""
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from django.contrib.auth.models import Group, Permission
@@ -19,6 +19,7 @@ from tests.test_authorization import employee as employee
 from tests.test_authorization import role, save
 
 from modules.audit.models import BusinessOperation
+from modules.hr.models import EmploymentAssignment
 from modules.iam import services
 from modules.iam.models import (
     AuthorizationBinding,
@@ -117,8 +118,8 @@ def test_binding_removal_preserves_other_grants_and_archives_all_scope_fields(ad
             "scope": "people",
             "is_legacy_source": False,
             "is_active": False,
-            "valid_from": start.isoformat(timespec="milliseconds").replace("+00:00", "Z"),
-            "valid_until": end.isoformat(timespec="milliseconds").replace("+00:00", "Z"),
+            "valid_from": start.isoformat(timespec="microseconds").replace("+00:00", "Z"),
+            "valid_until": end.isoformat(timespec="microseconds").replace("+00:00", "Z"),
             "reason": "独立范围说明",
             "department_ids": [department.pk],
             "person_ids": [person.pk],
@@ -589,3 +590,57 @@ def test_archive_read_uses_granular_permission_and_fresh_identity(admin, setting
     User.objects.filter(pk=reader.pk).update(is_active=False)
     with pytest.raises(PermissionDenied):
         services.authorization_archives(reader)
+
+
+def test_archive_preserves_exact_microsecond_validity(admin, employee):
+    start = datetime(2020, 1, 2, 3, 4, 5, 123456, tzinfo=UTC)
+    end = datetime(2090, 1, 2, 3, 4, 5, 654321, tzinfo=UTC)
+    object_id = exception(admin, employee[0], valid_from=start, valid_until=end)
+    remove(admin, payload("exception", object_id))
+    snapshot = services.authorization_archives(admin)["items"][0].before["configuration"]
+    assert snapshot["valid_from"] == "2020-01-02T03:04:05.123456Z"
+    assert snapshot["valid_until"] == "2090-01-02T03:04:05.654321Z"
+    assert snapshot["scopes"][0]["valid_from"] == "2020-01-02T03:04:05.123456Z"
+    assert snapshot["scopes"][0]["valid_until"] == "2090-01-02T03:04:05.654321Z"
+
+
+def test_submillisecond_scope_change_invalidates_preview(admin, employee):
+    end = datetime(2090, 1, 2, 3, 4, 5, 123456, tzinfo=UTC)
+    object_id = exception(admin, employee[0], valid_until=end)
+    data = payload("exception", object_id)
+    preview = services.authorization_delete_preview(admin, data)
+    PermissionScope.objects.filter(pk=object_id).update(valid_until=end.replace(microsecond=123457))
+    with pytest.raises(HttpError) as caught:
+        services.authorization_delete(admin, {**data, "preview_token": preview["preview_token"]})
+    assert caught.value.status_code == 409
+    assert PermissionScope.objects.filter(pk=object_id).exists()
+    assert not BusinessOperation.objects.filter(action="authorization.deleted").exists()
+
+
+@pytest.mark.parametrize(
+    "master", ["person", "assignment", "organization", "position", "identity", "grant", "link"]
+)
+def test_submillisecond_master_change_invalidates_preview(admin, settings, master):
+    actor, person = create_ready_actor(settings, suffix="microseconds")
+    attach_company_fixture(person)
+    rows = {
+        "person": person,
+        "assignment": EmploymentAssignment.objects.get(person=person),
+        "organization": person.organization,
+        "position": person.position,
+        "identity": FeishuIdentity.objects.get(user=actor),
+        "grant": actor.logingrant,
+        "link": actor.userpersonlink,
+    }
+    row = rows[master]
+    original = datetime(2020, 1, 2, 3, 4, 5, 123456, tzinfo=UTC)
+    type(row).objects.filter(pk=row.pk).update(created_at=original)
+    object_id = exception(admin, person)
+    data = payload("exception", object_id)
+    preview = services.authorization_delete_preview(admin, data)
+    type(row).objects.filter(pk=row.pk).update(created_at=original.replace(microsecond=123457))
+    with pytest.raises(HttpError) as caught:
+        services.authorization_delete(admin, {**data, "preview_token": preview["preview_token"]})
+    assert caught.value.status_code == 409
+    assert PermissionScope.objects.filter(pk=object_id).exists()
+    assert not BusinessOperation.objects.filter(action="authorization.deleted").exists()
