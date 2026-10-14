@@ -121,3 +121,17 @@ __all__ = [
     "mark_trial_resource_inbox_retry_exhausted",
     "recover_trial_resource_inbox_events",
 ]
+
+from .dto.project_tables import ProjectTableSourceError
+from .use_cases.project_tables import (
+    inspect_project_output_file,
+    read_project_table_source,
+    resolve_project_table_source,
+)
+
+__all__ += [
+    "ProjectTableSourceError",
+    "resolve_project_table_source",
+    "read_project_table_source",
+    "inspect_project_output_file",
+]

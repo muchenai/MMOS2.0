@@ -6910,6 +6910,33 @@
       "OutputConfigurationInput": {
         "additionalProperties": false,
         "properties": {
+          "file_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Id"
+          },
+          "kind": {
+            "default": "FEISHU",
+            "enum": [
+              "FEISHU",
+              "FILE"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "sheet_name": {
+            "default": "",
+            "maxLength": 255,
+            "title": "Sheet Name",
+            "type": "string"
+          },
           "table_url": {
             "default": "",
             "maxLength": 2000,
@@ -6939,27 +6966,353 @@
             "title": "Collection Status",
             "type": "string"
           },
+          "document_id": {
+            "title": "Document Id",
+            "type": "string"
+          },
+          "file_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Id"
+          },
+          "file_name": {
+            "title": "File Name",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "FEISHU",
+              "FILE"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "logical_source_id": {
+            "title": "Logical Source Id",
+            "type": "string"
+          },
+          "missing_columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Columns",
+            "type": "array"
+          },
+          "present_columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Present Columns",
+            "type": "array"
+          },
           "project_id": {
             "title": "Project Id",
             "type": "integer"
+          },
+          "resource_kind": {
+            "title": "Resource Kind",
+            "type": "string"
+          },
+          "sheet_name": {
+            "title": "Sheet Name",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "UNCONFIGURED",
+              "CONFIGURED",
+              "DISABLED",
+              "NEEDS_VALIDATION"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "sync_ready": {
+            "title": "Sync Ready",
+            "type": "boolean"
+          },
+          "table_id": {
+            "title": "Table Id",
+            "type": "string"
           },
           "table_url": {
             "title": "Table Url",
             "type": "string"
           },
+          "validated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Validated At"
+          },
           "version": {
             "title": "Version",
             "type": "integer"
+          },
+          "view_id": {
+            "title": "View Id",
+            "type": "string"
           }
         },
         "required": [
           "project_id",
           "version",
           "table_url",
+          "kind",
+          "status",
+          "collection_status",
           "can_edit",
-          "collection_status"
+          "sync_ready",
+          "logical_source_id",
+          "resource_kind",
+          "document_id",
+          "table_id",
+          "view_id",
+          "present_columns",
+          "missing_columns",
+          "file_id",
+          "file_name",
+          "sheet_name",
+          "validated_at"
         ],
         "title": "OutputConfigurationOut",
+        "type": "object"
+      },
+      "OutputProjectOption": {
+        "properties": {
+          "can_edit": {
+            "title": "Can Edit",
+            "type": "boolean"
+          },
+          "project_code": {
+            "title": "Project Code",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "project_code",
+          "project_name",
+          "can_edit"
+        ],
+        "title": "OutputProjectOption",
+        "type": "object"
+      },
+      "OutputProjectOptions": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OutputProjectOption"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "items"
+        ],
+        "title": "OutputProjectOptions",
+        "type": "object"
+      },
+      "OutputSourceOut": {
+        "properties": {
+          "can_edit": {
+            "title": "Can Edit",
+            "type": "boolean"
+          },
+          "collection_status": {
+            "const": "NOT_CONNECTED",
+            "title": "Collection Status",
+            "type": "string"
+          },
+          "document_id": {
+            "title": "Document Id",
+            "type": "string"
+          },
+          "file_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Id"
+          },
+          "file_name": {
+            "title": "File Name",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "FEISHU",
+              "FILE"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "logical_source_id": {
+            "title": "Logical Source Id",
+            "type": "string"
+          },
+          "missing_columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Columns",
+            "type": "array"
+          },
+          "pa_name": {
+            "title": "Pa Name",
+            "type": "string"
+          },
+          "pm_name": {
+            "title": "Pm Name",
+            "type": "string"
+          },
+          "present_columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Present Columns",
+            "type": "array"
+          },
+          "project_code": {
+            "title": "Project Code",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          },
+          "resource_kind": {
+            "title": "Resource Kind",
+            "type": "string"
+          },
+          "sheet_name": {
+            "title": "Sheet Name",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "UNCONFIGURED",
+              "CONFIGURED",
+              "DISABLED",
+              "NEEDS_VALIDATION"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "sync_ready": {
+            "title": "Sync Ready",
+            "type": "boolean"
+          },
+          "table_id": {
+            "title": "Table Id",
+            "type": "string"
+          },
+          "table_url": {
+            "title": "Table Url",
+            "type": "string"
+          },
+          "validated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Validated At"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "view_id": {
+            "title": "View Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "version",
+          "table_url",
+          "kind",
+          "status",
+          "collection_status",
+          "can_edit",
+          "sync_ready",
+          "logical_source_id",
+          "resource_kind",
+          "document_id",
+          "table_id",
+          "view_id",
+          "present_columns",
+          "missing_columns",
+          "file_id",
+          "file_name",
+          "sheet_name",
+          "validated_at",
+          "project_code",
+          "project_name",
+          "pm_name",
+          "pa_name"
+        ],
+        "title": "OutputSourceOut",
+        "type": "object"
+      },
+      "OutputSourcePage": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OutputSourceOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "items"
+        ],
+        "title": "OutputSourcePage",
         "type": "object"
       },
       "ParentSummary": {
@@ -17650,6 +18003,214 @@
         ]
       }
     },
+    "/api/v1/annotation-projects/output-sources": {
+      "get": {
+        "operationId": "modules_annotation_output_api_list_output_sources",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "State",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutputSourcePage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "List Output Sources",
+        "tags": [
+          "annotation-projects",
+          "project-output-sources"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/output-sources/project-options": {
+      "get": {
+        "operationId": "modules_annotation_output_api_output_project_options",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Search",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutputProjectOptions"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Output Project Options",
+        "tags": [
+          "annotation-projects",
+          "project-output-sources"
+        ]
+      }
+    },
     "/api/v1/annotation-projects/project-notifications": {
       "get": {
         "operationId": "modules_annotation_notification_api_list_notices",
@@ -19023,7 +19584,7 @@
     },
     "/api/v1/annotation-projects/projects/{project_id}/output-config": {
       "get": {
-        "operationId": "modules_annotation_notification_api_get_output_config",
+        "operationId": "modules_annotation_output_api_get_output_config",
         "parameters": [
           {
             "in": "path",
@@ -19105,11 +19666,11 @@
         "summary": "Get Output Config",
         "tags": [
           "annotation-projects",
-          "project-notifications"
+          "project-output-sources"
         ]
       },
       "put": {
-        "operationId": "modules_annotation_notification_api_put_output_config",
+        "operationId": "modules_annotation_output_api_put_output_config",
         "parameters": [
           {
             "in": "path",
@@ -19201,7 +19762,7 @@
         "summary": "Put Output Config",
         "tags": [
           "annotation-projects",
-          "project-notifications"
+          "project-output-sources"
         ]
       }
     },

@@ -69,7 +69,7 @@ describe("buildNavigation", () => {
       },
       canReadAudit: false,
     });
-    expect(items.find((item) => item.key === "project-center")?.children?.map((item) => item.key)).toEqual(["/customers"]);
+    expect(items.find((item) => item.key === "project-center")?.children?.map((item) => item.key)).toEqual(["/outputs", "/customers"]);
     expect(items.find((item) => item.key === "hr-management")?.label).toBe("人事管理");
     expect(items.find((item) => item.key === "hr-management")?.children?.map((item) => item.key)).toEqual([
       "/people",
@@ -142,4 +142,10 @@ it("requires finance viewing permission in addition to project viewing permissio
   expect(names(base)).not.toContain("/invoices");
   expect(names({ ...base, can_view_settlement: true })).toContain("/receipts");
   expect(names({ ...base, can_view_projects: false, can_view_settlement: true })).not.toContain("/receipts");
+});
+
+it("shows output collection for independent source access without project access", () => {
+  const items = buildNavigation({ capabilities: { ...base, permissions_mode: "GRANULAR", can_view_projects: false, operations: { "annotation.view_project_output_configuration": true } }, canReadAudit: false });
+  expect(JSON.stringify(items)).toContain("产出收集");
+  expect(JSON.stringify(items)).not.toContain("项目主库");
 });

@@ -17,7 +17,14 @@ class ProjectReadAuthorization:
         summary = (
             snapshot
             if snapshot is not None
-            else project_authorization_summary(actor, granular=self.granular)
+            else project_authorization_summary(
+                actor,
+                granular=self.granular,
+                permission_codes=(
+                    "annotation.view_project_output_configuration",
+                    "annotation.manage_project_output_configuration",
+                ),
+            )
         )
         self.scopes = summary["scopes"]
         self.reviewer_eligible = summary["reviewer_eligible"]

@@ -236,12 +236,30 @@ def project_notification_read(actor, notification_id):
 
 
 def project_output_configuration(actor, project_id):
-    from .use_cases.project_notifications import output_configuration
+    from .use_cases.output_sources import output_configuration
 
     return output_configuration(actor, project_id)
 
 
 def update_project_output_configuration(actor, project_id, data):
-    from .use_cases.project_notifications import update_output_configuration
+    from .use_cases.output_sources import save_output_source as update_output_configuration
 
     return update_output_configuration(actor, project_id, data)
+
+
+def save_output_source(actor, project_id, data):
+    from .use_cases.output_sources import save_output_source as execute
+
+    return execute(actor, project_id, data)
+
+
+def output_sources(actor, **query):
+    from .use_cases.output_sources import output_sources as execute
+
+    return execute(actor, **query)
+
+
+def output_source_project_options(actor, **query):
+    from .use_cases.output_sources import output_source_project_options as execute
+
+    return execute(actor, **query)

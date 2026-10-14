@@ -187,6 +187,7 @@ CONVERTER_COVERAGE_VERSION = "company-sync-manual-grants.v5"
 MANUAL_ONLY_OPERATIONS = (
     frozenset(
         {
+            "annotation.view_project_output_configuration",
             "organization.view_companies",
             "organization.create_company",
             "organization.edit_company",

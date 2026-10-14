@@ -9,6 +9,11 @@ from .settlement_access import operation_allowed
 
 
 def project_file_access(actor, project_id, *, purpose=None, write=False, lock=False):
+    if purpose == "OUTPUT":
+        from .output_sources import output_project
+
+        project = output_project(actor, project_id, write=write, lock=lock)
+        return {"project_id": project.pk}
     project = project_for_actor(actor, project_id, lock=lock)
     if business_permissions_enabled():
         if purpose == "PROFIT":

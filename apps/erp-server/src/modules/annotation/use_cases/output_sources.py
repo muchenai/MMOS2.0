@@ -1,0 +1,330 @@
+"""Output-specific authorization, schema validation and versioned source replacement."""
+
+from datetime import timedelta
+from uuid import uuid4
+
+from django.core.exceptions import PermissionDenied
+from django.db import transaction
+from django.db.models import Q
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from ninja.errors import HttpError
+
+from modules.iam.services import (
+    active_person_id,
+    business_authorization_summary,
+    business_permissions_enabled,
+    project_authorization_summary,
+)
+from modules.iam.services import (
+    business_permission_scope as business_permission_scope,
+)
+from modules.integration import services as integration
+from modules.integration.models import FileObject
+
+from ..models import Project, ProjectOutputConfiguration, ProjectOutputConfigurationEvent
+
+VIEW = "annotation.view_project_output_configuration"
+MANAGE = "annotation.manage_project_output_configuration"
+LEASE_SECONDS = 120
+
+
+def _scope(actor, write=False, authorization=None, granular=None):
+    if not actor.is_active or actor.is_integration_principal:
+        return "none"
+    granular = business_permissions_enabled() if granular is None else granular
+    if authorization is None:
+        authorization = (
+            business_authorization_summary(actor)
+            if granular
+            else project_authorization_summary(actor, permission_codes=(VIEW, MANAGE))
+        )["scopes"]
+    scopes = [authorization.get(MANAGE, "none")]
+    if granular:
+        if not write:
+            scopes.append(authorization.get(VIEW, "none"))
+    else:
+        change = authorization.get("annotation.change_project", "none")
+        scopes.append("self" if change != "none" else "none")
+        if not write:
+            scopes.extend(
+                [
+                    authorization.get(VIEW, "none"),
+                    authorization.get("annotation.manage_all_projects", "none"),
+                ]
+            )
+    if "all" in scopes or "self" in scopes and "all_except_self" in scopes:
+        return "all"
+    return next((v for v in scopes if v != "none"), "none")
+
+
+def output_allowed(actor, project, *, write=False, authorization=None, person_id=None):
+    scope = _scope(actor, write, authorization)
+    person = person_id if person_id is not None else active_person_id(actor)
+    own = bool(person and person in {project.pm_id, project.pa_id})
+    return scope == "all" or scope == "self" and own or scope == "all_except_self" and not own
+
+
+def output_project(actor, project_id, *, write=False, lock=False):
+    rows = Project.objects.select_for_update() if lock else Project.objects
+    project = get_object_or_404(rows, pk=project_id)
+    if not output_allowed(actor, project, write=write):
+        raise PermissionDenied
+    return project
+
+
+def _projects(actor, *, authorization=None, person_id=None):
+    scope = _scope(actor, authorization=authorization)
+    if scope == "none":
+        raise PermissionDenied
+    rows = Project.objects.select_related("pm", "pa").order_by("project_id")
+    person = person_id if person_id is not None else active_person_id(actor)
+    own = Q(pm_id=person) | Q(pa_id=person) if person else Q(pk__in=[])
+    if scope == "self":
+        rows = rows.filter(own)
+    elif scope == "all_except_self":
+        rows = rows.exclude(own)
+    return rows
+
+
+def _result(actor, project, row, *, authorization=None, person_id=None):
+    locator = row.locator if row else {}
+    status = row.source_status if row else "UNCONFIGURED"
+    return dict(
+        project_id=project.pk,
+        version=row.version if row else 0,
+        table_url=row.table_url if row else "",
+        kind=row.kind if row else "FEISHU",
+        status=status,
+        collection_status="NOT_CONNECTED",
+        can_edit=output_allowed(
+            actor, project, write=True, authorization=authorization, person_id=person_id
+        ),
+        sync_ready=bool(row and status == "CONFIGURED" and row.validated_at),
+        logical_source_id=row.logical_source_id if row else "",
+        resource_kind=locator.get("kind", ""),
+        document_id=locator.get("document_id", ""),
+        table_id=locator.get("table_id", ""),
+        view_id=locator.get("view_id", ""),
+        present_columns=row.present_columns if row else [],
+        missing_columns=row.missing_columns if row else [],
+        file_id=row.file_id if row else None,
+        file_name=row.file_name if row else "",
+        sheet_name=row.sheet_name if row else "",
+        validated_at=row.validated_at if row else None,
+    )
+
+
+def output_configuration(actor, project_id):
+    granular = business_permissions_enabled()
+    scopes = (
+        business_authorization_summary(actor)
+        if granular
+        else project_authorization_summary(actor, permission_codes=(VIEW, MANAGE))
+    )["scopes"]
+    person_id = active_person_id(actor)
+    project = get_object_or_404(Project, pk=project_id)
+    if not output_allowed(actor, project, authorization=scopes, person_id=person_id):
+        raise PermissionDenied
+    row = ProjectOutputConfiguration.objects.filter(project=project).first()
+    return _result(actor, project, row, authorization=scopes, person_id=person_id)
+
+
+def output_sources(actor, *, search="", state="", offset=0, limit=20):
+    if state not in {"", "UNCONFIGURED", "CONFIGURED", "DISABLED", "NEEDS_VALIDATION"}:
+        raise HttpError(422, "来源状态无效")
+    granular = business_permissions_enabled()
+    scopes = (
+        business_authorization_summary(actor)
+        if granular
+        else project_authorization_summary(actor, permission_codes=(VIEW, MANAGE))
+    )["scopes"]
+    person_id = active_person_id(actor)
+    projects = _projects(actor, authorization=scopes, person_id=person_id)
+    if search:
+        projects = projects.filter(
+            Q(project_name__icontains=search) | Q(project_code__icontains=search)
+        )
+    if state == "UNCONFIGURED":
+        projects = projects.filter(
+            Q(projectoutputconfiguration__isnull=True)
+            | Q(projectoutputconfiguration__source_status="UNCONFIGURED")
+        )
+    elif state:
+        projects = projects.filter(projectoutputconfiguration__source_status=state)
+    count = projects.count()
+    selected = list(projects[offset : offset + limit])
+    configs = {
+        r.project_id: r for r in ProjectOutputConfiguration.objects.filter(project__in=selected)
+    }
+    items = []
+    for p in selected:
+        result = _result(actor, p, configs.get(p.pk), authorization=scopes, person_id=person_id)
+        result.update(
+            project_code=p.project_code,
+            project_name=p.project_name,
+            pm_name=p.pm.name if p.pm else "",
+            pa_name=p.pa.name if p.pa else "",
+        )
+        items.append(result)
+    return dict(count=count, items=items)
+
+
+def output_source_project_options(actor, *, search=""):
+    page = output_sources(actor, search=search, limit=100)
+    return dict(
+        count=page["count"],
+        items=[
+            {k: r[k] for k in ("project_id", "project_code", "project_name", "can_edit")}
+            for r in page["items"]
+        ],
+    )
+
+
+def _version(row, expected):
+    if expected != (row.version if row else 0):
+        raise HttpError(409, "产出配置已更新，请刷新重试")
+
+
+def _state(row):
+    return dict(
+        version=row.version,
+        kind=row.kind,
+        status=row.source_status,
+        logical_source_id=row.logical_source_id,
+        table_url=row.table_url,
+        locator=row.locator,
+        file_id=row.file_id,
+        file_checksum=row.file_checksum,
+        sheet_name=row.sheet_name,
+        present_columns=row.present_columns,
+        missing_columns=row.missing_columns,
+        validated_at=row.validated_at.isoformat() if row.validated_at else None,
+    )
+
+
+def save_output_source(actor, project_id, data):
+    kind = data.get("kind", "FEISHU")
+    if kind not in {"FEISHU", "FILE"}:
+        raise HttpError(422, "来源类型无效")
+    url = data.get("table_url", "").strip()
+    disable = kind == "FEISHU" and not url
+    token = uuid4().hex
+    # Reserve a bounded lease under a short project lock, then release before external IO.
+    with transaction.atomic():
+        project = output_project(actor, project_id, write=True, lock=True)
+        row = ProjectOutputConfiguration.objects.filter(project=project).first()
+        _version(row, data["version"])
+        now = timezone.now()
+        if (
+            row
+            and row.validation_token
+            and row.validation_expires_at
+            and row.validation_expires_at > now
+        ):
+            raise HttpError(409, "来源正在校验，请稍后重试")
+        if not row:
+            row = ProjectOutputConfiguration.objects.create(
+                project=project, updated_by=actor, version=0, source_status="UNCONFIGURED"
+            )
+        row.validation_token = token
+        row.validation_expires_at = now + timedelta(seconds=LEASE_SECONDS)
+        row.save(update_fields=["validation_token", "validation_expires_at"])
+    try:
+        locator = {}
+        file = None
+        snapshot = None
+        if not disable:
+            if kind == "FEISHU":
+                resolved = integration.resolve_project_table_source(url)
+                locator = {
+                    k: getattr(resolved, k) for k in ("kind", "document_id", "table_id", "view_id")
+                }
+                snapshot = integration.read_project_table_source(resolved, schema_only=True)
+            else:
+                file = FileObject.objects.filter(
+                    pk=data.get("file_id"), project_id=project_id, purpose="OUTPUT", status="READY"
+                ).first()
+                if not file:
+                    raise HttpError(422, "请选择本项目可用的产出文件")
+                snapshot = integration.inspect_project_output_file(
+                    file.storage_key, file.original_name, sheet_name=data.get("sheet_name", "")
+                )
+                locator = {"kind": "FILE"}
+            if snapshot.errors or not snapshot.complete:
+                raise HttpError(422, "来源暂时无法完成校验，请检查访问权限和表格结构")
+        with transaction.atomic():
+            project = output_project(actor, project_id, write=True, lock=True)
+            row = ProjectOutputConfiguration.objects.get(project=project)
+            _version(row, data["version"])
+            if row.validation_token != token or row.validation_expires_at <= timezone.now():
+                raise HttpError(409, "来源校验已失效，请重试")
+            if (
+                file
+                and not FileObject.objects.filter(
+                    pk=file.pk,
+                    project_id=project_id,
+                    purpose="OUTPUT",
+                    status="READY",
+                    checksum=file.checksum,
+                ).exists()
+            ):
+                raise HttpError(409, "产出文件已变更，请重试")
+            before = _state(row)
+            source_identity = (kind, locator, file.pk if file else None, data.get("sheet_name", ""))
+            old_identity = (row.kind, row.locator, row.file_id, row.sheet_name)
+            if not row.logical_source_id or source_identity != old_identity and not disable:
+                row.logical_source_id = uuid4().hex
+            row.kind = kind
+            row.source_status = "DISABLED" if disable else "CONFIGURED"
+            row.table_url = url if kind == "FEISHU" else ""
+            row.locator = locator
+            row.file = file
+            row.file_name = file.original_name if file else ""
+            row.file_checksum = file.checksum if file else ""
+            row.sheet_name = data.get("sheet_name", "") if kind == "FILE" else ""
+            row.present_columns = list(snapshot.headers) if snapshot else []
+            row.missing_columns = list(snapshot.missing_columns) if snapshot else []
+            row.validated_at = timezone.now() if snapshot else None
+            row.version += 1
+            row.updated_by = actor
+            row.validation_token = ""
+            row.validation_expires_at = None
+            row.save()
+            ProjectOutputConfigurationEvent.objects.create(
+                configuration=row,
+                actor=actor,
+                before_url=before["table_url"],
+                after_url=row.table_url,
+                before_state=before,
+                after_state=_state(row),
+                source_version=row.version,
+            )
+            return _result(actor, project, row)
+    except (PermissionDenied, HttpError):
+        raise
+    except integration.ProjectTableSourceError as error:
+        messages = {
+            "feishu_rejected": "飞书拒绝读取，请检查应用权限、表格访问授权和应用配置",
+            "feishu_unavailable": "飞书服务暂时不可用，请稍后重试",
+            "unsupported_source": "此知识库节点不支持接入，请选择电子表格或多维表格",
+            "sheet_not_found": "找不到指定子表，请重新打开子表并复制准确链接",
+            "table_not_found": "找不到指定数据表，请重新打开数据表并复制准确链接",
+            "view_not_found": "找不到指定视图，请重新打开视图并复制准确链接",
+            "source_selection_required": "请提供包含子表或视图标识的来源链接",
+            "ambiguous_source": "无法确定唯一子表，请打开具体子表后复制链接",
+            "worksheet_selection_required": "文件包含多个工作表，请填写工作表名称",
+            "worksheet_not_found": "找不到指定工作表，请检查工作表名称",
+            "permission_denied": "来源无访问权限，请为应用授予表格读取权限",
+            "invalid_source_url": "请填写有效的飞书表格 HTTPS 链接",
+        }
+        raise HttpError(
+            422, messages.get(str(error), "来源暂时无法完成校验，请检查访问权限和表格结构")
+        ) from None
+    except Exception:
+        raise HttpError(422, "来源暂时无法完成校验，请检查访问权限和表格结构") from None
+    finally:
+        # Only the holder can release its lease; expired holders cannot clear a replacement.
+        ProjectOutputConfiguration.objects.filter(
+            project_id=project_id, validation_token=token
+        ).update(validation_token="", validation_expires_at=None)

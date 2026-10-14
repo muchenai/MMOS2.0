@@ -1,0 +1,75 @@
+"""Credential-free, immutable source snapshots."""
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from types import MappingProxyType
+from typing import Any
+
+OUTPUT_COLUMNS = tuple(
+    [
+        "工号",
+        "日期",
+        "姓名",
+        "人员类型",
+        "项目标识",
+        "子项目标识",
+        "项目名称",
+        "子项目名称",
+        "项目角色",
+        "工作类型",
+        "出勤工时",
+        "项目结算工时",
+        "目标产量",
+        "产出量",
+        "有效产出量",
+        "被抽检量",
+        "返修量",
+        "准确率",
+        "是否审核",
+        "优秀绩效",
+        "试标成本",
+        "确认状态",
+    ]
+)
+
+
+class ProjectTableSourceError(ValueError):
+    """Safe error code only; never expose upstream bodies or credentials."""
+
+
+@dataclass(frozen=True)
+class ProjectTableLocator:
+    kind: str
+    document_id: str
+    table_id: str
+    view_id: str = ""
+
+
+def _freeze(value):
+    if isinstance(value, Mapping):
+        return MappingProxyType({key: _freeze(item) for key, item in value.items()})
+    if isinstance(value, (list, tuple)):
+        return tuple(_freeze(item) for item in value)
+    return value
+
+
+@dataclass(frozen=True)
+class ProjectTableRow:
+    record_key: str
+    values: Mapping[str, Any]
+
+    def __post_init__(self):
+        object.__setattr__(self, "values", _freeze(self.values))
+
+
+@dataclass(frozen=True)
+class ProjectTableSnapshot:
+    headers: tuple[str, ...]
+    rows: tuple[ProjectTableRow, ...]
+    complete: bool
+    scope: str
+    errors: tuple[str, ...]
+
+    @property
+    def missing_columns(self):
+        return tuple(column for column in OUTPUT_COLUMNS if column not in self.headers)

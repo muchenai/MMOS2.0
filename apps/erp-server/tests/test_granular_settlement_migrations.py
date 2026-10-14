@@ -162,7 +162,20 @@ def test_upgrade_from_each_existing_branch_keeps_project_permissions_and_source_
             SYNC_OPERATIONS,
         )
 
-        assert len(BUSINESS_CATALOG) == 98
+        source_view = final_apps.get_model("auth", "Permission").objects.get(
+            codename="view_project_output_configuration", content_type__app_label="annotation"
+        )
+        assert (
+            not final_apps.get_model("iam", "RoleProfile")
+            .objects.filter(permissions=source_view)
+            .exists()
+        )
+        assert (
+            not final_apps.get_model("auth", "Group")
+            .objects.filter(permissions=source_view)
+            .exists()
+        )
+        assert len(BUSINESS_CATALOG) == 99
         assert {
             code for code, row in BUSINESS_CATALOG.items() if row.integration_status == "pending"
         } == SYNC_OPERATIONS - INTEGRATED_SYNC_OPERATIONS
@@ -245,7 +258,7 @@ def test_registration_is_idempotent_invalidates_previews_and_does_not_grant():
     executor = MigrationExecutor(connection)
     apps = executor.loader.project_state(executor.loader.graph.leaf_nodes()).apps
     old_ids = dict(Permission.objects.values_list("pk", "codename"))
-    before = AuthorizationRevision.objects.get(pk=1).version
+    before = AuthorizationRevision.objects.get_or_create(pk=1)[0].version
     with connection.schema_editor(atomic=False) as editor:
         register = import_module(module_name).register_permissions
         register(apps, editor)

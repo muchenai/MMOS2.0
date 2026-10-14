@@ -1,7 +1,8 @@
 """Decode allowed files; fail closed on malformed or active document content."""
 
+import csv
 import warnings
-from io import BytesIO
+from io import BytesIO, StringIO
 from pathlib import Path
 from xml.etree import ElementTree
 from zipfile import ZipFile
@@ -12,6 +13,7 @@ from pypdf import PdfReader
 from pypdf.generic import IndirectObject
 
 TYPES = {
+    ".csv": ("text/csv", 20 * 1024 * 1024),
     ".png": ("image/png", 2 * 1024 * 1024),
     ".jpg": ("image/jpeg", 2 * 1024 * 1024),
     ".jpeg": ("image/jpeg", 2 * 1024 * 1024),
@@ -66,7 +68,13 @@ def _office(data, extension):
             if name.endswith((".xml", ".rels")):
                 if b"<!DOCTYPE" in content.upper() or b"<!ENTITY" in content.upper():
                     raise ValueError("Unsafe XML")
-                ElementTree.fromstring(content)
+                root = ElementTree.fromstring(content)
+                if name.endswith(".rels") and any(
+                    node.attrib.get("TargetMode") == "External"
+                    and not node.attrib.get("Type", "").endswith("/hyperlink")
+                    for node in root
+                ):
+                    raise ValueError("External document relationship")
         types = ElementTree.fromstring(archive.read("[Content_Types].xml"))
         if types.tag != "{http://schemas.openxmlformats.org/package/2006/content-types}Types":
             raise ValueError("Invalid content types")
@@ -120,6 +128,15 @@ def validate_upload(upload):
                     image.verify()
                 with Image.open(BytesIO(data)) as image:
                     image.load()
+        elif extension == ".csv":
+            text = data.decode("utf-8-sig")
+            if "\x00" in text:
+                raise ValueError("Invalid CSV")
+            rows = list(csv.reader(StringIO(text), strict=True))
+            if not rows or any(
+                value.lstrip().startswith(("=", "+", "@")) for row in rows for value in row
+            ):
+                raise ValueError("Active CSV")
         elif extension == ".pdf":
             reader = PdfReader(BytesIO(data), strict=True)
             if reader.is_encrypted or not reader.pages:

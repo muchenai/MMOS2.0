@@ -1,0 +1,277 @@
+"""Resolve and inspect sources without creating business records."""
+
+import csv
+import re
+from datetime import date, datetime, time, timedelta
+from decimal import Decimal
+from io import BytesIO, StringIO
+from urllib.parse import parse_qs, urlsplit
+
+from django.core.files.storage import default_storage
+from django.core.files.uploadedfile import SimpleUploadedFile
+
+from ..dto.project_tables import (
+    ProjectTableLocator,
+    ProjectTableRow,
+    ProjectTableSnapshot,
+    ProjectTableSourceError,
+)
+from ..feishu.table_client import FeishuTableClient, segment
+from .file_validation import validate_upload
+
+
+def fail(code):
+    raise ProjectTableSourceError(code)
+
+
+def _id(value):
+    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", value):
+        fail("invalid_source_identifier")
+    return value
+
+
+def _sheets(client, document):
+    result = client.get(f"sheets/v3/spreadsheets/{segment(document)}/sheets/query").get("sheets")
+    if not isinstance(result, list):
+        fail("upstream_invalid")
+    return result
+
+
+def _base_path(document):
+    return f"bitable/v1/apps/{segment(document)}/tables"
+
+
+def _validate(client, locator):
+    _id(locator.document_id)
+    _id(locator.table_id)
+    if locator.kind == "SHEETS":
+        found = [
+            s for s in _sheets(client, locator.document_id) if s.get("sheet_id") == locator.table_id
+        ]
+        if len(found) != 1:
+            fail("sheet_not_found")
+        return found[0]
+    if locator.kind != "BASE":
+        fail("unsupported_source")
+    _id(locator.view_id)
+    tables = client.pages(_base_path(locator.document_id))
+    if sum(t.get("table_id") == locator.table_id for t in tables) != 1:
+        fail("table_not_found")
+    views = client.pages(_base_path(locator.document_id) + f"/{segment(locator.table_id)}/views")
+    if sum(v.get("view_id") == locator.view_id for v in views) != 1:
+        fail("view_not_found")
+
+
+def resolve_project_table_source(url):
+    if not isinstance(url, str) or len(url) > 2048:
+        fail("invalid_source_url")
+    parsed = urlsplit(url)
+    if (
+        parsed.scheme != "https"
+        or parsed.username
+        or parsed.password
+        or parsed.port
+        or not parsed.hostname
+        or not re.fullmatch(
+            r"[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:feishu\.cn|larkoffice\.com|larksuite\.com)",
+            parsed.hostname,
+        )
+    ):
+        fail("invalid_source_url")
+    match = re.fullmatch(r"/(sheets|base|wiki)/([A-Za-z0-9_-]{1,128})/?", parsed.path)
+    if not match:
+        fail("invalid_source_url")
+    query = parse_qs(parsed.query, keep_blank_values=True)
+
+    def param(name):
+        values = query.get(name, [])
+        if len(values) > 1:
+            fail("ambiguous_source")
+        return _id(values[0]) if values else ""
+
+    kind, document = match.groups()
+    sheet, table, view = param("sheet"), param("table"), param("view")
+    if kind == "sheets" and not sheet or kind == "base" and not view:
+        fail("source_selection_required")
+    client = FeishuTableClient()
+    if kind == "wiki":
+        node = client.get("wiki/v2/spaces/get_node", {"token": document}).get("node", {})
+        document = _id(node.get("obj_token"))
+        kind = {"sheet": "sheets", "bitable": "base"}.get(node.get("obj_type"))
+    if kind == "sheets":
+        if not sheet:
+            fail("source_selection_required")
+        locator = ProjectTableLocator("SHEETS", document, sheet)
+    elif kind == "base":
+        if not view:
+            fail("source_selection_required")
+        if not table:
+            matches = []
+            for candidate in client.pages(_base_path(document)):
+                candidate_id = _id(candidate.get("table_id"))
+                views = client.pages(_base_path(document) + f"/{segment(candidate_id)}/views")
+                if any(v.get("view_id") == view for v in views):
+                    matches.append(candidate_id)
+            if len(matches) != 1:
+                fail("ambiguous_source")
+            table = matches[0]
+        locator = ProjectTableLocator("BASE", document, table, view)
+    else:
+        fail("unsupported_source")
+    _validate(client, locator)
+    return locator
+
+
+def _column(number):
+    result = ""
+    while number:
+        number, digit = divmod(number - 1, 26)
+        result = chr(65 + digit) + result
+    return result
+
+
+def _validate_values(values):
+    if not isinstance(values, list):
+        fail("upstream_invalid")
+    for row in values:
+        if not isinstance(row, (list, tuple)):
+            fail("upstream_invalid")
+        if any(
+            value is not None
+            and not isinstance(
+                value, (str, int, float, bool, Decimal, date, datetime, time, timedelta)
+            )
+            for value in row
+        ):
+            fail("upstream_invalid")
+
+
+def _snapshot(values, scope):
+    _validate_values(values)
+    if not values:
+        return ProjectTableSnapshot((), (), True, scope, ())
+    positions = [
+        (i, str(v).strip()) for i, v in enumerate(values[0]) if v is not None and str(v).strip()
+    ]
+    headers = tuple(name for _, name in positions)
+    if len(set(headers)) != len(headers):
+        fail("invalid_headers")
+    rows = []
+    for row in values[1:]:
+        if not any(value is not None and value != "" for value in row):
+            continue
+        mapped = {name: row[i] for i, name in positions if i < len(row)}
+        if mapped.get("工号") is not None:
+            mapped["工号"] = str(mapped["工号"])
+        rows.append(ProjectTableRow("", mapped))
+    rows = tuple(rows)
+    return ProjectTableSnapshot(headers, rows, True, scope, ())
+
+
+def read_project_table_source(locator, date_from=None, date_to=None, *, schema_only=False):
+    if date_from is not None or date_to is not None:
+        fail("date_filter_not_supported")
+    client = FeishuTableClient()
+    metadata = _validate(client, locator)
+    scope = "SCHEMA" if schema_only else "SOURCE"
+    if locator.kind == "SHEETS":
+        grid = metadata.get("grid_properties", {})
+        columns, count = grid.get("column_count"), grid.get("row_count")
+        if (
+            not isinstance(columns, int)
+            or not isinstance(count, int)
+            or not 1 <= columns <= 1000
+            or not 1 <= count <= 100000
+        ):
+            fail("source_too_large")
+        values = []
+        end = 1 if schema_only else count
+        for start in range(1, end + 1, 1000):
+            stop = min(start + 999, end)
+            span = f"{locator.table_id}!A{start}:{_column(columns)}{stop}"
+            data = client.get(
+                f"sheets/v2/spreadsheets/{segment(locator.document_id)}/values/{segment(span)}",
+                {"valueRenderOption": "ToString"},
+            )
+            value_range = data.get("valueRange")
+            if not isinstance(value_range, dict):
+                fail("upstream_invalid")
+            block = value_range.get("values")
+            _validate_values(block)
+            values.extend(block)
+        return _snapshot(values, scope)
+    path = _base_path(locator.document_id) + f"/{segment(locator.table_id)}"
+    fields = client.pages(path + "/fields", {"view_id": locator.view_id})
+    if any(
+        not isinstance(f, dict)
+        or not isinstance(f.get("field_name"), str)
+        or not f["field_name"].strip()
+        for f in fields
+    ):
+        fail("upstream_invalid")
+    headers = tuple(f["field_name"] for f in fields)
+    if len(set(headers)) != len(headers):
+        fail("invalid_headers")
+    records = [] if schema_only else client.pages(path + "/records", {"view_id": locator.view_id})
+    if any(not isinstance(r, dict) or not isinstance(r.get("fields"), dict) for r in records):
+        fail("upstream_invalid")
+    rows = tuple(ProjectTableRow(_id(r.get("record_id")), r["fields"]) for r in records)
+    return ProjectTableSnapshot(headers, rows, True, scope, ())
+
+
+def inspect_project_output_file(storage_key, original_name, sheet_name=""):
+    from pathlib import PurePath
+
+    extension = PurePath(original_name).suffix.lower()
+    if extension not in {".csv", ".xlsx"}:
+        fail("unsupported_output_file")
+    try:
+        with default_storage.open(storage_key, "rb") as stream:
+            data = stream.read(20 * 1024 * 1024 + 1)
+        validate_upload(SimpleUploadedFile(original_name, data))
+        if extension == ".csv":
+            if sheet_name:
+                fail("worksheet_not_found")
+            values = list(csv.reader(StringIO(data.decode("utf-8-sig")), strict=True))
+        else:
+            from openpyxl import load_workbook
+
+            book = load_workbook(BytesIO(data), read_only=True, data_only=True, keep_links=False)
+            try:
+                if any(
+                    sheet.max_row > 100000
+                    or sheet.max_column > 1000
+                    or sheet.max_row * sheet.max_column > 2000000
+                    for sheet in book
+                ):
+                    fail("source_too_large")
+                populated = [
+                    (sheet.title, list(sheet.iter_rows(values_only=True))) for sheet in book
+                ]
+                populated = [
+                    (name, rows)
+                    for name, rows in populated
+                    if any(any(v is not None for v in row) for row in rows)
+                ]
+                if sheet_name:
+                    selected = [rows for name, rows in populated if name == sheet_name]
+                    if len(selected) != 1:
+                        fail("worksheet_not_found")
+                    values = selected[0]
+                else:
+                    if len(populated) != 1:
+                        fail("worksheet_selection_required")
+                    values = populated[0][1]
+                values = [list(row) for row in values]
+                while values and all(v is None for v in values[-1]):
+                    values.pop()
+                if values:
+                    width = max(i + 1 for i, v in enumerate(values[0]) if v is not None)
+                    values = [row[:width] for row in values]
+            finally:
+                book.close()
+        return _snapshot(values, "FILE")
+    except ProjectTableSourceError:
+        raise
+    except Exception:
+        fail("invalid_output_file")

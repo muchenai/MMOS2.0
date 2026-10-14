@@ -29,7 +29,9 @@ def test_company_operations_require_manual_grants_not_legacy_expansion():
         "organization.set_company_status",
     }
     coverage = conversion.converter_coverage()
-    assert set(coverage.get("manual_only_operations", [])) == company_codes | SYNC_OPERATIONS
+    assert set(coverage.get("manual_only_operations", [])) == company_codes | SYNC_OPERATIONS | {
+        "annotation.view_project_output_configuration"
+    }
     assert not coverage["missing_operations"]
     assert not company_codes.intersection(coverage["implemented_operations"])
     assert not company_codes.intersection(

@@ -45,6 +45,7 @@ def fixed_read(settings, request):
             "view_application",
             "edit_project_basics",
             "manage_project_output_configuration",
+            "view_project_output_configuration",
             "view_project_notifications",
         ):
             grants[code] = grant_operation(person, "annotation." + code, "self")
@@ -110,13 +111,10 @@ def test_fixed_reads_have_one_authorization_budget(fixed_read, path):
         assert result["history"] == result["latest_quote"]["history"]
         assert result["capabilities"] == result["latest_quote"]["capabilities"]
     elif path == "output":
-        assert result == {
-            "project_id": project.pk,
-            "table_url": "",
-            "version": 0,
-            "can_edit": True,
-            "collection_status": "NOT_CONNECTED",
-        }
+        assert result["project_id"] == project.pk
+        assert result["status"] == "UNCONFIGURED"
+        assert result["sync_ready"] is False
+
     elif path == "summary":
         assert result == {
             "projects": 1,
@@ -166,6 +164,8 @@ def test_fixed_reads_recheck_revocation_and_application_redaction(fixed_read):
     with pytest.raises(PermissionDenied):
         services.quotation_detail(actor, quote.pk)
     grants["view_project"].delete()
+    assert output_configuration(actor, project.pk)["can_edit"] is False
+    grants["view_project_output_configuration"].delete()
     for read in (
         lambda: output_configuration(actor, project.pk),
         lambda: services.project_overview(actor),

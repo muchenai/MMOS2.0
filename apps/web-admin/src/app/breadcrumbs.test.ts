@@ -55,3 +55,7 @@ it.each([["acceptances", "分期验收"], ["finance", "开票与回款"], ["hist
     { label: "MMOS", href: "/" }, { label: "项目主库", href: "/projects" }, { label: "项目详情", href: "/projects/12" }, { label },
   ]);
 });
+
+it("labels output collection without generic project visibility", () => {
+  expect(buildBreadcrumbs("/outputs", "MMOS", [{ key: "/outputs", label: "产出收集" }])).toEqual([{ label: "MMOS", href: "/" }, { label: "产出收集" }]);
+});

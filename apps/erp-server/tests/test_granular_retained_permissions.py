@@ -251,6 +251,7 @@ def test_output_configuration_independent_edit_and_notifications_scope(settings)
     ct = ContentType.objects.get(app_label="annotation", model="project")
     for code in ("manage_project_output_configuration", "view_project_notifications"):
         Permission.objects.get_or_create(content_type=ct, codename=code, defaults={"name": code})
+    grant_operation(ctx.person, "annotation.view_project_output_configuration", "all")
     assert not output_configuration(ctx.actor, ctx.project.pk)["can_edit"]
     with pytest.raises(PermissionDenied):
         update_output_configuration(ctx.actor, ctx.project.pk, dict(version=0, table_url=""))

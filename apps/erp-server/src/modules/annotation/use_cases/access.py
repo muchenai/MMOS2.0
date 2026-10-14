@@ -88,7 +88,13 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
     catalog = business_permission_catalog()
 
     if not business_permissions_enabled():
-        authorization = authorization or project_authorization_summary(actor)
+        source_codes = (
+            "annotation.view_project_output_configuration",
+            "annotation.manage_project_output_configuration",
+        )
+        authorization = authorization or project_authorization_summary(
+            actor, permission_codes=source_codes
+        )
         scopes = authorization["scopes"]
         person_id = person_id if person_id is not None else active_person_id(actor)
         view = scopes["annotation.view_project"] != "none"
@@ -194,6 +200,19 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
         operations["audit.view_all_audit_events"] = operations[
             "audit.view_auditevent"
         ] and actor.has_perm("audit.view_all_audit_events")
+        from .output_sources import _scope
+
+        source_scopes = (
+            scopes
+            if all(code in scopes for code in source_codes)
+            else project_authorization_summary(actor, permission_codes=source_codes)["scopes"]
+        )
+        operations["annotation.view_project_output_configuration"] = (
+            _scope(actor, authorization=source_scopes, granular=False) != "none"
+        )
+        operations["annotation.manage_project_output_configuration"] = (
+            _scope(actor, write=True, authorization=source_scopes, granular=False) != "none"
+        )
         return operations
     authorization = authorization or project_authorization_summary(actor, granular=True)
     scopes = authorization["scopes"]
@@ -253,7 +272,14 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
 def capabilities(actor):
     granular = business_permissions_enabled()
     person_id = active_person_id(actor)
-    authorization = project_authorization_summary(actor, granular=granular)
+    authorization = project_authorization_summary(
+        actor,
+        granular=granular,
+        permission_codes=(
+            "annotation.view_project_output_configuration",
+            "annotation.manage_project_output_configuration",
+        ),
+    )
     scopes = authorization["scopes"]
     view_projects = scopes["annotation.view_project"] != "none"
     view_settlement = scopes["annotation.view_settlement"] != "none" and view_projects

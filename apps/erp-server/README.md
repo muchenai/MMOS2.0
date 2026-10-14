@@ -22,3 +22,5 @@ Django 5.2 LTS 模块化单体，是 ERP 业务规则、事务和数据的唯一
 飞书默认关闭，配置与联调见根目录 `docs/runbooks/feishu-sso.md`。
 
 存活检查为`/health/live`，就绪检查为`/health/ready`；后者会实际检查 PostgreSQL 和 Redis。从仓库根目录执行`pnpm api-client:generate`可导出 OpenAPI 并重新生成 TypeScript Client。
+
+产出文件用途 `OUTPUT` 仅支持 UTF-8 CSV 与 XLSX（20 MiB）。XLSX 使用锁定的 openpyxl 只读读取，不执行公式；仅使用文件中已缓存的公式结果，未计算的公式值保留为空。多个有内容的工作表必须显式指定名称；缺列只报告，不补零。宏、嵌入对象、外部工作簿关系和 CSV 公式载荷拒绝。

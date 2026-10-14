@@ -137,7 +137,7 @@ def permission_scope_from_context(user, person, info, legacy, permission_code):
     return "none" if "self" in denies else "self"
 
 
-def project_authorization_summary(actor, *, granular=False):
+def project_authorization_summary(actor, *, granular=False, permission_codes=()):
     """Evaluate one call's project capabilities; never retain a cross-request cache."""
     user, person, assignment, info, context, now = runtime_context(actor)
     audit_scope = "none"
@@ -177,7 +177,7 @@ def project_authorization_summary(actor, *, granular=False):
         legacy = legacy_permissions(user)
         scopes = {
             code: permission_scope_from_context(user, person, info, legacy, code)
-            for code in PROJECT_PERMISSIONS
+            for code in (*PROJECT_PERMISSIONS, *permission_codes)
         }
     policy = ProjectAuthorizationPolicy.objects.filter(pk=1).first()
     return {

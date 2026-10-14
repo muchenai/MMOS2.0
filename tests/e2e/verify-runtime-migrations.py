@@ -45,7 +45,10 @@ def baseline_targets(executor, revision):
     targets = [
         node
         for node in nodes
-        if not any(child.key in nodes for child in executor.loader.graph.node_map[node].children)
+        if not any(
+            child.key in nodes
+            for child in executor.loader.graph.node_map[node].children
+        )
     ]
     return sorted(targets), nodes
 
@@ -75,12 +78,16 @@ def child(origin):
             from django.contrib.auth.management import create_permissions
 
             for app_config in installed_apps.get_app_configs():
-                create_permissions(app_config, verbosity=0, interactive=False, apps=state)
+                create_permissions(
+                    app_config, verbosity=0, interactive=False, apps=state
+                )
             permission = state.get_model("auth", "Permission").objects.get(
                 content_type__app_label="annotation",
                 codename="view_project",
             )
-            user = state.get_model("iam", "User").objects.create(username="synthetic-upgrade")
+            user = state.get_model("iam", "User").objects.create(
+                username="synthetic-upgrade"
+            )
             person = state.get_model("hr", "Person").objects.create(
                 employee_no="SYNTH-UPGRADE",
                 name="合成升级人员",
@@ -109,8 +116,12 @@ def child(origin):
                 person_id=person.pk,
                 created_by_id=user.pk,
             )
-            group = state.get_model("auth", "Group").objects.create(name="合成升级旧角色")
-            role = state.get_model("iam", "RoleProfile").objects.create(group_id=group.pk)
+            group = state.get_model("auth", "Group").objects.create(
+                name="合成升级旧角色"
+            )
+            role = state.get_model("iam", "RoleProfile").objects.create(
+                group_id=group.pk
+            )
             group.permissions.add(permission)
             user.groups.add(group)
             user.user_permissions.add(permission)
@@ -161,7 +172,9 @@ def child(origin):
                 ("annotation", "Project"),
                 ("annotation", "AcceptanceBatch"),
             ]:
-                snapshots[(app, model)] = list(state.get_model(app, model).objects.values())
+                snapshots[(app, model)] = list(
+                    state.get_model(app, model).objects.values()
+                )
             executor.migrate(leaves)
             final = MigrationExecutor(connection).loader.project_state(leaves).apps
             for (app, model), rows in snapshots.items():
@@ -175,7 +188,9 @@ def child(origin):
                     assert kept == row, (origin, app, model, row[primary_key])
             kept_user = final.get_model("iam", "User").objects.get(pk=user.pk)
             assert list(kept_user.groups.values_list("pk", flat=True)) == [group.pk]
-            assert list(kept_user.user_permissions.values_list("pk", flat=True)) == [permission.pk]
+            assert list(kept_user.user_permissions.values_list("pk", flat=True)) == [
+                permission.pk
+            ]
             assert list(
                 final.get_model("auth", "Group")
                 .objects.get(pk=group.pk)
@@ -187,11 +202,15 @@ def child(origin):
                 .permissions.values_list("pk", flat=True)
             ) == [permission.pk]
             assert (
-                final.get_model("iam", "PermissionScope").objects.get(pk=scope.pk).permission_id
+                final.get_model("iam", "PermissionScope")
+                .objects.get(pk=scope.pk)
+                .permission_id
                 == permission.pk
             )
             assert str(
-                final.get_model("annotation", "AcceptanceBatch").objects.get(pk=batch.pk).amount
+                final.get_model("annotation", "AcceptanceBatch")
+                .objects.get(pk=batch.pk)
+                .amount
             ) == str(batch.amount)
             print(
                 f"Pinned {origin} {ORIGINS[origin]} upgraded: all old row fields, "
@@ -210,11 +229,12 @@ def child(origin):
         from modules.iam.use_cases.permission_conversion import converter_coverage
 
         assert BusinessPermissionCutover.objects.get(pk=1).mode == "LEGACY"
-        assert len(BUSINESS_CATALOG) == 98
+        assert len(BUSINESS_CATALOG) == 99
         coverage = converter_coverage()
         assert not coverage["missing_operations"]
         assert len(coverage["implemented_operations"]) == 86
         assert set(coverage["manual_only_operations"]) == {
+            "annotation.view_project_output_configuration",
             "organization.view_companies",
             "organization.create_company",
             "organization.edit_company",
@@ -268,12 +288,18 @@ def main():
         database = "mmos_runtime_verify_" + uuid4().hex
         owned = False
         with psycopg.connect(**parameters, autocommit=True) as admin:
-            assert 180000 <= int(admin.execute("SHOW server_version_num").fetchone()[0]) < 190000
+            assert (
+                180000
+                <= int(admin.execute("SHOW server_version_num").fetchone()[0])
+                < 190000
+            )
             assert not admin.execute(
                 "SELECT 1 FROM pg_database WHERE datname=%s", [database]
             ).fetchone()
             try:
-                admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(database)))
+                admin.execute(
+                    sql.SQL("CREATE DATABASE {}").format(sql.Identifier(database))
+                )
                 owned = True
                 print(
                     f"Created verified-absent owned {origin} database {database}",
@@ -299,7 +325,9 @@ def main():
                         "FROM pg_database WHERE datname=%s",
                         [database],
                     ).fetchone() == (True,)
-                    admin.execute(sql.SQL("DROP DATABASE {}").format(sql.Identifier(database)))
+                    admin.execute(
+                        sql.SQL("DROP DATABASE {}").format(sql.Identifier(database))
+                    )
                     assert not admin.execute(
                         "SELECT 1 FROM pg_database WHERE datname=%s", [database]
                     ).fetchone()

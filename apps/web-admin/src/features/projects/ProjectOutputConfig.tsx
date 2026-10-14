@@ -1,21 +1,21 @@
-import { useCallback } from "react";
-import { Alert, Button, Card, Form, Input, Space } from "antd";
-import { erpApi } from "../../shared/api/client";
-import { result } from "./api";
-import { useResource, useMutation } from "./useResource";
+import { useCallback, useEffect, useState } from "react";
+import { App, Button, Card, Modal } from "antd";
+import { outputApi } from "../output/api";
+import { OutputSourceForm, OutputSourceSummary } from "../output/OutputSourceForm";
+import { useResource } from "./useResource";
+import { PERMISSIONS_CHANGED_EVENT } from "./permissions";
 import { ResourceState } from "./ResourceState";
-
 export function ProjectOutputConfig({ projectId }: { projectId: number }) {
-  const state = useResource(useCallback((signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/projects/{project_id}/output-config", { params: { path: { project_id: projectId } }, signal })), [projectId]), { refreshOnPermissionsChanged: true });
-  const mutation = useMutation(state.deny);
+  const [open, setOpen] = useState(false);
+  const { message } = App.useApp();
+  useEffect(() => { const clear = () => setOpen(false); window.addEventListener(PERMISSIONS_CHANGED_EVENT, clear); return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, clear); }, []);
+  const state = useResource(useCallback((signal: AbortSignal) => outputApi.config(projectId, signal), [projectId]), { refreshOnPermissionsChanged: true });
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   const config = state.data;
-  return <Card title="产出数据配置" size="small">
-    <Alert type="info" showIcon title="飞书多维表格采集尚未接入" description="每个项目可配置独立的产出表格。后续确定日期、产出及记录更新字段后启用采集；7 天提醒按自然日计算，无产出时从开始执行日期起算。" />
-    <Form key={config.version} layout="vertical" initialValues={{ table_url: config.table_url }} onFinish={(values: { table_url: string }) => void mutation.run(() => result(erpApi.PUT("/api/v1/annotation-projects/projects/{project_id}/output-config", { params: { path: { project_id: projectId } }, body: { version: config.version, table_url: values.table_url || "" } })), state.reload)}>
-      <Form.Item name="table_url" label="飞书产出表格链接" rules={[{ max: 2000, message: "链接不能超过 2000 字" }]}><Input disabled={!config.can_edit || mutation.pending} placeholder="https://…feishu.cn/base/…" /></Form.Item>
-      {mutation.error && <Alert type="error" title={mutation.error.message} />}
-      <Space>{config.can_edit && <Button htmlType="submit" loading={mutation.pending}>保存产出配置</Button>}</Space>
-    </Form>
+  return <Card title="产出数据配置" size="small" extra={config.can_edit && <Button size="small" onClick={() => setOpen(true)}>配置来源</Button>}>
+    <OutputSourceSummary config={config} />
+    <Modal title="产出来源配置" open={open} destroyOnHidden footer={null} width={640} style={{ maxWidth: "calc(100vw - 32px)" }} onCancel={() => setOpen(false)}>
+      {open && <OutputSourceForm key={config.version} config={config} onDenied={error => { setOpen(false); state.deny(error); }} onSaved={() => { setOpen(false); state.reload(); void message.success("产出来源配置已保存"); }} />}
+    </Modal>
   </Card>;
 }

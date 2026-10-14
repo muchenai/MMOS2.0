@@ -484,6 +484,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/output-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Output Sources */
+        get: operations["modules_annotation_output_api_list_output_sources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/output-sources/project-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Output Project Options */
+        get: operations["modules_annotation_output_api_output_project_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/project-notifications": {
         parameters: {
             query?: never;
@@ -647,9 +681,9 @@ export interface paths {
             cookie?: never;
         };
         /** Get Output Config */
-        get: operations["modules_annotation_notification_api_get_output_config"];
+        get: operations["modules_annotation_output_api_get_output_config"];
         /** Put Output Config */
-        put: operations["modules_annotation_notification_api_put_output_config"];
+        put: operations["modules_annotation_output_api_put_output_config"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4737,6 +4771,19 @@ export interface components {
         };
         /** OutputConfigurationInput */
         OutputConfigurationInput: {
+            /** File Id */
+            file_id?: number | null;
+            /**
+             * Kind
+             * @default FEISHU
+             * @enum {string}
+             */
+            kind: "FEISHU" | "FILE";
+            /**
+             * Sheet Name
+             * @default
+             */
+            sheet_name: string;
             /**
              * Table Url
              * @default
@@ -4754,12 +4801,129 @@ export interface components {
              * @constant
              */
             collection_status: "NOT_CONNECTED";
+            /** Document Id */
+            document_id: string;
+            /** File Id */
+            file_id: number | null;
+            /** File Name */
+            file_name: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "FEISHU" | "FILE";
+            /** Logical Source Id */
+            logical_source_id: string;
+            /** Missing Columns */
+            missing_columns: string[];
+            /** Present Columns */
+            present_columns: string[];
             /** Project Id */
             project_id: number;
+            /** Resource Kind */
+            resource_kind: string;
+            /** Sheet Name */
+            sheet_name: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "UNCONFIGURED" | "CONFIGURED" | "DISABLED" | "NEEDS_VALIDATION";
+            /** Sync Ready */
+            sync_ready: boolean;
+            /** Table Id */
+            table_id: string;
             /** Table Url */
             table_url: string;
+            /** Validated At */
+            validated_at: string | null;
             /** Version */
             version: number;
+            /** View Id */
+            view_id: string;
+        };
+        /** OutputProjectOption */
+        OutputProjectOption: {
+            /** Can Edit */
+            can_edit: boolean;
+            /** Project Code */
+            project_code: string;
+            /** Project Id */
+            project_id: number;
+            /** Project Name */
+            project_name: string;
+        };
+        /** OutputProjectOptions */
+        OutputProjectOptions: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["OutputProjectOption"][];
+        };
+        /** OutputSourceOut */
+        OutputSourceOut: {
+            /** Can Edit */
+            can_edit: boolean;
+            /**
+             * Collection Status
+             * @constant
+             */
+            collection_status: "NOT_CONNECTED";
+            /** Document Id */
+            document_id: string;
+            /** File Id */
+            file_id: number | null;
+            /** File Name */
+            file_name: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "FEISHU" | "FILE";
+            /** Logical Source Id */
+            logical_source_id: string;
+            /** Missing Columns */
+            missing_columns: string[];
+            /** Pa Name */
+            pa_name: string;
+            /** Pm Name */
+            pm_name: string;
+            /** Present Columns */
+            present_columns: string[];
+            /** Project Code */
+            project_code: string;
+            /** Project Id */
+            project_id: number;
+            /** Project Name */
+            project_name: string;
+            /** Resource Kind */
+            resource_kind: string;
+            /** Sheet Name */
+            sheet_name: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "UNCONFIGURED" | "CONFIGURED" | "DISABLED" | "NEEDS_VALIDATION";
+            /** Sync Ready */
+            sync_ready: boolean;
+            /** Table Id */
+            table_id: string;
+            /** Table Url */
+            table_url: string;
+            /** Validated At */
+            validated_at: string | null;
+            /** Version */
+            version: number;
+            /** View Id */
+            view_id: string;
+        };
+        /** OutputSourcePage */
+        OutputSourcePage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["OutputSourceOut"][];
         };
         /** ParentSummary */
         ParentSummary: {
@@ -9586,6 +9750,143 @@ export interface operations {
             };
         };
     };
+    modules_annotation_output_api_list_output_sources: {
+        parameters: {
+            query?: {
+                search?: string;
+                state?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutputSourcePage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_output_api_output_project_options: {
+        parameters: {
+            query?: {
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutputProjectOptions"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_annotation_notification_api_list_notices: {
         parameters: {
             query?: {
@@ -10359,7 +10660,7 @@ export interface operations {
             };
         };
     };
-    modules_annotation_notification_api_get_output_config: {
+    modules_annotation_output_api_get_output_config: {
         parameters: {
             query?: never;
             header?: never;
@@ -10426,7 +10727,7 @@ export interface operations {
             };
         };
     };
-    modules_annotation_notification_api_put_output_config: {
+    modules_annotation_output_api_put_output_config: {
         parameters: {
             query?: never;
             header?: never;

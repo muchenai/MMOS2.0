@@ -24,6 +24,8 @@ export function hasBusinessAccess(capabilities: Capabilities, code: string): boo
     case "annotation.view_application":
     case "annotation.view_trial":
     case "annotation.view_project": return capabilities.can_view_projects;
+    case "annotation.view_project_output_configuration": return capabilities.can_view_projects || capabilities.can_edit_projects || capabilities.manage_all_projects;
+    case "annotation.manage_project_output_configuration": return capabilities.can_edit_projects || capabilities.manage_all_projects;
     case "annotation.direct_create_project": return capabilities.can_direct_create_project;
     case "annotation.view_acceptance":
     case "annotation.view_acceptance_history": return capabilities.can_view_projects;

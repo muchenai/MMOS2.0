@@ -6,6 +6,7 @@ import { SystemPage } from "./SystemPage";
 import { PersonalSettingsPage } from "./PersonalSettingsPage";
 import BusinessPages from "../features/projects/BusinessPages";
 import { RequirementsListLoading } from "../features/projects/RequirementListLoading";
+import { hasBusinessAccess } from "../features/projects/permissions";
 import { requirementSection } from "../features/projects/requirementSections";
 
 const SecurityEventsPage = lazy(() =>
@@ -13,6 +14,7 @@ const SecurityEventsPage = lazy(() =>
     default: module.SecurityEventsPage,
   })),
 );
+const OutputPage = lazy(() => import("../features/output/OutputPage"));
 const TodoPage = lazy(() => import("../features/todos/TodoPage"));
 const QuotationPage = lazy(() => import("../features/quotations/QuotationPage"));
 const PermissionManagementPage = lazy(() => import("../features/permissions/PermissionManagementPage").then((module) => ({ default: module.PermissionManagementPage })));
@@ -48,6 +50,10 @@ export function AppRoutes({
   if (/^\/quotations(?:\/|$)/.test(path)) {
     if (!capabilities) return <PageState state={capabilitiesFailed ? "error" : "loading"} />;
     return (capabilities.permissions_mode === "LEGACY" ? capabilities.can_view_projects : capabilities.operations?.["annotation.view_quotation"]) ? <QuotationPage path={path} navigate={navigate} /> : <PageState state="forbidden" />;
+  }
+  if (path === "/outputs") {
+    if (!capabilities) return <PageState state={capabilitiesFailed ? "error" : "loading"} />;
+    return (hasBusinessAccess(capabilities, "annotation.view_project_output_configuration") || hasBusinessAccess(capabilities, "annotation.manage_project_output_configuration")) ? <OutputPage /> : <PageState state="forbidden" />;
   }
   if (path === "/permissions") {
     if (!capabilities) return <PageState state={capabilitiesFailed ? "error" : "loading"} />;

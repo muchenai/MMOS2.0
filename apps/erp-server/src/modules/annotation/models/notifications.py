@@ -40,6 +40,22 @@ class ProjectOutputConfiguration(models.Model):
     updated_by = models.ForeignKey("iam.User", on_delete=models.PROTECT)
     updated_at = models.DateTimeField(auto_now=True)
 
+    kind = models.CharField(max_length=16, default="FEISHU")
+    source_status = models.CharField(max_length=32, default="NEEDS_VALIDATION")
+    logical_source_id = models.CharField(max_length=64, blank=True)
+    locator = models.JSONField(default=dict, blank=True)
+    present_columns = models.JSONField(default=list, blank=True)
+    missing_columns = models.JSONField(default=list, blank=True)
+    file = models.ForeignKey(
+        "integration.FileObject", null=True, blank=True, on_delete=models.PROTECT
+    )
+    file_name = models.CharField(max_length=255, blank=True)
+    file_checksum = models.CharField(max_length=64, blank=True)
+    sheet_name = models.CharField(max_length=255, blank=True)
+    validated_at = models.DateTimeField(null=True, blank=True)
+    validation_token = models.CharField(max_length=64, blank=True)
+    validation_expires_at = models.DateTimeField(null=True, blank=True)
+
     class Meta:
         db_table = "project_output_configuration"
 
@@ -50,6 +66,9 @@ class ProjectOutputConfiguration(models.Model):
 class ProjectOutputConfigurationEvent(models.Model):
     configuration = models.ForeignKey(ProjectOutputConfiguration, on_delete=models.PROTECT)
     actor = models.ForeignKey("iam.User", on_delete=models.PROTECT)
+    before_state = models.JSONField(default=dict, blank=True)
+    after_state = models.JSONField(default=dict, blank=True)
+    source_version = models.PositiveIntegerField(null=True, blank=True)
     before_url = models.URLField(max_length=2000, blank=True)
     after_url = models.URLField(max_length=2000, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)

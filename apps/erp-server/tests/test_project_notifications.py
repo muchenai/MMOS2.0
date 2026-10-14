@@ -31,8 +31,28 @@ def test_pmo_notifications_are_durable_and_reads_are_per_user(ledger_project):  
         notification_list(outsider)
 
 
-def test_output_configuration_validates_source_and_version(ledger_project):  # noqa: F811
+def test_output_configuration_validates_source_and_version(ledger_project, monkeypatch):  # noqa: F811
     actor, project, _ = ledger_project
+    from types import SimpleNamespace
+
+    from modules.annotation.use_cases import output_sources
+
+    monkeypatch.setattr(
+        output_sources.integration,
+        "resolve_project_table_source",
+        lambda url: (
+            SimpleNamespace(kind="BASE", document_id="abc", table_id="tbl1", view_id="")
+            if "feishu.cn" in url
+            else (_ for _ in ()).throw(ValueError("invalid"))
+        ),
+    )
+    monkeypatch.setattr(
+        output_sources.integration,
+        "read_project_table_source",
+        lambda *args, **kw: SimpleNamespace(
+            headers=(), missing_columns=(), complete=True, errors=()
+        ),
+    )
     row = update_output_configuration(
         actor,
         project.pk,

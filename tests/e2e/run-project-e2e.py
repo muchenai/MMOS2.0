@@ -57,7 +57,6 @@ def seed(fixtures):
     from django.contrib.auth.models import Group, Permission
     from django.test import Client
     from django.utils import timezone
-
     from modules.hr.models import EmploymentAssignment, Person
     from modules.iam.models import (
         AuthorizationBinding,
@@ -74,7 +73,10 @@ def seed(fixtures):
     from modules.organization.models import Organization, Position
 
     database = settings.DATABASES["default"]["NAME"]
-    if not re.fullmatch(r"erp_e2e_[0-9a-f]{32}", database) or fixtures.parent.name != database:
+    if (
+        not re.fullmatch(r"erp_e2e_[0-9a-f]{32}", database)
+        or fixtures.parent.name != database
+    ):
         raise RuntimeError("Seeding requires this runner's exact owned database")
 
     # Owned database fixture, not a production bootstrap or an authorization bypass.
@@ -141,6 +143,7 @@ def seed(fixtures):
         "customer_return_operator": ("合成客户退回人员", None),
         "lifecycle_operator": ("合成阶段操作人员", None),
         "ledger_operator": ("合成独立台账人员", None),
+        "output_pa": ("合成产出PA", "ERP Project PM"),
     }
     output = {}
     administrator = None
@@ -237,8 +240,12 @@ def seed(fixtures):
             },
         }
     policy_admin = User.objects.get(pk=output["permission_admin"]["user_id"])
-    pmo_role = RoleProfile.objects.create(group=Group.objects.create(name="合成PMO角色"))
-    initialize_pmo_policy(department_id=department.pk, role_id=pmo_role.pk, actor=policy_admin)
+    pmo_role = RoleProfile.objects.create(
+        group=Group.objects.create(name="合成PMO角色")
+    )
+    initialize_pmo_policy(
+        department_id=department.pk, role_id=pmo_role.pk, actor=policy_admin
+    )
     output["pmo"]["role_id"] = pmo_role.pk
     output["pmo"]["department_id"] = department.pk
     # Historical V1 must be exercised without downgrading a newly created V2 project.
@@ -286,6 +293,37 @@ def seed(fixtures):
         "id": legacy_project.pk,
         "name": legacy_project.project_name,
     }
+    output_requirement = ProjectRequirement.objects.create(
+        name="合成产出来源需求",
+        customer=legacy_customer,
+        status="AVAILABLE",
+        is_legacy=False,
+    )
+    output_project = Project.objects.create(
+        project_code="SYNTH-OUTPUT-SOURCE",
+        project_name="合成产出来源项目",
+        customer=legacy_customer,
+        requirement=output_requirement,
+        pm_id=output["pm1"]["person_id"],
+        pa_id=output["output_pa"]["person_id"],
+        status="OPERATING",
+        is_legacy=False,
+        commercial_workflow_version=2,
+        started_on=timezone.localdate(),
+    )
+    ProjectInitiationRequest.objects.create(
+        project=output_project,
+        requirement=output_requirement,
+        responsible_pm_id=output["pm1"]["person_id"],
+        actor_id=output["pm1"]["user_id"],
+        status="APPROVED",
+        snapshot={"project_name": output_project.project_name},
+    )
+    output["output_source_project"] = {
+        "id": output_project.pk,
+        "name": output_project.project_name,
+        "code": output_project.project_code,
+    }
     # Historical V1 scenarios keep their original domain flow. They never
     # downgrade a project created by today's V2 approval/quotation workflow.
     output["legacy_granular_projects"] = []
@@ -318,7 +356,9 @@ def seed(fixtures):
         output["legacy_granular_projects"].append(project.pk)
     from modules.audit.models import AuditEvent
 
-    AuditEvent.objects.create(action="logout", actor_id=output["retained_recipient"]["user_id"])
+    AuditEvent.objects.create(
+        action="logout", actor_id=output["retained_recipient"]["user_id"]
+    )
     AuditEvent.objects.create(
         action="logout",
         actor_id=output["pm2"]["user_id"],
@@ -343,7 +383,9 @@ def seed(fixtures):
             reason="隔离合成验收切换",
         )
         assert converted["mode"] == "GRANULAR"
-        print("Signed public conversion completed on owned synthetic database", flush=True)
+        print(
+            "Signed public conversion completed on owned synthetic database", flush=True
+        )
     # Credentials stay only in ignored temporary files, never stdout or test traces.
     write_private_json(fixtures, output)
 
@@ -400,7 +442,9 @@ def main(mode, arguments):
                 "SELECT 1 FROM pg_database WHERE datname = %s", [dbname]
             ).fetchone():
                 raise RuntimeError("Refusing an existing database")
-            connection.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(dbname)))
+            connection.execute(
+                sql.SQL("CREATE DATABASE {}").format(sql.Identifier(dbname))
+            )
             owned = True
         print(f"Created isolated database: {dbname}", flush=True)
         os.environ.update(
@@ -432,7 +476,6 @@ def main(mode, arguments):
 
         call_command("migrate", interactive=False, verbosity=0)
         from django.contrib.auth.models import Group, Permission
-
         from modules.iam.models import (
             AuthorizationBinding,
             BusinessPermissionCutover,
@@ -443,13 +486,14 @@ def main(mode, arguments):
         from modules.iam.use_cases.permission_conversion import converter_coverage
 
         assert BusinessPermissionCutover.objects.get(pk=1).mode == "LEGACY"
-        assert len(BUSINESS_CATALOG) == 98
+        assert len(BUSINESS_CATALOG) == 99
         coverage = converter_coverage()
         assert not coverage["missing_operations"]
         assert len(coverage["implemented_operations"]) == 86
         # 查询已经接入，仍必须显式授权，不能加入历史权限自动转换。
         assert "integration.view_approval_events" in coverage["manual_only_operations"]
         assert set(coverage["manual_only_operations"]) == {
+            "annotation.view_project_output_configuration",
             "organization.view_companies",
             "organization.create_company",
             "organization.edit_company",
@@ -489,7 +533,7 @@ def main(mode, arguments):
             == 0
         )
         print(
-            "Fresh migrated origin: default LEGACY, exact catalog 98 (12 manual-only, 2 pending), "
+            "Fresh migrated origin: default LEGACY, exact catalog 99 (13 manual-only, 2 pending), "
             "no generated roles/bindings/scopes",
             flush=True,
         )
@@ -547,7 +591,9 @@ def main(mode, arguments):
                     [dbname],
                 ).fetchone() == (True,)
                 connection.execute(
-                    sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(dbname))
+                    sql.SQL("DROP DATABASE {} WITH (FORCE)").format(
+                        sql.Identifier(dbname)
+                    )
                 )
                 assert not connection.execute(
                     "SELECT 1 FROM pg_database WHERE datname = %s", [dbname]
@@ -570,7 +616,9 @@ def run_modes(arguments):
         finally:
             if child.poll() is None:
                 # Ask this exact child runner to enter its credential/database finally block.
-                child.send_signal(signal.CTRL_BREAK_EVENT if os.name == "nt" else signal.SIGTERM)
+                child.send_signal(
+                    signal.CTRL_BREAK_EVENT if os.name == "nt" else signal.SIGTERM
+                )
                 child.wait(timeout=30)
     return next((result for result in results if result), 0)
 

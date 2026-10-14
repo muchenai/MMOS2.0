@@ -1,0 +1,286 @@
+import pytest
+
+from modules.integration import services
+
+
+def test_invalid_url_does_not_call_upstream():
+    with pytest.raises(ValueError):
+        services.resolve_project_table_source("https://evil.example/sheets/abc?sheet=s1")
+
+
+def test_missing_columns_are_snapshot_metadata():
+    from modules.integration.dto.project_tables import ProjectTableSnapshot
+
+    snapshot = ProjectTableSnapshot(("工号",), (), True, "SCHEMA", ())
+    assert "有效产出量" in snapshot.missing_columns
+
+
+def test_schema_only_uses_header_only(monkeypatch):
+    from modules.integration.dto.project_tables import ProjectTableLocator
+    from modules.integration.feishu.table_client import FeishuTableClient
+
+    calls = []
+
+    def fake(self, path, params=None):
+        calls.append((path, params))
+        if path.endswith("/sheets/query"):
+            return {
+                "sheets": [
+                    {"sheet_id": "s1", "grid_properties": {"row_count": 100, "column_count": 2}}
+                ]
+            }
+        return {"valueRange": {"values": [["工号", "日期"]]}}
+
+    monkeypatch.setattr(FeishuTableClient, "get", fake)
+    result = services.read_project_table_source(
+        ProjectTableLocator("SHEETS", "abc", "s1"), schema_only=True
+    )
+    assert result.headers == ("工号", "日期")
+    assert result.rows == ()
+    assert calls[-1][0].endswith("s1%21A1%3AB1")
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://tenant.feishu.cn/sheets/abc",
+        "https://tenant.feishu.cn/base/abc?table=t1",
+        "https://tenant.feishu.cn.evil.example/sheets/abc?sheet=s1",
+        "https://user@tenant.feishu.cn/sheets/abc?sheet=s1",
+        "http://tenant.feishu.cn/sheets/abc?sheet=s1",
+        "https://tenant.feishu.cn/sheets/abc?sheet=s1&sheet=s2",
+    ],
+)
+def test_rejects_invalid_or_unselected_sources(url):
+    with pytest.raises(ValueError):
+        services.resolve_project_table_source(url)
+
+
+@pytest.mark.parametrize("wiki", [False, True])
+def test_resolves_sheet_membership(monkeypatch, wiki):
+    from modules.integration.feishu.table_client import FeishuTableClient
+
+    def fake(self, path, params=None):
+        if path == "wiki/v2/spaces/get_node":
+            return {"node": {"obj_type": "sheet", "obj_token": "abc"}}
+        return {"sheets": [{"sheet_id": "s1"}]}
+
+    monkeypatch.setattr(FeishuTableClient, "get", fake)
+    source = "wiki/node" if wiki else "sheets/abc"
+    result = services.resolve_project_table_source(f"https://tenant.feishu.cn/{source}?sheet=s1")
+    assert (result.kind, result.document_id, result.table_id) == ("SHEETS", "abc", "s1")
+
+
+def test_base_view_must_have_unique_parent(monkeypatch):
+    from modules.integration.feishu.table_client import FeishuTableClient
+
+    def fake(self, path, params=None):
+        if path.endswith("/views"):
+            return [{"view_id": "v1"}]
+        return [{"table_id": "t1"}, {"table_id": "t2"}]
+
+    monkeypatch.setattr(FeishuTableClient, "pages", fake)
+    with pytest.raises(ValueError, match="ambiguous_source"):
+        services.resolve_project_table_source("https://tenant.feishu.cn/base/abc?view=v1")
+
+
+def test_base_schema_never_reads_records(monkeypatch):
+    from modules.integration.dto.project_tables import ProjectTableLocator
+    from modules.integration.feishu.table_client import FeishuTableClient
+
+    def fake(self, path, params=None):
+        if path.endswith("/tables"):
+            return [{"table_id": "t1"}]
+        if path.endswith("/views"):
+            return [{"view_id": "v1"}]
+        if path.endswith("/fields"):
+            return [{"field_name": "工号"}]
+        raise AssertionError("records fetched")
+
+    monkeypatch.setattr(FeishuTableClient, "pages", fake)
+    snapshot = services.read_project_table_source(
+        ProjectTableLocator("BASE", "abc", "t1", "v1"), schema_only=True
+    )
+    assert snapshot.headers == ("工号",)
+
+
+def test_csv_preserves_employee_text_and_missing_values(monkeypatch):
+    from io import BytesIO
+
+    from modules.integration.use_cases import project_tables
+
+    monkeypatch.setattr(
+        project_tables.default_storage, "open", lambda *args: BytesIO("工号,日期\n0001,\n".encode())
+    )
+    snapshot = services.inspect_project_output_file("key", "source.csv")
+    assert snapshot.rows[0].values["工号"] == "0001"
+    assert "产出量" not in snapshot.rows[0].values
+
+
+@pytest.mark.parametrize("contents", [b"name\n=cmd()", b"name\n\x00bad", b"\xff"])
+def test_rejects_active_or_invalid_csv(monkeypatch, contents):
+    from io import BytesIO
+
+    from modules.integration.use_cases import project_tables
+
+    monkeypatch.setattr(project_tables.default_storage, "open", lambda *args: BytesIO(contents))
+    with pytest.raises(ValueError, match="invalid_output_file"):
+        services.inspect_project_output_file("key", "source.csv")
+
+
+def test_xlsx_multiple_populated_sheets_require_selection(monkeypatch):
+    from io import BytesIO
+
+    from openpyxl import Workbook
+
+    from modules.integration.use_cases import project_tables
+
+    book = Workbook()
+    book.active.append(["工号"])
+    book.active.append(["0001"])
+    book.create_sheet("other").append(["姓名"])
+    stream = BytesIO()
+    book.save(stream)
+    monkeypatch.setattr(
+        project_tables.default_storage, "open", lambda *args: BytesIO(stream.getvalue())
+    )
+    with pytest.raises(ValueError, match="worksheet_selection_required"):
+        services.inspect_project_output_file("key", "source.xlsx")
+    assert (
+        services.inspect_project_output_file("key", "source.xlsx", "Sheet").rows[0].values["工号"]
+        == "0001"
+    )
+
+
+def test_explicit_base_table_and_view_membership(monkeypatch):
+    from modules.integration.feishu.table_client import FeishuTableClient
+
+    def fake(self, path, params=None):
+        if path.endswith("/tables"):
+            return [{"table_id": "t1"}]
+        return [{"view_id": "v1"}]
+
+    monkeypatch.setattr(FeishuTableClient, "pages", fake)
+    locator = services.resolve_project_table_source(
+        "https://tenant.feishu.cn/base/abc?table=t1&view=v1"
+    )
+    assert (locator.kind, locator.table_id, locator.view_id) == ("BASE", "t1", "v1")
+    with pytest.raises(ValueError, match="view_not_found"):
+        services.resolve_project_table_source("https://tenant.feishu.cn/base/abc?table=t1&view=v2")
+
+
+def test_pagination_repeated_cursor_fails_closed(monkeypatch):
+    from modules.integration.feishu.table_client import FeishuTableClient
+
+    monkeypatch.setattr(
+        FeishuTableClient,
+        "get",
+        lambda *args: {"items": [], "has_more": True, "page_token": "repeat"},
+    )
+    with pytest.raises(ValueError, match="incomplete_pagination"):
+        FeishuTableClient().pages("bitable/v1/apps/abc/tables")
+
+
+def test_snapshot_rows_are_recursively_read_only():
+    from modules.integration.dto.project_tables import ProjectTableRow
+
+    row = ProjectTableRow("rec1", {"关联": [{"id": "other"}]})
+    with pytest.raises(TypeError):
+        row.values["关联"][0]["id"] = "changed"
+
+
+def test_xlsx_uncached_formula_remains_null(monkeypatch):
+    from io import BytesIO
+
+    from openpyxl import Workbook
+
+    from modules.integration.use_cases import project_tables
+
+    book = Workbook()
+    book.active.append(["工号"])
+    book.active.append(["=1+1"])
+    stream = BytesIO()
+    book.save(stream)
+    monkeypatch.setattr(
+        project_tables.default_storage, "open", lambda *args: BytesIO(stream.getvalue())
+    )
+    snapshot = services.inspect_project_output_file("key", "source.xlsx")
+    assert snapshot.rows == ()
+
+
+@pytest.mark.parametrize(
+    "domain", ["tenant.larkoffice.com", "tenant.larksuite.com", "tenant.feishu.cn"]
+)
+def test_official_lark_domains(monkeypatch, domain):
+    from modules.integration.feishu.table_client import FeishuTableClient
+
+    monkeypatch.setattr(FeishuTableClient, "get", lambda *args: {"sheets": [{"sheet_id": "s1"}]})
+    assert (
+        services.resolve_project_table_source(f"https://{domain}/sheets/abc?sheet=s1").table_id
+        == "s1"
+    )
+
+
+def test_blank_header_positions_are_skipped_without_shifting_values(monkeypatch):
+    from io import BytesIO
+
+    from modules.integration.use_cases import project_tables
+
+    monkeypatch.setattr(
+        project_tables.default_storage,
+        "open",
+        lambda *args: BytesIO("工号,,产出量,\n0001,ignored,5,\n".encode()),
+    )
+    snapshot = services.inspect_project_output_file("key", "source.csv")
+    assert snapshot.headers == ("工号", "产出量")
+    assert dict(snapshot.rows[0].values) == {"工号": "0001", "产出量": "5"}
+
+
+@pytest.mark.parametrize("schema_only", [True, False])
+@pytest.mark.parametrize(
+    "value_range",
+    [
+        None,
+        [],
+        "not-object",
+        {},
+        {"values": None},
+        {"values": {}},
+        {"values": "not-array"},
+        {"values": [None]},
+        {"values": [7]},
+        {"values": [{"工号": "bad row object", "日期": "bad row object"}]},
+        {"values": ["工号"]},
+        {"values": [[{"name": "工号"}]]},
+        {"values": [[["工号"]]]},
+        {"values": [["工号"], {"工号": "0001"}]},
+        {"values": [["工号"], [{"bad": "nested body"}]]},
+    ],
+)
+def test_malformed_sheets_values_fail_closed(monkeypatch, schema_only, value_range):
+    from modules.integration.dto.project_tables import ProjectTableLocator, ProjectTableSourceError
+    from modules.integration.feishu.table_client import FeishuTableClient
+
+    def fake(self, path, params=None):
+        if path.endswith("/sheets/query"):
+            return {
+                "sheets": [
+                    {"sheet_id": "s1", "grid_properties": {"row_count": 2, "column_count": 2}}
+                ]
+            }
+        return {"valueRange": value_range}
+
+    monkeypatch.setattr(FeishuTableClient, "get", fake)
+    with pytest.raises(ProjectTableSourceError, match="^upstream_invalid$"):
+        services.read_project_table_source(
+            ProjectTableLocator("SHEETS", "abc", "s1"), schema_only=schema_only
+        )
+
+
+@pytest.mark.parametrize("values", [None, {}, "", [["工号"], 5], [[{"工号": "nested"}]]])
+def test_snapshot_rejects_invalid_outer_or_inner_shapes(values):
+    from modules.integration.dto.project_tables import ProjectTableSourceError
+    from modules.integration.use_cases.project_tables import _snapshot
+
+    with pytest.raises(ProjectTableSourceError, match="^upstream_invalid$"):
+        _snapshot(values, "SCHEMA")

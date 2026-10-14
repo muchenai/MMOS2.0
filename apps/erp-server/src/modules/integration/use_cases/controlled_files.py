@@ -17,7 +17,7 @@ from modules.audit.services import record_business_operation
 from ..models import FileObject
 from .file_validation import validate_upload
 
-PURPOSES = {"EVIDENCE", "ACCEPTANCE", "PROFIT"}
+PURPOSES = {"EVIDENCE", "ACCEPTANCE", "PROFIT", "OUTPUT"}
 logger = logging.getLogger(__name__)
 
 
@@ -46,7 +46,11 @@ def upload_file(actor, project_id, purpose, upload):
     _project(actor, project_id, purpose=purpose, write=True)
     if purpose not in PURPOSES:
         raise HttpError(422, "文件用途不合法")
+    if purpose == "OUTPUT" and PurePath(upload.name).suffix.lower() not in {".csv", ".xlsx"}:
+        raise HttpError(422, "产出文件必须为 CSV 或 XLSX")
     data, content_type, extension = validate_upload(upload)
+    if purpose != "OUTPUT" and extension == ".csv":
+        raise HttpError(422, "CSV 仅允许用于产出文件")
     if purpose == "EVIDENCE" and not content_type.startswith("image/"):
         raise HttpError(422, "验收截图必须为图片")
     name = PurePath(upload.name.replace("\\", "/")).name[:255]

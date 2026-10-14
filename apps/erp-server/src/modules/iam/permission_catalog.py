@@ -429,6 +429,13 @@ BUSINESS_CATALOG = {
     for code, definition in BUSINESS_CATALOG.items()
 }
 
+# Output access owns its PM/PA scope and deliberately has no project-read dependency.
+BUSINESS_CATALOG["annotation.view_project_output_configuration"] = PermissionDefinition(
+    "查看产出配置", "output_configuration", "view", ("self", "all"), "integrated"
+)
+SETTLEMENT_READ_DEPENDENCIES["annotation.view_project_output_configuration"] = ()
+SETTLEMENT_READ_DEPENDENCIES["annotation.manage_project_output_configuration"] = ()
+
 PERMISSION_CATALOG = {
     "annotation.view_settlement": PermissionDefinition(
         "查看开票回款进度（历史）",

@@ -11,6 +11,7 @@ from .delivery_api import router as delivery_router
 from .execution_recruitment_api import router as execution_recruitment_router
 from .models import TrialStatus
 from .notification_api import router as notification_router
+from .output_api import router as output_router
 from .personnel_schemas import ProjectPersonnelOut
 from .project_status import ProjectStatus
 from .quotation_api import router as quotation_router
@@ -65,6 +66,7 @@ router.add_router("", settlement_router)
 router.add_router("", delivery_router)
 router.add_router("", quotation_router)
 router.add_router("", notification_router)
+router.add_router("", output_router)
 router.add_router("", execution_recruitment_router)
 
 
