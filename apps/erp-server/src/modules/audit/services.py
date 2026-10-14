@@ -318,6 +318,7 @@ BUSINESS_ACTIONS = {
     "authorization.pmo_initialized",
     "application.direct_initiated",
     "authorization.changed",
+    "authorization.deleted",
     "person.created",
     "person.updated",
     "department.created",
