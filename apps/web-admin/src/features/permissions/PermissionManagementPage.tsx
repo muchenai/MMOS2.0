@@ -12,6 +12,7 @@ import { EnumTag } from "../../shared/presentation/EnumTag";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { PermissionCatalog } from "./PermissionGroups";
 import { AuthorizationBindings } from "./AuthorizationBindings";
+import { PermissionDeleteDialog } from "./PermissionDeleteDialog";
 
 function namedConfiguration(value: unknown, names: Record<string, string>): unknown {
   if (Array.isArray(value)) return value.map((item) => namedConfiguration(item, names));
@@ -58,8 +59,12 @@ function PersonQuery({ data }: { data: State }) {
 export function PermissionManagementPage({ canManage, permissionsMode }: { canManage: boolean; permissionsMode?: Schema["Capabilities"]["permissions_mode"] }) {
   const state = useResource(permissionApi.state);
   const [editor, setEditor] = useState<Change>();
+  const [deletion, setDeletion] = useState<State["bindings"][number]>();
+  const [activeTab, setActiveTab] = useState("roles");
+  const [success, setSuccess] = useState("");
   const [event, setEvent] = useState<State["events"][number]>();
   if (editor && !canManage) setEditor(undefined);
+  if (deletion && !canManage) setDeletion(undefined);
   const data = state.data;
   const create = (kind: Change["kind"]): Change => ({ kind, reason: "", name: "", description: "", include_descendants: false, is_active: true, permission_codes: [], scopes: [], target_type: "person", effect: "allow" });
   const roleDraft = (row: State["roles"][number]): Change => ({ ...create("role"), id: row.id, name: row.name, description: row.description, is_active: row.is_active, permission_codes: row.permission_codes });
@@ -67,7 +72,8 @@ export function PermissionManagementPage({ canManage, permissionsMode }: { canMa
   return <EntityListPage title="权限管理">
     <Alert type="info" title={permissionsMode === "GRANULAR" ? "当前环境：GRANULAR · 已使用细粒度业务权限" : permissionsMode === "LEGACY" ? "当前环境：LEGACY · 仍使用兼容业务权限" : "当前权限模式尚未读取"} description="目录中的“已接入”表示该动作已实现；是否生效以当前环境模式为准。新权限默认未选中。" style={{ marginBottom: 16 }} />
     {data?.notice && <Alert type="info" title={data.notice} style={{ marginBottom: 16 }} />}
-    {!data ? <ResourceState error={state.error} reload={state.reload} /> : <Tabs items={[
+    {success && <Alert type="success" showIcon title={success} closable onClose={() => setSuccess("")} style={{ marginBottom: 16 }} />}
+    {!data ? <ResourceState error={state.error} reload={state.reload} /> : <Tabs activeKey={activeTab} onChange={setActiveTab} items={[
       { key: "roles", label: "角色管理", children: <>
         {canManage && <Button type="primary" onClick={() => setEditor(create("role"))}>新建角色</Button>}
         <Table rowKey="id" dataSource={data.roles} columns={[
@@ -80,7 +86,7 @@ export function PermissionManagementPage({ canManage, permissionsMode }: { canMa
       </> },
       { key: "bindings", label: "授权管理", children: <>
         {canManage && <Space><Button type="primary" onClick={() => setEditor(create("binding"))}>新增授权</Button><Button onClick={() => setEditor(create("exception"))}>人员额外授予 / 禁止</Button></Space>}
-        <AuthorizationBindings data={data} canManage={canManage} onEdit={setEditor} />
+        <AuthorizationBindings data={data} canManage={canManage} onEdit={setEditor} onDelete={setDeletion} />
       </> },
       { key: "people", label: "人员权限查询", children: <PersonQuery data={data} /> },
       { key: "catalog", label: "权限目录", children: <>
@@ -88,8 +94,10 @@ export function PermissionManagementPage({ canManage, permissionsMode }: { canMa
         <PermissionCatalog permissions={data.catalog} />
       </> },
       { key: "events", label: "变更记录", children: <AuthorizationHistory kind="events" onEvent={setEvent} /> },
+      { key: "archives", label: "已删除授权", children: <><Alert type="info" showIcon title="已删除授权永久归档，仅供查看，不支持恢复或修改。" /><AuthorizationHistory kind="archives" onEvent={setEvent} /></> },
     ]} />}
     {editor && data && canManage && <PermissionEditor initial={editor} data={data} onClose={() => setEditor(undefined)} onSaved={() => { setEditor(undefined); state.reload(); }} onDenied={(error) => { setEditor(undefined); state.deny(error); }} />}
-    <Modal open={Boolean(event)} title="授权变更详情" onCancel={() => setEvent(undefined)} footer={null}><Typography.Title level={5}>变更前</Typography.Title><pre style={{ whiteSpace: "pre-wrap" }}>{JSON.stringify(namedConfiguration(event?.before, event?.person_names ?? {}), null, 2)}</pre><Typography.Title level={5}>变更后</Typography.Title><pre style={{ whiteSpace: "pre-wrap" }}>{JSON.stringify(namedConfiguration(event?.after, event?.person_names ?? {}), null, 2)}</pre></Modal>
+    {deletion && data && canManage && <PermissionDeleteDialog initial={deletion} data={data} onClose={() => setDeletion(undefined)} onSaved={() => { setDeletion(undefined); setSuccess("授权已撤销并永久归档"); state.reload(); }} onDenied={(error) => { setDeletion(undefined); state.deny(error); }} />}
+    <Modal open={Boolean(event)} title={event?.action === "authorization.deleted" ? "已删除授权原始配置" : "授权变更详情"} onCancel={() => setEvent(undefined)} footer={null}><Typography.Title level={5}>变更前</Typography.Title><pre style={{ whiteSpace: "pre-wrap" }}>{JSON.stringify(event?.action === "authorization.deleted" ? event.before : namedConfiguration(event?.before, event?.person_names ?? {}), null, 2)}</pre><Typography.Title level={5}>变更后</Typography.Title><pre style={{ whiteSpace: "pre-wrap" }}>{JSON.stringify(event?.action === "authorization.deleted" ? event.after : namedConfiguration(event?.after, event?.person_names ?? {}), null, 2)}</pre></Modal>
   </EntityListPage>;
 }

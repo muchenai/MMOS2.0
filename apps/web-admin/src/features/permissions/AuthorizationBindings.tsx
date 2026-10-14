@@ -22,8 +22,8 @@ function groupRecords(rows: Record[]): Group[] {
   return [...groups.values()];
 }
 
-export function AuthorizationBindings({ data, canManage, onEdit }: {
-  data: State; canManage: boolean; onEdit: (record: Change) => void;
+export function AuthorizationBindings({ data, canManage, onEdit, onDelete }: {
+  data: State; canManage: boolean; onEdit: (record: Change) => void; onDelete: (record: Record) => void;
 }) {
   const [source, setSource] = useState("current");
   const [search, setSearch] = useState("");
@@ -55,7 +55,7 @@ export function AuthorizationBindings({ data, canManage, onEdit }: {
       { title: "变更原因", dataIndex: "reason" },
       { title: "操作", render: (_, row) => row.is_legacy_source
         ? <Typography.Text type="secondary">历史来源只读</Typography.Text>
-        : canManage ? <Button onClick={() => onEdit(row)}>管理授权</Button> : "只读" },
+        : canManage ? <Space wrap><Button onClick={() => onEdit(row)}>管理授权</Button><Button danger onClick={() => onDelete(row)}>删除授权</Button></Space> : "只读" },
     ]} />;
 
   return <>
