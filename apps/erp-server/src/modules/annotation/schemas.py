@@ -37,6 +37,7 @@ class Capabilities(Schema):
 class CustomerInput(StrictSchema):
     customer_name: NonEmpty = Field(max_length=200)
     status: Literal["ACTIVE", "INACTIVE"] = "ACTIVE"
+    requires_quotation_signing: bool | None = None
 
 
 class CustomerCreate(StrictSchema):
@@ -44,6 +45,7 @@ class CustomerCreate(StrictSchema):
     customer_code: NonEmpty | None = Field(default=None, max_length=64)
     project_prefix: str | None = Field(default=None, pattern=r"^[A-Z][A-Z0-9]{0,15}$")
     status: Literal["ACTIVE", "INACTIVE"] = "ACTIVE"
+    requires_quotation_signing: bool = False
 
 
 class CustomerOut(Schema):
@@ -52,6 +54,7 @@ class CustomerOut(Schema):
     customer_name: str
     project_prefix: str | None
     status: str
+    requires_quotation_signing: bool = False
 
 
 class CustomerPage(Schema):
@@ -425,7 +428,23 @@ class ProjectStageHistory(Schema):
     to_status: str
 
 
+class ProjectSigningSummary(Schema):
+    state: Literal["CONFIRMED", "PENDING", "HISTORICAL", "NOT_REQUIRED"]
+    quote_id: int | None
+    quote_round: int | None
+    latest_quote_status: str | None
+    has_newer_quote: bool
+    aidp_project_id: str
+    aidp_subproject_id: str
+    signing_confirmation_result: str
+    signing_confirmed_at: datetime | None
+    signing_file_id: int | None
+    signing_file_name: str
+    signing_file_content_type: str
+
+
 class ProjectOut(Schema):
+    signing_summary: ProjectSigningSummary | None = None
     execution_plan: str = ""
     terminal: str = ""
     customer_manager: str = ""

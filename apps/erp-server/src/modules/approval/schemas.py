@@ -4,13 +4,14 @@ from typing import Annotated, Literal
 from ninja import Schema
 from pydantic import Field
 
-from erp_server.business import PositiveId, StrictSchema
+from erp_server.business import PositiveId
+from modules.annotation.types import QuotationSigningInput
 
 Offset = Annotated[int, Field(ge=0)]
 Limit = Annotated[int, Field(ge=1, le=100)]
 
 
-class TodoReview(StrictSchema):
+class TodoReview(QuotationSigningInput):
     version: PositiveId
     decision: Literal["APPROVE", "RETURN"]
     reason: str = Field(default="", max_length=1000)

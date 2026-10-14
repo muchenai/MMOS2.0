@@ -7,6 +7,7 @@ class Customer(models.Model):
     customer_id = models.BigAutoField(primary_key=True)
     customer_code = models.CharField(max_length=64, unique=True)
     customer_name = models.CharField(max_length=200)
+    requires_quotation_signing = models.BooleanField(default=False)
     project_prefix = models.CharField(max_length=16, unique=True, null=True, blank=True)
     status = models.CharField(max_length=16, default="ACTIVE")
     created_at = models.DateTimeField(auto_now_add=True)

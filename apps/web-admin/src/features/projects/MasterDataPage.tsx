@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Alert, Button, Form, Input, Modal, Space, Table } from "antd";
+import { Alert, Button, Checkbox, Form, Input, Modal, Space, Table } from "antd";
 import { EntityListPage, FilterPanel, clickableRow } from "@mmos/ui";
 import { api, type Capabilities, type Schema } from "./api";
 import { EMPTY_CAPABILITIES, hasBusinessAccess } from "./permissions";
@@ -62,7 +62,7 @@ function MasterForm({
     <Form
       layout="vertical"
       preserve={false}
-      initialValues={row?.values ?? { status: "ACTIVE" }}
+      initialValues={row?.values ?? { status: "ACTIVE", requires_quotation_signing: false }}
       onFinish={(values: MasterValues) =>
         void mutation.run(async () => {
           if (people) {
@@ -73,10 +73,12 @@ function MasterForm({
             return api.createCustomer({
               customer_name: values.customer_name,
               status: values.status,
+              requires_quotation_signing: values.requires_quotation_signing ?? false,
             });
           return api.updateCustomer(row.id, {
             customer_name: values.customer_name,
             status: values.status,
+            requires_quotation_signing: values.requires_quotation_signing ?? false,
           });
         }, onSaved)
       }
@@ -104,6 +106,7 @@ function MasterForm({
       {people && row && <Form.Item label="当前职位"><Input aria-label="当前职位" value={row.positionName ?? "未分配"} disabled /></Form.Item>}
       {people && row && <Form.Item label="在职状态"><Input aria-label="在职状态" value={employmentStatusLabel(row.employmentStatus)} disabled /></Form.Item>}
       <FieldInputs fields={people ? row ? category === "status" ? personFields.slice(2) : personFields.slice(0, 2) : canSetStatus ? personFields : personFields.slice(0, 2) : customerFields} />
+      {!people && <Form.Item name="requires_quotation_signing" valuePropName="checked" extra="启用后，待审核报价通过前须填写确认结果、北京时间及真实签单附件；不修改历史已通过报价。"><Checkbox>报价通过前必须完成签单确认</Checkbox></Form.Item>}
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
       <Space>
         <Button type="primary" htmlType="submit" loading={mutation.pending}>
@@ -166,6 +169,7 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
           id: row.customer_id,
           values: {
             customer_name: row.customer_name,
+            requires_quotation_signing: row.requires_quotation_signing ?? false,
             status: row.status as "ACTIVE" | "INACTIVE",
           },
           code: row.customer_code,

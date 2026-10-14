@@ -8,12 +8,14 @@ import type { Schema } from "../projects/api";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { quotationApi, type QuoteStage } from "./api";
-import { QuotationDetailPage } from "./QuotationDrawer";
+import { QuotationDetailPage, QuotationHistoryPage } from "./QuotationDrawer";
 import { QuotationEntryPage } from "./QuotationEntryPage";
 import "./quotations.css";
 
 export default function QuotationPage({ path, navigate }: { path: string; navigate: (path: string, options?: { replace?: boolean }) => void }) {
   const [filters, setFilters] = useState({ stage: "ALL" as QuoteStage, search: "", page: 1 });
+  const history = /^\/quotations\/(\d+)\/history\/(\d+)$/.exec(path);
+  if (history) return <QuotationHistoryPage key={path} projectId={Number(history[1])} quoteId={Number(history[2])} onClose={() => navigate(`/projects/${history[1]}/signing`)} />;
   const entry = /^\/quotations\/(\d+)\/edit$/.exec(path);
   if (entry) return <QuotationEntryPage key={entry[1]} projectId={Number(entry[1])} navigate={navigate} />;
   const match = /^\/quotations\/(\d+)$/.exec(path);

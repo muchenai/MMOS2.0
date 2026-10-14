@@ -257,6 +257,21 @@ def quotation_result(
         "theoretical_output": quote.theoretical_output,
         "profit_file_id": quote.profit_file_id,
         "profit_url": quote.profit_url,
+        "requires_signing_confirmation": (
+            project.customer.requires_quotation_signing
+            if quote.status == "SUBMITTED"
+            else bool(quote.signing_required_at_review)
+        ),
+        "signing_required_at_review": quote.signing_required_at_review,
+        "aidp_project_id": quote.aidp_project_id,
+        "aidp_subproject_id": quote.aidp_subproject_id,
+        "signing_confirmation_result": quote.signing_confirmation_result,
+        "signing_confirmed_at": quote.signing_confirmed_at,
+        "signing_file_id": quote.signing_file_id,
+        "signing_file_name": quote.signing_file.original_name if quote.signing_file_id else "",
+        "signing_file_content_type": quote.signing_file.content_type
+        if quote.signing_file_id
+        else "",
         "created_by_id": quote.created_by_id,
         "submitted_by_id": quote.submitted_by_id,
         "submitted_at": quote.submitted_at,

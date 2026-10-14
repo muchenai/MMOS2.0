@@ -1,13 +1,13 @@
 export const defaultProjectColumnKeys = [
   "project_code", "project_name", "customer_name", "pm_name", "business_type",
-  "status", "confidentiality_level", "risk_level", "started_on", "ended_on", "phase",
+  "status", "signing_summary", "confidentiality_level", "risk_level", "started_on", "ended_on", "phase",
   "acceptance_summary", "invoice_status", "receipt_status", "overdue_amount",
 ] as const;
 
 export type ProjectColumnKey = (typeof defaultProjectColumnKeys)[number];
 
 const required = new Set<ProjectColumnKey>(["project_code", "project_name"]);
-const storageKey = (userId: number) => `erp.project-columns.v1.${userId}`;
+const storageKey = (userId: number) => `erp.project-columns.v2.${userId}`;
 
 function normalize(keys: readonly string[]): ProjectColumnKey[] {
   const selected = new Set(keys);
@@ -16,9 +16,10 @@ function normalize(keys: readonly string[]): ProjectColumnKey[] {
 
 export function readProjectColumns(userId: number): ProjectColumnKey[] {
   try {
-    const stored: unknown = JSON.parse(localStorage.getItem(storageKey(userId)) ?? "null");
+    const current = localStorage.getItem(storageKey(userId));
+    const stored: unknown = JSON.parse(current ?? localStorage.getItem(`erp.project-columns.v1.${userId}`) ?? "null");
     return Array.isArray(stored) && stored.every((item) => typeof item === "string")
-      ? normalize(stored)
+      ? normalize(current === null ? [...stored, "signing_summary"] : stored)
       : [...defaultProjectColumnKeys];
   } catch {
     return [...defaultProjectColumnKeys];

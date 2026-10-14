@@ -3,7 +3,7 @@ import { Alert, Button, Space } from "antd";
 import { erpApi } from "../api/client";
 import { result } from "../../features/projects/api";
 
-type Purpose = "PROFIT" | "EVIDENCE" | "ACCEPTANCE";
+type Purpose = "PROFIT" | "EVIDENCE" | "ACCEPTANCE" | "SIGNING";
 
 export function ControlledFileUpload({ projectId, purpose, value, originalName, onChange, disabled = false, onPendingChange }: {
   projectId: number;
@@ -18,7 +18,7 @@ export function ControlledFileUpload({ projectId, purpose, value, originalName, 
   const [error, setError] = useState("");
   const input = useRef<HTMLInputElement>(null);
   const [uploadedName, setUploadedName] = useState<{ id: number; name: string }>();
-  const filename = uploadedName?.id === value ? uploadedName.name : originalName;
+  const filename = uploadedName && uploadedName.id === value ? uploadedName.name : originalName;
   const upload = async (file: File) => {
     if (pending) return;
     if (purpose === "EVIDENCE" && file.size > 2 * 1024 * 1024) { setError("验收依据截图不能超过 2MB"); return; }

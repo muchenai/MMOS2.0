@@ -81,6 +81,10 @@
 .pd-field dt { display: flex; align-items: center; gap: 6px; font-size: 12px; line-height: 1.6; color: var(--pd-muted); margin-bottom: 6px; }
 .pd-field dd { margin: 0; color: var(--pd-ink); font-size: 13px; line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; }
 .pd-field--wide dd { line-height: 1.9; }
+.pd-signing-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 12px; }
+.pd-field-groups--single .pd-signing-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pd-signing-source.ant-btn { margin: 12px 0 20px; padding-inline: 0; }
+.pd-signing .ant-typography { overflow-wrap: anywhere; }
 .pd-field .ant-btn-link { height: auto; padding: 0; font-size: 13px; white-space: normal; text-align: left; justify-content: flex-start; max-width: 100%; }
 .pd-field .ant-btn-link > span:not(.ant-btn-icon) { white-space: normal; overflow-wrap: anywhere; min-width: 0; }
 .pd-person-icon { display: inline-flex; align-items: center; justify-content: center; color: var(--pd-accent); background: var(--pd-tint); width: 26px; height: 26px; border-radius: 50%; }
@@ -112,6 +116,7 @@
   .pd-field-groups--single .pd-field-grid, .pd-field-group--wide .pd-field-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 520px) {
+  .pd-field-groups--single .pd-signing-fields { grid-template-columns: minmax(0, 1fr); }
   .pd-screen h1 { font-size: 21px; }
   .pd-hero, .pd-process, .pd-details { padding: 16px; }
   .pd-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }

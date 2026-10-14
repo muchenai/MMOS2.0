@@ -109,6 +109,7 @@ it("creates a customer in a dialog without asking for generated identifiers", as
   fireEvent.click(await screen.findByRole("button", { name: "新建客户" }));
   const dialog = screen.getByRole("dialog", { name: "新建客户" });
   expect(dialog).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("checkbox", { name: "报价通过前必须完成签单确认" }));
   expect(screen.queryByRole("textbox", { name: "客户编码" })).not.toBeInTheDocument();
   expect(screen.queryByRole("textbox", { name: "项目编号前缀" })).not.toBeInTheDocument();
   fireEvent.change(screen.getByRole("textbox", { name: "客户名称" }), {
@@ -119,7 +120,7 @@ it("creates a customer in a dialog without asking for generated identifiers", as
   await waitFor(() =>
     expect(post).toHaveBeenCalledWith(
       "/api/v1/annotation-projects/customers",
-      expect.objectContaining({ body: { customer_name: "新客户", status: "ACTIVE" } }),
+      expect.objectContaining({ body: { customer_name: "新客户", status: "ACTIVE", requires_quotation_signing: true } }),
     ),
   );
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "新建客户" })).not.toBeInTheDocument());
@@ -133,6 +134,7 @@ it("manages a customer with disabled identifiers and updates only editable field
         customer_id: 1,
         customer_code: "KH000001",
         customer_name: "原客户",
+        requires_quotation_signing: true,
         project_prefix: "C0001",
         status: "ACTIVE",
       }],
@@ -158,6 +160,7 @@ it("manages a customer with disabled identifiers and updates only editable field
   fireEvent.click(await screen.findByRole("button", { name: "管理客户" }));
   const dialog = screen.getByRole("dialog", { name: "管理客户" });
   expect(dialog).toBeInTheDocument();
+  expect(screen.getByRole("checkbox", { name: "报价通过前必须完成签单确认" })).toBeChecked();
   expect(screen.getByRole("textbox", { name: "客户编码" })).toBeDisabled();
   expect(screen.getByRole("textbox", { name: "项目编号前缀" })).toBeDisabled();
   fireEvent.change(screen.getByRole("textbox", { name: "客户名称" }), {
@@ -170,7 +173,7 @@ it("manages a customer with disabled identifiers and updates only editable field
       "/api/v1/annotation-projects/customers/{customer_id}",
       expect.objectContaining({
         params: { path: { customer_id: 1 } },
-        body: { customer_name: "新名称", status: "ACTIVE" },
+        body: { customer_name: "新名称", status: "ACTIVE", requires_quotation_signing: true },
       }),
     ),
   );
