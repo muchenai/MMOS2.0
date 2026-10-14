@@ -103,10 +103,10 @@ GRANULAR 项目浏览器完整回归初跑 23 通过、1 失败（4.1m）。唯�
 
 合成截图保存在忽略目录 `scratch/hr-display/`：`person-desktop.png`、`person-mobile.png`、`approvals-desktop.png`、`approval-desktop.png`、`approval-mobile.png`、`change-mobile.png`。同步截图位于 `scratch/organization-sync/sync-center-desktop.png` 和 `sync-center-mobile.png`。截图不含正式人员、Session 或飞书密钥。
 
-本次验收不能证明真实飞书审批资料 GET、真实 Worker/Beat/Redis 消费、生产权限分配、真实 HR 生效或提供方回写。真实飞书接收事实与 synthetic ERP 联通结果分开报告。没有补读真实飞书历史、释放 OBSERVED、启用业务处理或回写。
+上述隔离验收本身不能证明真实飞书审批资料 GET、真实 Worker/Beat/Redis 消费、生产权限分配、真实 HR 生效或提供方回写。真实飞书接收事实与 synthetic ERP 联通结果分开报告。2026-10-14 已另行完成用户授权的本地备份、恢复演练及部署，真实只读补读结果见[本地发布记录](hr-local-release-2026-10-14.md)；仍未释放 OBSERVED、启用业务处理或回写。
 
-### 待授权的原环境升级
+### 已授权的本地升级
 
-交付仍位于 `codex/hr-approval-ui`，未合并、未推送、未迁移原库、未替换原运行服务。部署必须等待用户明确同意原库升级和服务切换，然后先备份数据库并确认可恢复，执行完整 migration 图后再启动新代码。新增迁移为 integration `0017_approvaldisplaymetadata`、`0018_approvaldisplaymetadata_lease_until`、`0019_approvaldisplaymetadata_source_event_and_more`，目前仅在测试库应用，不得改写旧迁移。
+用户已同意“备份后部署到本地”。2026-10-14 已将 `codex/hr-approval-ui` 快进合入本地 `main`，完成原库备份、独立 PG18 恢复演练和原库新增迁移，并更新开发运行服务；没有推送远端。新增迁移为 integration `0017_approvaldisplaymetadata`、`0018_approvaldisplaymetadata_lease_until`、`0019_approvaldisplaymetadata_source_event_and_more`。完整证据、回退边界及仍需真实账号验收的事项见[本地发布记录](hr-local-release-2026-10-14.md)，不得改写旧迁移。
 
 正式部署需同时更新 ERP、前端、Celery Worker 与 Beat；现有 Beat 每 60 秒调用 `queue_approval_display_reads_task`，Worker 执行安全展示资料读取。只切前端或只启动旧 Worker 可能导致编号/人员仍“待读取”，不能据此判断审批接入失效。需确认当前 app/租户配置、`read_enabled`、飞书审批实例只读 GET 权限及两个查询权限的交集范围。首次元数据读取是当前 app 的只读 GET，不是审批生效；业务处理开关继续保持原值，OBSERVED 不释放。读取失败应核查安全 error_code、重试状态及 Worker/Beat，而不是手工强制生效。
