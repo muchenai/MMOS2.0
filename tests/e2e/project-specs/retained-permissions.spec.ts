@@ -111,7 +111,8 @@ test("retained IAM and audit rights use real UI preview, scoped access, explicit
 
     await page.getByRole("tab", { name: "授权管理", exact: true }).click();
     await page.getByLabel("搜索授权对象或角色", { exact: true }).fill(roleName);
-    await page.getByRole("row", { name: /合成账号审计接收人/ }).getByRole("button", { name: "管理授权", exact: true }).click();
+    await page.getByRole("button", { name: /展开授权明细：合成账号审计接收人/ }).click();
+    await page.getByRole("button", { name: "管理授权", exact: true }).click();
     await page.getByRole("checkbox", { name: labels["audit.view_all_audit_events"], exact: true }).check();
     await save(page, "合成审计全量查看授权");
     const full = await (await ordinary.request.get("/api/v1/audit/security-events")).json();

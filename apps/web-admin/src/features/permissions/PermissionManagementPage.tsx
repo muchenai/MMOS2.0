@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Alert, Button, Collapse, Descriptions, Empty, Input, Modal, Select, Space, Table, Tabs, Typography } from "antd";
+import { Alert, Button, Collapse, Descriptions, Empty, Modal, Space, Table, Tabs, Typography } from "antd";
 import { EntityListPage } from "@mmos/ui";
 import { ResourceState } from "../projects/ResourceState";
 import { useResource } from "../projects/useResource";
@@ -11,6 +11,7 @@ import { AuthorizationHistory } from "./AuthorizationHistory";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { PermissionCatalog } from "./PermissionGroups";
+import { AuthorizationBindings } from "./AuthorizationBindings";
 
 function namedConfiguration(value: unknown, names: Record<string, string>): unknown {
   if (Array.isArray(value)) return value.map((item) => namedConfiguration(item, names));
@@ -58,14 +59,11 @@ export function PermissionManagementPage({ canManage, permissionsMode }: { canMa
   const state = useResource(permissionApi.state);
   const [editor, setEditor] = useState<Change>();
   const [event, setEvent] = useState<State["events"][number]>();
-  const [search, setSearch] = useState("");
-  const [activeFilter, setActiveFilter] = useState<boolean>();
   if (editor && !canManage) setEditor(undefined);
   const data = state.data;
   const create = (kind: Change["kind"]): Change => ({ kind, reason: "", name: "", description: "", include_descendants: false, is_active: true, permission_codes: [], scopes: [], target_type: "person", effect: "allow" });
   const roleDraft = (row: State["roles"][number]): Change => ({ ...create("role"), id: row.id, name: row.name, description: row.description, is_active: row.is_active, permission_codes: row.permission_codes });
   const editRole = (row: State["roles"][number], copy = false) => setEditor({ ...roleDraft(row), id: copy ? null : row.id, name: copy ? `${row.name}（副本）` : row.name, permission_codes: copy ? row.permission_codes.filter((code) => !data?.catalog.find((item) => item.code === code)?.deprecated) : row.permission_codes });
-  const target = (row: Change) => [data?.departments.find((item) => item.id === row.department_id)?.name, data?.positions.find((item) => item.id === row.position_id)?.name, data?.people.find((item) => item.id === row.person_id)?.name].filter(Boolean).join(" / ") || "名称未维护";
   return <EntityListPage title="权限管理">
     <Alert type="info" title={permissionsMode === "GRANULAR" ? "当前环境：GRANULAR · 已使用细粒度业务权限" : permissionsMode === "LEGACY" ? "当前环境：LEGACY · 仍使用兼容业务权限" : "当前权限模式尚未读取"} description="目录中的“已接入”表示该动作已实现；是否生效以当前环境模式为准。新权限默认未选中。" style={{ marginBottom: 16 }} />
     {data?.notice && <Alert type="info" title={data.notice} style={{ marginBottom: 16 }} />}
@@ -82,17 +80,7 @@ export function PermissionManagementPage({ canManage, permissionsMode }: { canMa
       </> },
       { key: "bindings", label: "授权管理", children: <>
         {canManage && <Space><Button type="primary" onClick={() => setEditor(create("binding"))}>新增授权</Button><Button onClick={() => setEditor(create("exception"))}>人员额外授予 / 禁止</Button></Space>}
-        <Space wrap style={{ marginBlock: 16 }}><Input.Search aria-label="搜索授权对象或角色" placeholder="搜索部门、职位、人员或角色" value={search} onChange={(e) => setSearch(e.target.value)} /><Select aria-label="筛选授权状态" placeholder="全部状态" allowClear style={{ width: 150 }} value={activeFilter} onChange={setActiveFilter} options={[{ value: true, label: "启用配置" }, { value: false, label: "停用配置" }]} /></Space>
-        <Table rowKey={(row) => `${row.kind}-${row.id}`} dataSource={[...data.bindings, ...data.exceptions].filter((row) => (activeFilter === undefined || row.is_active === activeFilter) && `${target(row)} ${data.roles.find((role) => role.id === row.role_id)?.name ?? ""}`.includes(search))} scroll={{ x: 950 }} columns={[
-          { title: "授权对象", render: (_, row) => target(row) },
-          { title: "来源", render: (_, row) => row.kind === "exception" ? <EnumTag domain="permissionEffect" value={row.effect} /> : data.roles.find((role) => role.id === row.role_id)?.name },
-          { title: "包含下级成员", render: (_, row) => row.include_descendants ? "是" : "否" },
-          { title: "逐操作范围", render: (_, row) => row.scopes?.map((scope) => <div key={scope.permission_code}>{data.catalog.find((item) => item.code === scope.permission_code)?.name ?? scope.permission_code}：{scopeLabels[scope.scope]}</div>) },
-          { title: "有效期", render: (_, row) => `${row.valid_from ? formatDateTime(row.valid_from) : "立即"} — ${row.valid_until ? formatDateTime(row.valid_until) : "长期"}` },
-          { title: "状态", render: (_, row) => <EnumTag domain="permissionConfig" value={row.is_active ? "ACTIVE" : "INACTIVE"} /> },
-          { title: "迁移来源", render: (_, row) => row.is_legacy_source ? "只读迁移来源" : "当前授权配置" },
-          ...(canManage ? [{ title: "操作", render: (_: unknown, row: State["bindings"][number]) => row.is_legacy_source ? <Typography.Text type="secondary">历史来源只读</Typography.Text> : <Button onClick={() => setEditor(row)}>管理授权</Button> }] : []),
-        ]} />
+        <AuthorizationBindings data={data} canManage={canManage} onEdit={setEditor} />
       </> },
       { key: "people", label: "人员权限查询", children: <PersonQuery data={data} /> },
       { key: "catalog", label: "权限目录", children: <>

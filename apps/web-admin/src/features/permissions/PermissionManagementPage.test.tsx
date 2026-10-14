@@ -87,15 +87,48 @@ it("keeps migration source rows read-only while live records remain editable", a
   get.mockResolvedValue(ok({ ...base, exceptions: [{ ...record, is_legacy_source: true }, { ...record, id: 2 }], people: [{ id: 1, name: "员工", status: "ACTIVE", employee_no: "E1", department_id: null, parent_id: null }] }));
   render(<AppProviders><PermissionManagementPage canManage permissionsMode="GRANULAR" /></AppProviders>);
   fireEvent.click(await screen.findByRole("tab", { name: "授权管理" }));
-  expect(screen.getByText("只读迁移来源")).toBeInTheDocument();
+  expect(screen.queryByText("历史来源只读")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /展开授权明细/ }));
   expect(screen.getAllByRole("button", { name: "管理授权" })).toHaveLength(1);
+  fireEvent.click(screen.getByRole("tab", { name: /历史迁移来源/ }));
+  fireEvent.click(screen.getByRole("button", { name: /展开授权明细/ }));
+  expect(screen.getByText("历史来源只读")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "管理授权" })).not.toBeInTheDocument();
   expect(screen.getByText(/当前环境：GRANULAR/)).toBeInTheDocument();
+});
+it("groups matching targets without merging descendant coverage or different object IDs", async () => {
+  const binding = { ...record, kind: "binding", role_id: 1, target_type: "department", person_id: null, department_id: 2 };
+  get.mockResolvedValue(ok({ ...base,
+    roles: [{ id: 1, name: "PMO", description: "", is_active: true, permission_codes: [], version: 1 }],
+    departments: [2, 3].map(id => ({ id, name: "PMO经营治理办公室", status: "ACTIVE", parent_id: null })),
+    bindings: [binding, { ...binding, id: 2, is_active: false, reason: "独立有效期", valid_until: "2026-12-31T00:00:00Z" },
+      { ...binding, id: 3, include_descendants: true }, { ...binding, id: 4, department_id: 3 }],
+  }));
+  render(<AppProviders><PermissionManagementPage canManage /></AppProviders>);
+  fireEvent.click(await screen.findByRole("tab", { name: "授权管理" }));
+  expect(screen.getAllByRole("button", { name: /展开授权明细/ })).toHaveLength(3);
+  expect(screen.getByText("2 条记录")).toBeInTheDocument();
+  fireEvent.click(screen.getAllByRole("button", { name: /展开授权明细/ })[0]);
+  expect(screen.getAllByRole("button", { name: "管理授权" })).toHaveLength(2);
+  expect(screen.getByText("独立有效期")).toBeInTheDocument();
+  expect(screen.getByText(/2026-12-31/)).toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
+});
+it("keeps person grants and denies in separate read-only groups", async () => {
+  get.mockResolvedValue(ok({ ...base, exceptions: [record, { ...record, id: 2, effect: "deny" }] }));
+  render(<AppProviders><PermissionManagementPage canManage={false} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("tab", { name: "授权管理" }));
+  expect(screen.getAllByRole("button", { name: /展开授权明细/ })).toHaveLength(2);
+  fireEvent.click(screen.getAllByRole("button", { name: /展开授权明细/ })[0]);
+  expect(screen.queryByRole("button", { name: "管理授权" })).not.toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
 });
 it("does not send output flags in preview or save for a live authorization record", async () => {
   const people = [{ id: 1, name: "员工", status: "ACTIVE", employee_no: "E1", department_id: null, parent_id: null }];
   get.mockImplementation(async (path: string) => ok(path.endsWith("/people-options") ? people : { ...base, exceptions: [record], catalog: [{ code: "annotation.view_project", name: "查看项目", module: "annotation", object: "project", action: "view", integration_status: "integrated", deprecated: false, supported_scopes: ["self", "all"] }], people }));
   render(<AppProviders><PermissionManagementPage canManage /></AppProviders>);
   fireEvent.click(await screen.findByRole("tab", { name: "授权管理" }));
+  fireEvent.click(screen.getByRole("button", { name: /展开授权明细/ }));
   fireEvent.click(screen.getByRole("button", { name: "管理授权" }));
   const editor = within(await screen.findByRole("dialog"));
   expect(editor.getByText("人员例外配置", { exact: true })).toBeInTheDocument();
