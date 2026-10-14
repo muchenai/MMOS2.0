@@ -4,6 +4,7 @@ export function normalizePath(path: string): string {
 }
 
 export function activeNavigationKey(path: string): string {
+  if (/^\/attendance(?:\/|$)/.test(path)) return '/attendance';
   for (const prefix of ['/people', '/hr-approvals', '/personnel-changes']) if (path.startsWith(`${prefix}/`)) return prefix;
   if (/^\/projects(?:\/|$)/.test(path)) return "/projects";
   if (/^\/requirements(?:\/|$)/.test(path)) return "/requirements";

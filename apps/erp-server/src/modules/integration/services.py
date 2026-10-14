@@ -123,6 +123,7 @@ __all__ = [
 ]
 
 from .dto.project_tables import (
+    ATTENDANCE_COLUMNS,
     OUTPUT_COLUMNS,
     ProjectTableDeletionEvidence,
     ProjectTableLocator,
@@ -149,3 +150,6 @@ __all__ += [
     "read_project_table_source",
     "inspect_project_output_file",
 ]
+
+
+__all__ += ["ATTENDANCE_COLUMNS"]

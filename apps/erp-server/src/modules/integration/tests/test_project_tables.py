@@ -284,3 +284,71 @@ def test_snapshot_rejects_invalid_outer_or_inner_shapes(values):
 
     with pytest.raises(ProjectTableSourceError, match="^upstream_invalid$"):
         _snapshot(values, "SCHEMA")
+
+
+def test_attendance_header_profile_finds_header_after_instructions():
+    from modules.integration.use_cases.project_tables import _snapshot
+
+    result = _snapshot(
+        [["填写说明"], ["员工编号", "成员", "工资天数"], ["E1", "Alice", "20"], []],
+        "SOURCE",
+        header_profile="ATTENDANCE",
+    )
+    assert result.headers == ("员工编号", "成员", "工资天数")
+    assert len(result.rows) == 1
+    assert result.rows[0].values["员工编号"] == "E1"
+
+
+def test_attendance_schema_profile_locates_header_without_returning_wage_rows(monkeypatch):
+    from modules.integration.feishu.table_client import FeishuTableClient
+
+    def fake(self, path, params=None):
+        if path.endswith("/sheets/query"):
+            return {
+                "sheets": [
+                    {"sheet_id": "s1", "grid_properties": {"row_count": 3, "column_count": 3}}
+                ]
+            }
+        return {
+            "valueRange": {
+                "values": [["填写说明"], ["员工编号", "成员", "工资天数"], ["E1", "Alice", "20"]]
+            }
+        }
+
+    monkeypatch.setattr(FeishuTableClient, "get", fake)
+    result = services.read_project_table_source(
+        services.ProjectTableLocator("SHEETS", "abc", "s1"),
+        schema_only=True,
+        header_profile="ATTENDANCE",
+    )
+    assert result.headers == ("员工编号", "成员", "工资天数")
+    assert result.rows == ()
+
+
+@pytest.mark.parametrize(
+    "values,headers",
+    [
+        ([["工资天数"], ["20"]], ("工资天数",)),
+        (
+            [["成员"], ["员工编号", "成员", "工资天数"], ["E1", "Alice", "20"]],
+            ("员工编号", "成员", "工资天数"),
+        ),
+        ([[" 员工编号 ", " 工资天数 "], ["E1", "20"]], ("员工编号", "工资天数")),
+    ],
+)
+def test_attendance_sparse_instruction_and_trimmed_headers(values, headers):
+    from modules.integration.use_cases.project_tables import _snapshot
+
+    result = _snapshot(values, "SOURCE", header_profile="ATTENDANCE")
+    assert result.headers == headers and len(result.rows) == 1
+
+
+def test_attendance_ambiguous_equal_header_candidates_fail_explicitly():
+    from modules.integration.use_cases.project_tables import _snapshot
+
+    with pytest.raises(services.ProjectTableSourceError, match="ambiguous_attendance_headers"):
+        _snapshot(
+            [["员工编号", "工资天数"], ["员工编号", "出勤总天数"], ["E1", "20"]],
+            "SOURCE",
+            header_profile="ATTENDANCE",
+        )

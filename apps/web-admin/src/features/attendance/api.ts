@@ -1,0 +1,121 @@
+import { erpApi } from "../../shared/api/client";
+import { result, type Schema } from "../projects/api";
+export const attendanceApi = {
+  capabilities: (signal: AbortSignal) =>
+    result(
+      erpApi.GET("/api/v1/annotation-projects/attendance/capabilities", {
+        signal,
+      }),
+    ),
+  projects: (search: string, offset: number, signal: AbortSignal) =>
+    result(
+      erpApi.GET("/api/v1/annotation-projects/attendance/projects", {
+        params: { query: { search, offset, limit: 20 } },
+        signal,
+      }),
+    ),
+  roster: (project_id: number, month: string, signal: AbortSignal) =>
+    result(
+      erpApi.GET(
+        "/api/v1/annotation-projects/attendance/projects/{project_id}/roster",
+        { params: { path: { project_id }, query: { month } }, signal },
+      ),
+    ),
+  effective: (
+    project_id: number,
+    month: string,
+    offset: number,
+    signal: AbortSignal,
+  ) =>
+    result(
+      erpApi.GET(
+        "/api/v1/annotation-projects/attendance/projects/{project_id}/effective",
+        {
+          params: { path: { project_id }, query: { month, offset, limit: 20 } },
+          signal,
+        },
+      ),
+    ),
+  history: (
+    project_id: number,
+    month: string,
+    offset: number,
+    signal: AbortSignal,
+    person_key = "",
+  ) =>
+    result(
+      erpApi.GET(
+        "/api/v1/annotation-projects/attendance/projects/{project_id}/history",
+        {
+          params: {
+            path: { project_id },
+            query: { month, offset, limit: 20, person_key },
+          },
+          signal,
+        },
+      ),
+    ),
+  detail: (submission_id: number, signal: AbortSignal) =>
+    result(
+      erpApi.GET(
+        "/api/v1/annotation-projects/attendance/submissions/{submission_id}",
+        { params: { path: { submission_id } }, signal },
+      ),
+    ),
+  rows: (
+    submission_id: number,
+    offset: number,
+    errors_only: boolean,
+    signal: AbortSignal,
+  ) =>
+    result(
+      erpApi.GET(
+        "/api/v1/annotation-projects/attendance/submissions/{submission_id}/rows",
+        {
+          params: {
+            path: { submission_id },
+            query: { offset, limit: 20, errors_only },
+          },
+          signal,
+        },
+      ),
+    ),
+  reviewRows: (
+    submission_id: number,
+    offset: number,
+    errors_only: boolean,
+    signal: AbortSignal,
+  ) =>
+    result(
+      erpApi.GET(
+        "/api/v1/annotation-projects/attendance/review-requests/{submission_id}/rows",
+        {
+          params: {
+            path: { submission_id },
+            query: { offset, limit: 20, errors_only },
+          },
+          signal,
+        },
+      ),
+    ),
+  submit: (body: Schema["AttendanceInput"]) =>
+    result(
+      erpApi.POST("/api/v1/annotation-projects/attendance/submissions", {
+        body,
+      }),
+    ),
+  edit: (row_id: number, body: Schema["AttendanceRowEditInput"]) =>
+    result(
+      erpApi.POST("/api/v1/annotation-projects/attendance/rows/{row_id}/edit", {
+        params: { path: { row_id } },
+        body,
+      }),
+    ),
+  review: (submission_id: number, body: Schema["AttendanceReviewInput"]) =>
+    result(
+      erpApi.POST(
+        "/api/v1/annotation-projects/attendance/submissions/{submission_id}/review",
+        { params: { path: { submission_id } }, body },
+      ),
+    ),
+};

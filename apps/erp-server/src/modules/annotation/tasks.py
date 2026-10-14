@@ -38,3 +38,16 @@ def schedule_output_sync_task(slot):
 @shared_task(autoretry_for=(OperationalError, InterfaceError), retry_backoff=True, max_retries=3)
 def notify_output_sync_task(job_id):
     return services.notify_output_sync(job_id)
+
+
+@shared_task(autoretry_for=(OperationalError, InterfaceError), retry_backoff=True, max_retries=3)
+def read_monthly_attendance_task(submission_id):
+    result = services.read_monthly_attendance(submission_id)
+    if result["read_status"] == "QUEUED":
+        services.enqueue_monthly_attendance(submission_id)
+    return result
+
+
+@shared_task(autoretry_for=(OperationalError, InterfaceError), retry_backoff=True, max_retries=3)
+def recover_monthly_attendance_task():
+    return {"recovered": services.recover_monthly_attendance()}

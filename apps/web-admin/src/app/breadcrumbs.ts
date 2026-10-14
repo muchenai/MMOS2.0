@@ -24,6 +24,7 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
   collect(navigation);
   const currentPath = normalizePath(path);
   const currentLabel = labels.get(currentPath);
+  if (/^\/attendance\/submissions\/\d+$/.test(currentPath) && labels.has('/attendance')) return [root, {label:'项目出勤',href:'/attendance'}, {label:'提报详情'}];
   const requirementTab = requirementSection(currentPath);
   if (requirementTab?.status && labels.has("/requirements")) {
     return [root, { label: "需求列表", href: "/requirements" }, { label: requirementTab.label }];

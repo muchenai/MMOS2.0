@@ -57,6 +57,7 @@ def seed(fixtures):
     from django.contrib.auth.models import Group, Permission
     from django.test import Client
     from django.utils import timezone
+
     from modules.hr.models import EmploymentAssignment, Person
     from modules.iam.models import (
         AuthorizationBinding,
@@ -73,10 +74,7 @@ def seed(fixtures):
     from modules.organization.models import Organization, Position
 
     database = settings.DATABASES["default"]["NAME"]
-    if (
-        not re.fullmatch(r"erp_e2e_[0-9a-f]{32}", database)
-        or fixtures.parent.name != database
-    ):
+    if not re.fullmatch(r"erp_e2e_[0-9a-f]{32}", database) or fixtures.parent.name != database:
         raise RuntimeError("Seeding requires this runner's exact owned database")
 
     # Owned database fixture, not a production bootstrap or an authorization bypass.
@@ -244,12 +242,8 @@ def seed(fixtures):
             },
         }
     policy_admin = User.objects.get(pk=output["permission_admin"]["user_id"])
-    pmo_role = RoleProfile.objects.create(
-        group=Group.objects.create(name="合成PMO角色")
-    )
-    initialize_pmo_policy(
-        department_id=department.pk, role_id=pmo_role.pk, actor=policy_admin
-    )
+    pmo_role = RoleProfile.objects.create(group=Group.objects.create(name="合成PMO角色"))
+    initialize_pmo_policy(department_id=department.pk, role_id=pmo_role.pk, actor=policy_admin)
     output["pmo"]["role_id"] = pmo_role.pk
     output["pmo"]["department_id"] = department.pk
     # Historical V1 must be exercised without downgrading a newly created V2 project.
@@ -360,9 +354,7 @@ def seed(fixtures):
         output["legacy_granular_projects"].append(project.pk)
     from modules.audit.models import AuditEvent
 
-    AuditEvent.objects.create(
-        action="logout", actor_id=output["retained_recipient"]["user_id"]
-    )
+    AuditEvent.objects.create(action="logout", actor_id=output["retained_recipient"]["user_id"])
     AuditEvent.objects.create(
         action="logout",
         actor_id=output["pm2"]["user_id"],
@@ -387,9 +379,7 @@ def seed(fixtures):
             reason="隔离合成验收切换",
         )
         assert converted["mode"] == "GRANULAR"
-        print(
-            "Signed public conversion completed on owned synthetic database", flush=True
-        )
+        print("Signed public conversion completed on owned synthetic database", flush=True)
     from datetime import timedelta
 
     from modules.integration.dto.project_tables import OUTPUT_COLUMNS
@@ -423,9 +413,7 @@ def seed(fixtures):
     today = timezone.localdate()
     old = today - timedelta(days=30)
 
-    def record(
-        key, day, name, quantity, *, employee="", person_type="外部", work="标注"
-    ):
+    def record(key, day, name, quantity, *, employee="", person_type="外部", work="标注"):
         return {
             "record_id": key,
             "fields": {
@@ -460,9 +448,7 @@ def seed(fixtures):
             record("syntheticExternal", today, "合成外部人员", "7"),
             record("syntheticDelete", today, "合成待删除人员", "2"),
             record("syntheticForbidden", today, "合成受限人员", "3"),
-            record(
-                "syntheticSummary", today, "", "17", person_type="项目汇总", work=""
-            ),
+            record("syntheticSummary", today, "", "17", person_type="项目汇总", work=""),
             record("syntheticInvalid", today, "合成异常人员", "invalid"),
             record("syntheticOld", old, "合成外部人员", "11"),
         ],
@@ -534,9 +520,7 @@ def main(mode, arguments):
                 "SELECT 1 FROM pg_database WHERE datname = %s", [dbname]
             ).fetchone():
                 raise RuntimeError("Refusing an existing database")
-            connection.execute(
-                sql.SQL("CREATE DATABASE {}").format(sql.Identifier(dbname))
-            )
+            connection.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(dbname)))
             owned = True
         print(f"Created isolated database: {dbname}", flush=True)
         os.environ.update(
@@ -548,6 +532,8 @@ def main(mode, arguments):
                 "TOS_ENABLED": "false",
                 "PROJECT_E2E_FIXTURES": str(fixtures),
                 "PROJECT_E2E_OUTPUT_PROTOCOL": str(directory / "output-protocol.json"),
+                "PROJECT_E2E_ATTENDANCE_PROTOCOL": str(directory / "attendance-protocol.json"),
+                "PROJECT_E2E_ATTENDANCE_CLOCK": str(directory / "attendance-clock.json"),
                 "PROJECT_E2E_FRONTEND_PORT": str(frontend_port),
                 "PROJECT_E2E_BACKEND_PORT": str(backend_port),
                 "PROJECT_E2E_MODE": mode,
@@ -560,6 +546,7 @@ def main(mode, arguments):
             }
         )
         os.environ.pop("NO_COLOR", None)
+        write_private_json(directory / "attendance-clock.json", {})
         sys.path[:0] = os.environ["PYTHONPATH"].split(os.pathsep)
         import django
 
@@ -569,6 +556,7 @@ def main(mode, arguments):
 
         call_command("migrate", interactive=False, verbosity=0)
         from django.contrib.auth.models import Group, Permission
+
         from modules.iam.models import (
             AuthorizationBinding,
             BusinessPermissionCutover,
@@ -579,13 +567,16 @@ def main(mode, arguments):
         from modules.iam.use_cases.permission_conversion import converter_coverage
 
         assert BusinessPermissionCutover.objects.get(pk=1).mode == "LEGACY"
-        assert len(BUSINESS_CATALOG) == 103
+        assert len(BUSINESS_CATALOG) == 106
         coverage = converter_coverage()
         assert not coverage["missing_operations"]
         assert len(coverage["implemented_operations"]) == 86
         # 查询已经接入，仍必须显式授权，不能加入历史权限自动转换。
         assert "integration.view_approval_events" in coverage["manual_only_operations"]
         assert set(coverage["manual_only_operations"]) == {
+            "annotation.view_monthly_attendance",
+            "annotation.submit_monthly_attendance",
+            "annotation.review_monthly_attendance",
             "annotation.view_project_output_configuration",
             "annotation.view_project_output",
             "annotation.sync_project_output",
@@ -630,7 +621,7 @@ def main(mode, arguments):
             == 0
         )
         print(
-            "Fresh migrated origin: default LEGACY, exact catalog 103 (17 manual-only, 2 pending), "
+            "Fresh migrated origin: default LEGACY, exact catalog 106 (20 manual-only, 2 pending), "
             "no generated roles/bindings/scopes",
             flush=True,
         )
@@ -639,6 +630,9 @@ def main(mode, arguments):
         call_command("initialize_project_roles", verbosity=0)
         sys.stdout.flush()
         seed(fixtures)
+        from attendance_fixture import seed as seed_attendance
+
+        seed_attendance(fixtures, write_private_json)
         connections.close_all()
         child = subprocess.Popen(
             [
@@ -664,6 +658,8 @@ def main(mode, arguments):
         # Erase credentials even if process or database cleanup subsequently fails.
         fixtures.unlink(missing_ok=True)
         (directory / "output-protocol.json").unlink(missing_ok=True)
+        (directory / "attendance-protocol.json").unlink(missing_ok=True)
+        (directory / "attendance-clock.json").unlink(missing_ok=True)
         if child and child.poll() is None:
             if os.name == "nt":
                 subprocess.run(
@@ -689,9 +685,7 @@ def main(mode, arguments):
                     [dbname],
                 ).fetchone() == (True,)
                 connection.execute(
-                    sql.SQL("DROP DATABASE {} WITH (FORCE)").format(
-                        sql.Identifier(dbname)
-                    )
+                    sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(dbname))
                 )
                 assert not connection.execute(
                     "SELECT 1 FROM pg_database WHERE datname = %s", [dbname]
@@ -714,9 +708,7 @@ def run_modes(arguments):
         finally:
             if child.poll() is None:
                 # Ask this exact child runner to enter its credential/database finally block.
-                child.send_signal(
-                    signal.CTRL_BREAK_EVENT if os.name == "nt" else signal.SIGTERM
-                )
+                child.send_signal(signal.CTRL_BREAK_EVENT if os.name == "nt" else signal.SIGTERM)
                 child.wait(timeout=30)
     return next((result for result in results if result), 0)
 

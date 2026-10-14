@@ -26,6 +26,11 @@ from .legacy_finance import (
     Receivable,
     SupplierInvoice,
 )
+from .monthly_attendance import (
+    EffectiveMonthlyAttendance,
+    MonthlyAttendanceRow,
+    MonthlyAttendanceSubmission,
+)
 from .output_facts import (
     OutputJobStatus,
     ProjectOutputDeletionLog,
@@ -149,3 +154,6 @@ __all__ += [
     "ProjectOutputDeletionLog",
     "ProjectOutputNotice",
 ]
+
+
+__all__ += ["EffectiveMonthlyAttendance", "MonthlyAttendanceRow", "MonthlyAttendanceSubmission"]

@@ -12,8 +12,9 @@ import { safeLink } from "../projects/fieldDefinitions";
 import { OutputBackfillTodo } from "./OutputBackfillTodo";
 import { OutputNotices } from "./OutputNotices";
 import { ProjectNotifications } from "./ProjectNotifications";
+import { AttendanceTodo } from '../attendance/AttendanceTodo';
 
-type TaskDetail = Schema["TodoDetail"] | Schema["QuotationTodoDetail"] | Schema["AcceptanceTodoDetail"] | Schema["OutputBackfillTodoDetail"];
+type TaskDetail = Schema["TodoDetail"] | Schema["QuotationTodoDetail"] | Schema["AcceptanceTodoDetail"] | Schema["OutputBackfillTodoDetail"] | Schema['AttendanceTodoDetail'];
 function isAcceptance(task: TaskDetail): task is Schema["AcceptanceTodoDetail"] { return "acceptance" in task; }
 
 function isQuotation(task: Schema["TodoDetail"] | Schema["QuotationTodoDetail"]): task is Schema["QuotationTodoDetail"] {
@@ -72,6 +73,7 @@ function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => 
   const [form] = Form.useForm<{ reason: string }>();
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   const task = state.data;
+  if ('attendance_request' in task) return <AttendanceTodo task={task} navigate={navigate} reload={state.reload} deny={state.deny} />;
   if ("output_request" in task) return <OutputBackfillTodo task={task} navigate={navigate} reload={state.reload} deny={state.deny} />;
   if (isAcceptance(task)) return <AcceptanceTodo task={task} navigate={navigate} reload={state.reload} deny={state.deny} />;
   const quotationTask = isQuotation(task);
@@ -126,7 +128,7 @@ function TodoList({ navigate, canViewOutputTasks }: { navigate: (path: string) =
     {tab === "OUTPUT_NOTICES" ? <OutputNotices navigate={navigate} canViewTasks={canViewOutputTasks} /> : tab === "NOTIFICATIONS" ? <ProjectNotifications navigate={navigate} /> : <>
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table onRow={(row) => clickableRow(() => navigate(`/todos/${row.id}`))} rowKey="id" dataSource={state.data.items} scroll={{ x: 700 }} pagination={{ current: page, pageSize: 20, total: state.data.count, showSizeChanger: false, onChange: setPage }} columns={[
       { title: "项目名称", dataIndex: "title" },
-      { title: "类型", render: (_, row) => <ValueTag label={row.type === "PROJECT_OUTPUT_BACKFILL" ? "产出补采审核" : row.type === "PROJECT_QUOTATION" ? "报价审核" : row.type === "PROJECT_ACCEPTANCE" ? "验收审核" : "立项审核"} /> },
+      { title: "类型", render: (_, row) => <ValueTag label={row.type === 'PROJECT_MONTHLY_ATTENDANCE' ? '项目出勤审核' : row.type === "PROJECT_OUTPUT_BACKFILL" ? "产出补采审核" : row.type === "PROJECT_QUOTATION" ? "报价审核" : row.type === "PROJECT_ACCEPTANCE" ? "验收审核" : "立项审核"} /> },
       { title: "客户", dataIndex: "customer_name" },
       { title: "发起人", dataIndex: "initiator_name" },
       { title: "发起部门", dataIndex: "initiator_department_name" },

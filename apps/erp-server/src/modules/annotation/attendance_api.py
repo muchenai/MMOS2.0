@@ -1,0 +1,115 @@
+from ninja import Router
+
+from erp_server.business import ERRORS
+
+from . import services
+from .attendance_schemas import (
+    AttendanceCapabilities,
+    AttendanceDetail,
+    AttendanceEffectivePage,
+    AttendanceHistoryPage,
+    AttendanceInput,
+    AttendanceProjectPage,
+    AttendanceReviewInput,
+    AttendanceRosterOut,
+    AttendanceRowEditInput,
+    AttendanceRowPage,
+    AttendanceSubmissionOut,
+)
+
+router = Router(tags=["monthly-attendance"])
+
+
+@router.get("/attendance/capabilities", response={200: AttendanceCapabilities, **ERRORS})
+def attendance_capabilities(request):
+    return services.monthly_attendance_capabilities(request.auth)
+
+
+@router.get("/attendance/projects", response={200: AttendanceProjectPage, **ERRORS})
+def attendance_projects(request, search: str = "", offset: int = 0, limit: int = 20):
+    return services.monthly_attendance_projects(
+        request.auth, dict(search=search, offset=offset, limit=limit)
+    )
+
+
+@router.get(
+    "/attendance/projects/{project_id}/roster", response={200: AttendanceRosterOut, **ERRORS}
+)
+def attendance_roster(request, project_id: int, month: str = ""):
+    return services.monthly_attendance_roster(request.auth, project_id, month or None)
+
+
+@router.post("/attendance/submissions", response={200: AttendanceSubmissionOut, **ERRORS})
+def submit_attendance(request, payload: AttendanceInput):
+    return services.submit_monthly_attendance(request.auth, payload.model_dump())
+
+
+@router.get("/attendance/submissions/{submission_id}", response={200: AttendanceDetail, **ERRORS})
+def attendance_detail(request, submission_id: int):
+    return services.monthly_attendance_detail(request.auth, submission_id)
+
+
+@router.get(
+    "/attendance/projects/{project_id}/effective", response={200: AttendanceEffectivePage, **ERRORS}
+)
+def effective_attendance(
+    request,
+    project_id: int,
+    month: str,
+    offset: int = 0,
+    limit: int = 20,
+    person_key: str = "",
+    role: str = "",
+):
+    return services.effective_project_attendance(
+        request.auth,
+        project_id,
+        month,
+        dict(offset=offset, limit=limit, person_key=person_key, role=role),
+    )
+
+
+@router.get(
+    "/attendance/projects/{project_id}/history", response={200: AttendanceHistoryPage, **ERRORS}
+)
+def attendance_history(
+    request, project_id: int, month: str, offset: int = 0, limit: int = 20, person_key: str = ""
+):
+    return services.monthly_attendance_history(
+        request.auth, project_id, month, dict(offset=offset, limit=limit, person_key=person_key)
+    )
+
+
+@router.get(
+    "/attendance/submissions/{submission_id}/rows", response={200: AttendanceRowPage, **ERRORS}
+)
+def attendance_rows(
+    request, submission_id: int, offset: int = 0, limit: int = 20, errors_only: bool = False
+):
+    return services.monthly_attendance_rows(
+        request.auth, submission_id, dict(offset=offset, limit=limit, errors_only=errors_only)
+    )
+
+
+@router.post("/attendance/rows/{row_id}/edit", response={200: AttendanceSubmissionOut, **ERRORS})
+def edit_attendance_row(request, row_id: int, payload: AttendanceRowEditInput):
+    return services.submit_attendance_row_edit(request.auth, row_id, payload.model_dump())
+
+
+@router.post(
+    "/attendance/submissions/{submission_id}/review",
+    response={200: AttendanceSubmissionOut, **ERRORS},
+)
+def review_attendance(request, submission_id: int, payload: AttendanceReviewInput):
+    return services.review_monthly_attendance(request.auth, submission_id, payload.model_dump())
+
+
+@router.get(
+    "/attendance/review-requests/{submission_id}/rows", response={200: AttendanceRowPage, **ERRORS}
+)
+def attendance_review_rows(
+    request, submission_id: int, offset: int = 0, limit: int = 20, errors_only: bool = False
+):
+    return services.attendance_review_request_rows(
+        request.auth, submission_id, dict(offset=offset, limit=limit, errors_only=errors_only)
+    )

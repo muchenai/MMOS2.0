@@ -7,6 +7,7 @@ from erp_server.business import ERRORS, PositiveId
 
 from . import services
 from .acceptance_api import router as acceptance_router
+from .attendance_api import router as attendance_router
 from .delivery_api import router as delivery_router
 from .execution_recruitment_api import router as execution_recruitment_router
 from .models import TrialStatus
@@ -67,6 +68,7 @@ router.add_router("", delivery_router)
 router.add_router("", quotation_router)
 router.add_router("", notification_router)
 router.add_router("", output_router)
+router.add_router("", attendance_router)
 router.add_router("", execution_recruitment_router)
 
 

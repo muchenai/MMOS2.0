@@ -178,6 +178,10 @@ CELERY_BEAT_SCHEDULE = {
         "schedule": crontab(hour=13, minute=0, day_of_week=5),
         "args": ("FRIDAY",),
     },
+    "recover-monthly-attendance": {
+        "task": "modules.annotation.tasks.recover_monthly_attendance_task",
+        "schedule": 60.0,
+    },
     "recover-output-sync": {
         "task": "modules.annotation.tasks.recover_output_sync_jobs_task",
         "schedule": 60.0,

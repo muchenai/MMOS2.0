@@ -1,0 +1,55 @@
+"""Attendance authorization is independent of generic project access."""
+
+from django.core.exceptions import PermissionDenied
+from django.shortcuts import get_object_or_404
+
+from modules.iam.models import User
+from modules.iam.services import (
+    active_person_id,
+    business_authorization_summary,
+    business_permissions_enabled,
+    project_authorization_summary,
+)
+
+from .models import Project
+
+VIEW = "annotation.view_monthly_attendance"
+SUBMIT = "annotation.submit_monthly_attendance"
+REVIEW = "annotation.review_monthly_attendance"
+
+
+def authorization(actor):
+    fresh = User.objects.filter(
+        pk=getattr(actor, "pk", None),
+        is_active=True,
+        is_integration_principal=False,
+        integration_authorities__isnull=True,
+    ).first()
+    if not fresh:
+        raise PermissionDenied
+    summary = (
+        business_authorization_summary(fresh)
+        if business_permissions_enabled()
+        else project_authorization_summary(fresh, permission_codes=(VIEW, SUBMIT, REVIEW))
+    )
+    return fresh, summary["scopes"], active_person_id(fresh)
+
+
+def allowed(project, scopes, person, code):
+    scope = scopes.get(code, "none")
+    own = bool(person and person in {project.pm_id, project.pa_id})
+    return scope == "all" or scope == "self" and own or scope == "all_except_self" and not own
+
+
+def attendance_project(actor, project_id, *, submit=False, lock=False, roster=False):
+    fresh, scopes, person = authorization(actor)
+    project = get_object_or_404(
+        Project.objects.select_for_update() if lock else Project.objects, pk=project_id
+    )
+    code = SUBMIT if submit else VIEW
+    permitted = allowed(project, scopes, person, code)
+    if roster:
+        permitted = permitted or allowed(project, scopes, person, SUBMIT)
+    if not permitted:
+        raise PermissionDenied
+    return fresh, project

@@ -1,0 +1,306 @@
+import { useCallback, useEffect, useState } from "react";
+import {
+  Alert,
+  Button,
+  Checkbox,
+  Descriptions,
+  Modal,
+  Space,
+  Table,
+} from "antd";
+import type { Schema } from "../projects/api";
+import { useResource } from "../projects/useResource";
+import { ResourceState } from "../projects/ResourceState";
+import { formatDateTime } from "../../shared/presentation/dateTime";
+import { attendanceApi } from "./api";
+import {
+  attendanceFields,
+  attendanceReason,
+  displayValue,
+  sourceLabel,
+} from "./presentation";
+import { AttendanceStatus } from "./AttendanceStatus";
+import { AttendanceRowEditor } from "./AttendanceRowEditor";
+import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
+import { refreshTodos } from "../todos/api";
+export function AttendanceSummary({
+  submission,
+}: {
+  submission: Schema["AttendanceSubmissionOut"];
+}) {
+  return (
+    <Descriptions
+      bordered
+      size="small"
+      column={2}
+      items={[
+        {
+          key: "project",
+          label: "项目",
+          children: `${displayValue(submission.source_snapshot.project_code)} ${displayValue(submission.source_snapshot.project_name)}`,
+        },
+        { key: "month", label: "统计月", children: submission.month },
+        { key: "actor", label: "提报人", children: submission.actor_name },
+        {
+          key: "source",
+          label: "数据来源",
+          children: sourceLabel(submission.source_kind),
+        },
+        {
+          key: "submitted",
+          label: "提交时间",
+          children: formatDateTime(submission.submitted_at),
+        },
+        {
+          key: "late",
+          label: "时效判定",
+          children: submission.late ? "逾期，需 HR 审核" : "按时提报",
+        },
+        {
+          key: "read",
+          label: "读取状态",
+          children: <AttendanceStatus value={submission.read_status} />,
+        },
+        {
+          key: "approval",
+          label: "审批结果",
+          children: <AttendanceStatus value={submission.approval_status} />,
+        },
+        {
+          key: "counts",
+          label: "行结果",
+          children: `正常 ${submission.valid_count} 行 / 异常 ${submission.error_count} 行`,
+        },
+        {
+          key: "headers",
+          label: "缺失表头",
+          children: submission.missing_columns.join("、") || "—",
+        },
+        {
+          key: "reviewer",
+          label: "审核人",
+          children: submission.reviewer_name || "—",
+        },
+        {
+          key: "reviewed",
+          label: "审核时间",
+          children: formatDateTime(submission.reviewed_at),
+        },
+        {
+          key: "reason",
+          label: "处理原因",
+          children: submission.review_reason || "—",
+        },
+        {
+          key: "error",
+          label: "失败原因",
+          children: submission.error_code
+            ? attendanceReason(submission.error_code)
+            : "—",
+        },
+        {
+          key: "url",
+          label: "原始来源",
+          children: displayValue(submission.source_snapshot.url),
+        },
+      ]}
+    />
+  );
+}
+export function AttendanceRows({
+  submissionId,
+  review = false,
+  onDenied,
+  onEdit,
+}: {
+  submissionId: number;
+  review?: boolean;
+  onDenied: (error: Error) => void;
+  onEdit?: (row: Schema["AttendanceRowOut"]) => void;
+}) {
+  const [page, setPage] = useState(1),
+    [errorsOnly, setErrorsOnly] = useState(false);
+  const state = useResource(
+    useCallback(
+      (signal: AbortSignal) =>
+        (review ? attendanceApi.reviewRows : attendanceApi.rows)(
+          submissionId,
+          (page - 1) * 20,
+          errorsOnly,
+          signal,
+        ),
+      [review, submissionId, page, errorsOnly],
+    ),
+    { refreshOnPermissionsChanged: true },
+  );
+  useEffect(() => {
+    if (state.error) onDenied(state.error);
+  }, [state.error, onDenied]);
+  if (!state.data)
+    return <ResourceState error={state.error} reload={state.reload} />;
+  return (
+    <>
+      <Checkbox
+        checked={errorsOnly}
+        onChange={(event) => {
+          setErrorsOnly(event.target.checked);
+          setPage(1);
+        }}
+      >
+        仅看异常行
+      </Checkbox>
+      <Table
+        size="small"
+        rowKey="id"
+        scroll={{ x: 1650 }}
+        dataSource={state.data.items}
+        pagination={{
+          current: page,
+          total: state.data.count,
+          pageSize: 20,
+          showSizeChanger: false,
+          onChange: setPage,
+        }}
+        columns={[
+          {
+            title: "工号",
+            dataIndex: "employee_no",
+            fixed: "left",
+            width: 100,
+            render: displayValue,
+          },
+          { title: "姓名", dataIndex: "name", fixed: "left", width: 110 },
+          {
+            title: "项目角色",
+            dataIndex: "role",
+            width: 120,
+            render: displayValue,
+          },
+          ...attendanceFields.map(([field, label]) => ({
+            title: label,
+            width: field === "remarks" ? 220 : 120,
+            render: (_: unknown, row: Schema["AttendanceRowOut"]) =>
+              displayValue(row.values[field]),
+          })),
+          {
+            title: "行结果",
+            width: 250,
+            render: (_, row) =>
+              row.errors.length
+                ? row.errors.map(attendanceReason).join("；")
+                : row.updated
+                  ? "已生效"
+                  : "候选，未生效",
+          },
+          {
+            title: "生效时间",
+            dataIndex: "effective_at",
+            width: 180,
+            render: formatDateTime,
+          },
+          {
+            title: "替换来源",
+            width: 140,
+            render: (_, row) =>
+              row.replaces_id ? `替换原行 #${row.replaces_id}` : "—",
+          },
+          ...(onEdit
+            ? [
+                {
+                  title: "操作",
+                  width: 110,
+                  render: (_: unknown, row: Schema["AttendanceRowOut"]) => (
+                    <Button
+                      disabled={!row.can_edit}
+                      title={attendanceReason(row.edit_reason)}
+                      onClick={() => onEdit(row)}
+                    >
+                      修改行
+                    </Button>
+                  ),
+                },
+              ]
+            : []),
+        ]}
+      />
+    </>
+  );
+}
+export function AttendanceDetail({
+  id,
+  navigate,
+}: {
+  id: number;
+  navigate: (path: string) => void;
+}) {
+  const [selected, setSelected] = useState<Schema["AttendanceRowOut"]>();
+  useEffect(() => {
+    const clear = () => setSelected(undefined);
+    window.addEventListener(PERMISSIONS_CHANGED_EVENT, clear);
+    return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, clear);
+  }, []);
+  const state = useResource(
+    useCallback(
+      (signal: AbortSignal) => attendanceApi.detail(id, signal),
+      [id],
+    ),
+    { refreshOnPermissionsChanged: true },
+  );
+  if (!state.data)
+    return <ResourceState error={state.error} reload={state.reload} />;
+  return (
+    <Space orientation="vertical" style={{ width: "100%" }}>
+      <Space wrap>
+        <h2>出勤提报详情</h2>
+        <Button onClick={() => navigate("/attendance")}>返回项目出勤</Button>
+        <Button onClick={state.reload}>刷新状态</Button>
+      </Space>
+      <AttendanceSummary submission={state.data} />
+      <Alert
+        type="info"
+        showIcon
+        title="候选行与异常行展示本次提报快照；待审批数据不会进入当前有效数据，异常行保留旧值。"
+      />
+      <AttendanceRows
+        key={state.data.version}
+        submissionId={id}
+        onDenied={state.deny}
+        onEdit={setSelected}
+      />
+      <Modal
+        title="修改人员出勤"
+        open={Boolean(selected)}
+        onCancel={() => setSelected(undefined)}
+        footer={null}
+        destroyOnHidden
+        width={560}
+        style={{ top: 24, maxWidth: "calc(100vw - 32px)" }}
+        styles={{
+          body: { maxHeight: "calc(100dvh - 160px)", overflowY: "auto" },
+        }}
+      >
+        {selected && (
+          <AttendanceRowEditor
+            row={selected}
+            context={{
+              project_code: displayValue(
+                state.data.source_snapshot.project_code,
+              ),
+              project_name: displayValue(
+                state.data.source_snapshot.project_name,
+              ),
+              month: state.data.month,
+              pm_name: displayValue(state.data.source_snapshot.pm_name),
+            }}
+            onDenied={state.deny}
+            onSaved={(submission) => {
+              setSelected(undefined);
+              refreshTodos();
+              navigate(`/attendance/submissions/${submission.id}`);
+            }}
+          />
+        )}
+      </Modal>
+    </Space>
+  );
+}

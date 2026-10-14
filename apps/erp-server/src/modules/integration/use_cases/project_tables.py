@@ -11,6 +11,7 @@ from django.core.files.storage import default_storage
 from django.core.files.uploadedfile import SimpleUploadedFile
 
 from ..dto.project_tables import (
+    ATTENDANCE_COLUMNS,
     ProjectTableDeletionEvidence,
     ProjectTableLocator,
     ProjectTableRow,
@@ -147,10 +148,27 @@ def _validate_values(values):
             fail("upstream_invalid")
 
 
-def _snapshot(values, scope):
+def _snapshot(values, scope, *, header_profile="OUTPUT"):
+    if header_profile not in {"OUTPUT", "ATTENDANCE"}:
+        fail("invalid_header_profile")
     _validate_values(values)
     if not values:
         return ProjectTableSnapshot((), (), True, scope, ())
+    if header_profile == "ATTENDANCE":
+        candidates = []
+        for index, row in enumerate(values):
+            names = [value.strip() for value in row if isinstance(value, str) and value.strip()]
+            score = len(set(names).intersection(ATTENDANCE_COLUMNS))
+            if score:
+                candidates.append((score, index))
+        if not candidates:
+            fail("attendance_headers_not_found")
+        highest = max(score for score, index in candidates)
+        best = [index for score, index in candidates if score == highest]
+        if len(best) != 1:
+            fail("ambiguous_attendance_headers")
+        header_index = best[0]
+        values = values[header_index:]
     positions = [
         (i, str(v).strip()) for i, v in enumerate(values[0]) if v is not None and str(v).strip()
     ]
@@ -170,8 +188,16 @@ def _snapshot(values, scope):
 
 
 def read_project_table_source(
-    locator, date_from=None, date_to=None, *, schema_only=False, original_table=False
+    locator,
+    date_from=None,
+    date_to=None,
+    *,
+    schema_only=False,
+    original_table=False,
+    header_profile="OUTPUT",
 ):
+    if header_profile not in {"OUTPUT", "ATTENDANCE"}:
+        fail("invalid_header_profile")
     if date_from is not None or date_to is not None:
         fail("date_filter_not_supported")
     client = FeishuTableClient()
@@ -190,7 +216,13 @@ def read_project_table_source(
         values = []
         revisions = []
         ranges_verified = True
-        end = 1 if schema_only else count
+        end = (
+            min(count, 100)
+            if schema_only and header_profile == "ATTENDANCE"
+            else 1
+            if schema_only
+            else count
+        )
         for start in range(1, end + 1, 1000):
             stop = min(start + 999, end)
             span = f"{locator.table_id}!A{start}:{_column(columns)}{stop}"
@@ -208,7 +240,7 @@ def read_project_table_source(
             if len(block) > stop - start + 1 or any(len(row) > columns for row in block):
                 fail("upstream_invalid")
             values.extend(block)
-        snapshot = _snapshot(values, scope)
+        snapshot = _snapshot(values, scope, header_profile=header_profile)
         verified = False
         if (
             not schema_only
@@ -236,7 +268,7 @@ def read_project_table_source(
             )
         return ProjectTableSnapshot(
             snapshot.headers,
-            snapshot.rows,
+            () if schema_only else snapshot.rows,
             snapshot.complete,
             snapshot.scope,
             snapshot.errors,

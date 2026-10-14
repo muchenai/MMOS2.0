@@ -174,7 +174,7 @@ it("shows actual integration states and permission descriptions in a read-only c
   get.mockResolvedValue(ok({ ...base, catalog }));
   render(<AppProviders><PermissionManagementPage canManage={false} /></AppProviders>);
   fireEvent.click(await screen.findByRole("tab", { name: "权限目录" }));
-  expect(screen.getByText("人员与任职")).toBeInTheDocument();
+  expect(screen.getByText("人事管理")).toBeInTheDocument();
   expect(screen.getAllByText("已接入")).toHaveLength(2);
   expect(screen.getByText("拟生效配置")).toBeInTheDocument();
   expect(screen.getByText(/不包含改派 PM 或作废项目/)).toBeInTheDocument();

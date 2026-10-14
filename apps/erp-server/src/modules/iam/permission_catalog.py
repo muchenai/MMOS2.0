@@ -451,6 +451,17 @@ for _code, _name, _action in (
     )
     SETTLEMENT_READ_DEPENDENCIES[f"annotation.{_code}"] = ()
 
+for _code, _name, _action in (
+    ("view_monthly_attendance", "查看项目月度出勤", "view"),
+    ("submit_monthly_attendance", "提交项目月度出勤", "submit"),
+    ("review_monthly_attendance", "审核逾期项目月度出勤", "review"),
+):
+    BUSINESS_CATALOG[f"annotation.{_code}"] = PermissionDefinition(
+        _name, "monthly_attendance", _action, ("self", "all", "all_except_self"), "integrated"
+    )
+    SETTLEMENT_READ_DEPENDENCIES[f"annotation.{_code}"] = ()
+
+
 PERMISSION_CATALOG = {
     "annotation.view_settlement": PermissionDefinition(
         "查看开票回款进度（历史）",

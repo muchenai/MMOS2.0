@@ -83,3 +83,18 @@ class ProjectTableSnapshot:
 class ProjectTableDeletionEvidence:
     absent_record_ids: tuple[str, ...]
     unresolved_record_ids: tuple[str, ...]
+
+
+ATTENDANCE_COLUMNS = (
+    "员工编号",
+    "成员",
+    "员工类型（线上/线下）",
+    "工资天数",
+    "出勤总天数",
+    "提成/绩效（特殊项目，非人事核算）",
+    "项目负责人",
+    "项目编号",
+    "所在项目",
+    "其他额外发放金额（如有，请在列备注）",
+    "备注",
+)

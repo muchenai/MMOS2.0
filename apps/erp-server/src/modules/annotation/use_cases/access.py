@@ -95,6 +95,9 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
             "annotation.sync_project_output",
             "annotation.review_project_output_backfill",
             "annotation.bypass_project_output_backfill",
+            "annotation.view_monthly_attendance",
+            "annotation.submit_monthly_attendance",
+            "annotation.review_monthly_attendance",
         )
         authorization = authorization or project_authorization_summary(
             actor, permission_codes=source_codes
@@ -232,6 +235,12 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
         operations["annotation.bypass_project_output_backfill"] = (
             source_scopes.get("annotation.bypass_project_output_backfill", "none") != "none"
         )
+        for code in (
+            "annotation.view_monthly_attendance",
+            "annotation.submit_monthly_attendance",
+            "annotation.review_monthly_attendance",
+        ):
+            operations[code] = source_scopes.get(code, "none") != "none"
         return operations
     authorization = authorization or project_authorization_summary(actor, granular=True)
     scopes = authorization["scopes"]
@@ -301,6 +310,9 @@ def capabilities(actor):
             "annotation.sync_project_output",
             "annotation.review_project_output_backfill",
             "annotation.bypass_project_output_backfill",
+            "annotation.view_monthly_attendance",
+            "annotation.submit_monthly_attendance",
+            "annotation.review_monthly_attendance",
         ),
     )
     scopes = authorization["scopes"]

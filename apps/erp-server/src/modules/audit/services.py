@@ -443,3 +443,22 @@ def visible_security_events(actor):
     if not actor.has_perm("audit.view_all_audit_events"):
         query = query.filter(actor=actor)
     return query
+
+
+BUSINESS_FIELDS["monthly_attendance_submission"] = {
+    "project_id",
+    "month",
+    "read_status",
+    "approval_status",
+    "valid_count",
+    "error_count",
+}
+BUSINESS_FIELDS["monthly_attendance_submission"].update({"source_row_id", "version"})
+BUSINESS_ACTIONS.update(
+    {
+        "monthly_attendance.submit",
+        "monthly_attendance.read",
+        "monthly_attendance.edit",
+        "monthly_attendance.review",
+    }
+)

@@ -30,6 +30,9 @@ def test_company_operations_require_manual_grants_not_legacy_expansion():
     }
     coverage = conversion.converter_coverage()
     assert set(coverage.get("manual_only_operations", [])) == company_codes | SYNC_OPERATIONS | {
+        "annotation.view_monthly_attendance",
+        "annotation.submit_monthly_attendance",
+        "annotation.review_monthly_attendance",
         "annotation.view_project_output_configuration",
         "annotation.view_project_output",
         "annotation.sync_project_output",
@@ -150,4 +153,86 @@ def test_existing_preview_invalidates_on_converter_change(monkeypatch, change):
         )
     assert stale.value.status_code == 409
     assert "已变化" in stale.value.message
+    assert BusinessPermissionCutover.objects.get(pk=1).mode == "LEGACY"
+
+
+@pytest.mark.parametrize("source", ["group", "role"])
+def test_actual_project_conversion_never_grants_monthly_attendance(settings, source):
+    from django.contrib.auth.models import Group, Permission
+    from tests.test_permission_conversion import role_source
+
+    from granular_helpers import attach_company_fixture
+
+    actor, person = create_ready_actor(settings, suffix=f"attendance-convert-{source}")
+    attach_company_fixture(person)
+    legacy = {
+        "annotation.view_project": "self",
+        "annotation.change_project": "self",
+        "annotation.manage_all_projects": "all",
+        "annotation.view_quotation": "all",
+        "annotation.change_quotation": "all",
+    }
+    if source == "group":
+        group = Group.objects.create(name="old-attendance-project-admin")
+        group.permissions.set(
+            [
+                Permission.objects.get(
+                    content_type__app_label="annotation", codename=code.split(".")[1]
+                )
+                for code in legacy
+            ]
+        )
+        actor.groups.add(group)
+    else:
+        role_source(person, legacy)
+    admin = User.objects.create(username=f"attendance-conversion-admin-{source}", is_superuser=True)
+    report = services.preview_permission_conversion(admin)
+    assert report["blocked_reasons"] == []
+    services.apply_permission_conversion(
+        admin, preview_token=report["preview_token"], reason="explicit review"
+    )
+    attendance_codes = {
+        "annotation.view_monthly_attendance",
+        "annotation.submit_monthly_attendance",
+        "annotation.review_monthly_attendance",
+    }
+    assert BusinessPermissionCutover.objects.get(pk=1).mode == "GRANULAR"
+    assert services.business_has_permission(actor, "annotation.view_project")
+    assert not any(services.business_has_permission(actor, code) for code in attendance_codes)
+    assert not PermissionScope.objects.filter(
+        permission__codename__in=[code.split(".")[1] for code in attendance_codes]
+    ).exists()
+    assert attendance_codes <= set(report["converter_coverage"]["manual_only_operations"])
+    assert all(
+        not attendance_codes.intersection(
+            code for code, scope in conversion.mapped_operations(legacy_code, scope, "allow")
+        )
+        for legacy_code in legacy
+        for scope in ("self", "all")
+    )
+
+
+def test_preview_from_pre_attendance_converter_is_stale_after_registration(monkeypatch):
+    actor = User.objects.create(username="pre-attendance-preview-admin", is_superuser=True)
+    attendance_codes = {
+        "annotation.view_monthly_attendance",
+        "annotation.submit_monthly_attendance",
+        "annotation.review_monthly_attendance",
+    }
+    with monkeypatch.context() as old:
+        old.setattr(conversion, "CONVERTER_COVERAGE_VERSION", "company-sync-manual-grants.v5")
+        old.setattr(
+            conversion,
+            "MANUAL_ONLY_OPERATIONS",
+            conversion.MANUAL_ONLY_OPERATIONS - attendance_codes,
+        )
+        for code in attendance_codes:
+            old.delitem(BUSINESS_CATALOG, code)
+        report = services.preview_permission_conversion(actor)
+        assert report["blocked_reasons"] == []
+    with pytest.raises(HttpError) as stale:
+        services.apply_permission_conversion(
+            actor, preview_token=report["preview_token"], reason="reject old preview"
+        )
+    assert stale.value.status_code == 409 and "已变化" in stale.value.message
     assert BusinessPermissionCutover.objects.get(pk=1).mode == "LEGACY"

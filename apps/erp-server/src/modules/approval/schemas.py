@@ -1,5 +1,6 @@
 from datetime import date, datetime
 from typing import Annotated, Literal
+from uuid import UUID
 
 from ninja import Schema
 from pydantic import Field
@@ -16,6 +17,7 @@ class TodoReview(StrictSchema):
     reason: str = Field(default="", max_length=1000)
     period_start: date | None = None
     period_end: date | None = None
+    idempotency_key: UUID | None = None
 
 
 class ApprovalApplicationOut(Schema):

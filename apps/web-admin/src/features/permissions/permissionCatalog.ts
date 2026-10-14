@@ -6,7 +6,7 @@ export const permissionCategories = [
   { key: "acceptances", name: "分期验收" },
   { key: "customers", name: "客户管理" },
   { key: "finance", name: "开票与回款" },
-  { key: "hr", name: "人员与任职" },
+  { key: "hr", name: "人事管理" },
   { key: "organization", name: "组织与职位" },
   { key: "iam", name: "账号与权限" },
   { key: "audit", name: "安全审计" },
@@ -14,6 +14,9 @@ export const permissionCategories = [
 ] as const;
 type Category = typeof permissionCategories[number]["key"];
 const descriptions: Record<string, { category: Category; description: string }> = {
+  'annotation.view_monthly_attendance': {category:'hr',description:'查看授权项目出勤、工资天数及金额和历史；读取、提报、HR 审核分别授权。'},
+  'annotation.submit_monthly_attendance': {category:'hr',description:'提报授权项目当前月或上个月出勤；不自动取得历史读取或 HR 审核权限。'},
+  'annotation.review_monthly_attendance': {category:'hr',description:'HR 审核固定出勤快照，只能通过或驳回；不授予项目出勤全量读取或修改权限。'},
   "annotation.view_project_output": { category: "projects", description: "查看授权项目的产出事实、人员历史和同步任务；不包含来源链接或文件配置。" },
   "annotation.sync_project_output": { category: "projects", description: "同步授权项目最近 15 个自然日的产出；历史日期需补采审核或独立直接补采权限。" },
   "annotation.review_project_output_backfill": { category: "projects", description: "审核授权项目的历史补采申请；只能通过或退回，项目与日期不能修改。" },

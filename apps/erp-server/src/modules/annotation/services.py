@@ -1,5 +1,14 @@
 """标注项目全流程的用例、事务、权限校验和跨模块公开服务。"""
 
+from .attendance_queries import (
+    effective_project_attendance,
+    monthly_attendance_capabilities,
+    monthly_attendance_detail,
+    monthly_attendance_history,
+    monthly_attendance_projects,
+    monthly_attendance_rows,
+)
+from .attendance_roster import monthly_attendance_roster
 from .use_cases.acceptance_billing import billing_requests, complete_zero_request
 from .use_cases.acceptance_eligibility import acceptance_project_options
 from .use_cases.acceptance_v2 import (
@@ -32,6 +41,13 @@ from .use_cases.applications import (
     submit_application,
     withdraw_application,
 )
+from .use_cases.attendance_edits import submit_attendance_row_edit
+from .use_cases.attendance_reviews import (
+    attendance_review_request_detail,
+    attendance_review_request_rows,
+    monthly_attendance_task_scope,
+    review_monthly_attendance,
+)
 from .use_cases.catalog import (
     available_requirements,
     customers,
@@ -50,6 +66,12 @@ from .use_cases.execution_recruitment import (
     retry_execution_recruitment_request,
 )
 from .use_cases.file_access import project_file_access
+from .use_cases.monthly_attendance import (
+    enqueue_monthly_attendance,
+    read_monthly_attendance,
+    recover_monthly_attendance,
+    submit_monthly_attendance,
+)
 from .use_cases.overview import project_overview, project_overview_summary
 from .use_cases.preflight import permission_conversion_blockers, project_v1_preflight
 from .use_cases.projects import (
@@ -401,3 +423,25 @@ def recover_output_notifications(*, stale_seconds=300, limit=100):
     from .use_cases.output_notifications import recover_output_notifications as execute
 
     return execute(stale_seconds=stale_seconds, limit=limit)
+
+
+__all__ += [
+    "effective_project_attendance",
+    "monthly_attendance_capabilities",
+    "monthly_attendance_detail",
+    "monthly_attendance_history",
+    "monthly_attendance_projects",
+    "monthly_attendance_roster",
+    "read_monthly_attendance",
+    "recover_monthly_attendance",
+    "submit_monthly_attendance",
+]
+
+__all__ += ["monthly_attendance_rows", "enqueue_monthly_attendance"]
+__all__ += [
+    "submit_attendance_row_edit",
+    "review_monthly_attendance",
+    "monthly_attendance_task_scope",
+    "attendance_review_request_detail",
+    "attendance_review_request_rows",
+]

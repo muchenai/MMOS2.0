@@ -14,6 +14,7 @@ def _type(approval_type, object_type=None):
         "PROJECT_QUOTATION": "project_quote",
         "PROJECT_ACCEPTANCE": "acceptance_batch",
         "PROJECT_OUTPUT_BACKFILL": "project_output_sync_job",
+        "PROJECT_MONTHLY_ATTENDANCE": "monthly_attendance_submission",
     }
     if approval_type not in allowed or (object_type and object_type != allowed[approval_type]):
         raise ValueError("Unsupported fixed approval type")
@@ -72,6 +73,17 @@ def current_business_task(*, approval_type, object_id, lock=False):
     if lock:
         rows = rows.select_for_update()
     return rows.first()
+
+
+def business_task_ids(*, approval_type, object_ids):
+    _type(approval_type)
+    return dict(
+        ApprovalTask.objects.filter(
+            instance__approval_type=approval_type, instance__object_id__in=object_ids
+        )
+        .order_by("round")
+        .values_list("instance__object_id", "pk")
+    )
 
 
 @transaction.atomic

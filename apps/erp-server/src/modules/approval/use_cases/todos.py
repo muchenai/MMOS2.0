@@ -9,6 +9,9 @@ OUTPUT_PERMISSION_CODES = (
     "annotation.sync_project_output",
     "annotation.review_project_output_backfill",
     "annotation.bypass_project_output_backfill",
+    "annotation.view_monthly_attendance",
+    "annotation.submit_monthly_attendance",
+    "annotation.review_monthly_attendance",
 )
 
 
@@ -47,10 +50,14 @@ def _read_authorization(actor):
                 "annotation.sync_project_output",
                 "annotation.review_project_output_backfill",
                 "annotation.bypass_project_output_backfill",
+                "annotation.view_monthly_attendance",
+                "annotation.submit_monthly_attendance",
+                "annotation.review_monthly_attendance",
             ),
         ),
         "granular": granular,
         "person_id": active_person_id(actor),
+        "actor": actor,
     }
 
 
@@ -172,11 +179,30 @@ def _todo_query(actor, tab, authorization):
         outputs = outputs.filter(handled_by=actor).exclude(status="PENDING")
     else:
         outputs = outputs.filter(initiator=actor)
+    attendance_ids = annotation_services.monthly_attendance_task_scope(
+        actor,
+        review=tab != "INITIATED",
+        authorization_snapshot=(
+            authorization["actor"],
+            authorization["scopes"],
+            authorization["person_id"],
+        ),
+    )
+    attendance = ApprovalTask.objects.filter(
+        instance__approval_type="PROJECT_MONTHLY_ATTENDANCE", instance__object_id__in=attendance_ids
+    )
+    if tab == "PENDING":
+        attendance = attendance.filter(status="PENDING").exclude(initiator=actor)
+    elif tab == "HANDLED":
+        attendance = attendance.filter(handled_by=actor).exclude(status="PENDING")
+    else:
+        attendance = attendance.filter(initiator=actor)
     return ApprovalTask.objects.filter(
         Q(pk__in=initiation.values("pk"))
         | Q(pk__in=quotes.values("pk"))
         | Q(pk__in=acceptances.values("pk"))
         | Q(pk__in=outputs.values("pk"))
+        | Q(pk__in=attendance.values("pk"))
     ).select_related("instance")
 
 
@@ -197,6 +223,9 @@ def _todo_result(actor, task, *, can_review):
         if task.instance.approval_type == "PROJECT_ACCEPTANCE"
         else None,
         "project_id": task.details.get("snapshot", {}).get("project_id"),
+        "attendance_submission_id": task.instance.object_id
+        if task.instance.approval_type == "PROJECT_MONTHLY_ATTENDANCE"
+        else None,
         "output_request_id": task.instance.object_id
         if task.instance.approval_type == "PROJECT_OUTPUT_BACKFILL"
         else None,
@@ -243,6 +272,7 @@ def todo_detail(actor, task_id):
             "PROJECT_QUOTATION",
             "PROJECT_ACCEPTANCE",
             "PROJECT_OUTPUT_BACKFILL",
+            "PROJECT_MONTHLY_ATTENDANCE",
         ],
     )
     authorization = _read_authorization(actor)
@@ -258,6 +288,14 @@ def todo_detail(actor, task_id):
         or task.instance.approval_type in {"PROJECT_QUOTATION", "PROJECT_ACCEPTANCE"}
         else authorization["reviewer_eligible"]
     )
+    if task.instance.approval_type == "PROJECT_MONTHLY_ATTENDANCE":
+        return {
+            **_todo_result(actor, task, can_review=pending),
+            "attendance_request": annotation_services.attendance_review_request_detail(
+                actor, task.instance.object_id, allow_metadata_only=True
+            ),
+            "submitted_snapshot": task.details.get("snapshot", {}),
+        }
     if task.instance.approval_type == "PROJECT_OUTPUT_BACKFILL":
         return {
             **_todo_result(actor, task, can_review=pending),
@@ -300,6 +338,25 @@ def review_todo(actor, task_id, data):
     from modules.annotation import services as annotation_services
     from modules.organization.services import lock_structure_mutation
 
+    # Attendance takes project -> submission -> task locks in its public service.
+    task = (
+        ApprovalTask.objects.filter(
+            pk=task_id, instance__approval_type="PROJECT_MONTHLY_ATTENDANCE"
+        )
+        .select_related("instance")
+        .first()
+    )
+    if task:
+        from ninja.errors import HttpError
+
+        if data.get("period_start") is not None or data.get("period_end") is not None:
+            raise HttpError(422, "出勤审批不能修改月份或时限")
+        return annotation_services.review_monthly_attendance(
+            actor,
+            task.instance.object_id,
+            {key: data.get(key) for key in ("version", "decision", "reason", "idempotency_key")},
+            task_id=task_id,
+        )
     lock_structure_mutation()
     detail = todo_detail(actor, task_id)
     if not detail["can_review"]:

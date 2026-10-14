@@ -3,6 +3,8 @@
 import os
 import re
 
+from output_protocol import install as install_output_protocol
+
 from erp_server.settings.test import *  # noqa: F403
 
 if not re.fullmatch(r"erp_e2e_[0-9a-f]{32}", os.environ.get("POSTGRES_DB", "")):
@@ -31,6 +33,7 @@ CELERY_RESULT_BACKEND = "cache+memory://"
 # Isolated acceptance executes the real committed Celery entry points synchronously.
 CELERY_TASK_ALWAYS_EAGER = True
 CELERY_TASK_EAGER_PROPAGATES = True
-from output_protocol import install as install_output_protocol
 
 install_output_protocol()
+
+INSTALLED_APPS = [*INSTALLED_APPS, "attendance_fixture.AttendanceE2EConfig"]  # noqa: F405
