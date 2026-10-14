@@ -39,7 +39,7 @@
 - POST `/api/v1/iam/authorization/delete-preview`, POST `/api/v1/iam/authorization/delete`, GET `/api/v1/iam/authorization/archives`.
 - Audit action `authorization.deleted`; before.configuration is the full archived snapshot, after.configuration contains kind/id and archived=true. Archives remain in normal change history too.
 
-- [ ] Write and run failing behavior tests in the new test file. Reuse employee/admin fixtures and save helper from tests/test_authorization.py through explicit import. A primary regression example:
+- [x] Write and run failing behavior tests in the new test file. Reuse employee/admin fixtures and save helper from tests/test_authorization.py through explicit import. A primary regression example:
 
 ```python
 def test_delete_preview_does_not_change_live_authorization(admin, employee):
@@ -57,7 +57,7 @@ def test_delete_preview_does_not_change_live_authorization(admin, employee):
     assert services.authorization_archives(admin)['count'] == 1
 ```
 
-- [ ] Implement the schemas and service with the existing structure lock then revision row lock order. Load target by kind; exception requires binding=None. Reject a legacy binding, legacy exception, or binding containing any historical scope before simulation. Use dedicated signing salt `iam.authorization.delete`. Canonicalize and strip reason. Fresh-user checks occur under the lock.
+- [x] Implement the schemas and service with the existing structure lock then revision row lock order. Load target by kind; exception requires binding=None. Reject a legacy binding, legacy exception, or binding containing any historical scope before simulation. Use dedicated signing salt `iam.authorization.delete`. Canonicalize and strip reason. Fresh-user checks occur under the lock.
 
 ```python
 class AuthorizationDelete(StrictSchema):
@@ -69,7 +69,7 @@ class AuthorizationDeleteSave(AuthorizationDelete):
     preview_token: str
 ```
 
-- [ ] Hash complete sorted configuration rows and M2M memberships (roles/permissions/bindings/scopes/cutover plus existing fingerprint) and time signature, not just revision. Preview computes person operations before/after in a rolled-back savepoint without creating archive events. Retain pre-simulation snapshots and recompute fingerprints/time after rollback. Reject a computation crossing an effective boundary. At commit validate token, snapshot and time before mutation; compare current-time signature against the pre-mutation signature using retained state or perform final check before mutation. Increment revision in the same transaction as archive+removal. Audit failure rolls everything back.
+- [x] Hash complete sorted configuration rows and M2M memberships (roles/permissions/bindings/scopes/cutover plus existing fingerprint) and time signature, not just revision. Preview computes person operations before/after in a rolled-back savepoint without creating archive events. Retain pre-simulation snapshots and recompute fingerprints/time after rollback. Reject a computation crossing an effective boundary. At commit validate token, snapshot and time before mutation; compare current-time signature against the pre-mutation signature using retained state or perform final check before mutation. Increment revision in the same transaction as archive+removal. Audit failure rolls everything back.
 
 ```python
 with transaction.atomic():
@@ -84,8 +84,8 @@ with transaction.atomic():
     revision.save(update_fields=['version'])
 ```
 
-- [ ] Add tests for binding revocation retaining other grants; deleting deny broadens scope; disabled/future rules; full scope snapshot and immutable archive; actor demotion; source rejection; role/wrong-owner rejection; reason validation; token actor/reason/id/kind mismatch, replay and expiry; config/M2M/mode/eligibility/time changes; audit failure rollback; read permission/pagination/search; HTTP contract and runtime granular behavior. Use literal expected results, not the implementation's own projection to derive expected values.
-- [ ] Run targeted pytest with --reuse-db, Ruff check/format, Django check and migration drift check against isolated test connection. Run `pnpm api-client:generate`, verify generated output. Commit only Task 1 files after tests pass; report red/green evidence and exact commands.
+- [x] Add tests for binding revocation retaining other grants; deleting deny broadens scope; disabled/future rules; full scope snapshot and immutable archive; actor demotion; source rejection; role/wrong-owner rejection; reason validation; token actor/reason/id/kind mismatch, replay and expiry; config/M2M/mode/eligibility/time changes; audit failure rollback; read permission/pagination/search; HTTP contract and runtime granular behavior. Use literal expected results, not the implementation's own projection to derive expected values.
+- [x] Run targeted pytest with --reuse-db, Ruff check/format, Django check and migration drift check against isolated test connection. Run `pnpm api-client:generate`, verify generated output. Commit only Task 1 files after tests pass; report red/green evidence and exact commands.
 
 ## Task 2: Single-record delete dialog and archive viewing
 
@@ -101,7 +101,7 @@ with transaction.atomic():
 - `PermissionDeleteDialog({initial, data, onClose, onSaved, onDenied})`; initial is a current binding/exception record.
 - Add `onDelete` to AuthorizationBindings props; only expanded current individual rows show delete.
 
-- [ ] Write failing component tests that open one expanded row and require reason + preview before confirm. Examples of critical assertions:
+- [x] Write failing component tests that open one expanded row and require reason + preview before confirm. Examples of critical assertions:
 
 ```typescript
 expect(screen.getByRole('button', {name: '确认撤销并归档'})).toBeDisabled();
@@ -112,7 +112,7 @@ fireEvent.change(screen.getByLabelText('删除原因'), {target: {value: '补充
 expect(screen.getByRole('button', {name: '确认撤销并归档'})).toBeDisabled();
 ```
 
-- [ ] Implement a modal matching existing permission editor styling, showing exact record ID/type/target/role/scopes/validity, permanent archive semantics, and a warning for deny removal. Use OperationTable for before/after impact. Maintain generation counter: changed reason or closed modal invalidates late previews; starting another preview clears the old token. Confirmation consumes token before request so conflicts/errors require new preview; pending action prevents duplicates. Never submit arbitrary record metadata.
+- [x] Implement a modal matching existing permission editor styling, showing exact record ID/type/target/role/scopes/validity, permanent archive semantics, and a warning for deny removal. Use OperationTable for before/after impact. Maintain generation counter: changed reason or closed modal invalidates late previews; starting another preview clears the old token. Confirmation consumes token before request so conflicts/errors require new preview; pending action prevents duplicates. Never submit arbitrary record metadata.
 
 ```typescript
 const body = {kind: initial.kind as 'binding' | 'exception', id: initial.id!, reason};
@@ -121,6 +121,6 @@ setPreview(undefined);
 void mutation.run(() => permissionApi.deleteAuthorization({...body, preview_token: token}), onSaved);
 ```
 
-- [ ] Close dialog on permission loss/403, reload current state and archive/history after success. Archived configuration stays read-only. Add an 已删除授权 tab backed by paginated archives query; show operator/time/reason and original full snapshot detail using existing event details. Keep historical-source tab separate and never add delete on group/role/archive rows.
-- [ ] Test deny warning, exact target request, no historical/readonly buttons, reason-change and late-response invalidation, 409 repreview, 403 close, success refresh, archive read-only pagination/detail, and management permission loss. Extend mocked Playwright workflow to exercise grouped delete-preview-confirm-archive on an isolated Vite port (not4175).
-- [ ] Run frontend ESLint, TypeScript, permission Vitest suite and focused Playwright. Run `pnpm contracts:check`, final backend related regression, review full diff, update plan checks and add a user-facing completion note including test evidence and no business deployment. Commit only this task's files; no merge/push.
+- [x] Close dialog on permission loss/403, reload current state and archive/history after success. Archived configuration stays read-only. Add an 已删除授权 tab backed by paginated archives query; show operator/time/reason and original full snapshot detail using existing event details. Keep historical-source tab separate and never add delete on group/role/archive rows.
+- [x] Test deny warning, exact target request, no historical/readonly buttons, reason-change and late-response invalidation, 409 repreview, 403 close, success refresh, archive read-only pagination/detail, and management permission loss. Extend mocked Playwright workflow to exercise grouped delete-preview-confirm-archive on an isolated Vite port (not4175).
+- [x] Run frontend ESLint, TypeScript, permission Vitest suite and focused Playwright. Run `pnpm contracts:check`, final backend related regression, review full diff, update plan checks and add a user-facing completion note including test evidence and no business deployment. Commit only this task's files; no merge/push.
