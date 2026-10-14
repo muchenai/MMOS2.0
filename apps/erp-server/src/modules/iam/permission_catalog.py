@@ -436,6 +436,21 @@ BUSINESS_CATALOG["annotation.view_project_output_configuration"] = PermissionDef
 SETTLEMENT_READ_DEPENDENCIES["annotation.view_project_output_configuration"] = ()
 SETTLEMENT_READ_DEPENDENCIES["annotation.manage_project_output_configuration"] = ()
 
+for _code, _name, _action in (
+    ("view_project_output", "查看项目产出", "view"),
+    ("sync_project_output", "同步项目产出", "sync"),
+    ("review_project_output_backfill", "审核项目产出补采", "review"),
+    ("bypass_project_output_backfill", "直接补采项目产出", "bypass"),
+):
+    BUSINESS_CATALOG[f"annotation.{_code}"] = PermissionDefinition(
+        _name,
+        "output_fact" if _action == "view" else "output_sync",
+        _action,
+        ("self", "all", "all_except_self"),
+        "integrated",
+    )
+    SETTLEMENT_READ_DEPENDENCIES[f"annotation.{_code}"] = ()
+
 PERMISSION_CATALOG = {
     "annotation.view_settlement": PermissionDefinition(
         "查看开票回款进度（历史）",

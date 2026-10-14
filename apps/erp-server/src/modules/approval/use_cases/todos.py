@@ -2,6 +2,24 @@ from django.db import transaction
 
 from ..models import ApprovalTask
 
+OUTPUT_PERMISSION_CODES = (
+    "annotation.view_project_output_configuration",
+    "annotation.manage_project_output_configuration",
+    "annotation.view_project_output",
+    "annotation.sync_project_output",
+    "annotation.review_project_output_backfill",
+    "annotation.bypass_project_output_backfill",
+)
+
+
+def _has_output_scope(authorization):
+    return any(
+        authorization["scopes"].get(code, "none") != "none" for code in OUTPUT_PERMISSION_CODES
+    ) or (
+        not authorization["granular"]
+        and authorization["scopes"].get("annotation.change_project", "none") != "none"
+    )
+
 
 def _read_authorization(actor):
     from modules.iam.services import (
@@ -11,8 +29,26 @@ def _read_authorization(actor):
     )
 
     granular = business_permissions_enabled()
+    from django.core.exceptions import PermissionDenied
+
+    from modules.iam.models import User
+
+    actor = User.objects.filter(pk=actor.pk, is_active=True, is_integration_principal=False).first()
+    if actor is None:
+        raise PermissionDenied
     return {
-        **project_authorization_summary(actor, granular=granular),
+        **project_authorization_summary(
+            actor,
+            granular=granular,
+            permission_codes=(
+                "annotation.view_project_output_configuration",
+                "annotation.manage_project_output_configuration",
+                "annotation.view_project_output",
+                "annotation.sync_project_output",
+                "annotation.review_project_output_backfill",
+                "annotation.bypass_project_output_backfill",
+            ),
+        ),
         "granular": granular,
         "person_id": active_person_id(actor),
     }
@@ -73,6 +109,8 @@ def _initiation_query(actor, tab, authorization):
         return query.filter(handled_by=actor).exclude(status="PENDING")
     scope = authorization["scopes"]["annotation.view_project"]
     if scope == "none":
+        if _has_output_scope(authorization):
+            return query.none()
         raise PermissionDenied
     applications = ProjectInitiationRequest.objects.all()
     person_id = authorization["person_id"]
@@ -103,9 +141,16 @@ def _todo_query(actor, tab, authorization):
         quotes = quotes.filter(handled_by=actor).exclude(status="PENDING")
     else:
         quotes = quotes.filter(initiator=actor)
-    acceptance_ids = annotation_services.acceptance_task_scope(
-        actor, review=tab != "INITIATED", authorization=authorization
-    )
+    if (
+        authorization["scopes"].get("annotation.view_project", "none") == "none"
+        and not authorization["granular"]
+        and _has_output_scope(authorization)
+    ):
+        acceptance_ids = []
+    else:
+        acceptance_ids = annotation_services.acceptance_task_scope(
+            actor, review=tab != "INITIATED", authorization=authorization
+        )
     acceptances = ApprovalTask.objects.filter(
         instance__approval_type="PROJECT_ACCEPTANCE", instance__object_id__in=acceptance_ids
     )
@@ -115,10 +160,23 @@ def _todo_query(actor, tab, authorization):
         acceptances = acceptances.filter(handled_by=actor).exclude(status="PENDING")
     else:
         acceptances = acceptances.filter(initiator=actor)
+    output_ids = annotation_services.output_backfill_task_scope(
+        actor, review=tab != "INITIATED", authorization=authorization
+    )
+    outputs = ApprovalTask.objects.filter(
+        instance__approval_type="PROJECT_OUTPUT_BACKFILL", instance__object_id__in=output_ids
+    )
+    if tab == "PENDING":
+        outputs = outputs.filter(status="PENDING").exclude(initiator=actor)
+    elif tab == "HANDLED":
+        outputs = outputs.filter(handled_by=actor).exclude(status="PENDING")
+    else:
+        outputs = outputs.filter(initiator=actor)
     return ApprovalTask.objects.filter(
         Q(pk__in=initiation.values("pk"))
         | Q(pk__in=quotes.values("pk"))
         | Q(pk__in=acceptances.values("pk"))
+        | Q(pk__in=outputs.values("pk"))
     ).select_related("instance")
 
 
@@ -139,6 +197,9 @@ def _todo_result(actor, task, *, can_review):
         if task.instance.approval_type == "PROJECT_ACCEPTANCE"
         else None,
         "project_id": task.details.get("snapshot", {}).get("project_id"),
+        "output_request_id": task.instance.object_id
+        if task.instance.approval_type == "PROJECT_OUTPUT_BACKFILL"
+        else None,
         "status": task.status,
         "round": task.round,
         "title": task.details.get("snapshot", {}).get("project_name", "立项申请"),
@@ -181,6 +242,7 @@ def todo_detail(actor, task_id):
             "PROJECT_INITIATION",
             "PROJECT_QUOTATION",
             "PROJECT_ACCEPTANCE",
+            "PROJECT_OUTPUT_BACKFILL",
         ],
     )
     authorization = _read_authorization(actor)
@@ -196,6 +258,14 @@ def todo_detail(actor, task_id):
         or task.instance.approval_type in {"PROJECT_QUOTATION", "PROJECT_ACCEPTANCE"}
         else authorization["reviewer_eligible"]
     )
+    if task.instance.approval_type == "PROJECT_OUTPUT_BACKFILL":
+        return {
+            **_todo_result(actor, task, can_review=pending),
+            "output_request": annotation_services.output_backfill_request_detail(
+                actor, task.instance.object_id
+            ),
+            "submitted_snapshot": task.details.get("snapshot", {}),
+        }
     if task.instance.approval_type == "PROJECT_QUOTATION":
         return {
             **_todo_result(actor, task, can_review=can_review),
@@ -234,6 +304,17 @@ def review_todo(actor, task_id, data):
     detail = todo_detail(actor, task_id)
     if not detail["can_review"]:
         raise PermissionDenied
+    if detail["type"] == "PROJECT_OUTPUT_BACKFILL":
+        if data.get("period_start") is not None or data.get("period_end") is not None:
+            from ninja.errors import HttpError
+
+            raise HttpError(422, "补采审核不能修改日期")
+        return annotation_services.review_output_sync(
+            actor,
+            detail["output_request_id"],
+            {key: data[key] for key in ("version", "decision", "reason")},
+            task_id=task_id,
+        )
     if detail["type"] == "PROJECT_QUOTATION":
         return annotation_services.quotation_review(
             actor,

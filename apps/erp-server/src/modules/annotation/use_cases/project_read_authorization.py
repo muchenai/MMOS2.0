@@ -23,6 +23,10 @@ class ProjectReadAuthorization:
                 permission_codes=(
                     "annotation.view_project_output_configuration",
                     "annotation.manage_project_output_configuration",
+                    "annotation.view_project_output",
+                    "annotation.sync_project_output",
+                    "annotation.review_project_output_backfill",
+                    "annotation.bypass_project_output_backfill",
                 ),
             )
         )

@@ -263,3 +263,141 @@ def output_source_project_options(actor, **query):
     from .use_cases.output_sources import output_source_project_options as execute
 
     return execute(actor, **query)
+
+
+def execute_output_sync(job_id):
+    from .use_cases.output_sync import execute_output_sync as execute
+
+    return execute(job_id)
+
+
+def verify_output_source_deletions(job_id):
+    from .use_cases.output_deletion import verify_output_source_deletions as execute
+
+    return execute(job_id)
+
+
+def output_person_records(actor, project_id, person_key, query):
+    from .use_cases.output_queries import output_person_records as execute
+
+    return execute(actor, project_id, person_key, query)
+
+
+def output_records(actor, project_id, query):
+    from .use_cases.output_queries import output_records as execute
+
+    return execute(actor, project_id, query)
+
+
+def output_jobs(actor, project_id, query):
+    from .use_cases.output_queries import output_jobs as execute
+
+    return execute(actor, project_id, query)
+
+
+def output_job_detail(actor, job_id, query):
+    from .use_cases.output_queries import output_job_detail as execute
+
+    return execute(actor, job_id, query)
+
+
+def output_projects(actor, query):
+    from .use_cases.output_queries import output_projects as execute
+
+    return execute(actor, query)
+
+
+def output_summary(actor, project_id, query):
+    from .use_cases.output_queries import output_summary as execute
+
+    return execute(actor, project_id, query)
+
+
+def output_sync_allowed(actor, project):
+    from .use_cases.output_access import output_sync_allowed as execute
+
+    return execute(actor, project)
+
+
+def output_fact_project(actor, project_id, *, sync=False, lock=False):
+    from .use_cases.output_access import output_fact_project as execute
+
+    return execute(actor, project_id, sync=sync, lock=lock)
+
+
+def request_output_sync(actor, project_id, data):
+    from .use_cases.output_requests import request_output_sync as execute
+
+    return execute(actor, project_id, data)
+
+
+def review_output_sync(actor, request_id, data, *, task_id=None):
+    from .use_cases.output_requests import review_output_sync as execute
+
+    return execute(actor, request_id, data, task_id=task_id)
+
+
+def cancel_unstarted_output_sync(project_id, *, actor_id=None):
+    from .use_cases.output_requests import cancel_unstarted_output_sync as execute
+
+    return execute(project_id, actor_id=actor_id)
+
+
+def output_backfill_task_scope(actor, *, review=False, authorization=None):
+    from .use_cases.output_requests import output_backfill_task_scope as execute
+
+    return execute(actor, review=review, authorization=authorization)
+
+
+def output_backfill_request_detail(actor, request_id):
+    from .use_cases.output_requests import output_backfill_request_detail as execute
+
+    return execute(actor, request_id)
+
+
+def output_project_detail(actor, project_id):
+    from .use_cases.output_queries import output_project_detail as execute
+
+    return execute(actor, project_id)
+
+
+def recover_output_sync_jobs(*, stale_seconds=300, limit=100):
+    from .use_cases.output_dispatch import recover_output_sync_jobs as execute
+
+    return execute(stale_seconds=stale_seconds, limit=limit)
+
+
+def schedule_output_sync(*, slot, at=None):
+    from .use_cases.output_dispatch import schedule_output_sync as execute
+
+    return execute(slot=slot, at=at)
+
+
+def run_output_sync_job(job_id):
+    from .use_cases.output_dispatch import run_output_sync_job as execute
+
+    return execute(job_id)
+
+
+def notify_output_sync(job_id):
+    from .use_cases.output_notifications import notify_output_sync as execute
+
+    return execute(job_id)
+
+
+def output_notices(actor, query):
+    from .use_cases.output_notifications import output_notices as execute
+
+    return execute(actor, query)
+
+
+def read_output_notice(actor, notice_id):
+    from .use_cases.output_notifications import read_output_notice as execute
+
+    return execute(actor, notice_id)
+
+
+def recover_output_notifications(*, stale_seconds=300, limit=100):
+    from .use_cases.output_notifications import recover_output_notifications as execute
+
+    return execute(stale_seconds=stale_seconds, limit=limit)

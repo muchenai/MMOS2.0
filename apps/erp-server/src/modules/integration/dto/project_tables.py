@@ -57,6 +57,8 @@ def _freeze(value):
 class ProjectTableRow:
     record_key: str
     values: Mapping[str, Any]
+    parent_record_key: str = ""
+    record_kind: str = "DETAIL"
 
     def __post_init__(self):
         object.__setattr__(self, "values", _freeze(self.values))
@@ -69,7 +71,15 @@ class ProjectTableSnapshot:
     complete: bool
     scope: str
     errors: tuple[str, ...]
+    original_table_verified: bool = False
+    deletion_verified: bool = False
 
     @property
     def missing_columns(self):
         return tuple(column for column in OUTPUT_COLUMNS if column not in self.headers)
+
+
+@dataclass(frozen=True)
+class ProjectTableDeletionEvidence:
+    absent_record_ids: tuple[str, ...]
+    unresolved_record_ids: tuple[str, ...]

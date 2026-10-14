@@ -1,5 +1,6 @@
-from datetime import datetime
-from typing import Literal
+from datetime import date, datetime
+from typing import Any, Literal
+from uuid import UUID
 
 from ninja import Schema
 from pydantic import Field
@@ -15,13 +16,27 @@ class OutputConfigurationInput(StrictSchema):
     sheet_name: str = Field(default="", max_length=255)
 
 
+class OutputSyncInput(StrictSchema):
+    version: int = Field(ge=1)
+    date_from: date
+    date_to: date
+    idempotency_key: UUID
+    reason: str = Field(default="", max_length=1000)
+
+
+class OutputSyncReview(StrictSchema):
+    version: int = Field(ge=1)
+    decision: Literal["APPROVE", "RETURN"]
+    reason: str = Field(default="", max_length=1000)
+
+
 class OutputConfigurationOut(Schema):
     project_id: int
     version: int
     table_url: str
     kind: Literal["FEISHU", "FILE"]
     status: Literal["UNCONFIGURED", "CONFIGURED", "DISABLED", "NEEDS_VALIDATION"]
-    collection_status: Literal["NOT_CONNECTED"]
+    collection_status: str
     can_edit: bool
     sync_ready: bool
     logical_source_id: str
@@ -59,3 +74,139 @@ class OutputProjectOption(Schema):
 class OutputProjectOptions(Schema):
     count: int
     items: list[OutputProjectOption]
+
+
+class OutputFactOut(Schema):
+    id: int
+    project_id: int
+    person_key: str
+    employee_no: str
+    person_name: str
+    person_type: str
+    work_date: date
+    work_type: str
+    subproject_identifier: str
+    record_kind: Literal["DETAIL", "SUMMARY"]
+    parent_record_key: str
+    confirmation_status: str
+    normalized_fields: dict[str, Any]
+    missing_columns: list[str]
+    source_record_key: str
+    logical_source_id: str
+    updated_at: datetime
+
+
+class OutputFactPage(Schema):
+    count: int
+    items: list[OutputFactOut]
+
+
+class OutputJobOut(Schema):
+    id: int
+    project_id: int
+    actor_id: int | None
+    actor_name: str
+    project_code: str
+    project_name: str
+    trigger: Literal["MANUAL", "BACKFILL", "SCHEDULED"]
+    status: Literal[
+        "QUEUED",
+        "PENDING_APPROVAL",
+        "RUNNING",
+        "SUCCEEDED",
+        "PARTIAL",
+        "FAILED",
+        "REJECTED",
+        "CANCELED",
+    ]
+    date_from: date
+    date_to: date
+    source_version: int
+    logical_source_id: str
+    processed_count: int
+    error_count: int
+    updated_count: int
+    deleted_count: int
+    error_code: str
+    deletion_status: str
+    attempt: int
+    version: int
+    requested_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+    authority_mode: Literal["RECENT", "BYPASS", "APPROVAL", "SYSTEM"]
+    dispatch_status: str
+    dispatch_attempt: int
+    notification_status: str
+
+
+class OutputJobPage(Schema):
+    count: int
+    items: list[OutputJobOut]
+
+
+class OutputErrorOut(Schema):
+    id: int
+    row_index: int
+    source_record_key: str
+    code: str
+    raw_fields: dict[str, Any]
+    missing_columns: list[str]
+
+
+class OutputJobDetail(Schema):
+    job: OutputJobOut
+    error_count: int
+    errors: list[OutputErrorOut]
+
+
+class OutputFactProjectOut(Schema):
+    project_id: int
+    project_code: str
+    project_name: str
+    can_view_output: bool
+    can_sync: bool
+    source_status: str
+    source_version: int
+    logical_source_id: str
+    can_bypass_backfill: bool
+
+
+class OutputProjectDetail(OutputFactProjectOut):
+    today: date
+    recent_date_from: date
+    active_job: OutputJobOut | None
+
+
+class OutputNoticeOut(Schema):
+    id: int
+    can_view_task: bool
+    summary: dict[str, Any]
+    created_at: datetime
+    read_at: datetime | None
+
+
+class OutputNoticePage(Schema):
+    count: int
+    unread_count: int
+    items: list[OutputNoticeOut]
+
+
+class OutputNoticeRead(Schema):
+    ok: bool
+
+
+class OutputFactProjectPage(Schema):
+    count: int
+    items: list[OutputFactProjectOut]
+
+
+class OutputSummaryOut(Schema):
+    project_id: int
+    totals: dict[str, str]
+    basis: Literal[
+        "SOURCE_SUMMARY_AND_UNCOVERED_DETAILS", "DETAIL_ONLY", "AMBIGUOUS_SOURCE_SUMMARIES"
+    ]
+    detail_count: int
+    summary_count: int
+    error_code: str

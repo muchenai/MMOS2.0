@@ -1,0 +1,353 @@
+from datetime import UTC
+from decimal import Decimal
+
+import pytest
+
+from modules.annotation import models, services
+from modules.annotation.use_cases import output_sources
+from modules.integration.dto.project_tables import ProjectTableRow, ProjectTableSnapshot
+
+
+def test_sync_public_service_exists():
+    assert callable(getattr(services, "execute_output_sync", None))
+
+
+@pytest.mark.parametrize("value", ["2026/10/10", "2026.10.10", "2026-10-10 12:30:00"])
+def test_unambiguous_year_first_formatted_source_dates(sync_fixture, value):
+    f = sync_fixture
+    assert f.sync([f.row(日期=value)]).status == "SUCCEEDED"
+
+
+def test_aware_datetime_date_uses_shanghai(sync_fixture):
+    from datetime import datetime
+
+    f = sync_fixture
+    f.sync([f.row(日期=datetime(2026, 10, 9, 18, tzinfo=UTC))])
+    assert models.ProjectOutputFact.objects.get().work_date.isoformat() == "2026-10-10"
+
+
+@pytest.mark.parametrize("value", ["10/09/2026", "09/10/2026", "10/9/26"])
+def test_ambiguous_locale_date_is_not_guessed(sync_fixture, value):
+    f = sync_fixture
+    j = f.sync([f.row(日期=value)])
+    assert j.error_count == 1
+
+
+def test_replay_is_idempotent_and_decimal(sync_fixture):
+    f = sync_fixture
+    first = f.sync([f.row(产出量="10.1234")])
+    assert first.status == "SUCCEEDED"
+    fact = models.ProjectOutputFact.objects.get()
+    assert fact.output_quantity == Decimal("10.1234")
+    revision_count = models.ProjectOutputRevision.objects.count()
+    second = f.sync([f.row(产出量="10.1234")])
+    assert second.updated_count == 0
+    assert models.ProjectOutputFact.objects.count() == 1
+    assert models.ProjectOutputRevision.objects.count() == revision_count
+    assert services.execute_output_sync(second.pk)["updated_count"] == 0
+
+
+def test_missing_columns_preserve_values_and_present_blank_clears(sync_fixture):
+    f = sync_fixture
+    f.sync([f.row(有效产出量="8")])
+    f.sync([f.row(产出量="12")])
+    assert models.ProjectOutputFact.objects.get().effective_quantity == Decimal("8")
+    f.sync([f.row(有效产出量="")])
+    assert models.ProjectOutputFact.objects.get().effective_quantity is None
+
+
+def test_external_name_key_never_creates_hr_person(sync_fixture):
+    from modules.hr.models import Person
+
+    f = sync_fixture
+    count = Person.objects.count()
+    f.sync([f.row(工号="", 姓名="  外部甲  ", 人员类型="外部")])
+    fact = models.ProjectOutputFact.objects.get()
+    assert fact.person_id is None and fact.person_name == "外部甲"
+    assert Person.objects.count() == count
+    assert services.output_person_records(f.actor, f.project.pk, fact.person_key, {})["count"] == 1
+
+
+@pytest.mark.parametrize(
+    "extra,code",
+    [
+        ({"日期": "wrong"}, "invalid_date"),
+        ({"产出量": "NaN"}, "invalid_number"),
+        ({"产出量": "bad"}, "invalid_number"),
+        ({"工号": "unknown"}, "person_not_found"),
+        ({"工号": "", "人员类型": "内部"}, "unidentified_person"),
+    ],
+)
+def test_invalid_rows_are_isolated(sync_fixture, extra, code):
+    f = sync_fixture
+    j = f.sync([f.row(**extra)])
+    assert j.status == "FAILED" and j.error_count == 1
+    assert models.ProjectOutputFact.objects.count() == 0
+    assert models.ProjectOutputError.objects.get().code == code
+
+
+def test_duplicate_business_keys_all_isolated_even_base_ids(sync_fixture):
+    f = sync_fixture
+    j = f.sync([ProjectTableRow("r1", f.row().values), ProjectTableRow("r2", f.row().values)])
+    assert j.error_count == 2
+    assert not models.ProjectOutputFact.objects.exists()
+
+
+def test_partial_snapshot_never_mutates_saved_facts(sync_fixture):
+    f = sync_fixture
+    f.sync([f.row()])
+    j = f.sync([f.row(产出量="99")], complete=False)
+    assert j.status == "FAILED"
+    assert models.ProjectOutputFact.objects.get().output_quantity == Decimal("10")
+
+
+def test_outdated_queued_job_canceled_without_read(sync_fixture, monkeypatch):
+    f = sync_fixture
+    j = f.job()
+    models.ProjectOutputConfiguration.objects.filter(pk=f.config.pk).update(version=2)
+    monkeypatch.setattr(
+        output_sources.integration,
+        "read_project_table_source",
+        lambda *a, **kw: pytest.fail("stale IO"),
+    )
+    services.execute_output_sync(j.pk)
+    j.refresh_from_db()
+    assert j.status == "CANCELED"
+
+
+def test_permission_loss_during_read_preserves_facts(sync_fixture, monkeypatch):
+    from django.core.exceptions import PermissionDenied
+
+    f = sync_fixture
+    original = output_sources.integration.read_project_table_source
+
+    def read(*a, **kw):
+        f.actor.is_active = False
+        f.actor.save(update_fields=["is_active"])
+        return ProjectTableSnapshot(tuple(f.row().values), (f.row(),), True, "SOURCE", ())
+
+    monkeypatch.setattr(output_sources.integration, "read_project_table_source", read)
+    j = f.job()
+    services.execute_output_sync(j.pk)
+    j.refresh_from_db()
+    assert j.status == "FAILED" and j.error_code == "permission_denied"
+    assert not models.ProjectOutputFact.objects.exists()
+    with pytest.raises(PermissionDenied):
+        services.output_person_records(f.actor, f.project.pk, "any", {})
+    monkeypatch.setattr(output_sources.integration, "read_project_table_source", original)
+
+
+def test_explicit_project_summary_is_separate_and_not_double_counted(sync_fixture):
+    f = sync_fixture
+    j = f.sync([f.row(), f.row(工号="", 姓名="", 人员类型="项目汇总", 产出量="15")])
+    assert j.error_count == 0
+    assert models.ProjectOutputFact.objects.filter(record_kind="SUMMARY").count() == 1
+    assert (
+        services.output_summary(f.actor, f.project.pk, {})["totals"]["output_quantity"]
+        == "15.000000"
+    )
+    assert services.output_person_records(f.actor, f.project.pk, "", {})["count"] == 0
+
+
+def test_subproject_identifier_must_belong_to_project(sync_fixture):
+    f = sync_fixture
+    j = f.sync([f.row(子项目标识="unknown")])
+    assert j.error_count == 1
+    assert models.ProjectOutputError.objects.get().code == "subproject_mismatch"
+
+
+def test_noncanonical_fields_do_not_become_fact_payload(sync_fixture):
+    f = sync_fixture
+    f.sync([f.row(未确认字段="ignored")])
+    assert "未确认字段" not in models.ProjectOutputFact.objects.get().normalized_fields
+    assert "未确认字段" not in models.ProjectOutputFact.objects.get().raw_fields
+
+
+def test_unknown_fields_are_not_persisted_in_errors(sync_fixture):
+    f = sync_fixture
+    f.sync([f.row(日期="bad", 无关敏感字段="private")])
+    assert "无关敏感字段" not in models.ProjectOutputError.objects.get().raw_fields
+
+
+def test_external_unknown_employee_uses_project_name_identity(sync_fixture):
+    f = sync_fixture
+    j = f.sync([f.row(工号="external-unknown", 人员类型="外部", 姓名=" 外部乙 ")])
+    assert j.status == "SUCCEEDED"
+    row = models.ProjectOutputFact.objects.get()
+    assert (
+        row.person_id is None
+        and row.employee_no == "external-unknown"
+        and row.person_name == "外部乙"
+    )
+
+
+def test_existing_internal_identity_cannot_be_reclassified_external(sync_fixture):
+    f = sync_fixture
+    j = f.sync([f.row(人员类型="外部")])
+    assert j.status == "FAILED"
+    assert models.ProjectOutputError.objects.get().code == "identity_type_conflict"
+
+
+@pytest.mark.parametrize("value", [True, "Infinity", "1.0000001", "1000000000000000000"])
+def test_unrepresentable_numbers_are_row_errors(sync_fixture, value):
+    f = sync_fixture
+    j = f.sync([f.row(产出量=value)])
+    assert j.status == "FAILED" and j.error_count == 1
+    assert models.ProjectOutputError.objects.get().code == "invalid_number"
+
+
+def test_unchanged_replay_advances_observation_to_protect_late_old_job(sync_fixture):
+    f = sync_fixture
+    f.sync([f.row()])
+    j = f.sync([f.row()])
+    assert models.ProjectOutputFact.objects.get().last_job_id == j.pk
+
+
+def test_historical_invalid_rows_are_not_persisted_by_recent_job(sync_fixture):
+    f = sync_fixture
+    j = f.sync([f.row(), f.row(日期="2026-09-01", 产出量="bad")])
+    assert j.status == "SUCCEEDED" and j.processed_count == 1 and j.error_count == 0
+    assert not models.ProjectOutputError.objects.exists()
+    assert models.ProjectOutputFact.objects.count() == 1
+    assert j.deletion_status == "PENDING_VERIFICATION"
+
+
+@pytest.mark.parametrize("source_kind", ["SHEETS", "BASE"])
+@pytest.mark.parametrize("bad_first", [False, True])
+@pytest.mark.parametrize("existing", [False, True])
+def test_identifiable_invalid_duplicate_isolates_both_and_preserves_old_fact(
+    sync_fixture, monkeypatch, source_kind, bad_first, existing
+):
+    from modules.integration import services as integration
+
+    f = sync_fixture
+    if source_kind == "BASE":
+        f.config.locator = dict(
+            kind="BASE", document_id="base1", table_id="table1", view_id="view1"
+        )
+        f.config.save()
+        monkeypatch.setattr(
+            integration,
+            "verify_project_table_records",
+            lambda *a: integration.ProjectTableDeletionEvidence((), ()),
+        )
+    if existing:
+        f.sync([integration.ProjectTableRow("r1", f.row(产出量="5").values)])
+    rows = [
+        integration.ProjectTableRow("r1", f.row().values),
+        integration.ProjectTableRow("r2", f.row(产出量="bad").values),
+    ]
+    j = f.sync(list(reversed(rows)) if bad_first else rows)
+    assert j.error_count == 2 and j.updated_count == 0 and j.status == "FAILED"
+    assert set(models.ProjectOutputError.objects.filter(job=j).values_list("code", flat=True)) == {
+        "duplicate_business_key"
+    }
+    if existing:
+        assert models.ProjectOutputFact.objects.get().output_quantity == Decimal("5")
+    else:
+        assert not models.ProjectOutputFact.objects.exists()
+
+
+def test_duplicate_with_invalid_optional_field_isolates_both(sync_fixture):
+    f = sync_fixture
+    j = f.sync([f.row(), f.row(确认状态={"invalid": True})])
+    assert j.error_count == 2 and not models.ProjectOutputFact.objects.exists()
+
+
+def test_child_code_and_pk_are_duplicate_business_identity(sync_fixture):
+    f = sync_fixture
+    child = models.Project.objects.create(
+        project_code="CHILD", project_name="Child", parent=f.project, customer=f.project.customer
+    )
+    j = f.sync([f.row(子项目标识=child.project_code), f.row(子项目标识=str(child.pk))])
+    assert j.error_count == 2 and not models.ProjectOutputFact.objects.exists()
+
+
+def test_child_summary_code_covers_detail_with_pk(sync_fixture):
+    f = sync_fixture
+    child = models.Project.objects.create(
+        project_code="CHILD", project_name="Child", parent=f.project, customer=f.project.customer
+    )
+    f.sync(
+        [
+            f.row(
+                子项目标识=child.project_code, 工号="", 姓名="", 人员类型="项目汇总", 产出量="15"
+            ),
+            f.row(子项目标识=str(child.pk)),
+        ]
+    )
+    assert (
+        services.output_summary(f.actor, f.project.pk, {})["totals"]["output_quantity"]
+        == "15.000000"
+    )
+
+
+def test_child_identifier_spelling_change_replays_same_fact(sync_fixture):
+    f = sync_fixture
+    child = models.Project.objects.create(
+        project_code="CHILD", project_name="Child", parent=f.project, customer=f.project.customer
+    )
+    f.sync([f.row(子项目标识=child.project_code)])
+    original = models.ProjectOutputFact.objects.get()
+    f.sync([f.row(子项目标识=str(child.pk))])
+    fact = models.ProjectOutputFact.objects.get()
+    assert fact.pk == original.pk
+    assert models.ProjectOutputRevision.objects.count() == 1
+    assert fact.subproject_identifier == str(child.pk)
+    assert fact.raw_fields["子项目标识"] == str(child.pk)
+
+
+def test_ambiguous_child_code_and_pk_is_row_error(sync_fixture):
+    f = sync_fixture
+    child = models.Project.objects.create(
+        project_code="CHILD", project_name="Child", parent=f.project, customer=f.project.customer
+    )
+    models.Project.objects.create(
+        project_code=str(child.pk),
+        project_name="Other",
+        parent=f.project,
+        customer=f.project.customer,
+    )
+    j = f.sync([f.row(子项目标识=str(child.pk))])
+    assert j.error_count == 1
+    assert models.ProjectOutputError.objects.get().code == "ambiguous_subproject"
+
+
+def test_project_summary_covers_child_detail_without_double_count(sync_fixture):
+    f = sync_fixture
+    child = models.Project.objects.create(
+        project_code="CHILD", project_name="Child", parent=f.project, customer=f.project.customer
+    )
+    f.sync(
+        [
+            f.row(工号="", 姓名="", 人员类型="项目汇总", 工作类型="", 产出量="15"),
+            f.row(子项目标识=child.project_code),
+        ]
+    )
+    assert (
+        services.output_summary(f.actor, f.project.pk, {})["totals"]["output_quantity"]
+        == "15.000000"
+    )
+
+
+def test_project_summary_uses_current_source_only(sync_fixture):
+    f = sync_fixture
+    f.sync([f.row()])
+    models.ProjectOutputConfiguration.objects.filter(pk=f.config.pk).update(
+        logical_source_id="replacement"
+    )
+    assert services.output_summary(f.actor, f.project.pk, {})["totals"] == {}
+
+
+def test_legacy_capabilities_expose_output_entry_without_config_grant(sync_fixture):
+    from modules.annotation.use_cases.access import capabilities
+
+    f = sync_fixture
+    assert capabilities(f.actor)["operations"]["annotation.sync_project_output"]
+
+
+def test_output_project_projection_hides_source_locator(sync_fixture):
+    f = sync_fixture
+    row = services.output_projects(f.actor, {})["items"][0]
+    assert row["can_sync"]
+    assert "table_url" not in row and "file_id" not in row

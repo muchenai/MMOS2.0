@@ -30,7 +30,7 @@ export function buildNavigation({
     if (can("annotation.view_settlement_invoice")) financeItems.push({ key: "/invoices", label: "开票台账" });
     if (can("annotation.view_settlement_receipt") || can("annotation.view_settlement_receivable")) financeItems.push({ key: "/receipts", label: "收款台账" });
   }
-  if (can("annotation.view_project_output_configuration") || can("annotation.manage_project_output_configuration")) projectItems.push({ key: "/outputs", label: "产出收集" });
+  if (can("annotation.view_project_output_configuration") || can("annotation.manage_project_output_configuration") || can("annotation.view_project_output") || can("annotation.sync_project_output")) projectItems.push({ key: "/outputs", label: "产出收集" });
   const management = [
     ...(can("annotation.view_application") ? [{ key: "/applications", label: "立项申请" }] : []),
     ...(can("annotation.view_trial") ? [{ key: "/trials", label: "试标管理" }] : []),

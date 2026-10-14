@@ -188,6 +188,10 @@ MANUAL_ONLY_OPERATIONS = (
     frozenset(
         {
             "annotation.view_project_output_configuration",
+            "annotation.view_project_output",
+            "annotation.sync_project_output",
+            "annotation.review_project_output_backfill",
+            "annotation.bypass_project_output_backfill",
             "organization.view_companies",
             "organization.create_company",
             "organization.edit_company",

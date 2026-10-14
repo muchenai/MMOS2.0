@@ -1,11 +1,15 @@
+from datetime import date
 from types import SimpleNamespace
 
 import pytest
 from django.contrib.auth.models import Permission
 from tests.granular_helpers import create_ready_actor
 
+from modules.annotation import models, services
 from modules.annotation.models import Customer, Project
+from modules.annotation.use_cases import output_sources
 from modules.annotation.use_cases import output_sources as domain
+from modules.integration.dto.project_tables import ProjectTableRow, ProjectTableSnapshot
 
 
 @pytest.fixture
@@ -54,3 +58,53 @@ def output_fixture(db, monkeypatch, settings):
         )
 
     return SimpleNamespace(actor=actor, project=project, person=person, configure=configure)
+
+
+@pytest.fixture
+def sync_fixture(output_fixture, monkeypatch):
+    f = output_fixture
+    f.configure()
+    config = models.ProjectOutputConfiguration.objects.get(project=f.project)
+
+    def job():
+        return models.ProjectOutputSyncJob.objects.create(
+            project=f.project,
+            actor=f.actor,
+            trigger="MANUAL",
+            source_version=config.version,
+            logical_source_id=config.logical_source_id,
+            frozen_source=output_sources._state(config),
+            date_from=date(2026, 10, 1),
+            date_to=date(2026, 10, 14),
+        )
+
+    def sync(rows, *, complete=True, headers=None, scope="SOURCE"):
+        if headers is None:
+            headers = tuple(dict.fromkeys(k for r in rows for k in r.values))
+        snapshot = ProjectTableSnapshot(
+            tuple(headers), tuple(rows), complete, scope, (), deletion_verified=True
+        )
+        monkeypatch.setattr(
+            output_sources.integration, "read_project_table_source", lambda *a, **kw: snapshot
+        )
+        j = job()
+        services.execute_output_sync(j.pk)
+        j.refresh_from_db()
+        return j
+
+    f.job = job
+    f.sync = sync
+    f.config = config
+    f.row = lambda **extra: ProjectTableRow(
+        "",
+        {
+            "工号": f.person.employee_no,
+            "姓名": f.person.name,
+            "人员类型": "内部",
+            "日期": "2026-10-10",
+            "工作类型": "标注",
+            "产出量": "10",
+            **extra,
+        },
+    )
+    return f

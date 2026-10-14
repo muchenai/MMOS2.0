@@ -30,6 +30,14 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
   }
   if (currentLabel) return [root, { label: currentLabel }];
 
+  if (labels.has('/outputs')) {
+    const outputParent: AppBreadcrumbItem = { label: labels.get('/outputs')!, href: '/outputs' };
+    const outputPerson = /^\/outputs\/projects\/(\d+)\/people\/[^/]+$/.exec(currentPath);
+    if (outputPerson) return [root, outputParent, { label: '项目产出', href: `/outputs/projects/${outputPerson[1]}` }, { label: '人员历史' }];
+    if (/^\/outputs\/projects\/\d+$/.test(currentPath)) return [root, outputParent, { label: '项目产出' }];
+    if (/^\/outputs\/jobs\/\d+$/.test(currentPath)) return [root, outputParent, { label: '同步任务' }];
+  }
+
   const creation = /^\/(projects|requirements)\/new$/.exec(currentPath);
   if (creation && labels.has(`/${creation[1]}`)) {
     return [root, { label: labels.get(`/${creation[1]}`)!, href: `/${creation[1]}` },

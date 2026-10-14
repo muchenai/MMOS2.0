@@ -27,3 +27,10 @@ STORAGES = {
 # No external side effects are permitted in this offline acceptance process.
 CELERY_BROKER_URL = "memory://"
 CELERY_RESULT_BACKEND = "cache+memory://"
+
+# Isolated acceptance executes the real committed Celery entry points synchronously.
+CELERY_TASK_ALWAYS_EAGER = True
+CELERY_TASK_EAGER_PROPAGATES = True
+from output_protocol import install as install_output_protocol
+
+install_output_protocol()

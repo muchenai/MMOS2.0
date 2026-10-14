@@ -9,9 +9,11 @@ import { EnumTag } from "../../shared/presentation/EnumTag";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import type { Schema } from "../projects/api";
 import { safeLink } from "../projects/fieldDefinitions";
+import { OutputBackfillTodo } from "./OutputBackfillTodo";
+import { OutputNotices } from "./OutputNotices";
 import { ProjectNotifications } from "./ProjectNotifications";
 
-type TaskDetail = Schema["TodoDetail"] | Schema["QuotationTodoDetail"] | Schema["AcceptanceTodoDetail"];
+type TaskDetail = Schema["TodoDetail"] | Schema["QuotationTodoDetail"] | Schema["AcceptanceTodoDetail"] | Schema["OutputBackfillTodoDetail"];
 function isAcceptance(task: TaskDetail): task is Schema["AcceptanceTodoDetail"] { return "acceptance" in task; }
 
 function isQuotation(task: Schema["TodoDetail"] | Schema["QuotationTodoDetail"]): task is Schema["QuotationTodoDetail"] {
@@ -70,6 +72,7 @@ function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => 
   const [form] = Form.useForm<{ reason: string }>();
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   const task = state.data;
+  if ("output_request" in task) return <OutputBackfillTodo task={task} navigate={navigate} reload={state.reload} deny={state.deny} />;
   if (isAcceptance(task)) return <AcceptanceTodo task={task} navigate={navigate} reload={state.reload} deny={state.deny} />;
   const quotationTask = isQuotation(task);
   const canApprove = isQuotation(task) || task.application.can_approve;
@@ -114,16 +117,16 @@ function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => 
   </ObjectDetailPage>;
 }
 
-function TodoList({ navigate }: { navigate: (path: string) => void }) {
-  const [tab, setTab] = useState<TodoTab | "NOTIFICATIONS">("PENDING");
+function TodoList({ navigate, canViewOutputTasks }: { navigate: (path: string) => void; canViewOutputTasks: boolean }) {
+  const [tab, setTab] = useState<TodoTab | "NOTIFICATIONS" | "OUTPUT_NOTICES">("PENDING");
   const [page, setPage] = useState(1);
-  const state = useResource(useCallback((signal: AbortSignal) => tab === "NOTIFICATIONS" ? Promise.resolve({ count: 0, items: [] }) : todoApi.list(tab, (page - 1) * 20, signal), [tab, page]), { refreshOnPermissionsChanged: true });
+  const state = useResource(useCallback((signal: AbortSignal) => ["NOTIFICATIONS", "OUTPUT_NOTICES"].includes(tab) ? Promise.resolve({ count: 0, items: [] }) : todoApi.list(tab as TodoTab, (page - 1) * 20, signal), [tab, page]), { refreshOnPermissionsChanged: true });
   return <EntityListPage title="待办中心" description="查看立项、报价、验收审核及项目通知。">
-    <Tabs activeKey={tab} onChange={(value) => { setTab(value as TodoTab | "NOTIFICATIONS"); setPage(1); }} items={[{ key: "PENDING", label: "待我处理" }, { key: "HANDLED", label: "我已处理" }, { key: "INITIATED", label: "我发起的" }, { key: "NOTIFICATIONS", label: "项目通知" }]} />
-    {tab === "NOTIFICATIONS" ? <ProjectNotifications navigate={navigate} /> : <>
+    <Tabs activeKey={tab} onChange={(value) => { setTab(value as TodoTab | "NOTIFICATIONS" | "OUTPUT_NOTICES"); setPage(1); }} items={[{ key: "PENDING", label: "待我处理" }, { key: "HANDLED", label: "我已处理" }, { key: "INITIATED", label: "我发起的" }, { key: "NOTIFICATIONS", label: "项目通知" }, { key: "OUTPUT_NOTICES", label: "产出通知" }]} />
+    {tab === "OUTPUT_NOTICES" ? <OutputNotices navigate={navigate} canViewTasks={canViewOutputTasks} /> : tab === "NOTIFICATIONS" ? <ProjectNotifications navigate={navigate} /> : <>
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table onRow={(row) => clickableRow(() => navigate(`/todos/${row.id}`))} rowKey="id" dataSource={state.data.items} scroll={{ x: 700 }} pagination={{ current: page, pageSize: 20, total: state.data.count, showSizeChanger: false, onChange: setPage }} columns={[
       { title: "项目名称", dataIndex: "title" },
-      { title: "类型", render: (_, row) => <ValueTag label={row.type === "PROJECT_QUOTATION" ? "报价审核" : row.type === "PROJECT_ACCEPTANCE" ? "验收审核" : "立项审核"} /> },
+      { title: "类型", render: (_, row) => <ValueTag label={row.type === "PROJECT_OUTPUT_BACKFILL" ? "产出补采审核" : row.type === "PROJECT_QUOTATION" ? "报价审核" : row.type === "PROJECT_ACCEPTANCE" ? "验收审核" : "立项审核"} /> },
       { title: "客户", dataIndex: "customer_name" },
       { title: "发起人", dataIndex: "initiator_name" },
       { title: "发起部门", dataIndex: "initiator_department_name" },
@@ -136,8 +139,8 @@ function TodoList({ navigate }: { navigate: (path: string) => void }) {
   </EntityListPage>;
 }
 
-export default function TodoPage({ path, navigate }: { path: string; navigate: (path: string) => void }) {
-  if (path === "/todos") return <TodoList navigate={navigate} />;
+export default function TodoPage({ path, navigate, canViewOutputTasks = false }: { path: string; navigate: (path: string) => void; canViewOutputTasks?: boolean }) {
+  if (path === "/todos") return <TodoList navigate={navigate} canViewOutputTasks={canViewOutputTasks} />;
   const match = /^\/todos\/(\d+)$/.exec(path);
   return match ? <TodoDetail key={match[1]} id={Number(match[1])} navigate={navigate} /> : <PageState state="forbidden" />;
 }

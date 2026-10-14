@@ -1,0 +1,80 @@
+"""Destructive changes require frozen-source whole-table evidence and current configuration."""
+
+from django.core.exceptions import PermissionDenied
+from django.db import transaction
+
+from ..models import (
+    Project,
+    ProjectOutputConfiguration,
+    ProjectOutputDeletionLog,
+    ProjectOutputError,
+    ProjectOutputFact,
+    ProjectOutputSyncJob,
+)
+from .output_sync import authorize, source_current
+
+
+def verify_output_source_deletions(job_id):
+    with transaction.atomic():
+        initial = ProjectOutputSyncJob.objects.get(pk=job_id)
+        Project.objects.select_for_update().get(pk=initial.project_id)
+        job = (
+            ProjectOutputSyncJob.objects.select_for_update(of=("self",))
+            .select_related("actor")
+            .get(pk=job_id)
+        )
+        if job.deletion_status == "VERIFIED":
+            return {"deleted_count": job.deleted_count, "deletion_status": job.deletion_status}
+        config = ProjectOutputConfiguration.objects.filter(project_id=job.project_id).first()
+        evidence = job.deletion_evidence
+        eligible = bool(
+            job.status in {"SUCCEEDED", "PARTIAL"}
+            and source_current(job, config)
+            and evidence.get("valid")
+            and evidence.get("complete")
+            and evidence.get("kind") != "FILE"
+            and evidence.get("scope") in {"SOURCE", "ORIGINAL_TABLE"}
+        )
+        try:
+            authorize(job)
+        except PermissionDenied:
+            eligible = False
+        if not eligible:
+            job.deletion_status = "PENDING_VERIFICATION"
+            job.save(update_fields=["deletion_status"])
+            return {"deleted_count": job.deleted_count, "deletion_status": job.deletion_status}
+        facts = ProjectOutputFact.objects.filter(
+            project_id=job.project_id,
+            logical_source_id=job.logical_source_id,
+            work_date__range=(job.date_from, job.date_to),
+            last_job__requested_at__lte=job.requested_at,
+        )
+        facts = (
+            facts.filter(source_record_key__in=evidence["absent_keys"])
+            if evidence["kind"] == "BASE"
+            else facts.exclude(source_record_key__in=evidence["keys"])
+        )
+        count = facts.count()
+        if count:
+            keys = list(facts.values_list("source_record_key", flat=True))
+            ProjectOutputError.objects.filter(
+                job__project_id=job.project_id,
+                job__logical_source_id=job.logical_source_id,
+                source_record_key__in=keys,
+            ).delete()
+            facts.delete()
+            ProjectOutputDeletionLog.objects.create(
+                project_id=job.project_id,
+                job=job,
+                actor_id=job.actor_id,
+                logical_source_id=job.logical_source_id,
+                source_version=job.source_version,
+                count=count,
+                reason="confirmed_source_absence",
+            )
+        job.deleted_count += count
+        job.deletion_status = (
+            "PENDING_VERIFICATION" if evidence.get("unresolved_keys") else "VERIFIED"
+        )
+        job.save(update_fields=["deleted_count", "deletion_status"])
+        return {"deleted_count": job.deleted_count, "deletion_status": job.deletion_status}

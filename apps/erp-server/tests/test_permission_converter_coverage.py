@@ -30,7 +30,11 @@ def test_company_operations_require_manual_grants_not_legacy_expansion():
     }
     coverage = conversion.converter_coverage()
     assert set(coverage.get("manual_only_operations", [])) == company_codes | SYNC_OPERATIONS | {
-        "annotation.view_project_output_configuration"
+        "annotation.view_project_output_configuration",
+        "annotation.view_project_output",
+        "annotation.sync_project_output",
+        "annotation.review_project_output_backfill",
+        "annotation.bypass_project_output_backfill",
     }
     assert not coverage["missing_operations"]
     assert not company_codes.intersection(coverage["implemented_operations"])

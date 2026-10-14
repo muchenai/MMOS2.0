@@ -13,6 +13,7 @@ def _type(approval_type, object_type=None):
         "PROJECT_INITIATION": "project_initiation_request",
         "PROJECT_QUOTATION": "project_quote",
         "PROJECT_ACCEPTANCE": "acceptance_batch",
+        "PROJECT_OUTPUT_BACKFILL": "project_output_sync_job",
     }
     if approval_type not in allowed or (object_type and object_type != allowed[approval_type]):
         raise ValueError("Unsupported fixed approval type")

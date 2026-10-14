@@ -15,3 +15,26 @@ def expire_requirements_task():
     count = services.expire_requirements()
     logger.info("Requirement deadline sweep completed: unpublished=%s", count)
     return {"unpublished": count}
+
+
+@shared_task(autoretry_for=(OperationalError, InterfaceError), retry_backoff=True, max_retries=3)
+def execute_output_sync_task(job_id):
+    return services.run_output_sync_job(job_id)
+
+
+@shared_task(autoretry_for=(OperationalError, InterfaceError), retry_backoff=True, max_retries=3)
+def recover_output_sync_jobs_task():
+    return {
+        "jobs": services.recover_output_sync_jobs(),
+        "notifications": services.recover_output_notifications(),
+    }
+
+
+@shared_task(autoretry_for=(OperationalError, InterfaceError), retry_backoff=True, max_retries=3)
+def schedule_output_sync_task(slot):
+    return {"queued": services.schedule_output_sync(slot=slot)}
+
+
+@shared_task(autoretry_for=(OperationalError, InterfaceError), retry_backoff=True, max_retries=3)
+def notify_output_sync_task(job_id):
+    return services.notify_output_sync(job_id)

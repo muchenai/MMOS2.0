@@ -19,3 +19,7 @@ describe("application paths", () => {
     expect(activeNavigationKey(normalizePath(path))).toBe(expected);
   });
 });
+
+it.each(['/outputs/projects/12', '/outputs/projects/12/people/hash', '/outputs/jobs/3'])('keeps the output menu active for %s', path => {
+  expect(activeNavigationKey(path)).toBe('/outputs');
+});

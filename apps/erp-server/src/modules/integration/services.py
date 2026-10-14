@@ -122,15 +122,29 @@ __all__ = [
     "recover_trial_resource_inbox_events",
 ]
 
-from .dto.project_tables import ProjectTableSourceError
+from .dto.project_tables import (
+    OUTPUT_COLUMNS,
+    ProjectTableDeletionEvidence,
+    ProjectTableLocator,
+    ProjectTableRow,
+    ProjectTableSnapshot,
+    ProjectTableSourceError,
+)
 from .use_cases.project_tables import (
     inspect_project_output_file,
     read_project_table_source,
     resolve_project_table_source,
+    verify_project_table_records,
 )
 
 __all__ += [
     "ProjectTableSourceError",
+    "OUTPUT_COLUMNS",
+    "ProjectTableDeletionEvidence",
+    "ProjectTableLocator",
+    "ProjectTableRow",
+    "ProjectTableSnapshot",
+    "verify_project_table_records",
     "resolve_project_table_source",
     "read_project_table_source",
     "inspect_project_output_file",

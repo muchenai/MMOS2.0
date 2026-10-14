@@ -47,6 +47,9 @@ test("PA configures a scoped output file; read-only access and failed replacemen
     expect(paProjectList.items).not.toEqual(expect.arrayContaining([expect.objectContaining({ project_id: project.id })]));
     const page = await pa.newPage();
     await page.goto("/outputs");
+    await expect(page.getByRole("row").filter({ hasText: project.code })).toBeVisible();
+    const sourcesTab = page.getByRole("tab", { name: "来源配置", exact: true });
+    if (await sourcesTab.count()) await sourcesTab.click();
     const row = page.getByRole("row").filter({ hasText: project.code });
     await expect(row).toBeVisible();
     await expect(row.getByText("合成产出PA", { exact: true })).toBeVisible();

@@ -120,9 +120,9 @@ DEPENDENCIES = {
 
 @pytest.mark.django_db
 def test_catalog_extends_43_operations_without_automatic_grants():
-    assert len(BUSINESS_CATALOG) == 99
+    assert len(BUSINESS_CATALOG) == 103
     # 审批只读查询也已接入；回写与重试仍 pending，接入不代表自动授权。
-    assert sum(item.integration_status == "integrated" for item in BUSINESS_CATALOG.values()) == 97
+    assert sum(item.integration_status == "integrated" for item in BUSINESS_CATALOG.values()) == 101
     assert BUSINESS_CATALOG["integration.view_approval_events"].integration_status == "integrated"
     assert {
         code for code, item in BUSINESS_CATALOG.items() if item.integration_status == "pending"

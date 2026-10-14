@@ -11,6 +11,7 @@ from django.core.files.storage import default_storage
 from django.core.files.uploadedfile import SimpleUploadedFile
 
 from ..dto.project_tables import (
+    ProjectTableDeletionEvidence,
     ProjectTableLocator,
     ProjectTableRow,
     ProjectTableSnapshot,
@@ -160,7 +161,7 @@ def _snapshot(values, scope):
     for row in values[1:]:
         if not any(value is not None and value != "" for value in row):
             continue
-        mapped = {name: row[i] for i, name in positions if i < len(row)}
+        mapped = {name: row[i] if i < len(row) else None for i, name in positions}
         if mapped.get("工号") is not None:
             mapped["工号"] = str(mapped["工号"])
         rows.append(ProjectTableRow("", mapped))
@@ -168,12 +169,14 @@ def _snapshot(values, scope):
     return ProjectTableSnapshot(headers, rows, True, scope, ())
 
 
-def read_project_table_source(locator, date_from=None, date_to=None, *, schema_only=False):
+def read_project_table_source(
+    locator, date_from=None, date_to=None, *, schema_only=False, original_table=False
+):
     if date_from is not None or date_to is not None:
         fail("date_filter_not_supported")
     client = FeishuTableClient()
     metadata = _validate(client, locator)
-    scope = "SCHEMA" if schema_only else "SOURCE"
+    scope = "SCHEMA" if schema_only else "ORIGINAL_TABLE" if original_table else "SOURCE"
     if locator.kind == "SHEETS":
         grid = metadata.get("grid_properties", {})
         columns, count = grid.get("column_count"), grid.get("row_count")
@@ -185,6 +188,8 @@ def read_project_table_source(locator, date_from=None, date_to=None, *, schema_o
         ):
             fail("source_too_large")
         values = []
+        revisions = []
+        ranges_verified = True
         end = 1 if schema_only else count
         for start in range(1, end + 1, 1000):
             stop = min(start + 999, end)
@@ -197,11 +202,49 @@ def read_project_table_source(locator, date_from=None, date_to=None, *, schema_o
             if not isinstance(value_range, dict):
                 fail("upstream_invalid")
             block = value_range.get("values")
+            revisions.append(value_range.get("revision"))
+            ranges_verified = ranges_verified and value_range.get("range") == span
             _validate_values(block)
+            if len(block) > stop - start + 1 or any(len(row) > columns for row in block):
+                fail("upstream_invalid")
             values.extend(block)
-        return _snapshot(values, scope)
+        snapshot = _snapshot(values, scope)
+        verified = False
+        if (
+            not schema_only
+            and ranges_verified
+            and revisions
+            and all(
+                isinstance(r, (str, int))
+                and not isinstance(r, bool)
+                and r != ""
+                and r == revisions[0]
+                for r in revisions
+            )
+        ):
+            # An after-read header and grid check bounds the whole-subtable evidence.
+            tail_span = locator.table_id + "!A1:" + _column(columns) + "1"
+            tail = client.get(
+                f"sheets/v2/spreadsheets/{segment(locator.document_id)}/values/{segment(tail_span)}",
+                {"valueRenderOption": "ToString"},
+            ).get("valueRange", {})
+            after = _validate(client, locator)
+            verified = bool(
+                tail.get("revision") == revisions[0]
+                and tail.get("range") == tail_span
+                and after.get("grid_properties") == metadata.get("grid_properties")
+            )
+        return ProjectTableSnapshot(
+            snapshot.headers,
+            snapshot.rows,
+            snapshot.complete,
+            snapshot.scope,
+            snapshot.errors,
+            deletion_verified=verified,
+        )
     path = _base_path(locator.document_id) + f"/{segment(locator.table_id)}"
-    fields = client.pages(path + "/fields", {"view_id": locator.view_id})
+    params = None if original_table else {"view_id": locator.view_id}
+    fields = client.pages(path + "/fields", params)
     if any(
         not isinstance(f, dict)
         or not isinstance(f.get("field_name"), str)
@@ -212,11 +255,42 @@ def read_project_table_source(locator, date_from=None, date_to=None, *, schema_o
     headers = tuple(f["field_name"] for f in fields)
     if len(set(headers)) != len(headers):
         fail("invalid_headers")
-    records = [] if schema_only else client.pages(path + "/records", {"view_id": locator.view_id})
+    records = [] if schema_only else client.pages(path + "/records", params)
     if any(not isinstance(r, dict) or not isinstance(r.get("fields"), dict) for r in records):
         fail("upstream_invalid")
     rows = tuple(ProjectTableRow(_id(r.get("record_id")), r["fields"]) for r in records)
-    return ProjectTableSnapshot(headers, rows, True, scope, ())
+    return ProjectTableSnapshot(
+        headers, rows, True, scope, (), original_table_verified=original_table and not schema_only
+    )
+
+
+def verify_project_table_records(locator, record_ids):
+    if locator.kind != "BASE":
+        fail("unsupported_source")
+    _id(locator.document_id)
+    _id(locator.table_id)
+    ids = tuple(dict.fromkeys(_id(key) for key in record_ids))
+    absent, unresolved = [], []
+    client = FeishuTableClient()
+    for start in range(0, len(ids), 100):
+        batch = ids[start : start + 100]
+        data = client.batch_get_records(locator.document_id, locator.table_id, batch)
+        records, forbidden, missing = (
+            data.get(k) for k in ("records", "forbidden_record_ids", "absent_record_ids")
+        )
+        if not all(isinstance(v, list) for v in (records, forbidden, missing)):
+            fail("upstream_invalid")
+        present = [_id(r.get("record_id")) for r in records if isinstance(r, dict)]
+        accounted = present + forbidden + missing
+        if (
+            len(present) != len(records)
+            or len(set(accounted)) != len(accounted)
+            or set(accounted) != set(batch)
+        ):
+            fail("incomplete_record_evidence")
+        absent.extend(missing)
+        unresolved.extend(forbidden)
+    return ProjectTableDeletionEvidence(tuple(absent), tuple(unresolved))
 
 
 def inspect_project_output_file(storage_key, original_name, sheet_name=""):

@@ -5,7 +5,7 @@ from uuid import uuid4
 
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import F, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from ninja.errors import HttpError
@@ -22,7 +22,12 @@ from modules.iam.services import (
 from modules.integration import services as integration
 from modules.integration.models import FileObject
 
-from ..models import Project, ProjectOutputConfiguration, ProjectOutputConfigurationEvent
+from ..models import (
+    Project,
+    ProjectOutputConfiguration,
+    ProjectOutputConfigurationEvent,
+    ProjectOutputSyncJob,
+)
 
 VIEW = "annotation.view_project_output_configuration"
 MANAGE = "annotation.manage_project_output_configuration"
@@ -87,7 +92,7 @@ def _projects(actor, *, authorization=None, person_id=None):
     return rows
 
 
-def _result(actor, project, row, *, authorization=None, person_id=None):
+def _result(actor, project, row, *, authorization=None, person_id=None, collection_status=None):
     locator = row.locator if row else {}
     status = row.source_status if row else "UNCONFIGURED"
     return dict(
@@ -96,7 +101,15 @@ def _result(actor, project, row, *, authorization=None, person_id=None):
         table_url=row.table_url if row else "",
         kind=row.kind if row else "FEISHU",
         status=status,
-        collection_status="NOT_CONNECTED",
+        collection_status=collection_status
+        if collection_status is not None
+        else ProjectOutputSyncJob.objects.filter(
+            project=project, logical_source_id=row.logical_source_id if row else ""
+        )
+        .order_by("-requested_at", "-pk")
+        .values_list("status", flat=True)
+        .first()
+        or "NOT_CONNECTED",
         can_edit=output_allowed(
             actor, project, write=True, authorization=authorization, person_id=person_id
         ),
@@ -158,8 +171,24 @@ def output_sources(actor, *, search="", state="", offset=0, limit=20):
         r.project_id: r for r in ProjectOutputConfiguration.objects.filter(project__in=selected)
     }
     items = []
+    latest = dict(
+        ProjectOutputSyncJob.objects.filter(
+            project__in=selected,
+            logical_source_id=F("project__projectoutputconfiguration__logical_source_id"),
+        )
+        .order_by("project_id", "-requested_at", "-pk")
+        .distinct("project_id")
+        .values_list("project_id", "status")
+    )
     for p in selected:
-        result = _result(actor, p, configs.get(p.pk), authorization=scopes, person_id=person_id)
+        result = _result(
+            actor,
+            p,
+            configs.get(p.pk),
+            authorization=scopes,
+            person_id=person_id,
+            collection_status=latest.get(p.pk, "NOT_CONNECTED"),
+        )
         result.update(
             project_code=p.project_code,
             project_name=p.project_name,
@@ -291,6 +320,9 @@ def save_output_source(actor, project_id, data):
             row.validation_token = ""
             row.validation_expires_at = None
             row.save()
+            from .. import services
+
+            services.cancel_unstarted_output_sync(project_id, actor_id=actor.pk)
             ProjectOutputConfigurationEvent.objects.create(
                 configuration=row,
                 actor=actor,

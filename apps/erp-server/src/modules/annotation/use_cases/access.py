@@ -91,6 +91,10 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
         source_codes = (
             "annotation.view_project_output_configuration",
             "annotation.manage_project_output_configuration",
+            "annotation.view_project_output",
+            "annotation.sync_project_output",
+            "annotation.review_project_output_backfill",
+            "annotation.bypass_project_output_backfill",
         )
         authorization = authorization or project_authorization_summary(
             actor, permission_codes=source_codes
@@ -213,6 +217,21 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
         operations["annotation.manage_project_output_configuration"] = (
             _scope(actor, write=True, authorization=source_scopes, granular=False) != "none"
         )
+        from .output_access import output_scope
+
+        output_authorization = {"scopes": source_scopes, "granular": False, "person_id": person_id}
+        operations["annotation.view_project_output"] = (
+            output_scope(actor, authorization=output_authorization)[0] != "none"
+        )
+        operations["annotation.sync_project_output"] = (
+            output_scope(actor, sync=True, authorization=output_authorization)[0] != "none"
+        )
+        operations["annotation.review_project_output_backfill"] = source_scopes.get(
+            "annotation.review_project_output_backfill", "none"
+        ) != "none" or bool(authorization["reviewer_eligible"] and manager)
+        operations["annotation.bypass_project_output_backfill"] = (
+            source_scopes.get("annotation.bypass_project_output_backfill", "none") != "none"
+        )
         return operations
     authorization = authorization or project_authorization_summary(actor, granular=True)
     scopes = authorization["scopes"]
@@ -278,6 +297,10 @@ def capabilities(actor):
         permission_codes=(
             "annotation.view_project_output_configuration",
             "annotation.manage_project_output_configuration",
+            "annotation.view_project_output",
+            "annotation.sync_project_output",
+            "annotation.review_project_output_backfill",
+            "annotation.bypass_project_output_backfill",
         ),
     )
     scopes = authorization["scopes"]

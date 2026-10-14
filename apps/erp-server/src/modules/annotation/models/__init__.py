@@ -26,6 +26,15 @@ from .legacy_finance import (
     Receivable,
     SupplierInvoice,
 )
+from .output_facts import (
+    OutputJobStatus,
+    ProjectOutputDeletionLog,
+    ProjectOutputError,
+    ProjectOutputFact,
+    ProjectOutputNotice,
+    ProjectOutputRevision,
+    ProjectOutputSyncJob,
+)
 from .partners import (
     Customer,
     CustomerNumberSequence,
@@ -128,4 +137,15 @@ __all__ += [
     "ProjectNotificationRead",
     "ProjectOutputConfiguration",
     "ProjectOutputConfigurationEvent",
+]
+
+
+__all__ += [
+    "OutputJobStatus",
+    "ProjectOutputSyncJob",
+    "ProjectOutputFact",
+    "ProjectOutputRevision",
+    "ProjectOutputError",
+    "ProjectOutputDeletionLog",
+    "ProjectOutputNotice",
 ]

@@ -229,12 +229,16 @@ def child(origin):
         from modules.iam.use_cases.permission_conversion import converter_coverage
 
         assert BusinessPermissionCutover.objects.get(pk=1).mode == "LEGACY"
-        assert len(BUSINESS_CATALOG) == 99
+        assert len(BUSINESS_CATALOG) == 103
         coverage = converter_coverage()
         assert not coverage["missing_operations"]
         assert len(coverage["implemented_operations"]) == 86
         assert set(coverage["manual_only_operations"]) == {
             "annotation.view_project_output_configuration",
+            "annotation.view_project_output",
+            "annotation.sync_project_output",
+            "annotation.review_project_output_backfill",
+            "annotation.bypass_project_output_backfill",
             "organization.view_companies",
             "organization.create_company",
             "organization.edit_company",

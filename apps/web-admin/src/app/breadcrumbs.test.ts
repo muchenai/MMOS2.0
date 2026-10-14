@@ -59,3 +59,10 @@ it.each([["acceptances", "分期验收"], ["finance", "开票与回款"], ["hist
 it("labels output collection without generic project visibility", () => {
   expect(buildBreadcrumbs("/outputs", "MMOS", [{ key: "/outputs", label: "产出收集" }])).toEqual([{ label: "MMOS", href: "/" }, { label: "产出收集" }]);
 });
+
+it.each([['/outputs/projects/12', '项目产出'], ['/outputs/jobs/3', '同步任务']])('labels valid output route %s with its independent parent', (path, label) => {
+  expect(buildBreadcrumbs(path, 'MMOS', [{ key: '/outputs', label: '产出收集' }])).toEqual([{ label: 'MMOS', href: '/' }, { label: '产出收集', href: '/outputs' }, { label }]);
+});
+it('links person output history to its project output without generic project visibility', () => {
+  expect(buildBreadcrumbs('/outputs/projects/12/people/external%3A12%3A%E5%BC%A0', 'MMOS', [{ key: '/outputs', label: '产出收集' }])).toEqual([{ label: 'MMOS', href: '/' }, { label: '产出收集', href: '/outputs' }, { label: '项目产出', href: '/outputs/projects/12' }, { label: '人员历史' }]);
+});

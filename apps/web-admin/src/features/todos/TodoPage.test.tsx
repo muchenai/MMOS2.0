@@ -1,3 +1,4 @@
+import { outputBackfillFixture, outputJobFixture } from "../../test/outputFixtures";
 import { applicationFixture } from "../../test/fixtures";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
@@ -87,4 +88,18 @@ it("routes V2 acceptance approval through the unified todo", async () => {
   expect(await screen.findByText("2610000001")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "通过验收" }));
   await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/approvals/todos/{task_id}/review", expect.objectContaining({ body: { version: 4, decision: "APPROVE", reason: "" } })));
+});
+
+it('reviews output backfill immutable dates without generic project access and requires return reason', async () => {
+  get.mockResolvedValue(ok(outputBackfillFixture));
+  post.mockResolvedValue(ok({ ...outputJobFixture, status: 'QUEUED' }));
+  render(<TodoPage path='/todos/5' navigate={vi.fn()} />);
+  await screen.findByText('2026-09-01 至 2026-09-03');
+  expect(screen.queryByLabelText('审核调整开始日期')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '退回补采' }));
+  await screen.findByText('请填写退回原因');
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText('处理原因'), { target: { value: '审核通过' } });
+  fireEvent.click(screen.getByRole('button', { name: '通过补采' }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/approvals/todos/{task_id}/review', expect.objectContaining({ body: { version: 4, decision: 'APPROVE', reason: '审核通过' } })));
 });

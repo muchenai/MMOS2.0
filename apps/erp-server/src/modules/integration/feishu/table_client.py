@@ -1,4 +1,4 @@
-"""GET-only table adapter, using the existing tenant OAuth transport."""
+"""Read-only table adapter, including the narrow record batch_get POST."""
 
 from urllib.parse import quote
 
@@ -17,6 +17,19 @@ class FeishuTableClient:
 
     @sensitive_variables()
     def get(self, path, params=None):
+        return self._request("GET", path, params=params)
+
+    def batch_get_records(self, document_id, table_id, record_ids):
+        if not 1 <= len(record_ids) <= 100:
+            raise ProjectTableSourceError("invalid_record_batch")
+        return self._request(
+            "POST",
+            f"bitable/v1/apps/{segment(document_id)}/tables/{segment(table_id)}/records/batch_get",
+            json={"record_ids": list(record_ids)},
+        )
+
+    @sensitive_variables()
+    def _request(self, method, path, **kwargs):
         from .oauth_client import FeishuError
 
         try:
@@ -35,9 +48,9 @@ class FeishuTableClient:
                 token = identifier(body, "tenant_access_token", 4096)
                 body = self.oauth._json(
                     client,
-                    "GET",
+                    method,
                     "https://open.feishu.cn/open-apis/" + path,
-                    params=params,
+                    **kwargs,
                     headers={"Authorization": f"Bearer {token}"},
                 )
                 return object_field(body, "data")

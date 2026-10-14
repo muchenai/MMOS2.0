@@ -41,7 +41,7 @@ export function AppRoutes({
   canReadAudit,
   navigate,
 }: AppRoutesProps): ReactNode {
-  if (/^\/todos(?:\/|$)/.test(path)) return <TodoPage path={path} navigate={navigate} />;
+  if (/^\/todos(?:\/|$)/.test(path)) return <TodoPage path={path} navigate={navigate} canViewOutputTasks={Boolean(capabilities && (hasBusinessAccess(capabilities, "annotation.view_project_output") || hasBusinessAccess(capabilities, "annotation.sync_project_output")))} />;
   if (path === "/") return <WorkspacePage />;
   if (path === "/account") return <AccountPage user={user} />;
   if (path === "/settings") return <PersonalSettingsPage />;
@@ -51,9 +51,9 @@ export function AppRoutes({
     if (!capabilities) return <PageState state={capabilitiesFailed ? "error" : "loading"} />;
     return (capabilities.permissions_mode === "LEGACY" ? capabilities.can_view_projects : capabilities.operations?.["annotation.view_quotation"]) ? <QuotationPage path={path} navigate={navigate} /> : <PageState state="forbidden" />;
   }
-  if (path === "/outputs") {
+  if (/^\/outputs(?:\/|$)/.test(path)) {
     if (!capabilities) return <PageState state={capabilitiesFailed ? "error" : "loading"} />;
-    return (hasBusinessAccess(capabilities, "annotation.view_project_output_configuration") || hasBusinessAccess(capabilities, "annotation.manage_project_output_configuration")) ? <OutputPage /> : <PageState state="forbidden" />;
+    return (hasBusinessAccess(capabilities, "annotation.view_project_output_configuration") || hasBusinessAccess(capabilities, "annotation.manage_project_output_configuration") || hasBusinessAccess(capabilities, "annotation.view_project_output") || hasBusinessAccess(capabilities, "annotation.sync_project_output")) ? <OutputPage path={path} navigate={navigate} capabilities={capabilities} /> : <PageState state="forbidden" />;
   }
   if (path === "/permissions") {
     if (!capabilities) return <PageState state={capabilitiesFailed ? "error" : "loading"} />;

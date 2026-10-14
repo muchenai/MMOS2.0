@@ -1,0 +1,355 @@
+"""Lease a durable job, read outside locks, then atomically publish source facts."""
+
+from datetime import timedelta
+from uuid import uuid4
+
+from django.core.exceptions import PermissionDenied
+from django.db import transaction
+from django.utils import timezone
+
+from modules.integration import services as integration
+from modules.integration.models import FileObject
+
+from ..models import (
+    Project,
+    ProjectOutputConfiguration,
+    ProjectOutputError,
+    ProjectOutputFact,
+    ProjectOutputRevision,
+    ProjectOutputSyncJob,
+)
+from .output_access import output_fact_project
+from .output_normalization import error_record_key, json_value, prepare
+
+TERMINAL = {"SUCCEEDED", "PARTIAL", "FAILED", "REJECTED", "CANCELED"}
+LEASE_SECONDS = 600
+MAX_ATTEMPTS = 4
+RETRYABLE_ERRORS = frozenset({"feishu_unavailable", "sync_failed"})
+SAFE_SOURCE_ERRORS = frozenset(
+    {
+        "permission_denied",
+        "feishu_unavailable",
+        "feishu_rejected",
+        "upstream_invalid",
+        "file_unavailable",
+        "sheet_not_found",
+        "table_not_found",
+        "view_not_found",
+        "unsupported_source",
+        "invalid_headers",
+        "source_too_large",
+        "incomplete_pagination",
+        "invalid_record_batch",
+        "worksheet_not_found",
+        "worksheet_selection_required",
+    }
+)
+
+
+def result(job):
+    return {
+        k: getattr(job, k)
+        for k in (
+            "processed_count",
+            "error_count",
+            "updated_count",
+            "deleted_count",
+            "status",
+            "error_code",
+            "deletion_status",
+        )
+    }
+
+
+def source_current(job, config):
+    return bool(
+        config
+        and config.source_status == "CONFIGURED"
+        and config.version == job.source_version
+        and config.logical_source_id == job.logical_source_id
+    )
+
+
+def authorize(job):
+    if job.actor_id:
+        output_fact_project(job.actor, job.project_id, sync=True)
+    elif job.trigger != "SCHEDULED":
+        raise PermissionDenied
+    from .output_requests import authorize_execution
+
+    authorize_execution(job)
+
+
+def read_source(job, *, original=False):
+    source = job.frozen_source
+    if source["kind"] == "FILE":
+        file = FileObject.objects.filter(
+            pk=source["file_id"],
+            project_id=job.project_id,
+            checksum=source["file_checksum"],
+            purpose="OUTPUT",
+            status="READY",
+        ).first()
+        if not file:
+            raise integration.ProjectTableSourceError("file_unavailable")
+        return integration.inspect_project_output_file(
+            file.storage_key, file.original_name, sheet_name=source["sheet_name"]
+        )
+    return integration.read_project_table_source(
+        integration.ProjectTableLocator(**source["locator"]), original_table=original
+    )
+
+
+def fail(job_id, token, code):
+    with transaction.atomic():
+        initial = ProjectOutputSyncJob.objects.get(pk=job_id)
+        Project.objects.select_for_update().get(pk=initial.project_id)
+        job = ProjectOutputSyncJob.objects.select_for_update().get(pk=job_id)
+        if job.status != "RUNNING" or job.lease_token != token:
+            return result(job)
+        retry = (
+            code in RETRYABLE_ERRORS
+            and job.attempt < MAX_ATTEMPTS
+            and job.dispatch_attempt < MAX_ATTEMPTS
+        )
+        # Decide retry before releasing the project's unique active reservation.
+        job.status = "QUEUED" if retry else "FAILED"
+        job.error_code = code
+        job.finished_at = None if retry else timezone.now()
+        job.lease_token = ""
+        job.lease_expires_at = None
+        job.version += 1
+        job.save(
+            update_fields=[
+                "status",
+                "error_code",
+                "finished_at",
+                "lease_token",
+                "lease_expires_at",
+                "version",
+            ]
+        )
+        return result(job)
+
+
+def execute_output_sync(job_id):
+    token = uuid4().hex
+    with transaction.atomic():
+        initial = ProjectOutputSyncJob.objects.get(pk=job_id)
+        Project.objects.select_for_update().get(pk=initial.project_id)
+        job = (
+            ProjectOutputSyncJob.objects.select_for_update(of=("self",))
+            .select_related("actor", "project")
+            .get(pk=job_id)
+        )
+        if job.status in TERMINAL or job.status == "PENDING_APPROVAL":
+            return result(job)
+        if (
+            job.status == "RUNNING"
+            and job.lease_expires_at
+            and job.lease_expires_at > timezone.now()
+        ):
+            return result(job)
+        config = ProjectOutputConfiguration.objects.filter(project_id=job.project_id).first()
+        if job.status == "QUEUED" and job.started_at is None and not source_current(job, config):
+            job.status = "CANCELED"
+            job.error_code = "source_changed"
+            job.finished_at = timezone.now()
+            job.save()
+            return result(job)
+        if job.attempt >= MAX_ATTEMPTS:
+            job.status = "FAILED"
+            job.error_code = "retry_exhausted"
+            job.finished_at = timezone.now()
+            job.lease_token = ""
+            job.lease_expires_at = None
+            job.save()
+            return result(job)
+        try:
+            authorize(job)
+        except PermissionDenied:
+            job.status = "FAILED"
+            job.error_code = "permission_denied"
+            job.finished_at = timezone.now()
+            job.save()
+            return result(job)
+        job.status = "RUNNING"
+        job.attempt += 1
+        job.version += 1
+        job.lease_token = token
+        job.lease_expires_at = timezone.now() + timedelta(seconds=LEASE_SECONDS)
+        job.started_at = job.started_at or timezone.now()
+        job.save()
+    try:
+        snapshot = read_source(job)
+        if not snapshot.complete or snapshot.errors or snapshot.scope not in {"SOURCE", "FILE"}:
+            return fail(job_id, token, "incomplete_source")
+        kind = job.frozen_source["locator"]["kind"]
+        existing = {
+            r.source_record_key: r
+            for r in ProjectOutputFact.objects.filter(
+                project_id=job.project_id, logical_source_id=job.logical_source_id
+            )
+        }
+        valid, errors = prepare(job.project, snapshot, kind, existing)
+        evidence = {
+            "kind": kind,
+            "keys": [key for _, _, key, _ in valid],
+            "valid": not errors and snapshot.deletion_verified,
+            "complete": True,
+            "scope": snapshot.scope,
+        }
+        if kind == "BASE":
+            # Only explicit original-table absent IDs prove deletion; forbidden IDs are unresolved.
+            try:
+                candidates = [
+                    key
+                    for key, fact in existing.items()
+                    if job.date_from <= fact.work_date <= job.date_to
+                ]
+                proof = integration.verify_project_table_records(
+                    integration.ProjectTableLocator(**job.frozen_source["locator"]), candidates
+                )
+                evidence = {
+                    "kind": kind,
+                    "absent_keys": list(proof.absent_record_ids),
+                    "unresolved_keys": list(proof.unresolved_record_ids),
+                    "valid": True,
+                    "complete": True,
+                    "scope": "ORIGINAL_TABLE",
+                }
+            except integration.ProjectTableSourceError:
+                evidence = {"kind": kind, "valid": False}
+        with transaction.atomic():
+            Project.objects.select_for_update().get(pk=job.project_id)
+            current = (
+                ProjectOutputSyncJob.objects.select_for_update(of=("self",))
+                .select_related("actor", "project")
+                .get(pk=job_id)
+            )
+            if (
+                current.status != "RUNNING"
+                or current.lease_token != token
+                or current.lease_expires_at <= timezone.now()
+            ):
+                return result(current)
+            authorize(current)
+            ProjectOutputError.objects.filter(job=current).delete()
+            scoped_errors = []
+            for index, row, code in errors:
+                # Unknown dates are errors. Identifiable out-of-window rows stay outside.
+                from .output_normalization import RowError, work_date
+
+                try:
+                    day = work_date(row.values.get("日期"))
+                except RowError:
+                    day = None
+                if day is None or current.date_from <= day <= current.date_to:
+                    scoped_errors.append((index, row, code))
+                    ProjectOutputError.objects.create(
+                        job=current,
+                        row_index=index,
+                        source_record_key=error_record_key(current.project, row, kind),
+                        code=code,
+                        raw_fields={
+                            k: json_value(v)
+                            for k, v in row.values.items()
+                            if k in integration.OUTPUT_COLUMNS
+                        },
+                        missing_columns=list(snapshot.missing_columns),
+                    )
+            updated = 0
+            accepted_count = 0
+            for _, row, key, fields in valid:
+                if not current.date_from <= fields["work_date"] <= current.date_to:
+                    continue
+                accepted_count += 1
+                fact = (
+                    ProjectOutputFact.objects.filter(
+                        project=current.project,
+                        logical_source_id=current.logical_source_id,
+                        source_record_key=key,
+                    )
+                    .select_related("last_job")
+                    .first()
+                )
+                if fact and fact.last_job.requested_at > current.requested_at:
+                    continue
+                if fact and kind != "BASE":
+                    # Missing source columns preserve previously captured optional values.
+                    fields["raw_fields"] = {**fact.raw_fields, **fields["raw_fields"]}
+                    fields["normalized_fields"] = {
+                        **fact.normalized_fields,
+                        **fields["normalized_fields"],
+                    }
+                    for field, column in (
+                        ("person_name", "姓名"),
+                        ("person_type", "人员类型"),
+                        ("confirmation_status", "确认状态"),
+                    ):
+                        if column not in row.values:
+                            fields[field] = getattr(fact, field)
+                before = fact.normalized_fields if fact else {}
+                changed = (
+                    not fact
+                    or before != fields["normalized_fields"]
+                    or fact.parent_record_key != row.parent_record_key
+                    or fact.record_kind != fields["record_kind"]
+                )
+                if not changed:
+                    fact.last_job = current
+                    fact.source_version = current.source_version
+                    fact.missing_columns = list(snapshot.missing_columns)
+                    fact.raw_fields = fields["raw_fields"]
+                    fact.save(
+                        update_fields=[
+                            "last_job",
+                            "source_version",
+                            "missing_columns",
+                            "raw_fields",
+                        ]
+                    )
+                    continue
+                if fact is None:
+                    fact = ProjectOutputFact(
+                        project=current.project,
+                        logical_source_id=current.logical_source_id,
+                        source_record_key=key,
+                    )
+                for field, value in fields.items():
+                    setattr(fact, field, value)
+                fact.source_version = current.source_version
+                fact.last_job = current
+                fact.missing_columns = list(snapshot.missing_columns)
+                fact.save()
+                ProjectOutputRevision.objects.create(
+                    fact=fact, job=current, before=before, after=fields["normalized_fields"]
+                )
+                updated += 1
+            current.processed_count = accepted_count + len(scoped_errors)
+            current.error_count = len(scoped_errors)
+            current.updated_count = updated
+            current.deletion_evidence = evidence
+            current.status = (
+                "PARTIAL"
+                if scoped_errors and accepted_count
+                else "FAILED"
+                if scoped_errors
+                else "SUCCEEDED"
+            )
+            current.error_code = "row_errors" if scoped_errors else ""
+            current.finished_at = timezone.now()
+            current.lease_token = ""
+            current.lease_expires_at = None
+            current.save()
+        from .output_deletion import verify_output_source_deletions
+
+        verify_output_source_deletions(job_id)
+        return result(ProjectOutputSyncJob.objects.get(pk=job_id))
+    except PermissionDenied:
+        return fail(job_id, token, "permission_denied")
+    except integration.ProjectTableSourceError as error:
+        code = str(error)
+        return fail(job_id, token, code if code in SAFE_SOURCE_ERRORS else "source_unavailable")
+    except Exception:
+        return fail(job_id, token, "sync_failed")

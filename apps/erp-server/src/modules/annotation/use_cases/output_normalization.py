@@ -1,0 +1,258 @@
+"""Canonical source normalization. No aliases, fuzzy identity matching or row-number keys."""
+
+import hashlib
+import json
+import re
+from collections.abc import Mapping
+from datetime import date, datetime
+from decimal import Decimal, InvalidOperation
+from zoneinfo import ZoneInfo
+
+from modules.hr.models import Person
+from modules.integration import services as integration
+
+from ..models import Project
+
+NUMBERS = {
+    "出勤工时": "attendance_hours",
+    "项目结算工时": "settlement_hours",
+    "目标产量": "target_quantity",
+    "产出量": "output_quantity",
+    "有效产出量": "effective_quantity",
+    "被抽检量": "inspected_quantity",
+    "返修量": "rework_quantity",
+    "准确率": "accuracy",
+    "试标成本": "trial_cost",
+}
+
+
+class RowError(ValueError):
+    pass
+
+
+def json_value(value):
+    if isinstance(value, Mapping):
+        return {k: json_value(v) for k, v in value.items()}
+    if isinstance(value, (tuple, list)):
+        return [json_value(v) for v in value]
+    if isinstance(value, (Decimal, date, datetime)):
+        return str(value)
+    return value
+
+
+def text(value):
+    if value is None:
+        return ""
+    if isinstance(value, str):
+        return value.strip()
+    # Base text cells use text segments. Never use person/user/list labels as identity.
+    if isinstance(value, (list, tuple)) and all(
+        isinstance(v, Mapping) and isinstance(v.get("text"), str) for v in value
+    ):
+        return "".join(v["text"] for v in value).strip()
+    if isinstance(value, (int, Decimal)) and not isinstance(value, bool):
+        return str(value)
+    raise RowError("invalid_text")
+
+
+def digest(value):
+    return hashlib.sha256(
+        json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode()
+    ).hexdigest()
+
+
+def work_date(value):
+    if isinstance(value, datetime):
+        return value.astimezone(ZoneInfo("Asia/Shanghai")).date() if value.tzinfo else value.date()
+    if isinstance(value, date):
+        return value
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        try:
+            return datetime.fromtimestamp(value / 1000, ZoneInfo("Asia/Shanghai")).date()
+        except (ValueError, OverflowError, OSError):
+            raise RowError("invalid_date") from None
+    try:
+        rendered = text(value)
+        match = re.fullmatch(r"(\d{4})([/\.])(\d{1,2})\2(\d{1,2})", rendered)
+        if match:
+            return date(int(match[1]), int(match[3]), int(match[4]))
+        if re.match(r"\d{4}-\d{2}-\d{2}[ T]", rendered):
+            parsed = datetime.fromisoformat(rendered)
+            return (
+                parsed.astimezone(ZoneInfo("Asia/Shanghai")).date()
+                if parsed.tzinfo
+                else parsed.date()
+            )
+        return date.fromisoformat(rendered)
+    except (ValueError, TypeError):
+        raise RowError("invalid_date") from None
+
+
+def normalize_identity(project, row, *, old=None):
+    raw = {k: json_value(v) for k, v in row.values.items() if k in integration.OUTPUT_COLUMNS}
+    merged = {**(old.raw_fields if old else {}), **raw}
+    canonical = {k: v for k, v in merged.items() if k in integration.OUTPUT_COLUMNS}
+    day = work_date(canonical.get("日期"))
+    identifier = text(canonical.get("项目标识"))
+    if identifier and identifier not in {str(project.pk), project.project_code}:
+        raise RowError("project_mismatch")
+    employee = text(canonical.get("工号"))
+    try:
+        name = text(canonical.get("姓名"))
+    except RowError:
+        if not employee:
+            raise
+        name = ""
+    person_type = text(canonical.get("人员类型"))
+    kind = "SUMMARY" if person_type == "项目汇总" else row.record_kind
+    if kind not in {"DETAIL", "SUMMARY"}:
+        raise RowError("unknown_hierarchy")
+    person = None
+    if kind == "SUMMARY":
+        key = ""
+    elif employee:
+        person = Person.objects.filter(employee_no=employee).first()
+        if person is None and name and person_type in {"外部", "EXTERNAL"}:
+            key = digest(["external", name])
+        elif person is None:
+            raise RowError("person_not_found")
+        else:
+            expected = {
+                "内部": "INTERNAL",
+                "外部": "EXTERNAL",
+                "INTERNAL": "INTERNAL",
+                "EXTERNAL": "EXTERNAL",
+            }.get(person_type)
+            if expected and expected != person.person_type:
+                raise RowError("identity_type_conflict")
+            key = digest(["employee", employee])
+    elif name and person_type in {"外部", "EXTERNAL"}:
+        key = digest(["external", name])
+    else:
+        raise RowError("unidentified_person")
+    work = text(canonical.get("工作类型"))
+    subproject = text(canonical.get("子项目标识"))
+    if subproject:
+        children = list(
+            Project.objects.filter(parent_id=project.pk)
+            .filter(models_query(subproject))
+            .values_list("pk", flat=True)[:2]
+        )
+        if not children:
+            raise RowError("subproject_mismatch")
+        if len(children) != 1:
+            raise RowError("ambiguous_subproject")
+        subproject = str(children[0])
+    business_key = digest([project.pk, subproject, key, work, day.isoformat(), kind])
+    fields = dict(
+        business_key=business_key,
+        person=person,
+        person_key=key,
+        employee_no=employee,
+        person_name=name or (person.name if person else ""),
+        person_type=person_type,
+        work_date=day,
+        work_type=work,
+        subproject_identifier=subproject,
+        parent_record_key=row.parent_record_key,
+        record_kind=kind,
+        raw_fields=merged,
+    )
+    return fields, canonical
+
+
+def normalize(project, row, *, old=None, identity=None):
+    fields, canonical = (
+        identity if identity is not None else normalize_identity(project, row, old=old)
+    )
+    fields = dict(fields)
+    fields["confirmation_status"] = text(canonical.get("确认状态"))
+    for field, maximum in (
+        ("employee_no", 64),
+        ("person_name", 128),
+        ("person_type", 32),
+        ("work_type", 128),
+        ("subproject_identifier", 128),
+        ("parent_record_key", 128),
+        ("confirmation_status", 32),
+    ):
+        if len(fields[field]) > maximum:
+            raise RowError("text_too_long")
+    normalized = {}
+    for column, value in canonical.items():
+        if column == "日期":
+            normalized[column] = fields["work_date"].isoformat()
+        elif column == "子项目标识":
+            normalized[column] = fields["subproject_identifier"]
+        elif column in NUMBERS:
+            if value is None or value == "":
+                number = None
+            else:
+                try:
+                    number = Decimal(str(value))
+                    if (
+                        not number.is_finite()
+                        or abs(number) >= Decimal("1e18")
+                        or number.as_tuple().exponent < -6
+                    ):
+                        raise InvalidOperation
+                except (InvalidOperation, ValueError):
+                    raise RowError("invalid_number") from None
+            fields[NUMBERS[column]] = number
+            normalized[column] = str(number) if number is not None else None
+        elif column in {"是否审核", "优秀绩效"} and isinstance(value, bool):
+            normalized[column] = value
+        else:
+            normalized[column] = text(value)
+    fields["normalized_fields"] = normalized
+    return fields
+
+
+def models_query(identifier):
+    from django.db.models import Q
+
+    return (
+        Q(project_code=identifier) | Q(pk=int(identifier))
+        if identifier.isdecimal()
+        else Q(project_code=identifier)
+    )
+
+
+def prepare(project, snapshot, kind, existing):
+    result, errors = [], []
+    counts, keys = {}, {}
+    for index, row in enumerate(snapshot.rows):
+        try:
+            if kind == "BASE" and not row.record_key:
+                raise RowError("missing_record_key")
+            old = existing.get(row.record_key) if kind == "BASE" else None
+            identity = normalize_identity(project, row, old=old)
+            fields, _ = identity
+            key = row.record_key if kind == "BASE" else fields["business_key"]
+            result.append((index, row, key, identity))
+            counts[fields["business_key"]] = counts.get(fields["business_key"], 0) + 1
+            keys[key] = keys.get(key, 0) + 1
+        except RowError as error:
+            errors.append((index, row, str(error)))
+    valid = []
+    for index, row, key, identity in result:
+        fields, _ = identity
+        if counts[fields["business_key"]] > 1 or keys[key] > 1:
+            errors.append((index, row, "duplicate_business_key"))
+        else:
+            try:
+                fields = normalize(project, row, identity=identity)
+                valid.append((index, row, key, fields))
+            except RowError as error:
+                errors.append((index, row, str(error)))
+    return valid, errors
+
+
+def error_record_key(project, row, kind):
+    if kind == "BASE":
+        return row.record_key
+    try:
+        fields, _ = normalize_identity(project, row)
+        return fields["business_key"]
+    except RowError:
+        return ""

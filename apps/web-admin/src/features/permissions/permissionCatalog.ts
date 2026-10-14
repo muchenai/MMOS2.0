@@ -14,6 +14,10 @@ export const permissionCategories = [
 ] as const;
 type Category = typeof permissionCategories[number]["key"];
 const descriptions: Record<string, { category: Category; description: string }> = {
+  "annotation.view_project_output": { category: "projects", description: "查看授权项目的产出事实、人员历史和同步任务；不包含来源链接或文件配置。" },
+  "annotation.sync_project_output": { category: "projects", description: "同步授权项目最近 15 个自然日的产出；历史日期需补采审核或独立直接补采权限。" },
+  "annotation.review_project_output_backfill": { category: "projects", description: "审核授权项目的历史补采申请；只能通过或退回，项目与日期不能修改。" },
+  "annotation.bypass_project_output_backfill": { category: "projects", description: "直接补采历史日期；仍须同步权限和对应项目数据范围。" },
   "annotation.view_project": { category: "projects", description: "查看授权范围内的项目；本人范围按项目 PM 判断，不自动取得编辑能力。" },
   "annotation.change_project": { category: "projects", description: "维护项目进展、管理文档和备注；基础资料维护还受全量管理资格限制，不包含改派 PM 或作废项目。" },
   "annotation.manage_all_projects": { category: "projects", description: "现有粗粒度管理权限，涉及全量项目、需求维护及立项管理等能力；授予前请核对实际职责和影响预览。" },

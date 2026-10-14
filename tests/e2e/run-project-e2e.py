@@ -144,6 +144,10 @@ def seed(fixtures):
         "lifecycle_operator": ("合成阶段操作人员", None),
         "ledger_operator": ("合成独立台账人员", None),
         "output_pa": ("合成产出PA", "ERP Project PM"),
+        "output_reviewer": ("合成独立补采审核员", None),
+        "output_developer": ("合成直接补采人员", None),
+        "output_source_only": ("合成来源配置员", None),
+        "output_fact_only": ("合成产出读者", None),
     }
     output = {}
     administrator = None
@@ -386,6 +390,94 @@ def seed(fixtures):
         print(
             "Signed public conversion completed on owned synthetic database", flush=True
         )
+    from datetime import timedelta
+
+    from modules.integration.dto.project_tables import OUTPUT_COLUMNS
+
+    collection_requirement = ProjectRequirement.objects.create(
+        name="合成产出采集需求",
+        customer=legacy_customer,
+        status="AVAILABLE",
+        is_legacy=False,
+    )
+    collection_project = Project.objects.create(
+        project_code="SYNTH-OUTPUT-COLLECTION",
+        project_name="合成产出采集与补采项目",
+        customer=legacy_customer,
+        requirement=collection_requirement,
+        pm_id=output["pm1"]["person_id"],
+        pa_id=output["output_pa"]["person_id"],
+        status="OPERATING",
+        is_legacy=False,
+        commercial_workflow_version=2,
+        started_on=timezone.localdate(),
+    )
+    ProjectInitiationRequest.objects.create(
+        project=collection_project,
+        requirement=collection_requirement,
+        responsible_pm_id=output["pm1"]["person_id"],
+        actor_id=output["pm1"]["user_id"],
+        status="APPROVED",
+        snapshot={"project_name": collection_project.project_name},
+    )
+    today = timezone.localdate()
+    old = today - timedelta(days=30)
+
+    def record(
+        key, day, name, quantity, *, employee="", person_type="外部", work="标注"
+    ):
+        return {
+            "record_id": key,
+            "fields": {
+                "工号": employee,
+                "姓名": name,
+                "人员类型": person_type,
+                "项目标识": collection_project.project_code,
+                "日期": day.isoformat(),
+                "工作类型": work,
+                "产出量": quantity,
+                "有效产出量": quantity,
+                "确认状态": "待确认",
+            },
+        }
+
+    protocol = {
+        "resource": [
+            "syntheticOutputApp",
+            "syntheticOutputTable",
+            "syntheticOutputView",
+        ],
+        "headers": list(OUTPUT_COLUMNS),
+        "records": [
+            record(
+                "syntheticInternal",
+                today,
+                "合成PM一",
+                "5",
+                employee="SYNTH-PM1",
+                person_type="内部",
+            ),
+            record("syntheticExternal", today, "合成外部人员", "7"),
+            record("syntheticDelete", today, "合成待删除人员", "2"),
+            record("syntheticForbidden", today, "合成受限人员", "3"),
+            record(
+                "syntheticSummary", today, "", "17", person_type="项目汇总", work=""
+            ),
+            record("syntheticInvalid", today, "合成异常人员", "invalid"),
+            record("syntheticOld", old, "合成外部人员", "11"),
+        ],
+        "record_reads": 0,
+    }
+    protocol_path = fixtures.parent / "output-protocol.json"
+    write_private_json(protocol_path, protocol)
+    output["output_collection_project"] = {
+        "id": collection_project.pk,
+        "code": collection_project.project_code,
+        "today": today.isoformat(),
+        "old": old.isoformat(),
+        "protocol_path": str(protocol_path),
+        "table_url": "https://synthetic.feishu.cn/base/syntheticOutputApp?table=syntheticOutputTable&view=syntheticOutputView",
+    }
     # Credentials stay only in ignored temporary files, never stdout or test traces.
     write_private_json(fixtures, output)
 
@@ -455,6 +547,7 @@ def main(mode, arguments):
                 "DJANGO_SECRET_KEY": uuid.uuid4().hex + uuid.uuid4().hex,
                 "TOS_ENABLED": "false",
                 "PROJECT_E2E_FIXTURES": str(fixtures),
+                "PROJECT_E2E_OUTPUT_PROTOCOL": str(directory / "output-protocol.json"),
                 "PROJECT_E2E_FRONTEND_PORT": str(frontend_port),
                 "PROJECT_E2E_BACKEND_PORT": str(backend_port),
                 "PROJECT_E2E_MODE": mode,
@@ -486,7 +579,7 @@ def main(mode, arguments):
         from modules.iam.use_cases.permission_conversion import converter_coverage
 
         assert BusinessPermissionCutover.objects.get(pk=1).mode == "LEGACY"
-        assert len(BUSINESS_CATALOG) == 99
+        assert len(BUSINESS_CATALOG) == 103
         coverage = converter_coverage()
         assert not coverage["missing_operations"]
         assert len(coverage["implemented_operations"]) == 86
@@ -494,6 +587,10 @@ def main(mode, arguments):
         assert "integration.view_approval_events" in coverage["manual_only_operations"]
         assert set(coverage["manual_only_operations"]) == {
             "annotation.view_project_output_configuration",
+            "annotation.view_project_output",
+            "annotation.sync_project_output",
+            "annotation.review_project_output_backfill",
+            "annotation.bypass_project_output_backfill",
             "organization.view_companies",
             "organization.create_company",
             "organization.edit_company",
@@ -533,7 +630,7 @@ def main(mode, arguments):
             == 0
         )
         print(
-            "Fresh migrated origin: default LEGACY, exact catalog 99 (13 manual-only, 2 pending), "
+            "Fresh migrated origin: default LEGACY, exact catalog 103 (17 manual-only, 2 pending), "
             "no generated roles/bindings/scopes",
             flush=True,
         )
@@ -566,6 +663,7 @@ def main(mode, arguments):
     finally:
         # Erase credentials even if process or database cleanup subsequently fails.
         fixtures.unlink(missing_ok=True)
+        (directory / "output-protocol.json").unlink(missing_ok=True)
         if child and child.poll() is None:
             if os.name == "nt":
                 subprocess.run(

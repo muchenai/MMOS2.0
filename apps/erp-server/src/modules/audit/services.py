@@ -266,6 +266,8 @@ BUSINESS_FIELDS = {
     },
 }
 BUSINESS_ACTIONS = {
+    "output_sync.request",
+    "output_sync.review",
     "lifecycle.staged",
     "lifecycle.applied",
     "lifecycle.review_required",
@@ -359,6 +361,17 @@ BUSINESS_ACTIONS = {
     "trial.recruitment_requested",
     "project.execution_recruitment_requested",
     "project.execution_recruitment_retry",
+}
+BUSINESS_FIELDS["project_output_sync_job"] = {
+    "project_id",
+    "actor_id",
+    "source_version",
+    "date_from",
+    "date_to",
+    "reason",
+    "authority_mode",
+    "status",
+    "version",
 }
 
 

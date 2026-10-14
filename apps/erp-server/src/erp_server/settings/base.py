@@ -1,6 +1,7 @@
 import os
 from pathlib import Path
 
+from celery.schedules import crontab
 from django.core.exceptions import ImproperlyConfigured
 
 
@@ -157,6 +158,8 @@ CELERY_RESULT_SERIALIZER = "json"
 CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_TRACK_STARTED = True
 CELERY_TASK_TIME_LIMIT = 15 * 60
+CELERY_TIMEZONE = "Asia/Shanghai"
+CELERY_ENABLE_UTC = True
 TRIAL_RECOMMENDATION_TTL_SECONDS = int(os.getenv("TRIAL_RECOMMENDATION_TTL_SECONDS", "900"))
 TRIAL_RESOURCE_DISPATCH_STALE_SECONDS = int(
     os.getenv("TRIAL_RESOURCE_DISPATCH_STALE_SECONDS", "300")
@@ -165,6 +168,20 @@ TRIAL_RESOURCE_DISPATCH_SCAN_LIMIT = int(os.getenv("TRIAL_RESOURCE_DISPATCH_SCAN
 TRIAL_RESOURCE_INBOX_STALE_SECONDS = int(os.getenv("TRIAL_RESOURCE_INBOX_STALE_SECONDS", "300"))
 TRIAL_RESOURCE_INBOX_SCAN_LIMIT = int(os.getenv("TRIAL_RESOURCE_INBOX_SCAN_LIMIT", "100"))
 CELERY_BEAT_SCHEDULE = {
+    "output-sync-daily": {
+        "task": "modules.annotation.tasks.schedule_output_sync_task",
+        "schedule": crontab(hour=0, minute=0),
+        "args": ("DAILY",),
+    },
+    "output-sync-friday": {
+        "task": "modules.annotation.tasks.schedule_output_sync_task",
+        "schedule": crontab(hour=13, minute=0, day_of_week=5),
+        "args": ("FRIDAY",),
+    },
+    "recover-output-sync": {
+        "task": "modules.annotation.tasks.recover_output_sync_jobs_task",
+        "schedule": 60.0,
+    },
     "read-approval-display-metadata": {
         "task": "modules.integration.tasks.queue_approval_display_reads_task",
         "schedule": 60.0,
