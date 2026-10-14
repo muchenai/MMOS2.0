@@ -1,6 +1,6 @@
 import { applicationFixture } from "../../test/fixtures";
 import { quotationFixture } from "../../test/quotationFixture";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import TodoPage from "./TodoPage";
 import type { Schema } from "../projects/api";
@@ -10,6 +10,44 @@ vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }))
 const task: Schema["TodoDetail"] = { id: 5, application_id: 9, type: "PROJECT_INITIATION", customer_name: "客户", initiator_name: "PM", initiator_department_name: "部门", title: "新立项", status: "PENDING", round: 1, initiator_id: 2, created_at: "2026-09-28T09:00:00Z", handled_at: null, can_review: true, submitted_snapshot: { project_name: "提交时名称", task_type: "标注" }, application: { ...applicationFixture, can_approve: true, can_return: true, id: 9, version: 3, snapshot: { project_name: "后来名称" }, review_history: [] } };
 const ok = (data: unknown) => ({ data, response: new Response() });
 beforeEach(() => { vi.resetAllMocks(); get.mockResolvedValue(ok(task)); post.mockResolvedValue(ok({})); });
+
+it("separates frozen quotation material from the decision without losing precise values", async () => {
+  get.mockResolvedValue(ok({ ...task, type: "PROJECT_QUOTATION", project_id: 12, quote_id: 21,
+    submitted_snapshot: { project_name: "报价提交名称", unit_price: "0.123456", project_plan: "第一阶段交付\n第二阶段复核", profit_file_id: 31 }, quotation: quotationFixture }));
+  render(<TodoPage path="/todos/5" navigate={vi.fn()} />);
+  const material = await screen.findByRole("region", { name: "本次提交资料" });
+  expect(within(material).getByText("0.123456")).toBeInTheDocument();
+  expect(within(material).getByText(/第一阶段交付/)).toHaveTextContent("第二阶段复核");
+  expect(within(material).getByText("已关联附件 #31")).toBeInTheDocument();
+  const decision = screen.getByRole("complementary", { name: "审核处理" });
+  expect(within(decision).getByLabelText("处理原因")).toBeInTheDocument();
+  expect(within(decision).getByRole("button", { name: "通过报价" })).toBeEnabled();
+  expect(within(material).queryByRole("button", { name: "通过报价" })).not.toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "处理记录" })).toBeInTheDocument();
+});
+
+it("places signing results recorded during approval in history, not submitted material", async () => {
+  get.mockResolvedValue(ok({ ...task, type: "PROJECT_QUOTATION", status: "APPROVED", can_review: false,
+    submitted_snapshot: { project_name: "提交报价", unit_price: "2.123456" },
+    quotation: { ...quotationFixture, signing_required_at_review: true, signing_confirmation_result: "CONFIRMED", signing_file_id: 73, signing_file_name: "审核签单凭证.pdf" } }));
+  render(<TodoPage path="/todos/5" navigate={vi.fn()} />);
+  const material = await screen.findByRole("region", { name: "本次提交资料" });
+  expect(within(material).queryByRole("region", { name: "签单审核记录" })).not.toBeInTheDocument();
+  const history = screen.getByRole("region", { name: "处理记录" });
+  expect(within(history).getByRole("region", { name: "签单审核记录" })).toBeInTheDocument();
+  expect(within(history).getByRole("link", { name: "审核签单凭证.pdf" })).toHaveAttribute("href", "/api/v1/integrations/files/73/download");
+  expect(post).not.toHaveBeenCalled();
+});
+
+it("keeps a read-only decision summary beside handled material without creating actions", async () => {
+  get.mockResolvedValue(ok({ ...task, status: "APPROVED", can_review: false, handled_at: "2026-10-14T01:00:00Z" }));
+  render(<TodoPage path="/todos/5" navigate={vi.fn()} />);
+  const decision = await screen.findByRole("complementary", { name: "审核处理" });
+  expect(within(decision).getByText("此待办当前不可处理，仅展示提交资料及处理记录。")).toBeInTheDocument();
+  expect(within(decision).queryByRole("textbox")).not.toBeInTheDocument();
+  expect(within(decision).queryByRole("button")).not.toBeInTheDocument();
+  expect(screen.getByText("提交时名称")).toBeInTheDocument();
+});
 
 it.each([true, false])("acceptance todo only offers its allowed decision (approve=%s)", async (approve) => {
   get.mockResolvedValue(ok({ ...task, type: "PROJECT_ACCEPTANCE", acceptance: { acceptance_id: 30, version: 4, title: "验收", amount: "0.00", revisions: [], can_approve: approve, can_return: !approve } }));

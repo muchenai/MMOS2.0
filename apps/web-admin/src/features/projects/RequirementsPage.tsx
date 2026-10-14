@@ -144,7 +144,7 @@ function RequirementForm({
             rules={[{ max: 20000, message: "原文最多 20000 字" }]}
           >
             <Input.TextArea
-              autoSize={{ minRows: 20, maxRows: 26 }}
+              autoSize={{ minRows: 8, maxRows: 26 }}
               maxLength={20000}
               placeholder="例如：项目名称：语音标注；客户：某客户；业务类型：标注"
             />

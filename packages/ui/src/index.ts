@@ -10,6 +10,7 @@ export {
   ObjectDetailPage,
 } from "./pages/PageTemplates";
 export { enterpriseTheme } from "./theme/tokens";
+export { ReviewWorkspace } from "./pages/ReviewWorkspace";
 export { ValueTag } from "./data/ValueTag";
 export { ProjectNameCell } from "./data/ProjectNameCell";
 export { clickableRow } from "./data/clickableRow";

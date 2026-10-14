@@ -17,7 +17,7 @@ it("keeps project lifecycle labels separate from master-data status labels", () 
   expect(masterDataStatusLabel("WAITING_TRIAL")).toBe("未知状态");
 });
 
-it("shows colored business categories and security labels without implying access control", () => {
+it("shows business categories and security labels without implying access control", () => {
   render(<FieldDetails fields={[{ name: "business_type", label: "业务类型" }, { name: "confidentiality_level", label: "密级标记" }]} values={{ business_type: "语音标注", confidentiality_level: "L2" }} />);
   expect(screen.getByText("语音标注").closest(".erp-value-tag")).not.toBeNull();
   expect(screen.getByText("L2").closest(".erp-value-tag")).not.toBeNull();

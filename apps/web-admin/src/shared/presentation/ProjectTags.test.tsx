@@ -9,8 +9,8 @@ it("gives the four security levels distinct fixed colors and preserves legacy la
   expect(enumPresentation("security", "内部-L2").label).toBe("内部-L2");
 });
 
-it("renders consistent colored type and returned-state tags", () => {
+it("renders neutral business categories and semantic returned-state tags", () => {
   render(<><EnumTag domain="businessType" value="标采" /><EnumTag domain="application" value="RETURNED" /></>);
-  expect(screen.getByText("标采")).not.toHaveClass("ant-tag-default");
+  expect(screen.getByText("标采")).toHaveClass("ant-tag-default");
   expect(screen.getByText("已退回")).toHaveClass("ant-tag-error");
 });

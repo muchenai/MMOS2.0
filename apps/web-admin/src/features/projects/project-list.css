@@ -2,14 +2,14 @@
 .project-master-page .erp-table-region { padding: 0; }
 .project-master-page .erp-filter-panel {
   border: 0;
-  border-bottom: 1px solid #edf0f5;
+  border-bottom: 1px solid var(--mmos-divider);
   border-radius: 0;
   padding: 16px;
 }
 .project-master-page .erp-filter-panel > .ant-space { width: 100%; }
 .project-master-page .erp-filter-panel .ant-input-search { width: 340px; max-width: 100%; }
 .project-master-page .project-list-summary { padding: 12px 18px; margin: 0; font-size: 12px; }
-.project-master-page .project-master-table .ant-table-thead > tr > th { font-size: 12px; white-space: nowrap; }
+.project-master-page .project-master-table .ant-table-thead > tr > th { font-size: 13px; white-space: nowrap; }
 .project-master-page .project-master-table .ant-table-tbody > tr > td { font-weight: 400; }
 .project-master-page .project-master-table .ant-pagination { margin: 0; padding: 12px 16px; }
 @media (max-width: 600px) {
@@ -19,4 +19,4 @@
   .project-master-page .project-list-summary { padding: 12px; }
 }
 .project-signing-cell.ant-btn { height: auto; padding: 4px 0; text-align: left; white-space: normal; }
-.project-signing-cell small { display: block; color: var(--ant-color-text-secondary, #66758a); font-size: 12px; line-height: 1.6; }
+.project-signing-cell small { display: block; color: var(--ant-color-text-secondary, var(--mmos-muted)); font-size: 12px; line-height: 1.6; }

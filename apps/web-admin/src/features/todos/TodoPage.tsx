@@ -1,7 +1,7 @@
 import { personName } from "../../shared/presentation/personName";
 import { useCallback, useState } from "react";
-import { Alert, Button, Descriptions, Form, Input, Space, Table, Tabs, Typography } from "antd";
-import { EntityListPage, ObjectDetailPage, PageState, ValueTag } from "@mmos/ui";
+import { Alert, Button, Form, Input, Space, Table, Tabs } from "antd";
+import { EntityListPage, ReviewWorkspace, PageState, ValueTag } from "@mmos/ui";
 import { ResourceState } from "../projects/ResourceState";
 import { useMutation, useResource } from "../projects/useResource";
 import { todoApi, refreshTodos, type TodoTab } from "./api";
@@ -13,6 +13,7 @@ import { ProjectNotifications } from "./ProjectNotifications";
 import { QuotationActions } from "../quotations/QuotationActions";
 import { QuotationSigningDetails } from "../quotations/QuotationSigningDetails";
 import "../quotations/quotations.css";
+import { ReviewFacts, SubmissionDetails } from "./SubmissionDetails";
 
 type TaskDetail = Schema["TodoDetail"] | Schema["QuotationTodoDetail"] | Schema["AcceptanceTodoDetail"];
 function isAcceptance(task: TaskDetail): task is Schema["AcceptanceTodoDetail"] { return "acceptance" in task; }
@@ -21,8 +22,18 @@ function isQuotation(task: Schema["TodoDetail"] | Schema["QuotationTodoDetail"])
   return task.type === "PROJECT_QUOTATION" && "quotation" in task;
 }
 
-const labels: Record<string, string> = { project_name: "项目名称", name: "需求名称", main_project_name: "主项目名称", customer_name: "客户", customer_id: "客户编号", customer_manager: "客户经理", task_type: "任务类型", start_date: "起始日期", terminal: "终端", security_level: "密级", pa: "PA", qa_lead: "QA 负责人", deputy_pm: "代理 PM", mentor_pm: "带教 PM", risk_level: "风险等级", project_tag: "项目标记", purpose: "创建用途", pm_name: "PM" };
 const date = formatDateTime;
+function todoMetadata(task: TaskDetail) {
+  return [
+    { key: "initiator", label: "发起人", value: task.initiator_name },
+    { key: "department", label: "发起部门", value: task.initiator_department_name || "—" },
+    { key: "created", label: "提交时间", value: date(task.created_at) },
+    { key: "handled", label: "处理时间", value: date(task.handled_at) },
+  ];
+}
+function ReadonlyDecision() {
+  return <div className="review-readonly"><h2>审核处理</h2><p>此待办当前不可处理，仅展示提交资料及处理记录。</p></div>;
+}
 
 function AcceptanceTodo({ task, navigate, reload, deny }: { task: Schema["AcceptanceTodoDetail"]; navigate: (path: string) => void; reload: () => void; deny: (error: Error) => void }) {
   const mutation = useMutation(deny);
@@ -42,29 +53,36 @@ function AcceptanceTodo({ task, navigate, reload, deny }: { task: Schema["Accept
     const period = start !== (task.acceptance.period_start || "") || end !== (task.acceptance.period_end || "") ? { period_start: start || null, period_end: end || null } : {};
     void mutation.run(() => todoApi.review(task.id, task.acceptance.version, decision, reason, period), () => { refreshTodos(); reload(); });
   };
-  return <ObjectDetailPage title={task.title} description="验收审核 · 以本次提交快照为准" actions={<Space><Button onClick={() => navigate("/todos")}>返回待办中心</Button>{task.project_id && <Button onClick={() => navigate(`/projects/${task.project_id}/acceptances`)}>查看项目验收</Button>}</Space>}>
-    <Descriptions bordered items={[{ key: "status", label: "待办状态", children: <EnumTag domain="todo" value={task.status} /> }, { key: "initiator", label: "发起人", children: task.initiator_name }, { key: "created", label: "提交时间", children: date(task.created_at) }, { key: "handled", label: "处理时间", children: date(task.handled_at) }]} />
-    <Typography.Title level={4}>提交快照</Typography.Title>
-    <Descriptions bordered column={2} items={[
-      { key: "no", label: "验收编号", children: value("acceptance_no", task.acceptance.acceptance_no) },
-      { key: "title", label: "批次名称", children: value("title", task.acceptance.title) },
-      { key: "period", label: "验收周期", children: `${value("period_start", task.acceptance.period_start)} 至 ${value("period_end", task.acceptance.period_end)}` },
-      { key: "quantity", label: "数据量描述", children: value("quantity_description", task.acceptance.quantity_description) },
-      { key: "amount", label: "金额（CNY）", children: value("amount", task.acceptance.amount) },
-      { key: "evidence", label: "验收截图", children: evidenceId ? <a href={`/api/v1/integrations/files/${evidenceId}/download`} target="_blank" rel="noreferrer">查看截图</a> : "—" },
-      { key: "document", label: "验收文件", children: attachmentId ? <a href={`/api/v1/integrations/files/${attachmentId}/download`} target="_blank" rel="noreferrer">下载文件</a> : safeLink(documentUrl) ? <a href={documentUrl} target="_blank" rel="noreferrer">打开链接</a> : "—" },
-      { key: "scope", label: "交付范围", children: value("delivery_scope", task.acceptance.delivery_scope) },
-      { key: "remarks", label: "备注", children: value("remarks", task.acceptance.remarks) },
+  return <ReviewWorkspace title={task.title} description="验收审核 · 以本次提交快照为准"
+    actions={<Space wrap><Button onClick={() => navigate("/todos")}>返回待办中心</Button>{task.project_id && <Button onClick={() => navigate(`/projects/${task.project_id}/acceptances`)}>查看项目验收</Button>}</Space>}
+    status={<EnumTag domain="todo" value={task.status} />} metadata={todoMetadata(task)} stickyDecision
+    history={task.acceptance.revisions.length ? <Table rowKey="id" size="small" pagination={false} scroll={{ x: 480 }} dataSource={task.acceptance.revisions} columns={[{ title: "时间", dataIndex: "recorded_at", render: date, width: 150 }, { title: "动作", dataIndex: "action", width: 100 }, { title: "原因", dataIndex: "reason" }]} /> : <p className="review-history-empty">暂无处理记录</p>}
+    decision={<>{mutation.error && <Alert type="error" showIcon title={mutation.error.message} />}
+      {task.can_review && (task.acceptance.can_approve || task.acceptance.can_return) ? <>
+        <h2>验收审核</h2>
+        <Form form={form} layout="vertical" initialValues={{ period_start: task.acceptance.period_start || "", period_end: task.acceptance.period_end || "" }} disabled={mutation.pending}>
+          <div className="review-period"><Form.Item name="period_start" label="审核调整开始日期"><Input type="date" /></Form.Item><Form.Item name="period_end" label="审核调整结束日期"><Input type="date" /></Form.Item></div>
+          <Form.Item name="reason" label="处理原因" extra="退回时必填；修改周期时请说明原因。"><Input.TextArea rows={4} maxLength={1000} /></Form.Item>
+          <Space wrap>{task.acceptance.can_approve && <Button type="primary" loading={mutation.pending} disabled={mutation.pending} onClick={() => review("APPROVE")}>通过验收</Button>}{task.acceptance.can_return && <Button danger loading={mutation.pending} disabled={mutation.pending} onClick={() => review("RETURN")}>退回验收</Button>}</Space>
+        </Form>
+      </> : <ReadonlyDecision />}
+    </>}>
+    <ReviewFacts title="验收信息" fields={[
+      { key: "title", label: "批次名称", value: value("title", task.acceptance.title), wide: true },
+      { key: "no", label: "验收编号", value: <span className="review-identifier">{value("acceptance_no", task.acceptance.acceptance_no)}</span> },
+      { key: "period", label: "验收周期", value: `${value("period_start", task.acceptance.period_start)} 至 ${value("period_end", task.acceptance.period_end)}` },
+      { key: "amount", label: "金额（CNY）", value: <span className="review-number">{value("amount", task.acceptance.amount)}</span> },
     ]} />
-    <Typography.Title level={4}>处理记录</Typography.Title>
-    <Table rowKey="id" size="small" pagination={false} dataSource={task.acceptance.revisions} columns={[{ title: "时间", dataIndex: "recorded_at", render: date }, { title: "动作", dataIndex: "action" }, { title: "原因", dataIndex: "reason" }]} />
-    {mutation.error && <Alert type="error" showIcon title={mutation.error.message} />}
-    {task.can_review && (task.acceptance.can_approve || task.acceptance.can_return) && <Form form={form} layout="vertical" initialValues={{ period_start: task.acceptance.period_start || "", period_end: task.acceptance.period_end || "" }} disabled={mutation.pending}>
-      <Space wrap><Form.Item name="period_start" label="审核调整开始日期"><Input type="date" /></Form.Item><Form.Item name="period_end" label="审核调整结束日期"><Input type="date" /></Form.Item></Space>
-      <Form.Item name="reason" label="处理原因" extra="退回时必填；修改周期时请说明原因。"><Input.TextArea rows={3} maxLength={1000} /></Form.Item>
-      <Space>{task.acceptance.can_approve && <Button type="primary" loading={mutation.pending} disabled={mutation.pending} onClick={() => review("APPROVE")}>通过验收</Button>}{task.acceptance.can_return && <Button danger loading={mutation.pending} disabled={mutation.pending} onClick={() => review("RETURN")}>退回验收</Button>}</Space>
-    </Form>}
-  </ObjectDetailPage>;
+    <ReviewFacts title="交付内容" fields={[
+      { key: "quantity", label: "数据量描述", value: value("quantity_description", task.acceptance.quantity_description), wide: true },
+      { key: "scope", label: "交付范围", value: value("delivery_scope", task.acceptance.delivery_scope), wide: true },
+      { key: "remarks", label: "备注", value: value("remarks", task.acceptance.remarks), wide: true },
+    ]} />
+    <ReviewFacts title="附件与凭证" fields={[
+      { key: "evidence", label: "验收截图", value: evidenceId ? <a href={`/api/v1/integrations/files/${evidenceId}/download`} target="_blank" rel="noreferrer">查看截图</a> : "—" },
+      { key: "document", label: "验收文件", value: attachmentId ? <a href={`/api/v1/integrations/files/${attachmentId}/download`} target="_blank" rel="noreferrer">下载文件</a> : safeLink(documentUrl) ? <a href={documentUrl} target="_blank" rel="noreferrer">打开链接</a> : "—" },
+    ]} />
+  </ReviewWorkspace>;
 }
 
 function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => void }) {
@@ -79,7 +97,6 @@ function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => 
   const canReturn = isQuotation(task) || task.application.can_return;
   const subjectVersion = isQuotation(task) ? task.quotation.version : task.application.version;
   const records = isQuotation(task) ? task.quotation.events.filter(event => ["APPROVE", "RETURN"].includes(event.action)).map(event => ({ round: task.round, decided_at: event.recorded_at, decision: event.action === "APPROVE" ? "APPROVED" : "RETURNED", reviewer_id: event.actor_id, reviewer_name: event.actor_name, reason: event.reason })) : task.application.review_history;
-  const snapshotLabels: Record<string, string> = { ...labels, ...(quotationTask ? { pricing_method: "计价方式", unit_price: "单价（CNY）", project_plan: "项目计划", theoretical_output: "理论产值", profit_url: "理论利润测算表", profit_file_id: "理论利润测算表附件" } : {}) };
   const review = (decision: "APPROVE" | "RETURN") => {
     const reason = (form.getFieldValue("reason") ?? "").trim();
     if (decision === "RETURN" && !reason) {
@@ -91,32 +108,32 @@ function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => 
       () => { refreshTodos(); state.reload(); },
     );
   };
-  return <ObjectDetailPage title={task.title} description={`${quotationTask ? "报价审核" : "立项审核"} · 第 ${task.round} 次提交`} actions={<Space><Button onClick={() => navigate("/todos")}>返回待办中心</Button>{quotationTask && task.project_id && <Button onClick={() => navigate(`/quotations/${task.project_id}`)}>查看项目报价</Button>}</Space>}>
-    <Descriptions bordered items={[
-      { key: "status", label: "待办状态", children: <EnumTag domain="todo" value={task.status} /> },
-      { key: "initiator", label: "发起人", children: task.initiator_name },
-      { key: "department", label: "发起部门", children: task.initiator_department_name || "—" },
-      { key: "created", label: "提交时间", children: date(task.created_at) },
-      { key: "handled", label: "处理时间", children: date(task.handled_at) },
-    ]} />
-    <Typography.Title level={4}>提交快照</Typography.Title>
-    <Typography.Paragraph type="secondary">以下资料保留本次提交时的内容。</Typography.Paragraph>
-    <Descriptions bordered column={2} items={Object.entries(task.submitted_snapshot).filter(([key]) => key in snapshotLabels).map(([key, value]) => ({ key, label: snapshotLabels[key], children: key === "profit_url" && typeof value === "string" && safeLink(value) ? <Typography.Link href={value} target="_blank" rel="noopener noreferrer">查看测算表</Typography.Link> : key === "profit_file_id" && value != null ? `已关联附件 #${String(value)}` : key === "task_type" || key === "security_level" ? <ValueTag label={String(value || "—")} detail={key === "security_level" ? "密级仅作标记，不控制访问权限" : String(value || "")} /> : String(value ?? "—") }))} />
-    <Typography.Title level={4}>处理记录</Typography.Title>
-    <Table rowKey={(row) => `${row.round}-${row.decided_at}`} dataSource={records} pagination={false} columns={[
-      { title: "时间", dataIndex: "decided_at", render: date },
-      { title: "操作", dataIndex: "decision", render: (value: string) => <EnumTag domain="todo" value={value} /> },
-      { title: "操作人", dataIndex: "reviewer_name", render: personName },
+  return <ReviewWorkspace title={task.title} description={`${quotationTask ? "报价审核" : "立项审核"} · 第 ${task.round} 次提交`}
+    actions={<Space wrap><Button onClick={() => navigate("/todos")}>返回待办中心</Button>{quotationTask && task.project_id && <Button onClick={() => navigate(`/quotations/${task.project_id}`)}>查看项目报价</Button>}</Space>}
+    status={<EnumTag domain="todo" value={task.status} />} metadata={todoMetadata(task)}
+    stickyDecision={!quotationTask || !task.quotation.requires_signing_confirmation}
+    history={<>{quotationTask && <QuotationSigningDetails quote={task.quotation} />}{records.length ? <Table rowKey={(row) => `${row.round}-${row.decided_at}`} size="small" dataSource={records} pagination={false} scroll={{ x: 520 }} columns={[
+      { title: "时间", dataIndex: "decided_at", render: date, width: 150 },
+      { title: "操作", dataIndex: "decision", width: 90, render: (value: string) => <EnumTag domain="todo" value={value} /> },
+      { title: "操作人", dataIndex: "reviewer_name", render: personName, width: 90 },
       { title: "原因", dataIndex: "reason" },
-    ]} />
-    {mutation.error && <Alert type="error" showIcon title={mutation.error.message} />}
-    {quotationTask && <QuotationSigningDetails quote={task.quotation} />}
-    {quotationTask && task.can_review && <QuotationActions key={`${task.quotation.quote_id}-${task.quotation.version}`} quote={task.quotation} onChanged={state.reload} onDenied={state.deny} submitReview={body => todoApi.reviewQuotation(id, body)} />}
-    {!quotationTask && task.can_review && (canApprove || canReturn) && <Form form={form} layout="vertical" disabled={mutation.pending}>
-      <Form.Item name="reason" label="处理原因" extra="退回时必填；通过时可填写审核意见。"><Input.TextArea rows={3} maxLength={1000} /></Form.Item>
-      <Space>{canApprove && <Button type="primary" loading={mutation.pending} disabled={mutation.pending} onClick={() => review("APPROVE")}>{quotationTask ? "通过报价" : "通过并立项"}</Button>}{canReturn && <Button danger loading={mutation.pending} disabled={mutation.pending} onClick={() => review("RETURN")}>{quotationTask ? "退回报价" : "退回申请"}</Button>}</Space>
-    </Form>}
-  </ObjectDetailPage>;
+    ]} /> : <p className="review-history-empty">暂无处理记录</p>}</>}
+    decision={<>
+      {mutation.error && <Alert type="error" showIcon title={mutation.error.message} />}
+      {quotationTask
+        ? task.can_review && task.quotation.capabilities.can_review
+          ? <QuotationActions key={`${task.quotation.quote_id}-${task.quotation.version}`} quote={task.quotation} onChanged={state.reload} onDenied={state.deny} submitReview={body => todoApi.reviewQuotation(id, body)} />
+          : <ReadonlyDecision />
+        : task.can_review && (canApprove || canReturn) ? <>
+          <h2>立项审核</h2>
+          <Form form={form} layout="vertical" disabled={mutation.pending}>
+            <Form.Item name="reason" label="处理原因" extra="退回时必填；通过时可填写审核意见。"><Input.TextArea rows={4} maxLength={1000} /></Form.Item>
+            <Space wrap>{canApprove && <Button type="primary" loading={mutation.pending} disabled={mutation.pending} onClick={() => review("APPROVE")}>通过并立项</Button>}{canReturn && <Button danger loading={mutation.pending} disabled={mutation.pending} onClick={() => review("RETURN")}>退回申请</Button>}</Space>
+          </Form>
+        </> : <ReadonlyDecision />}
+    </>}>
+    <SubmissionDetails snapshot={task.submitted_snapshot} quotation={quotationTask} />
+  </ReviewWorkspace>;
 }
 
 function TodoList({ navigate }: { navigate: (path: string) => void }) {

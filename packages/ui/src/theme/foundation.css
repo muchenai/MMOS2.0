@@ -1,0 +1,14 @@
+/* MMOS reading-first foundation. Keep these six base colors aligned with tokens.ts. */
+:root {
+  --mmos-bg: #f5f6f8;
+  --mmos-surface: #ffffff;
+  --mmos-text: #242b35;
+  --mmos-muted: #667085;
+  --mmos-border: #dde1e6;
+  --mmos-accent: #6250d7;
+  --mmos-divider: #e7e9ed;
+  --mmos-hover: #f1f3f6;
+  --mmos-subtle: #f8f9fb;
+  --mmos-radius: 6px;
+  --mmos-font: "Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", "Segoe UI", sans-serif;
+}

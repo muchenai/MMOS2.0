@@ -1,6 +1,6 @@
 .application-summary {
-  background: #fff;
-  border-radius: 10px;
+  background: var(--mmos-surface);
+  border-radius: var(--mmos-radius);
   overflow: hidden;
 }
 .application-summary .ant-descriptions-item-content { overflow-wrap: anywhere; }
@@ -10,10 +10,10 @@
   width: 100%;
   margin-block: 0;
   padding: 24px;
-  background: #fff;
-  border: 1px solid #e2e5ec;
-  border-radius: 10px;
-  box-shadow: 0 4px 18px rgb(77 85 120 / 4%);
+  background: var(--mmos-surface);
+  border: 1px solid var(--mmos-border);
+  border-radius: var(--mmos-radius);
+  box-shadow: none;
   min-width: 0;
 }
 .application-fields-grid {

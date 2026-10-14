@@ -1,9 +1,10 @@
-.commercial-page { --commercial-line: #e5e9f2; --commercial-muted: #77849b; }
-.commercial-stats { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
-.commercial-stat { flex: 1 1 150px; min-width: 0; background: #fff; border: 1px solid var(--commercial-line); border-radius: 8px; padding: 14px 18px; }
-.commercial-stat-content > span { display: block; color: #64748b; font-size: 12px; }
-.commercial-stat strong { display: block; font-size: 24px; color: #334155; font-weight: 600; font-variant-numeric: tabular-nums; }
-.commercial-work-card { background: #fff; border: 1px solid var(--commercial-line); border-radius: 9px; overflow: hidden; }
+.commercial-page { --commercial-line: var(--mmos-border); --commercial-muted: var(--mmos-muted); }
+.commercial-stats { display: flex; flex-wrap: wrap; gap: 0; margin-bottom: 16px; padding-block: 12px; border-block: 1px solid var(--mmos-border); }
+.commercial-stat { flex: 1 1 150px; min-width: 0; background: transparent; border: 0; border-right: 1px solid var(--commercial-line); border-radius: 0; padding: 8px 18px; }
+.commercial-stat:last-child { border-right: 0; }
+.commercial-stat-content > span { display: block; color: var(--mmos-muted); font-size: 12px; }
+.commercial-stat strong { display: block; font-size: 24px; color: var(--mmos-text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.commercial-work-card { background: var(--mmos-surface); border: 1px solid var(--commercial-line); border-radius: var(--mmos-radius); overflow: hidden; }
 .commercial-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 16px; border-bottom: 1px solid var(--commercial-line); }
 .commercial-toolbar .ant-input-search { width: 340px; max-width: 100%; }
 .commercial-tabs { padding: 0 18px; }
@@ -16,19 +17,19 @@
 @media (max-width: 600px) { .commercial-entity-list .erp-filter-panel { padding: 12px; } .commercial-entity-list .erp-filter-panel .ant-input-search { width: 260px; } }
 .commercial-tabs .application-stage-content { margin-inline: -18px; }
 .commercial-tabs .application-stage-description { padding: 12px 18px; margin: 0; font-size: 12px; }
-.commercial-page .ant-table-thead > tr > th { background: #f8fafc; font-size: 12px; color: #475569; }
+.commercial-page .ant-table-thead > tr > th { background: var(--mmos-subtle); font-size: 13px; color: var(--mmos-muted); }
 .commercial-page .ant-table-tbody > tr > td { padding-top: 10px; padding-bottom: 10px; }
 .commercial-page .ant-pagination { padding: 12px 16px; margin: 0; }
-.commercial-project-link { display: flex; align-items: center; gap: 10px; background: none; border: 0; cursor: pointer; text-align: left; padding: 0; color: #334155; }
-.commercial-project-link strong { display: block; font-size: 13px; overflow-wrap: anywhere; }
+.commercial-project-link { display: flex; align-items: center; gap: 10px; background: none; border: 0; cursor: pointer; text-align: left; padding: 0; color: var(--mmos-text); }
+.commercial-project-link strong { display: block; font-size: 14px; overflow-wrap: anywhere; }
 .commercial-project-text { min-width: 0; }
-.commercial-project-link small { display: block; color: #64748b; margin-top: 4px; }
-.commercial-project-link:focus-visible { outline: 2px solid #4f46e5; outline-offset: 4px; }
-.commercial-project-icon { color: #6554dd; background: #eeebff; padding: 8px; border-radius: 8px; flex-shrink: 0; display: inline-flex; }
+.commercial-project-link small { display: block; color: var(--mmos-muted); margin-top: 4px; }
+.commercial-project-link:focus-visible { outline: 2px solid var(--mmos-accent); outline-offset: 4px; }
+.commercial-project-icon { color: var(--mmos-muted); background: transparent; padding: 4px; border-radius: var(--mmos-radius); flex-shrink: 0; display: inline-flex; }
 .commercial-page .ant-table-thead > tr > th { white-space: nowrap; }
 .commercial-detail-header { display: flex; gap: 18px; align-items: center; margin-bottom: 20px; }
 .commercial-detail-header h1 { font-size: 24px; margin: 0; }
-.commercial-detail-body { padding: 24px; background: #fff; border: 1px solid var(--commercial-line); border-radius: 8px; min-width: 0; }
+.commercial-detail-body { padding: 24px; background: var(--mmos-surface); border: 1px solid var(--commercial-line); border-radius: var(--mmos-radius); min-width: 0; }
 @media (max-width: 600px) { .commercial-detail-body { padding: 12px; } .commercial-toolbar { padding: 12px; } .commercial-stat { flex-basis: 100px; } }
 .commercial-stat-with-icon {
   display: flex;
@@ -43,18 +44,18 @@
   width: 36px;
   height: 36px;
   flex: 0 0 36px;
-  border-radius: 9px;
+  border-radius: var(--mmos-radius);
   font-size: 17px;
 }
-.commercial-stat-icon-purple { background: #eeebff; color: #6554dd; }
-.commercial-stat-icon-blue { background: #e9f2ff; color: #4c83bd; }
-.commercial-stat-icon-amber { background: #fff3dc; color: #b7791f; }
-.commercial-stat-icon-green { background: #e9f6ee; color: #32865b; }
-.commercial-stat-icon-red { background: #fdeef0; color: #cf505b; }
+.commercial-stat-icon-purple { background: transparent; color: var(--mmos-muted); }
+.commercial-stat-icon-blue { background: transparent; color: var(--mmos-muted); }
+.commercial-stat-icon-amber { background: transparent; color: var(--mmos-muted); }
+.commercial-stat-icon-green { background: transparent; color: var(--mmos-muted); }
+.commercial-stat-icon-red { background: transparent; color: var(--mmos-muted); }
 .commercial-summary-error { margin-bottom: 16px; }
 .workflow-summary .commercial-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .workflow-summary-3 .commercial-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @media (max-width: 900px) { .workflow-summary .commercial-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 380px) { .workflow-summary .commercial-stat { padding: 12px; gap: 8px; } }
 .requirement-customer { display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
-.requirement-customer small { color: #64748b; font-size: 12px; }
+.requirement-customer small { color: var(--mmos-muted); font-size: 12px; }
