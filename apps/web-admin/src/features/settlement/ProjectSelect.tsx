@@ -1,11 +1,13 @@
 import { useCallback, useState } from "react";
-import { Button, Select, Space } from "antd";
+import { Button, Select, Space, Typography } from "antd";
 import { api } from "../projects/api";
 import { settlementApi } from "./api";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
 
 export function ProjectSelect({ value, onChange, purpose = "filter" }: { value?: number; onChange?: (value?: number) => void; purpose?: "filter" | "acceptance" }) {
+  const [selectedOption, setSelectedOption] = useState<{ value: number; label: string }>();
+  const expanded = purpose === "acceptance";
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const state = useResource(useCallback(async (signal: AbortSignal) => {
@@ -15,8 +17,20 @@ export function ProjectSelect({ value, onChange, purpose = "filter" }: { value?:
     return { count: result.count, items: result.items.map(item => ({ id: item.project_id, label: `${item.project_code} · ${item.project_name}` })) };
   }, [search, page, purpose]));
   if (state.error) return <ResourceState error={state.error} reload={state.reload} />;
-  return <Space.Compact><Select aria-label="项目" style={{ minWidth: 260 }} placeholder="搜索并选择项目" allowClear showSearch filterOption={false}
-    loading={state.loading} value={value} onChange={onChange} onSearch={(text) => { setSearch(text); setPage(1); }}
-    options={state.data?.items.map((item) => ({ value: item.id, label: item.label }))} />
-    <Button disabled={page === 1} onClick={() => setPage(page - 1)}>上一页</Button><Button disabled={!state.data || page * 20 >= state.data.count} onClick={() => setPage(page + 1)}>下一页</Button></Space.Compact>;
+  const selectedLabel = state.data?.items.find((item) => item.id === value)?.label
+    ?? (selectedOption && selectedOption.value === value ? selectedOption.label : undefined);
+  const pagination = <Space.Compact><Button disabled={page === 1} onClick={() => setPage(page - 1)}>上一页</Button><Button disabled={!state.data || page * 20 >= state.data.count} onClick={() => setPage(page + 1)}>下一页</Button></Space.Compact>;
+  const selector = <Select aria-label="项目" style={expanded ? { width: "100%", minWidth: 0 } : { minWidth: 260 }} placeholder="搜索并选择项目" allowClear showSearch filterOption={false}
+    virtual={expanded ? false : undefined}
+    optionRender={expanded ? (option) => <div style={{ whiteSpace: "normal", overflowWrap: "anywhere", lineHeight: 1.6, paddingBlock: 4 }}>{option.label}</div> : undefined}
+    loading={state.loading} value={value} onChange={(nextValue, option) => {
+      setSelectedOption(Array.isArray(option) ? undefined : option);
+      onChange?.(nextValue);
+    }} onSearch={(text) => { setSearch(text); setPage(1); }}
+    options={state.data?.items.map((item) => ({ value: item.id, label: item.label }))} />;
+  return expanded ? <div style={{ width: "100%", minWidth: 0 }}>
+    {selector}
+    {selectedLabel && <Typography.Paragraph aria-label="已选项目完整信息" style={{ margin: "12px 0", whiteSpace: "normal", overflowWrap: "anywhere" }}>已选项目：{selectedLabel}</Typography.Paragraph>}
+    <div style={{ marginTop: 12 }}>{pagination}</div>
+  </div> : <Space.Compact>{selector}{pagination}</Space.Compact>;
 }
