@@ -92,7 +92,7 @@ export function TrialsList({ navigate, canViewQuotation = false }: { navigate: (
           rowKey="trial_id"
           dataSource={state.data.items}
           locale={{ emptyText: status ? "没有符合条件的试标" : "暂无试标" }}
-          scroll={{ x: 1350 }}
+          scroll={{ x: 1260 }}
           pagination={{
             current: page,
             pageSize: 20,
@@ -105,7 +105,6 @@ export function TrialsList({ navigate, canViewQuotation = false }: { navigate: (
           }}
           columns={[
             { title: "项目编号", width: 220, dataIndex: "project_code", render: (value: string) => <CodeValue value={value} /> },
-            { title: "项目 ID", width: 90, dataIndex: "project_id" },
             {
               title: "项目名称",
               width: 260,
