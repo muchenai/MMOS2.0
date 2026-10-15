@@ -23,3 +23,9 @@ describe("application paths", () => {
 it.each(['/outputs/projects/12', '/outputs/projects/12/people/hash', '/outputs/jobs/3'])('keeps the output menu active for %s', path => {
   expect(activeNavigationKey(path)).toBe('/outputs');
 });
+
+it("maps legacy customer links to finance", () => {
+  expect(normalizePath("/customers")).toBe("/finance/customers");
+  expect(normalizePath("/customers/")).toBe("/finance/customers");
+  expect(activeNavigationKey("/finance/customers")).toBe("/finance/customers");
+});

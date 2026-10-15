@@ -29,6 +29,9 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
   if (requirementTab?.status && labels.has("/requirements")) {
     return [root, { label: "需求列表", href: "/requirements" }, { label: requirementTab.label }];
   }
+  if (currentPath === "/finance/customers" && currentLabel) {
+    return [root, { label: "财务" }, { label: currentLabel }];
+  }
   if (currentLabel) return [root, { label: currentLabel }];
   if (/^\/applications\/subprojects\/new(?:\/parent\/\d+)?$/.test(currentPath) && labels.has("/applications")) return [root, { label: "立项申请", href: "/applications" }, { label: "子项目立项" }];
 

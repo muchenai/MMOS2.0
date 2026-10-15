@@ -81,3 +81,12 @@ it.each([['/outputs/projects/12', '项目产出'], ['/outputs/jobs/3', '同步�
 it('links person output history to its project output without generic project visibility', () => {
   expect(buildBreadcrumbs('/outputs/projects/12/people/external%3A12%3A%E5%BC%A0', 'MMOS', [{ key: '/outputs', label: '产出收集' }])).toEqual([{ label: 'MMOS', href: '/' }, { label: '产出收集', href: '/outputs' }, { label: '项目产出', href: '/outputs/projects/12' }, { label: '人员历史' }]);
 });
+
+it("places customer management under finance for current and legacy links", () => {
+  const navigation = [{ key: "finance-management", label: "财务", children: [{ key: "/finance/customers", label: "客户管理" }] }];
+  for (const path of ["/customers", "/finance/customers"]) {
+    expect(buildBreadcrumbs(path, "MMOS", navigation)).toEqual([
+      { label: "MMOS", href: "/" }, { label: "财务" }, { label: "客户管理" },
+    ]);
+  }
+});

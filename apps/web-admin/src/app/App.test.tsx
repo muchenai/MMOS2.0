@@ -292,3 +292,34 @@ describe("App", () => {
     ).toBeEnabled();
   });
 });
+
+it.each(["/customers?source=bookmark#list", "/finance/customers"])("opens customer management under finance from %s", async (path) => {
+  window.history.replaceState(null, "", path);
+  get.mockImplementation((endpoint: string) => Promise.resolve({
+    response: new Response(),
+    data: endpoint.endsWith("/session") ? authorized
+      : endpoint.endsWith("/capabilities") ? { ...pmCapabilities, can_view_projects: false, manage_customers: true }
+      : endpoint.endsWith("/count") ? { count: 0 } : { count: 0, items: [] },
+  }));
+  renderApp();
+  await waitFor(() => expect(screen.getByRole("heading", { name: "客户管理" })).toBeVisible());
+  expect(window.location.pathname).toBe("/finance/customers");
+  if (path.startsWith("/customers")) {
+    expect(window.location.search).toBe("?source=bookmark");
+    expect(window.location.hash).toBe("#list");
+  }
+  expect(document.querySelector(".erp-breadcrumbs")?.textContent).toContain("财务");
+  expect(get.mock.calls.some(([endpoint]) => endpoint === "/api/v1/annotation-projects/customers")).toBe(true);
+});
+
+it("denies the finance customer route without customer permission", async () => {
+  window.history.replaceState(null, "", "/finance/customers");
+  get.mockImplementation((endpoint: string) => Promise.resolve({
+    response: new Response(),
+    data: endpoint.endsWith("/session") ? authorized
+      : endpoint.endsWith("/capabilities") ? pmCapabilities : { count: 0, items: [] },
+  }));
+  renderApp();
+  expect(await screen.findByText("对象不存在或当前账号无权访问")).toBeInTheDocument();
+  expect(get.mock.calls.some(([endpoint]) => endpoint === "/api/v1/annotation-projects/customers")).toBe(false);
+});

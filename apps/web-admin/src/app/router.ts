@@ -1,6 +1,7 @@
 export function normalizePath(path: string): string {
   if (path === "/login") return "/";
-  return path.replace(/\/$/, "") || "/";
+  const normalized = path.replace(/\/$/, "") || "/";
+  return normalized === "/customers" ? "/finance/customers" : normalized;
 }
 
 export function activeNavigationKey(path: string): string {

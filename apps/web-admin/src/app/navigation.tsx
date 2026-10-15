@@ -45,7 +45,7 @@ export function buildNavigation({
     });
 
   if (capabilities.manage_customers) {
-    projectItems.push({ key: "/customers", label: "客户管理" });
+    financeItems.unshift({ key: "/finance/customers", label: "客户管理" });
   }
   if (can("hr.view_people")) {
     hrItems.push({ key: "/people", label: "人员主库" });

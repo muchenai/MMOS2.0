@@ -74,7 +74,7 @@ function BusinessRoute({
   }
   if (path === "/organization" && (can("organization.view_departments") || can("organization.view_positions"))) return <OrganizationPage capabilities={capabilities} />;
   if (path === "/directory-sync" && can('integration.view_sync')) return <SyncCenterPage capabilities={capabilities} navigate={navigate} />;
-  if (path === "/customers" && capabilities.manage_customers)
+  if ((path === "/finance/customers" || path === "/customers") && capabilities.manage_customers)
     return <MasterDataPage key="customers" kind="customers" />;
   const section = requirementSection(path);
   if (section && canViewRequirements(capabilities)
