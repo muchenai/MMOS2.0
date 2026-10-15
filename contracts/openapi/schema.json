@@ -720,6 +720,17 @@
             ],
             "title": "Acceptance Id"
           },
+          "amendment_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amendment Id"
+          },
           "application_id": {
             "title": "Application Id",
             "type": "integer"
@@ -4259,6 +4270,18 @@
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "current_target_amount": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Target Amount"
           },
           "customer_name": {
             "title": "Customer Name",
@@ -9410,6 +9433,11 @@
             "title": "Project Version",
             "type": "integer"
           },
+          "quotation_adjustment_pending": {
+            "default": false,
+            "title": "Quotation Adjustment Pending",
+            "type": "boolean"
+          },
           "receipt_status": {
             "title": "Receipt Status",
             "type": "string"
@@ -9824,14 +9852,987 @@
         "title": "ProjectUpdate",
         "type": "object"
       },
+      "QuotationAdjustmentOut": {
+        "properties": {
+          "amendment_id": {
+            "title": "Amendment Id",
+            "type": "integer"
+          },
+          "batch_id": {
+            "title": "Batch Id",
+            "type": "integer"
+          },
+          "can_resolve": {
+            "title": "Can Resolve",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "invoice_difference": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Difference"
+          },
+          "invoiced_amount": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoiced Amount"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "receipt_difference": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Difference"
+          },
+          "received_amount": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received Amount"
+          },
+          "resolutions": {
+            "items": {
+              "$ref": "#/components/schemas/QuotationAdjustmentResolutionOut"
+            },
+            "title": "Resolutions",
+            "type": "array"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "target_amount": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Target Amount",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "amendment_id",
+          "batch_id",
+          "status",
+          "version",
+          "target_amount",
+          "invoiced_amount",
+          "received_amount",
+          "invoice_difference",
+          "receipt_difference",
+          "can_resolve",
+          "resolutions"
+        ],
+        "title": "QuotationAdjustmentOut",
+        "type": "object"
+      },
+      "QuotationAdjustmentPage": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/QuotationAdjustmentOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "items"
+        ],
+        "title": "QuotationAdjustmentPage",
+        "type": "object"
+      },
+      "QuotationAdjustmentReceiptOption": {
+        "properties": {
+          "amount": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Amount",
+            "type": "string"
+          },
+          "available_amount": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Available Amount",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "reference": {
+            "title": "Reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "reference",
+          "amount",
+          "available_amount"
+        ],
+        "title": "QuotationAdjustmentReceiptOption",
+        "type": "object"
+      },
+      "QuotationAdjustmentResolutionContext": {
+        "properties": {
+          "adjustment": {
+            "$ref": "#/components/schemas/QuotationAdjustmentOut"
+          },
+          "max_outgoing_amount": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Max Outgoing Amount",
+            "type": "string"
+          },
+          "receipt_count": {
+            "title": "Receipt Count",
+            "type": "integer"
+          },
+          "receipts": {
+            "items": {
+              "$ref": "#/components/schemas/QuotationAdjustmentReceiptOption"
+            },
+            "title": "Receipts",
+            "type": "array"
+          },
+          "transfer_project_count": {
+            "title": "Transfer Project Count",
+            "type": "integer"
+          },
+          "transfer_projects": {
+            "items": {
+              "$ref": "#/components/schemas/QuotationTransferProjectOption"
+            },
+            "title": "Transfer Projects",
+            "type": "array"
+          }
+        },
+        "required": [
+          "adjustment",
+          "max_outgoing_amount",
+          "receipts",
+          "receipt_count",
+          "transfer_projects",
+          "transfer_project_count"
+        ],
+        "title": "QuotationAdjustmentResolutionContext",
+        "type": "object"
+      },
+      "QuotationAdjustmentResolutionOut": {
+        "properties": {
+          "actor_id": {
+            "title": "Actor Id",
+            "type": "integer"
+          },
+          "amount": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Amount",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "evidence_url": {
+            "title": "Evidence Url",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "receipt_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Id"
+          },
+          "reference": {
+            "title": "Reference",
+            "type": "string"
+          },
+          "target_receipt_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Receipt Id"
+          }
+        },
+        "required": [
+          "id",
+          "method",
+          "amount",
+          "receipt_id",
+          "target_receipt_id",
+          "evidence_url",
+          "reference",
+          "reason",
+          "actor_id",
+          "created_at"
+        ],
+        "title": "QuotationAdjustmentResolutionOut",
+        "type": "object"
+      },
+      "QuotationAdjustmentResolve": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,16}|(?=[\\d.]{1,19}0*$)\\d{0,16}\\.\\d{0,2}0*$)",
+                "type": "string"
+              }
+            ],
+            "title": "Amount"
+          },
+          "evidence_url": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Evidence Url",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "method": {
+            "enum": [
+              "RECONCILE",
+              "REFUND",
+              "TRANSFER_ADVANCE"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "receipt_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Id"
+          },
+          "reference": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Reference",
+            "type": "string"
+          },
+          "target_project_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Project Id"
+          },
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "method",
+          "amount",
+          "evidence_url",
+          "reference",
+          "reason",
+          "idempotency_key"
+        ],
+        "title": "QuotationAdjustmentResolve",
+        "type": "object"
+      },
+      "QuotationAmendmentCapabilities": {
+        "properties": {
+          "can_adjust_history": {
+            "default": false,
+            "title": "Can Adjust History",
+            "type": "boolean"
+          },
+          "can_apply": {
+            "default": false,
+            "title": "Can Apply",
+            "type": "boolean"
+          },
+          "can_request": {
+            "default": false,
+            "title": "Can Request",
+            "type": "boolean"
+          },
+          "can_review": {
+            "default": false,
+            "title": "Can Review",
+            "type": "boolean"
+          },
+          "can_view_adjustments": {
+            "default": false,
+            "title": "Can View Adjustments",
+            "type": "boolean"
+          },
+          "can_withdraw": {
+            "default": false,
+            "title": "Can Withdraw",
+            "type": "boolean"
+          }
+        },
+        "title": "QuotationAmendmentCapabilities",
+        "type": "object"
+      },
+      "QuotationAmendmentContext": {
+        "properties": {
+          "capabilities": {
+            "$ref": "#/components/schemas/QuotationAmendmentCapabilities"
+          },
+          "pending_amendment_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pending Amendment Id"
+          },
+          "quotation": {
+            "$ref": "#/components/schemas/QuotationOut"
+          }
+        },
+        "required": [
+          "quotation",
+          "pending_amendment_id",
+          "capabilities"
+        ],
+        "title": "QuotationAmendmentContext",
+        "type": "object"
+      },
+      "QuotationAmendmentOut": {
+        "properties": {
+          "actor_id": {
+            "title": "Actor Id",
+            "type": "integer"
+          },
+          "after": {
+            "additionalProperties": true,
+            "title": "After",
+            "type": "object"
+          },
+          "base_version": {
+            "title": "Base Version",
+            "type": "integer"
+          },
+          "before": {
+            "additionalProperties": true,
+            "title": "Before",
+            "type": "object"
+          },
+          "capabilities": {
+            "$ref": "#/components/schemas/QuotationAmendmentCapabilities"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/QuotationHistoryImpact"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "quote_id": {
+            "title": "Quote Id",
+            "type": "integer"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "review_reason": {
+            "title": "Review Reason",
+            "type": "string"
+          },
+          "reviewer_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewer Id"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "quote_id",
+          "base_version",
+          "version",
+          "status",
+          "before",
+          "after",
+          "history",
+          "reason",
+          "actor_id",
+          "reviewer_id",
+          "review_reason",
+          "created_at",
+          "decided_at",
+          "capabilities"
+        ],
+        "title": "QuotationAmendmentOut",
+        "type": "object"
+      },
+      "QuotationAmendmentPage": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/QuotationAmendmentOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "items"
+        ],
+        "title": "QuotationAmendmentPage",
+        "type": "object"
+      },
+      "QuotationAmendmentPreview": {
+        "properties": {
+          "after": {
+            "additionalProperties": true,
+            "title": "After",
+            "type": "object"
+          },
+          "before": {
+            "additionalProperties": true,
+            "title": "Before",
+            "type": "object"
+          },
+          "fingerprint": {
+            "title": "Fingerprint",
+            "type": "string"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/QuotationHistoryImpact"
+            },
+            "title": "History",
+            "type": "array"
+          }
+        },
+        "required": [
+          "fingerprint",
+          "before",
+          "after",
+          "history"
+        ],
+        "title": "QuotationAmendmentPreview",
+        "type": "object"
+      },
+      "QuotationAmendmentPreviewInput": {
+        "additionalProperties": false,
+        "properties": {
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/QuotationHistoryTarget"
+            },
+            "maxItems": 100,
+            "title": "History",
+            "type": "array"
+          },
+          "pricing_method": {
+            "$ref": "#/components/schemas/PricingMethod"
+          },
+          "profit_file_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profit File Id"
+          },
+          "profit_url": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Profit Url",
+            "type": "string"
+          },
+          "project_plan": {
+            "default": "",
+            "maxLength": 20000,
+            "title": "Project Plan",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "theoretical_output": {
+            "default": "",
+            "maxLength": 20000,
+            "title": "Theoretical Output",
+            "type": "string"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,19}0*$)\\d{0,12}\\.\\d{0,6}0*$)",
+                "type": "string"
+              }
+            ],
+            "title": "Unit Price"
+          },
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "pricing_method",
+          "unit_price",
+          "reason"
+        ],
+        "title": "QuotationAmendmentPreviewInput",
+        "type": "object"
+      },
+      "QuotationAmendmentReview": {
+        "additionalProperties": false,
+        "properties": {
+          "decision": {
+            "enum": [
+              "APPROVE",
+              "RETURN"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Reason",
+            "type": "string"
+          },
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "decision"
+        ],
+        "title": "QuotationAmendmentReview",
+        "type": "object"
+      },
+      "QuotationAmendmentSubmit": {
+        "additionalProperties": false,
+        "properties": {
+          "direct": {
+            "default": false,
+            "title": "Direct",
+            "type": "boolean"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/QuotationHistoryTarget"
+            },
+            "maxItems": 100,
+            "title": "History",
+            "type": "array"
+          },
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "preview_fingerprint": {
+            "maxLength": 64,
+            "minLength": 64,
+            "title": "Preview Fingerprint",
+            "type": "string"
+          },
+          "pricing_method": {
+            "$ref": "#/components/schemas/PricingMethod"
+          },
+          "profit_file_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profit File Id"
+          },
+          "profit_url": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Profit Url",
+            "type": "string"
+          },
+          "project_plan": {
+            "default": "",
+            "maxLength": 20000,
+            "title": "Project Plan",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "theoretical_output": {
+            "default": "",
+            "maxLength": 20000,
+            "title": "Theoretical Output",
+            "type": "string"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,19}0*$)\\d{0,12}\\.\\d{0,6}0*$)",
+                "type": "string"
+              }
+            ],
+            "title": "Unit Price"
+          },
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "pricing_method",
+          "unit_price",
+          "reason",
+          "preview_fingerprint",
+          "idempotency_key"
+        ],
+        "title": "QuotationAmendmentSubmit",
+        "type": "object"
+      },
+      "QuotationAmendmentTodoDetail": {
+        "properties": {
+          "acceptance_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acceptance Id"
+          },
+          "amendment": {
+            "$ref": "#/components/schemas/QuotationAmendmentOut"
+          },
+          "amendment_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amendment Id"
+          },
+          "application_id": {
+            "title": "Application Id",
+            "type": "integer"
+          },
+          "can_review": {
+            "title": "Can Review",
+            "type": "boolean"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "customer_name": {
+            "title": "Customer Name",
+            "type": "string"
+          },
+          "handled_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Handled At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "initiator_department_name": {
+            "title": "Initiator Department Name",
+            "type": "string"
+          },
+          "initiator_id": {
+            "title": "Initiator Id",
+            "type": "integer"
+          },
+          "initiator_name": {
+            "title": "Initiator Name",
+            "type": "string"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "quote_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote Id"
+          },
+          "round": {
+            "title": "Round",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "submitted_snapshot": {
+            "additionalProperties": true,
+            "title": "Submitted Snapshot",
+            "type": "object"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "customer_name",
+          "initiator_name",
+          "initiator_department_name",
+          "id",
+          "application_id",
+          "status",
+          "round",
+          "title",
+          "initiator_id",
+          "created_at",
+          "handled_at",
+          "can_review",
+          "amendment",
+          "submitted_snapshot"
+        ],
+        "title": "QuotationAmendmentTodoDetail",
+        "type": "object"
+      },
+      "QuotationAmendmentWithdraw": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "reason"
+        ],
+        "title": "QuotationAmendmentWithdraw",
+        "type": "object"
+      },
       "QuotationCapabilities": {
         "properties": {
+          "can_adjust_history": {
+            "default": false,
+            "title": "Can Adjust History",
+            "type": "boolean"
+          },
+          "can_apply_amendment": {
+            "default": false,
+            "title": "Can Apply Amendment",
+            "type": "boolean"
+          },
           "can_create": {
             "title": "Can Create",
             "type": "boolean"
           },
           "can_edit": {
             "title": "Can Edit",
+            "type": "boolean"
+          },
+          "can_request_amendment": {
+            "default": false,
+            "title": "Can Request Amendment",
             "type": "boolean"
           },
           "can_requote": {
@@ -10054,6 +11055,169 @@
         "title": "QuotationEventOut",
         "type": "object"
       },
+      "QuotationHistoryCandidate": {
+        "properties": {
+          "amount": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Amount",
+            "type": "string"
+          },
+          "batch_id": {
+            "title": "Batch Id",
+            "type": "integer"
+          },
+          "blocked_reason": {
+            "title": "Blocked Reason",
+            "type": "string"
+          },
+          "selectable": {
+            "title": "Selectable",
+            "type": "boolean"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "batch_id",
+          "title",
+          "status",
+          "version",
+          "amount",
+          "selectable",
+          "blocked_reason"
+        ],
+        "title": "QuotationHistoryCandidate",
+        "type": "object"
+      },
+      "QuotationHistoryCandidatePage": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/QuotationHistoryCandidate"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "items"
+        ],
+        "title": "QuotationHistoryCandidatePage",
+        "type": "object"
+      },
+      "QuotationHistoryImpact": {
+        "properties": {
+          "amount": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Amount",
+            "type": "string"
+          },
+          "batch_id": {
+            "title": "Batch Id",
+            "type": "integer"
+          },
+          "difference": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Difference",
+            "type": "string"
+          },
+          "invoice_difference": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Difference"
+          },
+          "invoiced_amount": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoiced Amount"
+          },
+          "receipt_difference": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Difference"
+          },
+          "received_amount": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received Amount"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "target_amount": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Target Amount",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "batch_id",
+          "title",
+          "status",
+          "version",
+          "amount",
+          "target_amount",
+          "difference",
+          "invoiced_amount",
+          "received_amount",
+          "invoice_difference",
+          "receipt_difference"
+        ],
+        "title": "QuotationHistoryImpact",
+        "type": "object"
+      },
       "QuotationHistoryOut": {
         "properties": {
           "id": {
@@ -10135,6 +11299,35 @@
           "previous_quote_id"
         ],
         "title": "QuotationHistoryOut",
+        "type": "object"
+      },
+      "QuotationHistoryTarget": {
+        "additionalProperties": false,
+        "properties": {
+          "batch_id": {
+            "exclusiveMinimum": 0,
+            "title": "Batch Id",
+            "type": "integer"
+          },
+          "target_amount": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,16}|(?=[\\d.]{1,19}0*$)\\d{0,16}\\.\\d{0,2}0*$)",
+                "type": "string"
+              }
+            ],
+            "title": "Target Amount"
+          }
+        },
+        "required": [
+          "batch_id",
+          "target_amount"
+        ],
+        "title": "QuotationHistoryTarget",
         "type": "object"
       },
       "QuotationListItem": {
@@ -10812,6 +12005,17 @@
             ],
             "title": "Acceptance Id"
           },
+          "amendment_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amendment Id"
+          },
           "application_id": {
             "title": "Application Id",
             "type": "integer"
@@ -10922,6 +12126,29 @@
           "submitted_snapshot"
         ],
         "title": "QuotationTodoDetail",
+        "type": "object"
+      },
+      "QuotationTransferProjectOption": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "project_code": {
+            "title": "Project Code",
+            "type": "string"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project_code",
+          "project_name"
+        ],
+        "title": "QuotationTransferProjectOption",
         "type": "object"
       },
       "QuotationUpdate": {
@@ -12973,6 +14200,11 @@
             "title": "Reversal Evidence Url",
             "type": "string"
           },
+          "source_kind": {
+            "default": "BANK_RECEIPT",
+            "title": "Source Kind",
+            "type": "string"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -13604,6 +14836,17 @@
             ],
             "title": "Acceptance Id"
           },
+          "amendment_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amendment Id"
+          },
           "application": {
             "$ref": "#/components/schemas/ApprovalApplicationOut"
           },
@@ -13728,6 +14971,17 @@
               }
             ],
             "title": "Acceptance Id"
+          },
+          "amendment_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amendment Id"
           },
           "application_id": {
             "title": "Application Id",
@@ -19814,6 +21068,515 @@
         ]
       }
     },
+    "/api/v1/annotation-projects/projects/{project_id}/quotation-adjustments": {
+      "get": {
+        "operationId": "modules_annotation_quotation_amendment_api_quotation_adjustments",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotationAdjustmentPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Quotation Adjustments",
+        "tags": [
+          "annotation-projects",
+          "annotation-quotation-amendments"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/projects/{project_id}/quotation-amendment-context": {
+      "get": {
+        "operationId": "modules_annotation_quotation_amendment_api_quotation_amendment_context",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotationAmendmentContext"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Quotation Amendment Context",
+        "tags": [
+          "annotation-projects",
+          "annotation-quotation-amendments"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/projects/{project_id}/quotation-amendments": {
+      "get": {
+        "operationId": "modules_annotation_quotation_amendment_api_quotation_amendments",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotationAmendmentPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Quotation Amendments",
+        "tags": [
+          "annotation-projects",
+          "annotation-quotation-amendments"
+        ]
+      },
+      "post": {
+        "operationId": "modules_annotation_quotation_amendment_api_quotation_amendment_submit",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuotationAmendmentSubmit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotationAmendmentOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Quotation Amendment Submit",
+        "tags": [
+          "annotation-projects",
+          "annotation-quotation-amendments"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/projects/{project_id}/quotation-amendments/preview": {
+      "post": {
+        "operationId": "modules_annotation_quotation_amendment_api_quotation_amendment_preview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuotationAmendmentPreviewInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotationAmendmentPreview"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Quotation Amendment Preview",
+        "tags": [
+          "annotation-projects",
+          "annotation-quotation-amendments"
+        ]
+      }
+    },
     "/api/v1/annotation-projects/projects/{project_id}/quotation-context": {
       "get": {
         "operationId": "modules_annotation_quotation_api_quotation_context",
@@ -19900,6 +21663,118 @@
         "tags": [
           "annotation-projects",
           "annotation-quotations"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/projects/{project_id}/quotation-history-candidates": {
+      "get": {
+        "operationId": "modules_annotation_quotation_amendment_api_quotation_history_candidates",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotationHistoryCandidatePage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Quotation History Candidates",
+        "tags": [
+          "annotation-projects",
+          "annotation-quotation-amendments"
         ]
       }
     },
@@ -20555,6 +22430,514 @@
         "summary": "Void Project",
         "tags": [
           "annotation-projects"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/quotation-adjustments/{adjustment_id}/resolution-context": {
+      "get": {
+        "operationId": "modules_annotation_quotation_amendment_api_quotation_adjustment_resolution_context",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "adjustment_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Adjustment Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotationAdjustmentResolutionContext"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Quotation Adjustment Resolution Context",
+        "tags": [
+          "annotation-projects",
+          "annotation-quotation-amendments"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/quotation-adjustments/{adjustment_id}/resolve": {
+      "post": {
+        "operationId": "modules_annotation_quotation_amendment_api_quotation_adjustment_resolve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "adjustment_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Adjustment Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuotationAdjustmentResolve"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotationAdjustmentOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Quotation Adjustment Resolve",
+        "tags": [
+          "annotation-projects",
+          "annotation-quotation-amendments"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/quotation-amendments/{amendment_id}": {
+      "get": {
+        "operationId": "modules_annotation_quotation_amendment_api_quotation_amendment_detail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "amendment_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Amendment Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotationAmendmentOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Quotation Amendment Detail",
+        "tags": [
+          "annotation-projects",
+          "annotation-quotation-amendments"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/quotation-amendments/{amendment_id}/review": {
+      "post": {
+        "operationId": "modules_annotation_quotation_amendment_api_quotation_amendment_review",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "amendment_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Amendment Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuotationAmendmentReview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotationAmendmentOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Quotation Amendment Review",
+        "tags": [
+          "annotation-projects",
+          "annotation-quotation-amendments"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/quotation-amendments/{amendment_id}/withdraw": {
+      "post": {
+        "operationId": "modules_annotation_quotation_amendment_api_quotation_amendment_withdraw",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "amendment_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Amendment Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuotationAmendmentWithdraw"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotationAmendmentOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Quotation Amendment Withdraw",
+        "tags": [
+          "annotation-projects",
+          "annotation-quotation-amendments"
         ]
       }
     },
@@ -24277,6 +26660,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/AcceptanceTodoDetail"
+                    },
+                    {
+                      "$ref": "#/components/schemas/QuotationAmendmentTodoDetail"
                     }
                   ],
                   "title": "Response"
@@ -24385,6 +26771,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/AcceptanceOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/QuotationAmendmentOut"
                     }
                   ],
                   "title": "Response"

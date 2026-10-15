@@ -65,6 +65,9 @@ class QuotationReview(QuotationSigningInput):
 
 
 class QuotationCapabilities(Schema):
+    can_request_amendment: bool = False
+    can_apply_amendment: bool = False
+    can_adjust_history: bool = False
     can_create: bool
     can_edit: bool
     can_submit: bool

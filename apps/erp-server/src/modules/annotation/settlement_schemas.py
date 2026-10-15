@@ -112,6 +112,7 @@ class SettlementInvoiceOut(SettlementDocumentOut):
 
 
 class SettlementReceiptOut(SettlementDocumentOut):
+    source_kind: str = "BANK_RECEIPT"
     reference: str
     received_on: date
     unallocated_amount: str

@@ -13,6 +13,7 @@ from .models import TrialStatus
 from .notification_api import router as notification_router
 from .personnel_schemas import ProjectPersonnelOut
 from .project_status import ProjectStatus
+from .quotation_amendment_api import router as quotation_amendment_router
 from .quotation_api import router as quotation_router
 from .schemas import (
     ApplicationAction,
@@ -64,6 +65,7 @@ router.add_router("", acceptance_router)
 router.add_router("", settlement_router)
 router.add_router("", delivery_router)
 router.add_router("", quotation_router)
+router.add_router("", quotation_amendment_router)
 router.add_router("", notification_router)
 router.add_router("", execution_recruitment_router)
 

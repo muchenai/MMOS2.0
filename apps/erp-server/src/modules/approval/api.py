@@ -4,7 +4,7 @@ from typing import Literal
 from ninja import Router, Schema
 
 from erp_server.business import ERRORS
-from modules.annotation.types import AcceptanceOut, QuotationOut
+from modules.annotation.types import AcceptanceOut, QuotationAmendmentOut, QuotationOut
 
 from . import services
 from .schemas import ApprovalApplicationOut, Limit, Offset, TodoReview
@@ -13,6 +13,7 @@ router = Router(tags=["approval"])
 
 
 class TodoOut(Schema):
+    amendment_id: int | None = None
     type: str
     customer_name: str
     initiator_name: str
@@ -55,6 +56,11 @@ class AcceptanceTodoDetail(TodoOut):
     submitted_snapshot: dict
 
 
+class QuotationAmendmentTodoDetail(TodoOut):
+    amendment: QuotationAmendmentOut
+    submitted_snapshot: dict
+
+
 @router.get("todos", response={200: TodoPage, **ERRORS})
 def todos(
     request,
@@ -72,7 +78,10 @@ def todo_count(request):
 
 @router.get(
     "todos/{task_id}",
-    response={200: TodoDetail | QuotationTodoDetail | AcceptanceTodoDetail, **ERRORS},
+    response={
+        200: TodoDetail | QuotationTodoDetail | AcceptanceTodoDetail | QuotationAmendmentTodoDetail,
+        **ERRORS,
+    },
 )
 def todo_detail(request, task_id: int):
     return services.todo_detail(request.auth, task_id)
@@ -80,7 +89,10 @@ def todo_detail(request, task_id: int):
 
 @router.post(
     "todos/{task_id}/review",
-    response={200: ApprovalApplicationOut | QuotationOut | AcceptanceOut, **ERRORS},
+    response={
+        200: ApprovalApplicationOut | QuotationOut | AcceptanceOut | QuotationAmendmentOut,
+        **ERRORS,
+    },
 )
 def review_todo(request, task_id: int, payload: TodoReview):
     return services.review_todo(request.auth, task_id, payload.model_dump())

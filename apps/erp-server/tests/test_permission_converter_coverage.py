@@ -92,7 +92,9 @@ def test_all_runtime_operations_integrated_still_blocks_real_apply(monkeypatch, 
     assert any(
         reason["reason"] == "converter_coverage_incomplete" for reason in report["blocked_reasons"]
     )
-    assert len(report["converter_coverage"]["implemented_operations"]) == 85
+    assert set(report["converter_coverage"]["implemented_operations"]) == set(
+        BUSINESS_CATALOG
+    ) - conversion.MANUAL_ONLY_OPERATIONS - {"annotation.close_project"}
     assert set(report["converter_coverage"]["implemented_operations"]) == set(
         BUSINESS_CATALOG
     ) - set(report["converter_coverage"]["manual_only_operations"]) - {"annotation.close_project"}

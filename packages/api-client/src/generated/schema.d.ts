@@ -691,6 +691,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/projects/{project_id}/quotation-adjustments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Quotation Adjustments */
+        get: operations["modules_annotation_quotation_amendment_api_quotation_adjustments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/projects/{project_id}/quotation-amendment-context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Quotation Amendment Context */
+        get: operations["modules_annotation_quotation_amendment_api_quotation_amendment_context"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/projects/{project_id}/quotation-amendments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Quotation Amendments */
+        get: operations["modules_annotation_quotation_amendment_api_quotation_amendments"];
+        put?: never;
+        /** Quotation Amendment Submit */
+        post: operations["modules_annotation_quotation_amendment_api_quotation_amendment_submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/projects/{project_id}/quotation-amendments/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Quotation Amendment Preview */
+        post: operations["modules_annotation_quotation_amendment_api_quotation_amendment_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/projects/{project_id}/quotation-context": {
         parameters: {
             query?: never;
@@ -700,6 +769,23 @@ export interface paths {
         };
         /** Quotation Context */
         get: operations["modules_annotation_quotation_api_quotation_context"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/projects/{project_id}/quotation-history-candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Quotation History Candidates */
+        get: operations["modules_annotation_quotation_amendment_api_quotation_history_candidates"];
         put?: never;
         post?: never;
         delete?: never;
@@ -805,6 +891,91 @@ export interface paths {
         put?: never;
         /** Void Project */
         post: operations["modules_annotation_api_void_project"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/quotation-adjustments/{adjustment_id}/resolution-context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Quotation Adjustment Resolution Context */
+        get: operations["modules_annotation_quotation_amendment_api_quotation_adjustment_resolution_context"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/quotation-adjustments/{adjustment_id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Quotation Adjustment Resolve */
+        post: operations["modules_annotation_quotation_amendment_api_quotation_adjustment_resolve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/quotation-amendments/{amendment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Quotation Amendment Detail */
+        get: operations["modules_annotation_quotation_amendment_api_quotation_amendment_detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/quotation-amendments/{amendment_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Quotation Amendment Review */
+        post: operations["modules_annotation_quotation_amendment_api_quotation_amendment_review"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/quotation-amendments/{amendment_id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Quotation Amendment Withdraw */
+        post: operations["modules_annotation_quotation_amendment_api_quotation_amendment_withdraw"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2633,6 +2804,8 @@ export interface components {
             acceptance: components["schemas"]["AcceptanceOut"];
             /** Acceptance Id */
             acceptance_id?: number | null;
+            /** Amendment Id */
+            amendment_id?: number | null;
             /** Application Id */
             application_id: number;
             /** Can Review */
@@ -3842,6 +4015,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Current Target Amount */
+            current_target_amount?: string | null;
             /** Customer Name */
             customer_name: string;
             /** Evidence File Id */
@@ -5629,6 +5804,11 @@ export interface components {
             project_status: string;
             /** Project Version */
             project_version: number;
+            /**
+             * Quotation Adjustment Pending
+             * @default false
+             */
+            quotation_adjustment_pending: boolean;
             /** Receipt Status */
             receipt_status: string;
             /** Received Amount */
@@ -5717,12 +5897,375 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** QuotationAdjustmentOut */
+        QuotationAdjustmentOut: {
+            /** Amendment Id */
+            amendment_id: number;
+            /** Batch Id */
+            batch_id: number;
+            /** Can Resolve */
+            can_resolve: boolean;
+            /** Id */
+            id: number;
+            /** Invoice Difference */
+            invoice_difference: string | null;
+            /** Invoiced Amount */
+            invoiced_amount: string | null;
+            /** Project Id */
+            project_id: number;
+            /** Receipt Difference */
+            receipt_difference: string | null;
+            /** Received Amount */
+            received_amount: string | null;
+            /** Resolutions */
+            resolutions: components["schemas"]["QuotationAdjustmentResolutionOut"][];
+            /** Status */
+            status: string;
+            /** Target Amount */
+            target_amount: string;
+            /** Version */
+            version: number;
+        };
+        /** QuotationAdjustmentPage */
+        QuotationAdjustmentPage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["QuotationAdjustmentOut"][];
+        };
+        /** QuotationAdjustmentReceiptOption */
+        QuotationAdjustmentReceiptOption: {
+            /** Amount */
+            amount: string;
+            /** Available Amount */
+            available_amount: string;
+            /** Id */
+            id: number;
+            /** Reference */
+            reference: string;
+        };
+        /** QuotationAdjustmentResolutionContext */
+        QuotationAdjustmentResolutionContext: {
+            adjustment: components["schemas"]["QuotationAdjustmentOut"];
+            /** Max Outgoing Amount */
+            max_outgoing_amount: string;
+            /** Receipt Count */
+            receipt_count: number;
+            /** Receipts */
+            receipts: components["schemas"]["QuotationAdjustmentReceiptOption"][];
+            /** Transfer Project Count */
+            transfer_project_count: number;
+            /** Transfer Projects */
+            transfer_projects: components["schemas"]["QuotationTransferProjectOption"][];
+        };
+        /** QuotationAdjustmentResolutionOut */
+        QuotationAdjustmentResolutionOut: {
+            /** Actor Id */
+            actor_id: number;
+            /** Amount */
+            amount: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Evidence Url */
+            evidence_url: string;
+            /** Id */
+            id: number;
+            /** Method */
+            method: string;
+            /** Reason */
+            reason: string;
+            /** Receipt Id */
+            receipt_id: number | null;
+            /** Reference */
+            reference: string;
+            /** Target Receipt Id */
+            target_receipt_id: number | null;
+        };
+        /** QuotationAdjustmentResolve */
+        QuotationAdjustmentResolve: {
+            /** Amount */
+            amount: number | string;
+            /** Evidence Url */
+            evidence_url: string;
+            /** Idempotency Key */
+            idempotency_key: string;
+            /**
+             * Method
+             * @enum {string}
+             */
+            method: "RECONCILE" | "REFUND" | "TRANSFER_ADVANCE";
+            /** Reason */
+            reason: string;
+            /** Receipt Id */
+            receipt_id?: number | null;
+            /** Reference */
+            reference: string;
+            /** Target Project Id */
+            target_project_id?: number | null;
+            /** Version */
+            version: number;
+        };
+        /** QuotationAmendmentCapabilities */
+        QuotationAmendmentCapabilities: {
+            /**
+             * Can Adjust History
+             * @default false
+             */
+            can_adjust_history: boolean;
+            /**
+             * Can Apply
+             * @default false
+             */
+            can_apply: boolean;
+            /**
+             * Can Request
+             * @default false
+             */
+            can_request: boolean;
+            /**
+             * Can Review
+             * @default false
+             */
+            can_review: boolean;
+            /**
+             * Can View Adjustments
+             * @default false
+             */
+            can_view_adjustments: boolean;
+            /**
+             * Can Withdraw
+             * @default false
+             */
+            can_withdraw: boolean;
+        };
+        /** QuotationAmendmentContext */
+        QuotationAmendmentContext: {
+            capabilities: components["schemas"]["QuotationAmendmentCapabilities"];
+            /** Pending Amendment Id */
+            pending_amendment_id: number | null;
+            quotation: components["schemas"]["QuotationOut"];
+        };
+        /** QuotationAmendmentOut */
+        QuotationAmendmentOut: {
+            /** Actor Id */
+            actor_id: number;
+            /** After */
+            after: {
+                [key: string]: unknown;
+            };
+            /** Base Version */
+            base_version: number;
+            /** Before */
+            before: {
+                [key: string]: unknown;
+            };
+            capabilities: components["schemas"]["QuotationAmendmentCapabilities"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Decided At */
+            decided_at: string | null;
+            /** History */
+            history: components["schemas"]["QuotationHistoryImpact"][];
+            /** Id */
+            id: number;
+            /** Project Id */
+            project_id: number;
+            /** Quote Id */
+            quote_id: number;
+            /** Reason */
+            reason: string;
+            /** Review Reason */
+            review_reason: string;
+            /** Reviewer Id */
+            reviewer_id: number | null;
+            /** Status */
+            status: string;
+            /** Version */
+            version: number;
+        };
+        /** QuotationAmendmentPage */
+        QuotationAmendmentPage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["QuotationAmendmentOut"][];
+        };
+        /** QuotationAmendmentPreview */
+        QuotationAmendmentPreview: {
+            /** After */
+            after: {
+                [key: string]: unknown;
+            };
+            /** Before */
+            before: {
+                [key: string]: unknown;
+            };
+            /** Fingerprint */
+            fingerprint: string;
+            /** History */
+            history: components["schemas"]["QuotationHistoryImpact"][];
+        };
+        /** QuotationAmendmentPreviewInput */
+        QuotationAmendmentPreviewInput: {
+            /** History */
+            history?: components["schemas"]["QuotationHistoryTarget"][];
+            pricing_method: components["schemas"]["PricingMethod"];
+            /** Profit File Id */
+            profit_file_id?: number | null;
+            /**
+             * Profit Url
+             * @default
+             */
+            profit_url: string;
+            /**
+             * Project Plan
+             * @default
+             */
+            project_plan: string;
+            /** Reason */
+            reason: string;
+            /**
+             * Theoretical Output
+             * @default
+             */
+            theoretical_output: string;
+            /** Unit Price */
+            unit_price: number | string;
+            /** Version */
+            version: number;
+        };
+        /** QuotationAmendmentReview */
+        QuotationAmendmentReview: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "APPROVE" | "RETURN";
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /** Version */
+            version: number;
+        };
+        /** QuotationAmendmentSubmit */
+        QuotationAmendmentSubmit: {
+            /**
+             * Direct
+             * @default false
+             */
+            direct: boolean;
+            /** History */
+            history?: components["schemas"]["QuotationHistoryTarget"][];
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Preview Fingerprint */
+            preview_fingerprint: string;
+            pricing_method: components["schemas"]["PricingMethod"];
+            /** Profit File Id */
+            profit_file_id?: number | null;
+            /**
+             * Profit Url
+             * @default
+             */
+            profit_url: string;
+            /**
+             * Project Plan
+             * @default
+             */
+            project_plan: string;
+            /** Reason */
+            reason: string;
+            /**
+             * Theoretical Output
+             * @default
+             */
+            theoretical_output: string;
+            /** Unit Price */
+            unit_price: number | string;
+            /** Version */
+            version: number;
+        };
+        /** QuotationAmendmentTodoDetail */
+        QuotationAmendmentTodoDetail: {
+            /** Acceptance Id */
+            acceptance_id?: number | null;
+            amendment: components["schemas"]["QuotationAmendmentOut"];
+            /** Amendment Id */
+            amendment_id?: number | null;
+            /** Application Id */
+            application_id: number;
+            /** Can Review */
+            can_review: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Customer Name */
+            customer_name: string;
+            /** Handled At */
+            handled_at: string | null;
+            /** Id */
+            id: number;
+            /** Initiator Department Name */
+            initiator_department_name: string;
+            /** Initiator Id */
+            initiator_id: number;
+            /** Initiator Name */
+            initiator_name: string;
+            /** Project Id */
+            project_id?: number | null;
+            /** Quote Id */
+            quote_id?: number | null;
+            /** Round */
+            round: number;
+            /** Status */
+            status: string;
+            /** Submitted Snapshot */
+            submitted_snapshot: {
+                [key: string]: unknown;
+            };
+            /** Title */
+            title: string;
+            /** Type */
+            type: string;
+        };
+        /** QuotationAmendmentWithdraw */
+        QuotationAmendmentWithdraw: {
+            /** Reason */
+            reason: string;
+            /** Version */
+            version: number;
+        };
         /** QuotationCapabilities */
         QuotationCapabilities: {
+            /**
+             * Can Adjust History
+             * @default false
+             */
+            can_adjust_history: boolean;
+            /**
+             * Can Apply Amendment
+             * @default false
+             */
+            can_apply_amendment: boolean;
             /** Can Create */
             can_create: boolean;
             /** Can Edit */
             can_edit: boolean;
+            /**
+             * Can Request Amendment
+             * @default false
+             */
+            can_request_amendment: boolean;
             /** Can Requote */
             can_requote: boolean;
             /** Can Review */
@@ -5809,6 +6352,55 @@ export interface components {
              */
             recorded_at: string;
         };
+        /** QuotationHistoryCandidate */
+        QuotationHistoryCandidate: {
+            /** Amount */
+            amount: string;
+            /** Batch Id */
+            batch_id: number;
+            /** Blocked Reason */
+            blocked_reason: string;
+            /** Selectable */
+            selectable: boolean;
+            /** Status */
+            status: string;
+            /** Title */
+            title: string;
+            /** Version */
+            version: number;
+        };
+        /** QuotationHistoryCandidatePage */
+        QuotationHistoryCandidatePage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["QuotationHistoryCandidate"][];
+        };
+        /** QuotationHistoryImpact */
+        QuotationHistoryImpact: {
+            /** Amount */
+            amount: string;
+            /** Batch Id */
+            batch_id: number;
+            /** Difference */
+            difference: string;
+            /** Invoice Difference */
+            invoice_difference: string | null;
+            /** Invoiced Amount */
+            invoiced_amount: string | null;
+            /** Receipt Difference */
+            receipt_difference: string | null;
+            /** Received Amount */
+            received_amount: string | null;
+            /** Status */
+            status: string;
+            /** Target Amount */
+            target_amount: string;
+            /** Title */
+            title: string;
+            /** Version */
+            version: number;
+        };
         /** QuotationHistoryOut */
         QuotationHistoryOut: {
             /** Id */
@@ -5829,6 +6421,13 @@ export interface components {
             unit_price: string | null;
             /** Version */
             version: number;
+        };
+        /** QuotationHistoryTarget */
+        QuotationHistoryTarget: {
+            /** Batch Id */
+            batch_id: number;
+            /** Target Amount */
+            target_amount: number | string;
         };
         /** QuotationListItem */
         QuotationListItem: {
@@ -6054,6 +6653,8 @@ export interface components {
         QuotationTodoDetail: {
             /** Acceptance Id */
             acceptance_id?: number | null;
+            /** Amendment Id */
+            amendment_id?: number | null;
             /** Application Id */
             application_id: number;
             /** Can Review */
@@ -6092,6 +6693,15 @@ export interface components {
             title: string;
             /** Type */
             type: string;
+        };
+        /** QuotationTransferProjectOption */
+        QuotationTransferProjectOption: {
+            /** Id */
+            id: number;
+            /** Project Code */
+            project_code: string;
+            /** Project Name */
+            project_name: string;
         };
         /** QuotationUpdate */
         QuotationUpdate: {
@@ -6888,6 +7498,11 @@ export interface components {
             reference: string;
             /** Reversal Evidence Url */
             reversal_evidence_url: string;
+            /**
+             * Source Kind
+             * @default BANK_RECEIPT
+             */
+            source_kind: string;
             /** Status */
             status: string;
             /** Unallocated Amount */
@@ -7121,6 +7736,8 @@ export interface components {
         TodoDetail: {
             /** Acceptance Id */
             acceptance_id?: number | null;
+            /** Amendment Id */
+            amendment_id?: number | null;
             application: components["schemas"]["ApprovalApplicationOut"];
             /** Application Id */
             application_id: number;
@@ -7164,6 +7781,8 @@ export interface components {
         TodoOut: {
             /** Acceptance Id */
             acceptance_id?: number | null;
+            /** Amendment Id */
+            amendment_id?: number | null;
             /** Application Id */
             application_id: number;
             /** Can Review */
@@ -10828,6 +11447,355 @@ export interface operations {
             };
         };
     };
+    modules_annotation_quotation_amendment_api_quotation_adjustments: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuotationAdjustmentPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_quotation_amendment_api_quotation_amendment_context: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuotationAmendmentContext"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_quotation_amendment_api_quotation_amendments: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuotationAmendmentPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_quotation_amendment_api_quotation_amendment_submit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuotationAmendmentSubmit"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuotationAmendmentOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_quotation_amendment_api_quotation_amendment_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuotationAmendmentPreviewInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuotationAmendmentPreview"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_annotation_quotation_api_quotation_context: {
         parameters: {
             query?: never;
@@ -10846,6 +11814,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QuotationContext"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_quotation_amendment_api_quotation_history_candidates: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuotationHistoryCandidatePage"];
                 };
             };
             /** @description Unauthorized */
@@ -11328,6 +12366,357 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_quotation_amendment_api_quotation_adjustment_resolution_context: {
+        parameters: {
+            query?: {
+                search?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                adjustment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuotationAdjustmentResolutionContext"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_quotation_amendment_api_quotation_adjustment_resolve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                adjustment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuotationAdjustmentResolve"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuotationAdjustmentOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_quotation_amendment_api_quotation_amendment_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                amendment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuotationAmendmentOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_quotation_amendment_api_quotation_amendment_review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                amendment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuotationAmendmentReview"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuotationAmendmentOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_quotation_amendment_api_quotation_amendment_withdraw: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                amendment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuotationAmendmentWithdraw"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuotationAmendmentOut"];
                 };
             };
             /** @description Unauthorized */
@@ -13910,7 +15299,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TodoDetail"] | components["schemas"]["QuotationTodoDetail"] | components["schemas"]["AcceptanceTodoDetail"];
+                    "application/json": components["schemas"]["TodoDetail"] | components["schemas"]["QuotationTodoDetail"] | components["schemas"]["AcceptanceTodoDetail"] | components["schemas"]["QuotationAmendmentTodoDetail"];
                 };
             };
             /** @description Unauthorized */
@@ -13981,7 +15370,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApprovalApplicationOut"] | components["schemas"]["QuotationOut"] | components["schemas"]["AcceptanceOut"];
+                    "application/json": components["schemas"]["ApprovalApplicationOut"] | components["schemas"]["QuotationOut"] | components["schemas"]["AcceptanceOut"] | components["schemas"]["QuotationAmendmentOut"];
                 };
             };
             /** @description Unauthorized */

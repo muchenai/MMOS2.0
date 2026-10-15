@@ -205,6 +205,78 @@ __all__ = [
 ]
 
 
+def quotation_amendment_context(actor, *args, **kwargs):
+    from .use_cases.quotation_amendment_queries import quotation_amendment_context as execute
+
+    return execute(actor, *args, **kwargs)
+
+
+def quotation_history_candidates(actor, *args, **kwargs):
+    from .use_cases.quotation_amendment_queries import quotation_history_candidates as execute
+
+    return execute(actor, *args, **kwargs)
+
+
+def quotation_amendments(actor, *args, **kwargs):
+    from .use_cases.quotation_amendment_queries import quotation_amendments as execute
+
+    return execute(actor, *args, **kwargs)
+
+
+def quotation_amendment_detail(actor, *args, **kwargs):
+    from .use_cases.quotation_amendment_queries import quotation_amendment_detail as execute
+
+    return execute(actor, *args, **kwargs)
+
+
+def quotation_amendment_task_scope(actor, *args, **kwargs):
+    from .use_cases.quotation_amendment_queries import quotation_amendment_task_scope as execute
+
+    return execute(actor, *args, **kwargs)
+
+
+def quotation_amendment_preview(actor, *args, **kwargs):
+    from .use_cases.quotation_amendments import quotation_amendment_preview as execute
+
+    return execute(actor, *args, **kwargs)
+
+
+def quotation_amendment_submit(actor, *args, **kwargs):
+    from .use_cases.quotation_amendments import quotation_amendment_submit as execute
+
+    return execute(actor, *args, **kwargs)
+
+
+def quotation_amendment_review(actor, *args, **kwargs):
+    from .use_cases.quotation_amendments import quotation_amendment_review as execute
+
+    return execute(actor, *args, **kwargs)
+
+
+def quotation_amendment_withdraw(actor, *args, **kwargs):
+    from .use_cases.quotation_amendments import quotation_amendment_withdraw as execute
+
+    return execute(actor, *args, **kwargs)
+
+
+def quotation_adjustments(actor, *args, **kwargs):
+    from .use_cases.quotation_adjustments import quotation_adjustments as execute
+
+    return execute(actor, *args, **kwargs)
+
+
+def quotation_adjustment_resolve(actor, *args, **kwargs):
+    from .use_cases.quotation_adjustments import quotation_adjustment_resolve as execute
+
+    return execute(actor, *args, **kwargs)
+
+
+def quotation_adjustment_resolution_context(actor, *args, **kwargs):
+    from .use_cases.quotation_adjustments import quotation_adjustment_resolution_context as execute
+
+    return execute(actor, *args, **kwargs)
+
+
 def project_personnel(actor, project_id):
     from .use_cases.project_personnel import project_personnel as execute
 

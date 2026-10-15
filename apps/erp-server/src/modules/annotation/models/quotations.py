@@ -68,6 +68,11 @@ class ProjectQuote(models.Model):
     class Meta:
         db_table = "project_quote"
         permissions = [
+            ("request_quotation_amendment", "申请修改报价"),
+            ("review_quotation_amendment", "审核报价修改"),
+            ("apply_quotation_amendment", "直接修改报价"),
+            ("adjust_quotation_history", "调整报价历史金额"),
+            ("resolve_quotation_adjustment", "登记报价差额处理"),
             ("view_quotation", "查看报价"),
             ("change_quotation", "编辑提交报价"),
             ("review_quotation", "审核报价"),

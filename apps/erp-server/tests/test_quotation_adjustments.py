@@ -1,0 +1,373 @@
+from datetime import date
+from decimal import Decimal
+
+import pytest
+from django.contrib.auth.models import Permission
+from django.utils import timezone
+from tests.test_quotation_amendments import BASE, approved, grant, plan, post, preview, submit
+from tests.test_settlements import reverse_payload
+
+from modules.annotation.models import (
+    AcceptanceBatch,
+    AcceptanceEvent,
+    Project,
+    ProjectQuote,
+    QuotationAdjustment,
+)
+from modules.annotation.models.billing_requests import AcceptanceBillingRequest
+from modules.annotation.models.settlement import SettlementInvoice, SettlementReceipt
+from modules.annotation.use_cases import settlements as ledger
+from modules.iam.models import User
+
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture(autouse=True)
+def settings_override(settings):
+    settings.FEISHU_SSO_ENABLED = True
+    settings.FEISHU_CLIENT_ID = "review-test"
+    settings.FEISHU_ALLOWED_TENANT_KEYS = ["review-tenant"]
+    settings.SESSION_COOKIE_SECURE = False
+
+
+def financial_project():
+    pmo, pm, project, quote = approved()
+    grant(
+        pmo, "apply_quotation_amendment", "adjust_quotation_history", "resolve_quotation_adjustment"
+    )
+    actor = User.objects.get(pk=pmo.session["_auth_user_id"])
+    actor.user_permissions.add(
+        *Permission.objects.filter(
+            codename__in=["view_settlement", "manage_settlement", "record_receipt"]
+        )
+    )
+    batch = AcceptanceBatch.objects.create(
+        project=project,
+        sequence=1,
+        title="已通过",
+        delivery_scope="全量",
+        amount="100.00",
+        workflow_version=2,
+        status="ACCEPTED",
+        is_final=True,
+        recorded_by=actor,
+    )
+    event = AcceptanceEvent.objects.create(
+        batch=batch, action="APPROVE", after={"amount": "100.00"}, recorded_by=actor
+    )
+    request = AcceptanceBillingRequest.objects.create(
+        batch=batch,
+        project=project,
+        customer=project.customer,
+        pm=project.pm,
+        project_code=project.project_code,
+        project_name=project.project_name,
+        customer_name=project.customer.customer_name,
+        pm_name=project.pm.name,
+        acceptance_no="2610000001",
+        amount="100.00",
+        approved_at=timezone.now(),
+        source_event=event,
+        created_by=actor,
+    )
+    invoice = ledger.settlement_create_invoice(
+        actor, invoice_data(project, batch, "100.00", "first")
+    )
+    receipt = ledger.settlement_create_receipt(
+        actor,
+        dict(
+            project_id=project.pk,
+            received_on=date.today(),
+            amount="100.00",
+            reference="BANK-REAL",
+            evidence_url="https://example.com/bank",
+            idempotency_key="cash",
+            allocations=[
+                dict(receivable_id=invoice["allocations"][0]["receivable_id"], amount="100.00")
+            ],
+        ),
+    )
+    return pmo, pm, actor, project, quote, batch, request, invoice, receipt
+
+
+def invoice_data(project, batch, amount, key):
+    return dict(
+        project_id=project.pk,
+        invoice_no=key,
+        issued_on=date.today(),
+        amount=amount,
+        evidence_url="https://example.com/invoice",
+        idempotency_key=key,
+        allocations=[dict(batch_id=batch.pk, amount=amount, due_date=date.today())],
+    )
+
+
+def amend(pmo, project, quote, batch, target):
+    payload = plan(quote)
+    payload["history"] = [dict(batch_id=batch.pk, target_amount=target)]
+    response = submit(pmo, project, payload, direct=True, key="amend-" + str(quote["version"]))
+    assert response.status_code == 200, response.content
+    return QuotationAdjustment.objects.get(batch=batch, status="OPEN")
+
+
+def resolve(pmo, row, **changes):
+    row.refresh_from_db()
+    return post(
+        pmo,
+        f"{BASE}/quotation-adjustments/{row.pk}/resolve",
+        dict(
+            version=row.version,
+            method="RECONCILE",
+            amount="0.00",
+            reference="RESOLVE",
+            evidence_url="https://example.com/evidence",
+            reason="已核对财务事实",
+            idempotency_key="resolve",
+            **changes,
+        ),
+    )
+
+
+def test_lower_target_preserves_facts_and_reconcile_requires_actual_refund():
+    pmo, _, actor, project, quote, batch, request, invoice, receipt = financial_project()
+    row = amend(pmo, project, quote, batch, "80.00")
+    request.refresh_from_db()
+    assert request.amount == Decimal("100.00")
+    assert request.current_target_amount == Decimal("80.00")
+    assert request.status == "PENDING"
+    assert request.source_event.after == {"amount": "100.00"}
+    assert SettlementInvoice.objects.get(pk=invoice["id"]).amount == Decimal("100.00")
+    assert SettlementReceipt.objects.get(pk=receipt["id"]).amount == Decimal("100.00")
+    assert resolve(pmo, row).status_code == 409
+    ledger.settlement_reverse_allocation(actor, receipt["allocations"][0]["id"], reverse_payload())
+    ledger.settlement_reverse_invoice(actor, invoice["id"], reverse_payload())
+    replacement = ledger.settlement_create_invoice(
+        actor, invoice_data(project, batch, "80.00", "replacement")
+    )
+    receipt_row = SettlementReceipt.objects.get(pk=receipt["id"])
+    ledger.settlement_allocate_receipt(
+        actor,
+        receipt_row.pk,
+        dict(
+            version=receipt_row.version,
+            allocations=[
+                dict(receivable_id=replacement["allocations"][0]["receivable_id"], amount="80.00")
+            ],
+        ),
+    )
+    assert resolve(pmo, row).status_code == 409
+    row.refresh_from_db()
+    refund = dict(
+        version=row.version,
+        method="REFUND",
+        amount="20.00",
+        receipt_id=receipt["id"],
+        reference="REFUND-REAL",
+        evidence_url="https://example.com/refund",
+        reason="银行实际退回20",
+        idempotency_key="refund",
+    )
+    path = f"{BASE}/quotation-adjustments/{row.pk}/resolve"
+    response = post(pmo, path, refund)
+    assert response.status_code == 200, response.content
+    assert post(pmo, path, refund).status_code == 200
+    assert row.resolutions.count() == 1
+    assert (
+        ledger.settlement_receipts(actor, project_id=project.pk)["items"][0]["unallocated_amount"]
+        == "0.00"
+    )
+    assert resolve(pmo, row).status_code == 200
+    row.refresh_from_db()
+    assert row.status == "RESOLVED"
+    assert SettlementReceipt.objects.get(pk=receipt["id"]).amount == Decimal("100.00")
+    project.refresh_from_db()
+    project.status = "SETTLING"
+    project.save()
+    response = post(
+        pmo,
+        f"{BASE}/projects/{project.pk}/delivery-action",
+        dict(
+            version=project.version,
+            action="CLOSE",
+            reason="已结清",
+            archive_url="https://example.com/archive",
+        ),
+    )
+    assert response.status_code == 200, response.content
+
+
+def test_preview_invalidated_by_financial_fact_even_when_amount_unchanged():
+    pmo, _, actor, project, quote, batch, _, invoice, receipt = financial_project()
+    payload = plan(quote)
+    payload["history"] = [dict(batch_id=batch.pk, target_amount="90.00")]
+    impact = preview(pmo, project, payload)
+    ledger.settlement_reverse_allocation(actor, receipt["allocations"][0]["id"], reverse_payload())
+    response = post(
+        pmo,
+        f"{BASE}/projects/{project.pk}/quotation-amendments",
+        dict(
+            **payload,
+            direct=True,
+            idempotency_key="stale-finance",
+            preview_fingerprint=impact["fingerprint"],
+        ),
+    )
+    assert response.status_code == 409
+    batch.refresh_from_db()
+    assert batch.amount == Decimal("100.00")
+
+
+def test_repeated_amendment_supersedes_difference_without_duplicate_cash():
+    pmo, _, _, project, quote, batch, _, _, _ = financial_project()
+    first = amend(pmo, project, quote, batch, "80.00")
+    current = ProjectQuote.objects.get(pk=quote["quote_id"])
+    second = amend(pmo, project, {**quote, "version": current.version}, batch, "60.00")
+    first.refresh_from_db()
+    assert first.status == "SUPERSEDED"
+    assert second.target_amount == Decimal("60.00")
+    result = pmo.get(f"{BASE}/projects/{project.pk}/quotation-adjustments").json()
+    assert result["items"][0]["invoice_difference"] == "-40.00"
+    assert resolve(pmo, first).status_code == 409
+
+
+def test_transfer_creates_usable_same_customer_advance_and_no_fake_bank_receipt():
+    pmo, _, actor, project, quote, batch, _, _, receipt = financial_project()
+    row = amend(pmo, project, quote, batch, "80.00")
+    ledger.settlement_reverse_allocation(actor, receipt["allocations"][0]["id"], reverse_payload())
+    target = Project.objects.create(
+        project_code="TRANSFER-1",
+        project_name="转入项目",
+        customer=project.customer,
+        pm=project.pm,
+        requirement=project.requirement,
+        is_legacy=False,
+        status="OPERATING",
+    )
+    response = post(
+        pmo,
+        f"{BASE}/quotation-adjustments/{row.pk}/resolve",
+        dict(
+            version=row.version,
+            method="TRANSFER_ADVANCE",
+            amount="20.00",
+            receipt_id=receipt["id"],
+            target_project_id=target.pk,
+            reference="TRANSFER-REAL",
+            evidence_url="https://example.com/customer-transfer",
+            reason="客户确认转下一项目预收",
+            idempotency_key="transfer",
+        ),
+    )
+    assert response.status_code == 200, response.content
+    result = ledger.settlement_receipts(actor, project_id=target.pk)["items"][0]
+    assert result["amount"] == "20.00"
+    assert result["unallocated_amount"] == "20.00"
+    assert result["source_kind"] == "INTERNAL_TRANSFER"
+    assert result["can_reverse"] is False
+    from ninja.errors import HttpError
+
+    with pytest.raises(HttpError):
+        ledger.settlement_reverse_receipt(actor, result["id"], reverse_payload())
+    source = SettlementReceipt.objects.get(pk=receipt["id"])
+    with pytest.raises(HttpError):
+        ledger.settlement_reverse_receipt(actor, source.pk, reverse_payload(source.version))
+    context = pmo.get(f"{BASE}/quotation-adjustments/{row.pk}/resolution-context")
+    assert context.status_code == 200, context.content
+    assert context.json()["max_outgoing_amount"] == "0.00"
+    assert context.json()["receipts"][0]["available_amount"] == "80.00"
+    assert (
+        ledger.settlement_receipts(actor, project_id=project.pk)["items"][0]["unallocated_amount"]
+        == "80.00"
+    )
+
+
+def test_pending_adjustment_blocks_close_even_when_current_totals_match():
+    pmo, _, _, project, quote, batch, _, _, _ = financial_project()
+    amend(pmo, project, quote, batch, "100.00")
+    project.refresh_from_db()
+    project.status = "SETTLING"
+    project.save()
+    response = post(
+        pmo,
+        f"{BASE}/projects/{project.pk}/delivery-action",
+        dict(
+            version=project.version,
+            action="CLOSE",
+            reason="不能绕过差额",
+            archive_url="https://example.com/archive",
+        ),
+    )
+    assert response.status_code == 409, response.content
+
+
+def test_repeated_amendment_during_invoice_reversal_retains_refundable_bank_balance():
+    pmo, _, actor, project, quote, batch, _, invoice, receipt = financial_project()
+    first = amend(pmo, project, quote, batch, "80.00")
+    ledger.settlement_reverse_allocation(actor, receipt["allocations"][0]["id"], reverse_payload())
+    ledger.settlement_reverse_invoice(actor, invoice["id"], reverse_payload())
+    current = ProjectQuote.objects.get(pk=quote["quote_id"])
+    second = amend(pmo, project, {**quote, "version": current.version}, batch, "60.00")
+    first.refresh_from_db()
+    assert first.status == "SUPERSEDED"
+    response = post(
+        pmo,
+        f"{BASE}/quotation-adjustments/{second.pk}/resolve",
+        dict(
+            version=second.version,
+            method="REFUND",
+            amount="40.00",
+            receipt_id=receipt["id"],
+            reference="REFUND-MID",
+            evidence_url="https://example.com/refund",
+            reason="真实退回40",
+            idempotency_key="refund-mid",
+        ),
+    )
+    assert response.status_code == 200, response.content
+    assert (
+        ledger.settlement_receipts(actor, project_id=project.pk)["items"][0]["unallocated_amount"]
+        == "60.00"
+    )
+
+
+def test_oversized_duplicate_or_unreleased_refund_rejected_and_source_kind_cannot_be_forged():
+    pmo, _, actor, project, quote, batch, _, _, receipt = financial_project()
+    row = amend(pmo, project, quote, batch, "80.00")
+    payload = dict(
+        version=row.version,
+        method="REFUND",
+        amount="20.00",
+        receipt_id=receipt["id"],
+        reference="REFUND-X",
+        evidence_url="https://example.com/refund",
+        reason="真实退款",
+        idempotency_key="refund",
+    )
+    path = f"{BASE}/quotation-adjustments/{row.pk}/resolve"
+    assert post(pmo, path, payload).status_code == 409
+    ledger.settlement_reverse_allocation(actor, receipt["allocations"][0]["id"], reverse_payload())
+    assert post(pmo, path, {**payload, "amount": "20.01"}).status_code == 409
+    assert post(pmo, path, payload).status_code == 200
+    row.refresh_from_db()
+    assert (
+        post(
+            pmo,
+            path,
+            {**payload, "version": row.version, "idempotency_key": "new", "reference": "REFUND-X"},
+        ).status_code
+        == 409
+    )
+    forged = post(
+        pmo,
+        f"{BASE}/settlement/receipts",
+        dict(
+            project_id=project.pk,
+            amount="20.00",
+            received_on=date.today().isoformat(),
+            reference="FORGED",
+            evidence_url="https://example.com/proof",
+            idempotency_key="forged",
+            source_kind="INTERNAL_TRANSFER",
+        ),
+    )
+    assert forged.status_code == 422

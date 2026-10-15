@@ -121,9 +121,17 @@ from .notifications import (
     ProjectOutputConfiguration,
     ProjectOutputConfigurationEvent,
 )
+from .quotation_amendments import (
+    QuotationAdjustment,
+    QuotationAdjustmentResolution,
+    QuotationAmendment,
+)
 
 # Explicit public exports for the project event/configuration models.
 __all__ += [
+    "QuotationAmendment",
+    "QuotationAdjustment",
+    "QuotationAdjustmentResolution",
     "ProjectNotification",
     "ProjectNotificationRead",
     "ProjectOutputConfiguration",

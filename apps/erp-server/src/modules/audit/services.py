@@ -30,6 +30,8 @@ SECURITY_ACTIONS = {
 
 # Explicit business fields only; credentials, raw JSON, profiles and payroll are excluded.
 BUSINESS_FIELDS = {
+    "quotation_amendment": {"status", "version", "quote_id"},
+    "quotation_adjustment": {"resolution_id", "method", "amount", "target_receipt_id"},
     "approval_target_mapping": {"kind", "target_id", "version", "external_fingerprint"},
     "personnel_change": {
         "person_id",
@@ -278,6 +280,13 @@ BUSINESS_FIELDS = {
     },
 }
 BUSINESS_ACTIONS = {
+    "quotation.amend",
+    "quotation_amendment.submit",
+    "quotation_amendment.apply",
+    "quotation_amendment.approve",
+    "quotation_amendment.return",
+    "quotation_amendment.withdraw",
+    "quotation_adjustment.resolve",
     "lifecycle.staged",
     "lifecycle.applied",
     "lifecycle.review_required",

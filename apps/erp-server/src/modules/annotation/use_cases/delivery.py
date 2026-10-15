@@ -3,7 +3,7 @@ from decimal import Decimal
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import DecimalField, OuterRef, Q, Subquery, Sum, Value
+from django.db.models import DecimalField, Exists, OuterRef, Q, Subquery, Sum, Value
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 from ninja.errors import HttpError
@@ -90,6 +90,12 @@ def _sum(query, group):
 
 
 def annotated_progress(rows):
+    from ..models import QuotationAdjustment, QuotationAdjustmentResolution
+
+    outgoing = QuotationAdjustmentResolution.objects.filter(receipt__project_id=OuterRef("pk"))
+    pending_adjustments = QuotationAdjustment.objects.filter(
+        project_id=OuterRef("pk"), status="OPEN"
+    )
     batches = AcceptanceBatch.objects.filter(project_id=OuterRef("pk")).exclude(status="VOIDED")
     invoices = InvoiceAllocation.objects.filter(
         batch__project_id=OuterRef("pk"), invoice__status="ISSUED"
@@ -112,7 +118,8 @@ def annotated_progress(rows):
         settlement_accepted=_sum(batches.filter(status="ACCEPTED"), "project_id"),
         settlement_invoiced=_sum(invoices, "batch__project_id"),
         settlement_received=_sum(allocated, "receivable__project_id"),
-        settlement_cash=_sum(receipts, "project_id"),
+        settlement_cash=_sum(receipts, "project_id") - _sum(outgoing, "receipt__project_id"),
+        quotation_adjustment_pending=Exists(pending_adjustments),
         settlement_overdue_due=_sum(receivables, "project_id"),
         settlement_overdue_paid=_sum(overdue_paid, "receivable__project_id"),
     ).prefetch_related("acceptance_batches")
@@ -193,10 +200,16 @@ def project_progress(actor, project, *, authorization=None):
         "acceptance_summary": acceptance_label(sorted(batches, key=lambda b: b.sequence))
         if can_acceptance
         else "不可见",
-        "invoice_status": invoice_status
+        "invoice_status": (
+            "ADJUSTMENT_PENDING" if project.quotation_adjustment_pending else invoice_status
+        )
         if can_read or (not granular and project.commercial_workflow_version == 2)
         else "HIDDEN",
-        "receipt_status": _receipt_status(project.settlement_invoiced, project.settlement_received)
+        "receipt_status": (
+            "ADJUSTMENT_PENDING"
+            if project.quotation_adjustment_pending
+            else _receipt_status(project.settlement_invoiced, project.settlement_received)
+        )
         if can_read or (not granular and project.commercial_workflow_version == 2)
         else "HIDDEN",
         "overdue_amount": max(
@@ -289,6 +302,9 @@ def project_settlement_summary(actor, project_id, *, authorization=None):
                 ZERO, project.settlement_overdue_due - project.settlement_overdue_paid
             ),
         }
+    if can_read and project.quotation_adjustment_pending:
+        progress["invoice_status"] = "ADJUSTMENT_PENDING"
+        progress["receipt_status"] = "ADJUSTMENT_PENDING"
     batches = list(acceptance_read_rows(project.acceptance_batches.all())) if can_acceptance else []
     for batch in batches:
         batch.project = project
@@ -321,6 +337,7 @@ def project_settlement_summary(actor, project_id, *, authorization=None):
         project_status=project.status,
         project_version=project.version,
         execution_plan=execution_plan(project),
+        quotation_adjustment_pending=project.quotation_adjustment_pending if can_read else False,
         currency="CNY",
         can_view_finance=can_read,
         batches=result_batches,
@@ -464,6 +481,10 @@ def project_delivery_action(actor, project_id, data):
     elif action == "REOPEN":
         target = PS.OPERATING
     elif action == "SETTLE":
+        from ..models import QuotationAdjustment
+
+        if QuotationAdjustment.objects.filter(project=project, status="OPEN").exists():
+            raise HttpError(409, "仍有未完成报价差额处理")
         if not any(b.is_final for b in batches) or any(b.status != "ACCEPTED" for b in batches):
             raise HttpError(409, "全部有效批次及最终验收须由客户确认通过")
         target = PS.SETTLING
@@ -474,6 +495,8 @@ def project_delivery_action(actor, project_id, data):
         if not any(b.is_final for b in batches) or any(b.status != "ACCEPTED" for b in batches):
             raise HttpError(409, "验收尚未全部完成")
         totals = annotated_progress(type(project).objects.filter(pk=project.pk)).get()
+        if totals.quotation_adjustment_pending:
+            raise HttpError(409, "仍有未完成报价差额处理")
         if totals.settlement_invoiced != totals.settlement_accepted:
             raise HttpError(409, "已确认验收金额尚未全部完成开票")
         if totals.settlement_received != totals.settlement_invoiced:

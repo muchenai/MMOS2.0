@@ -98,6 +98,7 @@ def acceptance_retry_billing(request, acceptance_id: PositiveId, payload: Accept
 
 
 class BillingRequestOut(Schema):
+    current_target_amount: Decimal | None = None
     id: int
     batch_id: int
     project_id: int

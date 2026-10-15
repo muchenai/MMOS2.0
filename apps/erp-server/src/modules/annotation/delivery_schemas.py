@@ -55,6 +55,7 @@ class DeliveryActionResult(Schema):
 
 
 class ProjectSettlementSummary(Schema):
+    quotation_adjustment_pending: bool = False
     project_id: int
     project_status: str
     project_version: int
