@@ -96,6 +96,19 @@ it("keeps migration source rows read-only while live records remain editable", a
   expect(screen.queryByRole("button", { name: "管理授权" })).not.toBeInTheDocument();
   expect(screen.getByText(/当前环境：GRANULAR/)).toBeInTheDocument();
 });
+
+it("preserves second-precision authorization instants and invalidates preview when cleared", async () => {
+  get.mockResolvedValue(ok([]));
+  render(<AppProviders><PermissionEditor initial={{ ...record, reason: "限时授权", valid_from: "2026-10-14T02:30:45Z", valid_until: "2026-10-15T02:30:45Z" }} data={base} onClose={vi.fn()} onSaved={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "预览影响" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/iam/authorization/preview", expect.objectContaining({ body: expect.objectContaining({ valid_from: "2026-10-14T02:30:45Z", valid_until: "2026-10-15T02:30:45Z" }) })));
+  expect(await screen.findByRole("button", { name: "确认保存配置" })).toBeEnabled();
+  const input = screen.getByLabelText("生效时间");
+  fireEvent.click(within(input.closest(".ant-picker")!).getByRole("button", { name: /清除|Clear/ }));
+  expect(screen.getByRole("button", { name: "确认保存配置" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "预览影响" }));
+  await waitFor(() => expect(post).toHaveBeenLastCalledWith("/api/v1/iam/authorization/preview", expect.objectContaining({ body: expect.objectContaining({ valid_from: null, valid_until: "2026-10-15T02:30:45Z" }) })));
+});
 it("groups matching targets without merging descendant coverage or different object IDs", async () => {
   const binding = { ...record, kind: "binding", role_id: 1, target_type: "department", person_id: null, department_id: 2 };
   get.mockResolvedValue(ok({ ...base,

@@ -1,4 +1,5 @@
-import { DatePicker, Descriptions, Form, Input, InputNumber, Select } from "antd";
+import { Descriptions, Form, Input, InputNumber, Select } from "antd";
+import { DateInput, DatePicker } from "@mmos/ui";
 import dayjs from "dayjs";
 import utc from "dayjs/plugin/utc";
 import timezone from "dayjs/plugin/timezone";
@@ -54,6 +55,8 @@ export function FieldInputs({ fields, compact = false }: { fields: Field[]; comp
         <Input.TextArea autoSize={compact ? { minRows: 2 } : undefined} rows={compact ? undefined : 3} maxLength={field.max} />
       ) : field.kind === "datetime" ? (
         <DeadlinePicker />
+      ) : field.kind === "date" ? (
+        <DateInput />
       ) : field.kind === "number" ? (
         <InputNumber min={1} max={2147483647} precision={0} />
       ) : field.kind === "bool" ? (
@@ -73,11 +76,10 @@ export function FieldInputs({ fields, compact = false }: { fields: Field[]; comp
             { value: "INACTIVE", label: "停用" },
           ]}
         />
-      ) : compact && field.kind !== "date" && field.kind !== "url" ? (
+      ) : compact && field.kind !== "url" ? (
         <Input.TextArea autoSize={{ minRows: 1 }} maxLength={field.max} />
       ) : (
         <Input
-          type={field.kind === "date" ? "date" : "text"}
           maxLength={field.max}
         />
       )}

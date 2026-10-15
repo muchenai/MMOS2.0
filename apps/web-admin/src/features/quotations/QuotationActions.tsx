@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { Alert, Button, Form, Input, Select, Space, Typography } from "antd";
+import { DatePicker } from "@mmos/ui";
+import dayjs, { type Dayjs } from "dayjs";
 import { ControlledFileUpload } from "../../shared/components/ControlledFileUpload";
 import type { Schema } from "../projects/api";
 import { useMutation } from "../projects/useResource";
@@ -27,7 +29,7 @@ export function QuotationActions({ quote, onChanged, onDenied, submitReview }: {
         aidp_project_id: values.aidp_project_id?.trim() || "",
         aidp_subproject_id: values.aidp_subproject_id?.trim() || "",
         signing_confirmation_result: values.signing_confirmation_result,
-        // datetime-local is explicitly labelled Beijing time, independent of device timezone.
+        // The form stores Beijing wall time, independent of device timezone.
         signing_confirmed_at: `${values.signing_confirmed_at?.length === 16 ? `${values.signing_confirmed_at}:00` : values.signing_confirmed_at}+08:00`,
         signing_file_id: values.signing_file_id,
       });
@@ -49,7 +51,12 @@ export function QuotationActions({ quote, onChanged, onDenied, submitReview }: {
           { required: true, message: "请选择确认结果" },
           { validator: (_, value: string | undefined) => !value || value === "CONFIRMED" ? Promise.resolve() : Promise.reject(new Error("仅已确认签单的报价可以通过")) },
         ]}><Select placeholder="请选择" options={[{ value: "CONFIRMED", label: "已确认" }, { value: "NOT_CONFIRMED", label: "未确认" }]} /></Form.Item>
-        <Form.Item label="确认时间（北京时间）" name="signing_confirmed_at" rules={[{ required: true, message: "请填写确认时间" }]}><Input type="datetime-local" step={60} /></Form.Item>
+        <Form.Item label="确认时间（北京时间）" name="signing_confirmed_at"
+          getValueProps={(value: string | null | undefined) => ({ value: value ? dayjs(value) : null })}
+          getValueFromEvent={(value: Dayjs | null) => value?.format("YYYY-MM-DDTHH:mm") ?? null}
+          rules={[{ required: true, message: "请填写确认时间" }]}>
+          <DatePicker format="YYYY-MM-DD HH:mm" showTime={{ format: "HH:mm" }} placeholder="请选择确认时间" />
+        </Form.Item>
         <Form.Item className="quotation-review-wide" label="签单凭证" name="signing_file_id" validateTrigger="onChange" rules={[{ required: true, message: "请上传签单凭证" }]} extra="上传一份真实凭证：图片不超过 2MB，PDF、DOCX、XLSX 不超过 20MB。">
           <ControlledFileUpload projectId={quote.project_id} purpose="SIGNING" value={null} onChange={() => {}} disabled={mutation.pending} onPendingChange={setUploading} />
         </Form.Item>

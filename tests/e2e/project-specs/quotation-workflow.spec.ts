@@ -217,7 +217,10 @@ test("signing-required quotation validates review fields, uploads real proof and
     await expect(panel.getByText("仅已确认签单的报价可以通过", { exact: true })).toBeVisible();
     await panel.getByLabel("确认结果", { exact: true }).click();
     await page.locator(".ant-select-dropdown:visible").getByText("已确认", { exact: true }).click();
-    await panel.getByLabel("确认时间（北京时间）", { exact: true }).fill("2026-10-14T10:30");
+    const confirmedAt = panel.getByLabel("确认时间（北京时间）", { exact: true });
+    await confirmedAt.fill("2026-10-14 10:30");
+    await confirmedAt.press("Enter");
+    await confirmedAt.press("Tab");
     const uploaded = page.waitForResponse(response => new URL(response.url()).pathname === "/api/v1/integrations/files" && response.request().method() === "POST");
     await panel.getByLabel("上传受控文件").setInputFiles({ name: "signing.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGP8//8/AwMDEwMYAAAkBgMBXaJOiAAAAABJRU5ErkJggg==", "base64") });
     const upload = await uploaded;
@@ -235,7 +238,7 @@ test("signing-required quotation validates review fields, uploads real proof and
     await page.setViewportSize({ width: 1200, height: 1000 });
     await expect.poll(async () => {
       const resultBounds = await panel.locator(".ant-select").boundingBox();
-      const dateBounds = await panel.getByLabel("确认时间（北京时间）", { exact: true }).boundingBox();
+      const dateBounds = await panel.locator(".mmos-date-picker").boundingBox();
       return !!resultBounds && !!dateBounds
         && dateBounds.y >= resultBounds.y + resultBounds.height
         && Math.abs(dateBounds.width - resultBounds.width) <= 1;
@@ -249,6 +252,20 @@ test("signing-required quotation validates review fields, uploads real proof and
       expect(bounds!.x).toBeGreaterThanOrEqual(0);
       expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(390);
     }
+    await confirmedAt.scrollIntoViewIfNeeded();
+    await confirmedAt.locator("..").locator("..").click({ position: { x: 4, y: 17 } });
+    const timeCalendar = page.locator(".mmos-calendar-popup:visible");
+    await expect(timeCalendar).toBeVisible();
+    await expect(timeCalendar).not.toHaveClass(/-(?:appear|enter)-active/);
+    await expect(timeCalendar.getByRole("button", { name: /^确\s*定$/ })).toBeVisible();
+    await expect.poll(async () => {
+      const bounds = await timeCalendar.boundingBox();
+      return !!bounds && bounds.x >= 0 && bounds.x + bounds.width <= 390
+        && bounds.y >= 0 && bounds.y + bounds.height <= 844;
+    }).toBe(true);
+    await page.screenshot({ path: resolve(captures, "signing-calendar-mobile.png"), animations: "disabled" });
+    await confirmedAt.press("Escape");
+    await expect(timeCalendar).toHaveCount(0);
     await page.screenshot({ path: resolve(captures, "signing-review-mobile.png"), fullPage: true });
     await page.setViewportSize({ width: 1440, height: 1100 });
     const reviewed = page.waitForResponse(response => new URL(response.url()).pathname === `${base}quotations/${quote.quote_id}/review` && response.request().method() === "POST");

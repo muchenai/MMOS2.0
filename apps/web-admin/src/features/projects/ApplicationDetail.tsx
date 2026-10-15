@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { Alert, Button, Descriptions, Form, Input, Modal, Popconfirm, Select, Space, Typography } from "antd";
 import { securityOptions } from "./fieldDefinitions";
-import { ObjectDetailPage } from "@mmos/ui";
+import { DateInput, ObjectDetailPage } from "@mmos/ui";
 import { api, type Schema, type OptionKind, type Query } from "./api";
 import { refreshTodos } from "../todos/api";
 import { RemoteSelect } from "./RemoteSelect";
@@ -135,7 +135,11 @@ export function ApplicationDetail({ id, navigate }: { id: number; navigate: (pat
           {textFields.slice(2, 4).map(({ name, label, required }) => (
             <Form.Item key={name} name={name} label={label} rules={required ? [{ required: true, whitespace: true, message: `请填写${label}` }] : undefined}><Input /></Form.Item>
           ))}
-          <Form.Item name="start_date" label="起始日期" rules={[{ required: true, message: "请选择起始日期" }]}><Input type="date" /></Form.Item>
+          <Form.Item name="start_date" label="起始日期"
+            rules={[{ required: true, message: "请选择起始日期" }]}
+          >
+            <DateInput className="application-start-date" placeholder="请选择起始日期" allowClear showNow />
+          </Form.Item>
           {textFields.slice(4, 6).map(({ name, label, required }) => (
             <Form.Item key={name} name={name} label={label} rules={name === "security_level" ? [{ validator: (_, value) => !value || securityOptions.some((option) => option.value === value) ? Promise.resolve() : Promise.reject(new Error("请选择 L1、L2、L3 或 L4")) }] : required ? [{ required: true, whitespace: true }] : undefined}>{name === "security_level" ? <Select allowClear options={securityOptions} placeholder="请选择密级" /> : <Input />}</Form.Item>
           ))}

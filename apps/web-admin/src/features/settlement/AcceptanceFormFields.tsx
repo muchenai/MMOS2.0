@@ -1,9 +1,9 @@
-import { Col, DatePicker, Form, Input, Row, Select } from "antd";
+import { Col, Form, Input, Row, Select } from "antd";
+import { DateRangePicker } from "@mmos/ui";
 import type { Dayjs } from "dayjs";
 import type { RefObject } from "react";
 import { safeLink } from "../projects/fieldDefinitions";
 import { ControlledFileUpload } from "../../shared/components/ControlledFileUpload";
-import "./acceptance-form.css";
 
 export type AcceptanceFields = {
   acceptance_type?: "STAGE" | "FINAL";
@@ -35,7 +35,7 @@ export function AcceptanceFormFields(props: Props) {
       <Select placeholder="阶段验收或最终验收" options={[{ value: "STAGE", label: "阶段验收" }, { value: "FINAL", label: "最终验收" }]} />
     </Form.Item></Col>
     <Col xs={24} md={12}><Form.Item name="period" label="本批数据起止时间" required rules={[{ validator: (_, value: AcceptanceFields["period"]) => !props.requireSubmit.current || (value?.[0]?.isValid() && value[1]?.isValid()) ? Promise.resolve() : Promise.reject(new Error("请填写本批数据起止时间")) }]}>
-      <DatePicker.RangePicker classNames={{ popup: { root: "acceptance-period-popup" } }} style={{ width: "100%" }} placeholder={["开始日期", "结束日期"]} format="YYYY-MM-DD" allowEmpty={[true, true]} />
+      <DateRangePicker allowEmpty={[true, true]} />
     </Form.Item></Col>
     <Col xs={24} md={12}><Form.Item name="quantity_description" label="验收数据量" required rules={[{ validator: (_, value: string | undefined) => !props.requireSubmit.current || value?.trim() ? Promise.resolve() : Promise.reject(new Error("请填写验收数据量")) }]}>
       <Input.TextArea placeholder="必填，例如：1000 条" autoSize={{ minRows: 1 }} maxLength={2000} />

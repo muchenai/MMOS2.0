@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import dayjs from "dayjs";
-import { Alert, Button, Checkbox, DatePicker, Form, Input, Modal, Radio, Select, Space, Switch, Table, TreeSelect, Typography } from "antd";
+import { Alert, Button, Checkbox, Form, Input, Modal, Radio, Select, Space, Switch, Table, TreeSelect, Typography } from "antd";
+import { DatePicker } from "@mmos/ui";
 import type { Schema } from "../projects/api";
 import { useMutation } from "../projects/useResource";
 import { type Change, type Scope, type State, changeInput, permissionApi, scopeLabels } from "./api";

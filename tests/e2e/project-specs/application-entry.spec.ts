@@ -62,7 +62,37 @@ for (const role of ["pm1", "pmo"]) test(`application entry selects a requirement
     expect(application.status).toBe("EDITING");
     expect(application.project_id).toBeNull();
     expect((await (await actor.request.get(`${base}requirements/${draft.id}`)).json()).status).toBe("CLAIMING");
-    await page.getByLabel("起始日期", { exact: true }).fill("2026-10-13");
+    const startDate = page.getByLabel("起始日期", { exact: true });
+    await startDate.fill("2026-10-13");
+    await startDate.press("Enter");
+    await expect(startDate).toHaveValue("2026-10-13");
+    // Click the field's left padding, not the calendar icon or text input.
+    const picker = page.locator(".application-start-date");
+    await picker.click({ position: { x: 4, y: 17 } });
+    const calendar = page.locator(".ant-picker-dropdown:visible");
+    await expect(calendar).toBeVisible();
+    await expect(calendar.getByText("今天", { exact: true })).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath("application-start-date-desktop.png"), animations: "disabled" });
+    await startDate.press("Escape");
+    await expect(calendar).toHaveCount(0);
+    await page.setViewportSize({ width: 375, height: 844 });
+    await startDate.scrollIntoViewIfNeeded();
+    await picker.click({ position: { x: 4, y: 17 } });
+    await expect(calendar).toBeVisible();
+    await expect.poll(async () => {
+      const bounds = await calendar.boundingBox();
+      return bounds ? Math.ceil(bounds.x + bounds.width) : Number.POSITIVE_INFINITY;
+    }).toBeLessThanOrEqual(375);
+    const popupBounds = await calendar.boundingBox();
+    expect(popupBounds).not.toBeNull();
+    expect(popupBounds!.x).toBeGreaterThanOrEqual(0);
+    expect(popupBounds!.x + popupBounds!.width).toBeLessThanOrEqual(375);
+    expect(popupBounds!.y).toBeGreaterThanOrEqual(0);
+    expect(popupBounds!.y + popupBounds!.height).toBeLessThanOrEqual(844);
+    await page.screenshot({ path: testInfo.outputPath("application-start-date-mobile.png"), animations: "disabled" });
+    await calendar.locator('[title="2026-10-13"]').click();
+    await expect(startDate).toHaveValue("2026-10-13");
+    await page.setViewportSize({ width: 1440, height: 1000 });
     if (granular) {
       await page.getByRole("button", { name: "保存并继续", exact: true }).click();
       await expect(page.getByRole("button", { name: role === "pm1" ? "提交审核" : "确认立项", exact: true })).toBeVisible();
@@ -71,6 +101,7 @@ for (const role of ["pm1", "pmo"]) test(`application entry selects a requirement
     await clickSubmit();
     expect((await submitted).status()).toBe(200);
     application = await (await actor.request.get(`${base}applications/${id}`)).json();
+    expect(application.snapshot.start_date).toBe("2026-10-13");
     expect(application.status).toBe(role === "pm1" ? "SUBMITTED" : "APPROVED");
     if (role === "pm1") expect(application.project_id).toBeNull();
     else expect(application.project_id).toBeGreaterThan(0);

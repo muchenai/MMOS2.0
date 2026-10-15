@@ -1,8 +1,8 @@
 import { useCallback, useState } from "react";
 import { FileTextOutlined, FilterOutlined, SlidersOutlined } from "@ant-design/icons";
-import { Button, Checkbox, DatePicker, Input, Modal, Select, Table, Typography, type TableProps } from "antd";
+import { Button, Checkbox, Input, Modal, Select, Table, Typography, type TableProps } from "antd";
 import type { Dayjs } from "dayjs";
-import { EntityListPage, FilterPanel, ProjectNameCell, StageProgress, StageProgressLegend, ValueTag } from "@mmos/ui";
+import { DateRangePicker, EntityListPage, FilterPanel, ProjectNameCell, StageProgress, StageProgressLegend, ValueTag } from "@mmos/ui";
 import { projectStageItems } from "./projectStages";
 import { api, type Project } from "./api";
 import { EnumTag } from "../../shared/presentation/EnumTag";
@@ -154,7 +154,7 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
         <Select aria-label="回款进度筛选" placeholder="回款进度" allowClear style={{ width: 150 }} value={filters.receipt_status} onChange={(value) => updateFilter("receipt_status", value)} options={[{ value: "UNPAID", label: "未回款" }, { value: "PARTIAL", label: "部分回款" }, { value: "PAID", label: "已收齐" }]} />
         <Checkbox checked={filters.overdue_only ?? false} onChange={(e) => updateFilter("overdue_only", e.target.checked)}>存在逾期回款</Checkbox>
       </>}
-      <DatePicker.RangePicker aria-label="项目起止日期" value={dates} onChange={(value) => { setDates(value); setPage(1); }} />
+      <DateRangePicker aria-label="项目起止日期" value={dates} onChange={(value) => { setDates(value); setPage(1); }} />
       <Select aria-label="项目状态" placeholder="项目状态" allowClear options={statusOptions} value={filters.status} onChange={(value) => updateFilter("status", value)} style={{ minWidth: 150 }} />
       <ProjectFilterSelect kind="customer" label="客户" value={filters.customer} onChange={(value) => updateFilter("customer", value)} />
       <ProjectFilterSelect kind="pm" label="PM" value={filters.pm} onChange={(value) => updateFilter("pm", value)} />

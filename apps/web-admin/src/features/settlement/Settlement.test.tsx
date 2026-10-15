@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fillDateInput } from "../../test/dateInput";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AcceptanceActions } from "./AcceptanceActions";
 import { AcceptancePage } from "./AcceptancePage";
@@ -41,7 +42,7 @@ it("requires customer evidence and confirmation date before posting", async () =
   await waitFor(() => expect(screen.getByLabelText("客户确认凭证链接")).toHaveAttribute("aria-invalid", "true"));
   expect(post).not.toHaveBeenCalled();
   fireEvent.change(screen.getByLabelText("客户确认凭证链接"), { target: { value: "https://example.com/acceptance" } });
-  fireEvent.change(screen.getByLabelText("客户确认日期"), { target: { value: "2026-09-30" } });
+  fillDateInput(screen.getByLabelText("客户确认日期"), "2026-09-30");
   fireEvent.click(screen.getByRole("button", { name: "确 认" }));
   await waitFor(() => expect(changed).toHaveBeenCalledOnce());
   expect(post).toHaveBeenCalledWith(expect.stringContaining("/confirm"), expect.objectContaining({ body: { version: 4, accepted: true, evidence_url: "https://example.com/acceptance", confirmed_on: "2026-09-30", reason: "" } }));

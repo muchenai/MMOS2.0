@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fillDateInput } from "../../test/dateInput";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
 import { App } from "../../app/App";
@@ -381,7 +382,7 @@ it.each([
   fireEvent.change(screen.getByLabelText("说明 / 退回原因"), { target: { value: "撤权测试" } });
   if (flag === "can_confirm") {
     fireEvent.change(screen.getByLabelText("客户确认凭证链接"), { target: { value: "https://example.com/confirmation" } });
-    fireEvent.change(screen.getByLabelText("客户确认日期"), { target: { value: "2026-10-08" } });
+    fillDateInput(screen.getByLabelText("客户确认日期"), "2026-10-08");
   }
   const submit = screen.getByRole("button", { name: /^确\s*认$/ });
   app.refresh({ ...operations, [operation]: false });

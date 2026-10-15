@@ -1,6 +1,7 @@
 import { applicationFixture } from "../../test/fixtures";
 import { quotationFixture } from "../../test/quotationFixture";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fillDateInput } from "../../test/dateInput";
 import { beforeEach, expect, it, vi } from "vitest";
 import TodoPage from "./TodoPage";
 import type { Schema } from "../projects/api";
@@ -120,10 +121,13 @@ it("shows a quotation snapshot attachment as a read-only association", async () 
   expect(screen.queryByRole("link", { name: "查看测算表" })).not.toBeInTheDocument();
 });
 
-it("routes V2 acceptance approval through the unified todo", async () => {
+it.each([false, true])("routes V2 acceptance approval and date-only adjustments through the unified todo (adjust=%s)", async (adjust) => {
   get.mockResolvedValue(ok({ ...task, type: "PROJECT_ACCEPTANCE", project_id: 12, acceptance_id: 30, submitted_snapshot: { title: "十月验收", acceptance_no: "2610000001", amount: "0.00" }, acceptance: { acceptance_id: 30, version: 4, workflow_version: 2, revisions: [], period_start: "2026-10-01", period_end: "2026-10-07", evidence_file_id: 31, can_approve: true, can_return: true } }));
   render(<TodoPage path="/todos/5" navigate={vi.fn()} />);
   expect(await screen.findByText("2610000001")).toBeInTheDocument();
+  if (adjust) {
+    fillDateInput(screen.getByLabelText("审核调整结束日期"), "2026-10-09");
+  }
   fireEvent.click(screen.getByRole("button", { name: "通过验收" }));
-  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/approvals/todos/{task_id}/review", expect.objectContaining({ body: { version: 4, decision: "APPROVE", reason: "" } })));
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/approvals/todos/{task_id}/review", expect.objectContaining({ body: { version: 4, decision: "APPROVE", reason: "", ...(adjust ? { period_start: "2026-10-01", period_end: "2026-10-09" } : {}) } })));
 });

@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fillDateInput } from "../../test/dateInput";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
 import { useState } from "react";
@@ -311,7 +312,7 @@ it("uploads a genuine signing file and submits confirmed Beijing time without op
   await open();
   fireEvent.mouseDown(await screen.findByLabelText("确认结果"));
   fireEvent.click(await screen.findByText("已确认"));
-  fireEvent.change(screen.getByLabelText("确认时间（北京时间）"), { target: { value: "2026-10-14T10:30" } });
+  fillDateInput(screen.getByLabelText("确认时间（北京时间）"), "2026-10-14 10:30");
   fireEvent.change(screen.getByLabelText("上传受控文件"), { target: { files: [new File(["pdf"], "签单.pdf")] } });
   expect(await screen.findByRole("link", { name: "签单.pdf" })).toHaveAttribute("href", "/api/v1/integrations/files/73/download");
   fireEvent.click(screen.getByRole("button", { name: "通过报价" }));

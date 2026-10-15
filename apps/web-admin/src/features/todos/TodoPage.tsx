@@ -1,7 +1,7 @@
 import { personName } from "../../shared/presentation/personName";
 import { useCallback, useState } from "react";
 import { Alert, Button, Form, Input, Space, Table, Tabs } from "antd";
-import { EntityListPage, ReviewWorkspace, PageState, ValueTag } from "@mmos/ui";
+import { DateInput, EntityListPage, ReviewWorkspace, PageState, ValueTag } from "@mmos/ui";
 import { ResourceState } from "../projects/ResourceState";
 import { useMutation, useResource } from "../projects/useResource";
 import { todoApi, refreshTodos, type TodoTab } from "./api";
@@ -61,7 +61,7 @@ function AcceptanceTodo({ task, navigate, reload, deny }: { task: Schema["Accept
       {task.can_review && (task.acceptance.can_approve || task.acceptance.can_return) ? <>
         <h2>验收审核</h2>
         <Form form={form} layout="vertical" initialValues={{ period_start: task.acceptance.period_start || "", period_end: task.acceptance.period_end || "" }} disabled={mutation.pending}>
-          <div className="review-period"><Form.Item name="period_start" label="审核调整开始日期"><Input type="date" /></Form.Item><Form.Item name="period_end" label="审核调整结束日期"><Input type="date" /></Form.Item></div>
+          <div className="review-period"><Form.Item name="period_start" label="审核调整开始日期"><DateInput /></Form.Item><Form.Item name="period_end" label="审核调整结束日期"><DateInput /></Form.Item></div>
           <Form.Item name="reason" label="处理原因" extra="退回时必填；修改周期时请说明原因。"><Input.TextArea rows={4} maxLength={1000} /></Form.Item>
           <Space wrap>{task.acceptance.can_approve && <Button type="primary" loading={mutation.pending} disabled={mutation.pending} onClick={() => review("APPROVE")}>通过验收</Button>}{task.acceptance.can_return && <Button danger loading={mutation.pending} disabled={mutation.pending} onClick={() => review("RETURN")}>退回验收</Button>}</Space>
         </Form>

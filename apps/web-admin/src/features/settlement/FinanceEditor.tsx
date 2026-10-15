@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Alert, Button, Form, Input, Modal, Space, Typography } from "antd";
+import { DateInput } from "@mmos/ui";
 import { useMutation } from "../projects/useResource";
 import { settlementApi, type Receipt } from "./api";
 import { ProjectSelect } from "./ProjectSelect";
@@ -38,8 +39,8 @@ export function FinanceEditor({ kind, receipt, allowed = true, canAllocate = fal
       {(mutation.error || validation) && <Alert type="error" title={validation || mutation.error?.message} />}
       <Form form={form} layout="vertical" onFinish={save}>
         {!receipt && <><Form.Item name="project_id" label="项目" rules={[{ required: true }]}>{fixedProjectId === undefined ? <ProjectSelect onChange={() => form.setFieldValue("allocations", [])} /> : <Input readOnly />}</Form.Item>
-          <Space align="start"><Form.Item name={isReceipt ? "reference" : "invoice_no"} label={isReceipt ? "收款流水号" : "发票号码"} rules={[{ required: true, whitespace: true }]}><Input maxLength={128} /></Form.Item>
-          <Form.Item name={isReceipt ? "received_on" : "issued_on"} label={isReceipt ? "收款日期" : "开票日期"} rules={[{ required: true }]}><Input type="date" /></Form.Item></Space>
+          <Space align="start" wrap><Form.Item name={isReceipt ? "reference" : "invoice_no"} label={isReceipt ? "收款流水号" : "发票号码"} rules={[{ required: true, whitespace: true }]}><Input maxLength={128} /></Form.Item>
+          <Form.Item name={isReceipt ? "received_on" : "issued_on"} label={isReceipt ? "收款日期" : "开票日期"} rules={[{ required: true }]}><DateInput /></Form.Item></Space>
           <Form.Item name="amount" label={isReceipt ? "收款金额（CNY）" : "发票金额（CNY）"} rules={moneyRules}><Input inputMode="decimal" /></Form.Item>
           <Form.Item name="evidence_url" label="凭证链接" rules={[{ required: true, whitespace: true }, { type: "url" }]}><Input maxLength={2000} /></Form.Item></>}
         {receipt && <Typography.Paragraph>可分配预收款：CNY {receipt.unallocated_amount}</Typography.Paragraph>}
@@ -47,8 +48,8 @@ export function FinanceEditor({ kind, receipt, allowed = true, canAllocate = fal
         {showAllocations && <Form.List name="allocations" rules={[{ validator: async (_, rows) => { if ((!isReceipt || receipt) && !rows?.length) throw new Error("请至少添加一条分配"); } }]}>{(fields, { add, remove }, { errors }) => <>
           {fields.map((field) => <div key={field.key} style={{ border: "1px solid #d9d9d9", padding: 12, marginBottom: 12 }}>
             <Form.Item name={[field.name, isReceipt ? "receivable_id" : "batch_id"]} label={isReceipt ? "应收款" : "验收批次"} rules={[{ required: true }]}>{projectId ? <SourceSelect onDenied={onDenied} key={projectId} projectId={projectId} receipt={isReceipt} /> : <Input disabled placeholder="先选择项目" />}</Form.Item>
-            <Space align="start"><Form.Item name={[field.name, "amount"]} label="本次分配金额（CNY）" rules={moneyRules}><Input inputMode="decimal" /></Form.Item>
-            {!isReceipt && <Form.Item name={[field.name, "due_date"]} label="到期日" rules={[{ required: true }]}><Input type="date" /></Form.Item>}<Button onClick={() => remove(field.name)}>移除</Button></Space>
+            <Space align="start" wrap><Form.Item name={[field.name, "amount"]} label="本次分配金额（CNY）" rules={moneyRules}><Input inputMode="decimal" /></Form.Item>
+            {!isReceipt && <Form.Item name={[field.name, "due_date"]} label="到期日" rules={[{ required: true }]}><DateInput /></Form.Item>}<Button onClick={() => remove(field.name)}>移除</Button></Space>
           </div>)}<Form.ErrorList errors={errors} /><Button disabled={!projectId || fields.length >= 100} onClick={() => add()}>添加分配</Button>
         </>}</Form.List>}
       </Form>

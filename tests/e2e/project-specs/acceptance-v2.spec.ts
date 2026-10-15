@@ -83,12 +83,17 @@ test("paused final acceptance completes delivery while existing stages continue 
     await dialog.getByPlaceholder("结束日期", { exact: true }).press("Enter");
     await dialog.getByLabel("验收数据量", { exact: true }).fill("1000条");
     await page.setViewportSize({ width: 390, height: 844 });
-    await dialog.getByPlaceholder("开始日期", { exact: true }).click();
-    const calendar = page.locator(".acceptance-period-popup:visible");
+    await dialog.getByPlaceholder("开始日期", { exact: true }).scrollIntoViewIfNeeded();
+    await dialog.locator(".mmos-date-range-picker").click({ position: { x: 4, y: 17 } });
+    const calendar = page.locator(".mmos-date-range-popup:visible");
     await expect(calendar).toBeVisible();
-    const calendarBounds = await calendar.boundingBox();
-    expect(calendarBounds!.x).toBeGreaterThanOrEqual(0);
-    expect(calendarBounds!.x + calendarBounds!.width).toBeLessThanOrEqual(390);
+    await expect(calendar).not.toHaveClass(/-(?:appear|enter)-active/);
+    await expect.poll(async () => {
+      const bounds = await calendar.boundingBox();
+      return !!bounds && bounds.x >= 0 && bounds.x + bounds.width <= 390
+        && bounds.y >= 0 && bounds.y + bounds.height <= 844;
+    }).toBe(true);
+    await page.screenshot({ path: resolve(captures, "acceptance-calendar-mobile.png"), animations: "disabled" });
     await dialog.getByPlaceholder("开始日期", { exact: true }).press("Escape");
     await expect(calendar).toHaveCount(0);
     const bounds = await dialog.boundingBox();
