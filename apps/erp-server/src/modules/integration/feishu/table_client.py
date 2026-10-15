@@ -3,10 +3,10 @@
 from urllib.parse import quote
 
 import httpx
-from django.conf import settings
 from django.views.decorators.debug import sensitive_variables
 
 from ..dto.project_tables import ProjectTableSourceError
+from .apps import business_app
 from .oauth_client import TENANT_TOKEN_URL, FeishuOAuthClient, identifier, object_field
 
 
@@ -33,6 +33,7 @@ class FeishuTableClient:
         from .oauth_client import FeishuError
 
         try:
+            app = business_app("project").require_credentials()
             with httpx.Client(
                 timeout=15, follow_redirects=False, transport=self.transport
             ) as client:
@@ -41,8 +42,8 @@ class FeishuTableClient:
                     "POST",
                     TENANT_TOKEN_URL,
                     json={
-                        "app_id": settings.FEISHU_CLIENT_ID,
-                        "app_secret": settings.FEISHU_CLIENT_SECRET,
+                        "app_id": app.app_id,
+                        "app_secret": app.app_secret,
                     },
                 )
                 token = identifier(body, "tenant_access_token", 4096)
@@ -56,6 +57,8 @@ class FeishuTableClient:
                 return object_field(body, "data")
         except FeishuError as exc:
             code = str(exc)
+            if code == "feishu_app_not_configured":
+                code = "feishu_unavailable"
             if code not in {
                 "feishu_unavailable",
                 "feishu_rejected",

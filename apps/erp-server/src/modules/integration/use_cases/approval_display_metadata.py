@@ -124,7 +124,7 @@ def enrich_approval_display(event_id, *, client=None):
         projection.lease_until = lease
         projection.save()
     try:
-        payload = (client or FeishuApprovalClient()).fetch_display_metadata(
+        payload = (client or FeishuApprovalClient(app_id=event.app_id)).fetch_display_metadata(
             event.instance_code, event.approval_code
         )
         detail = payload.instance

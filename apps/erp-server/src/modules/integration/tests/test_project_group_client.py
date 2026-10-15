@@ -10,14 +10,27 @@ from modules.integration.feishu.project_group_client import (
 )
 
 
+@pytest.fixture(autouse=True)
+def explicit_apps(settings):
+    settings.FEISHU_CLIENT_ID, settings.FEISHU_CLIENT_SECRET = "login-app", "login-secret"
+    settings.FEISHU_HR_APP_ID, settings.FEISHU_HR_APP_SECRET = "hr-app", "hr-secret"
+    settings.FEISHU_PROJECT_APP_ID, settings.FEISHU_PROJECT_APP_SECRET = (
+        "project-app",
+        "project-secret",
+    )
+
+
 def test_wire_protocol_uses_stable_uuid_bot_owner_complete_untruncated_name(settings):
-    settings.FEISHU_CLIENT_ID, settings.FEISHU_CLIENT_SECRET = "app", "fake"
     request_id, name = str(uuid4()), "完整客户" * 25 + " · 主项目 · CODE"
     calls = []
 
     def transport(request):
         calls.append(request)
         if request.url.path.endswith("/internal"):
+            assert json.loads(request.content) == {
+                "app_id": "project-app",
+                "app_secret": "project-secret",
+            }
             return httpx.Response(200, json={"code": 0, "tenant_access_token": "fake"})
         assert request.method == "POST"
         assert str(request.url).startswith("https://open.feishu.cn/open-apis/im/v1/chats?")
@@ -36,6 +49,30 @@ def test_wire_protocol_uses_stable_uuid_bot_owner_complete_untruncated_name(sett
         client.create(request_id=request_id, name=name, open_ids=["ou_a", "ou_b"]) == "oc_created"
     )
     assert len(calls) == 2
+
+
+@pytest.mark.parametrize("missing", ["FEISHU_PROJECT_APP_ID", "FEISHU_PROJECT_APP_SECRET"])
+def test_missing_project_credentials_never_fall_back_or_call_http(settings, missing):
+    setattr(settings, missing, "")
+    calls = []
+
+    def transport(request):
+        calls.append(request)
+        return httpx.Response(
+            200,
+            json={
+                "code": 0,
+                "tenant_access_token": "fallback-token",
+                "data": {"chat_id": "oc_wrong"},
+            },
+        )
+
+    client = FeishuProjectGroupClient(httpx.MockTransport(transport))
+    with pytest.raises(GroupClientError) as error:
+        client.create(request_id=str(uuid4()), name="customer · project", open_ids=["ou_a"])
+    assert error.value.code == "configuration_invalid"
+    assert error.value.uncertain is False
+    assert calls == []
 
 
 @pytest.mark.parametrize(

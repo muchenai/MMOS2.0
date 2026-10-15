@@ -20,6 +20,7 @@ from modules.iam.services import (
 from modules.organization import services as organization
 
 from ..dto.project_groups import GroupConfigurationInput
+from ..feishu.apps import business_app
 from ..models import (
     FeishuPersonMapping,
     FeishuSyncConfig,
@@ -45,8 +46,11 @@ def require_configuration(actor):
 
 
 def trusted_sync(sync):
+    app = business_app("project")
     if (
-        sync.app_id != settings.FEISHU_CLIENT_ID
+        not app.app_id
+        or not app.app_secret
+        or sync.app_id != app.app_id
         or sync.tenant.status != "ACTIVE"
         or not sync.tenant.tenant_key
         or sync.tenant.tenant_key not in settings.FEISHU_ALLOWED_TENANT_KEYS
@@ -215,7 +219,7 @@ def capture_project_group_audience(
             ProjectGroupConfiguration.objects.filter(
                 enabled=True,
                 sync_config__company_id=company_id,
-                sync_config__app_id=settings.FEISHU_CLIENT_ID,
+                sync_config__app_id=business_app("project").app_id,
             ).select_related("sync_config__tenant")
         )
         if len(configs) != 1:

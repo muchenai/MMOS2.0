@@ -50,7 +50,12 @@ def require_integration_operation(
         )
         or not isinstance(app_id, str)
         or not app_id
-        or app_id != settings.FEISHU_CLIENT_ID
+        or app_id
+        != (
+            settings.FEISHU_HR_APP_ID
+            if settings.FEISHU_APPROVAL_APP_PROFILE == "hr"
+            else settings.FEISHU_CLIENT_ID
+        )
         or not isinstance(tenant_key, str)
         or not tenant_key
         or tenant_key not in settings.FEISHU_ALLOWED_TENANT_KEYS

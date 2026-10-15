@@ -4,10 +4,10 @@ import re
 from urllib.parse import quote
 
 import httpx
-from django.conf import settings
 from django.views.decorators.debug import sensitive_variables
 
-from .oauth_client import TENANT_TOKEN_URL
+from .apps import business_app
+from .oauth_client import TENANT_TOKEN_URL, FeishuError
 
 CHATS_URL = "https://open.feishu.cn/open-apis/im/v1/chats"
 
@@ -56,11 +56,15 @@ class FeishuProjectGroupClient:
 
     @sensitive_variables()
     def _headers(self, client):
+        try:
+            app = business_app("project").require_credentials()
+        except FeishuError:
+            raise GroupClientError("configuration_invalid") from None
         token = self._json(
             client,
             "POST",
             TENANT_TOKEN_URL,
-            json={"app_id": settings.FEISHU_CLIENT_ID, "app_secret": settings.FEISHU_CLIENT_SECRET},
+            json={"app_id": app.app_id, "app_secret": app.app_secret},
         ).get("tenant_access_token")
         if not isinstance(token, str) or not token or len(token) > 4096:
             raise GroupClientError("upstream_invalid")

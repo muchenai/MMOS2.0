@@ -6,11 +6,11 @@ from dataclasses import dataclass, field, replace
 from urllib.parse import quote
 
 import httpx
-from django.conf import settings
 from django.views.decorators.debug import sensitive_variables
 
 from .approval_controls import project_approval_controls
 from .approval_field_mapping import MAPPINGS
+from .apps import approval_app, approval_app_for_id
 from .oauth_client import TENANT_TOKEN_URL
 
 INSTANCE_URL = "https://open.feishu.cn/open-apis/approval/v4/instances/"
@@ -50,8 +50,9 @@ def _identifier(value):
 
 
 class FeishuApprovalClient:
-    def __init__(self, transport=None):
+    def __init__(self, transport=None, *, app_id=None):
         self.transport = transport
+        self.app = approval_app_for_id(app_id) if app_id is not None else approval_app()
 
     @sensitive_variables()
     def _json(self, client, method, url, **kwargs):
@@ -92,7 +93,7 @@ class FeishuApprovalClient:
     def _fetch_instance(self, instance_code, approval_code, *, display=False):
         instance_code, approval_code = _identifier(instance_code), _identifier(approval_code)
         mapping = next((m for m in MAPPINGS.values() if m.approval_code == approval_code), None)
-        if mapping is None or not settings.FEISHU_CLIENT_ID or not settings.FEISHU_CLIENT_SECRET:
+        if mapping is None or not self.app.app_id or not self.app.app_secret:
             raise ApprovalReadError("approval_read_not_configured")
         with httpx.Client(timeout=10, follow_redirects=False, transport=self.transport) as client:
             token = self._json(
@@ -100,8 +101,8 @@ class FeishuApprovalClient:
                 "POST",
                 TENANT_TOKEN_URL,
                 json={
-                    "app_id": settings.FEISHU_CLIENT_ID,
-                    "app_secret": settings.FEISHU_CLIENT_SECRET,
+                    "app_id": self.app.app_id,
+                    "app_secret": self.app.app_secret,
                 },
             ).get("tenant_access_token")
             if not isinstance(token, str) or not token or len(token) > 4096:

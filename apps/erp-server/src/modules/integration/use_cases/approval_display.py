@@ -120,7 +120,7 @@ def _with_erp_status(actor, rows):
         changes = (
             personnel_change_status_projection(actor)
             .filter(
-                source_event__config_id=OuterRef("config_id"),
+                source_event__tenant_id=OuterRef("tenant_id"),
                 source_event__instance_code=OuterRef("instance_code"),
                 source_event_id__in=_visible(actor).values("pk"),
             )
@@ -148,8 +148,9 @@ def approval_display_page(
 ):
     visible = _visible(actor)
     latest = (
-        visible.order_by("config_id", "instance_code", "-event_version", "-pk")
-        .distinct("config_id", "instance_code")
+        display_events()
+        .order_by("tenant_id", "instance_code", "-event_version", "-pk")
+        .distinct("tenant_id", "instance_code")
         .values("pk")
     )
     rows = visible.filter(pk__in=Subquery(latest)).order_by("-created_at", "-pk")

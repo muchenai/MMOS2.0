@@ -13,6 +13,7 @@ from django.conf import settings
 from django.db import close_old_connections, connections
 from django.views.decorators.debug import sensitive_variables
 
+from .apps import approval_app
 from .event_verifier import VerificationError, parse_approval_notification
 
 logger = logging.getLogger(__name__)
@@ -99,7 +100,7 @@ class _SdkOnlyDispatcher:
         # object keys. This is SDK protocol glue, never a public HTTP receive route.
         parse_approval_notification(
             body,
-            app_id=settings.FEISHU_CLIENT_ID,
+            app_id=approval_app().app_id,
             allowed_tenants=settings.FEISHU_ALLOWED_TENANT_KEYS,
             now=time.time(),
         )
@@ -131,8 +132,8 @@ def create_approval_client(receiver):
     from .approval_websocket_client import ApprovalWebsocketClient
 
     return ApprovalWebsocketClient(
-        settings.FEISHU_CLIENT_ID,
-        settings.FEISHU_CLIENT_SECRET,
+        approval_app().app_id,
+        approval_app().app_secret,
         log_level=lark.LogLevel.INFO,
         event_handler=build_dispatcher(receiver),
         auto_reconnect=True,

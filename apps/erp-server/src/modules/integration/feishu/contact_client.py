@@ -1,7 +1,6 @@
 from urllib.parse import quote
 
 import httpx
-from django.conf import settings
 from django.views.decorators.debug import sensitive_variables
 
 from modules.integration.feishu.oauth_client import (
@@ -11,6 +10,8 @@ from modules.integration.feishu.oauth_client import (
     identifier,
     object_field,
 )
+
+from .apps import login_app
 
 SCOPES_URL = "https://open.feishu.cn/open-apis/contact/v3/scopes"
 DEPARTMENTS_URL = "https://open.feishu.cn/open-apis/contact/v3/departments/"
@@ -78,8 +79,9 @@ def detect_user_id_type(user_id: str) -> str:
 
 
 class FeishuContactClient:
-    def __init__(self, transport=None):
+    def __init__(self, transport=None, *, app=None):
         self.transport = transport
+        self.app = app or login_app()
 
     @sensitive_variables()
     def _json(self, client, method, url, **kwargs):
@@ -105,8 +107,8 @@ class FeishuContactClient:
                 "POST",
                 TENANT_TOKEN_URL,
                 json={
-                    "app_id": settings.FEISHU_CLIENT_ID,
-                    "app_secret": settings.FEISHU_CLIENT_SECRET,
+                    "app_id": self.app.app_id,
+                    "app_secret": self.app.app_secret,
                 },
             )
             headers = {"Authorization": f"Bearer {identifier(token, 'tenant_access_token', 4096)}"}
@@ -152,6 +154,54 @@ class FeishuContactClient:
             if not isinstance(page_token, str) or not page_token or page_token in seen:
                 raise FeishuError("snapshot_incomplete")
             seen.add(page_token)
+
+    @sensitive_variables()
+    def fetch_contacts_by_user_ids(self, user_ids):
+        """只读取明确的稳定 ID，严格校验完整覆盖；不按姓名或缺失结果猜测。"""
+        user_ids = _id_list(user_ids)
+        if len(user_ids) != len(set(user_ids)) or any(
+            value.startswith(("ou_", "on_")) for value in user_ids
+        ):
+            raise FeishuError("identity_conflict")
+        if not user_ids:
+            return {}
+        with httpx.Client(timeout=10, follow_redirects=False, transport=self.transport) as client:
+            token = self._json(
+                client,
+                "POST",
+                TENANT_TOKEN_URL,
+                json={
+                    "app_id": self.app.app_id,
+                    "app_secret": self.app.app_secret,
+                },
+            )
+            headers = {"Authorization": f"Bearer {identifier(token, 'tenant_access_token', 4096)}"}
+            results = {}
+            for offset in range(0, len(user_ids), 50):
+                requested = user_ids[offset : offset + 50]
+                body = self._json(
+                    client,
+                    "GET",
+                    BATCH_USERS_URL,
+                    headers=headers,
+                    params={"user_id_type": "user_id", "user_ids": requested},
+                )
+                data = object_field(body, "data")
+                items = data.get("items")
+                if not isinstance(items, list):
+                    raise FeishuError("snapshot_incomplete")
+                received = [identifier(item, "user_id") for item in items]
+                if len(received) != len(set(received)) or set(received) != set(requested):
+                    raise FeishuError("snapshot_incomplete")
+                for item in items:
+                    key = identifier(item, "user_id")
+                    results[key] = {
+                        "user_id": key,
+                        "open_id": identifier(item, "open_id"),
+                        "employee_no": identifier(item, "employee_no", 64),
+                        "union_id": identifier(item, "union_id", required=False),
+                    }
+            return results
 
     def _scope_ids(self, client, headers):
         departments, users, groups = [], [], []
@@ -218,8 +268,8 @@ class FeishuContactClient:
                 "POST",
                 TENANT_TOKEN_URL,
                 json={
-                    "app_id": settings.FEISHU_CLIENT_ID,
-                    "app_secret": settings.FEISHU_CLIENT_SECRET,
+                    "app_id": self.app.app_id,
+                    "app_secret": self.app.app_secret,
                 },
             )
             headers = {"Authorization": f"Bearer {identifier(token, 'tenant_access_token', 4096)}"}
@@ -292,8 +342,8 @@ class FeishuContactClient:
                 "POST",
                 TENANT_TOKEN_URL,
                 json={
-                    "app_id": settings.FEISHU_CLIENT_ID,
-                    "app_secret": settings.FEISHU_CLIENT_SECRET,
+                    "app_id": self.app.app_id,
+                    "app_secret": self.app.app_secret,
                 },
             )
             headers = {"Authorization": f"Bearer {identifier(token, 'tenant_access_token', 4096)}"}

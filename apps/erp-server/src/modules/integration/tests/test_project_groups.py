@@ -22,6 +22,9 @@ def group_fixture(review_fixture, settings, monkeypatch):
     f = review_fixture
     grant_operation(f.person, "annotation.view_project", "self")
     settings.FEISHU_PROJECT_GROUPS_ENABLED = True
+    # The same-app fixture is deliberate; distinct business apps are exercised below.
+    settings.FEISHU_PROJECT_APP_ID = "granular-tests"
+    settings.FEISHU_PROJECT_APP_SECRET = "synthetic-project-secret"
     company = attach_company_fixture(f.person)
     attach_company_fixture(f.pa_person)
     attach_company_fixture(f.reviewer_person)
@@ -284,7 +287,91 @@ def test_current_revocations_fail_without_http(group_fixture, settings, fault):
     elif fault == "tenant":
         settings.FEISHU_ALLOWED_TENANT_KEYS = []
     else:
-        settings.FEISHU_CLIENT_ID = "other-app"
+        settings.FEISHU_PROJECT_APP_ID = "other-app"
+    assert services.execute_project_group_creation(row.pk) == "FAILED"
+    assert not f.calls
+
+
+def test_distinct_project_app_sync_works_without_login_or_hr_identity_reuse(
+    group_fixture, settings
+):
+    import json
+
+    f = group_fixture
+    settings.FEISHU_PROJECT_APP_ID = "distinct-project-app"
+    settings.FEISHU_HR_APP_ID = "distinct-hr-app"
+    settings.FEISHU_HR_APP_SECRET = "synthetic-hr-secret"
+    f.sync.app_id = "distinct-project-app"
+    f.sync.save(update_fields=["app_id"])
+    FeishuPersonMapping.objects.filter(app_id="granular-tests").update(
+        app_id="distinct-project-app"
+    )
+    configs = services.project_group_configurations(f.reviewer)
+    assert len(configs) == 1
+    assert configs[0]["app_id"] == "distinct-project-app"
+    row = approved_request(f)
+    assert row.snapshot["audience"]["app_id"] == "distinct-project-app"
+    assert services.execute_project_group_creation(row.pk) == "SUCCEEDED"
+    token_requests = [r for r in f.calls if r.url.path.endswith("/internal")]
+    assert token_requests
+    assert all(
+        json.loads(r.content)
+        == {"app_id": "distinct-project-app", "app_secret": "synthetic-project-secret"}
+        for r in token_requests
+    )
+
+
+@pytest.mark.parametrize("fault", ["login_only", "missing_id", "missing_secret"])
+def test_unavailable_project_app_config_is_controlled_and_never_posts(
+    group_fixture, settings, fault
+):
+    from django.test import Client
+    from ninja.errors import HttpError
+
+    from modules.iam.models import FeishuIdentity
+
+    f = group_fixture
+    if fault == "login_only":
+        settings.FEISHU_PROJECT_APP_ID = "different-project-app"
+    elif fault == "missing_id":
+        settings.FEISHU_PROJECT_APP_ID = ""
+    else:
+        settings.FEISHU_PROJECT_APP_SECRET = ""
+    assert services.project_group_configurations(f.reviewer) == []
+    with pytest.raises(HttpError) as error:
+        services.project_group_configuration_options(f.reviewer, f.sync.pk)
+    assert error.value.status_code == 422
+    client = Client()
+    client.force_login(f.reviewer)
+    session = client.session
+    session["iam_identity_id"] = FeishuIdentity.objects.get(user=f.reviewer).pk
+    session["iam_auth_version"] = f.reviewer.auth_version
+    session.save()
+    response = client.get(f"/api/v1/integrations/project-groups/configurations/{f.sync.pk}/options")
+    assert response.status_code == 422, response.content
+    row = approved_request(f)
+    assert services.execute_project_group_creation(row.pk) == "FAILED"
+    assert not f.calls
+
+
+def test_project_secret_removal_invalidates_frozen_audience_before_http(group_fixture, settings):
+    f = group_fixture
+    row = approved_request(f)
+    settings.FEISHU_PROJECT_APP_SECRET = ""
+    assert services.execute_project_group_creation(row.pk) == "FAILED"
+    row.refresh_from_db()
+    assert row.reason_code == "configuration_invalid"
+    assert row.attempt_started_at is None
+    assert not f.calls
+
+
+def test_login_only_person_mapping_cannot_supply_project_open_ids(group_fixture, settings):
+    f = group_fixture
+    settings.FEISHU_PROJECT_APP_ID = "distinct-project-app"
+    f.sync.app_id = "distinct-project-app"
+    f.sync.save(update_fields=["app_id"])
+    row = approved_request(f)
+    assert row.snapshot["audience"]["error"] == "identity_invalid"
     assert services.execute_project_group_creation(row.pk) == "FAILED"
     assert not f.calls
 

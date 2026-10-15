@@ -36,6 +36,11 @@ def respond(request):
     endpoint = request.url.path
     prefix = f"/open-apis/bitable/v1/apps/{DOCUMENT}/tables"
     if endpoint == "/open-apis/auth/v3/tenant_access_token/internal" and request.method == "POST":
+        if json.loads(request.content) != {
+            "app_id": "synthetic-project-e2e",
+            "app_secret": "synthetic-not-a-real-secret",
+        }:
+            raise RuntimeError("Non-synthetic project table credentials")
         return httpx.Response(
             200,
             json={

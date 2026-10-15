@@ -19,6 +19,9 @@ CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"
 FEISHU_SSO_ENABLED = True
 FEISHU_CLIENT_ID = "synthetic-project-e2e"
 FEISHU_CLIENT_SECRET = "synthetic-not-a-real-secret"
+# Deliberate same-app fixture: business credentials must still be explicit.
+FEISHU_PROJECT_APP_ID = "synthetic-project-e2e"
+FEISHU_PROJECT_APP_SECRET = "synthetic-not-a-real-secret"
 FEISHU_ALLOWED_TENANT_KEYS = ["synthetic-project-tenant"]
 FEISHU_REDIRECT_URI = E2E_ORIGIN + "/api/v1/iam/feishu/callback"
 STORAGES = {
