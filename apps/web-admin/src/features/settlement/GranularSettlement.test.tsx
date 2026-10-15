@@ -33,6 +33,7 @@ const batch: Acceptance = {
   can_confirm: false, can_customer_return: false, can_void: false, can_view_history: false,
 };
 const receipt: Receipt = {
+  source_kind: "BANK_RECEIPT",
   id: 3, project_id: 7, project_name: "验收项目", currency: "CNY", amount: "100.00", status: "POSTED", version: 2,
   evidence_url: "", reason: "", reversal_evidence_url: "", reference: "R3", received_on: "2026-10-08",
   unallocated_amount: "100.00", can_allocate: false, can_reverse: false, allocations: [],

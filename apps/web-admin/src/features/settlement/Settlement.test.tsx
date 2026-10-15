@@ -77,7 +77,7 @@ it("requires reversal reason and sends version with evidence", async () => {
 it("allows allocating an existing advance to paginated same-project receivables", async () => {
   get.mockResolvedValue(ok({ count: 1, items: [{ id: 22, label: "INV-22 · 首批 · 到期 2026-09-30", outstanding_amount: "200.00" }] }));
   post.mockResolvedValue(ok({})); const changed = vi.fn();
-  const receipt = { id: 6, project_id: 3, project_name: "项目", currency: "CNY" as const, amount: "100.00", status: "POSTED", version: 2, evidence_url: "https://example.com", reason: "", reversal_evidence_url: "", can_reverse: true, reference: "R-1", received_on: "2026-09-30", unallocated_amount: "100.00", can_allocate: true, allocations: [] };
+  const receipt = { source_kind: "BANK_RECEIPT", id: 6, project_id: 3, project_name: "项目", currency: "CNY" as const, amount: "100.00", status: "POSTED", version: 2, evidence_url: "https://example.com", reason: "", reversal_evidence_url: "", can_reverse: true, reference: "R-1", received_on: "2026-09-30", unallocated_amount: "100.00", can_allocate: true, allocations: [] };
   render(<FinanceEditor kind="receipt" receipt={receipt} onChanged={changed} onDenied={vi.fn()} />);
   fireEvent.click(screen.getByText("分配预收款")); fireEvent.click(screen.getByText("添加分配"));
   const source = await screen.findByRole("combobox", { name: "应收款" });

@@ -14,8 +14,9 @@ import { QuotationActions } from "../quotations/QuotationActions";
 import { QuotationSigningDetails } from "../quotations/QuotationSigningDetails";
 import "../quotations/quotations.css";
 import { ReviewFacts, SubmissionDetails } from "./SubmissionDetails";
+import { AmendmentComparison, AmendmentDecision } from "../quotations/QuotationAmendmentReview";
 
-type TaskDetail = Schema["TodoDetail"] | Schema["QuotationTodoDetail"] | Schema["AcceptanceTodoDetail"];
+type TaskDetail = Schema["TodoDetail"] | Schema["QuotationTodoDetail"] | Schema["AcceptanceTodoDetail"] | Schema["QuotationAmendmentTodoDetail"];
 function isAcceptance(task: TaskDetail): task is Schema["AcceptanceTodoDetail"] { return "acceptance" in task; }
 
 function isQuotation(task: Schema["TodoDetail"] | Schema["QuotationTodoDetail"]): task is Schema["QuotationTodoDetail"] {
@@ -91,6 +92,7 @@ function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => 
   const [form] = Form.useForm<{ reason: string }>();
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   const task = state.data;
+  if ("amendment" in task) return <ReviewWorkspace title={task.title} description="报价修改审核 · 通过后生效，原签单记录保留" actions={<Button onClick={() => navigate(`/quotations/${task.amendment.project_id}`)}>查看当前报价</Button>} status={<EnumTag domain="todo" value={task.status} />} metadata={todoMetadata(task)} history={<p>{task.amendment.review_reason || "暂无审核意见"}</p>} decision={<AmendmentDecision key={task.amendment.version} amendment={task.amendment} canReview={task.can_review} submitReview={body => todoApi.reviewAmendment(id, body)} onChanged={state.reload} onDenied={state.deny} />}><Alert type="info" showIcon title="待审核申请尚未改变当前有效报价。" /><ReviewFacts title="修改原因" fields={[{ key: "reason", label: "原因", value: task.amendment.reason, wide: true }]} /><AmendmentComparison before={task.amendment.before} after={task.amendment.after} history={task.amendment.history} /></ReviewWorkspace>;
   if (isAcceptance(task)) return <AcceptanceTodo task={task} navigate={navigate} reload={state.reload} deny={state.deny} />;
   const quotationTask = isQuotation(task);
   const canApprove = isQuotation(task) || task.application.can_approve;
@@ -145,7 +147,7 @@ function TodoList({ navigate }: { navigate: (path: string) => void }) {
     {tab === "NOTIFICATIONS" ? <ProjectNotifications navigate={navigate} /> : <>
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table onRow={(row) => clickableRow(() => navigate(`/todos/${row.id}`))} rowKey="id" dataSource={state.data.items} scroll={{ x: 700 }} pagination={{ current: page, pageSize: 20, total: state.data.count, showSizeChanger: false, onChange: setPage }} columns={[
       { title: "项目名称", dataIndex: "title" },
-      { title: "类型", render: (_, row) => <ValueTag label={row.type === "PROJECT_QUOTATION" ? "报价审核" : row.type === "PROJECT_ACCEPTANCE" ? "验收审核" : "立项审核"} /> },
+      { title: "类型", render: (_, row) => <ValueTag label={row.type === "PROJECT_QUOTATION_AMENDMENT" ? "报价修改审核" : row.type === "PROJECT_QUOTATION" ? "报价审核" : row.type === "PROJECT_ACCEPTANCE" ? "验收审核" : "立项审核"} /> },
       { title: "客户", dataIndex: "customer_name" },
       { title: "发起人", dataIndex: "initiator_name" },
       { title: "发起部门", dataIndex: "initiator_department_name" },

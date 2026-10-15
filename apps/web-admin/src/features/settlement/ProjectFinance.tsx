@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useState } from "react";
-import { Button, Descriptions, Table, Tabs } from "antd";
+import { Alert, Button, Descriptions, Table, Tabs } from "antd";
 import { ApiError, type Capabilities, type Project } from "../projects/api";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
 import { settlementApi } from "./api";
 import { InvoiceLedger, ReceiptList, ReceivableList } from "./FinanceLedgers";
 import { BillingRequests } from "./BillingRequests";
+import { QuotationAdjustmentPanel } from "../quotations/QuotationAdjustmentPanel";
 
 type FinancePermissions = Pick<Project, "can_view_settlement_summary" | "can_view_settlement_invoice" | "can_view_settlement_receipt" | "can_view_settlement_receivable">;
-const labels: Record<string, string> = { NOT_APPLICABLE: "暂无", UNINVOICED: "未开票", PARTIAL: "部分完成", INVOICED: "已开票", UNPAID: "未收款", PAID: "已收齐", HIDDEN: "无权限" };
-function FinanceSummary({ projectId, capabilities, onDenied }: { projectId: number; capabilities?: Capabilities; onDenied: (error: Error) => void }) {
+const labels: Record<string, string> = { ADJUSTMENT_PENDING: "差额待处理", NOT_APPLICABLE: "暂无", UNINVOICED: "未开票", PARTIAL: "部分完成", INVOICED: "已开票", UNPAID: "未收款", PAID: "已收齐", HIDDEN: "无权限" };
+function FinanceSummary({ projectId, capabilities, onDenied, onAdjustments }: { projectId: number; capabilities?: Capabilities; onDenied: (error: Error) => void; onAdjustments?: () => void }) {
   const state = useResource(useCallback((signal: AbortSignal) => settlementApi.summary(projectId, signal), [projectId]));
   useEffect(() => {
     if (state.error instanceof ApiError && [401, 403, 404].includes(state.error.status)) onDenied(state.error);
@@ -19,7 +20,7 @@ function FinanceSummary({ projectId, capabilities, onDenied }: { projectId: numb
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   const data = state.data;
   return <>
-
+    {data.quotation_adjustment_pending && <Alert type="warning" showIcon title="报价调整有未处理差额，完成票款处理后方可结算或关闭。" action={onAdjustments && <Button onClick={onAdjustments}>查看财务差额</Button>} />}
     <Descriptions bordered column={3} items={[
       { key: "invoice", label: "开票状态", children: labels[data.invoice_status] ?? data.invoice_status },
       { key: "receipt", label: "收款状态", children: labels[data.receipt_status] ?? data.receipt_status },
@@ -35,23 +36,26 @@ function FinanceSummary({ projectId, capabilities, onDenied }: { projectId: numb
   </>;
 }
 
-export function ProjectFinance({ projectId, permissions, capabilities, canManage = false, canRecord = false, canAllocate = false, onDenied }: { projectId: number; permissions: FinancePermissions; capabilities?: Capabilities; canManage?: boolean; canRecord?: boolean; canAllocate?: boolean; onDenied?: (error: Error) => void }) {
+export function ProjectFinance({ projectId, permissions, capabilities, canViewQuotation = false, canManage = false, canRecord = false, canAllocate = false, onDenied }: { projectId: number; permissions: FinancePermissions; capabilities?: Capabilities; canViewQuotation?: boolean; canManage?: boolean; canRecord?: boolean; canAllocate?: boolean; onDenied?: (error: Error) => void }) {
   const [activeTab, setActiveTab] = useState("batches");
   const [revision, setRevision] = useState(0);
   const [error, setError] = useState<Error>();
   const deny = useCallback((denied: Error) => { setError(denied); onDenied?.(denied); }, [onDenied]);
+  const canViewAdjustments = canViewQuotation && (permissions.can_view_settlement_invoice || permissions.can_view_settlement_receipt);
   const keys = [
     ...(permissions.can_view_settlement_summary ? ["batches"] : []),
     ...(permissions.can_view_settlement_invoice ? ["invoices", "requests"] : []),
     ...(permissions.can_view_settlement_receivable ? ["receivables"] : []),
     ...(permissions.can_view_settlement_receipt ? ["receipts"] : []),
+    ...(canViewAdjustments ? ["adjustments"] : []),
   ];
   const selected = keys.includes(activeTab) ? activeTab : keys[0];
   const refresh = () => { setError(undefined); setRevision((value) => value + 1); };
   if (error) return <ResourceState error={error} reload={refresh} />;
   const scope = { projectId, capabilities, onDenied: deny, onChanged: refresh };
   const tabs = [
-    { key: "batches", label: "分批进度", children: <FinanceSummary projectId={projectId} capabilities={capabilities} onDenied={deny} /> },
+    { key: "batches", label: "分批进度", children: <FinanceSummary projectId={projectId} capabilities={capabilities} onDenied={deny} onAdjustments={canViewAdjustments ? () => setActiveTab("adjustments") : undefined} /> },
+    { key: "adjustments", label: "报价财务差额", children: <QuotationAdjustmentPanel projectId={projectId} onDenied={deny} /> },
     { key: "requests", label: "待开票事项", children: <BillingRequests projectId={projectId} onDenied={deny} /> },
     { key: "invoices", label: "开票台账", children: <InvoiceLedger {...scope} embedded canManage={canManage} /> },
     { key: "receivables", label: "应收明细", children: <ReceivableList {...scope} /> },

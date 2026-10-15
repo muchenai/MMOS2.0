@@ -16,8 +16,10 @@ import { QuotationForm } from "./QuotationForm";
 import { QuotationActions } from "./QuotationActions";
 import { QuotationSigningDetails } from "./QuotationSigningDetails";
 import { CommercialDetail } from "@mmos/ui";
+import { QuotationAmendmentRecords } from "./QuotationAmendmentReview";
+import { amendmentApi } from "./amendmentApi";
 
-const actionLabels: Record<string, string> = { CREATE: "创建报价", EDIT: "修改草稿", SUBMIT: "提交报价", APPROVE: "通过报价", RETURN: "退回报价" };
+const actionLabels: Record<string, string> = { CREATE: "创建报价", EDIT: "修改草稿", SUBMIT: "提交报价", APPROVE: "通过报价", RETURN: "退回报价", AMEND: "报价修改生效" };
 
 function QuotationEvents({ quote }: { quote: Quote }) {
   return <Table<Schema["QuotationEventOut"]> size="small" rowKey="id" dataSource={quote.events} pagination={false} scroll={{ x: 500 }} columns={[
@@ -51,7 +53,7 @@ function HistoricQuote({ id, onDenied }: { id: number; onDenied: (error: Error) 
   return state.data ? <QuotationReadOnly quote={state.data} /> : <ResourceState error={state.error} reload={state.reload} />;
 }
 
-function Content({ projectId, onChanged }: { projectId: number; onChanged: () => void }) {
+function Content({ projectId, onChanged, navigate }: { projectId: number; onChanged: () => void; navigate?: (path: string) => void }) {
   const state = useResource(useCallback(async (signal: AbortSignal) => {
     const [context, project] = await Promise.all([quotationApi.context(projectId, signal), api.project(projectId, signal)]);
     return { context, project };
@@ -86,6 +88,7 @@ function Content({ projectId, onChanged }: { projectId: number; onChanged: () =>
         <div><Typography.Title level={3}>{source.project_name}</Typography.Title>
           <Typography.Text type="secondary">{source.project_code} · {source.customer_name} · {source.pm_name || "—"}</Typography.Text></div>
         {canWrite && quote && quote.status !== "DRAFT" && !editing && <Button type="primary" onClick={() => { setActiveTab("content"); setHistoryId(null); setEditing(true); }}>提交项目报价</Button>}
+        {navigate && quote?.status === "SUCCEEDED" && (quote.capabilities.can_request_amendment || quote.capabilities.can_apply_amendment) && <Button type="primary" onClick={() => navigate(`/quotations/${projectId}/amend`)}>修改报价</Button>}
       </div>
       <Space wrap><span>报价状态</span><EnumTag domain="quotation" value={quote?.status ?? "WAITING_QUOTE"} />
         {quote && <><span>项目状态</span><EnumTag domain="project" value={project.status} /></>}</Space>
@@ -102,6 +105,7 @@ function Content({ projectId, onChanged }: { projectId: number; onChanged: () =>
         { key: "content", label: "报价内容", children: content },
         { key: "events", label: "处理记录", children: <section className="stage-detail-section">{quote ? <QuotationEvents quote={quote} /> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无处理记录" />}</section> },
         { key: "history", label: `历史报价（${context.history.length}）`, children: history },
+        ...(quote?.status === "SUCCEEDED" ? [{ key: "amendments", label: "报价修改记录", children: <section className="stage-detail-section"><QuotationAmendmentRecords projectId={projectId} navigate={navigate} onDenied={state.deny} />{navigate && <AdjustmentLink projectId={projectId} navigate={navigate} onDenied={state.deny} />}</section> }] : []),
         { key: "source", label: "关联信息", children: <section className="stage-detail-section" aria-label="项目关联字段">
           <h2>项目关联字段</h2>
           <dl className="quotation-source-grid">{[
@@ -115,12 +119,17 @@ function Content({ projectId, onChanged }: { projectId: number; onChanged: () =>
 
 }
 
-export function QuotationDrawer({ projectId, onClose, onChanged }: { projectId: number; onClose: () => void; onChanged: () => void }) {
-  return <Drawer title="项目报价" open onClose={onClose} size="min(760px, 100vw)" className="quotation-drawer" destroyOnHidden><Content key={projectId} projectId={projectId} onChanged={onChanged} /></Drawer>;
+export function QuotationDrawer({ projectId, onClose, onChanged, navigate }: { projectId: number; onClose: () => void; onChanged: () => void; navigate?: (path: string) => void }) {
+  return <Drawer title="项目报价" open onClose={onClose} size="min(760px, 100vw)" className="quotation-drawer" destroyOnHidden><Content key={projectId} projectId={projectId} onChanged={onChanged} navigate={navigate} /></Drawer>;
 }
 
-export function QuotationDetailPage({ projectId, onClose }: { projectId: number; onClose: () => void }) {
-  return <div className="quotation-detail-page"><CommercialDetail title="项目报价" onBack={onClose}><Content key={projectId} projectId={projectId} onChanged={() => {}} /></CommercialDetail></div>;
+export function QuotationDetailPage({ projectId, onClose, navigate }: { projectId: number; onClose: () => void; navigate?: (path: string) => void }) {
+  return <div className="quotation-detail-page"><CommercialDetail title="项目报价" onBack={onClose}><Content key={projectId} projectId={projectId} onChanged={() => {}} navigate={navigate} /></CommercialDetail></div>;
+}
+
+function AdjustmentLink({ projectId, navigate, onDenied }: { projectId: number; navigate: (path: string) => void; onDenied: (e: Error) => void }) {
+  const state = useResource(useCallback(async (signal: AbortSignal) => { try { return await amendmentApi.context(projectId, signal); } catch (e) { if (!signal.aborted && e instanceof ApiError && [401, 403, 404].includes(e.status)) onDenied(e); throw e; } }, [projectId, onDenied]), { refreshOnPermissionsChanged: true });
+  return state.data?.capabilities.can_view_adjustments ? <Button onClick={() => navigate(`/quotations/${projectId}/adjustments`)}>查看财务差额</Button> : null;
 }
 
 export function QuotationHistoryPage({ projectId, quoteId, onClose }: { projectId: number; quoteId: number; onClose: () => void }) {

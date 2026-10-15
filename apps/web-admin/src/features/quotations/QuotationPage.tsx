@@ -10,16 +10,25 @@ import { formatDateTime } from "../../shared/presentation/dateTime";
 import { quotationApi, type QuoteStage } from "./api";
 import { QuotationDetailPage, QuotationHistoryPage } from "./QuotationDrawer";
 import { QuotationEntryPage } from "./QuotationEntryPage";
+import { QuotationAmendmentPage } from "./QuotationAmendmentPage";
+import { QuotationAmendmentReview } from "./QuotationAmendmentReview";
+import { QuotationAdjustmentPage } from "./QuotationAdjustmentPanel";
 import "./quotations.css";
 
 export default function QuotationPage({ path, navigate }: { path: string; navigate: (path: string, options?: { replace?: boolean }) => void }) {
   const [filters, setFilters] = useState({ stage: "ALL" as QuoteStage, search: "", page: 1 });
+  const amendment = /^\/quotations\/(\d+)\/amend$/.exec(path);
+  if (amendment) return <QuotationAmendmentPage key={amendment[1]} projectId={Number(amendment[1])} navigate={navigate} />;
+  const review = /^\/quotations\/(\d+)\/amendments\/(\d+)$/.exec(path);
+  if (review) return <QuotationAmendmentReview key={path} projectId={Number(review[1])} amendmentId={Number(review[2])} navigate={navigate} />;
+  const adjustments = /^\/quotations\/(\d+)\/adjustments$/.exec(path);
+  if (adjustments) return <QuotationAdjustmentPage key={path} projectId={Number(adjustments[1])} navigate={navigate} />;
   const history = /^\/quotations\/(\d+)\/history\/(\d+)$/.exec(path);
   if (history) return <QuotationHistoryPage key={path} projectId={Number(history[1])} quoteId={Number(history[2])} onClose={() => navigate(`/projects/${history[1]}/signing`)} />;
   const entry = /^\/quotations\/(\d+)\/edit$/.exec(path);
   if (entry) return <QuotationEntryPage key={entry[1]} projectId={Number(entry[1])} navigate={navigate} />;
   const match = /^\/quotations\/(\d+)$/.exec(path);
-  if (match) return <QuotationDetailPage projectId={Number(match[1])} onClose={() => navigate("/quotations")} />;
+  if (match) return <QuotationDetailPage projectId={Number(match[1])} onClose={() => navigate("/quotations")} navigate={navigate} />;
   if (path !== "/quotations") return <PageState state="forbidden" />;
   return <QuotationList navigate={navigate} filters={filters} onFilter={change => setFilters(previous => ({ ...previous, ...change }))} />;
 }
