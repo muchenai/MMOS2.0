@@ -76,6 +76,11 @@ export async function result<T>(
   return data;
 }
 export const api = {
+  subprojectParents: (query: Query, signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/subprojects/parent-options", { params: { query }, signal })),
+  subprojectInheritance: (parent_id: number, signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/subprojects/parents/{parent_id}/inheritance", { params: { path: { parent_id } }, signal })),
+  saveSubproject: (body: Schema["SubprojectDraftInput"]) => result(erpApi.POST("/api/v1/annotation-projects/subprojects/applications", { body })),
+  submitSubproject: (application_id: number, body: Schema["SubprojectAction"]) => result(erpApi.POST("/api/v1/annotation-projects/subprojects/applications/{application_id}/submit", { params: { path: { application_id } }, body })),
+  withdrawSubproject: (application_id: number, body: Schema["SubprojectWithdraw"]) => result(erpApi.POST("/api/v1/annotation-projects/subprojects/applications/{application_id}/withdraw", { params: { path: { application_id } }, body })),
   projectPersonnel: (project_id: number, signal: AbortSignal) =>
     result(erpApi.GET("/api/v1/annotation-projects/projects/{project_id}/personnel", {
       params: { path: { project_id } }, signal,

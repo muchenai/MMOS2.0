@@ -1548,6 +1548,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/subprojects/applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Save Draft */
+        post: operations["modules_annotation_subproject_api_save_draft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/subprojects/applications/{application_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Review Child */
+        post: operations["modules_annotation_subproject_api_review_child"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/subprojects/applications/{application_id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit Child */
+        post: operations["modules_annotation_subproject_api_submit_child"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/subprojects/applications/{application_id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Withdraw Child */
+        post: operations["modules_annotation_subproject_api_withdraw_child"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/subprojects/parent-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Parent Options */
+        get: operations["modules_annotation_subproject_api_parent_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/subprojects/parents/{parent_id}/inheritance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inheritance */
+        get: operations["modules_annotation_subproject_api_inheritance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/trials": {
         parameters: {
             query?: never;
@@ -3095,23 +3197,30 @@ export interface components {
              * @enum {string}
              */
             kind: "REQUIREMENT" | "APPLICATION";
+            /** Parent Id */
+            parent_id: number | null;
             /** Pm Name */
             pm_name: string;
             /** Project Code */
             project_code: string | null;
             /** Project Name */
             project_name: string;
+            /**
+             * Project Type
+             * @enum {string}
+             */
+            project_type: "ORDINARY" | "SUBPROJECT";
             /** Requirement Code */
             requirement_code: string | null;
             /** Requirement Id */
-            requirement_id: number;
+            requirement_id: number | null;
             /** Row Key */
             row_key: string;
             /**
              * Status
              * @enum {string}
              */
-            status: "AVAILABLE" | "EDITING" | "RETURNED";
+            status: "AVAILABLE" | "EDITING" | "RETURNED" | "WITHDRAWN";
             /** Task Type */
             task_type: string;
             /**
@@ -3229,6 +3338,8 @@ export interface components {
         };
         /** ApprovalApplicationOut */
         ApprovalApplicationOut: {
+            /** Approval Event Id */
+            approval_event_id?: string | null;
             /** Can Approve */
             can_approve: boolean;
             /** Can Convert To Direct */
@@ -3245,6 +3356,8 @@ export interface components {
             can_submit: boolean;
             /** Can Withdraw */
             can_withdraw: boolean;
+            /** Confirmed Quote Id */
+            confirmed_quote_id?: number | null;
             /**
              * Created At
              * Format: date-time
@@ -3258,14 +3371,25 @@ export interface components {
             } | null;
             /** Initiation Method */
             initiation_method: string | null;
+            /** Parent Id */
+            parent_id: number | null;
             /** Project Code */
             project_code: string | null;
             /** Project Id */
             project_id: number | null;
             /** Project Status */
             project_status: string | null;
+            /**
+             * Project Type
+             * @enum {string}
+             */
+            project_type: "ORDINARY" | "SUBPROJECT";
+            /** Quotation */
+            quotation: {
+                [key: string]: unknown;
+            } | null;
             /** Requirement Id */
-            requirement_id: number;
+            requirement_id: number | null;
             /** Responsible Pm Id */
             responsible_pm_id: number;
             /** Review */
@@ -3291,6 +3415,10 @@ export interface components {
             updated_at: string;
             /** Version */
             version: number;
+            /** Withdrawal History */
+            withdrawal_history?: {
+                [key: string]: unknown;
+            }[];
         };
         /** ApprovalDisplayDetail */
         ApprovalDisplayDetail: {
@@ -5309,6 +5437,8 @@ export interface components {
         };
         /** InitiationApplicationOut */
         InitiationApplicationOut: {
+            /** Approval Event Id */
+            approval_event_id?: string | null;
             /**
              * Can Approve
              * @default false
@@ -5336,27 +5466,50 @@ export interface components {
             can_submit: boolean;
             /** Can Withdraw */
             can_withdraw: boolean;
+            /** Confirmed Quote Id */
+            confirmed_quote_id?: number | null;
             /**
              * Created At
              * Format: date-time
              */
             created_at: string;
+            /** Entry Parent Id */
+            entry_parent_id: number | null;
+            /** Entry Source */
+            entry_source: ("CREATE" | "PROJECT_DETAIL") | null;
             /** Id */
             id: number;
+            /** Inheritance Snapshot */
+            inheritance_snapshot: {
+                [key: string]: unknown;
+            };
             /** Initiation */
             initiation: {
                 [key: string]: unknown;
             } | null;
             /** Initiation Method */
             initiation_method: string | null;
+            /** Parent Id */
+            parent_id: number | null;
+            /** Parent Version */
+            parent_version: number | null;
             /** Project Code */
             project_code: string | null;
             /** Project Id */
             project_id: number | null;
             /** Project Status */
             project_status: string | null;
+            /**
+             * Project Type
+             * @enum {string}
+             */
+            project_type: "ORDINARY" | "SUBPROJECT";
+            /** Quotation */
+            quotation: {
+                [key: string]: unknown;
+            } | null;
             /** Requirement Id */
-            requirement_id: number;
+            requirement_id: number | null;
             /** Responsible Pm Id */
             responsible_pm_id: number;
             /** Review */
@@ -5382,6 +5535,10 @@ export interface components {
             updated_at: string;
             /** Version */
             version: number;
+            /** Withdrawal History */
+            withdrawal_history?: {
+                [key: string]: unknown;
+            }[];
         };
         /** InitiationApplicationPage */
         InitiationApplicationPage: {
@@ -6643,6 +6800,8 @@ export interface components {
              * @default
              */
             mentor_pm_name: string;
+            /** Non Applicable Stages */
+            non_applicable_stages: string[];
             /** Overdue Amount */
             overdue_amount?: string | null;
             /** Pa Id */
@@ -6668,6 +6827,11 @@ export interface components {
              * @default
              */
             project_tag: string;
+            /**
+             * Project Type
+             * @enum {string}
+             */
+            project_type: "ORDINARY" | "SUBPROJECT";
             /** Purpose */
             purpose: string;
             /** Qa Lead Id */
@@ -6685,7 +6849,7 @@ export interface components {
             /** Remarks */
             remarks: string;
             /** Requirement Id */
-            requirement_id: number;
+            requirement_id: number | null;
             /** Requirement Name */
             requirement_name: string;
             /** Risk Level */
@@ -6727,6 +6891,11 @@ export interface components {
             project_id: number | null;
             /** Project Name */
             project_name: string;
+            /**
+             * Project Type
+             * @enum {string}
+             */
+            project_type: "ORDINARY" | "SUBPROJECT";
             /** Row Key */
             row_key: string;
             /** Status */
@@ -7007,6 +7176,11 @@ export interface components {
             project_name: string;
             /** Project Status */
             project_status: string;
+            /**
+             * Project Type
+             * @enum {string}
+             */
+            project_type: "ORDINARY" | "SUBPROJECT";
             /** Quote Id */
             quote_id: number | null;
             /**
@@ -7062,11 +7236,23 @@ export interface components {
             project_plan: string;
             /** Project Status */
             project_status: string;
+            /**
+             * Project Type
+             * @enum {string}
+             */
+            project_type: "ORDINARY" | "SUBPROJECT";
             /** Quote Id */
             quote_id: number;
             /** Round */
             round: number;
             source: components["schemas"]["QuotationSource"];
+            /** Source Application Id */
+            source_application_id: number | null;
+            /**
+             * Source Type
+             * @enum {string}
+             */
+            source_type: "ORDINARY" | "SUBPROJECT";
             /**
              * Stage
              * @enum {string}
@@ -7138,10 +7324,16 @@ export interface components {
             project_id: number;
             /** Project Name */
             project_name: string;
+            /**
+             * Project Type
+             * @default ORDINARY
+             * @enum {string}
+             */
+            project_type: "ORDINARY" | "SUBPROJECT";
             /** Requirement Code */
             requirement_code: string | null;
             /** Requirement Id */
-            requirement_id: number;
+            requirement_id: number | null;
             /** Requirement Name */
             requirement_name: string;
             /** Requirement Pricing Method */
@@ -8094,6 +8286,126 @@ export interface components {
             /** Reason */
             reason: string;
             to_status: components["schemas"]["ProjectStatus"];
+        };
+        /** SubprojectAction */
+        SubprojectAction: {
+            /**
+             * Idempotency Key
+             * Format: uuid
+             */
+            idempotency_key: string;
+            /** Version */
+            version: number;
+        };
+        /** SubprojectDraftInput */
+        SubprojectDraftInput: {
+            /** Application Id */
+            application_id?: number | null;
+            /** Entry Parent Id */
+            entry_parent_id?: number | null;
+            /**
+             * Entry Source
+             * @default CREATE
+             * @enum {string}
+             */
+            entry_source: "CREATE" | "PROJECT_DETAIL";
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Inheritance Token */
+            inheritance_token: string;
+            /** Parent Id */
+            parent_id: number;
+            /** Parent Version */
+            parent_version: number;
+            /** Project Name */
+            project_name?: string | null;
+            quotation?: components["schemas"]["SubprojectQuotation"] | null;
+            /**
+             * Version
+             * @default 0
+             */
+            version: number;
+        };
+        /** SubprojectInheritanceOut */
+        SubprojectInheritanceOut: {
+            /** Inheritance Token */
+            inheritance_token: string;
+            /** Parent Id */
+            parent_id: number;
+            /** Parent Version */
+            parent_version: number;
+            /** Snapshot */
+            snapshot: {
+                [key: string]: unknown;
+            };
+        };
+        /** SubprojectParentOut */
+        SubprojectParentOut: {
+            /** Customer Name */
+            customer_name: string;
+            /** Id */
+            id: number;
+            /** Pm Name */
+            pm_name: string;
+            /** Project Code */
+            project_code: string;
+            /** Project Name */
+            project_name: string;
+            /** Status */
+            status: string;
+            /** Version */
+            version: number;
+        };
+        /** SubprojectParentPage */
+        SubprojectParentPage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["SubprojectParentOut"][];
+        };
+        /** SubprojectQuotation */
+        SubprojectQuotation: {
+            /**
+             * Currency
+             * @default CNY
+             * @constant
+             */
+            currency: "CNY";
+            pricing_method?: components["schemas"]["PricingMethod"] | null;
+            /** Unit Price */
+            unit_price?: number | string | null;
+        };
+        /** SubprojectReview */
+        SubprojectReview: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "APPROVE" | "RETURN";
+            /**
+             * Idempotency Key
+             * Format: uuid
+             */
+            idempotency_key: string;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /** Version */
+            version: number;
+        };
+        /** SubprojectWithdraw */
+        SubprojectWithdraw: {
+            /**
+             * Idempotency Key
+             * Format: uuid
+             */
+            idempotency_key: string;
+            /** Reason */
+            reason: string;
+            /** Version */
+            version: number;
         };
         /** SyncConfigurationOut */
         SyncConfigurationOut: {
@@ -15877,6 +16189,424 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SettlementReceivablePage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_subproject_api_save_draft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubprojectDraftInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InitiationApplicationOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_subproject_api_review_child: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubprojectReview"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InitiationApplicationOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_subproject_api_submit_child: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubprojectAction"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InitiationApplicationOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_subproject_api_withdraw_child: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubprojectWithdraw"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InitiationApplicationOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_subproject_api_parent_options: {
+        parameters: {
+            query?: {
+                search?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubprojectParentPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_subproject_api_inheritance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                parent_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubprojectInheritanceOut"];
                 };
             };
             /** @description Unauthorized */

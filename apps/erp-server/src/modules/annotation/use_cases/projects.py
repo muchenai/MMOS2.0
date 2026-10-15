@@ -350,7 +350,7 @@ def project_history(actor, project_id):
     }
     if authorization.granular and (
         not application.responsible_pm_id
-        or not application.requirement_id
+        or (application.project_type == "ORDINARY" and not application.requirement_id)
         or not authorization.has_permission(
             actor, "annotation.view_application", owner_person_id=application.responsible_pm_id
         )

@@ -1,5 +1,5 @@
 import { personName } from "../../shared/presentation/personName";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Button, Descriptions, Form, Input, Space, Table, Tabs, Typography } from "antd";
 import { EntityListPage, ObjectDetailPage, PageState, ValueTag } from "@mmos/ui";
 import { ResourceState } from "../projects/ResourceState";
@@ -13,6 +13,9 @@ import { OutputBackfillTodo } from "./OutputBackfillTodo";
 import { OutputNotices } from "./OutputNotices";
 import { ProjectNotifications } from "./ProjectNotifications";
 import { AttendanceTodo } from '../attendance/AttendanceTodo';
+import { SubprojectInheritance } from "../projects/SubprojectInheritance";
+import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
+import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 
 type TaskDetail = Schema["TodoDetail"] | Schema["QuotationTodoDetail"] | Schema["AcceptanceTodoDetail"] | Schema["OutputBackfillTodoDetail"] | Schema['AttendanceTodoDetail'];
 function isAcceptance(task: TaskDetail): task is Schema["AcceptanceTodoDetail"] { return "acceptance" in task; }
@@ -71,29 +74,41 @@ function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => 
   const state = useResource(useCallback((signal: AbortSignal) => todoApi.detail(id, signal), [id]), { refreshOnPermissionsChanged: true });
   const mutation = useMutation(state.deny);
   const [form] = Form.useForm<{ reason: string }>();
+  const attempt = useRef<{ content: string; key: string } | undefined>(undefined);
+  const authorityRevision = useRef(0);
+  useEffect(() => {
+    const changed = () => { authorityRevision.current++; };
+    window.addEventListener(PERMISSIONS_CHANGED_EVENT, changed);
+    return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, changed);
+  }, []);
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   const task = state.data;
   if ('attendance_request' in task) return <AttendanceTodo task={task} navigate={navigate} reload={state.reload} deny={state.deny} />;
   if ("output_request" in task) return <OutputBackfillTodo task={task} navigate={navigate} reload={state.reload} deny={state.deny} />;
   if (isAcceptance(task)) return <AcceptanceTodo task={task} navigate={navigate} reload={state.reload} deny={state.deny} />;
   const quotationTask = isQuotation(task);
+  const child = !quotationTask && task.application.project_type === "SUBPROJECT" ? task.application : undefined;
   const canApprove = isQuotation(task) || task.application.can_approve;
   const canReturn = isQuotation(task) || task.application.can_return;
   const subjectVersion = isQuotation(task) ? task.quotation.version : task.application.version;
   const records = isQuotation(task) ? task.quotation.events.filter(event => ["APPROVE", "RETURN"].includes(event.action)).map(event => ({ round: task.round, decided_at: event.recorded_at, decision: event.action === "APPROVE" ? "APPROVED" : "RETURNED", reviewer_id: event.actor_id, reviewer_name: event.actor_name, reason: event.reason })) : task.application.review_history;
   const snapshotLabels: Record<string, string> = { ...labels, ...(quotationTask ? { pricing_method: "计价方式", unit_price: "单价（CNY）", project_plan: "项目计划", theoretical_output: "理论产值", profit_url: "理论利润测算表", profit_file_id: "理论利润测算表附件" } : {}) };
   const review = (decision: "APPROVE" | "RETURN") => {
+    if (!task.can_review || !(decision === "APPROVE" ? canApprove : canReturn) || mutation.pending) return;
     const reason = (form.getFieldValue("reason") ?? "").trim();
     if (decision === "RETURN" && !reason) {
       form.setFields([{ name: "reason", errors: ["请填写退回原因"] }]);
       return;
     }
+    const content = JSON.stringify({ id, subjectVersion, decision, reason });
+    if (attempt.current?.content !== content) attempt.current = { content, key: createIdempotencyKey() };
+    const revision = authorityRevision.current;
     void mutation.run(
-      () => todoApi.review(id, subjectVersion, decision, reason),
-      () => { refreshTodos(); state.reload(); },
+      () => todoApi.review(id, subjectVersion, decision, reason, child ? { idempotency_key: attempt.current!.key } : {}),
+      () => { refreshTodos(); if (revision === authorityRevision.current) state.reload(); },
     );
   };
-  return <ObjectDetailPage title={task.title} description={`${quotationTask ? "报价审核" : "立项审核"} · 第 ${task.round} 次提交`} actions={<Space><Button onClick={() => navigate("/todos")}>返回待办中心</Button>{quotationTask && task.project_id && <Button onClick={() => navigate(`/quotations/${task.project_id}`)}>查看项目报价</Button>}</Space>}>
+  return <ObjectDetailPage title={task.title} description={`${child ? "子项目立项审核（含报价）" : quotationTask ? "报价审核" : "立项审核"} · 第 ${task.round} 次提交`} actions={<Space wrap><Button onClick={() => navigate("/todos")}>返回待办中心</Button>{quotationTask && task.project_id && <Button onClick={() => navigate(`/quotations/${task.project_id}`)}>查看项目报价</Button>}{child?.project_id && <Button onClick={() => navigate(`/projects/${child.project_id}`)}>查看项目</Button>}</Space>}>
     <Descriptions bordered items={[
       { key: "status", label: "待办状态", children: <EnumTag domain="todo" value={task.status} /> },
       { key: "initiator", label: "发起人", children: task.initiator_name },
@@ -103,9 +118,12 @@ function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => 
     ]} />
     <Typography.Title level={4}>提交快照</Typography.Title>
     <Typography.Paragraph type="secondary">以下资料保留本次提交时的内容。</Typography.Paragraph>
+    {child && <><Descriptions bordered column={{ xs: 1, sm: 2 }} items={[{ key: "name", label: "子项目名称", children: String(task.submitted_snapshot.project_name ?? "—") }, { key: "pm", label: "子项目 PM", children: String(task.submitted_snapshot.pm_name ?? "—") }, { key: "method", label: "计价方式", children: String((task.submitted_snapshot.quotation as Record<string, unknown> | undefined)?.pricing_method ?? "—") }, { key: "price", label: "单价（CNY）", children: String((task.submitted_snapshot.quotation as Record<string, unknown> | undefined)?.unit_price ?? "—") }]} /><SubprojectInheritance snapshot={{ ...task.submitted_snapshot, pm_name: undefined }} /><Typography.Paragraph type="secondary">由具备当前权限和数据范围的 PMO 审核人处理，发起人不能自审。</Typography.Paragraph></>}
+    {!child &&
     <Descriptions bordered column={2} items={Object.entries(task.submitted_snapshot).filter(([key]) => key in snapshotLabels).map(([key, value]) => ({ key, label: snapshotLabels[key], children: key === "profit_url" && typeof value === "string" && safeLink(value) ? <Typography.Link href={value} target="_blank" rel="noopener noreferrer">查看测算表</Typography.Link> : key === "profit_file_id" && value != null ? `已关联附件 #${String(value)}` : key === "task_type" || key === "security_level" ? <ValueTag label={String(value || "—")} detail={key === "security_level" ? "密级仅作标记，不控制访问权限" : String(value || "")} /> : String(value ?? "—") }))} />
+    }
     <Typography.Title level={4}>处理记录</Typography.Title>
-    <Table rowKey={(row) => `${row.round}-${row.decided_at}`} dataSource={records} pagination={false} columns={[
+    <Table scroll={{ x: 620 }} rowKey={(row) => `${row.round}-${row.decided_at}`} dataSource={records} pagination={false} columns={[
       { title: "时间", dataIndex: "decided_at", render: date },
       { title: "操作", dataIndex: "decision", render: (value: string) => <EnumTag domain="todo" value={value} /> },
       { title: "操作人", dataIndex: "reviewer_name", render: personName },

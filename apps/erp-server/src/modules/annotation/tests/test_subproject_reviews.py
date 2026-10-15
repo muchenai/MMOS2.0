@@ -1,0 +1,557 @@
+from types import SimpleNamespace
+from uuid import uuid4
+
+import pytest
+from django.core.exceptions import PermissionDenied
+from ninja.errors import HttpError
+from tests.granular_helpers import create_ready_actor, grant_operation
+
+from modules.annotation import services
+from modules.annotation.models import Project, ProjectQuote, ProjectTrial
+from modules.approval import services as approval_services
+from modules.approval.models import ApprovalAction, ApprovalTask
+
+from . import test_subproject_applications as foundation_tests
+
+subproject_fixture = foundation_tests.subproject_fixture
+
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture
+def review_fixture(subproject_fixture, settings):
+    f = subproject_fixture
+    reviewer, reviewer_person = create_ready_actor(settings, suffix="child-reviewer")
+    reviewer.is_superuser = True
+    reviewer.save()
+    for op in ("submit_application", "withdraw_application"):
+        grant_operation(f.person, "annotation." + op, "self")
+    f.pa_person.employment_status = "EMPLOYED"
+    f.pa_person.save()
+
+    def draft(**extra):
+        return f.save(
+            project_name="新运行子项目",
+            quotation={"pricing_method": "计件", "unit_price": "2.125000"},
+            **extra,
+        )
+
+    def submit(application=None, **extra):
+        application = application or draft()
+        return services.submit_subproject_application(
+            f.creator,
+            application["id"],
+            {"version": application["version"], "idempotency_key": str(uuid4()), **extra},
+        )
+
+    def approve(application, actor=reviewer, **extra):
+        return services.review_subproject_application(
+            actor,
+            application["id"],
+            {
+                "version": application["version"],
+                "decision": "APPROVE",
+                "idempotency_key": str(uuid4()),
+                **extra,
+            },
+        )
+
+    return SimpleNamespace(
+        **vars(f),
+        reviewer=reviewer,
+        reviewer_person=reviewer_person,
+        draft=draft,
+        submit=submit,
+        approve=approve,
+    )
+
+
+def test_one_review_creates_operating_child_without_trial_or_quote_todo(review_fixture):
+    f = review_fixture
+    assert hasattr(services, "submit_subproject_application"), (
+        "dedicated child submission is absent"
+    )
+    submitted = f.submit()
+    assert submitted["status"] == "SUBMITTED"
+    assert ApprovalTask.objects.filter(status="PENDING").count() == 1
+    result = f.approve(submitted)
+    project = Project.objects.get(pk=result["project_id"])
+    assert (project.status, project.pm_id, project.project_type) == (
+        "OPERATING",
+        f.person.pk,
+        "SUBPROJECT",
+    )
+    assert project.requirement_id is None and not project.is_legacy
+    assert project.commercial_workflow_version == 2
+    assert not ProjectTrial.objects.filter(project=project).exists()
+    quote = ProjectQuote.objects.get(project=project)
+    assert (quote.status, quote.source, quote.source_application_id) == (
+        "SUCCEEDED",
+        "SUBPROJECT",
+        submitted["id"],
+    )
+    assert quote.trial_result_revision_id is None
+    assert str(quote.unit_price) == "2.125000" and quote.currency == "CNY"
+    assert result["approval_event_id"] and result["confirmed_quote_id"] == quote.pk
+    assert not ApprovalTask.objects.filter(instance__approval_type="PROJECT_QUOTATION").exists()
+    assert project.status_history.get().to_status == "OPERATING"
+
+
+def test_approval_replay_is_stable_and_conflicting_key_rejected(review_fixture):
+    f = review_fixture
+    submitted = f.submit()
+    key = str(uuid4())
+    result = f.approve(submitted, idempotency_key=key)
+    replay = f.approve(submitted, idempotency_key=key)
+    assert (replay["project_id"], replay["approval_event_id"]) == (
+        result["project_id"],
+        result["approval_event_id"],
+    )
+    assert Project.objects.filter(project_type="SUBPROJECT").count() == 1
+    assert ApprovalAction.objects.count() == 1
+    with pytest.raises(HttpError) as error:
+        services.review_subproject_application(
+            f.reviewer,
+            submitted["id"],
+            {
+                "version": submitted["version"],
+                "decision": "RETURN",
+                "reason": "冲突",
+                "idempotency_key": key,
+            },
+        )
+    assert error.value.status_code == 409
+
+
+def test_withdraw_closes_task_and_original_creator_can_resubmit(review_fixture):
+    f = review_fixture
+    submitted = f.submit()
+    withdrawn = services.withdraw_subproject_application(
+        f.creator,
+        submitted["id"],
+        {
+            "version": submitted["version"],
+            "idempotency_key": str(uuid4()),
+            "reason": "  计划调整，补充资料  ",
+        },
+    )
+    assert withdrawn["status"] == "WITHDRAWN"
+    assert withdrawn["withdrawal_history"][0]["reason"] == "计划调整，补充资料"
+    assert withdrawn["can_edit"] and withdrawn["can_submit"]
+    assert services.application_candidates(f.creator)["items"][0]["status"] == "WITHDRAWN"
+    assert ApprovalTask.objects.get().status == "CANCELLED"
+    with pytest.raises(HttpError):
+        f.approve(submitted)
+    resubmitted = f.submit(withdrawn)
+    assert ApprovalTask.objects.filter(status="PENDING").count() == 1
+    assert f.approve(resubmitted)["project_id"]
+
+
+def test_submit_rechecks_parent_preview(review_fixture):
+    f = review_fixture
+    draft = f.draft()
+    Project.objects.filter(pk=f.parent.pk).update(remarks="主项目已变更")
+    with pytest.raises(HttpError) as error:
+        f.submit(draft)
+    assert error.value.status_code == 409
+    assert not ApprovalTask.objects.exists()
+
+
+def test_missing_ordinary_fields_do_not_block_child(review_fixture):
+    f = review_fixture
+    Project.objects.filter(pk=f.parent.pk).update(started_on=None, business_type="")
+    result = f.approve(f.submit())
+    project = Project.objects.get(pk=result["project_id"])
+    assert project.started_on is None and project.business_type == ""
+
+
+def test_pa_and_self_review_denied(review_fixture):
+    f = review_fixture
+    draft = f.draft()
+    with pytest.raises(PermissionDenied):
+        services.submit_subproject_application(
+            f.pa, draft["id"], {"version": draft["version"], "idempotency_key": str(uuid4())}
+        )
+    submitted = f.submit(draft)
+    with pytest.raises(PermissionDenied):
+        f.approve(submitted, actor=f.pa)
+    f.creator.is_superuser = True
+    f.creator.save()
+    with pytest.raises(PermissionDenied):
+        f.approve(submitted, actor=f.creator)
+
+
+def test_todo_dispatches_child_and_return_requires_reason(review_fixture):
+    f = review_fixture
+    submitted = f.submit()
+    task = approval_services.current_project_task(submitted["id"])
+    detail = approval_services.todo_detail(f.reviewer, task.pk)
+    assert detail["application"]["project_type"] == "SUBPROJECT"
+    assert detail["submitted_snapshot"]["quotation"]["unit_price"] == "2.125000"
+    data = {
+        "version": submitted["version"],
+        "decision": "RETURN",
+        "reason": "",
+        "idempotency_key": str(uuid4()),
+    }
+    with pytest.raises(HttpError) as error:
+        approval_services.review_todo(f.reviewer, task.pk, data)
+    assert error.value.status_code == 422
+    data["reason"] = "请调整报价"
+    assert approval_services.review_todo(f.reviewer, task.pk, data)["status"] == "RETURNED"
+    assert not ProjectQuote.objects.exists()
+
+
+@pytest.mark.parametrize("invalid", ["parent", "creator", "role", "customer", "link"])
+def test_invalidated_identity_preserves_pending_and_return_remains_available(
+    review_fixture, invalid
+):
+    from modules.iam.models import UserPersonLink
+
+    f = review_fixture
+    submitted = f.submit()
+    if invalid == "parent":
+        Project.objects.filter(pk=f.parent.pk).update(status="VOIDED")
+    elif invalid == "creator":
+        f.creator.is_active = False
+        f.creator.save()
+    elif invalid == "role":
+        f.pa_person.employment_status = "LEFT"
+        f.pa_person.save()
+    elif invalid == "link":
+        UserPersonLink.objects.filter(user=f.creator).delete()
+    else:
+        f.customer.status = "INACTIVE"
+        f.customer.save()
+    with pytest.raises(HttpError) as error:
+        f.approve(submitted)
+    assert error.value.status_code == 409
+    assert ApprovalTask.objects.get().status == "PENDING"
+    assert not ProjectQuote.objects.exists()
+    result = services.review_subproject_application(
+        f.reviewer,
+        submitted["id"],
+        {
+            "version": submitted["version"],
+            "decision": "RETURN",
+            "reason": "修正失效资料",
+            "idempotency_key": str(uuid4()),
+        },
+    )
+    assert result["status"] == "RETURNED"
+
+
+def test_submission_survives_parent_changes_missing_feishu_and_revoked_create_grant(review_fixture):
+    from modules.iam.models import FeishuIdentity
+
+    f = review_fixture
+    submitted = f.submit()
+    Project.objects.filter(pk=f.parent.pk).update(remarks="后改备注", pa=None, pm=f.person)
+    FeishuIdentity.objects.filter(user=f.creator).delete()
+    f.grant.delete()
+    result = f.approve(submitted)
+    project = Project.objects.get(pk=result["project_id"])
+    assert (project.remarks, project.pa_id, project.pm_id) == (
+        "继承备注",
+        f.pa_person.pk,
+        f.person.pk,
+    )
+
+
+@pytest.mark.parametrize(
+    "quotation",
+    [
+        None,
+        {"pricing_method": "计件", "unit_price": "0"},
+        {"pricing_method": None, "unit_price": "1"},
+    ],
+)
+def test_incomplete_price_cannot_submit(review_fixture, quotation):
+    f = review_fixture
+    draft = f.save(project_name="无有效报价", quotation=quotation)
+    with pytest.raises(HttpError) as error:
+        f.submit(draft)
+    assert error.value.status_code == 422
+    assert not ApprovalTask.objects.exists()
+
+
+def test_shared_command_uuid_cannot_be_reused_for_another_application(review_fixture):
+    f = review_fixture
+    key = str(uuid4())
+    first = f.submit(idempotency_key=key)
+    other = f.draft(idempotency_key="second")
+    with pytest.raises(HttpError) as error:
+        f.submit(other, idempotency_key=key)
+    assert error.value.status_code == 409
+    assert ApprovalTask.objects.count() == 1
+    assert first["id"] != other["id"]
+
+
+def test_rollback_does_not_publish_or_leave_child_facts(
+    review_fixture, monkeypatch, django_capture_on_commit_callbacks
+):
+    from modules.annotation.models import SubprojectApprovalEvent
+    from modules.annotation.use_cases import subproject_reviews
+
+    f = review_fixture
+    submitted = f.submit()
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("rollback after project/quote/event creation")
+
+    monkeypatch.setattr(subproject_reviews.approvals, "record_project_review", fail)
+    with django_capture_on_commit_callbacks(execute=True) as callbacks, pytest.raises(RuntimeError):
+        f.approve(submitted)
+    assert not callbacks
+    assert not SubprojectApprovalEvent.objects.exists()
+    assert not Project.objects.filter(project_type="SUBPROJECT").exists()
+    assert not ProjectQuote.objects.exists()
+    assert ApprovalTask.objects.get().status == "PENDING"
+
+
+def test_success_event_is_persisted_before_dispatch_and_failure_does_not_fail_approval(
+    review_fixture, django_capture_on_commit_callbacks
+):
+    from modules.annotation.models import SubprojectApprovalEvent
+    from modules.annotation.use_cases.subproject_reviews import subproject_approved
+
+    f = review_fixture
+    submitted = f.submit()
+    seen = []
+
+    def receiver(sender, event_id, **kwargs):
+        event = SubprojectApprovalEvent.objects.get(pk=event_id)
+        seen.append((str(event.pk), event.project.status, event.quote.status))
+        raise RuntimeError("future external subscriber unavailable")
+
+    subproject_approved.connect(receiver, weak=False)
+    try:
+        with django_capture_on_commit_callbacks(execute=True):
+            result = f.approve(submitted)
+            assert seen == []
+        assert seen == [(result["approval_event_id"], "OPERATING", "SUCCEEDED")]
+        assert Project.objects.get(pk=result["project_id"]).status == "OPERATING"
+    finally:
+        subproject_approved.disconnect(receiver)
+
+
+def _threaded_commands(calls):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from django.db import close_old_connections
+
+    barrier = Barrier(len(calls))
+
+    def invoke(call):
+        close_old_connections()
+        try:
+            barrier.wait(timeout=10)
+            try:
+                return ("ok", call())
+            except HttpError as error:
+                return ("conflict", error.status_code)
+        finally:
+            close_old_connections()
+
+    with ThreadPoolExecutor(max_workers=len(calls)) as pool:
+        return list(pool.map(invoke, calls))
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_approvals_same_key_create_one_child_and_event(review_fixture):
+    from modules.annotation.models import SubprojectApprovalEvent
+
+    f = review_fixture
+    submitted = f.submit()
+    key = str(uuid4())
+    results = _threaded_commands(
+        [
+            lambda: f.approve(submitted, idempotency_key=key),
+            lambda: f.approve(submitted, idempotency_key=key),
+        ]
+    )
+    assert [status for status, _ in results] == ["ok", "ok"]
+    assert len({row["project_id"] for _, row in results}) == 1
+    assert SubprojectApprovalEvent.objects.count() == 1
+    assert ProjectQuote.objects.count() == 1
+    assert ApprovalAction.objects.count() == 1
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_approve_withdraw_has_one_atomic_winner(review_fixture):
+    f = review_fixture
+    submitted = f.submit()
+
+    def withdraw():
+        return services.withdraw_subproject_application(
+            f.creator,
+            submitted["id"],
+            {
+                "version": submitted["version"],
+                "idempotency_key": str(uuid4()),
+                "reason": "重新核对资料",
+            },
+        )
+
+    results = _threaded_commands([lambda: f.approve(submitted), withdraw])
+    assert sorted(status for status, _ in results) == ["conflict", "ok"]
+    assert [value for status, value in results if status == "conflict"] == [409]
+    winner = next(value for status, value in results if status == "ok")
+    assert ApprovalTask.objects.get().status in {"APPROVED", "CANCELLED"}
+    assert ProjectQuote.objects.count() == int(winner["status"] == "APPROVED")
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_shared_uuid_on_different_applications_returns_409(review_fixture):
+    f = review_fixture
+    first = f.draft()
+    second = f.draft(idempotency_key="another-app")
+    key = str(uuid4())
+    results = _threaded_commands(
+        [
+            lambda: f.submit(first, idempotency_key=key),
+            lambda: f.submit(second, idempotency_key=key),
+        ]
+    )
+    assert sorted(status for status, _ in results) == ["conflict", "ok"]
+    assert [value for status, value in results if status == "conflict"] == [409]
+    assert ApprovalTask.objects.count() == 1
+
+
+def test_reviewer_current_action_scope_is_required_beyond_pmo_role(review_fixture):
+    from django.contrib.auth.models import Group, Permission
+    from tests.granular_helpers import grant_operation
+
+    from modules.iam.models import AuthorizationBinding, ProjectAuthorizationPolicy, RoleProfile
+
+    f = review_fixture
+    submitted = f.submit()
+    role = RoleProfile.objects.create(group=Group.objects.create(name="child-policy-role"))
+    ProjectAuthorizationPolicy.objects.update_or_create(
+        pk=1, defaults={"department": f.reviewer_person.organization, "role": role}
+    )
+    AuthorizationBinding.objects.create(
+        role=role, person=f.reviewer_person, target_type="person", reason="explicit reviewer"
+    )
+    f.reviewer.is_superuser = False
+    f.reviewer.save()
+    for code in ("manage_all_projects", "view_project"):
+        f.reviewer.user_permissions.add(
+            Permission.objects.get(content_type__app_label="annotation", codename=code)
+        )
+    grant_operation(f.reviewer_person, "annotation.view_application", "all")
+    approval_grant = grant_operation(f.reviewer_person, "annotation.approve_application", "self")
+    if f.mode == "GRANULAR":
+        with pytest.raises(PermissionDenied):
+            f.approve(submitted)
+        approval_grant.scope = "all"
+        approval_grant.save()
+    result = f.approve(submitted)
+    assert result["status"] == "APPROVED"
+    if f.mode == "GRANULAR":
+        approval_grant.delete()
+        with pytest.raises(PermissionDenied):
+            f.approve(submitted)
+
+
+def test_withdrawal_history_is_distinct_from_review_and_survives_save(review_fixture):
+    f = review_fixture
+    submitted = f.submit()
+    returned = services.review_subproject_application(
+        f.reviewer,
+        submitted["id"],
+        {
+            "version": submitted["version"],
+            "decision": "RETURN",
+            "reason": "PMO退回原因",
+            "idempotency_key": str(uuid4()),
+        },
+    )
+    resubmitted = f.submit(returned)
+    withdrawn = services.withdraw_subproject_application(
+        f.creator,
+        submitted["id"],
+        {
+            "version": resubmitted["version"],
+            "reason": "创建人主动撤回",
+            "idempotency_key": str(uuid4()),
+        },
+    )
+    assert withdrawn["review_history"][0]["reason"] == "PMO退回原因"
+    assert withdrawn["withdrawal_history"][0]["reason"] == "创建人主动撤回"
+    assert withdrawn["status"] == "WITHDRAWN"
+    saved = f.save(
+        application_id=withdrawn["id"],
+        version=withdrawn["version"],
+        idempotency_key="reopen-withdrawn",
+    )
+    assert saved["status"] == "EDITING"
+    assert saved["review_history"] == withdrawn["review_history"]
+    assert saved["withdrawal_history"] == withdrawn["withdrawal_history"]
+    assert ApprovalTask.objects.filter(status="PENDING").count() == 0
+    final_submit = f.submit(saved)
+    assert ApprovalTask.objects.filter(status="PENDING").get().round == 3
+    assert f.approve(final_submit)["status"] == "APPROVED"
+
+
+@pytest.mark.parametrize("surface", ["service", "http"])
+@pytest.mark.parametrize(
+    "reason_payload",
+    [{}, {"reason": ""}, {"reason": " \t\n "}, {"reason": None}, {"reason": "x" * 1001}],
+    ids=["missing", "empty", "whitespace", "null", "overlong"],
+)
+def test_invalid_withdraw_reason_has_no_business_side_effects(
+    review_fixture, surface, reason_payload
+):
+    from django.test import Client
+
+    from modules.annotation.models import ProjectInitiationRequest, SubprojectCommand
+    from modules.audit.models import BusinessOperation
+    from modules.iam.models import FeishuIdentity
+
+    f = review_fixture
+    submitted = f.submit()
+    key = str(uuid4())
+    payload = {"version": submitted["version"], "idempotency_key": key, **reason_payload}
+
+    def facts():
+        return {
+            "application": ProjectInitiationRequest.objects.filter(pk=submitted["id"])
+            .values()
+            .get(),
+            "tasks": list(
+                ApprovalTask.objects.filter(instance__object_id=submitted["id"])
+                .order_by("pk")
+                .values()
+            ),
+            "receipts": list(
+                SubprojectCommand.objects.filter(application_id=submitted["id"])
+                .order_by("pk")
+                .values()
+            ),
+            "audits": list(BusinessOperation.objects.order_by("pk").values()),
+        }
+
+    before = facts()
+    assert before["application"]["status"] == "SUBMITTED"
+    assert before["tasks"][0]["status"] == "PENDING"
+    if surface == "service":
+        with pytest.raises(HttpError) as error:
+            services.withdraw_subproject_application(f.creator, submitted["id"], payload)
+        assert error.value.status_code == 422
+    else:
+        client = Client()
+        client.force_login(f.creator)
+        session = client.session
+        session["iam_identity_id"] = FeishuIdentity.objects.get(user=f.creator).pk
+        session["iam_auth_version"] = f.creator.auth_version
+        session.save()
+        response = client.post(
+            f"/api/v1/annotation-projects/subprojects/applications/{submitted['id']}/withdraw",
+            payload,
+            content_type="application/json",
+        )
+        assert response.status_code == 422, response.content
+    assert facts() == before
+    assert not SubprojectCommand.objects.filter(actor=f.creator, key=key).exists()

@@ -21,6 +21,7 @@ class TodoReview(StrictSchema):
 
 
 class ApprovalApplicationOut(Schema):
+    withdrawal_history: list[dict] = Field(default_factory=list)
     can_edit: bool
     can_withdraw: bool
     can_review: bool
@@ -34,7 +35,12 @@ class ApprovalApplicationOut(Schema):
     initiation: dict | None
     review_history: list[dict]
     id: int
-    requirement_id: int
+    project_type: Literal["ORDINARY", "SUBPROJECT"]
+    parent_id: int | None
+    quotation: dict | None
+    approval_event_id: str | None = None
+    confirmed_quote_id: int | None = None
+    requirement_id: int | None
     responsible_pm_id: int
     status: str
     version: int

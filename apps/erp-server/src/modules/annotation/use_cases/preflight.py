@@ -127,7 +127,15 @@ def project_v1_preflight():
         collect(
             "project",
             "project_id",
-            "is_legacy = true OR requirement_id IS NULL OR pm_id IS NULL"
+            (
+                "is_legacy = true OR pm_id IS NULL OR "
+                "(project_type = 'ORDINARY' AND requirement_id IS NULL) OR "
+                "(project_type = 'SUBPROJECT' AND "
+                "(requirement_id IS NOT NULL OR parent_id IS NULL)) OR "
+                "project_type NOT IN ('ORDINARY', 'SUBPROJECT')"
+            )
+            if "project_type" in columns
+            else "is_legacy = true OR requirement_id IS NULL OR pm_id IS NULL"
             if result["schema_ready"]
             else "true",
             "legacy_project_backfill",

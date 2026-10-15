@@ -170,6 +170,16 @@ class RequirementClaim(StrictSchema):
 
 
 class InitiationApplicationOut(Schema):
+    withdrawal_history: list[dict] = Field(default_factory=list)
+    approval_event_id: str | None = None
+    confirmed_quote_id: int | None = None
+    entry_source: Literal["CREATE", "PROJECT_DETAIL"] | None
+    entry_parent_id: int | None
+    project_type: Literal["ORDINARY", "SUBPROJECT"]
+    parent_id: int | None
+    parent_version: int | None
+    inheritance_snapshot: dict
+    quotation: dict | None
     can_approve: bool = False
     can_return: bool = False
     can_force_withdraw: bool = False
@@ -184,7 +194,7 @@ class InitiationApplicationOut(Schema):
     initiation: dict | None
     review_history: list[dict]
     id: int
-    requirement_id: int
+    requirement_id: int | None
     responsible_pm_id: int
     status: str
     version: int
@@ -203,9 +213,11 @@ class InitiationApplicationPage(Schema):
 
 
 class ApplicationCandidate(Schema):
+    project_type: Literal["ORDINARY", "SUBPROJECT"]
+    parent_id: int | None
     row_key: str
     kind: Literal["REQUIREMENT", "APPLICATION"]
-    requirement_id: int
+    requirement_id: int | None
     requirement_code: str | None
     application_id: int | None
     project_code: str | None
@@ -213,7 +225,7 @@ class ApplicationCandidate(Schema):
     customer_name: str
     pm_name: str
     task_type: str
-    status: Literal["AVAILABLE", "EDITING", "RETURNED"]
+    status: Literal["AVAILABLE", "EDITING", "RETURNED", "WITHDRAWN"]
     updated_at: datetime
 
 
@@ -426,6 +438,8 @@ class ProjectStageHistory(Schema):
 
 
 class ProjectOut(Schema):
+    project_type: Literal["ORDINARY", "SUBPROJECT"]
+    non_applicable_stages: list[str]
     execution_plan: str = ""
     terminal: str = ""
     customer_manager: str = ""
@@ -461,7 +475,7 @@ class ProjectOut(Schema):
     project_id: int
     project_code: str
     project_name: str
-    requirement_id: int
+    requirement_id: int | None
     requirement_name: str
     purpose: str
     customer_id: int
@@ -501,6 +515,7 @@ class ProjectOverviewSummary(Schema):
 
 
 class ProjectOverviewEntry(Schema):
+    project_type: Literal["ORDINARY", "SUBPROJECT"]
     row_key: str
     kind: Literal["PROJECT", "APPLICATION"]
     project_id: int | None

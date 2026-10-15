@@ -3,6 +3,12 @@ import { expect, it } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
 import { ProjectHistory } from "./ProjectHistory";
 
+it("reads a typed child creation snapshot without inventing a missing requirement warning", () => {
+  render(<ProjectHistory snapshotOnly history={{ application: { id: 2, actor_id: 1, actor_name: "合成发起人", created_at: "2026-10-01T00:00:00Z", source: "ERP_WEB", status: "APPROVED", version: 1, reviews: [], snapshot: { project_type: "SUBPROJECT", project_name: "合成子项目", main_project_name: "合成父项目", pm_name: "合成创建PM" } }, statuses: [], operations: [] }} />);
+  expect(screen.queryByText("原始需求快照格式不完整")).not.toBeInTheDocument();
+  expect(screen.getByText("子项目立项无需来源需求或试标")).toBeInTheDocument();
+});
+
 it("shows operator names and both PM names instead of numeric user references", () => {
   const time = "2026-10-08T01:00:00Z";
   render(<AppProviders><ProjectHistory history={{

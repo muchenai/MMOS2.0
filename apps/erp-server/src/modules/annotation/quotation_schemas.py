@@ -65,12 +65,13 @@ class QuotationCapabilities(Schema):
 
 
 class QuotationSource(Schema):
+    project_type: Literal["ORDINARY", "SUBPROJECT"] = "ORDINARY"
     project_id: int
     project_code: str
     project_name: str
     customer_id: int
     customer_name: str
-    requirement_id: int
+    requirement_id: int | None
     requirement_code: str | None
     requirement_name: str
     requirement_pricing_method: str
@@ -98,6 +99,7 @@ class QuotationHistoryOut(Schema):
 
 
 class QuotationListItem(Schema):
+    project_type: Literal["ORDINARY", "SUBPROJECT"]
     project_id: int
     project_code: str
     project_name: str
@@ -131,6 +133,8 @@ class QuotationEventOut(Schema):
 
 
 class QuotationOut(QuotationListItem):
+    source_type: Literal["ORDINARY", "SUBPROJECT"]
+    source_application_id: int | None
     quote_id: int
     status: str
     round: int

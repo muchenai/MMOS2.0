@@ -129,6 +129,7 @@ def test_fixed_reads_have_one_authorization_budget(fixed_read, path):
             "count": 1,
             "items": [
                 {
+                    "project_type": "ORDINARY",
                     "project_id": project.pk,
                     "application_id": None,
                     "project_code": project.project_code,

@@ -10,11 +10,11 @@ import { canUseObjectAction } from "../permissions";
 
 export function ProjectDetailOverview({ project, capabilities, navigate, onDenied, manageAll }: { project: Project; capabilities?: Capabilities; navigate: (path: string) => void; onDenied: (error: Error) => void; manageAll: boolean }) {
   const [configKeys, setConfigKeys] = useState<string[]>([]);
-  const sourcePath = manageAll ? `/requirements/${project.requirement_id}` : `/projects/${project.project_id}/history`;
+  const sourcePath = manageAll && project.requirement_id != null ? `/requirements/${project.requirement_id}` : `/projects/${project.project_id}/history`;
   const relatedContent =
     <section className="pd-section" aria-label="关联记录">
       <div className="pd-related">
-        <button type="button" onClick={() => navigate(sourcePath)}><FileTextOutlined /><span><strong>{project.requirement_name || "来源需求"}</strong><small>{manageAll ? "项目需求记录" : "来源需求快照 · 创建申请记录"}</small></span><RightOutlined /></button>
+        <button type="button" onClick={() => navigate(sourcePath)}><FileTextOutlined /><span><strong>{project.project_type === "SUBPROJECT" ? "子项目立项记录" : project.requirement_name || "来源需求"}</strong><small>{project.project_type === "SUBPROJECT" ? "立项及报价一次确认" : manageAll ? "项目需求记录" : "来源需求快照 · 创建申请记录"}</small></span><RightOutlined /></button>
         <button type="button" onClick={() => setConfigKeys(configKeys.length ? [] : ["recruitment", "output"])} aria-expanded={configKeys.length > 0}><TeamOutlined /><span><strong>项目人员与产出配置</strong><small>查看现有项目配置</small></span><RightOutlined /></button>
         {safeLink(project.management_document_url) ? <a href={project.management_document_url} target="_blank" rel="noreferrer"><LinkOutlined /><span><strong>项目管理文档</strong><small>打开关联文档</small></span><RightOutlined /></a> : <div className="pd-related-empty"><LinkOutlined /><span><strong>项目管理文档</strong><small>尚未填写</small></span></div>}
       </div>

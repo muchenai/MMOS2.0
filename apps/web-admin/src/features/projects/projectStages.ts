@@ -23,12 +23,14 @@ export function hasTrialDetail(status: Project["status"]) {
   return ["TRIAL", "TRIAL_SUCCEEDED", "TRIAL_FAILED", "RETROSPECTIVE", "QUOTING", "WAITING_QUOTE", "ENDED"].includes(status);
 }
 
-type StageProject = Pick<Project, "project_id" | "status"> & Partial<Pick<Project, "can_view_trial">>;
+type StageProject = Pick<Project, "project_id" | "status"> & Partial<Pick<Project, "can_view_trial" | "project_type" | "non_applicable_stages">>;
 function stageItemsForStatus(project: StageProject): StageProgressItem[] {
   const { project_id: id, status } = project;
   return projectStages.map(({ key, label }): StageProgressItem => {
     let tone: StageProgressItem["tone"] = "pending";
     let stateLabel = "未开始或暂无完成记录";
+    if (project.project_type === "SUBPROJECT" && key === "trial" && project.non_applicable_stages?.includes("TRIAL")) return { key, label, tone: "pending", stateLabel: "不适用", href: `/projects/${id}` };
+    if (project.project_type === "SUBPROJECT" && key === "quotation" && project.non_applicable_stages?.includes("QUOTATION_REVIEW")) return { key, label, tone: "complete", stateLabel: "随立项确认", href: `/quotations/${id}` };
     // A persisted project proves initiation. Never infer all earlier stages from an index.
     if (key === "initiation") { tone = "complete"; stateLabel = "已立项"; }
     if (key === statusStage[status] && key !== "initiation") { tone = "active"; stateLabel = "进行中"; }

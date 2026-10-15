@@ -5,6 +5,10 @@ const items = [{ key: "project-center", label: "项目中心", children: [
   { key: "/trials", label: "试标管理" }, { key: "/applications", label: "立项申请" },
 ] }];
 
+it.each(["/applications/subprojects/new", "/applications/subprojects/new/parent/12"])("labels child creation %s under existing applications", path => {
+  expect(buildBreadcrumbs(path, "MMOS", items)).toEqual([{ label: "MMOS", href: "/" }, { label: "立项申请", href: "/applications" }, { label: "子项目立项" }]);
+});
+
 it("preserves the requirement parent for direct section links", () => {
   const navigation = [{ key: "/requirements", label: "需求列表" }];
   expect(buildBreadcrumbs("/requirements/applying", "MMOS", navigation)).toEqual([

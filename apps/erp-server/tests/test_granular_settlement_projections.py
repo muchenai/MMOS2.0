@@ -79,7 +79,9 @@ def test_overview_public_identity_has_no_private_acceptance_or_financial_search(
     facts(ctx)
     result = services.project_overview(ctx.actor, limit=1)
     assert result["count"] == 1
+    assert result["items"][0]["project_type"] == "ORDINARY"
     assert set(result["items"][0]) == {
+        "project_type",
         "project_id",
         "application_id",
         "project_code",

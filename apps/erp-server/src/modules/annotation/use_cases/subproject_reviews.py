@@ -1,0 +1,427 @@
+"""One PMO review; all writes follow structure -> application -> parent -> approval locks."""
+
+import hashlib
+import json
+from functools import partial
+
+from django.core.exceptions import PermissionDenied
+from django.core.serializers.json import DjangoJSONEncoder
+from django.db import transaction
+from django.dispatch import Signal
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from ninja.errors import HttpError
+
+from erp_server.business import validated
+from modules.approval import services as approvals
+from modules.audit.services import record_business_operation
+from modules.iam.services import active_person_id, project_reviewer_eligible
+from modules.organization.services import lock_structure_mutation
+
+from ..models import (
+    Customer,
+    Project,
+    ProjectInitiationRequest,
+    ProjectQuote,
+    ProjectQuoteEvent,
+    ProjectStatusHistory,
+    SubprojectApprovalEvent,
+    SubprojectCommand,
+)
+from ..subproject_queries import (
+    INHERITED_FIELDS,
+    inheritance,
+    parent_for_inheritance,
+    subproject_creator,
+)
+from ..subproject_schemas import (
+    SubprojectAction,
+    SubprojectQuotation,
+    SubprojectReview,
+    SubprojectWithdraw,
+)
+from .application_people import role_snapshots
+from .applications import (
+    _application_for_actor,
+    _application_result,
+    has_approver,
+    require_application_operation,
+)
+from .creation import next_code, valid_pm
+
+subproject_approved = Signal()
+
+
+def _locked(actor, application_id):
+    lock_structure_mutation()
+    row = get_object_or_404(
+        ProjectInitiationRequest.objects.select_for_update(),
+        pk=application_id,
+        project_type="SUBPROJECT",
+    )
+    # Existing read scope is required for both direct and Todo mutation entry points.
+    _application_for_actor(actor, application_id)
+    return row
+
+
+def _command(actor, row, payload, action):
+    fingerprint = hashlib.sha256(
+        json.dumps(
+            {"application_id": row.pk, "action": action, **payload},
+            cls=DjangoJSONEncoder,
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode()
+    ).hexdigest()
+    receipt = SubprojectCommand.objects.filter(actor=actor, key=payload["idempotency_key"]).first()
+    if receipt:
+        if (
+            receipt.application_id != row.pk
+            or receipt.action != action
+            or receipt.request_hash != fingerprint
+        ):
+            raise HttpError(409, "幂等键已用于不同操作")
+        return True, fingerprint
+    return False, fingerprint
+
+
+def _receipt(actor, row, payload, action, fingerprint):
+    SubprojectCommand.objects.create(
+        actor=actor,
+        application=row,
+        key=payload["idempotency_key"],
+        action=action,
+        request_hash=fingerprint,
+    )
+
+
+def _version(row, payload, states):
+    if row.version != payload["version"] or row.status not in states or row.project_id:
+        raise HttpError(409, "申请已更新或当前状态不可操作，请刷新后重试")
+
+
+def _quote(row):
+    quote = validated(SubprojectQuotation, row.quotation or {})
+    if not quote["pricing_method"] or quote["unit_price"] is None or quote["unit_price"] <= 0:
+        raise HttpError(422, "子项目提交须填写计价方式和正单价")
+    return json.loads(json.dumps(quote, cls=DjangoJSONEncoder))
+
+
+def _business_valid(row):
+    # Frozen labels remain unchanged; current validity is independently checked.
+    parent = parent_for_inheritance(row.parent_id, lock=True)
+    if active_person_id(row.actor) != row.responsible_pm_id:
+        raise HttpError(409, "创建人ERP身份已失效，请退回修正")
+    valid_pm(row.responsible_pm_id)
+    role_snapshots(row.snapshot)
+    customer = get_object_or_404(
+        Customer.objects.select_for_update(), pk=row.snapshot.get("customer_id")
+    )
+    if customer.status != "ACTIVE" or not customer.project_prefix:
+        raise HttpError(409, "客户须有效且已配置项目编号前缀")
+    return parent, customer
+
+
+@transaction.atomic
+def submit_subproject_application(actor, application_id, data):
+    row = _locked(actor, application_id)
+    creator = subproject_creator(actor)
+    if row.actor_id != actor.pk or row.responsible_pm_id != creator.pk:
+        raise PermissionDenied
+    require_application_operation(actor, row, "submit_application")
+    payload = validated(SubprojectAction, data)
+    replay, fingerprint = _command(actor, row, payload, "SUBMIT")
+    if replay:
+        return _application_result(row, actor)
+    _version(row, payload, {"EDITING", "RETURNED", "WITHDRAWN"})
+    parent, _ = _business_valid(row)
+    preview = inheritance(parent)
+    if (
+        preview["inheritance_token"] != row.inheritance_snapshot.get("inheritance_token")
+        or parent.version != row.parent_version
+    ):
+        raise HttpError(409, "主项目资料已更新，请重新保存继承预览")
+    if row.details.get("entry_source") == "PROJECT_DETAIL" and parent.pm_id != creator.pk:
+        raise PermissionDenied
+    if not str(row.snapshot.get("project_name") or "").strip():
+        raise HttpError(422, "请填写子项目名称")
+    quote = _quote(row)
+    if not has_approver(row):
+        raise HttpError(409, "没有可用的 PMO 审核人")
+    submissions = row.details.get("submissions", [])
+    submission = {
+        "round": len(submissions) + 1,
+        "submitted_at": timezone.now().isoformat(),
+        "version": row.version,
+        "snapshot": row.snapshot.copy(),
+        "quotation": quote,
+        "inheritance_snapshot": row.inheritance_snapshot,
+    }
+    row.quotation = quote
+    row.details = {**row.details, "submissions": [*submissions, submission]}
+    row.status = "SUBMITTED"
+    row.version += 1
+    row.save(update_fields=["quotation", "details", "status", "version", "updated_at"])
+    approvals.open_project_task(
+        application_id=row.pk,
+        initiator_id=actor.pk,
+        round=submission["round"],
+        snapshot={**row.snapshot, "quotation": quote, "application_id": row.pk},
+    )
+    _receipt(actor, row, payload, "SUBMIT", fingerprint)
+    record_business_operation(
+        actor=actor,
+        action="application.submitted",
+        object_type="project_initiation_request",
+        object_id=row.pk,
+        after={"status": row.status, "version": row.version, "round": submission["round"]},
+    )
+    return _application_result(row, actor)
+
+
+@transaction.atomic
+def withdraw_subproject_application(actor, application_id, data):
+    row = _locked(actor, application_id)
+    if row.actor_id != actor.pk:
+        raise PermissionDenied
+    require_application_operation(actor, row, "withdraw_application")
+    payload = validated(SubprojectWithdraw, data)
+    replay, fingerprint = _command(actor, row, payload, "WITHDRAW")
+    if replay:
+        return _application_result(row, actor)
+    _version(row, payload, {"EDITING", "RETURNED", "SUBMITTED"})
+    approvals.finish_project_task(
+        application_id=row.pk, actor_id=actor.pk, status="CANCELLED", at=timezone.now()
+    )
+    row.status = "WITHDRAWN"
+    withdrawal = {
+        "actor_id": actor.pk,
+        "reason": payload["reason"].strip(),
+        "at": timezone.now().isoformat(),
+        "round": len(row.details.get("submissions", [])),
+    }
+    row.details = {
+        **row.details,
+        "withdrawal_history": [*row.details.get("withdrawal_history", []), withdrawal],
+    }
+    row.version += 1
+    row.save(update_fields=["details", "status", "version", "updated_at"])
+    _receipt(actor, row, payload, "WITHDRAW", fingerprint)
+    record_business_operation(
+        actor=actor,
+        action="subproject.withdrawn",
+        object_type="project_initiation_request",
+        object_id=row.pk,
+        after={"status": row.status, "version": row.version},
+        reason=payload["reason"],
+    )
+    return _application_result(row, actor)
+
+
+@transaction.atomic
+def review_subproject_application(actor, application_id, data, *, task_id=None):
+    row = _locked(actor, application_id)
+    payload = validated(SubprojectReview, data)
+    if not project_reviewer_eligible(actor) or row.actor_id == actor.pk:
+        raise PermissionDenied
+    require_application_operation(
+        actor,
+        row,
+        "approve_application" if payload["decision"] == "APPROVE" else "return_application",
+    )
+    replay, fingerprint = _command(actor, row, payload, "REVIEW")
+    if replay:
+        # A replay tied to a different Todo must not authorize a stale task.
+        prior = row.details.get("review_commands", {}).get(str(payload["idempotency_key"]), {})
+        if task_id is not None and prior.get("task_id") != task_id:
+            raise HttpError(409, "待办已更新，请刷新后重试")
+        return _application_result(row, actor)
+    _version(row, payload, {"SUBMITTED"})
+    task = approvals.current_project_task(row.pk)
+    if not task or task.status != "PENDING" or task_id is not None and task.pk != task_id:
+        raise HttpError(409, "待办已更新，请刷新后重试")
+    reason = payload["reason"].strip()
+    if payload["decision"] == "RETURN" and not reason:
+        raise HttpError(422, "退回必须填写原因")
+    submissions = row.details.get("submissions", [])
+    if not submissions:
+        raise HttpError(409, "申请缺少提交快照")
+    at = timezone.now()
+    decision = "APPROVED" if payload["decision"] == "APPROVE" else "RETURNED"
+    if decision == "APPROVED":
+        try:
+            _, customer = _business_valid(row)
+        except HttpError as error:
+            raise HttpError(409, error.message) from None
+        project, quote, event = _create(actor, row, customer, at)
+    review = {
+        "decision": decision,
+        "reason": reason,
+        "reviewer_id": actor.pk,
+        "round": len(submissions),
+        "decided_at": at.isoformat(),
+    }
+    approvals.record_project_review(
+        application_id=row.pk,
+        actor_id=actor.pk,
+        decision=decision,
+        reason=reason,
+        version=row.version,
+        round=len(submissions),
+        decided_at=at,
+    )
+    approvals.finish_project_task(application_id=row.pk, actor_id=actor.pk, status=decision, at=at)
+    row.details = {
+        **row.details,
+        "last_review": review,
+        "review_history": [*row.details.get("review_history", []), review],
+        "review_commands": {
+            **row.details.get("review_commands", {}),
+            str(payload["idempotency_key"]): {"task_id": task.pk},
+        },
+    }
+    if decision == "APPROVED":
+        row.details.update(
+            initiation={
+                "method": "REVIEW",
+                "actor_id": actor.pk,
+                "at": at.isoformat(),
+                "snapshot": row.snapshot.copy(),
+            },
+            approval_event_id=str(event.pk),
+            confirmed_quote_id=quote.pk,
+        )
+    row.status = decision
+    row.version += 1
+    row.save(update_fields=["project", "status", "version", "details", "updated_at"])
+    _receipt(actor, row, payload, "REVIEW", fingerprint)
+    record_business_operation(
+        actor=actor,
+        action="application.approved" if decision == "APPROVED" else "application.returned",
+        object_type="project_initiation_request",
+        object_id=row.pk,
+        after=review,
+        reason=reason,
+    )
+    if decision == "APPROVED":
+        transaction.on_commit(
+            partial(
+                subproject_approved.send_robust,
+                sender=SubprojectApprovalEvent,
+                event_id=str(event.pk),
+            ),
+            robust=True,
+        )
+    return _application_result(row, actor)
+
+
+def _create(actor, row, customer, at):
+    snapshot = row.snapshot
+    fields = {source: snapshot.get(name) for name, source in INHERITED_FIELDS.items()}
+    fields.pop("customer_id")
+    fields["started_on"] = fields.pop("started_on", None)
+    for name in fields:
+        if fields[name] is None and name not in {"started_on", "risk_level"}:
+            fields[name] = ""
+    project = Project.objects.create(
+        **fields,
+        project_name=snapshot["project_name"],
+        project_code=next_code(customer.project_prefix),
+        project_type="SUBPROJECT",
+        parent_id=row.parent_id,
+        customer=customer,
+        pm_id=row.responsible_pm_id,
+        status="OPERATING",
+        is_legacy=False,
+        commercial_workflow_version=2,
+        **{
+            role + "_id": snapshot.get(role + "_id")
+            for role in ("pa", "qa_lead", "deputy_pm", "mentor_pm")
+        },
+    )
+    row.project = project
+    ProjectStatusHistory.objects.create(
+        project=project,
+        to_status="OPERATING",
+        changed_by_id=actor.pk,
+        reason="子项目立项审核通过，直接运行",
+    )
+    quote = ProjectQuote.objects.create(
+        project=project,
+        source="SUBPROJECT",
+        source_application=row,
+        status="SUCCEEDED",
+        round=1,
+        pricing_method=row.quotation["pricing_method"],
+        unit_price=row.quotation["unit_price"],
+        currency="CNY",
+        project_plan=snapshot.get("execution_plan") or "",
+        submitted_at=at,
+        submitted_by_id=row.actor_id,
+        created_by_id=row.actor_id,
+        updated_by=actor,
+        is_legacy=False,
+        details={
+            "source": {
+                "project_type": "SUBPROJECT",
+                "project_id": project.pk,
+                "project_code": project.project_code,
+                "project_name": project.project_name,
+                "customer_id": customer.pk,
+                "customer_name": snapshot.get("customer_name", ""),
+                "pm_id": row.responsible_pm_id,
+                "pm_name": snapshot.get("pm_name", ""),
+                "requirement_id": None,
+                "requirement_name": "",
+                "requirement_code": None,
+                "requirement_pricing_method": "",
+                "initiation_id": row.pk,
+                "initiation_status": "APPROVED",
+                "trial_id": None,
+                "trial_result": "",
+                "trial_status": "",
+                "trial_result_revision_id": None,
+                "trial_result_revision": None,
+            }
+        },
+    )
+    ProjectQuoteEvent.objects.create(
+        quote=quote,
+        actor=actor,
+        action="SUBPROJECT_APPROVED",
+        after={
+            "source_application_id": row.pk,
+            "status": "SUCCEEDED",
+            "pricing_method": quote.pricing_method,
+            "unit_price": str(quote.unit_price),
+            "currency": "CNY",
+        },
+    )
+    event = SubprojectApprovalEvent.objects.create(
+        application=row,
+        project=project,
+        quote=quote,
+        actor=actor,
+        snapshot={
+            "application_id": row.pk,
+            "project_id": project.pk,
+            "quote_id": quote.pk,
+            "project_type": "SUBPROJECT",
+            "parent_id": row.parent_id,
+            "creator_id": row.actor_id,
+        },
+    )
+    record_business_operation(
+        actor=actor,
+        action="project.created_from_application",
+        object_type="project",
+        object_id=project.pk,
+        after={
+            "status": "OPERATING",
+            "pm_id": project.pm_id,
+            "parent_id": project.parent_id,
+            "requirement_id": None,
+            "version": project.version,
+        },
+    )
+    return project, quote, event

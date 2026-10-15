@@ -512,7 +512,7 @@ def test_new_output_operations_register_only_and_no_conversion_grants(db):
         "annotation.bypass_project_output_backfill",
     }
     assert codes <= set(converter_coverage()["manual_only_operations"])
-    assert len(converter_coverage()["manual_only_operations"]) == 20
+    assert len(converter_coverage()["manual_only_operations"]) == 21
     assert all(
         not codes.intersection(code for code, _ in mapped_operations(legacy, scope, "allow"))
         for legacy in ("annotation.change_project", "annotation.manage_all_projects")

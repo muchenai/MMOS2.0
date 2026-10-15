@@ -9,6 +9,7 @@ from .attendance_queries import (
     monthly_attendance_rows,
 )
 from .attendance_roster import monthly_attendance_roster
+from .subproject_queries import subproject_inheritance, subproject_parent_options
 from .use_cases.acceptance_billing import billing_requests, complete_zero_request
 from .use_cases.acceptance_eligibility import acceptance_project_options
 from .use_cases.acceptance_v2 import (
@@ -104,6 +105,12 @@ from .use_cases.settlements import (
     settlement_reverse_invoice,
     settlement_reverse_receipt,
 )
+from .use_cases.subproject_applications import save_subproject_application
+from .use_cases.subproject_reviews import (
+    review_subproject_application,
+    submit_subproject_application,
+    withdraw_subproject_application,
+)
 from .use_cases.trial_dispatch import (
     complete_trial_resource_dispatch,
     fail_trial_resource_dispatch,
@@ -131,6 +138,9 @@ from .use_cases.trials import (
 from .use_cases.workflow_summaries import application_summary, trial_summary
 
 __all__ = [
+    "subproject_parent_options",
+    "subproject_inheritance",
+    "save_subproject_application",
     "application_summary",
     "trial_summary",
     "acceptance_review_v2",
@@ -444,4 +454,11 @@ __all__ += [
     "monthly_attendance_task_scope",
     "attendance_review_request_detail",
     "attendance_review_request_rows",
+]
+
+
+__all__ += [
+    "submit_subproject_application",
+    "withdraw_subproject_application",
+    "review_subproject_application",
 ]

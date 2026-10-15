@@ -36,6 +36,9 @@ LEGACY_CATALOG = {
 
 # Granular integration remains pending until owning business callers are migrated.
 BUSINESS_CATALOG = {
+    "annotation.create_subproject": PermissionDefinition(
+        "创建子项目申请", "application", "create_subproject", ("self", "all"), "integrated"
+    ),
     "annotation.view_available_requirements": PermissionDefinition(
         "查看可承接需求", "requirement", "view_available", ("all",)
     ),

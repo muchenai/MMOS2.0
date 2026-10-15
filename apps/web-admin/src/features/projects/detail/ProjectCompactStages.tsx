@@ -17,10 +17,11 @@ export function ProjectCompactStages({ project, navigate, onDenied }: { project:
         || (item.key === "acceptance" && !project.can_view_acceptance)
         || (item.key === "initiation" && !project.can_view_history)
         || (item.key === "trial" && !project.can_view_trial);
-      const description = `${label}：${denied ? "无查看权限" : item.stateLabel}`;
+      const inapplicable = item.stateLabel === "不适用";
+      const description = `${label}：${inapplicable ? item.stateLabel : denied ? "无查看权限" : item.stateLabel}`;
       return <div className={`pd-stage pd-stage--${item.tone}`} key={item.key}>
         <Tooltip title={description} trigger={["hover", "focus"]}>
-          {denied ? <span className="pd-stage-body" aria-label={description} tabIndex={0}><i aria-hidden /><span>{shortLabels[item.key] ?? item.label}</span></span>
+          {denied || inapplicable ? <span className="pd-stage-body" aria-label={description} tabIndex={0}><i aria-hidden /><span>{shortLabels[item.key] ?? item.label}</span></span>
             : <button type="button" aria-label={description} onClick={() => navigate(item.href)}><i aria-hidden /><span>{shortLabels[item.key] ?? item.label}</span></button>}
         </Tooltip>
       </div>;

@@ -107,6 +107,7 @@ def project_overview(actor, *, mine=False, search="", stage=None, status=None, o
             if project is None:
                 continue
             item = {
+                "project_type": project.project_type,
                 "project_id": project.pk,
                 "application_id": None,
                 "project_code": project.project_code,
@@ -121,6 +122,7 @@ def project_overview(actor, *, mine=False, search="", stage=None, status=None, o
                 continue
             snapshot = application.snapshot
             item = {
+                "project_type": application.project_type,
                 "project_id": None,
                 "application_id": application.pk,
                 "project_code": None,

@@ -15,6 +15,18 @@ class ProjectQuote(models.Model):
     project = models.ForeignKey(
         "annotation.Project", null=True, blank=True, on_delete=models.PROTECT
     )
+    source = models.CharField(
+        max_length=16,
+        default="ORDINARY",
+        choices=[("ORDINARY", "普通报价"), ("SUBPROJECT", "子项目立项报价")],
+    )
+    source_application = models.OneToOneField(
+        "annotation.ProjectInitiationRequest",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="confirmed_quote",
+    )
     trial_result_revision = models.ForeignKey(
         "annotation.ProjectTrialResultRevision", null=True, blank=True, on_delete=models.PROTECT
     )
@@ -60,12 +72,23 @@ class ProjectQuote(models.Model):
                 condition=models.Q(is_legacy=True)
                 | models.Q(
                     project__isnull=False,
-                    trial_result_revision__isnull=False,
                     created_by__isnull=False,
                     round__gte=1,
                     round__isnull=False,
                 ),
                 name="quote_new_required_links",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(source="ORDINARY", source_application__isnull=True)
+                & (models.Q(is_legacy=True) | models.Q(trial_result_revision__isnull=False))
+                | models.Q(
+                    source="SUBPROJECT",
+                    is_legacy=False,
+                    source_application__isnull=False,
+                    trial_result_revision__isnull=True,
+                    status="SUCCEEDED",
+                ),
+                name="quote_source_required_links",
             ),
             models.UniqueConstraint(fields=["project", "round"], name="quote_project_round_uq"),
             models.UniqueConstraint(

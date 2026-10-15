@@ -66,6 +66,20 @@ def application_review_allowed(actor, application, operation, *, authorization=N
 
 
 def application_fields_complete(application):
+    if application.project_type == "SUBPROJECT":
+        quote = application.quotation or {}
+        from decimal import Decimal, InvalidOperation
+
+        try:
+            positive = Decimal(str(quote.get("unit_price") or "0")) > 0
+        except InvalidOperation:
+            positive = False
+        return bool(
+            application.responsible_pm_id
+            and str(application.snapshot.get("project_name") or "").strip()
+            and quote.get("pricing_method")
+            and positive
+        )
     return bool(application.responsible_pm_id) and all(
         application.snapshot.get(field) and str(application.snapshot[field]).strip()
         for field in ("project_name", "customer_id", "task_type", "start_date")
@@ -122,8 +136,19 @@ def _application_result(
     review_allowed = partial(application_review_allowed, authorization=authorization)
     granular = authorization.granular
     own = application.actor_id == actor.pk
-    editable = own and application.status in {"EDITING", "RETURNED"}
-    direct = own and bool(authorization.direct_eligibility)
+    child = application.project_type == "SUBPROJECT"
+    editable = own and (
+        application.status in {"EDITING", "RETURNED"} or child and application.status == "WITHDRAWN"
+    )
+    if child:
+        editable = (
+            editable
+            and authorization.person_id == application.responsible_pm_id
+            and authorization.has_permission(
+                actor, "annotation.create_subproject", owner_person_id=application.responsible_pm_id
+            )
+        )
+    direct = not child and own and bool(authorization.direct_eligibility)
     task = (
         tasks.get(application.pk)
         if tasks is not None
@@ -136,16 +161,17 @@ def _application_result(
     )
     approve = bool(reviewable and review_allowed(actor, application, "approve_application"))
     returnable = bool(reviewable and review_allowed(actor, application, "return_application"))
-    complete = not granular or application_fields_complete(application)
+    complete = application_fields_complete(application) if child or granular else True
     can_submit = editable and operation(actor, application, "submit_application") and complete
-    if granular and can_submit:
+    if (granular or child) and can_submit:
         can_submit = has_approver(application, candidates=approvers)
     return {
         "can_edit": editable and operation(actor, application, "edit_application"),
         "can_withdraw": own
         and application.status in {"EDITING", "RETURNED", "SUBMITTED"}
         and operation(actor, application, "withdraw_application"),
-        "can_force_withdraw": not own
+        "can_force_withdraw": not child
+        and not own
         and application.status in {"EDITING", "RETURNED", "SUBMITTED"}
         and (
             operation(actor, application, "force_withdraw_application")
@@ -174,6 +200,16 @@ def _application_result(
             names=names,
         ),
         "id": application.pk,
+        "entry_source": application.details.get("entry_source") if child else None,
+        "entry_parent_id": application.details.get("entry_parent_id") if child else None,
+        "project_type": application.project_type,
+        "parent_id": application.parent_id,
+        "parent_version": application.parent_version,
+        "inheritance_snapshot": application.inheritance_snapshot,
+        "quotation": application.quotation,
+        "withdrawal_history": application.details.get("withdrawal_history", []),
+        "approval_event_id": application.details.get("approval_event_id"),
+        "confirmed_quote_id": application.details.get("confirmed_quote_id"),
         "requirement_id": application.requirement_id,
         "responsible_pm_id": application.responsible_pm_id,
         "status": application.status,
@@ -289,6 +325,8 @@ def review_application(actor, application_id, data, *, task_id=None):
     application = get_object_or_404(
         ProjectInitiationRequest.objects.select_for_update(), pk=application_id
     )
+    if application.project_type == "SUBPROJECT":
+        raise HttpError(409, "子项目须使用专用审核入口")
     payload = validated(ApplicationReview, data)
     require_application_operation(
         actor,
@@ -376,10 +414,11 @@ def review_application(actor, application_id, data, *, task_id=None):
 
 
 def _application_for_actor(actor, application_id, *, lock=False, authorization=None):
-    query = ProjectInitiationRequest.objects.filter(
-        requirement__isnull=False, responsible_pm__isnull=False
+    query = ProjectInitiationRequest.objects.filter(responsible_pm__isnull=False).filter(
+        Q(project_type="ORDINARY", requirement__isnull=False) | Q(project_type="SUBPROJECT")
     )
     if lock:
+        query = query.filter(project_type="ORDINARY")
         # Mutation paths evaluate their permissions after the structure lock.
         authorization = None
         query = query.select_for_update()
@@ -413,9 +452,13 @@ def application_detail(actor, application_id):
 
 
 def visible_applications(actor, *, search="", stage=None, pm_id=None, authorization=None):
-    query = ProjectInitiationRequest.objects.filter(
-        requirement__isnull=False, responsible_pm__isnull=False
-    ).select_related("project", "responsible_pm")
+    query = (
+        ProjectInitiationRequest.objects.filter(responsible_pm__isnull=False)
+        .filter(
+            Q(project_type="ORDINARY", requirement__isnull=False) | Q(project_type="SUBPROJECT")
+        )
+        .select_related("project", "responsible_pm")
+    )
     granular = authorization.granular if authorization else business_permissions_enabled()
     code = "annotation.view_application" if granular else "annotation.view_project"
     scope = (
@@ -437,7 +480,11 @@ def visible_applications(actor, *, search="", stage=None, pm_id=None, authorizat
     if pm_id is not None:
         query = query.filter(responsible_pm_id=pm_id)
     if stage == "ACTIONABLE":
-        query = query.filter(actor=actor, status__in=("EDITING", "RETURNED"))
+        query = query.filter(
+            Q(status__in=("EDITING", "RETURNED"))
+            | Q(project_type="SUBPROJECT", status="WITHDRAWN"),
+            actor=actor,
+        )
     elif stage == "PENDING":
         query = query.filter(status="SUBMITTED")
     elif stage == "APPROVED":
@@ -462,9 +509,13 @@ def applications(actor, *, offset=0, limit=50, search="", stage=None, pm_id=None
     count = query.count()
     page = list(query[offset : offset + limit])
     approvers = ()
-    if authorization.granular and any(
+    if any(
         row.actor_id == actor.pk
-        and row.status in {"EDITING", "RETURNED"}
+        and (
+            row.status in {"EDITING", "RETURNED"}
+            or row.project_type == "SUBPROJECT"
+            and row.status == "WITHDRAWN"
+        )
         and application_fields_complete(row)
         and application_operation(actor, row, "submit_application", authorization=authorization)
         for row in page
@@ -494,6 +545,8 @@ def applications(actor, *, offset=0, limit=50, search="", stage=None, pm_id=None
 
 def application_people_options(actor, application_id, *, search="", offset=0, limit=20):
     application = _application_for_actor(actor, application_id)
+    if application.project_type == "SUBPROJECT":
+        raise HttpError(409, "子项目人员资料继承自主项目")
     if application.actor_id != actor.pk:
         raise PermissionDenied
     if application.status not in {"EDITING", "RETURNED"}:

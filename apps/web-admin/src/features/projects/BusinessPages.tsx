@@ -21,6 +21,7 @@ const RequirementCreate = lazy(() => import("./RequirementsPage").then((module) 
 const RequirementDetail = lazy(() => import("./RequirementsPage").then((module) => ({ default: module.RequirementDetail })));
 const RequirementsList = lazy(() => import("./RequirementsList").then((module) => ({ default: module.RequirementsList })));
 const ApplicationDetail = lazy(() => import("./ApplicationDetail").then((module) => ({ default: module.ApplicationDetail })));
+const SubprojectCreate = lazy(() => import("./SubprojectApplication").then(module => ({ default: module.SubprojectCreate })));
 const ApplicationList = lazy(() => import("./ApplicationList").then((module) => ({ default: module.ApplicationList })));
 const TrialDetail = lazy(() => import("./TrialsPage").then((module) => ({ default: module.TrialDetail })));
 const TrialsList = lazy(() => import("./TrialsPage").then((module) => ({ default: module.TrialsList })));
@@ -92,7 +93,9 @@ function BusinessRoute({
       />
     );
   if (path === "/applications" && can("annotation.view_application"))
-    return <ApplicationList navigate={navigate} canClaim={can("annotation.claim_requirement")} />;
+    return <ApplicationList navigate={navigate} canClaim={can("annotation.claim_requirement")} canCreateSubproject={can("annotation.create_subproject")} />;
+  const childCreation = /^\/applications\/subprojects\/new(?:\/parent\/(\d+))?$/.exec(path);
+  if (childCreation && can("annotation.create_subproject")) return <SubprojectCreate key={path} parentId={childCreation[1] ? Number(childCreation[1]) : undefined} navigate={navigate} />;
   if (path === "/trials" && can("annotation.view_trial"))
     return <TrialsList navigate={navigate} canViewQuotation={capabilities.permissions_mode === "LEGACY" ? capabilities.can_view_projects : can("annotation.view_quotation")} />;
   if (can("annotation.view_project")) {

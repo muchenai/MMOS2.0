@@ -27,13 +27,13 @@ const application = {
   updated_at: "2026-09-24T08:00:00Z",
 };
 const draftCandidate: Schema["ApplicationCandidate"] = {
-  row_key: "APPLICATION:9", kind: "APPLICATION", requirement_id: 3,
+  project_type: "ORDINARY", parent_id: null, row_key: "APPLICATION:9", kind: "APPLICATION", requirement_id: 3,
   requirement_code: "REQ-003", application_id: 9, project_code: null,
   project_name: "语音标注试点", customer_name: "测试客户", pm_name: "测试 PM",
   task_type: "标注", status: "EDITING", updated_at: "2026-09-24T08:00:00Z",
 };
 const availableRequirement: Schema["ApplicationCandidate"] = {
-  row_key: "REQUIREMENT:2", kind: "REQUIREMENT", requirement_id: 2,
+  project_type: "ORDINARY", parent_id: null, row_key: "REQUIREMENT:2", kind: "REQUIREMENT", requirement_id: 2,
   requirement_code: "REQ-002", application_id: null, project_code: null,
   project_name: "开放需求", customer_name: "测试客户", pm_name: "", task_type: "文本标注",
   status: "AVAILABLE",

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, Input } from "antd";
+import { Button, Dropdown, Input } from "antd";
 import { PlusOutlined } from "@ant-design/icons";
 import { CommercialWorkbench } from "@mmos/ui";
 import { ApplicationStageTable } from "./ApplicationStageTable";
@@ -10,9 +10,11 @@ import { ApplicationRequirementPicker } from "./ApplicationRequirementPicker";
 export function ApplicationList({
   navigate,
   canClaim = true,
+  canCreateSubproject = false,
 }: {
   navigate: (path: string) => void;
   canClaim?: boolean;
+  canCreateSubproject?: boolean;
 }) {
   const [activeStage, setActiveStage] = useState("available");
   const [search, setSearch] = useState("");
@@ -22,7 +24,7 @@ export function ApplicationList({
     <CommercialWorkbench
       title="立项申请"
       description="从可承接需求发起申请，跟踪待审核及已通过项目。"
-      actions={canClaim && <Button type="primary" icon={<PlusOutlined aria-hidden />} onClick={() => setCreating(true)}>发起项目立项申请</Button>}
+      actions={canCreateSubproject ? canClaim ? <Dropdown menu={{ items: [{ key: "ordinary", label: "普通立项" }, { key: "child", label: "子项目立项" }], onClick: ({ key }) => key === "child" ? navigate("/applications/subprojects/new") : setCreating(true) }} trigger={["click"]}><Button type="primary" icon={<PlusOutlined aria-hidden />}>发起项目立项申请</Button></Dropdown> : <Button type="primary" onClick={() => navigate("/applications/subprojects/new")}>子项目立项</Button> : canClaim && <Button type="primary" icon={<PlusOutlined aria-hidden />} onClick={() => setCreating(true)}>发起项目立项申请</Button>}
       stats={[]}
       summary={<ApplicationSummary />}
       toolbar={

@@ -175,7 +175,7 @@ def test_upgrade_from_each_existing_branch_keeps_project_permissions_and_source_
             .objects.filter(permissions=source_view)
             .exists()
         )
-        assert len(BUSINESS_CATALOG) == 106
+        assert len(BUSINESS_CATALOG) == 107
         assert {
             code for code, row in BUSINESS_CATALOG.items() if row.integration_status == "pending"
         } == SYNC_OPERATIONS - INTEGRATED_SYNC_OPERATIONS

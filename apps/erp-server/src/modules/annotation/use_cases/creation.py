@@ -60,6 +60,8 @@ def next_code(prefix):
 
 def create_project_from_application(actor, application, *, trial_started_at, direct=False):
     """Create the project represented by a locked, approved application."""
+    if application.project_type != "ORDINARY":
+        raise HttpError(409, "子项目须使用专用立项流程")
     if business_permissions_enabled() and not all(
         business_has_permission(
             actor, "annotation." + op, owner_person_id=application.responsible_pm_id

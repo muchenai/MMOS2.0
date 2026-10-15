@@ -89,6 +89,7 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
 
     if not business_permissions_enabled():
         source_codes = (
+            "annotation.create_subproject",
             "annotation.view_project_output_configuration",
             "annotation.manage_project_output_configuration",
             "annotation.view_project_output",
@@ -170,6 +171,14 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
         for code in ("approve_application", "return_application"):
             operations["annotation." + code] = authorization["reviewer_eligible"]
         operations["annotation.direct_create_project"] = bool(authorization["direct_eligibility"])
+        creation_scope = scopes.get("annotation.create_subproject")
+        if creation_scope is None:
+            creation_scope = project_authorization_summary(
+                actor, permission_codes=("annotation.create_subproject",)
+            )["scopes"].get("annotation.create_subproject")
+        operations["annotation.create_subproject"] = (
+            bool(person_id) and own and creation_scope in {"self", "all"}
+        )
         from .settlement_access import operation_capability_scopes
 
         operations.update(
@@ -294,6 +303,12 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
             or operations["annotation.view_all_requirements"]
         )
     )
+    operations["annotation.create_subproject"] &= (
+        bool(person_id)
+        and scopes["annotation.create_subproject"] in {"self", "all"}
+        and scopes["annotation.view_application"] in {"self", "all"}
+        and scopes["annotation.edit_application"] in {"self", "all"}
+    )
     return operations
 
 
@@ -304,6 +319,7 @@ def capabilities(actor):
         actor,
         granular=granular,
         permission_codes=(
+            "annotation.create_subproject",
             "annotation.view_project_output_configuration",
             "annotation.manage_project_output_configuration",
             "annotation.view_project_output",
@@ -442,6 +458,7 @@ def filter_project_list_search(rows, search):
 
 def project_snapshot(project):
     fields = (
+        "project_type",
         "project_name",
         "terminal",
         "customer_manager",
@@ -526,7 +543,10 @@ def project_result(actor, project, *, authorization=None):
             actor, "annotation.view_settlement", owner_person_id=project.pm_id
         ),
         project_id=project.pk,
-        requirement_name=project.requirement.name,
+        requirement_name="" if project.project_type == "SUBPROJECT" else project.requirement.name,
+        non_applicable_stages=["REQUIREMENT", "TRIAL", "QUOTATION_REVIEW"]
+        if project.project_type == "SUBPROJECT"
+        else [],
         customer_name=project.customer.customer_name,
         pm_name=project.pm.name,
         parent={
@@ -569,4 +589,6 @@ def project_result(actor, project, *, authorization=None):
                 )
             ),
         )
+    if project.project_type == "SUBPROJECT":
+        result["can_view_trial"] = False
     return result

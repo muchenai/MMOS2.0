@@ -122,7 +122,7 @@ export function ProjectHistory({
         ]}
         values={application.snapshot}
       />
-      {requirement ? (
+      {application.snapshot.project_type === "SUBPROJECT" ? <Alert type="info" title="子项目立项无需来源需求或试标" description="名称和报价在子项目立项中一次审核确认。" /> : requirement ? (
         <>
           <Typography.Title level={4}>
             原始需求（版本 {requirement.version}）

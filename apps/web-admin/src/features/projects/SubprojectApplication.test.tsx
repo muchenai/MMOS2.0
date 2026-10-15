@@ -1,0 +1,178 @@
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, expect, it, vi } from "vitest";
+import { ApplicationDetail } from "./ApplicationDetail";
+import { ApplicationList } from "./ApplicationList";
+import { applicationFixture, legacyCapabilities, projectFixture } from "../../test/fixtures";
+import { PERMISSIONS_CHANGED_EVENT } from "./permissions";
+import { SubprojectApplication, SubprojectCreate } from "./SubprojectApplication";
+import { ProjectDetail } from "./ProjectDetail";
+import { AppProviders } from "../../app/AppProviders";
+
+const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
+vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }));
+const preview = { parent_id: 20, parent_version: 3, inheritance_token: "saved-token", snapshot: { main_project_name: "其他 PM 的主项目", customer_name: "继承客户", task_type: "标注", pa: "合成 PA", pm_name: "父项目 PM", unit_price: "999" } };
+const child = { ...applicationFixture, id: 9, requirement_id: null, project_type: "SUBPROJECT" as const, parent_id: 20, parent_version: 3, entry_source: "CREATE" as const, entry_parent_id: null, inheritance_snapshot: { snapshot: preview.snapshot, inheritance_token: "saved-token" }, quotation: null, can_edit: true, can_submit: true, snapshot: { project_name: "已填子项目", pm_name: "本人 PM" } };
+const ok = (data: unknown) => ({ data, response: new Response() });
+beforeEach(() => {
+  vi.resetAllMocks();
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/capabilities") ? { ...legacyCapabilities, person_id: 1, operations: { "annotation.create_subproject": true } } : path.includes("/inheritance") ? preview : path.includes("parent-options") ? { count: 1, items: [{ id: 20, project_code: "MAIN", project_name: "其他 PM 的主项目", pm_name: "父项目 PM", customer_name: "继承客户" }] } : path.endsWith("/applications/summary") ? { visible: 0, pending: 0, my_drafts: 0, my_returned: 0 } : path.endsWith("/candidates") ? { count: 0, items: [], can_claim: true } : child)));
+  post.mockResolvedValue(ok({ ...child, version: 2 }));
+});
+it("shows readonly saved inheritance without inheriting the parent quote or ordinary mandatory fields", async () => {
+  render(<ApplicationDetail id={9} navigate={vi.fn()} />);
+  expect(await screen.findByRole("textbox", { name: "子项目名称" })).toHaveValue("已填子项目");
+  expect(screen.getByText("继承客户")).toBeInTheDocument();
+  expect(screen.getByText("合成 PA")).toBeInTheDocument();
+  expect(screen.queryByRole("combobox", { name: "PA" })).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("起始日期")).not.toBeInTheDocument();
+  expect(screen.getByRole("textbox", { name: "单价（CNY）" })).toHaveValue("");
+  await waitFor(() => expect(screen.getByRole("button", { name: "保存草稿" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/annotation-projects/subprojects/applications", expect.objectContaining({ body: expect.objectContaining({ application_id: 9, parent_id: 20, inheritance_token: "saved-token", project_name: "已填子项目", quotation: { currency: "CNY", pricing_method: null, unit_price: null } }) })));
+});
+it("retains input on conflict and refreshes saved inheritance only by explicit action", async () => {
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.includes("/inheritance") ? { ...preview, inheritance_token: "new-token", snapshot: { ...preview.snapshot, customer_name: "更新客户" } } : path.includes("parent-options") ? { count: 0, items: [] } : child)));
+  post.mockResolvedValue({ error: { detail: "主项目已变更" }, response: new Response(null, { status: 409 }) });
+  render(<ApplicationDetail id={9} navigate={vi.fn()} />);
+  const name = await screen.findByRole("textbox", { name: "子项目名称" });
+  fireEvent.change(name, { target: { value: "保留输入" } });
+  expect(await screen.findByText(/主项目资料已变更/)).toBeInTheDocument();
+  expect(screen.queryByText("更新客户")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "刷新继承资料" }));
+  expect(await screen.findByText("更新客户")).toBeInTheDocument();
+  expect(name).toHaveValue("保留输入");
+  fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+  expect(await screen.findByText(/主项目已变更/)).toBeInTheDocument();
+  expect(name).toHaveValue("保留输入");
+});
+it("requires a new positive quote for submission and blocks duplicate draft clicks", async () => {
+  let finish!: (data: unknown) => void;
+  post.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+  render(<ApplicationDetail id={9} navigate={vi.fn()} />);
+  await screen.findByRole("textbox", { name: "子项目名称" });
+  fireEvent.click(screen.getByRole("button", { name: "提交审核" }));
+  expect(await screen.findByText("请选择计价方式")).toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
+  const button = screen.getByRole("button", { name: "保存草稿" });
+  fireEvent.click(button); fireEvent.click(button);
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+  await act(async () => finish(ok({ ...child, version: 2 })));
+});
+it("clears the child form when application access is revoked and ignores the old response", async () => {
+  render(<ApplicationDetail id={9} navigate={vi.fn()} />);
+  await screen.findByRole("textbox", { name: "子项目名称" });
+  get.mockResolvedValue({ response: new Response(null, { status: 403 }) });
+  act(() => window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)));
+  await waitFor(() => expect(screen.queryByRole("textbox", { name: "子项目名称" })).not.toBeInTheDocument());
+});
+it("offers child creation independently of ordinary requirement claiming", async () => {
+  const navigate = vi.fn();
+  render(<ApplicationList navigate={navigate} canClaim={false} canCreateSubproject />);
+  fireEvent.click(screen.getByRole("button", { name: "子项目立项" }));
+  expect(navigate).toHaveBeenCalledWith("/applications/subprojects/new");
+});
+
+it("fixes the project-detail parent while collecting an independent child name and price", async () => {
+  render(<SubprojectCreate parentId={20} navigate={vi.fn()} />);
+  expect(await screen.findByRole("textbox", { name: "固定主项目" })).toHaveValue("其他 PM 的主项目");
+  expect(screen.getByRole("textbox", { name: "固定主项目" })).toBeDisabled();
+  fireEvent.change(screen.getByRole("textbox", { name: "子项目名称" }), { target: { value: "固定父项目子项目" } });
+  fireEvent.change(screen.getByRole("textbox", { name: "单价（CNY）" }), { target: { value: "0.123456" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/subprojects/applications"), expect.objectContaining({ body: expect.objectContaining({ parent_id: 20, entry_source: "PROJECT_DETAIL", entry_parent_id: 20, project_name: "固定父项目子项目", quotation: { currency: "CNY", pricing_method: null, unit_price: "0.123456" } }) })));
+});
+
+it("requires the exact create operation and actual parent PM for the project-detail entry", async () => {
+  get.mockResolvedValue(ok({ ...projectFixture, status: "OPERATING", pm_id: 1 }));
+  const navigate = vi.fn();
+  const capabilities = { ...legacyCapabilities, person_id: 1, operations: { "annotation.create_subproject": true } };
+  const view = render(<AppProviders><ProjectDetail id={1} manageAll={false} capabilities={capabilities} navigate={navigate} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "发起子项目立项" }));
+  expect(navigate).toHaveBeenCalledWith("/applications/subprojects/new/parent/1");
+  view.rerender(<AppProviders><ProjectDetail id={1} manageAll={false} capabilities={{ ...capabilities, person_id: 2 }} navigate={navigate} /></AppProviders>);
+  await waitFor(() => expect(screen.queryByRole("button", { name: "发起子项目立项" })).not.toBeInTheDocument());
+  view.rerender(<AppProviders><ProjectDetail id={1} manageAll={false} capabilities={{ ...capabilities, operations: {} }} navigate={navigate} /></AppProviders>);
+  await waitFor(() => expect(screen.queryByRole("button", { name: "发起子项目立项" })).not.toBeInTheDocument());
+});
+
+it("denies new creation when the server operation is absent", async () => {
+  get.mockResolvedValue(ok({ ...legacyCapabilities, operations: {} }));
+  render(<SubprojectCreate navigate={vi.fn()} />);
+  expect(await screen.findByText("当前无权发起子项目立项")).toBeInTheDocument();
+  expect(screen.queryByRole("textbox", { name: "子项目名称" })).not.toBeInTheDocument();
+});
+
+it("changes authorized parents without losing explicitly entered child name or quote", async () => {
+  const original = get.getMockImplementation()!;
+  get.mockImplementation((path: string, config: { params?: { path?: { parent_id?: number } } }) => path.includes("parent-options")
+    ? Promise.resolve(ok({ count: 2, items: [{ id: 20, project_code: "MAIN", project_name: "原主项目", pm_name: "父PM" }, { id: 21, project_code: "OTHER", project_name: "另一个主项目", pm_name: "另一PM" }] }))
+    : path.includes("/inheritance") && config.params?.path?.parent_id === 21 ? Promise.resolve(ok({ ...preview, parent_id: 21, parent_version: 4, inheritance_token: "other-token", snapshot: { ...preview.snapshot, customer_name: "另一个客户" } })) : original(path, config));
+  render(<ApplicationDetail id={9} navigate={vi.fn()} />);
+  fireEvent.change(await screen.findByRole("textbox", { name: "子项目名称" }), { target: { value: "保留子名称" } });
+  fireEvent.change(screen.getByRole("textbox", { name: "单价（CNY）" }), { target: { value: "0.223456" } });
+  fireEvent.mouseDown(screen.getAllByRole("combobox")[0]);
+  fireEvent.click(await screen.findByText("OTHER · 另一个主项目 · 另一PM"));
+  expect(await screen.findByText("另一个客户")).toBeInTheDocument();
+  expect(screen.getByRole("textbox", { name: "子项目名称" })).toHaveValue("保留子名称");
+  expect(screen.getByRole("textbox", { name: "单价（CNY）" })).toHaveValue("0.223456");
+  fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/subprojects/applications"), expect.objectContaining({ body: expect.objectContaining({ parent_id: 21, parent_version: 4, inheritance_token: "other-token", project_name: "保留子名称", quotation: { currency: "CNY", pricing_method: null, unit_price: "0.223456" } }) })));
+});
+
+it("retries a lost submit response with the saved version and same UUID without saving again", async () => {
+  const original = get.getMockImplementation()!;
+  get.mockImplementation(async (...args) => {
+    const response = await original(...args);
+    return response.data === child ? ok({ ...child, quotation: { currency: "CNY", pricing_method: "计件", unit_price: "0.125678" } }) : response;
+  });
+  post.mockImplementation((path: string) => path.endsWith("/submit") ? Promise.reject(new Error("提交响应丢失")) : Promise.resolve(ok({ ...child, version: 2 })));
+  render(<ApplicationDetail id={9} navigate={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "提交审核" }));
+  await screen.findByText("提交响应丢失");
+  await waitFor(() => expect(screen.getByRole("button", { name: /提交审核/ })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: /提交审核/ }));
+  await waitFor(() => expect(post.mock.calls.filter(([path]) => path.endsWith("/submit"))).toHaveLength(2));
+  const commands = post.mock.calls.filter(([path]) => path.endsWith("/submit"));
+  expect(commands[0][1].body).toEqual(commands[1][1].body);
+  expect(commands[0][1].body).toMatchObject({ version: 2, idempotency_key: expect.stringMatching(/^[0-9a-f]{32}$/) });
+  expect(post.mock.calls.filter(([path]) => path.endsWith("/subprojects/applications"))).toHaveLength(1);
+});
+
+it("retains an editable saved draft when save removes its submit capability", async () => {
+  const deny = vi.fn();
+  const editable = { ...child, quotation: { currency: "CNY" as const, pricing_method: "计件" as const, unit_price: "0.125678" } };
+  post.mockResolvedValue(ok({ ...editable, version: 2, can_submit: false, snapshot: { ...editable.snapshot, project_name: "保存后仍可编辑" } }));
+  render(<SubprojectApplication application={editable} navigate={vi.fn()} deny={deny} />);
+  const name = await screen.findByRole("textbox", { name: "子项目名称" });
+  fireEvent.change(name, { target: { value: "保存后仍可编辑" } });
+  await waitFor(() => expect(screen.getByRole("button", { name: "提交审核" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "提交审核" }));
+  await screen.findByRole("button", { name: "保存并继续" });
+  expect(post.mock.calls.map(([path]) => path)).toEqual(["/api/v1/annotation-projects/subprojects/applications"]);
+  expect(name).toHaveValue("保存后仍可编辑");
+  expect(name).toBeEnabled();
+  expect(screen.queryByRole("button", { name: /提交审核/ })).not.toBeInTheDocument();
+  expect(deny).not.toHaveBeenCalled();
+});
+
+it("offers draft saving before authoritative submit eligibility for a create/edit-only new application", async () => {
+  render(<SubprojectCreate parentId={20} navigate={vi.fn()} />);
+  await screen.findByRole("textbox", { name: "子项目名称" });
+  await waitFor(() => expect(screen.getByRole("button", { name: "保存草稿" })).toBeEnabled());
+  expect(screen.queryByRole("button", { name: "提交审核" })).not.toBeInTheDocument();
+});
+
+it.each([{ length: 200, valid: true }, { length: 201, valid: false }])("enforces the 200-character child-name boundary ($length)", async ({ length, valid }) => {
+  render(<SubprojectApplication application={{ ...child, quotation: { currency: "CNY", pricing_method: "计件", unit_price: "0.125678" } }} navigate={vi.fn()} deny={vi.fn()} />);
+  const name = await screen.findByRole("textbox", { name: "子项目名称" });
+  fireEvent.change(name, { target: { value: "项".repeat(length) } });
+  await waitFor(() => expect(screen.getByRole("button", { name: "提交审核" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "提交审核" }));
+  if (valid) {
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/annotation-projects/subprojects/applications", expect.objectContaining({ body: expect.objectContaining({ project_name: "项".repeat(200) }) })));
+  } else {
+    expect(await screen.findByText("子项目名称最多 200 字")).toBeInTheDocument();
+    expect(post).not.toHaveBeenCalled();
+    expect(name).toHaveValue("项".repeat(201));
+  }
+});

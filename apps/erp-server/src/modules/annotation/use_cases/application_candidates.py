@@ -77,6 +77,8 @@ def application_candidates(actor, *, search="", offset=0, limit=50):
             if requirement is None:
                 continue
             item = {
+                "project_type": "ORDINARY",
+                "parent_id": None,
                 "requirement_id": requirement.pk,
                 "requirement_code": requirement.requirement_code,
                 "application_id": None,
@@ -92,8 +94,12 @@ def application_candidates(actor, *, search="", offset=0, limit=50):
                 continue
             snapshot = draft.snapshot
             item = {
+                "project_type": draft.project_type,
+                "parent_id": draft.parent_id,
                 "requirement_id": draft.requirement_id,
-                "requirement_code": draft.requirement.requirement_code,
+                "requirement_code": draft.requirement.requirement_code
+                if draft.requirement_id
+                else None,
                 "application_id": draft.pk,
                 "project_name": str(snapshot.get("project_name") or snapshot.get("name") or "—"),
                 "customer_name": str(snapshot.get("customer_name") or "—"),

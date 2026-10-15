@@ -1090,6 +1090,17 @@
             "title": "Kind",
             "type": "string"
           },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          },
           "pm_name": {
             "title": "Pm Name",
             "type": "string"
@@ -1109,6 +1120,14 @@
             "title": "Project Name",
             "type": "string"
           },
+          "project_type": {
+            "enum": [
+              "ORDINARY",
+              "SUBPROJECT"
+            ],
+            "title": "Project Type",
+            "type": "string"
+          },
           "requirement_code": {
             "anyOf": [
               {
@@ -1121,8 +1140,15 @@
             "title": "Requirement Code"
           },
           "requirement_id": {
-            "title": "Requirement Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requirement Id"
           },
           "row_key": {
             "title": "Row Key",
@@ -1132,7 +1158,8 @@
             "enum": [
               "AVAILABLE",
               "EDITING",
-              "RETURNED"
+              "RETURNED",
+              "WITHDRAWN"
             ],
             "title": "Status",
             "type": "string"
@@ -1148,6 +1175,8 @@
           }
         },
         "required": [
+          "project_type",
+          "parent_id",
           "row_key",
           "kind",
           "requirement_id",
@@ -1503,6 +1532,17 @@
       },
       "ApprovalApplicationOut": {
         "properties": {
+          "approval_event_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Event Id"
+          },
           "can_approve": {
             "title": "Can Approve",
             "type": "boolean"
@@ -1535,6 +1575,17 @@
             "title": "Can Withdraw",
             "type": "boolean"
           },
+          "confirmed_quote_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed Quote Id"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -1566,6 +1617,17 @@
               }
             ],
             "title": "Initiation Method"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
           },
           "project_code": {
             "anyOf": [
@@ -1600,9 +1662,36 @@
             ],
             "title": "Project Status"
           },
+          "project_type": {
+            "enum": [
+              "ORDINARY",
+              "SUBPROJECT"
+            ],
+            "title": "Project Type",
+            "type": "string"
+          },
+          "quotation": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quotation"
+          },
           "requirement_id": {
-            "title": "Requirement Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requirement Id"
           },
           "responsible_pm_id": {
             "title": "Responsible Pm Id",
@@ -1656,6 +1745,14 @@
           "version": {
             "title": "Version",
             "type": "integer"
+          },
+          "withdrawal_history": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Withdrawal History",
+            "type": "array"
           }
         },
         "required": [
@@ -1672,6 +1769,9 @@
           "initiation",
           "review_history",
           "id",
+          "project_type",
+          "parent_id",
+          "quotation",
           "requirement_id",
           "responsible_pm_id",
           "status",
@@ -7372,6 +7472,17 @@
       },
       "InitiationApplicationOut": {
         "properties": {
+          "approval_event_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Event Id"
+          },
           "can_approve": {
             "default": false,
             "title": "Can Approve",
@@ -7411,14 +7522,56 @@
             "title": "Can Withdraw",
             "type": "boolean"
           },
+          "confirmed_quote_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed Quote Id"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
             "type": "string"
           },
+          "entry_parent_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry Parent Id"
+          },
+          "entry_source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "CREATE",
+                  "PROJECT_DETAIL"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry Source"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "inheritance_snapshot": {
+            "additionalProperties": true,
+            "title": "Inheritance Snapshot",
+            "type": "object"
           },
           "initiation": {
             "anyOf": [
@@ -7442,6 +7595,28 @@
               }
             ],
             "title": "Initiation Method"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          },
+          "parent_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Version"
           },
           "project_code": {
             "anyOf": [
@@ -7476,9 +7651,36 @@
             ],
             "title": "Project Status"
           },
+          "project_type": {
+            "enum": [
+              "ORDINARY",
+              "SUBPROJECT"
+            ],
+            "title": "Project Type",
+            "type": "string"
+          },
+          "quotation": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quotation"
+          },
           "requirement_id": {
-            "title": "Requirement Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requirement Id"
           },
           "responsible_pm_id": {
             "title": "Responsible Pm Id",
@@ -7532,9 +7734,24 @@
           "version": {
             "title": "Version",
             "type": "integer"
+          },
+          "withdrawal_history": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Withdrawal History",
+            "type": "array"
           }
         },
         "required": [
+          "entry_source",
+          "entry_parent_id",
+          "project_type",
+          "parent_id",
+          "parent_version",
+          "inheritance_snapshot",
+          "quotation",
           "can_edit",
           "can_withdraw",
           "can_review",
@@ -11182,6 +11399,13 @@
             "title": "Mentor Pm Name",
             "type": "string"
           },
+          "non_applicable_stages": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Non Applicable Stages",
+            "type": "array"
+          },
           "overdue_amount": {
             "anyOf": [
               {
@@ -11244,6 +11468,14 @@
             "title": "Project Tag",
             "type": "string"
           },
+          "project_type": {
+            "enum": [
+              "ORDINARY",
+              "SUBPROJECT"
+            ],
+            "title": "Project Type",
+            "type": "string"
+          },
           "purpose": {
             "title": "Purpose",
             "type": "string"
@@ -11274,8 +11506,15 @@
             "type": "string"
           },
           "requirement_id": {
-            "title": "Requirement Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requirement Id"
           },
           "requirement_name": {
             "title": "Requirement Name",
@@ -11330,6 +11569,8 @@
           }
         },
         "required": [
+          "project_type",
+          "non_applicable_stages",
           "commercial_workflow_version",
           "lifecycle_actions",
           "can_view_acceptance",
@@ -11422,6 +11663,14 @@
             "title": "Project Name",
             "type": "string"
           },
+          "project_type": {
+            "enum": [
+              "ORDINARY",
+              "SUBPROJECT"
+            ],
+            "title": "Project Type",
+            "type": "string"
+          },
           "row_key": {
             "title": "Row Key",
             "type": "string"
@@ -11440,6 +11689,7 @@
           }
         },
         "required": [
+          "project_type",
           "row_key",
           "kind",
           "project_id",
@@ -12334,6 +12584,14 @@
             "title": "Project Status",
             "type": "string"
           },
+          "project_type": {
+            "enum": [
+              "ORDINARY",
+              "SUBPROJECT"
+            ],
+            "title": "Project Type",
+            "type": "string"
+          },
           "quote_id": {
             "anyOf": [
               {
@@ -12380,6 +12638,7 @@
           }
         },
         "required": [
+          "project_type",
           "project_id",
           "project_code",
           "project_name",
@@ -12494,6 +12753,14 @@
             "title": "Project Status",
             "type": "string"
           },
+          "project_type": {
+            "enum": [
+              "ORDINARY",
+              "SUBPROJECT"
+            ],
+            "title": "Project Type",
+            "type": "string"
+          },
           "quote_id": {
             "title": "Quote Id",
             "type": "integer"
@@ -12504,6 +12771,25 @@
           },
           "source": {
             "$ref": "#/components/schemas/QuotationSource"
+          },
+          "source_application_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Application Id"
+          },
+          "source_type": {
+            "enum": [
+              "ORDINARY",
+              "SUBPROJECT"
+            ],
+            "title": "Source Type",
+            "type": "string"
           },
           "stage": {
             "enum": [
@@ -12575,6 +12861,7 @@
           }
         },
         "required": [
+          "project_type",
           "project_id",
           "project_code",
           "project_name",
@@ -12588,6 +12875,8 @@
           "stage",
           "updated_at",
           "capabilities",
+          "source_type",
+          "source_application_id",
           "status",
           "round",
           "previous_quote_id",
@@ -12719,6 +13008,15 @@
             "title": "Project Name",
             "type": "string"
           },
+          "project_type": {
+            "default": "ORDINARY",
+            "enum": [
+              "ORDINARY",
+              "SUBPROJECT"
+            ],
+            "title": "Project Type",
+            "type": "string"
+          },
           "requirement_code": {
             "anyOf": [
               {
@@ -12731,8 +13029,15 @@
             "title": "Requirement Code"
           },
           "requirement_id": {
-            "title": "Requirement Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requirement Id"
           },
           "requirement_name": {
             "title": "Requirement Name",
@@ -15266,6 +15571,319 @@
           "reason"
         ],
         "title": "StatusEntry",
+        "type": "object"
+      },
+      "SubprojectAction": {
+        "additionalProperties": false,
+        "properties": {
+          "idempotency_key": {
+            "format": "uuid",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "idempotency_key"
+        ],
+        "title": "SubprojectAction",
+        "type": "object"
+      },
+      "SubprojectDraftInput": {
+        "additionalProperties": false,
+        "properties": {
+          "application_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Application Id"
+          },
+          "entry_parent_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry Parent Id"
+          },
+          "entry_source": {
+            "default": "CREATE",
+            "enum": [
+              "CREATE",
+              "PROJECT_DETAIL"
+            ],
+            "title": "Entry Source",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "inheritance_token": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Inheritance Token",
+            "type": "string"
+          },
+          "parent_id": {
+            "exclusiveMinimum": 0,
+            "title": "Parent Id",
+            "type": "integer"
+          },
+          "parent_version": {
+            "exclusiveMinimum": 0,
+            "title": "Parent Version",
+            "type": "integer"
+          },
+          "project_name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Name"
+          },
+          "quotation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SubprojectQuotation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "parent_id",
+          "parent_version",
+          "inheritance_token",
+          "idempotency_key"
+        ],
+        "title": "SubprojectDraftInput",
+        "type": "object"
+      },
+      "SubprojectInheritanceOut": {
+        "properties": {
+          "inheritance_token": {
+            "title": "Inheritance Token",
+            "type": "string"
+          },
+          "parent_id": {
+            "title": "Parent Id",
+            "type": "integer"
+          },
+          "parent_version": {
+            "title": "Parent Version",
+            "type": "integer"
+          },
+          "snapshot": {
+            "additionalProperties": true,
+            "title": "Snapshot",
+            "type": "object"
+          }
+        },
+        "required": [
+          "parent_id",
+          "parent_version",
+          "inheritance_token",
+          "snapshot"
+        ],
+        "title": "SubprojectInheritanceOut",
+        "type": "object"
+      },
+      "SubprojectParentOut": {
+        "properties": {
+          "customer_name": {
+            "title": "Customer Name",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "pm_name": {
+            "title": "Pm Name",
+            "type": "string"
+          },
+          "project_code": {
+            "title": "Project Code",
+            "type": "string"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "project_code",
+          "project_name",
+          "customer_name",
+          "pm_name",
+          "status",
+          "version"
+        ],
+        "title": "SubprojectParentOut",
+        "type": "object"
+      },
+      "SubprojectParentPage": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SubprojectParentOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "items"
+        ],
+        "title": "SubprojectParentPage",
+        "type": "object"
+      },
+      "SubprojectQuotation": {
+        "additionalProperties": false,
+        "properties": {
+          "currency": {
+            "const": "CNY",
+            "default": "CNY",
+            "title": "Currency",
+            "type": "string"
+          },
+          "pricing_method": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PricingMethod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,19}0*$)\\d{0,12}\\.\\d{0,6}0*$)",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Price"
+          }
+        },
+        "title": "SubprojectQuotation",
+        "type": "object"
+      },
+      "SubprojectReview": {
+        "additionalProperties": false,
+        "properties": {
+          "decision": {
+            "enum": [
+              "APPROVE",
+              "RETURN"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "format": "uuid",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Reason",
+            "type": "string"
+          },
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "decision",
+          "idempotency_key"
+        ],
+        "title": "SubprojectReview",
+        "type": "object"
+      },
+      "SubprojectWithdraw": {
+        "additionalProperties": false,
+        "properties": {
+          "idempotency_key": {
+            "format": "uuid",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "idempotency_key",
+          "reason"
+        ],
+        "title": "SubprojectWithdraw",
         "type": "object"
       },
       "SyncConfigurationOut": {
@@ -27869,6 +28487,588 @@
         "tags": [
           "annotation-projects",
           "annotation-settlement"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/subprojects/applications": {
+      "post": {
+        "operationId": "modules_annotation_subproject_api_save_draft",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubprojectDraftInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InitiationApplicationOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Save Draft",
+        "tags": [
+          "annotation-projects",
+          "subprojects"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/subprojects/applications/{application_id}/review": {
+      "post": {
+        "operationId": "modules_annotation_subproject_api_review_child",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "application_id",
+            "required": true,
+            "schema": {
+              "title": "Application Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubprojectReview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InitiationApplicationOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Review Child",
+        "tags": [
+          "annotation-projects",
+          "subprojects"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/subprojects/applications/{application_id}/submit": {
+      "post": {
+        "operationId": "modules_annotation_subproject_api_submit_child",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "application_id",
+            "required": true,
+            "schema": {
+              "title": "Application Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubprojectAction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InitiationApplicationOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Submit Child",
+        "tags": [
+          "annotation-projects",
+          "subprojects"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/subprojects/applications/{application_id}/withdraw": {
+      "post": {
+        "operationId": "modules_annotation_subproject_api_withdraw_child",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "application_id",
+            "required": true,
+            "schema": {
+              "title": "Application Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubprojectWithdraw"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InitiationApplicationOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Withdraw Child",
+        "tags": [
+          "annotation-projects",
+          "subprojects"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/subprojects/parent-options": {
+      "get": {
+        "operationId": "modules_annotation_subproject_api_parent_options",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubprojectParentPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Parent Options",
+        "tags": [
+          "annotation-projects",
+          "subprojects"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/subprojects/parents/{parent_id}/inheritance": {
+      "get": {
+        "operationId": "modules_annotation_subproject_api_inheritance",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "parent_id",
+            "required": true,
+            "schema": {
+              "title": "Parent Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubprojectInheritanceOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Inheritance",
+        "tags": [
+          "annotation-projects",
+          "subprojects"
         ]
       }
     },

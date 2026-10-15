@@ -13,7 +13,7 @@ export function ProjectDetailFields({ project, navigate, sourcePath, manageAll, 
   const visible = groups.filter(group => group.title === active);
   return <section className="pd-section pd-details" aria-label="按分类查看">
     <Tabs className="pd-category-tabs" activeKey={active} onChange={setSelected} size="small"
-      tabBarExtraContent={<Button className="pd-source-link" type="link" icon={<LinkOutlined aria-hidden />} onClick={() => navigate(sourcePath)}>{manageAll ? "查看来源需求" : "查看需求快照"}</Button>}
+      tabBarExtraContent={<Button className="pd-source-link" type="link" icon={<LinkOutlined aria-hidden />} onClick={() => navigate(sourcePath)}>{project.project_type === "SUBPROJECT" ? "查看子项目立项记录" : manageAll ? "查看来源需求" : "查看需求快照"}</Button>}
       items={[
       ...groups.map(group => ({ key: group.title, label: group.title })),
       { key: "关联记录与配置", label: "关联记录与配置" },

@@ -26,6 +26,7 @@ function QuotationEvents({ quote }: { quote: Quote }) {
 
 export function QuotationReadOnly({ quote, compact = false }: { quote: Quote; compact?: boolean }) {
   return <div className="quotation-readonly">
+    {quote.source_type === "SUBPROJECT" && <Alert type="info" title="子项目报价已随立项审核确认" description={`来源立项申请 #${quote.source_application_id}；无需单独提交或审核报价。`} />}
     {!compact && <Descriptions size="small" colon={false} column={{ xs: 1, sm: 2 }} items={[
       { key: "round", label: "报价轮次", children: `第 ${quote.round} 轮` },
       { key: "status", label: "报价状态", children: <EnumTag domain="quotation" value={quote.status} /> },

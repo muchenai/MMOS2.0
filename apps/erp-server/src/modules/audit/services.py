@@ -177,6 +177,7 @@ BUSINESS_FIELDS = {
         "responsible_pm_id",
     },
     "project": {
+        "project_type",
         "terminal",
         "customer_manager",
         "project_tag",
@@ -211,6 +212,7 @@ BUSINESS_FIELDS = {
         "version",
     },
     "project_initiation_request": {
+        "parent_id",
         "method",
         "actor_id",
         "basis",
@@ -266,6 +268,8 @@ BUSINESS_FIELDS = {
     },
 }
 BUSINESS_ACTIONS = {
+    "subproject.draft_saved",
+    "subproject.withdrawn",
     "output_sync.request",
     "output_sync.review",
     "lifecycle.staged",

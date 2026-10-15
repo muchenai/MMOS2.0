@@ -1,0 +1,273 @@
+from decimal import Decimal
+from uuid import uuid4
+
+import pytest
+from django.db import IntegrityError, transaction
+from django.test import Client
+from ninja.errors import HttpError
+
+from modules.annotation import services
+from modules.annotation.models import Project, ProjectQuote
+from modules.iam.models import FeishuIdentity
+
+from . import test_subproject_applications as foundation_tests
+from . import test_subproject_reviews as review_tests
+
+subproject_fixture = foundation_tests.subproject_fixture
+review_fixture = review_tests.review_fixture
+
+pytestmark = pytest.mark.django_db
+
+
+def test_child_project_quote_history_and_overview_are_readable(review_fixture):
+    f = review_fixture
+    result = f.approve(f.submit())
+    actor = f.reviewer
+    project_id = result["project_id"]
+    detail = services.project_detail(actor, project_id)
+    assert detail["project_type"] == "SUBPROJECT"
+    assert detail["requirement_id"] is None and detail["requirement_name"] == ""
+    assert detail["can_view_trial"] is False
+    assert detail["non_applicable_stages"] == ["REQUIREMENT", "TRIAL", "QUOTATION_REVIEW"]
+    assert services.project_history(actor, project_id)["application"]["id"] == result["id"]
+    assert services.projects(actor)["count"] == 1
+    assert services.project_overview(actor)["items"][0]["project_type"] == "SUBPROJECT"
+    context = services.quotation_context(actor, project_id)
+    assert context["source"]["requirement_id"] is None
+    assert context["latest_quote"]["source_type"] == "SUBPROJECT"
+    assert context["latest_quote"]["source_application_id"] == result["id"]
+    assert not any(context["capabilities"].values())
+    assert services.quotations(actor)["summary"]["SUCCEEDED"] == 1
+    assert services.acceptance_project_options(actor)["items"][0]["id"] == project_id
+    assert services.project_settlement_summary(actor, project_id)
+
+
+def test_child_http_contracts_handle_null_requirement_and_todo(review_fixture):
+    f = review_fixture
+    draft = f.draft()
+    client = Client()
+    client.force_login(f.creator)
+    identity = FeishuIdentity.objects.get(user=f.creator)
+    session = client.session
+    session["feishu_identity_id"] = identity.pk
+    session.save()
+    session["iam_identity_id"] = identity.pk
+    session["iam_auth_version"] = f.creator.auth_version
+    session.save()
+    response = client.post(
+        f"/api/v1/annotation-projects/subprojects/applications/{draft['id']}/submit",
+        {"version": draft["version"], "idempotency_key": str(uuid4())},
+        content_type="application/json",
+    )
+    assert response.status_code == 200, response.content
+
+
+@pytest.mark.parametrize("operation", ["create", "update", "submit", "review"])
+def test_all_child_quote_write_paths_are_fenced(review_fixture, operation):
+    f = review_fixture
+    result = f.approve(f.submit())
+    quote = ProjectQuote.objects.get(project_id=result["project_id"])
+    actor = f.reviewer
+    data = {"version": quote.version, "idempotency_key": str(uuid4())}
+    with pytest.raises(HttpError) as error:
+        if operation == "create":
+            services.quotation_create(
+                actor, {"project_id": quote.project_id, "idempotency_key": str(uuid4())}
+            )
+        elif operation == "update":
+            services.quotation_update(
+                actor, quote.pk, {"version": quote.version, "unit_price": "4"}
+            )
+        elif operation == "submit":
+            services.quotation_submit(actor, quote.pk, data)
+        else:
+            services.quotation_review(
+                actor, quote.pk, {"version": quote.version, "decision": "APPROVE"}
+            )
+    assert error.value.status_code == 409
+    quote.refresh_from_db()
+    assert quote.unit_price == Decimal("2.125000") and quote.status == "SUCCEEDED"
+
+
+def test_ordinary_quote_still_requires_trial_and_child_source_requires_application(review_fixture):
+    f = review_fixture
+    result = f.approve(f.submit())
+    quote = ProjectQuote.objects.get(project_id=result["project_id"])
+    with pytest.raises(IntegrityError), transaction.atomic():
+        ProjectQuote.objects.filter(pk=quote.pk).update(source="ORDINARY", source_application=None)
+    with pytest.raises(IntegrityError), transaction.atomic():
+        ProjectQuote.objects.filter(pk=quote.pk).update(source_application=None)
+
+
+def test_child_draft_is_findable_without_requirement_pool_permission(review_fixture):
+    f = review_fixture
+    draft = f.draft()
+    page = services.application_candidates(f.creator, offset=0, limit=1)
+    assert page["count"] == 1
+    assert page["items"][0]["application_id"] == draft["id"]
+    assert page["items"][0]["project_type"] == "SUBPROJECT"
+    submitted = f.submit(draft)
+    assert services.applications(f.reviewer, stage="PENDING")["count"] == 1
+    f.approve(submitted)
+    assert services.applications(f.reviewer, stage="APPROVED")["count"] == 1
+
+
+def test_child_accepted_quote_is_source_for_new_acceptance(review_fixture):
+    from modules.annotation.use_cases.acceptance_v2 import acceptance_source
+
+    f = review_fixture
+    result = f.approve(f.submit())
+    project = Project.objects.get(pk=result["project_id"])
+    source = acceptance_source(project)
+    assert (source["pricing_method"], source["unit_price"], source["currency"]) == (
+        "计件",
+        "2.125000",
+        "CNY",
+    )
+    acceptance = services.acceptance_create(
+        f.reviewer,
+        {"project_id": project.pk, "title": "子项目首期", "is_final": False, "amount": "12.50"},
+    )
+    assert acceptance["source"]["unit_price"] == "2.125000"
+
+
+def test_child_application_read_budget_is_bounded(review_fixture):
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    f = review_fixture
+    f.draft()
+    with CaptureQueriesContext(connection) as queries:
+        assert services.applications(f.creator)["count"] == 1
+    baseline = len(queries)
+    for number in range(8):
+        f.draft(idempotency_key=f"budget-{number}")
+    with CaptureQueriesContext(connection) as queries:
+        rows = services.applications(f.creator)
+    assert rows["count"] == 9
+    assert all(item["can_submit"] for item in rows["items"])
+    assert len(queries) <= baseline + 2, (baseline, len(queries))
+
+
+def test_child_http_review_quote_project_and_null_read_contracts(review_fixture):
+    f = review_fixture
+    submitted = f.submit()
+    client = Client()
+    client.force_login(f.reviewer)
+    identity = FeishuIdentity.objects.get(user=f.reviewer)
+    session = client.session
+    session["iam_identity_id"] = identity.pk
+    session["iam_auth_version"] = f.reviewer.auth_version
+    session.save()
+    task_id = submitted["todo_id"]
+    response = client.get(f"/api/v1/approvals/todos/{task_id}")
+    assert response.status_code == 200, response.content
+    assert response.json()["application"]["requirement_id"] is None
+    key = str(uuid4())
+    response = client.post(
+        f"/api/v1/approvals/todos/{task_id}/review",
+        {"version": submitted["version"], "decision": "APPROVE", "idempotency_key": key},
+        content_type="application/json",
+    )
+    assert response.status_code == 200, response.content
+    result = response.json()
+    assert result["project_type"] == "SUBPROJECT" and result["approval_event_id"]
+    base = "/api/v1/annotation-projects"
+    for endpoint in [
+        f"/projects/{result['project_id']}",
+        f"/projects/{result['project_id']}/history",
+        f"/projects/{result['project_id']}/quotation-context",
+        f"/quotations/{result['confirmed_quote_id']}",
+        "/projects",
+        "/quotations",
+        "/projects/overview",
+    ]:
+        response = client.get(base + endpoint)
+        assert response.status_code == 200, (endpoint, response.content)
+    response = client.post(
+        f"/api/v1/approvals/todos/{task_id}/review",
+        {"version": submitted["version"], "decision": "APPROVE", "idempotency_key": key},
+        content_type="application/json",
+    )
+    assert response.status_code == 200, response.content
+    assert response.json()["approval_event_id"] == result["approval_event_id"]
+
+
+def test_preflight_accepts_typed_child_while_reporting_legacy_unresolved_parent(review_fixture):
+    f = review_fixture
+    result = f.approve(f.submit())
+    report = services.project_v1_preflight()
+    issue_ids = {
+        row_id
+        for issue in report["issues"]
+        if issue["table"] == "project" and issue["issue"] == "legacy_project_backfill"
+        for row_id in issue["ids"]
+    }
+    assert result["project_id"] not in issue_ids
+    assert f.parent.pk in issue_ids
+
+
+def test_withdrawn_child_is_findable_and_reopenable_through_real_session_http(review_fixture):
+    f = review_fixture
+    draft = f.draft()
+    client = Client(raise_request_exception=False)
+    client.force_login(f.creator)
+    session = client.session
+    session["iam_identity_id"] = FeishuIdentity.objects.get(user=f.creator).pk
+    session["iam_auth_version"] = f.creator.auth_version
+    session.save()
+    base = "/api/v1/annotation-projects"
+    response = client.post(
+        f"{base}/subprojects/applications/{draft['id']}/submit",
+        {"version": draft["version"], "idempotency_key": str(uuid4())},
+        content_type="application/json",
+    )
+    assert response.status_code == 200, response.content
+    submitted = response.json()
+    response = client.post(
+        f"{base}/subprojects/applications/{draft['id']}/withdraw",
+        {
+            "version": submitted["version"],
+            "idempotency_key": str(uuid4()),
+            "reason": "补充资料后重提",
+        },
+        content_type="application/json",
+    )
+    assert response.status_code == 200, response.content
+    withdrawn = response.json()
+    assert withdrawn["status"] == "WITHDRAWN"
+    query = {"search": "新运行子项目", "offset": 0, "limit": 1}
+    response = client.get(f"{base}/applications/candidates", query)
+    assert response.status_code == 200, response.content
+    candidates = response.json()
+    assert candidates["count"] == 1
+    assert len(candidates["items"]) == 1
+    assert candidates["items"][0] == {
+        "kind": "APPLICATION",
+        "project_type": "SUBPROJECT",
+        "parent_id": f.parent.pk,
+        "row_key": f"APPLICATION:{draft['id']}",
+        "requirement_id": None,
+        "requirement_code": None,
+        "application_id": draft["id"],
+        "project_code": None,
+        "project_name": "新运行子项目",
+        "customer_name": "主项目客户",
+        "pm_name": "测试人员",
+        "task_type": "标注",
+        "status": "WITHDRAWN",
+        "updated_at": withdrawn["updated_at"],
+    }
+    response = client.get(f"{base}/applications/{draft['id']}")
+    assert response.status_code == 200, response.content
+    reopened = response.json()
+    assert reopened["can_edit"] and reopened["can_submit"]
+    assert reopened["quotation"]["unit_price"] == "2.125000"
+    response = client.post(
+        f"{base}/subprojects/applications/{draft['id']}/submit",
+        {"version": reopened["version"], "idempotency_key": str(uuid4())},
+        content_type="application/json",
+    )
+    assert response.status_code == 200, response.content
+    assert response.json()["todo_id"] != submitted["todo_id"]
+    assert client.get(f"{base}/applications/candidates", query).json()["count"] == 0

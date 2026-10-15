@@ -9,6 +9,7 @@ export const legacyCapabilities: Capabilities = {
   view_permission_management: false, manage_permission_management: false,
 };
 export const projectFixture: Project = {
+  project_type: "ORDINARY", non_applicable_stages: [],
   terminal: "", customer_manager: "", project_tag: "", pa_name: "", qa_lead_name: "", deputy_pm_name: "", mentor_pm_name: "",
   can_create_acceptance: false, can_request_execution_recruitment: false, can_retry_execution_recruitment: false,
   execution_plan: "",
@@ -25,6 +26,7 @@ export const projectFixture: Project = {
   can_view_history: false, can_view_trial: false,
 };
 export const applicationFixture: Schema["InitiationApplicationOut"] = {
+  project_type: "ORDINARY", parent_id: null, parent_version: null, entry_source: null, entry_parent_id: null, inheritance_snapshot: {}, quotation: null,
   id: 1, requirement_id: 1, responsible_pm_id: 1, status: "EDITING", version: 1,
   snapshot: { project_name: "申请", customer_id: 1, task_type: "标注", start_date: "2026-10-01" },
   project_id: null, project_code: null, project_status: null, review: null,

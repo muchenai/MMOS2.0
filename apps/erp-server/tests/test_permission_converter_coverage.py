@@ -30,6 +30,7 @@ def test_company_operations_require_manual_grants_not_legacy_expansion():
     }
     coverage = conversion.converter_coverage()
     assert set(coverage.get("manual_only_operations", [])) == company_codes | SYNC_OPERATIONS | {
+        "annotation.create_subproject",
         "annotation.view_monthly_attendance",
         "annotation.submit_monthly_attendance",
         "annotation.review_monthly_attendance",

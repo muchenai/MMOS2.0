@@ -57,6 +57,7 @@ from .schemas import (
     VoidInput,
 )
 from .settlement_api import router as settlement_router
+from .subproject_api import router as subproject_router
 from .trial_resources_api import router as trial_resources_router
 from .workflow_summary_schemas import ApplicationSummary, TrialSummary
 
@@ -70,6 +71,7 @@ router.add_router("", notification_router)
 router.add_router("", output_router)
 router.add_router("", attendance_router)
 router.add_router("", execution_recruitment_router)
+router.add_router("", subproject_router)
 
 
 @router.get("capabilities", response={200: Capabilities, **ERRORS})

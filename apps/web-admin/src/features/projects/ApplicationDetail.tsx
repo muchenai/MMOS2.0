@@ -10,6 +10,7 @@ import { ResourceState } from "./ResourceState";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import { CodeValue } from "../../shared/presentation/DataValue";
 import "./application-detail.css";
+import { SubprojectApplication } from "./SubprojectApplication";
 
 type ApplicationFields = Omit<Schema["ApplicationUpdate"], "version">;
 
@@ -39,6 +40,7 @@ export function ApplicationDetail({ id, navigate }: { id: number; navigate: (pat
   const [withdrawReason, setWithdrawReason] = useState("");
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   const application = state.data;
+  if (application.project_type === "SUBPROJECT") return <SubprojectApplication application={application} navigate={navigate} reload={state.reload} deny={state.deny} />;
   const snapshot = application.snapshot as Record<string, unknown>;
   const editable = application.can_edit;
   const canConfirmWithdrawal = withdrawMode === "ordinary" ? application.can_withdraw

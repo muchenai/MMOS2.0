@@ -1,0 +1,146 @@
+"""Creation-only parent projections; never grant full project or financial access."""
+
+import hashlib
+import json
+
+from django.core.exceptions import PermissionDenied
+from django.core.serializers.json import DjangoJSONEncoder
+from django.db.models import Q
+from django.shortcuts import get_object_or_404
+from ninja.errors import HttpError
+
+from erp_server.business import validated
+from modules.hr.models import Person
+from modules.iam.services import (
+    active_person_id,
+    business_permissions_enabled,
+    project_authorization_summary,
+)
+
+from .models import Project
+from .subproject_schemas import SubprojectParentQuery
+
+CREATE = "annotation.create_subproject"
+ROLE_FIELDS = ("pa", "qa_lead", "deputy_pm", "mentor_pm")
+# Source-of-truth Project business fields only. No IDs/codes/state/end dates,
+# workflow versions, requirement/trial/quote/finance facts or file/source bindings.
+INHERITED_FIELDS = {
+    "customer_id": "customer_id",
+    "purpose": "purpose",
+    "remarks": "remarks",
+    "management_document_url": "management_document_url",
+    "key_progress": "key_progress",
+    "task_type": "business_type",
+    "security_level": "confidentiality_level",
+    "risk_level": "risk_level",
+    "execution_plan": "execution_plan",
+    "terminal": "terminal",
+    "customer_manager": "customer_manager",
+    "project_tag": "project_tag",
+    "start_date": "started_on",
+}
+
+
+def own_scope(scope):
+    return scope in {"self", "all"}
+
+
+def subproject_creator(actor):
+    person_id = active_person_id(actor)
+    person = (
+        Person.objects.filter(pk=person_id, status="ACTIVE", person_type="INTERNAL")
+        .exclude(employee_no="")
+        .first()
+    )
+    if not person or not person.employee_no:
+        raise PermissionDenied
+    granular = business_permissions_enabled()
+    summary = project_authorization_summary(actor, granular=granular, permission_codes=(CREATE,))
+    scopes = summary["scopes"]
+    if not own_scope(scopes.get(CREATE)):
+        raise PermissionDenied
+    required = (
+        ("annotation.view_application", "annotation.edit_application")
+        if granular
+        else ("annotation.view_project",)
+    )
+    if not all(own_scope(scopes.get(code)) for code in required):
+        raise PermissionDenied
+    return person
+
+
+def parent_queryset():
+    return (
+        Project.objects.filter(parent__isnull=True)
+        .exclude(status="VOIDED")
+        .select_related("customer", "pm", *ROLE_FIELDS)
+    )
+
+
+def parent_for_inheritance(parent_id, *, lock=False):
+    query = Project.objects.select_for_update() if lock else Project.objects
+    # Lock only Project: nullable role joins cannot be locked on PostgreSQL.
+    parent = get_object_or_404(query, pk=parent_id)
+    if (
+        parent.parent_id is not None
+        or parent.project_type != "ORDINARY"
+        or parent.status == "VOIDED"
+    ):
+        raise HttpError(422, "请选择有效的主项目")
+    return parent
+
+
+def inheritance(parent):
+    snapshot = {name: getattr(parent, source) for name, source in INHERITED_FIELDS.items()}
+    snapshot.update(
+        customer_name=parent.customer.customer_name,
+        customer_code=parent.customer.customer_code,
+        main_project_name=parent.project_name,
+        pm_id=parent.pm_id,
+        pm_name=parent.pm.name if parent.pm_id else "",
+        pm_employee_no=parent.pm.employee_no if parent.pm_id else "",
+    )
+    for role in ROLE_FIELDS:
+        person = getattr(parent, role)
+        snapshot.update(
+            {
+                f"{role}_id": person.pk if person else None,
+                role: person.name if person else "",
+                f"{role}_employee_no": person.employee_no if person else "",
+            }
+        )
+    snapshot = json.loads(json.dumps(snapshot, cls=DjangoJSONEncoder))
+    frozen = {"parent_id": parent.pk, "parent_version": parent.version, "snapshot": snapshot}
+    token = hashlib.sha256(
+        json.dumps(frozen, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    return {**frozen, "inheritance_token": token}
+
+
+def subproject_parent_options(actor, query):
+    subproject_creator(actor)
+    data = validated(SubprojectParentQuery, query)
+    rows = parent_queryset().filter(project_type="ORDINARY")
+    search = data["search"].strip()
+    if search:
+        rows = rows.filter(Q(project_name__icontains=search) | Q(project_code__icontains=search))
+    return {
+        "count": rows.count(),
+        "items": [
+            {
+                "id": row.pk,
+                "project_code": row.project_code,
+                "project_name": row.project_name,
+                "customer_name": row.customer.customer_name,
+                "pm_name": row.pm.name if row.pm_id else "",
+                "status": row.status,
+                "version": row.version,
+            }
+            for row in rows.order_by("-pk")[data["offset"] : data["offset"] + data["limit"]]
+        ],
+    }
+
+
+def subproject_inheritance(actor, parent_id):
+    subproject_creator(actor)
+    return inheritance(parent_for_inheritance(parent_id))

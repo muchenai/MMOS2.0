@@ -78,15 +78,22 @@ def source_for_project(project):
     except ProjectInitiationRequest.DoesNotExist:
         initiation = None
     return {
+        "project_type": project.project_type,
         "project_id": project.pk,
         "project_code": project.project_code,
         "project_name": project.project_name,
         "customer_id": project.customer_id,
         "customer_name": project.customer.customer_name,
         "requirement_id": project.requirement_id,
-        "requirement_name": project.requirement.name,
-        "requirement_code": project.requirement.requirement_code,
-        "requirement_pricing_method": project.requirement.pricing_method,
+        "requirement_name": ""
+        if project.project_type == "SUBPROJECT"
+        else project.requirement.name,
+        "requirement_code": None
+        if project.project_type == "SUBPROJECT"
+        else project.requirement.requirement_code,
+        "requirement_pricing_method": ""
+        if project.project_type == "SUBPROJECT"
+        else project.requirement.pricing_method,
         "initiation_id": initiation.pk if initiation else None,
         "initiation_status": initiation.status if initiation else None,
         "pm_id": project.pm_id,
@@ -100,6 +107,8 @@ def source_for_project(project):
 
 
 def eligibility(project, source, *, review=False):
+    if project.project_type == "SUBPROJECT":
+        return False, "子项目报价已随立项审核确认，不适用独立报价审批"
     if (
         source["trial_result"] != "SUCCESS"
         or source["trial_status"] != "SUCCEEDED"
@@ -215,6 +224,7 @@ def quote_list_item(actor, project, quote, *, authorization=None, capabilities=N
             project=project, is_legacy=False, submitted_at__isnull=False
         ).count()
     return dict(
+        project_type=project.project_type,
         project_id=project.pk,
         project_code=project.project_code,
         project_name=project.project_name,
@@ -248,6 +258,8 @@ def quotation_result(
     return quote_list_item(
         actor, project, quote, authorization=authorization, capabilities=capabilities
     ) | {
+        "source_type": quote.source,
+        "source_application_id": quote.source_application_id,
         "status": quote.status,
         "round": quote.round,
         "previous_quote_id": quote.previous_quote_id,

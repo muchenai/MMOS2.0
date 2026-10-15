@@ -5,10 +5,18 @@ from django.db import models
 from ..project_status import PROJECT_STATUS_VALUES, ProjectStatus
 
 
+class ProjectType(models.TextChoices):
+    ORDINARY = "ORDINARY", "普通项目"
+    SUBPROJECT = "SUBPROJECT", "子项目"
+
+
 class Project(models.Model):
     project_id = models.BigAutoField(primary_key=True)
     project_code = models.CharField(max_length=64, unique=True)
     project_name = models.CharField(max_length=200)
+    project_type = models.CharField(
+        max_length=16, choices=ProjectType.choices, default=ProjectType.ORDINARY
+    )
     customer = models.ForeignKey("Customer", on_delete=models.PROTECT, related_name="projects")
     status = models.CharField(
         max_length=32,
@@ -100,8 +108,15 @@ class Project(models.Model):
                 name="project_not_own_parent",
             ),
             models.CheckConstraint(
-                condition=models.Q(is_legacy=True)
-                | models.Q(requirement__isnull=False, pm__isnull=False),
+                condition=models.Q(project_type=ProjectType.ORDINARY)
+                & (models.Q(is_legacy=True) | models.Q(requirement__isnull=False, pm__isnull=False))
+                | models.Q(
+                    project_type=ProjectType.SUBPROJECT,
+                    is_legacy=False,
+                    requirement__isnull=True,
+                    parent__isnull=False,
+                    pm__isnull=False,
+                ),
                 name="project_v1_required_links",
             ),
             models.CheckConstraint(
@@ -213,10 +228,24 @@ class ProjectInitiationRequest(models.Model):
     idempotency_key = models.CharField(max_length=128, null=True, blank=True)
     request_hash = models.CharField(max_length=64, blank=True)
     snapshot = models.JSONField(default=dict)
+    project_type = models.CharField(
+        max_length=16, choices=ProjectType.choices, default=ProjectType.ORDINARY
+    )
+    parent = models.ForeignKey(
+        Project,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="subproject_applications",
+    )
+    parent_version = models.PositiveIntegerField(null=True, blank=True)
+    inheritance_snapshot = models.JSONField(default=dict)
+    quotation = models.JSONField(null=True, blank=True)
 
     class Meta:
         db_table = "project_initiation_request"
         permissions = [
+            ("create_subproject", "创建子项目申请"),
             ("view_application", "查看申请"),
             ("edit_application", "编辑申请"),
             ("submit_application", "提交审核"),
@@ -226,9 +255,21 @@ class ProjectInitiationRequest(models.Model):
             ("return_application", "审核退回"),
         ]
         constraints = [
+            models.CheckConstraint(
+                condition=models.Q(project_type=ProjectType.ORDINARY)
+                | models.Q(
+                    project_type=ProjectType.SUBPROJECT,
+                    requirement__isnull=True,
+                    parent__isnull=False,
+                    responsible_pm__isnull=False,
+                    actor__isnull=False,
+                    parent_version__isnull=False,
+                ),
+                name="application_subproject_required_links",
+            ),
             models.UniqueConstraint(
                 fields=["actor", "idempotency_key"], name="project_creation_actor_key_uq"
-            )
+            ),
         ]
 
     def __str__(self):

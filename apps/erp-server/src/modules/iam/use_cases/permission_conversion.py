@@ -182,11 +182,12 @@ PROJECT_CODES = {VIEW, CHANGE, MANAGE, DIRECT, *FINANCIAL_MAPPINGS, *RETAINED_PR
 # This version certifies the implemented legacy mappings AND domain comparisons,
 # independently of the runtime callers' catalogue integration status. Extend only
 # when both conversion paths really cover the additional operations.
-CONVERTER_COVERAGE_VERSION = "monthly-attendance-manual-grants.v6"
+CONVERTER_COVERAGE_VERSION = "subproject-manual-grants.v7"
 # 公司维护没有对应旧权限，必须独立授予，禁止加入旧管理权限扩展。
 MANUAL_ONLY_OPERATIONS = (
     frozenset(
         {
+            "annotation.create_subproject",
             "annotation.view_monthly_attendance",
             "annotation.submit_monthly_attendance",
             "annotation.review_monthly_attendance",
@@ -568,7 +569,7 @@ def build_report(now):
             "synthetic_file_purpose_and_owner_read_write_equivalence",
             "review_requires_current_policy_role_and_application_action_view_intersection",
             "direct_requires_policy_department",
-            "public_v1_projects_require_pm_and_requirement",
+            "public_v1_ordinary_projects_require_pm_and_requirement_and_typed_children_require_parent",
             "nullable_legacy_projects_excluded_from_public_project_queries",
         ],
     )

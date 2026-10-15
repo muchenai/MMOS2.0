@@ -23,6 +23,31 @@ spec.loader.exec_module(runner)
 
 
 class RunnerSafetyTests(unittest.TestCase):
+    def test_subproject_fixture_requires_exact_database_path_and_live_runner_owner(self):
+        fixture_spec = importlib.util.spec_from_file_location(
+            "subproject_fixture", Path(__file__).parent / "project-settings" / "subproject_fixture.py"
+        )
+        fixture_module = importlib.util.module_from_spec(fixture_spec)
+        fixture_spec.loader.exec_module(fixture_module)
+        with tempfile.TemporaryDirectory() as parent:
+            database = "erp_e2e_" + uuid.uuid4().hex
+            directory = Path(parent) / database
+            directory.mkdir()
+            fixture = directory / "sessions.json"
+            marker = directory / "owner.json"
+            marker.write_text(json.dumps({"database": database, "runner_pid": os.getpid()}))
+            fixture_module.validate_fixture(database, fixture)
+            for wrong_database, wrong_fixture in (
+                ("enterprise_erp", fixture),
+                (database, directory / "other.json"),
+                ("erp_e2e_" + uuid.uuid4().hex, fixture),
+            ):
+                with self.assertRaises(RuntimeError):
+                    fixture_module.validate_fixture(wrong_database, wrong_fixture)
+            marker.write_text(json.dumps({"database": database, "runner_pid": -1}))
+            with self.assertRaisesRegex(RuntimeError, "exact runner owner"):
+                fixture_module.validate_fixture(database, fixture)
+
     def test_hr_runner_loads_explicit_environment_before_database_guard(self):
         hr_path = Path(__file__).with_name("run-hr-e2e.py")
         hr_spec = importlib.util.spec_from_file_location("hr_runner", hr_path)
@@ -150,12 +175,14 @@ class RunnerSafetyTests(unittest.TestCase):
         self.assertIsNotNone(pnpm, "pnpm is required for the real discovery check")
         required = {
             "LEGACY": {
+                "subproject-initiation.spec.ts",
                 "project-workflow.spec.ts",
                 "project-detail-layout.spec.ts",
                 "staged-settlement.spec.ts",
                 "quotation-workflow.spec.ts",
             },
             "GRANULAR": {
+                "subproject-initiation.spec.ts",
                 "project-detail-layout.spec.ts",
                 "pmo-todos.spec.ts",
                 "permission-management.spec.ts",

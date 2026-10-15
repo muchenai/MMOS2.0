@@ -88,7 +88,7 @@ def _initiation_query(actor, tab, authorization):
 
         applications = ProjectInitiationRequest.objects.filter(
             scope_filter("annotation.view_application"),
-            requirement__isnull=False,
+            Q(project_type="ORDINARY", requirement__isnull=False) | Q(project_type="SUBPROJECT"),
             responsible_pm__isnull=False,
         )
         if tab == "PENDING":
@@ -358,6 +358,30 @@ def review_todo(actor, task_id, data):
             task_id=task_id,
         )
     lock_structure_mutation()
+    child_task = (
+        ApprovalTask.objects.filter(pk=task_id, instance__approval_type="PROJECT_INITIATION")
+        .select_related("instance")
+        .first()
+    )
+    if child_task:
+        from modules.annotation.models import ProjectInitiationRequest
+
+        if ProjectInitiationRequest.objects.filter(
+            pk=child_task.instance.object_id, project_type="SUBPROJECT"
+        ).exists():
+            from ninja.errors import HttpError
+
+            if data.get("period_start") is not None or data.get("period_end") is not None:
+                raise HttpError(422, "子项目审核不能修改日期")
+            return annotation_services.review_subproject_application(
+                actor,
+                child_task.instance.object_id,
+                {
+                    key: data.get(key)
+                    for key in ("version", "decision", "reason", "idempotency_key")
+                },
+                task_id=task_id,
+            )
     detail = todo_detail(actor, task_id)
     if not detail["can_review"]:
         raise PermissionDenied

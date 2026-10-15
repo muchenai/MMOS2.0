@@ -110,6 +110,8 @@ def locked_quote(actor, quote_id, *, write=True):
     quote = get_object_or_404(
         ProjectQuote.objects.select_for_update(), pk=pointer.pk, project=project
     )
+    if project.project_type == "SUBPROJECT" or quote.source == "SUBPROJECT":
+        raise HttpError(409, "子项目报价只能通过子项目立项审核确认")
     return project, quote
 
 
@@ -158,6 +160,8 @@ def quotation_create(actor, data):
     lock_structure_mutation()
     payload = validated(QuotationCreate, data)
     project = quotation_project(actor, payload["project_id"], write=True, lock=True)
+    if project.project_type == "SUBPROJECT":
+        raise HttpError(409, "子项目报价只能通过子项目立项审核确认")
     lock_idempotency(actor, payload["idempotency_key"], "create")
     request_hash = fingerprint(payload)
     previous_request = ProjectQuote.objects.filter(

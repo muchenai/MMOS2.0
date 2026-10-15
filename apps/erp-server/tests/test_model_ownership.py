@@ -57,6 +57,8 @@ V1_ADDITIONS = {
         "manager_name_snapshot",
     },
     "ProjectQuote": {
+        "source",
+        "source_application",
         "previous_quote",
         "submit_idempotency_key",
         "submit_request_hash",
@@ -92,6 +94,7 @@ V1_ADDITIONS = {
     "ApprovalTask": {"instance", "initiator", "handled_by", "round", "handled_at"},
     "Customer": {"project_prefix"},
     "Project": {
+        "project_type",
         "terminal",
         "customer_manager",
         "project_tag",
@@ -146,6 +149,11 @@ V1_ADDITIONS = {
         "is_legacy",
     },
     "ProjectInitiationRequest": {
+        "project_type",
+        "parent",
+        "parent_version",
+        "inheritance_snapshot",
+        "quotation",
         "project",
         "requirement",
         "responsible_pm",

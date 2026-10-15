@@ -1,6 +1,12 @@
 import { expect, it } from "vitest";
 import { projectStageItems } from "./projectStages";
 
+it("marks child trial inapplicable and embedded quote confirmed without fake historical trial evidence", () => {
+  const stages = projectStageItems({ project_id: 12, status: "OPERATING", project_type: "SUBPROJECT", non_applicable_stages: ["TRIAL", "REQUIREMENT", "QUOTATION_REVIEW"] });
+  expect(stages.find(stage => stage.key === "trial")).toMatchObject({ stateLabel: "不适用", href: "/projects/12" });
+  expect(stages.find(stage => stage.key === "quotation")).toMatchObject({ stateLabel: "随立项确认", tone: "complete", href: "/quotations/12" });
+});
+
 it("preserves completed trial and quotation from history while execution is paused", () => {
   const items = projectStageItems({ project_id: 8, status: "PAUSED" }, [
     { history_id: 2, from_status: "QUOTING", to_status: "ESTABLISHED" },

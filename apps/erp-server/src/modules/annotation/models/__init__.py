@@ -56,6 +56,7 @@ from .projects import (
     ProjectRequirement,
     ProjectRiskReview,
     ProjectStatusHistory,
+    ProjectType,
 )
 from .quotations import ProjectQuote, ProjectQuoteEvent
 from .settlement import (
@@ -65,6 +66,7 @@ from .settlement import (
     SettlementReceipt,
     SettlementReceivable,
 )
+from .subprojects import SubprojectApprovalEvent, SubprojectCommand
 from .trial_resources import (
     RecommendationPool,
     RecommendationStatus,
@@ -77,6 +79,8 @@ from .trial_resources import (
 from .trials import ProjectTrial, ProjectTrialResultRevision, TrialResult, TrialStatus
 
 __all__ = [
+    "SubprojectApprovalEvent",
+    "SubprojectCommand",
     "AcceptanceBillingRequest",
     "AcceptanceNumberSequence",
     "ProjectQuoteEvent",
@@ -93,6 +97,7 @@ __all__ = [
     "Supplier",
     "Project",
     "ProjectStatusHistory",
+    "ProjectType",
     "ProjectRequirement",
     "ProjectInitiationRequest",
     "ProjectTrial",
