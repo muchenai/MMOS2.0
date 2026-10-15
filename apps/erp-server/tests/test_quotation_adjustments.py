@@ -15,7 +15,11 @@ from modules.annotation.models import (
     QuotationAdjustment,
 )
 from modules.annotation.models.billing_requests import AcceptanceBillingRequest
-from modules.annotation.models.settlement import SettlementInvoice, SettlementReceipt
+from modules.annotation.models.settlement import (
+    ReceiptAllocation,
+    SettlementInvoice,
+    SettlementReceipt,
+)
 from modules.annotation.use_cases import settlements as ledger
 from modules.iam.models import User
 
@@ -392,6 +396,7 @@ def correct_invoice_and_reallocate(
             ],
         ),
     )
+    return replacement
 
 
 def refund_payload(row, receipt_id, amount, key):
@@ -549,3 +554,120 @@ def test_receipt_after_amendment_can_refund_excess_without_rewriting_snapshot():
     assert row.before == frozen_before
     assert row.status == "RESOLVED"
     assert SettlementReceipt.objects.get(pk=receipt["id"]).amount == Decimal("100.00")
+
+
+def test_refund_then_increased_allocation_retains_cash_for_later_refund_and_close():
+    pmo, _, actor, project, quote, batch, request, invoice, _ = financial_project(paid=False)
+    original_invoice_id = invoice["id"]
+    receipt = ledger.settlement_create_receipt(
+        actor,
+        dict(
+            project_id=project.pk,
+            received_on=date.today(),
+            amount="200.00",
+            reference="REAL-BANK-200",
+            evidence_url="https://example.com/bank-200",
+            idempotency_key="bank-200",
+            allocations=[
+                dict(receivable_id=invoice["allocations"][0]["receivable_id"], amount="100.00")
+            ],
+        ),
+    )
+    original_allocation_id = receipt["allocations"][0]["id"]
+    rows = []
+    snapshots = []
+    historical_invoice_ids = []
+    for target, key in [
+        ("50.00", "reduce-50"),
+        ("150.00", "increase-150"),
+        ("100.00", "reduce-100"),
+    ]:
+        current = ProjectQuote.objects.get(pk=quote["quote_id"])
+        row = amend(pmo, project, {**quote, "version": current.version}, batch, target)
+        rows.append(row)
+        snapshots.append(dict(row.before))
+        historical_invoice_ids.append(invoice["id"])
+        allocation = ReceiptAllocation.objects.get(receipt_id=receipt["id"], status="POSTED")
+        invoice = correct_invoice_and_reallocate(
+            actor, project, batch, invoice, receipt["id"], allocation.pk, target, key
+        )
+        if target == "50.00":
+            response = post(
+                pmo,
+                f"{BASE}/quotation-adjustments/{row.pk}/resolve",
+                refund_payload(row, receipt["id"], "50.00", "first-real-refund-50"),
+            )
+            assert response.status_code == 200, response.content
+            first_evidence = row.resolutions.values().get()
+
+    context = pmo.get(f"{BASE}/quotation-adjustments/{row.pk}/resolution-context")
+    assert context.status_code == 200, context.content
+    assert context.json()["max_outgoing_amount"] == "50.00"
+    assert context.json()["receipts"][0]["available_amount"] == "50.00"
+    assert row.before["cash_basis"] == "150.00"  # Preview uses the same chronological facts.
+    assert (
+        post(
+            pmo,
+            f"{BASE}/quotation-adjustments/{row.pk}/resolve",
+            refund_payload(row, receipt["id"], "50.01", "over-refund-before"),
+        ).status_code
+        == 409
+    )
+    payload = refund_payload(row, receipt["id"], "50.00", "second-real-refund-50")
+    response = post(pmo, f"{BASE}/quotation-adjustments/{row.pk}/resolve", payload)
+    assert response.status_code == 200, response.content
+    assert post(pmo, f"{BASE}/quotation-adjustments/{row.pk}/resolve", payload).status_code == 200
+    assert row.resolutions.count() == 1
+    assert (
+        post(
+            pmo,
+            f"{BASE}/quotation-adjustments/{row.pk}/resolve",
+            refund_payload(row, receipt["id"], "0.01", "over-refund-after"),
+        ).status_code
+        == 409
+    )
+    assert resolve(pmo, row).status_code == 200
+    assert not QuotationAdjustment.objects.filter(project=project, status="OPEN").exists()
+    assert rows[0].resolutions.values().get() == first_evidence
+    for adjustment, snapshot in zip(rows, snapshots, strict=True):
+        adjustment.refresh_from_db()
+        assert adjustment.before == snapshot
+    assert SettlementReceipt.objects.get(pk=receipt["id"]).amount == Decimal("200.00")
+    assert SettlementInvoice.objects.get(pk=original_invoice_id).amount == Decimal("100.00")
+    assert list(
+        SettlementInvoice.objects.filter(pk__in=historical_invoice_ids)
+        .order_by("pk")
+        .values_list("amount", "status")
+    ) == [
+        (Decimal("100.00"), "REVERSED"),
+        (Decimal("50.00"), "REVERSED"),
+        (Decimal("150.00"), "REVERSED"),
+    ]
+    assert list(
+        ReceiptAllocation.objects.filter(receipt_id=receipt["id"])
+        .order_by("pk")
+        .values_list("amount", "status")
+    ) == [
+        (Decimal("100.00"), "REVERSED"),
+        (Decimal("50.00"), "REVERSED"),
+        (Decimal("150.00"), "REVERSED"),
+        (Decimal("100.00"), "POSTED"),
+    ]
+    assert ReceiptAllocation.objects.get(pk=original_allocation_id).amount == Decimal("100.00")
+    request.refresh_from_db()
+    assert request.amount == Decimal("100.00")
+    assert request.source_event.after == {"amount": "100.00"}
+    project.refresh_from_db()
+    project.status = "SETTLING"
+    project.save()
+    response = post(
+        pmo,
+        f"{BASE}/projects/{project.pk}/delivery-action",
+        dict(
+            version=project.version,
+            action="CLOSE",
+            reason="实际退款后已结清",
+            archive_url="https://example.com/archive",
+        ),
+    )
+    assert response.status_code == 200, response.content

@@ -35,6 +35,20 @@ it("does not offer processing for a read-only difference", async () => {
   expect(await screen.findByText("70.00")).toBeVisible();
   expect(screen.queryByRole("button", { name: "登记差额处理" })).not.toBeInTheDocument();
 });
+it("labels target-project search accurately and resets paged receipt context when searching", async () => {
+  get.mockImplementation(async (path: string) => ok(path.endsWith("resolution-context") ? { adjustment, max_outgoing_amount: "30.00", receipts: [{ id: 9, reference: "BANK-9", amount: "100.00", available_amount: "30.00" }], receipt_count: 21, transfer_projects: [], transfer_project_count: 0 } : { count: 1, items: [adjustment] }));
+  render(<AppProviders><QuotationAdjustmentPanel projectId={12} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "登记差额处理" }));
+  fireEvent.mouseDown(await screen.findByLabelText("处理方式"));
+  fireEvent.click(screen.getByText("实际退款", { selector: ".ant-select-item-option-content" }));
+  const search = await screen.findByLabelText("搜索同客户目标项目");
+  expect(search).toHaveAttribute("placeholder", "搜索同客户目标项目名称或编号");
+  fireEvent.click(screen.getByTitle("2"));
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(expect.stringContaining("resolution-context"), expect.objectContaining({ params: { path: { adjustment_id: 4 }, query: { search: "", offset: 20, limit: 20 } } })));
+  fireEvent.change(search, { target: { value: "目标项目" } });
+  fireEvent.keyDown(search, { key: "Enter", code: "Enter", keyCode: 13 });
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(expect.stringContaining("resolution-context"), expect.objectContaining({ params: { path: { adjustment_id: 4 }, query: { search: "目标项目", offset: 0, limit: 20 } } })));
+});
 it("does not submit a late validated resolution after permission loss unmounts the editor", async () => {
   render(<AppProviders><QuotationAdjustmentPanel projectId={12} /></AppProviders>);
   fireEvent.click(await screen.findByRole("button", { name: "登记差额处理" }));

@@ -9,7 +9,7 @@ ZERO = Decimal("0.00")
 
 
 def cash_by_receipt(batch_id, allocations, resolutions):
-    """Historical allocation peak less outflows owned by this receipt AND batch.
+    """Reconstruct cash attribution from allocations, reversals and actual outflows.
 
     Allocation reversal releases allocation capacity, not bank cash. A shared
     receipt's other batches retain their cash attribution after this batch refunds.
@@ -25,21 +25,21 @@ def cash_by_receipt(batch_id, allocations, resolutions):
         if line["status"] == "REVERSED":
             events.append((line["reversed_at"] or line["created_at"], 1, -line["amount"]))
         receipt_amounts[line["receipt_id"]] = line["receipt__amount"]
+    for item in resolutions:
+        if item["adjustment__batch_id"] == batch_id and item["receipt_id"] in lineages:
+            lineages[item["receipt_id"]].append((item["created_at"], 2, item["amount"]))
     result = {}
     for receipt_id, original_amount in receipt_amounts.items():
-        largest = running = ZERO
-        for _, _, amount in sorted(lineages[receipt_id]):
-            running += amount
-            largest = max(largest, running)
-        outgoing = sum(
-            (
-                item["amount"]
-                for item in resolutions
-                if item["receipt_id"] == receipt_id and item["adjustment__batch_id"] == batch_id
-            ),
-            ZERO,
-        )
-        result[receipt_id] = max(min(largest, original_amount) - outgoing, ZERO)
+        cash = running = ZERO
+        for _, kind, amount in sorted(lineages[receipt_id]):
+            if kind == 2:
+                cash = max(cash - amount, ZERO)
+            else:
+                running += amount
+                # Reversals release allocation, not cash. A later allocation can
+                # attribute more of the receipt's remaining advance to this batch.
+                cash = max(cash, min(running, original_amount))
+        result[receipt_id] = cash
     return result
 
 
@@ -62,6 +62,6 @@ def current_cash_by_receipt(project_id, batch_id):
     resolutions = list(
         QuotationAdjustmentResolution.objects.filter(
             adjustment__batch_id=batch_id, receipt__project_id=project_id
-        ).values("receipt_id", "adjustment__batch_id", "amount")
+        ).values("receipt_id", "adjustment__batch_id", "amount", "created_at")
     )
     return cash_by_receipt(batch_id, allocations, resolutions)

@@ -105,7 +105,15 @@ def history_impact(project, targets, *, lock=False):
             receipt_id__in={line["receipt_id"] for line in receipts}
         )
         .order_by("pk")
-        .values("id", "method", "amount", "receipt_id", "target_receipt_id", "adjustment__batch_id")
+        .values(
+            "id",
+            "method",
+            "amount",
+            "receipt_id",
+            "target_receipt_id",
+            "adjustment__batch_id",
+            "created_at",
+        )
     )
     impacts = []
     for item in sorted(targets, key=lambda item: item["batch_id"]):
