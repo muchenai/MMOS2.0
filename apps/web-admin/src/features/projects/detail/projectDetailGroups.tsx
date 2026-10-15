@@ -54,7 +54,7 @@ export function projectDetailGroups(p: Project, navigate: (path: string) => void
       ...(p.can_view_finance ? [field("开票状态", financeTag(p.invoice_status)), field("回款状态", financeTag(p.receipt_status)),
         field("开票与回款记录", <Button type="link" icon={<FileTextOutlined aria-hidden />} onClick={() => navigate(`/projects/${p.project_id}/finance`)}>查看开票与回款</Button>)] : []),
     ] },
-    { title: "客户标识与签单", icon: <LinkOutlined />, kind: "signing", fields: pending(["腾讯项目编号", "字节项目 ID", "字节需求 ID", "字节子需求 ID", "字节子项目"]) },
+    { title: "客户标识与签单", icon: <LinkOutlined />, kind: "signing", fields: [] },
     { title: "规则与经营", icon: <FileTextOutlined />, fields: pending(["能力要求", "规则版本"]) },
     { title: "文档与附件", icon: <FolderOpenOutlined />, fields: [
       field("管理文档", safeLink(p.management_document_url) ? <a className="pd-document-link" href={p.management_document_url} target="_blank" rel="noreferrer"><LinkOutlined aria-hidden />打开管理文档</a> : unfilled),
