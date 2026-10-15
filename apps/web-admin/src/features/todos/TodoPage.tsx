@@ -17,6 +17,7 @@ import { ReviewFacts, SubmissionDetails } from "./SubmissionDetails";
 import { AmendmentComparison, AmendmentDecision } from "../quotations/QuotationAmendmentReview";
 
 type TaskDetail = Schema["TodoDetail"] | Schema["QuotationTodoDetail"] | Schema["AcceptanceTodoDetail"] | Schema["QuotationAmendmentTodoDetail"];
+const amendmentStatus: Record<string, string> = { APPLIED: "已生效", RETURNED: "已退回", WITHDRAWN: "已撤回" };
 function isAcceptance(task: TaskDetail): task is Schema["AcceptanceTodoDetail"] { return "acceptance" in task; }
 
 function isQuotation(task: Schema["TodoDetail"] | Schema["QuotationTodoDetail"]): task is Schema["QuotationTodoDetail"] {
@@ -92,7 +93,7 @@ function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => 
   const [form] = Form.useForm<{ reason: string }>();
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   const task = state.data;
-  if ("amendment" in task) return <ReviewWorkspace title={task.title} description="报价修改审核 · 通过后生效，原签单记录保留" actions={<Button onClick={() => navigate(`/quotations/${task.amendment.project_id}`)}>查看当前报价</Button>} status={<EnumTag domain="todo" value={task.status} />} metadata={todoMetadata(task)} history={<p>{task.amendment.review_reason || "暂无审核意见"}</p>} decision={<AmendmentDecision key={task.amendment.version} amendment={task.amendment} canReview={task.can_review} submitReview={body => todoApi.reviewAmendment(id, body)} onChanged={state.reload} onDenied={state.deny} />}><Alert type="info" showIcon title="待审核申请尚未改变当前有效报价。" /><ReviewFacts title="修改原因" fields={[{ key: "reason", label: "原因", value: task.amendment.reason, wide: true }]} /><AmendmentComparison before={task.amendment.before} after={task.amendment.after} history={task.amendment.history} /></ReviewWorkspace>;
+  if ("amendment" in task) return <ReviewWorkspace title={task.title} description="报价修改审核 · 通过后生效，原签单记录保留" actions={<Button onClick={() => navigate(`/quotations/${task.amendment.project_id}`)}>查看当前报价</Button>} status={<EnumTag domain="todo" value={task.status} />} metadata={todoMetadata(task)} history={<p>{task.amendment.review_reason || "暂无审核意见"}</p>} decision={<AmendmentDecision key={task.amendment.version} amendment={task.amendment} canReview={task.can_review} submitReview={body => todoApi.reviewAmendment(id, body)} onChanged={state.reload} onDenied={state.deny} />}><Alert type="info" showIcon title={task.amendment.status === "SUBMITTED" ? "待审核申请尚未改变当前有效报价。" : `此修改${amendmentStatus[task.amendment.status] ?? "已处理"}，原签单审核记录另行保留。`} /><ReviewFacts title="修改原因" fields={[{ key: "reason", label: "原因", value: task.amendment.reason, wide: true }]} /><AmendmentComparison before={task.amendment.before} after={task.amendment.after} history={task.amendment.history} /></ReviewWorkspace>;
   if (isAcceptance(task)) return <AcceptanceTodo task={task} navigate={navigate} reload={state.reload} deny={state.deny} />;
   const quotationTask = isQuotation(task);
   const canApprove = isQuotation(task) || task.application.can_approve;

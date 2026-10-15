@@ -55,6 +55,33 @@ it("invalidates a preview when reason changes and discards late old preview", as
   expect(screen.queryByRole("heading", { name: "修改影响预览" })).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "提交修改审核" })).toBeDisabled();
 });
+it.each([401, 403, 404])("clears the entire editor when a stale preview denies access with %s", async status => {
+  let resolve!: (value: { error: { detail: string }; response: Response }) => void;
+  post.mockImplementation(() => new Promise(r => { resolve = r; }));
+  get.mockImplementation(async (path: string) => ok(path.endsWith("quotation-amendment-context") ? context : { count: 1, items: [{ batch_id: 1, title: "敏感历史批次", amount: "100.00", status: "ACCEPTED", version: 1, selectable: true, blocked_reason: "" }] }));
+  mount(); await edit();
+  fireEvent.click(await screen.findByLabelText("调整敏感历史批次"));
+  fireEvent.click(screen.getByRole("button", { name: "预览修改影响" }));
+  await waitFor(() => expect(post).toHaveBeenCalledOnce());
+  fireEvent.change(screen.getByLabelText("修改原因"), { target: { value: "请求期间改动草稿" } });
+  fireEvent.change(screen.getByLabelText("敏感历史批次目标金额"), { target: { value: "70.00" } });
+  await act(async () => resolve({ error: { detail: "权限已撤销" }, response: new Response(null, { status }) }));
+  expect(await screen.findByText(/已清除页面资料/)).toBeVisible();
+  expect(screen.queryByLabelText("修改原因")).not.toBeInTheDocument();
+  expect(screen.queryByText(quote.project_name)).not.toBeInTheDocument();
+  expect(screen.queryByText("敏感历史批次")).not.toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "修改影响预览" })).not.toBeInTheDocument();
+});
+it.each([401, 403, 404])("clears the entire editor when a controlled upload denies access with %s", async status => {
+  mount(); await edit(); await impact();
+  post.mockResolvedValueOnce({ error: { detail: "附件权限已撤销" }, response: new Response(null, { status }) });
+  fireEvent.change(screen.getByLabelText("上传受控文件"), { target: { files: [new File(["sheet"], "profit.xlsx")] } });
+  expect(await screen.findByText(/已清除页面资料/)).toBeVisible();
+  expect(screen.queryByLabelText("修改原因")).not.toBeInTheDocument();
+  expect(screen.queryByText(quote.project_name)).not.toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "修改影响预览" })).not.toBeInTheDocument();
+  expect(screen.queryByText("历史批次目标金额（可选）")).not.toBeInTheDocument();
+});
 it("refreshes stale base version after conflict and preserves entered terms", async () => {
   mount(); await edit(); await impact();
   context = { ...context, quotation: { ...quote, version: 9, unit_price: "2.999999" } };
@@ -81,6 +108,19 @@ it("renders amendment review separately from original signing review", async () 
   expect(await screen.findByRole("button", { name: "通过修改并生效" })).toBeVisible();
   expect(screen.queryByLabelText("确认结果")).not.toBeInTheDocument();
   expect(screen.getByRole("table", { name: "报价修改前后对比" })).toHaveTextContent("2.123456");
+});
+it.each([
+  ["SUBMITTED", "PENDING", "待审核申请尚未改变当前有效报价。"],
+  ["APPLIED", "APPROVED", "此修改已生效，原签单审核记录另行保留。"],
+  ["RETURNED", "RETURNED", "此修改已退回，原签单审核记录另行保留。"],
+  ["WITHDRAWN", "CANCELLED", "此修改已撤回，原签单审核记录另行保留。"],
+])("describes %s amendment state when reading a %s todo", async (status, todoStatus, notice) => {
+  get.mockResolvedValue(ok({ id: 4, title: "报价修改", type: "PROJECT_QUOTATION_AMENDMENT", can_review: false, status: todoStatus, round: 1, created_at: "2026-10-15T00:00:00Z", submitted_snapshot: {}, amendment: { id: 8, project_id: 12, quote_id: 21, version: 2, base_version: 7, status, ...preview, reason: "新约定", review_reason: "", capabilities: caps } }));
+  render(<AppProviders><TodoPage path="/todos/4" navigate={navigate} /></AppProviders>);
+  expect(await screen.findByText(notice)).toBeVisible();
+  if (status !== "SUBMITTED") expect(screen.queryByText("待审核申请尚未改变当前有效报价。")).not.toBeInTheDocument();
+  expect(screen.getByRole("table", { name: "报价修改前后对比" })).toHaveTextContent("3.123456");
+  expect(screen.queryByRole("button", { name: "通过修改并生效" })).not.toBeInTheDocument();
 });
 it("preserves original billing amount alongside current target and pending difference", async () => {
   get.mockResolvedValue(ok({ count: 1, items: [{ id: 7, project_id: 12, acceptance_no: "AMEND-1", amount: "100.00", current_target_amount: "70.00", invoice_status: "ADJUSTMENT_PENDING", receipt_status: "ADJUSTMENT_PENDING", status: "PENDING" }] }));

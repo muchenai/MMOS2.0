@@ -56,8 +56,10 @@ function AmendmentForm({ context, onDenied, refreshBase, refreshing, navigate }:
       const response = await amendmentApi.preview(quote.project_id, body);
       if (active.current && token === generation.current) setPreview(response);
     } catch (e) {
-      if (!active.current || token !== generation.current) return;
-      if (e instanceof Error) { setError(e); if (e instanceof ApiError && [401, 403, 404].includes(e.status)) onDenied(e); else if (e instanceof ApiError && e.status === 409) { invalidate(); refreshBase(); } }
+      if (!active.current) return;
+      if (e instanceof ApiError && [401, 403, 404].includes(e.status)) { onDenied(e); return; }
+      if (token !== generation.current) return;
+      if (e instanceof Error) { setError(e); if (e instanceof ApiError && e.status === 409) { invalidate(); refreshBase(); } }
     } finally { if (active.current) setPreviewing(false); }
   }
   async function submit(direct: boolean) {
@@ -86,7 +88,7 @@ function AmendmentForm({ context, onDenied, refreshBase, refreshing, navigate }:
           <Form.Item name="project_plan" label="项目计划" className="quotation-form-wide"><Input.TextArea autoSize={{ minRows: 3, maxRows: 10 }} maxLength={20000} /></Form.Item>
           <Form.Item name="theoretical_output" label="理论产值"><Input.TextArea autoSize={{ minRows: 2, maxRows: 8 }} maxLength={20000} /></Form.Item>
           <Form.Item name="profit_url" label="利润测算链接" rules={[{ validator: (_, v: string) => !v?.trim() || safeLink(v.trim()) ? Promise.resolve() : Promise.reject(new Error("请填写有效的 HTTP(S) 链接")) }]}><Input maxLength={2000} onChange={e => { if (e.target.value.trim()) setFile(null); }} /></Form.Item>
-          <Form.Item label="利润测算附件" extra="附件与链接二选一"><ControlledFileUpload projectId={quote.project_id} purpose="PROFIT" value={file} onPendingChange={setUploading} disabled={mutation.pending} onChange={id => { setFile(id); if (id != null) form.setFieldValue("profit_url", ""); invalidate(); }} /></Form.Item>
+          <Form.Item label="利润测算附件" extra="附件与链接二选一"><ControlledFileUpload projectId={quote.project_id} purpose="PROFIT" value={file} onPendingChange={setUploading} onDenied={onDenied} disabled={mutation.pending} onChange={id => { setFile(id); if (id != null) form.setFieldValue("profit_url", ""); invalidate(); }} /></Form.Item>
           <Form.Item name="reason" label="修改原因" className="quotation-form-wide" rules={[{ required: true, whitespace: true, message: "请填写修改原因" }]}><Input.TextArea rows={3} maxLength={2000} /></Form.Item>
         </div></section>
       </Form>

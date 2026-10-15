@@ -1,11 +1,11 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Alert, Button, Space } from "antd";
 import { erpApi } from "../api/client";
-import { result } from "../../features/projects/api";
+import { ApiError, result } from "../../features/projects/api";
 
 type Purpose = "PROFIT" | "EVIDENCE" | "ACCEPTANCE" | "SIGNING";
 
-export function ControlledFileUpload({ projectId, purpose, value, originalName, onChange, disabled = false, onPendingChange }: {
+export function ControlledFileUpload({ projectId, purpose, value, originalName, onChange, disabled = false, onPendingChange, onDenied }: {
   projectId: number;
   purpose: Purpose;
   value: number | null;
@@ -13,10 +13,16 @@ export function ControlledFileUpload({ projectId, purpose, value, originalName, 
   onChange: (fileId: number | null) => void;
   disabled?: boolean;
   onPendingChange?: (pending: boolean) => void;
+  onDenied?: (error: Error) => void;
 }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const input = useRef<HTMLInputElement>(null);
+  const active = useRef(true);
+  useEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
   const [uploadedName, setUploadedName] = useState<{ id: number; name: string }>();
   const filename = uploadedName && uploadedName.id === value ? uploadedName.name : originalName;
   const upload = async (file: File) => {
@@ -33,11 +39,14 @@ export function ControlledFileUpload({ projectId, purpose, value, originalName, 
         body: { file: file.name, project_id: projectId, purpose },
         bodySerializer: () => payload,
       }));
+      if (!active.current) return;
       setUploadedName({ id: uploaded.file_id, name: uploaded.original_name });
       onChange(uploaded.file_id);
     } catch (cause) {
+      if (!active.current) return;
       setError(cause instanceof Error ? cause.message : "文件上传失败");
-    } finally { setPending(false); onPendingChange?.(false); }
+      if (cause instanceof ApiError && [401, 403, 404].includes(cause.status)) onDenied?.(cause);
+    } finally { if (active.current) { setPending(false); onPendingChange?.(false); } }
   };
   return <Space orientation="vertical" size="small">
     <Button size="small" disabled={disabled || pending} onClick={() => input.current?.click()}>{purpose === "EVIDENCE" ? "上传截图" : "上传文件"}</Button>
