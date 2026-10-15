@@ -31,6 +31,9 @@ class SubprojectApprovalEvent(models.Model):
     quote = models.OneToOneField("annotation.ProjectQuote", on_delete=models.PROTECT)
     actor = models.ForeignKey("iam.User", on_delete=models.PROTECT)
     snapshot = models.JSONField()
+    group_delivery_attempts = models.PositiveIntegerField(default=0)
+    group_delivery_last_at = models.DateTimeField(null=True)
+    group_delivered_at = models.DateTimeField(null=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):

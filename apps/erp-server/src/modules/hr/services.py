@@ -94,3 +94,7 @@ __all__ = [
     "execution_recruitment_demands",
     "retry_execution_recruitment",
 ]
+
+from .use_cases.group_audience import group_department_staff, group_people, group_person_options
+
+__all__ += ["group_people", "group_department_staff", "group_person_options"]

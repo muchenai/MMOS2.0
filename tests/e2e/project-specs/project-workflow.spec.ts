@@ -192,7 +192,19 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
       await pmo.page.getByLabel("用途", { exact: true }).fill("集成验收试标");
       await pmo.page.getByLabel("项目名称", { exact: true }).fill(name);
       await choose(pmo.page, "项目 PM", pm);
-      if (parent) await choose(pmo.page, "父项目", parent);
+      if (parent) {
+        const selector = pmo.page.getByRole("combobox", { name: "父项目", exact: true });
+        await selector.click();
+        const searched = pmo.page.waitForResponse(response => {
+          const url = new URL(response.url());
+          return response.request().method() === "GET" && url.pathname === `${base}options/parents`
+            && url.searchParams.get("search") === parent;
+        });
+        await selector.fill(parent);
+        expect((await searched).status()).toBe(200);
+        await pmo.page.locator(".ant-select-dropdown:visible .ant-select-item-option-content")
+          .filter({ hasText: parent }).click();
+      }
       await readAfter(pmo.page, "created-project", /^\/api\/v1\/annotation-projects\/projects\/\d+$/,
         () => pmo.page.getByRole("button", { name: "创建项目", exact: true }).click());
       await expect(pmo.page).toHaveURL(/\/projects\/\d+$/);
@@ -206,7 +218,7 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
       return { ...project, id: project.project_id };
     }
     const parent = await createProject("合成父项目", "合成PM二");
-    const child = await createProject("合成子项目", "合成PM一", "合成父项目");
+    const child = await createProject("合成子项目", "合成PM一", parent.project_code);
     expect(child.project_code).toMatch(new RegExp(`^${customer.project_prefix}\\d{8}\\d{4,}$`));
     expect(child.project_code).not.toBe(parent.project_code);
     expect(child.status).toBe("WAITING_TRIAL");
@@ -516,13 +528,31 @@ test("personnel administrator creates a real internal person using the browser f
       .click();
     await admin.page.getByLabel("员工编号", { exact: true }).fill("SYNTH-NEW");
     await admin.page.getByLabel("姓名", { exact: true }).fill("合成新增人员");
-    await admin.page
-      .getByRole("button", { name: "保存人员", exact: true })
-      .click();
+    const savedPerson = admin.page.waitForResponse(response =>
+      response.request().method() === "POST" && new URL(response.url()).pathname === "/api/v1/hr/people",
+    );
+    await readAfter(admin.page, "saved-person-list", "/api/v1/hr/people", async () => {
+      await admin.page.getByRole("button", { name: "保存人员", exact: true }).click();
+      expect((await savedPerson).status()).toBe(200);
+    });
+    await expect(admin.page.getByRole("dialog", { name: "新建人员", exact: true })).toHaveCount(0);
+    async function searchCreatedPerson() {
+      const searched = admin.page.waitForResponse(response => {
+        const url = new URL(response.url());
+        return response.request().method() === "GET" && url.pathname === "/api/v1/hr/people"
+          && url.searchParams.get("search") === "SYNTH-NEW";
+      });
+      const search = admin.page.getByRole("searchbox", { name: "搜索人员", exact: true });
+      await search.fill("SYNTH-NEW");
+      await search.press("Enter");
+      expect((await searched).status()).toBe(200);
+    }
+    await searchCreatedPerson();
     await expect(
       admin.page.getByRole("cell", { name: "合成新增人员", exact: true }),
     ).toBeVisible();
     await admin.page.reload();
+    await searchCreatedPerson();
     await expect(
       admin.page.getByRole("cell", { name: /SYNTH-NEW/ }),
     ).toBeVisible();

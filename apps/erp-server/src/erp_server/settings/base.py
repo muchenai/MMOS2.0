@@ -251,3 +251,10 @@ LOGGING = {
         },
     },
 }
+
+# Must be explicitly enabled only after separate real-group authorization.
+FEISHU_PROJECT_GROUPS_ENABLED = env_bool("FEISHU_PROJECT_GROUPS_ENABLED")
+CELERY_BEAT_SCHEDULE["recover-project-groups"] = {
+    "task": "modules.integration.tasks.recover_project_groups_task",
+    "schedule": 60.0,
+}

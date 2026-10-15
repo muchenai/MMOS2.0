@@ -51,7 +51,15 @@ test("child draft, one PMO return/resubmit/withdraw/approve and accepted quote u
     await page.getByRole("button", { name: "发起项目立项申请", exact: true }).click();
     await page.getByRole("menuitem", { name: "子项目立项", exact: true }).click();
     await expect(page).toHaveURL(/\/applications\/subprojects\/new$/);
-    await page.locator(".subproject-form .ant-select").first().click();
+    const parentSelector = page.locator(".subproject-form").getByRole("combobox").first();
+    await parentSelector.click();
+    const searchedParents = page.waitForResponse(response => {
+      const url = new URL(response.url());
+      return response.request().method() === "GET" && url.pathname === `${base}subprojects/parent-options`
+        && url.searchParams.get("search") === parent.code;
+    });
+    await parentSelector.fill(parent.code);
+    expect((await searchedParents).status()).toBe(200);
     await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: parent.code }).click();
     await expect(page.getByText("合成继承终端", { exact: true })).toBeVisible();
     await expect(page.getByRole("textbox", { name: "单价（CNY）", exact: true })).toHaveValue("");

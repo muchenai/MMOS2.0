@@ -7,6 +7,7 @@ import { ProjectOutputConfig } from "../ProjectOutputConfig";
 import { ProjectRecruitment } from "../ProjectRecruitment";
 import { ProjectDetailFields } from "./ProjectDetailFields";
 import { canUseObjectAction } from "../permissions";
+import { ProjectGroupResult } from '../../project-groups/ProjectGroupResult';
 
 export function ProjectDetailOverview({ project, capabilities, navigate, onDenied, manageAll }: { project: Project; capabilities?: Capabilities; navigate: (path: string) => void; onDenied: (error: Error) => void; manageAll: boolean }) {
   const [configKeys, setConfigKeys] = useState<string[]>([]);
@@ -18,6 +19,7 @@ export function ProjectDetailOverview({ project, capabilities, navigate, onDenie
         <button type="button" onClick={() => setConfigKeys(configKeys.length ? [] : ["recruitment", "output"])} aria-expanded={configKeys.length > 0}><TeamOutlined /><span><strong>项目人员与产出配置</strong><small>查看现有项目配置</small></span><RightOutlined /></button>
         {safeLink(project.management_document_url) ? <a href={project.management_document_url} target="_blank" rel="noreferrer"><LinkOutlined /><span><strong>项目管理文档</strong><small>打开关联文档</small></span><RightOutlined /></a> : <div className="pd-related-empty"><LinkOutlined /><span><strong>项目管理文档</strong><small>尚未填写</small></span></div>}
       </div>
+      <ProjectGroupResult projectId={project.project_id} onDenied={onDenied} />
       <Collapse className="pd-config" activeKey={configKeys} onChange={setConfigKeys} items={[
         { key: "recruitment", label: "执行招聘", children: <ProjectRecruitment projectId={project.project_id} canEdit={canUseObjectAction(capabilities, "annotation.request_execution_recruitment", project.can_request_execution_recruitment ?? false)} canRetry={canUseObjectAction(capabilities, "annotation.retry_execution_recruitment", project.can_retry_execution_recruitment ?? false)} operating={project.status === "OPERATING"} /> },
         { key: "output", label: "产出数据配置", children: <ProjectOutputConfig projectId={project.project_id} /> },

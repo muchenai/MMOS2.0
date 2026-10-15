@@ -15,6 +15,7 @@ const SecurityEventsPage = lazy(() =>
   })),
 );
 const OutputPage = lazy(() => import("../features/output/OutputPage"));
+const ProjectGroupSettings = lazy(() => import('../features/project-groups/ProjectGroupSettings'));
 const AttendancePage = lazy(() => import('../features/attendance/AttendancePage'));
 const TodoPage = lazy(() => import("../features/todos/TodoPage"));
 const QuotationPage = lazy(() => import("../features/quotations/QuotationPage"));
@@ -44,6 +45,10 @@ export function AppRoutes({
 }: AppRoutesProps): ReactNode {
   if (/^\/todos(?:\/|$)/.test(path)) return <TodoPage path={path} navigate={navigate} canViewOutputTasks={Boolean(capabilities && (hasBusinessAccess(capabilities, "annotation.view_project_output") || hasBusinessAccess(capabilities, "annotation.sync_project_output")))} />;
   if (path === "/") return <WorkspacePage />;
+  if (path === '/project-group-settings') {
+    if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
+    return <ProjectGroupSettings capabilities={capabilities} />;
+  }
   if (/^\/attendance(?:\/|$)/.test(path)) {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
     return <AttendancePage path={path} navigate={navigate} capabilities={capabilities} />;

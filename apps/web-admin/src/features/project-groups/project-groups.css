@@ -1,0 +1,11 @@
+.project-group-settings { max-width: 960px; min-width: 0; }
+.project-group-settings h1 { color: #30364a; font-size: 24px; font-weight: 650; margin: 0 0 12px; }
+.group-note { color: #70798c; font-size: 12px; line-height: 1.7; }
+.group-config-section > .ant-alert { margin-bottom: 20px; }
+.group-config-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; }
+.group-result { min-width: 0; margin-top: 20px; }
+.group-result-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+.group-result-heading h2 { margin: 0; font-size: 16px; font-weight: 600; }
+.group-full-value { white-space: normal; overflow-wrap: anywhere; }
+.project-group-settings .ant-select { width: 100%; min-width: 0; }
+@media (max-width: 600px) { .group-config-grid { grid-template-columns: minmax(0, 1fr); } }

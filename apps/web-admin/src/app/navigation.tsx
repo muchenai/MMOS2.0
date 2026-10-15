@@ -22,6 +22,7 @@ export function buildNavigation({
   ];
 
   const can = (code: string) => hasBusinessAccess(capabilities, code);
+  if (capabilities.operations?.['integration.configure_project_groups'] === true) systemItems.push({ key: '/project-group-settings', label: '项目建群配置' });
   if (canViewRequirements(capabilities)) {
     projectItems.push({ key: "/requirements", label: "需求列表" });
   }

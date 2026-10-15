@@ -120,9 +120,9 @@ DEPENDENCIES = {
 
 @pytest.mark.django_db
 def test_catalog_extends_43_operations_without_automatic_grants():
-    assert len(BUSINESS_CATALOG) == 107
+    assert len(BUSINESS_CATALOG) == 108
     # 审批只读查询也已接入；回写与重试仍 pending，接入不代表自动授权。
-    assert sum(item.integration_status == "integrated" for item in BUSINESS_CATALOG.values()) == 105
+    assert sum(item.integration_status == "integrated" for item in BUSINESS_CATALOG.values()) == 106
     child = BUSINESS_CATALOG["annotation.create_subproject"]
     assert (child.object, child.action, child.supported_scopes) == (
         "application",

@@ -15,6 +15,12 @@ const base: Capabilities = {
   person_id: 7,
 };
 
+it.each(["LEGACY", "GRANULAR"] as const)("gates group settings by the explicit operation in %s", mode => {
+  const caps = { ...base, permissions_mode: mode, operations: { "integration.configure_project_groups": true } };
+  expect(JSON.stringify(buildNavigation({ capabilities: caps, canReadAudit: false }))).toContain("项目建群配置");
+  expect(JSON.stringify(buildNavigation({ capabilities: { ...caps, operations: {} }, canReadAudit: false }))).not.toContain("项目建群配置");
+});
+
 describe("buildNavigation", () => {
   it('shows sync center for the exact granular read permission, not coarse administration', () => {
     const read = JSON.stringify(buildNavigation({ capabilities: { ...base, permissions_mode: 'GRANULAR', manage_directory_sync: false, operations: { 'integration.view_sync': true } }, canReadAudit: false }));

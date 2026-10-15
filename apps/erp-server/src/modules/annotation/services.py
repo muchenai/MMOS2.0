@@ -75,6 +75,13 @@ from .use_cases.monthly_attendance import (
 )
 from .use_cases.overview import project_overview, project_overview_summary
 from .use_cases.preflight import permission_conversion_blockers, project_v1_preflight
+from .use_cases.project_group_events import (
+    authorize_project_group_read,
+    project_group_approval_candidates,
+    project_group_approval_proof,
+    project_group_undelivered_result,
+    publish_project_group_approval,
+)
 from .use_cases.projects import (
     project_detail,
     project_filter_options,
@@ -461,4 +468,13 @@ __all__ += [
     "submit_subproject_application",
     "withdraw_subproject_application",
     "review_subproject_application",
+]
+
+
+__all__ += [
+    "project_group_approval_proof",
+    "project_group_undelivered_result",
+    "publish_project_group_approval",
+    "project_group_approval_candidates",
+    "authorize_project_group_read",
 ]

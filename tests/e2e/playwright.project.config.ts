@@ -1,4 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 
 const port = process.env.PROJECT_E2E_WEB_PORT ?? "4175";
 if (!/^\d{4,5}$/.test(port) || Number(port) < 1024 || Number(port) > 65535) throw new Error("PROJECT_E2E_WEB_PORT must be a valid local port");
@@ -22,20 +24,33 @@ if (![frontendPort, backendPort].every((port) => Number.isInteger(port) && port 
 }
 const frontendUrl = `http://127.0.0.1:${frontendPort}`;
 const backendUrl = `http://127.0.0.1:${backendPort}`;
+const partition = process.env.PROJECT_E2E_BROWSER_PARTITION;
+if (partition) {
+  const directory = dirname(resolve(process.env.PROJECT_E2E_FIXTURES!));
+  const owner = JSON.parse(readFileSync(join(directory, "owner.json"), "utf8"));
+  if (process.env.PROJECT_E2E_MODE !== "LEGACY" || !["workflow", "remaining"].includes(partition)
+    || basename(process.env.PROJECT_E2E_FIXTURES!) !== "sessions.json"
+    || basename(directory) !== process.env.POSTGRES_DB || owner.database !== process.env.POSTGRES_DB
+    || owner.runner_pid !== Number(process.env.PROJECT_E2E_RUNNER_PID) || owner.browser_partition !== partition) {
+    throw new Error("Browser partition requires this runner's exact owned database and fixture");
+  }
+}
+const resultSuffix = `${process.env.PROJECT_E2E_MODE}${partition ? `-${partition}` : ""}`;
 
 export default defineConfig({
   testDir: "./project-specs",
-  testMatch: process.env.PROJECT_E2E_MODE === "LEGACY"
-    ? ["subproject-initiation.spec.ts", "monthly-attendance.spec.ts", "output-source.spec.ts", "output-collection.spec.ts", "project-workflow.spec.ts", "project-detail-layout.spec.ts", "application-entry.spec.ts", "application-withdrawal.spec.ts", "requirement-unpublish.spec.ts", "requirement-sections.spec.ts", "trial-failure-review.spec.ts", "staged-settlement.spec.ts", "quotation-workflow.spec.ts"]
-    : ["subproject-initiation.spec.ts", "monthly-attendance.spec.ts", "output-source.spec.ts", "output-collection.spec.ts", "project-detail-layout.spec.ts", "application-entry.spec.ts", "application-withdrawal.spec.ts", "requirement-unpublish.spec.ts", "requirement-sections.spec.ts", "trial-failure-review.spec.ts", "pmo-todos.spec.ts", "permission-management.spec.ts", "granular-permissions.spec.ts", "retained-permissions.spec.ts", "quotation-workflow.spec.ts", "acceptance-v2.spec.ts", "staged-settlement.spec.ts", "granular-settlement.spec.ts"],
+  testMatch: partition === "workflow" ? ["project-workflow.spec.ts"] : process.env.PROJECT_E2E_MODE === "LEGACY"
+    ? ["project-groups.spec.ts", "subproject-initiation.spec.ts", "monthly-attendance.spec.ts", "output-source.spec.ts", "output-collection.spec.ts", "project-workflow.spec.ts", "project-detail-layout.spec.ts", "application-entry.spec.ts", "application-withdrawal.spec.ts", "requirement-unpublish.spec.ts", "requirement-sections.spec.ts", "trial-failure-review.spec.ts", "staged-settlement.spec.ts", "quotation-workflow.spec.ts"]
+    : ["project-groups.spec.ts", "subproject-initiation.spec.ts", "monthly-attendance.spec.ts", "output-source.spec.ts", "output-collection.spec.ts", "project-detail-layout.spec.ts", "application-entry.spec.ts", "application-withdrawal.spec.ts", "requirement-unpublish.spec.ts", "requirement-sections.spec.ts", "trial-failure-review.spec.ts", "pmo-todos.spec.ts", "permission-management.spec.ts", "granular-permissions.spec.ts", "retained-permissions.spec.ts", "quotation-workflow.spec.ts", "acceptance-v2.spec.ts", "staged-settlement.spec.ts", "granular-settlement.spec.ts"],
+  testIgnore: partition === "remaining" ? ["**/project-workflow.spec.ts"] : [],
   fullyParallel: false,
   workers: 1,
   retries: 0,
   reporter: [
     ["list"],
-    ["html", { outputFolder: `playwright-report/project-${process.env.PROJECT_E2E_MODE}`, open: "never" }],
+    ["html", { outputFolder: `playwright-report/project-${resultSuffix}`, open: "never" }],
   ],
-  outputDir: `test-results/project-${process.env.PROJECT_E2E_MODE}`,
+  outputDir: `test-results/project-${resultSuffix}`,
   use: {
     baseURL: frontendUrl,
     trace: "off", // Session credentials must never enter trace/network artifacts.

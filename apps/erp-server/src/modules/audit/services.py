@@ -30,6 +30,7 @@ SECURITY_ACTIONS = {
 
 # Explicit business fields only; credentials, raw JSON, profiles and payroll are excluded.
 BUSINESS_FIELDS = {
+    "project_group_configuration": {"enabled", "version", "ceo_person_id", "pmo_department_id"},
     "approval_target_mapping": {"kind", "target_id", "version", "external_fingerprint"},
     "personnel_change": {
         "person_id",
@@ -268,6 +269,7 @@ BUSINESS_FIELDS = {
     },
 }
 BUSINESS_ACTIONS = {
+    "project_group.configuration_updated",
     "subproject.draft_saved",
     "subproject.withdrawn",
     "output_sync.request",

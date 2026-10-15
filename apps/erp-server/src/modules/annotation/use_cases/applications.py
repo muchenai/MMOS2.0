@@ -38,6 +38,7 @@ from ..schemas import (
 )
 from .application_people import eligible_people, role_snapshots
 from .creation import create_project_from_application
+from .project_group_events import capture_group_submission, emit_ordinary_group_event
 from .project_read_authorization import ProjectReadAuthorization
 from .requirement_lifecycle import deadline_reached, expire_locked
 
@@ -410,6 +411,7 @@ def review_application(actor, application_id, data, *, task_id=None):
         object_id=application.pk,
         after=review,
     )
+    emit_ordinary_group_event(application, project, actor)
     return _application_result(application, actor)
 
 
@@ -643,6 +645,7 @@ def submit_application(actor, application_id, data):
                 "submitted_at": timezone.now().isoformat(),
                 "version": application.version,
                 "snapshot": json.loads(json.dumps(application.snapshot)),
+                "group_audience": capture_group_submission(application, actor),
             },
         ],
     }

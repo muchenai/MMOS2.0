@@ -48,6 +48,7 @@ from .applications import (
     require_application_operation,
 )
 from .creation import next_code, valid_pm
+from .project_group_events import capture_group_submission, event_snapshot, queue_group_event
 
 subproject_approved = Signal()
 
@@ -154,6 +155,7 @@ def submit_subproject_application(actor, application_id, data):
         "submitted_at": timezone.now().isoformat(),
         "version": row.version,
         "snapshot": row.snapshot.copy(),
+        "group_audience": capture_group_submission(row, actor),
         "quotation": quote,
         "inheritance_snapshot": row.inheritance_snapshot,
     }
@@ -304,6 +306,7 @@ def review_subproject_application(actor, application_id, data, *, task_id=None):
         reason=reason,
     )
     if decision == "APPROVED":
+        queue_group_event("SUBPROJECT", row.pk, len(submissions))
         transaction.on_commit(
             partial(
                 subproject_approved.send_robust,
@@ -403,6 +406,7 @@ def _create(actor, row, customer, at):
         quote=quote,
         actor=actor,
         snapshot={
+            **event_snapshot(row, project),
             "application_id": row.pk,
             "project_id": project.pk,
             "quote_id": quote.pk,

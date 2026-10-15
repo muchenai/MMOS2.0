@@ -1,0 +1,168 @@
+"""Bounded official Feishu protocol. No create retry, token cache, or payload logging."""
+
+import re
+from urllib.parse import quote
+
+import httpx
+from django.conf import settings
+from django.views.decorators.debug import sensitive_variables
+
+from .oauth_client import TENANT_TOKEN_URL
+
+CHATS_URL = "https://open.feishu.cn/open-apis/im/v1/chats"
+
+
+class GroupClientError(Exception):
+    def __init__(self, code, *, uncertain=False):
+        self.code, self.uncertain = code, uncertain
+        super().__init__(code)
+
+
+def _identifier(value):
+    return isinstance(value, str) and bool(re.fullmatch(r"[A-Za-z0-9_-]{1,128}", value))
+
+
+class FeishuProjectGroupClient:
+    def __init__(self, transport=None):
+        self.transport = transport
+
+    @sensitive_variables()
+    def _json(self, client, method, url, *, creating=False, **kwargs):
+        try:
+            # Stream imposes an actual response byte bound before JSON parsing.
+            with client.stream(method, url, **kwargs) as response:
+                if response.status_code >= 500:
+                    raise GroupClientError("upstream_unavailable", uncertain=creating)
+                chunks, size = [], 0
+                for chunk in response.iter_bytes():
+                    size += len(chunk)
+                    if size > 1_048_576:
+                        raise GroupClientError("upstream_invalid", uncertain=creating)
+                    chunks.append(chunk)
+                import json
+
+                body = json.loads(b"".join(chunks))
+                if not isinstance(body, dict) or type(body.get("code")) is not int:
+                    raise GroupClientError("upstream_invalid", uncertain=creating)
+                if body["code"] != 0:
+                    raise GroupClientError(
+                        "upstream_rejected", uncertain=creating and body["code"] == 232068
+                    )
+                if response.status_code != 200:
+                    raise GroupClientError("upstream_invalid", uncertain=creating)
+                return body
+        except (httpx.HTTPError, ValueError):
+            raise GroupClientError("upstream_unavailable", uncertain=creating) from None
+
+    @sensitive_variables()
+    def _headers(self, client):
+        token = self._json(
+            client,
+            "POST",
+            TENANT_TOKEN_URL,
+            json={"app_id": settings.FEISHU_CLIENT_ID, "app_secret": settings.FEISHU_CLIENT_SECRET},
+        ).get("tenant_access_token")
+        if not isinstance(token, str) or not token or len(token) > 4096:
+            raise GroupClientError("upstream_invalid")
+        return {
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json; charset=utf-8",
+        }
+
+    @sensitive_variables()
+    def create(self, *, request_id, name, open_ids):
+        if (
+            not isinstance(name, str)
+            or not name.strip()
+            or not 1 <= len(open_ids) <= 50
+            or len(set(open_ids)) != len(open_ids)
+            or not all(_identifier(v) for v in open_ids)
+            or not re.fullmatch(r"[a-zA-Z0-9-]{1,50}", request_id)
+        ):
+            raise GroupClientError("invalid_request")
+        with httpx.Client(timeout=10, follow_redirects=False, transport=self.transport) as client:
+            headers = self._headers(client)
+            body = self._json(
+                client,
+                "POST",
+                CHATS_URL,
+                creating=True,
+                headers=headers,
+                params={"user_id_type": "open_id", "uuid": request_id},
+                json={
+                    "name": name,
+                    "user_id_list": open_ids,
+                    "chat_mode": "group",
+                    "chat_type": "private",
+                    "group_message_type": "chat",
+                },
+            )
+            data = body.get("data")
+            chat_id = data.get("chat_id") if isinstance(data, dict) else None
+            if not _identifier(chat_id):
+                raise GroupClientError("upstream_invalid", uncertain=True)
+            return chat_id
+
+    @sensitive_variables()
+    def verify(self, *, chat_id, name, open_ids, tenant_key):
+        if not _identifier(chat_id):
+            raise GroupClientError("verification_incomplete", uncertain=True)
+        url = CHATS_URL + "/" + quote(chat_id, safe="")
+        with httpx.Client(timeout=10, follow_redirects=False, transport=self.transport) as client:
+            headers = self._headers(client)
+            group = self._json(client, "GET", url, headers=headers).get("data")
+            if (
+                not isinstance(group, dict)
+                or group.get("name") != name
+                or group.get("tenant_key") != tenant_key
+                or group.get("chat_type") != "private"
+                or group.get("chat_mode") != "group"
+                or group.get("external") is not False
+            ):
+                raise GroupClientError("verification_mismatch", uncertain=True)
+            members, seen_tokens, token = set(), set(), ""
+            for _ in range(100):
+                params = {"member_id_type": "open_id", "page_size": 100}
+                if token:
+                    params["page_token"] = token
+                page = self._json(
+                    client, "GET", url + "/members", headers=headers, params=params
+                ).get("data")
+                if (
+                    not isinstance(page, dict)
+                    or not isinstance(page.get("items"), list)
+                    or type(page.get("has_more")) is not bool
+                ):
+                    raise GroupClientError("verification_incomplete", uncertain=True)
+                for item in page["items"]:
+                    if (
+                        not isinstance(item, dict)
+                        or item.get("member_id_type") != "open_id"
+                        or item.get("tenant_key") != tenant_key
+                        or not _identifier(item.get("member_id"))
+                    ):
+                        raise GroupClientError("verification_mismatch", uncertain=True)
+                    members.add(item["member_id"])
+                if not page["has_more"]:
+                    break
+                token = page.get("page_token")
+                if (
+                    not isinstance(token, str)
+                    or not token
+                    or len(token) > 4096
+                    or token in seen_tokens
+                ):
+                    raise GroupClientError("verification_incomplete", uncertain=True)
+                seen_tokens.add(token)
+            else:
+                raise GroupClientError("verification_incomplete", uncertain=True)
+            bot = self._json(client, "GET", url + "/members/is_in_chat", headers=headers).get(
+                "data"
+            )
+            if (
+                members != set(open_ids)
+                or not isinstance(bot, dict)
+                or bot.get("is_in_chat") is not True
+            ):
+                raise GroupClientError("verification_mismatch", uncertain=True)
+            return sorted(members)

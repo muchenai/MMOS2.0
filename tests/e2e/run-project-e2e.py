@@ -147,6 +147,8 @@ def seed(fixtures):
         "output_developer": ("合成直接补采人员", None),
         "output_source_only": ("合成来源配置员", None),
         "output_fact_only": ("合成产出读者", None),
+        "group_config": ("合成建群配置员", None),
+        "group_revoked": ("合成撤权建群配置员", None),
     }
     output = {}
     administrator = None
@@ -469,7 +471,7 @@ def seed(fixtures):
     write_private_json(fixtures, output)
 
 
-def main(mode, arguments):
+def require_local_environment():
     if os.environ.get("E2E_BASE_URL"):
         raise SystemExit(
             "Project E2E is local-only; unset E2E_BASE_URL. Use test:e2e for deployed smoke."
@@ -480,6 +482,10 @@ def main(mode, arguments):
         "::1",
     }:
         raise SystemExit("Project E2E accepts a local PostgreSQL server only")
+
+
+def main(mode, arguments, *, partition=None):
+    require_local_environment()
     pnpm = shutil.which("pnpm.cmd" if os.name == "nt" else "pnpm")
     if not pnpm:
         raise SystemExit("pnpm is required")
@@ -506,6 +512,7 @@ def main(mode, arguments):
         "runner_pid": os.getpid(),
         "frontend_port": frontend_port,
         "backend_port": backend_port,
+        "browser_partition": partition,
     }
     marker.write_text(json.dumps(ownership), encoding="utf-8")
     owned = False
@@ -532,6 +539,8 @@ def main(mode, arguments):
                 "DJANGO_SECRET_KEY": uuid.uuid4().hex + uuid.uuid4().hex,
                 "TOS_ENABLED": "false",
                 "PROJECT_E2E_FIXTURES": str(fixtures),
+                "PROJECT_E2E_RUNNER_PID": str(os.getpid()),
+                "PROJECT_E2E_GROUP_PROTOCOL": str(directory / "group-protocol.json"),
                 "PROJECT_E2E_OUTPUT_PROTOCOL": str(directory / "output-protocol.json"),
                 "PROJECT_E2E_ATTENDANCE_PROTOCOL": str(directory / "attendance-protocol.json"),
                 "PROJECT_E2E_ATTENDANCE_CLOCK": str(directory / "attendance-clock.json"),
@@ -567,13 +576,14 @@ def main(mode, arguments):
         from modules.iam.use_cases.permission_conversion import converter_coverage
 
         assert BusinessPermissionCutover.objects.get(pk=1).mode == "LEGACY"
-        assert len(BUSINESS_CATALOG) == 107
+        assert len(BUSINESS_CATALOG) == 108
         coverage = converter_coverage()
         assert not coverage["missing_operations"]
         assert len(coverage["implemented_operations"]) == 86
         # 查询已经接入，仍必须显式授权，不能加入历史权限自动转换。
         assert "integration.view_approval_events" in coverage["manual_only_operations"]
         assert set(coverage["manual_only_operations"]) == {
+            "integration.configure_project_groups",
             "annotation.create_subproject",
             "annotation.view_monthly_attendance",
             "annotation.submit_monthly_attendance",
@@ -622,7 +632,7 @@ def main(mode, arguments):
             == 0
         )
         print(
-            "Fresh migrated origin: default LEGACY, exact catalog 107 (21 manual-only, 2 pending), "
+            "Fresh migrated origin: default LEGACY, exact catalog 108 (22 manual-only, 2 pending), "
             "no generated roles/bindings/scopes",
             flush=True,
         )
@@ -637,19 +647,47 @@ def main(mode, arguments):
         from subproject_fixture import seed as seed_subprojects
 
         seed_subprojects(fixtures)
+        from group_fixture import seed as seed_groups
+
+        seed_groups(fixtures, write_private_json)
         connections.close_all()
+        command = [
+            pnpm,
+            "--filter",
+            "@mmos/e2e",
+            "exec",
+            "playwright",
+            "test",
+            "--config",
+            "playwright.project.config.ts",
+            *arguments,
+        ]
+        if partition and partition_needs_collection(arguments):
+            # Collection runs only after the normal owned DB/fixture/PID guards.
+            environment = os.environ.copy()
+            for key in (
+                "PLAYWRIGHT_JSON_OUTPUT_DIR",
+                "PLAYWRIGHT_JSON_OUTPUT_NAME",
+                "PLAYWRIGHT_JSON_OUTPUT_FILE",
+            ):
+                environment.pop(key, None)
+            discovery = subprocess.run(
+                [*command, "--list", "--reporter=json", "--pass-with-no-tests"],
+                cwd=ROOT,
+                env=environment,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                check=False,
+            )
+            if discovery.returncode:
+                print(discovery.stdout, discovery.stderr, flush=True)
+                return discovery.returncode
+            if not collected_tests(json.loads(discovery.stdout).get("suites", [])):
+                print(f"No selected tests in owned {partition} partition", flush=True)
+                return 5  # Private sentinel; a failed test is never treated as empty.
         child = subprocess.Popen(
-            [
-                pnpm,
-                "--filter",
-                "@mmos/e2e",
-                "exec",
-                "playwright",
-                "test",
-                "--config",
-                "playwright.project.config.ts",
-                *arguments,
-            ],
+            command,
             cwd=ROOT,
             start_new_session=os.name != "nt",
         )
@@ -662,6 +700,7 @@ def main(mode, arguments):
         # Erase credentials even if process or database cleanup subsequently fails.
         fixtures.unlink(missing_ok=True)
         (directory / "output-protocol.json").unlink(missing_ok=True)
+        (directory / "group-protocol.json").unlink(missing_ok=True)
         (directory / "attendance-protocol.json").unlink(missing_ok=True)
         (directory / "attendance-clock.json").unlink(missing_ok=True)
         if child and child.poll() is None:
@@ -699,21 +738,72 @@ def main(mode, arguments):
         directory.rmdir()
 
 
-def run_modes(arguments):
+def browser_partitions(mode, arguments):
+    """Exact selectors avoid extra work; broader selectors split conservatively."""
+    if mode != "LEGACY":
+        return (None,)
+    if partition_needs_collection(arguments):
+        return ("workflow", "remaining")
+    files = {Path(argument.replace("\\", "/")).name for argument in arguments}
+    if files and not {"project-groups.spec.ts", "project-workflow.spec.ts"} <= files:
+        return (None,)
+    return ("workflow", "remaining")
+
+
+def partition_needs_collection(arguments):
+    # Preserve arbitrary filters without reimplementing the Playwright CLI parser.
+    return any(not re.fullmatch(r"(?:.*[/\\])?[\w-]+\.spec\.ts", arg) for arg in arguments)
+
+
+def collected_tests(suites):
+    return sum(
+        len(suite.get("specs", [])) + collected_tests(suite.get("suites", [])) for suite in suites
+    )
+
+
+def wait_runner(mode, arguments, *, environment=None):
     signal.signal(signal.SIGTERM, interrupted)
+    if os.name == "nt":
+        signal.signal(signal.SIGBREAK, interrupted)
+    child = subprocess.Popen(
+        [sys.executable, __file__, "--mode", mode, *arguments],
+        env=environment,
+        creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0,
+    )
+    try:
+        return child.wait()
+    finally:
+        if child.poll() is None:
+            # Ask this exact child runner to enter its credential/database finally block.
+            child.send_signal(signal.CTRL_BREAK_EVENT if os.name == "nt" else signal.SIGTERM)
+            child.wait(timeout=30)
+
+
+def run_mode(mode, arguments):
+    require_local_environment()
+    partition = os.environ.get("PROJECT_E2E_BROWSER_PARTITION")
+    if partition:
+        if mode != "LEGACY" or partition not in {"workflow", "remaining"}:
+            raise SystemExit("Invalid private browser partition")
+        # main still performs every ownership/database/fixture/runtime guard.
+        return main(mode, arguments, partition=partition)
+    partitions = browser_partitions(mode, arguments)
+    if partitions == (None,):
+        return main(mode, arguments)
     results = []
-    for mode in ("LEGACY", "GRANULAR"):
-        child = subprocess.Popen(
-            [sys.executable, __file__, "--mode", mode, *arguments],
-            creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0,
-        )
-        try:
-            results.append(child.wait())
-        finally:
-            if child.poll() is None:
-                # Ask this exact child runner to enter its credential/database finally block.
-                child.send_signal(signal.CTRL_BREAK_EVENT if os.name == "nt" else signal.SIGTERM)
-                child.wait(timeout=30)
+    for partition in partitions:
+        environment = os.environ.copy()
+        environment["PROJECT_E2E_BROWSER_PARTITION"] = partition
+        print(f"Running LEGACY {partition} partition in its own database", flush=True)
+        results.append(wait_runner(mode, arguments, environment=environment))
+    nonempty = [result for result in results if result != 5]
+    if not nonempty:
+        return 0 if "--pass-with-no-tests" in arguments else 1
+    return next((result for result in nonempty if result), 0)
+
+
+def run_modes(arguments):
+    results = [wait_runner(mode, arguments) for mode in ("LEGACY", "GRANULAR")]
     return next((result for result in results if result), 0)
 
 
@@ -725,6 +815,6 @@ if __name__ == "__main__":
         if mode not in {"LEGACY", "GRANULAR"}:
             raise SystemExit("--mode must be LEGACY or GRANULAR")
         del arguments[index : index + 2]
-        sys.exit(main(mode, arguments))
+        sys.exit(run_mode(mode, arguments))
     # Separate processes preserve independent Django settings and full migration graphs.
     sys.exit(run_modes(arguments))

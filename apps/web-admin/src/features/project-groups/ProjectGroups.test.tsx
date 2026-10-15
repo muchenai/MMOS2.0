@@ -1,0 +1,93 @@
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { App } from 'antd';
+import ProjectGroupSettings from './ProjectGroupSettings';
+import { ProjectGroupResult } from './ProjectGroupResult';
+import { legacyCapabilities } from '../../test/fixtures';
+const { get, put } = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }));
+vi.mock('../../shared/api/client', () => ({ erpApi: { GET: get, PUT: put } }));
+const ok = (data: unknown) => ({ data, response: new Response() });
+const config = { sync_config_id: 8, company_id: 2, company_name: '合成公司', tenant_name: '合成租户', app_id: 'synthetic', version: 3, enabled: true, ceo_person_id: 7, ceo_label: '合成CEO', pmo_department_id: 9, pmo_department_label: '合成PMO部门', execution_enabled: false };
+const caps = { ...legacyCapabilities, operations: { 'integration.configure_project_groups': true } };
+beforeEach(() => { get.mockReset(); put.mockReset(); get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/options') ? { people: [{ id: 7, label: '合成CEO' }], departments: [{ id: 9, label: '合成PMO部门' }] } : [config]))); put.mockResolvedValue(ok({ ...config, version: 4 })); });
+it('loads minimal contexts, keeps current labels and submits versioned choices only once', async () => {
+  render(<App><ProjectGroupSettings capabilities={caps} /></App>);
+  await screen.findByText('合成CEO');
+  expect(screen.getByText('合成PMO部门')).toBeVisible();
+  expect(screen.getByText(/当前暂不执行自动建群/)).toBeVisible();
+  const save = screen.getByRole('button', { name: '保存配置' });
+  fireEvent.click(save); fireEvent.click(save);
+  await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+  expect(put.mock.calls[0][1].body).toMatchObject({ version: 3, enabled: true, ceo_person_id: 7, pmo_department_id: 9, idempotency_key: expect.any(String) });
+  expect(get.mock.calls.every(([path]) => path.includes('/project-groups/'))).toBe(true);
+});
+it.each([409, 422, 500])('retains choices on %s and gives conflict guidance', async status => {
+  put.mockResolvedValue({ error: { detail: '合成校验提示' }, response: new Response('', { status }) });
+  render(<App><ProjectGroupSettings capabilities={caps} /></App>);
+  await screen.findByText('合成CEO'); fireEvent.click(screen.getByRole('button', { name: '保存配置' }));
+  await screen.findByText(status === 409 ? /数据已更新/ : '合成校验提示');
+  expect(screen.getByText('合成CEO')).toBeVisible();
+});
+it('clears configuration and ignores a late save after authorization changes', async () => {
+  let done!: (value: unknown) => void;
+  put.mockImplementation(() => new Promise(resolve => { done = resolve; }));
+  render(<App><ProjectGroupSettings capabilities={caps} /></App>);
+  await screen.findByText('合成CEO'); fireEvent.click(screen.getByRole('button', { name: '保存配置' }));
+  await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+  get.mockImplementation(() => new Promise(() => {}));
+  act(() => window.dispatchEvent(new Event('erp:permissions-changed')));
+  expect(screen.queryByText('合成CEO')).not.toBeInTheDocument();
+  await act(async () => done(ok({ ...config, version: 4 })));
+  expect(screen.queryByText('配置已保存')).not.toBeInTheDocument();
+});
+it('requires the explicit operation without requesting HR or sync reads', () => {
+  render(<ProjectGroupSettings capabilities={{ ...caps, operations: {} }} />);
+  expect(get).not.toHaveBeenCalled();
+  expect(screen.queryByRole('button', { name: '保存配置' })).not.toBeInTheDocument();
+});
+it('clears a failed authorization read and discards late project data after revocation', async () => {
+  let finish!: (value: unknown) => void;
+  get.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const denied = vi.fn();
+  render(<ProjectGroupResult projectId={5} onDenied={denied} />);
+  get.mockResolvedValue({ error: { detail: 'revoked' }, response: new Response('', { status: 403 }) });
+  act(() => window.dispatchEvent(new Event('erp:permissions-changed')));
+  await waitFor(() => expect(denied).toHaveBeenCalledTimes(1));
+  await act(async () => finish(ok({ request_id: 'old', state: 'SUCCEEDED', group_name: '不应恢复的群名', chat_id: 'oc_old', reason: '', member_count: 1, verified_member_count: 1 })));
+  expect(screen.queryByText('不应恢复的群名')).not.toBeInTheDocument();
+});
+it('labels a failed result query as refresh only, without an ambiguous retry action', async () => {
+  get.mockResolvedValue({ error: { detail: '结果查询暂不可用' }, response: new Response('', { status: 500 }) });
+  render(<ProjectGroupResult projectId={5} onDenied={vi.fn()} />);
+  await screen.findByText('结果查询暂不可用');
+  expect(screen.getAllByRole('button')).toHaveLength(1);
+  expect(screen.queryByRole('button', { name: /重试|创建/ })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '刷新建群结果' })).toBeVisible();
+});
+it('deduplicates an ambiguous save retry with the same idempotency key and preserves changed input', async () => {
+  put.mockResolvedValueOnce({ error: { detail: '网络中断' }, response: new Response('', { status: 500 }) });
+  render(<App><ProjectGroupSettings capabilities={caps} /></App>);
+  await screen.findByText('合成CEO');
+  fireEvent.click(screen.getByRole('switch', { name: '启用自动建群' }));
+  fireEvent.click(screen.getByRole('button', { name: '保存配置' }));
+  await screen.findByText('网络中断');
+  expect(screen.getByRole('switch', { name: '启用自动建群' })).not.toBeChecked();
+  await waitFor(() => expect(screen.getByRole('button', { name: '保存配置' })).not.toHaveClass('ant-btn-loading'));
+  fireEvent.click(screen.getByRole('button', { name: '保存配置' }));
+  await waitFor(() => expect(put).toHaveBeenCalledTimes(2));
+  expect(put.mock.calls[0][1].body.enabled).toBe(false);
+  expect(put.mock.calls[1][1].body.idempotency_key).toBe(put.mock.calls[0][1].body.idempotency_key);
+});
+it.each([[null, '未触发自动建群'], ['PENDING', '等待建群'], ['RUNNING', '正在建群'], ['SUCCEEDED', '建群成功'], ['FAILED', '建群失败'], ['UNKNOWN', '结果待核实']])('shows %s from state even with a null request ID and offers read-only refresh', async (state, label) => {
+  get.mockResolvedValue(ok({ request_id: null, state, group_name: '完整客户 · 完整项目名称 · SYNTH-001', chat_id: state === 'UNKNOWN' ? 'oc_observed' : '', reason: state === 'FAILED' ? '自动建群配置未启用' : '', member_count: 4, verified_member_count: 0 }));
+  render(<ProjectGroupResult projectId={5} onDenied={vi.fn()} />);
+  await screen.findByText(label!);
+  if (state) expect(screen.getByText('完整客户 · 完整项目名称 · SYNTH-001')).toBeVisible();
+  if (state === 'UNKNOWN') { expect(screen.getByText(/可能已创建/)).toBeVisible(); expect(screen.getByText('oc_observed')).toBeVisible(); }
+  if (state === 'FAILED') expect(screen.getByText('自动建群配置未启用')).toBeVisible();
+  expect(screen.queryByRole('button', { name: /重试|创建/ })).not.toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole('button', { name: '刷新建群结果' })).not.toHaveClass('ant-btn-loading'));
+  fireEvent.click(screen.getByRole('button', { name: '刷新建群结果' }));
+  await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+  expect(put).not.toHaveBeenCalled();
+});

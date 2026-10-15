@@ -45,6 +45,7 @@ from .partners import (
     CustomerNumberSequence,
     Supplier,
 )
+from .project_group_events import ProjectGroupApprovalEvent
 from .projects import (
     Project,
     ProjectAcceptance,
@@ -162,3 +163,6 @@ __all__ += [
 
 
 __all__ += ["EffectiveMonthlyAttendance", "MonthlyAttendanceRow", "MonthlyAttendanceSubmission"]
+
+
+__all__ += ["ProjectGroupApprovalEvent"]

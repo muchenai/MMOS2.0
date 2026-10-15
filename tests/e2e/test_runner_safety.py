@@ -23,9 +23,218 @@ spec.loader.exec_module(runner)
 
 
 class RunnerSafetyTests(unittest.TestCase):
+    def test_legacy_browser_partition_planner_preserves_default_and_exact_selections(self):
+        cases = [
+            ("LEGACY", [], ("workflow", "remaining")),
+            (
+                "LEGACY",
+                ["project-groups.spec.ts", "project-workflow.spec.ts", "--headed"],
+                ("workflow", "remaining"),
+            ),
+            ("LEGACY", ["project-workflow.spec.ts"], (None,)),
+            ("LEGACY", ["project-groups.spec.ts"], (None,)),
+            ("LEGACY", ["subproject-initiation.spec.ts"], (None,)),
+            ("LEGACY", ["project-.*"], ("workflow", "remaining")),
+            ("LEGACY", ["subproject-initiation.spec.ts", "project-.*"], ("workflow", "remaining")),
+            (
+                "LEGACY",
+                ["subproject-initiation.spec.ts", "--headed", "project-.*"],
+                ("workflow", "remaining"),
+            ),
+            (
+                "LEGACY",
+                ["project-workflow.spec.ts", "--grep", "personnel"],
+                ("workflow", "remaining"),
+            ),
+            ("LEGACY", ["subproject-initiation.spec.ts", "--headed"], ("workflow", "remaining")),
+            ("GRANULAR", [], (None,)),
+            ("GRANULAR", ["project-groups.spec.ts", "project-workflow.spec.ts"], (None,)),
+        ]
+        for mode, arguments, expected in cases:
+            with self.subTest(mode=mode, arguments=arguments):
+                original = arguments.copy()
+                self.assertEqual(runner.browser_partitions(mode, arguments), expected)
+                self.assertEqual(arguments, original)
+
+    def test_partition_collection_is_reserved_for_potentially_empty_filters(self):
+        for arguments, expected in [
+            ([], False),
+            (["project-groups.spec.ts", "project-workflow.spec.ts"], False),
+            (["--grep", "one title"], True),
+            (["--grep-invert=one title"], True),
+            (["--test-list", "selected.txt"], True),
+            (["project-.*"], True),
+            (["project-workflow.spec.ts:520"], True),
+        ]:
+            with self.subTest(arguments=arguments):
+                self.assertEqual(runner.partition_needs_collection(arguments), expected)
+
+    def test_windows_controller_forwards_break_to_its_exact_worker_and_waits_for_cleanup(self):
+        handlers = {}
+        child = unittest.mock.Mock()
+        child.poll.return_value = None
+
+        def wait(*, timeout=None):
+            if timeout is None:
+                self.assertIn(runner.signal.SIGBREAK, handlers)
+                handlers[runner.signal.SIGBREAK](runner.signal.SIGBREAK, None)
+            return 130
+
+        child.wait.side_effect = wait
+        with (
+            patch.object(runner.os, "name", "nt"),
+            patch.object(runner.signal, "SIGBREAK", 21, create=True),
+            patch.object(runner.signal, "CTRL_BREAK_EVENT", 1, create=True),
+            patch.object(runner.subprocess, "CREATE_NEW_PROCESS_GROUP", 512, create=True),
+            patch.object(
+                runner.signal,
+                "signal",
+                side_effect=lambda event, handler: handlers.update({event: handler}),
+            ),
+            patch.object(runner.subprocess, "Popen", return_value=child) as popen,
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            try:
+                runner.wait_runner("LEGACY", ["project-workflow.spec.ts"])
+            finally:
+                self.assertEqual(handlers.get(runner.signal.SIGBREAK), runner.interrupted)
+                child.send_signal.assert_called_once_with(runner.signal.CTRL_BREAK_EVENT)
+                self.assertEqual(child.wait.call_args_list[-1], unittest.mock.call(timeout=30))
+                self.assertEqual(popen.call_count, 1)
+
+    def test_partition_workers_forward_mode_filters_and_aggregate_empty_results(self):
+        arguments = [
+            "project-groups.spec.ts",
+            "project-workflow.spec.ts",
+            "--grep",
+            "selected title",
+        ]
+        for results, expected in [([5, 0], 0), ([0, 5], 0), ([5, 5], 1), ([1, 0], 1)]:
+            children = [
+                unittest.mock.Mock(
+                    wait=unittest.mock.Mock(return_value=code),
+                    poll=unittest.mock.Mock(return_value=code),
+                )
+                for code in results
+            ]
+            with (
+                self.subTest(results=results),
+                patch.dict(os.environ, {"E2E_BASE_URL": "", "POSTGRES_HOST": "127.0.0.1"}),
+                patch.object(runner.subprocess, "Popen", side_effect=children) as popen,
+            ):
+                self.assertEqual(runner.run_mode("LEGACY", arguments), expected)
+                self.assertEqual(popen.call_count, 2)
+                for call, partition in zip(
+                    popen.call_args_list, ("workflow", "remaining"), strict=True
+                ):
+                    self.assertEqual(
+                        call.args[0],
+                        [runner.sys.executable, runner.__file__, "--mode", "LEGACY", *arguments],
+                    )
+                    self.assertEqual(call.kwargs["env"]["PROJECT_E2E_BROWSER_PARTITION"], partition)
+
+    def test_private_partition_worker_never_bypasses_local_guards_or_recurses(self):
+        for host in ("example.invalid", "127.0.0.1"):
+            with (
+                self.subTest(host=host),
+                patch.dict(
+                    os.environ,
+                    {
+                        "E2E_BASE_URL": "",
+                        "POSTGRES_HOST": host,
+                        "PROJECT_E2E_BROWSER_PARTITION": "workflow",
+                    },
+                ),
+                patch.object(runner, "main", return_value=0) as main,
+                patch.object(runner.subprocess, "Popen") as popen,
+            ):
+                if host == "example.invalid":
+                    with self.assertRaisesRegex(SystemExit, "local PostgreSQL"):
+                        runner.run_mode("LEGACY", [])
+                    main.assert_not_called()
+                else:
+                    self.assertEqual(runner.run_mode("LEGACY", []), 0)
+                    main.assert_called_once_with("LEGACY", [], partition="workflow")
+                popen.assert_not_called()
+
+    def test_partition_native_collection_retains_filters_and_rejects_wrong_owner(self):
+        pnpm = shutil.which("pnpm.cmd" if os.name == "nt" else "pnpm")
+        self.assertIsNotNone(pnpm)
+        with tempfile.TemporaryDirectory() as parent:
+            database = "erp_e2e_" + uuid.uuid4().hex
+            directory = Path(parent) / database
+            directory.mkdir()
+            fixture = directory / "sessions.json"
+            runner.write_private_json(fixture, {})
+            marker = directory / "owner.json"
+            environment = os.environ.copy()
+            for key in (
+                "PLAYWRIGHT_JSON_OUTPUT_DIR",
+                "PLAYWRIGHT_JSON_OUTPUT_NAME",
+                "PLAYWRIGHT_JSON_OUTPUT_FILE",
+            ):
+                environment.pop(key, None)
+            environment.update(
+                {
+                    "E2E_BASE_URL": "",
+                    "POSTGRES_DB": database,
+                    "PROJECT_E2E_FIXTURES": str(fixture),
+                    "PROJECT_E2E_MODE": "LEGACY",
+                    "PROJECT_E2E_FRONTEND_PORT": "62000",
+                    "PROJECT_E2E_BACKEND_PORT": "62001",
+                    "PROJECT_E2E_RUNNER_PID": str(os.getpid()),
+                }
+            )
+            for partition, expected in (("workflow", 1), ("remaining", 0), ("wrong-owner", None)):
+                environment["PROJECT_E2E_BROWSER_PARTITION"] = (
+                    "remaining" if expected is None else partition
+                )
+                marker.write_text(
+                    json.dumps(
+                        {
+                            "database": database,
+                            "runner_pid": os.getpid(),
+                            "browser_partition": partition,
+                        }
+                    )
+                )
+                result = subprocess.run(
+                    [
+                        pnpm,
+                        "exec",
+                        "playwright",
+                        "test",
+                        "--config",
+                        "playwright.project.config.ts",
+                        "project-groups.spec.ts",
+                        "project-workflow.spec.ts",
+                        "--grep",
+                        "personnel administrator",
+                        "--list",
+                        "--reporter=json",
+                        "--pass-with-no-tests",
+                    ],
+                    cwd=Path(__file__).parent,
+                    env=environment,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    timeout=60,
+                    check=False,
+                )
+                if expected is None:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("exact owned database and fixture", result.stdout + result.stderr)
+                else:
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    report = json.loads(result.stdout)
+                    self.assertEqual(report.get("errors"), [])
+                    self.assertEqual(runner.collected_tests(report["suites"]), expected)
+
     def test_subproject_fixture_requires_exact_database_path_and_live_runner_owner(self):
         fixture_spec = importlib.util.spec_from_file_location(
-            "subproject_fixture", Path(__file__).parent / "project-settings" / "subproject_fixture.py"
+            "subproject_fixture",
+            Path(__file__).parent / "project-settings" / "subproject_fixture.py",
         )
         fixture_module = importlib.util.module_from_spec(fixture_spec)
         fixture_spec.loader.exec_module(fixture_module)

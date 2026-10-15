@@ -1,0 +1,574 @@
+from types import SimpleNamespace
+
+import httpx
+import pytest
+from tests.granular_helpers import attach_company_fixture, grant_operation
+
+from modules.annotation.tests import test_subproject_applications as foundation_tests
+from modules.annotation.tests import test_subproject_reviews as review_tests
+from modules.hr.models import EmploymentAssignment, Person
+from modules.integration import services
+from modules.integration.models import FeishuPersonMapping, FeishuSyncConfig, FeishuTenant
+from modules.organization.models import Organization
+
+subproject_fixture = foundation_tests.subproject_fixture
+review_fixture = review_tests.review_fixture
+
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture
+def group_fixture(review_fixture, settings, monkeypatch):
+    f = review_fixture
+    grant_operation(f.person, "annotation.view_project", "self")
+    settings.FEISHU_PROJECT_GROUPS_ENABLED = True
+    company = attach_company_fixture(f.person)
+    attach_company_fixture(f.pa_person)
+    attach_company_fixture(f.reviewer_person)
+    department = Organization.objects.create(
+        organization_code="group-pmo", organization_name="PMO", company=company, parent=company
+    )
+    staff = Person.objects.create(
+        employee_no="staff-no-login",
+        name="PMO staff",
+        company=company,
+        organization=department,
+        employment_status="EMPLOYED",
+    )
+    EmploymentAssignment.objects.create(
+        person=staff, company=company, organization=department, effective_from="2026-01-01"
+    )
+    f.person.employment_status = "EMPLOYED"
+    f.person.save()
+    f.reviewer_person.employment_status = "EMPLOYED"
+    f.reviewer_person.save()
+    tenant = FeishuTenant.objects.create(tenant_key="test-tenant")
+    sync = FeishuSyncConfig.objects.create(app_id="granular-tests", tenant=tenant, company=company)
+    for person in (f.person, f.pa_person, f.reviewer_person, staff):
+        FeishuPersonMapping.objects.create(
+            app_id=sync.app_id,
+            tenant=tenant,
+            person=person,
+            open_id=f"ou_{person.pk}",
+            employee_no_snapshot=person.employee_no,
+        )
+    assert hasattr(services, "update_project_group_configuration"), (
+        "project group configuration service is absent"
+    )
+    config = services.update_project_group_configuration(
+        f.reviewer,
+        sync.pk,
+        {
+            "version": 0,
+            "idempotency_key": "initial",
+            "enabled": True,
+            "ceo_person_id": f.reviewer_person.pk,
+            "pmo_department_id": department.pk,
+        },
+    )
+    calls, name, members = [], [], []
+
+    def transport(request):
+        import json
+
+        calls.append(request)
+        path = request.url.path
+        if path.endswith("/tenant_access_token/internal"):
+            return httpx.Response(200, json={"code": 0, "tenant_access_token": "test-token"})
+        if request.method == "POST":
+            data = json.loads(request.content)
+            name[:] = [data["name"]]
+            members[:] = data["user_id_list"]
+            return httpx.Response(200, json={"code": 0, "data": {"chat_id": "oc_test"}})
+        if path.endswith("/is_in_chat"):
+            data = {"is_in_chat": True}
+        elif path.endswith("/members"):
+            data = {
+                "items": [
+                    {"member_id_type": "open_id", "member_id": v, "tenant_key": "test-tenant"}
+                    for v in members
+                ],
+                "has_more": False,
+            }
+        else:
+            data = {
+                "name": name[0],
+                "chat_mode": "group",
+                "chat_type": "private",
+                "external": False,
+                "tenant_key": "test-tenant",
+            }
+        return httpx.Response(200, json={"code": 0, "data": data})
+
+    from modules.integration.feishu.project_group_client import FeishuProjectGroupClient
+    from modules.integration.use_cases import project_groups
+
+    monkeypatch.setattr(
+        project_groups,
+        "group_client",
+        lambda: FeishuProjectGroupClient(httpx.MockTransport(transport)),
+    )
+    real_enqueue = project_groups.enqueue_project_group
+    monkeypatch.setattr(project_groups, "enqueue_project_group", lambda request_id: None)
+    return SimpleNamespace(
+        **vars(f),
+        company=company,
+        department=department,
+        staff=staff,
+        sync=sync,
+        config=config,
+        calls=calls,
+        members=members,
+        transport=transport,
+        enqueue=real_enqueue,
+    )
+
+
+def test_duplicate_approval_delivery_creates_complete_group_once(group_fixture):
+    f = group_fixture
+    from modules.integration.models import ProjectGroupRequest
+
+    approved = f.approve(f.submit())
+    services.recover_project_group_deliveries()
+    row = ProjectGroupRequest.objects.get(project_id=approved["project_id"])
+    first = services.schedule_project_group_creation(
+        row.application_kind, row.application_id, row.approval_round, row.snapshot
+    )
+    assert first.request_id == row.pk
+    services.execute_project_group_creation(row.pk)
+    services.execute_project_group_creation(row.pk)
+    result = services.project_group_result(f.creator, row.project_id)
+    assert result["state"] == "SUCCEEDED"
+    assert result["chat_id"] == "oc_test"
+    assert result["group_name"] == f"主项目客户 · 主项目 · {approved['project_code']}"
+    assert set(f.members) == {
+        f"ou_{p.pk}" for p in (f.person, f.pa_person, f.reviewer_person, f.staff)
+    }
+    assert len([r for r in f.calls if r.method == "POST" and r.url.path.endswith("/chats")]) == 1
+    assert "open_id" not in str(result)
+
+
+def test_submission_freezes_members_and_missing_identity_fails_without_post(group_fixture):
+    f = group_fixture
+    from modules.integration.models import ProjectGroupRequest
+
+    submitted = f.submit()
+    FeishuPersonMapping.objects.filter(person=f.staff).delete()
+    approved = f.approve(submitted)
+    services.recover_project_group_deliveries()
+    row = ProjectGroupRequest.objects.get(project_id=approved["project_id"])
+    services.execute_project_group_creation(row.pk)
+    row.refresh_from_db()
+    assert row.state == "FAILED"
+    assert not f.calls
+    assert services.project_group_result(f.creator, row.project_id)["reason"]
+
+
+def test_pmo_person_without_current_assignment_is_not_silently_omitted(group_fixture):
+    f = group_fixture
+    EmploymentAssignment.objects.filter(person=f.staff).delete()
+    approved = f.approve(f.submit())
+    services.recover_project_group_deliveries()
+    from modules.integration.models import ProjectGroupRequest
+
+    row = ProjectGroupRequest.objects.get(project_id=approved["project_id"])
+    assert row.state == "FAILED"
+    assert row.reason_code == "department_ambiguous"
+    assert not f.calls
+
+
+def approved_request(f):
+    from modules.integration.models import ProjectGroupRequest
+
+    result = f.approve(f.submit())
+    services.recover_project_group_deliveries()
+    return ProjectGroupRequest.objects.get(project_id=result["project_id"])
+
+
+def test_timeout_never_creates_again_and_keeps_operating_approval(group_fixture, monkeypatch):
+    from modules.annotation.models import Project, ProjectInitiationRequest
+    from modules.integration.feishu.project_group_client import FeishuProjectGroupClient
+    from modules.integration.use_cases import project_groups
+
+    f = group_fixture
+    row = approved_request(f)
+    attempts = []
+
+    def timeout(request):
+        if request.url.path.endswith("/chats"):
+            attempts.append(request)
+            raise httpx.ReadTimeout("private upstream message")
+        return f.transport(request)
+
+    monkeypatch.setattr(
+        project_groups,
+        "group_client",
+        lambda: FeishuProjectGroupClient(httpx.MockTransport(timeout)),
+    )
+    assert services.execute_project_group_creation(row.pk) == "UNKNOWN"
+    services.execute_project_group_creation(row.pk)
+    services.reconcile_project_group_results()
+    assert len(attempts) == 1
+    assert Project.objects.get(pk=row.project_id).status == "OPERATING"
+    assert ProjectInitiationRequest.objects.get(pk=row.application_id).status == "APPROVED"
+
+
+def test_known_chat_reconciles_only_get_and_success_is_immutable(group_fixture, monkeypatch):
+    from modules.integration.feishu.project_group_client import FeishuProjectGroupClient
+    from modules.integration.use_cases import project_groups
+
+    f = group_fixture
+    row = approved_request(f)
+    failed = [True]
+
+    def transport(request):
+        if failed[0] and request.method == "GET":
+            raise httpx.ReadTimeout("verification interrupted")
+        return f.transport(request)
+
+    monkeypatch.setattr(
+        project_groups,
+        "group_client",
+        lambda: FeishuProjectGroupClient(httpx.MockTransport(transport)),
+    )
+    assert services.execute_project_group_creation(row.pk) == "UNKNOWN"
+    row.refresh_from_db()
+    assert row.chat_id == "oc_test"
+    failed[0] = False
+    services.reconcile_project_group_results()
+    row.refresh_from_db()
+    assert row.state == "SUCCEEDED"
+    FeishuPersonMapping.objects.filter(person=f.staff).delete()
+    services.execute_project_group_creation(row.pk)
+    row.refresh_from_db()
+    assert row.state == "SUCCEEDED"
+    assert len([r for r in f.calls if r.url.path.endswith("/chats")]) == 1
+
+
+def test_config_changes_after_submission_do_not_replace_frozen_audience(group_fixture):
+    from modules.integration.models import ProjectGroupRequest
+
+    f = group_fixture
+    submitted = f.submit()
+    services.update_project_group_configuration(
+        f.reviewer,
+        f.sync.pk,
+        {
+            "version": 1,
+            "idempotency_key": "change",
+            "enabled": True,
+            "ceo_person_id": f.person.pk,
+            "pmo_department_id": f.person.organization_id,
+        },
+    )
+    EmploymentAssignment.objects.filter(person=f.staff).update(organization=f.person.organization)
+    approved = f.approve(submitted)
+    services.recover_project_group_deliveries()
+    row = ProjectGroupRequest.objects.get(project_id=approved["project_id"])
+    assert services.execute_project_group_creation(row.pk) == "SUCCEEDED"
+    assert set(f.members) == {
+        f"ou_{p.pk}" for p in (f.person, f.pa_person, f.reviewer_person, f.staff)
+    }
+
+
+@pytest.mark.parametrize("fault", ["disabled", "offboard", "mapping_changed", "tenant", "app"])
+def test_current_revocations_fail_without_http(group_fixture, settings, fault):
+    f = group_fixture
+    row = approved_request(f)
+    if fault == "disabled":
+        settings.FEISHU_PROJECT_GROUPS_ENABLED = False
+    elif fault == "offboard":
+        Person.objects.filter(pk=f.staff.pk).update(employment_status="LEFT")
+    elif fault == "mapping_changed":
+        FeishuPersonMapping.objects.filter(person=f.staff).update(version=2)
+    elif fault == "tenant":
+        settings.FEISHU_ALLOWED_TENANT_KEYS = []
+    else:
+        settings.FEISHU_CLIENT_ID = "other-app"
+    assert services.execute_project_group_creation(row.pk) == "FAILED"
+    assert not f.calls
+
+
+def test_config_authorization_idempotency_version_and_no_review_escalation(group_fixture):
+    from django.core.exceptions import PermissionDenied
+    from ninja.errors import HttpError
+
+    from modules.audit.models import BusinessOperation
+    from modules.iam.services import project_reviewer_eligible
+
+    f = group_fixture
+    with pytest.raises(PermissionDenied):
+        services.project_group_configurations(f.creator)
+    grant_operation(f.person, "integration.configure_project_groups")
+    assert len(services.project_group_configurations(f.creator)) == 1
+    from modules.annotation.services import capabilities
+
+    assert capabilities(f.creator)["operations"]["integration.configure_project_groups"] is True
+    assert not project_reviewer_eligible(f.creator)
+    data = {
+        "version": 1,
+        "idempotency_key": "edit",
+        "enabled": False,
+        "ceo_person_id": f.reviewer_person.pk,
+        "pmo_department_id": f.department.pk,
+    }
+    result = services.update_project_group_configuration(f.creator, f.sync.pk, data)
+    assert services.update_project_group_configuration(f.creator, f.sync.pk, data) == result
+    with pytest.raises(HttpError) as conflict:
+        services.update_project_group_configuration(f.creator, f.sync.pk, {**data, "enabled": True})
+    assert conflict.value.status_code == 409
+    with pytest.raises(HttpError):
+        services.update_project_group_configuration(
+            f.creator, f.sync.pk, {**data, "idempotency_key": "stale"}
+        )
+    assert (
+        BusinessOperation.objects.filter(action="project_group.configuration_updated").count() == 2
+    )
+    grant_operation(f.person, "integration.configure_project_groups", effect="deny")
+    with pytest.raises(PermissionDenied):
+        services.project_group_configuration_options(f.creator, f.sync.pk)
+
+
+def test_result_scope_no_leaks_and_http_serializes_every_state(group_fixture):
+    from django.core.exceptions import PermissionDenied
+    from django.http import Http404
+    from django.test import Client
+
+    from modules.iam.models import FeishuIdentity
+
+    f = group_fixture
+    row = approved_request(f)
+    with pytest.raises((PermissionDenied, Http404)):
+        services.project_group_result(f.other, row.project_id)
+    client = Client()
+    client.force_login(f.creator)
+    session = client.session
+    session["iam_identity_id"] = FeishuIdentity.objects.get(user=f.creator).pk
+    session["iam_auth_version"] = f.creator.auth_version
+    session.save()
+    path = f"/api/v1/integrations/project-groups/projects/{row.project_id}"
+    for state in ("PENDING", "RUNNING", "SUCCEEDED", "FAILED", "UNKNOWN"):
+        row.state = state
+        row.save(update_fields=["state"])
+        response = client.get(path)
+        assert response.status_code == 200, response.content
+        assert response.json()["state"] == state
+        assert set(response.json()) == {
+            "request_id",
+            "state",
+            "group_name",
+            "chat_id",
+            "reason",
+            "member_count",
+            "verified_member_count",
+        }
+        assert f.staff.employee_no not in response.content.decode()
+    f.creator.is_active = False
+    f.creator.save()
+    assert client.get(path).status_code == 401
+
+
+def test_event_payload_conflict_and_unapproved_snapshot_are_rejected(group_fixture):
+    from ninja.errors import HttpError
+
+    f = group_fixture
+    row = approved_request(f)
+    with pytest.raises(HttpError):
+        services.schedule_project_group_creation(
+            row.application_kind,
+            row.application_id,
+            row.approval_round,
+            {**row.snapshot, "project_id": f.parent.pk},
+        )
+    with pytest.raises(HttpError):
+        services.schedule_project_group_creation(
+            "ORDINARY", row.application_id, row.approval_round, row.snapshot
+        )
+    with pytest.raises(HttpError):
+        services.schedule_project_group_creation(
+            row.application_kind, row.application_id, 2, row.snapshot
+        )
+
+
+def test_expired_attempt_without_chat_remains_unknown_forever(group_fixture):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    f = group_fixture
+    row = approved_request(f)
+    row.state, row.attempt_started_at, row.lease_until = (
+        "RUNNING",
+        timezone.now(),
+        timezone.now() - timedelta(seconds=1),
+    )
+    row.save()
+    services.reconcile_project_group_results()
+    services.execute_project_group_creation(row.pk)
+    row.refresh_from_db()
+    assert row.state == "UNKNOWN"
+    assert not f.calls
+
+
+def test_configuration_http_scope_replay_options_and_revocation(group_fixture):
+    from django.test import Client
+
+    from modules.iam.models import FeishuIdentity
+
+    f = group_fixture
+    client = Client()
+    client.force_login(f.creator)
+    session = client.session
+    session["iam_identity_id"] = FeishuIdentity.objects.get(user=f.creator).pk
+    session["iam_auth_version"] = f.creator.auth_version
+    session.save()
+    base = "/api/v1/integrations/project-groups/configurations"
+    assert client.get(base).status_code == 403
+    grant = grant_operation(f.person, "integration.configure_project_groups")
+    assert client.get(base).status_code == 200
+    options = client.get(f"{base}/{f.sync.pk}/options", {"search": "PMO"})
+    assert options.status_code == 200
+    assert options.json()["people"] == [{"id": f.staff.pk, "label": "PMO staff · staff-no-login"}]
+    assert all(set(row) == {"id", "label"} for row in options.json()["departments"])
+    payload = {"version": 1, "idempotency_key": "http", "enabled": False}
+    first = client.put(f"{base}/{f.sync.pk}", payload, content_type="application/json")
+    assert first.status_code == 200, first.content
+    assert (
+        client.put(f"{base}/{f.sync.pk}", payload, content_type="application/json").json()
+        == first.json()
+    )
+    assert (
+        client.put(
+            f"{base}/{f.sync.pk}",
+            {**payload, "idempotency_key": "stale"},
+            content_type="application/json",
+        ).status_code
+        == 409
+    )
+    grant.delete()
+    assert client.get(base).status_code == 403
+    FeishuIdentity.objects.filter(user=f.creator).update(is_active=False)
+    assert client.get(base).status_code == 401
+
+
+@pytest.mark.parametrize("fault", ["no_config", "blank_name", "too_many", "conflicting_employee"])
+def test_incomplete_submission_audience_fails_whole_group(group_fixture, fault):
+    from modules.annotation.models import ProjectInitiationRequest
+    from modules.integration.models import ProjectGroupConfiguration, ProjectGroupRequest
+
+    f = group_fixture
+    if fault == "no_config":
+        ProjectGroupConfiguration.objects.all().update(enabled=False)
+    elif fault == "conflicting_employee":
+        FeishuPersonMapping.objects.filter(person=f.staff).update(employee_no_snapshot="different")
+    elif fault == "too_many":
+        for i in range(48):
+            person = Person.objects.create(
+                employee_no=f"extra-{i}", name="Staff", company=f.company, organization=f.department
+            )
+            EmploymentAssignment.objects.create(
+                person=person,
+                company=f.company,
+                organization=f.department,
+                effective_from="2026-01-01",
+            )
+            FeishuPersonMapping.objects.create(
+                app_id=f.sync.app_id,
+                tenant=f.sync.tenant,
+                person=person,
+                open_id=f"ou_extra_{i}",
+                employee_no_snapshot=person.employee_no,
+            )
+    draft = f.draft()
+    if fault == "blank_name":
+        app = ProjectInitiationRequest.objects.get(pk=draft["id"])
+        app.snapshot["customer_name"] = ""
+        app.save(update_fields=["snapshot"])
+    approved = f.approve(f.submit(draft))
+    services.recover_project_group_deliveries()
+    row = ProjectGroupRequest.objects.get(project_id=approved["project_id"])
+    assert row.state == "FAILED"
+    assert not f.calls
+
+
+def test_queue_delivery_failure_is_bounded_before_create(group_fixture, monkeypatch):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from modules.integration import tasks
+    from modules.integration.models import ProjectGroupRequest
+
+    f = group_fixture
+    row = approved_request(f)
+    deliveries = []
+
+    def fail(*args):
+        deliveries.append(1)
+        raise RuntimeError("broker unavailable")
+
+    monkeypatch.setattr(tasks.execute_project_group_task, "delay", fail)
+    for _ in range(5):
+        f.enqueue(row.pk)
+    row.refresh_from_db()
+    assert row.delivery_attempts == 3 and row.delivery_error
+    assert len(deliveries) == 3
+    assert row.attempt_started_at is None
+    ProjectGroupRequest.objects.filter(pk=row.pk).update(
+        delivery_at=timezone.now() - timedelta(minutes=6)
+    )
+    services.recover_project_group_deliveries()
+    row.refresh_from_db()
+    assert row.state == "FAILED" and row.reason_code == "delivery_exhausted"
+    services.execute_project_group_creation(row.pk)
+    assert not f.calls
+
+
+def test_fifty_unique_humans_allowed_with_duplicate_roles_and_customer_text_excluded(group_fixture):
+    f = group_fixture
+    from modules.annotation.models import Project
+
+    # PA/QA/deputy/mentor may legitimately refer to the same person.
+    Project.objects.filter(pk=f.parent.pk).update(
+        qa_lead=f.pa_person,
+        deputy_pm=f.pa_person,
+        mentor_pm=f.pa_person,
+        customer_manager="not a person identity",
+    )
+    for i in range(46):
+        person = Person.objects.create(
+            employee_no=f"limit-{i}", name="Staff", company=f.company, organization=f.department
+        )
+        EmploymentAssignment.objects.create(
+            person=person, company=f.company, organization=f.department, effective_from="2026-01-01"
+        )
+        FeishuPersonMapping.objects.create(
+            app_id=f.sync.app_id,
+            tenant=f.sync.tenant,
+            person=person,
+            open_id=f"ou_limit_{i}",
+            employee_no_snapshot=person.employee_no,
+        )
+    row = approved_request(f)
+    assert services.execute_project_group_creation(row.pk) == "SUCCEEDED"
+    assert len(f.members) == len(set(f.members)) == 50
+
+
+def test_new_configuration_permission_is_all_only_manual_and_never_auto_granted():
+    from django.contrib.auth.models import Permission
+
+    from modules.iam.models import PermissionScope, RoleProfile
+    from modules.iam.permission_catalog import BUSINESS_CATALOG
+    from modules.iam.use_cases.permission_conversion import converter_coverage
+
+    code = "integration.configure_project_groups"
+    assert BUSINESS_CATALOG[code].supported_scopes == ("all",)
+    permission = Permission.objects.get(
+        content_type__app_label="integration", codename="configure_project_groups"
+    )
+    assert not PermissionScope.objects.filter(permission=permission).exists()
+    assert not RoleProfile.objects.filter(permissions=permission).exists()
+    assert not permission.group_set.exists() and not permission.user_set.exists()
+    coverage = converter_coverage()
+    assert code in coverage["manual_only_operations"]
+    assert code not in coverage["implemented_operations"]

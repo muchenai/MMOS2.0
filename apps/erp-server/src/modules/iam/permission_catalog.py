@@ -465,6 +465,10 @@ for _code, _name, _action in (
     SETTLEMENT_READ_DEPENDENCIES[f"annotation.{_code}"] = ()
 
 
+BUSINESS_CATALOG["integration.configure_project_groups"] = PermissionDefinition(
+    "配置项目飞书群", "project_groups", "configure", ("all",), "integrated"
+)
+
 PERMISSION_CATALOG = {
     "annotation.view_settlement": PermissionDefinition(
         "查看开票回款进度（历史）",

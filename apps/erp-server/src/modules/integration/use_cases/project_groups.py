@@ -1,0 +1,236 @@
+"""Durable delivery, fenced single POST and read-only reconciliation."""
+
+import logging
+from datetime import timedelta
+from uuid import uuid4
+
+from django.db import transaction
+from django.db.models import Q
+from django.utils import timezone
+from ninja.errors import HttpError
+
+from modules.annotation import services as annotation
+
+from ..feishu.project_group_client import FeishuProjectGroupClient, GroupClientError
+from ..models import ProjectGroupRequest
+from .project_group_configuration import fingerprint, validate_frozen_audience
+
+logger = logging.getLogger(__name__)
+group_client = FeishuProjectGroupClient
+REASONS = {
+    "snapshot_missing": "申请缺少提交时的完整建群快照",
+    "snapshot_capture_failed": "提交时未能取得完整建群快照",
+    "configuration_missing": "提交时未启用建群配置",
+    "configuration_ambiguous": "提交时存在多个匹配的建群配置",
+    "configuration_invalid": "建群配置或可信租户已失效",
+    "configuration_disabled": "建群配置已停用",
+    "execution_disabled": "服务器尚未启用飞书建群执行",
+    "identity_invalid": "成员的可信飞书身份缺失或已变更",
+    "person_invalid": "成员的在职状态或公司归属无效",
+    "department_ambiguous": "PMO部门任职存在不完整或冲突记录",
+    "name_incomplete": "群名所需的客户、项目名称或编号不完整",
+    "member_limit": "完整成员超过单次建群上限或成员集合无效",
+    "upstream_rejected": "飞书拒绝了建群请求，请检查应用权限及成员范围",
+    "upstream_unavailable": "飞书请求结果无法确认，系统不会重复创建",
+    "upstream_invalid": "飞书响应无法确认，系统不会重复创建",
+    "verification_mismatch": "已观察到群，但名称、租户、完整成员或机器人身份核验不一致",
+    "verification_incomplete": "已观察到群，尚未完成核验",
+    "attempt_interrupted": "建群执行中断，结果待核实，系统不会重复创建",
+    "delivery_exhausted": "任务投递已达到重试上限，尚未发起建群",
+    "internal_error": "建群执行未能完成，结果待核实",
+    "invalid_request": "建群参数校验失败",
+}
+
+
+def enqueue_project_group(request_id):
+    from ..tasks import execute_project_group_task
+
+    now = timezone.now()
+    with transaction.atomic():
+        row = ProjectGroupRequest.objects.select_for_update().get(pk=request_id)
+        if row.state != "PENDING" or row.attempt_started_at or row.delivery_attempts >= 3:
+            return
+        row.delivery_attempts += 1
+        row.delivery_at = now
+        row.save(update_fields=["delivery_attempts", "delivery_at", "updated_at"])
+    try:
+        execute_project_group_task.delay(str(request_id))
+    except Exception:
+        ProjectGroupRequest.objects.filter(pk=request_id, state="PENDING").update(
+            delivery_error=True
+        )
+        logger.warning("Project group queue delivery failed request=%s", request_id)
+    else:
+        ProjectGroupRequest.objects.filter(pk=request_id).update(delivery_error=False)
+
+
+@transaction.atomic
+def schedule_project_group_creation(application_kind, application_id, approval_round, snapshot):
+    proof = annotation.project_group_approval_proof(
+        application_kind, application_id, approval_round
+    )
+    if fingerprint(snapshot) != fingerprint(proof):
+        raise HttpError(409, "建群事件快照不匹配")
+    digest = fingerprint(proof)
+    audience = proof["audience"]
+    parts = [
+        audience.get("customer_name"),
+        audience.get("main_project_name") or audience.get("project_name"),
+        proof.get("project_code"),
+    ]
+    valid_name = all(isinstance(value, str) and value.strip() for value in parts)
+    reason = audience.get("error") or ("" if valid_name else "name_incomplete")
+    row, created = ProjectGroupRequest.objects.get_or_create(
+        application_kind=application_kind,
+        application_id=application_id,
+        approval_round=approval_round,
+        defaults={
+            "event_id": proof["event_id"],
+            "project_id": proof["project_id"],
+            "snapshot": proof,
+            "fingerprint": digest,
+            "group_name": " · ".join(parts) if valid_name else "",
+            "state": "FAILED" if reason else "PENDING",
+            "reason_code": reason,
+        },
+    )
+    if row.fingerprint != digest:
+        raise HttpError(409, "同一审核事件的建群快照冲突")
+    if created and row.state == "PENDING":
+
+        def deliver():
+            try:
+                enqueue_project_group(row.pk)
+            except Exception:
+                logger.warning("Project group delivery deferred request=%s", row.pk)
+
+        transaction.on_commit(deliver, robust=True)
+    return row
+
+
+def project_group_result(actor, project_id):
+    annotation.authorize_project_group_read(actor, project_id)
+    row = ProjectGroupRequest.objects.filter(project_id=project_id).first()
+    if not row:
+        undelivered = annotation.project_group_undelivered_result(project_id)
+        if undelivered:
+            return undelivered
+        return {
+            "request_id": None,
+            "state": None,
+            "group_name": "",
+            "chat_id": "",
+            "reason": "未触发自动建群",
+            "member_count": 0,
+            "verified_member_count": 0,
+        }
+    return {
+        "request_id": str(row.pk),
+        "state": row.state,
+        "group_name": row.group_name,
+        "chat_id": row.chat_id,
+        "reason": REASONS.get(row.reason_code, "建群尚未完成" if row.reason_code else ""),
+        "member_count": len(row.snapshot.get("audience", {}).get("members", [])),
+        "verified_member_count": len(row.verified_members),
+    }
+
+
+def execute_project_group_creation(request_id):
+    now, fence = timezone.now(), uuid4()
+    with transaction.atomic():
+        row = ProjectGroupRequest.objects.select_for_update().get(pk=request_id)
+        if row.state in {"SUCCEEDED", "FAILED"} or row.lease_until and row.lease_until > now:
+            return row.state
+        if row.attempt_started_at and not row.chat_id:
+            row.state, row.reason_code, row.lease_until = "UNKNOWN", "attempt_interrupted", None
+            row.save(update_fields=["state", "reason_code", "lease_until", "updated_at"])
+            return row.state
+        if row.state == "UNKNOWN" and not row.chat_id:
+            return row.state
+        try:
+            validate_frozen_audience(row.snapshot["audience"])
+        except (ValueError, KeyError) as error:
+            row.state = "UNKNOWN" if row.chat_id else "FAILED"
+            row.reason_code = str(error) if str(error) in REASONS else "snapshot_missing"
+            row.save(update_fields=["state", "reason_code", "updated_at"])
+            return row.state
+        creating = row.attempt_started_at is None
+        row.state, row.fence, row.lease_until = "RUNNING", fence, now + timedelta(minutes=5)
+        if creating:
+            # Persist before any HTTP. A crash at any later point never repeats POST.
+            row.attempt_started_at = now
+        row.save(
+            update_fields=["state", "fence", "lease_until", "attempt_started_at", "updated_at"]
+        )
+    client = group_client()
+    audience = row.snapshot["audience"]
+    ids = [member["open_id"] for member in audience["members"]]
+    try:
+        if creating:
+            chat_id = client.create(request_id=str(row.pk), name=row.group_name, open_ids=ids)
+            # Persist observed identity before any verification I/O. A late worker
+            # may retain the observation, but cannot declare success after expiry.
+            ProjectGroupRequest.objects.filter(pk=row.pk, fence=fence).exclude(
+                state="SUCCEEDED"
+            ).update(chat_id=chat_id)
+            row.chat_id = chat_id
+        verified = client.verify(
+            chat_id=row.chat_id,
+            name=row.group_name,
+            open_ids=ids,
+            tenant_key=audience["tenant_key"],
+        )
+        state, reason = "SUCCEEDED", ""
+    except GroupClientError as error:
+        state = "UNKNOWN" if row.chat_id or error.uncertain else "FAILED"
+        reason, verified = error.code, []
+    except Exception:
+        state, reason, verified = "UNKNOWN", "internal_error", []
+        logger.warning("Project group execution interrupted request=%s", request_id)
+    updated = ProjectGroupRequest.objects.filter(
+        pk=row.pk, fence=fence, state="RUNNING", lease_until__gt=timezone.now()
+    ).update(
+        state=state,
+        reason_code=reason,
+        verified_members=verified,
+        lease_until=None,
+        updated_at=timezone.now(),
+    )
+    if not updated:
+        return ProjectGroupRequest.objects.get(pk=row.pk).state
+    return state
+
+
+def recover_project_group_deliveries(*, limit=100):
+    count = 0
+    for kind, application_id, approval_round in annotation.project_group_approval_candidates(
+        limit=limit
+    ):
+        try:
+            annotation.publish_project_group_approval(kind, application_id, approval_round)
+            count += 1
+        except Exception:
+            logger.warning("Project group event delivery failed application=%s", application_id)
+    stale = timezone.now() - timedelta(minutes=5)
+    for row in (
+        ProjectGroupRequest.objects.filter(state="PENDING", attempt_started_at__isnull=True)
+        .filter(Q(delivery_at__isnull=True) | Q(delivery_at__lt=stale))
+        .order_by("created_at")[:limit]
+    ):
+        if row.delivery_attempts >= 3:
+            ProjectGroupRequest.objects.filter(
+                pk=row.pk, state="PENDING", attempt_started_at__isnull=True
+            ).update(state="FAILED", reason_code="delivery_exhausted")
+        else:
+            enqueue_project_group(row.pk)
+    return count
+
+
+def reconcile_project_group_results(*, limit=100):
+    now = timezone.now()
+    rows = ProjectGroupRequest.objects.filter(
+        Q(state="RUNNING", lease_until__lte=now) | (Q(state="UNKNOWN") & ~Q(chat_id=""))
+    ).order_by("updated_at")[:limit]
+    for row in rows:
+        execute_project_group_creation(row.pk)
+    return len(rows)

@@ -90,6 +90,7 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
     if not business_permissions_enabled():
         source_codes = (
             "annotation.create_subproject",
+            "integration.configure_project_groups",
             "annotation.view_project_output_configuration",
             "annotation.manage_project_output_configuration",
             "annotation.view_project_output",
@@ -250,6 +251,9 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
             "annotation.review_monthly_attendance",
         ):
             operations[code] = source_scopes.get(code, "none") != "none"
+        operations["integration.configure_project_groups"] = (
+            source_scopes.get("integration.configure_project_groups") == "all"
+        )
         return operations
     authorization = authorization or project_authorization_summary(actor, granular=True)
     scopes = authorization["scopes"]
@@ -320,6 +324,7 @@ def capabilities(actor):
         granular=granular,
         permission_codes=(
             "annotation.create_subproject",
+            "integration.configure_project_groups",
             "annotation.view_project_output_configuration",
             "annotation.manage_project_output_configuration",
             "annotation.view_project_output",

@@ -106,3 +106,16 @@ def recover_trial_resource_inbox_events_task():
         stale_seconds=settings.TRIAL_RESOURCE_INBOX_STALE_SECONDS,
         limit=settings.TRIAL_RESOURCE_INBOX_SCAN_LIMIT,
     )
+
+
+@shared_task(max_retries=0)
+def execute_project_group_task(request_id):
+    return services.execute_project_group_creation(request_id)
+
+
+@shared_task(max_retries=0)
+def recover_project_groups_task():
+    return {
+        "delivered": services.recover_project_group_deliveries(),
+        "reconciled": services.reconcile_project_group_results(),
+    }

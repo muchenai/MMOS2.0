@@ -52,6 +52,9 @@ def test_upgrade_from_each_existing_branch_keeps_project_permissions_and_source_
         permissions.filter(
             content_type__app_label="annotation", codename__in=[row[0] for row in DEFINITIONS]
         ).delete()
+        permissions.filter(
+            content_type__app_label="integration", codename="configure_project_groups"
+        ).delete()
         old_ids = dict(permissions.values_list("pk", "codename"))
         old_content_types = dict(
             (pk, (app, model))
@@ -175,7 +178,20 @@ def test_upgrade_from_each_existing_branch_keeps_project_permissions_and_source_
             .objects.filter(permissions=source_view)
             .exists()
         )
-        assert len(BUSINESS_CATALOG) == 107
+        group_config_permission = final_apps.get_model("auth", "Permission").objects.get(
+            codename="configure_project_groups", content_type__app_label="integration"
+        )
+        assert (
+            not final_apps.get_model("iam", "PermissionScope")
+            .objects.filter(permission=group_config_permission)
+            .exists()
+        )
+        assert (
+            not final_apps.get_model("auth", "Group")
+            .objects.filter(permissions=group_config_permission)
+            .exists()
+        )
+        assert len(BUSINESS_CATALOG) == 108
         assert {
             code for code, row in BUSINESS_CATALOG.items() if row.integration_status == "pending"
         } == SYNC_OPERATIONS - INTEGRATED_SYNC_OPERATIONS

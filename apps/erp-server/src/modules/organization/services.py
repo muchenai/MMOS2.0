@@ -9,6 +9,9 @@ from .use_cases.company_mapping import apply_company_mapping as apply_company_ma
 from .use_cases.company_upgrade import initialize_company_upgrade as initialize_company_upgrade
 from .use_cases.departments import save_department as save_department
 from .use_cases.departments import update_department as update_department
+from .use_cases.group_configuration import group_company_valid as group_company_valid
+from .use_cases.group_configuration import group_department_options as group_department_options
+from .use_cases.group_configuration import group_department_valid as group_department_valid
 from .use_cases.mappings import bind_feishu_department as bind_feishu_department
 from .use_cases.mappings import bind_feishu_position as bind_feishu_position
 from .use_cases.model_inventory import audit_organization_model as audit_organization_model

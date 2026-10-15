@@ -36,4 +36,5 @@ CELERY_TASK_EAGER_PROPAGATES = True
 
 install_output_protocol()
 
-INSTALLED_APPS = [*INSTALLED_APPS, "attendance_fixture.AttendanceE2EConfig"]  # noqa: F405
+FEISHU_PROJECT_GROUPS_ENABLED = True  # Fake external protocol, owned runner only.
+INSTALLED_APPS = [*INSTALLED_APPS, "attendance_fixture.AttendanceE2EConfig", "group_protocol.GroupProtocolConfig"]  # noqa: F405

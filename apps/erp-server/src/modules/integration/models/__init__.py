@@ -39,3 +39,11 @@ __all__ = [
     "IntegrationSyncFailure",
     "IntegrationSyncItem",
 ]
+
+from .project_groups import (
+    ProjectGroupConfiguration,
+    ProjectGroupConfigurationCommand,
+    ProjectGroupRequest,
+)
+
+__all__ += ["ProjectGroupConfiguration", "ProjectGroupConfigurationCommand", "ProjectGroupRequest"]
