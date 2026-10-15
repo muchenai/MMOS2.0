@@ -179,7 +179,7 @@ Playwright 新增三份用例到 `tests/e2e/project-specs/`：`output-collection
 
 ## 当前实施进度
 
-2026-10-15：第一至第五批已完成并按计划分批提交；分别见 [源接入](../../runbooks/output-source-onboarding.md)、[产出同步](../../runbooks/output-collection.md)、[月度出勤](../../runbooks/monthly-attendance.md)、[子项目立项](../../runbooks/subproject-initiation.md) 和 [审核后建群](../../runbooks/project-groups.md) 实施记录。第六批真实联调部署尚未执行。各批开发完成不代表已合并或部署到用户局域网。
+2026-10-15：第一至第五批已完成并按计划分批提交；分别见 [源接入](../../runbooks/output-source-onboarding.md)、[产出同步](../../runbooks/output-collection.md)、[月度出勤](../../runbooks/monthly-attendance.md)、[子项目立项](../../runbooks/subproject-initiation.md) 和 [审核后建群](../../runbooks/project-groups.md) 实施记录。第六批已完成本地合并、数据库恢复演练和局域网部署；真实源表 schema 读取通过，源字段对齐、真实产出同步和建群验收仍待完成，详见 [第六批记录](../../runbooks/mmos2-local-integration.md)。
 
 ### 2026-10-15 第五批完成记录
 
@@ -188,3 +188,9 @@ Playwright 新增三份用例到 `tests/e2e/project-specs/`：`output-collection
 完整后端分区回归 3162 通过、3 个既有跳过、1 个旧权限数量预期失败；修正唯一固定数量预期后受影响整个文件 51 项通过。前端全量 694 项通过；正式浏览器 LEGACY 11 项、GRANULAR 9 项通过。类型、静态检查、迁移漂移、契约与构建通过。新增 annotation 0059/0060、integration 0020、iam 0022 Migration，未改写历史 Migration。独立任务审查、整批审查及最终定向复审通过，相关测试问题均已解决，没有剩余阻断项。
 
 本批按批准计划独立提交至功能分支，不合并、不推送、不部署至局域网，不创建真实飞书群。下一步为第六批真实联调与部署，须核对实际应用权限、选定联调对象及成员范围，并取得真实外部操作授权。
+
+### 2026-10-15 第六批本地部署记录
+
+运行代码8059db0已合入main并部署到局域网4175；人事应用拆分623a1d1与客户财务导航d6e7bf5均已纳入。备份恢复演练保留138张旧表数据及权限关联，业务库完整迁移且无漂移；正式浏览器LEGACY13项、GRANULAR14项通过。
+
+用户指定项目C0002202610130004和真实Base视图已完成只读schema预检，19列中13个约定字段缺失，未配置自动同步或写入产出数据。自动建群保持关闭，仍需具体配置及真实成员授权。原始未跟踪计划已备份保留；没有推送远端。
