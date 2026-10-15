@@ -24,6 +24,7 @@ from .quotation_amendment_queries import (
     require_permission,
     scope_allows,
 )
+from .quotation_cash import current_cash_by_receipt
 from .quotation_queries import quotation_authorization, quotation_project
 from .quotations import fingerprint, lock_idempotency, serializable
 
@@ -137,12 +138,19 @@ def quotation_adjustments(actor, project_id, *, offset=0, limit=50):
     )
 
 
+@transaction.atomic
 def quotation_adjustment_resolution_context(actor, adjustment_id, *, search="", offset=0, limit=50):
     if offset < 0 or not 1 <= limit <= 100:
         raise HttpError(422, "分页参数不合法")
-    row = get_object_or_404(QuotationAdjustment.objects.select_related("project"), pk=adjustment_id)
-    project = quotation_project(actor, row.project_id)
+    lock_structure_mutation()
+    pointer = get_object_or_404(QuotationAdjustment, pk=adjustment_id)
+    project = quotation_project(actor, pointer.project_id, lock=True)
     require_permission(actor, project, "resolve_quotation_adjustment")
+    row = (
+        QuotationAdjustment.objects.select_for_update()
+        .select_related("project")
+        .get(pk=adjustment_id)
+    )
     from .access import visible_projects
     from .project_read_authorization import ProjectReadAuthorization
     from .settlement_access import operation_rows
@@ -172,19 +180,17 @@ def quotation_adjustment_resolution_context(actor, adjustment_id, *, search="", 
         .distinct()
         .order_by("pk")
     )
-    already = row.resolutions.aggregate(total=Sum("amount"))["total"] or ZERO
+    cash = current_cash_by_receipt(project.pk, row.batch_id)
     return dict(
         adjustment=adjustment_out(actor, row),
-        max_outgoing_amount=max(
-            Decimal(row.before["cash_basis"]) - row.target_amount - already, ZERO
-        ),
+        max_outgoing_amount=max(sum(cash.values(), ZERO) - row.target_amount, ZERO),
         receipt_count=receipts.count(),
         receipts=[
             dict(
                 id=item.pk,
                 reference=item.reference,
                 amount=item.amount,
-                available_amount=_unallocated(item),
+                available_amount=min(_unallocated(item), cash.get(item.pk, ZERO)),
             )
             for item in receipts[offset : offset + limit]
         ],
@@ -233,6 +239,8 @@ def quotation_adjustment_resolve(actor, adjustment_id, data):
     if QuotationAdjustmentResolution.objects.filter(reference=payload["reference"]).exists():
         raise HttpError(409, "处理凭证流水号已登记")
     invoice, received = adjustment_amounts([row.batch_id])[row.batch_id]
+    cash = current_cash_by_receipt(project.pk, row.batch_id)
+    cash_basis = sum(cash.values(), ZERO)
     from .settlements import _unallocated
 
     receipt = None
@@ -264,9 +272,8 @@ def quotation_adjustment_resolve(actor, adjustment_id, data):
             receipt=receipt, receivable__batch_id=row.batch_id
         ).exists():
             raise HttpError(409, "收款与本验收批次无关联")
-        already = row.resolutions.aggregate(total=Sum("amount"))["total"] or ZERO
-        excess = max(Decimal(row.before["cash_basis"]) - row.target_amount - already, ZERO)
-        if payload["amount"] > excess or payload["amount"] > _unallocated(receipt):
+        excess = max(cash_basis - row.target_amount, ZERO)
+        if payload["amount"] > min(excess, cash.get(receipt.pk, ZERO), _unallocated(receipt)):
             raise HttpError(409, "处理金额超过多收差额或未分配余额；请先冲销对应分配")
         if payload["method"] == "TRANSFER_ADVANCE":
             if not target_id or target_id == project.pk:
@@ -313,7 +320,13 @@ def quotation_adjustment_resolve(actor, adjustment_id, data):
         idempotency_key=payload["idempotency_key"],
         request_hash=digest,
         facts=serializable(
-            dict(invoiced_amount=invoice, received_amount=received, target_amount=row.target_amount)
+            dict(
+                invoiced_amount=invoice,
+                received_amount=received,
+                target_amount=row.target_amount,
+                cash_basis=cash_basis,
+                source_cash_basis=cash.get(receipt.pk) if receipt else None,
+            )
         ),
     )
     row.version += 1

@@ -35,6 +35,7 @@ from .quotation_amendment_queries import (
     require_current,
     require_permission,
 )
+from .quotation_cash import cash_by_receipt
 from .quotation_queries import quotation_project
 from .quotations import (
     check_quote_version,
@@ -104,7 +105,7 @@ def history_impact(project, targets, *, lock=False):
             receipt_id__in={line["receipt_id"] for line in receipts}
         )
         .order_by("pk")
-        .values("id", "method", "amount", "receipt_id", "target_receipt_id")
+        .values("id", "method", "amount", "receipt_id", "target_receipt_id", "adjustment__batch_id")
     )
     impacts = []
     for item in sorted(targets, key=lambda item: item["batch_id"]):
@@ -129,29 +130,7 @@ def history_impact(project, targets, *, lock=False):
             ),
             Decimal("0.00"),
         )
-        # Reversing an allocation does not return bank cash. Preserve the largest
-        # documented allocation lineage per receipt, subtracting evidenced outflows.
-        lineages = {}
-        receipt_amounts = {}
-        for line in receipts:
-            if line["receivable__batch_id"] != row.pk or line["receipt__status"] != "POSTED":
-                continue
-            events = lineages.setdefault(line["receipt_id"], [])
-            events.append((line["created_at"], 0, line["amount"]))
-            if line["status"] == "REVERSED":
-                events.append((line["reversed_at"] or line["created_at"], 1, -line["amount"]))
-            receipt_amounts[line["receipt_id"]] = line["receipt__amount"]
-        cash_basis = Decimal("0.00")
-        for receipt_id, original_amount in receipt_amounts.items():
-            largest = running = Decimal("0.00")
-            for _, _, amount in sorted(lineages[receipt_id]):
-                running += amount
-                largest = max(largest, running)
-            outgoing = sum(
-                (item["amount"] for item in resolutions if item["receipt_id"] == receipt_id),
-                Decimal("0.00"),
-            )
-            cash_basis += max(min(largest, original_amount) - outgoing, Decimal("0.00"))
+        cash_basis = sum(cash_by_receipt(row.pk, receipts, resolutions).values(), Decimal("0.00"))
         impacts.append(
             dict(
                 batch_id=row.pk,
