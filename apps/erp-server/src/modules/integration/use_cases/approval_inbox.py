@@ -12,6 +12,7 @@ from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 from ninja.errors import HttpError
 
+from ..feishu.apps import approval_app
 from ..feishu.event_verifier import VerificationChallenge, verify_approval_request
 from ..models import FeishuSyncConfig, IntegrationInboxEvent
 
@@ -28,9 +29,13 @@ def receive_approval_request(body: bytes, headers):
     event = verify_approval_request(
         body,
         headers,
-        encrypt_key=settings.FEISHU_EVENT_ENCRYPT_KEY,
-        verification_token=settings.FEISHU_EVENT_VERIFICATION_TOKEN,
-        app_id=settings.FEISHU_CLIENT_ID,
+        encrypt_key=settings.FEISHU_HR_EVENT_ENCRYPT_KEY
+        if settings.FEISHU_APPROVAL_APP_PROFILE == "hr"
+        else settings.FEISHU_EVENT_ENCRYPT_KEY,
+        verification_token=settings.FEISHU_HR_EVENT_VERIFICATION_TOKEN
+        if settings.FEISHU_APPROVAL_APP_PROFILE == "hr"
+        else settings.FEISHU_EVENT_VERIFICATION_TOKEN,
+        app_id=approval_app().app_id,
         allowed_tenants=settings.FEISHU_ALLOWED_TENANT_KEYS,
         now=time.time(),
     )

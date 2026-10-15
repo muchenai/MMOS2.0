@@ -22,6 +22,54 @@ BASE = "/api/v1/integrations/feishu/approvals"
 CODE = MAPPINGS["RESIGNATION"].approval_code
 
 
+def test_hr_app_cutover_keeps_history_and_deduplicates_same_instance(roster, settings):
+    from modules.integration.models import FeishuSyncConfig
+
+    r = roster
+    allow(r)
+    original = event(r)
+    historical = event(r, instance="old-only")
+    settings.FEISHU_APPROVAL_APP_PROFILE = "hr"
+    settings.FEISHU_HR_APP_ID = "cli_hr_separate"
+    new_config = FeishuSyncConfig.objects.create(
+        app_id="cli_hr_separate",
+        tenant=r.tenant,
+        company=r.company,
+        read_enabled=True,
+    )
+    recent = event(r, version=200, config=new_config, app_id=new_config.app_id)
+    data = r.client.get(BASE).json()
+    assert data["count"] == 2
+    assert {row["latest_event_id"] for row in data["items"]} == {historical.pk, recent.pk}
+    detail = r.client.get(f"{BASE}/synthetic-instance").json()
+    assert {row["id"] for row in detail["timeline"]} == {original.pk, recent.pk}
+
+
+def test_hr_app_cutover_keeps_legacy_personnel_change_status_in_list(roster, settings):
+    from modules.integration.models import FeishuSyncConfig
+
+    r = roster
+    allow(r)
+    grant_operation(r.person, "hr.view_assignment_history")
+    original = event(r)
+    PersonnelChange.objects.create(
+        person=r.person, source_event=original, status="APPLIED", change_type="RESIGNATION"
+    )
+    settings.FEISHU_APPROVAL_APP_PROFILE = "hr"
+    settings.FEISHU_HR_APP_ID = "cli_hr_separate"
+    target = FeishuSyncConfig.objects.create(
+        app_id="cli_hr_separate",
+        tenant=r.tenant,
+        company=r.company,
+        read_enabled=True,
+    )
+    event(r, version=200, config=target, app_id=target.app_id)
+    result = r.client.get(BASE, {"erp_status": "APPLIED"}).json()
+    assert result["count"] == 1
+    assert result["items"][0]["erp_status"] == "APPLIED"
+    assert r.client.get(f"{BASE}/synthetic-instance").json()["erp_status"] == "APPLIED"
+
+
 @pytest.fixture
 def roster(request, settings):
     r = request.getfixturevalue("sync_roster")

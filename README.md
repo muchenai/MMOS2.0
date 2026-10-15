@@ -161,6 +161,8 @@ LoginGrant 仍是登录技术授权记录，不等于人员主库；
 2026-09-17 已在保留原数据库和数据卷的前提下应用 7 个模型归属迁移并恢复服务，详见
 [`docs/runbooks/model-ownership-upgrade.md`](docs/runbooks/model-ownership-upgrade.md)。审批同步暂停不影响飞书登录路由。
 
+项目、财务、人事飞书应用现已独立配置，SSO 与目录仍保留原应用；本地人事审批已切至新人事应用的仅观察长连接。消息发送适配器不等于业务通知已接通，切换记录与验收边界见[飞书分板块应用接入](docs/runbooks/feishu-business-apps.md)。
+
 详见 [飞书 SSO 运维与联调](docs/runbooks/feishu-sso.md) 和
 [MMOS 复用边界 ADR](docs/adr/0005-mmos-reuse-and-feishu-sso.md)。
 

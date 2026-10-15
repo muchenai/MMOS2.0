@@ -48,6 +48,27 @@ def observe(body):
     return receiver(body)
 
 
+def test_hr_app_cutover_rejects_old_app_but_accepts_hr_observations(observation_config, settings):
+    from modules.integration.models import FeishuSyncConfig
+
+    source = observation_config
+    settings.FEISHU_APPROVAL_APP_PROFILE = "hr"
+    settings.FEISHU_HR_APP_ID = "cli_hr_new"
+    settings.FEISHU_HR_APP_SECRET = "synthetic-hr-secret"
+    target = FeishuSyncConfig.objects.create(
+        app_id="cli_hr_new",
+        tenant=source.tenant,
+        company=source.company,
+        read_enabled=True,
+    )
+    with pytest.raises(ValueError):
+        observe(event_body())
+    row = observe(event_body(app_id="cli_hr_new"))
+    assert row.config_id == target.pk
+    assert row.status == "OBSERVED"
+    assert not PersonnelChange.objects.exists()
+
+
 def test_observe_in_initializing_is_idempotent_without_authority_or_hr_writes(observation_config):
     body = event_body()
     first = observe(body)

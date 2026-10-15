@@ -9,6 +9,7 @@ from django.db import connection, transaction
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
+from ..feishu.apps import approval_app
 from ..feishu.event_verifier import VerificationError, parse_approval_notification
 from ..models import FeishuSyncConfig, IntegrationInboxEvent
 from .approval_inbox import PROVIDER, scoped_digest
@@ -17,8 +18,8 @@ from .approval_inbox import PROVIDER, scoped_digest
 def _config(*, lock=False):
     if (
         not settings.FEISHU_APPROVAL_WEBSOCKET_ENABLED
-        or not settings.FEISHU_CLIENT_ID
-        or not settings.FEISHU_CLIENT_SECRET
+        or not approval_app().app_id
+        or not approval_app().app_secret
         or len(settings.FEISHU_ALLOWED_TENANT_KEYS) != 1
     ):
         raise VerificationError("approval_observation_not_configured")
@@ -26,7 +27,7 @@ def _config(*, lock=False):
     if lock:
         query = query.select_for_update(of=("self", "tenant", "company"))
     row = query.filter(
-        app_id=settings.FEISHU_CLIENT_ID,
+        app_id=approval_app().app_id,
         tenant__tenant_key=settings.FEISHU_ALLOWED_TENANT_KEYS[0],
     ).first()
     if not row or not row.read_enabled or row.tenant.status != "ACTIVE":
@@ -48,7 +49,7 @@ def observe_approval_event(body: bytes):
     """仅供 SDK 适配器调用；没有对外 HTTP/字典入口，不构造业务执行证据。"""
     event = parse_approval_notification(
         body,
-        app_id=settings.FEISHU_CLIENT_ID,
+        app_id=approval_app().app_id,
         allowed_tenants=settings.FEISHU_ALLOWED_TENANT_KEYS,
         now=time.time(),
     )

@@ -5,14 +5,15 @@ from django.core.exceptions import ValidationError
 from django.db.models import F
 
 from ..feishu.approval_field_mapping import MAPPINGS
+from ..feishu.apps import approval_app_ids
 from ..models import ApprovalDisplayMetadata, FeishuSyncConfig, IntegrationInboxEvent
 
 
 def display_configs():
-    if not settings.FEISHU_CLIENT_ID or len(settings.FEISHU_ALLOWED_TENANT_KEYS) != 1:
+    if not approval_app_ids() or len(settings.FEISHU_ALLOWED_TENANT_KEYS) != 1:
         return FeishuSyncConfig.objects.none()
     return FeishuSyncConfig.objects.filter(
-        app_id=settings.FEISHU_CLIENT_ID,
+        app_id__in=approval_app_ids(),
         tenant__tenant_key=settings.FEISHU_ALLOWED_TENANT_KEYS[0],
         tenant__status="ACTIVE",
         read_enabled=True,

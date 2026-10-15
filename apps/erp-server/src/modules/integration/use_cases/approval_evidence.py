@@ -65,7 +65,9 @@ def authority_for(event):
 
 
 def read_approval(event):
-    detail = FeishuApprovalClient().fetch_instance(event.instance_code, event.approval_code)
+    detail = FeishuApprovalClient(app_id=event.app_id).fetch_instance(
+        event.instance_code, event.approval_code
+    )
     if detail.actionable and event.approval_status in {
         "REVERTED",
         "CANCELED",
@@ -76,7 +78,9 @@ def read_approval(event):
     if not detail.actionable:
         return detail, None, None
     subject = resolve_approval_subject(detail)
-    contact = FeishuApprovalContactClient().fetch_contact(subject.open_id, user_id_type="open_id")
+    contact = FeishuApprovalContactClient(app_id=event.app_id).fetch_contact(
+        subject.open_id, user_id_type="open_id"
+    )
     return detail, subject, contact
 
 
