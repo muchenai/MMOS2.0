@@ -19,3 +19,9 @@ describe("application paths", () => {
     expect(activeNavigationKey(normalizePath(path))).toBe(expected);
   });
 });
+
+it("maps legacy customer links to finance", () => {
+  expect(normalizePath("/customers")).toBe("/finance/customers");
+  expect(normalizePath("/customers/")).toBe("/finance/customers");
+  expect(activeNavigationKey("/finance/customers")).toBe("/finance/customers");
+});

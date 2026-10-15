@@ -66,3 +66,12 @@ it.each([["acceptances", "分期验收"], ["finance", "开票与回款"], ["hist
     { label: "MMOS", href: "/" }, { label: "项目主库", href: "/projects" }, { label: "项目详情", href: "/projects/12" }, { label },
   ]);
 });
+
+it("places customer management under finance for current and legacy links", () => {
+  const navigation = [{ key: "finance-management", label: "财务", children: [{ key: "/finance/customers", label: "客户管理" }] }];
+  for (const path of ["/customers", "/finance/customers"]) {
+    expect(buildBreadcrumbs(path, "MMOS", navigation)).toEqual([
+      { label: "MMOS", href: "/" }, { label: "财务" }, { label: "客户管理" },
+    ]);
+  }
+});

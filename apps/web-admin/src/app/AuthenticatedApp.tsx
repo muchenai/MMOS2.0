@@ -38,7 +38,14 @@ export function AuthenticatedApp({
   const user = auth.session?.user;
 
   useEffect(() => {
-    const changed = () => setPath(normalizePath(window.location.pathname));
+    const changed = () => {
+      const nextPath = normalizePath(window.location.pathname);
+      if (/^\/customers\/?$/.test(window.location.pathname)) {
+        window.history.replaceState(null, "", nextPath + window.location.search + window.location.hash);
+      }
+      setPath(nextPath);
+    };
+    changed();
     window.addEventListener("popstate", changed);
     return () => window.removeEventListener("popstate", changed);
   }, []);

@@ -69,7 +69,8 @@ describe("buildNavigation", () => {
       },
       canReadAudit: false,
     });
-    expect(items.find((item) => item.key === "project-center")?.children?.map((item) => item.key)).toEqual(["/customers"]);
+    expect(items.find((item) => item.key === "project-center")).toBeUndefined();
+    expect(items.find((item) => item.key === "finance-management")?.children?.map((item) => item.key)).toEqual(["/finance/customers"]);
     expect(items.find((item) => item.key === "hr-management")?.label).toBe("人事管理");
     expect(items.find((item) => item.key === "hr-management")?.children?.map((item) => item.key)).toEqual([
       "/people",
