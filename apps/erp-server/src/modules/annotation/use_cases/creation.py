@@ -33,6 +33,7 @@ from ..project_status import ProjectStatus
 from ..schemas import ProjectCreate, RequirementInput
 from .access import check_dates, check_url, project_result, project_snapshot, require_pmo
 from .application_people import role_snapshots
+from .project_names import project_name_write, validate_project_name
 
 
 def valid_pm(person_id):
@@ -88,28 +89,30 @@ def create_project_from_application(actor, application, *, trial_started_at, dir
     if customer.status != "ACTIVE" or not customer.project_prefix:
         raise HttpError(409, "客户须有效且已配置项目编号前缀")
     pm = valid_pm(application.responsible_pm_id)
-    project = Project.objects.create(
-        project_name=snapshot.get("project_name", snapshot.get("name", "")),
-        purpose=snapshot.get("purpose") or "",
-        requirement=requirement,
-        customer=customer,
-        pm=pm,
-        project_code=next_code(customer.project_prefix),
-        status=ProjectStatus.TRIAL,
-        is_legacy=False,
-        commercial_workflow_version=2,
-        business_type=snapshot.get("task_type", requirement.business_type),
-        confidentiality_level=snapshot.get("security_level") or "",
-        risk_level=snapshot.get("risk_level") or None,
-        started_on=snapshot.get("start_date"),
-        terminal=snapshot.get("terminal") or "",
-        customer_manager=snapshot.get("customer_manager") or "",
-        project_tag=snapshot.get("project_tag") or "",
-        pa_id=snapshot.get("pa_id"),
-        qa_lead_id=snapshot.get("qa_lead_id"),
-        deputy_pm_id=snapshot.get("deputy_pm_id"),
-        mentor_pm_id=snapshot.get("mentor_pm_id"),
-    )
+    name = validate_project_name(snapshot.get("project_name", snapshot.get("name", "")))
+    with project_name_write():
+        project = Project.objects.create(
+            project_name=name,
+            purpose=snapshot.get("purpose") or "",
+            requirement=requirement,
+            customer=customer,
+            pm=pm,
+            project_code=next_code(customer.project_prefix),
+            status=ProjectStatus.TRIAL,
+            is_legacy=False,
+            commercial_workflow_version=2,
+            business_type=snapshot.get("task_type", requirement.business_type),
+            confidentiality_level=snapshot.get("security_level") or "",
+            risk_level=snapshot.get("risk_level") or None,
+            started_on=snapshot.get("start_date"),
+            terminal=snapshot.get("terminal") or "",
+            customer_manager=snapshot.get("customer_manager") or "",
+            project_tag=snapshot.get("project_tag") or "",
+            pa_id=snapshot.get("pa_id"),
+            qa_lead_id=snapshot.get("qa_lead_id"),
+            deputy_pm_id=snapshot.get("deputy_pm_id"),
+            mentor_pm_id=snapshot.get("mentor_pm_id"),
+        )
     application.project = project
     application.status = "APPROVED"
     application.version += 1
@@ -224,19 +227,21 @@ def create_project(actor, data):
         for k, v in data.items()
         if k not in {"idempotency_key", "requirement_id", "pm_id", "parent_id"}
     }
-    project = Project.objects.create(
-        **payload,
-        requirement=requirement,
-        customer=customer,
-        pm=pm,
-        parent=parent,
-        project_code=next_code(customer.project_prefix),
-        status=ProjectStatus.WAITING_TRIAL,
-        is_legacy=False,
-        commercial_workflow_version=2,
-        business_type=requirement.business_type,
-        confidentiality_level=requirement.confidentiality_level,
-    )
+    payload["project_name"] = validate_project_name(payload["project_name"])
+    with project_name_write():
+        project = Project.objects.create(
+            **payload,
+            requirement=requirement,
+            customer=customer,
+            pm=pm,
+            parent=parent,
+            project_code=next_code(customer.project_prefix),
+            status=ProjectStatus.WAITING_TRIAL,
+            is_legacy=False,
+            commercial_workflow_version=2,
+            business_type=requirement.business_type,
+            confidentiality_level=requirement.confidentiality_level,
+        )
     request_snapshot = json.loads(canonical)
     request_snapshot.pop("idempotency_key")
     request_snapshot["requirement"] = {

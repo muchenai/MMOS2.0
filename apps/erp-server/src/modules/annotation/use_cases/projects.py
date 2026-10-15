@@ -34,6 +34,7 @@ from .creation import valid_pm
 from .delivery import annotated_progress, finance_project_filter, read_project_filter
 from .overview import PROJECT_STAGES
 from .preflight import downstream_blockers, preload_void_blockers
+from .project_names import project_name_write, validate_project_name
 from .project_read_authorization import ProjectReadAuthorization
 from .project_signing import project_signing_summaries
 from .settlement_access import operation_allowed
@@ -398,11 +399,14 @@ def update_project(actor, project_id, data):
     role_snapshots({key: value for key, value in data.items() if getattr(project, key) != value})
     check_dates(data.get("started_on", project.started_on), data.get("ended_on", project.ended_on))
     check_url(data.get("management_document_url", ""))
+    if "project_name" in data:
+        data["project_name"] = validate_project_name(data["project_name"], exclude_id=project.pk)
     before = project_snapshot(project)
     for key, value in data.items():
         setattr(project, key, value)
     project.version += 1
-    project.save()
+    with project_name_write():
+        project.save()
     record_business_operation(
         actor=actor,
         action="project.updated",
