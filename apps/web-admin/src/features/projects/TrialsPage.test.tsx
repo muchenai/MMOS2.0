@@ -252,18 +252,21 @@ it("requests the next server page", async () => {
   get.mockImplementation((_path, config) =>
     Promise.resolve(ok({
       count: 21,
-      items: [{ ...trialItem, project_id: config.params.query.offset === 0 ? 12 : 13 }],
+      items: [{ ...trialItem, project_id: config.params.query.offset === 0 ? 12 : 13,
+        project_name: config.params.query.offset === 0 ? "第一页项目" : "第二页项目" }],
     })),
   );
-  render(<TrialsList navigate={vi.fn()} />);
+  const navigate = vi.fn();
+  render(<TrialsList navigate={navigate} />);
 
-  await screen.findByText("12");
+  await screen.findByRole("button", { name: "第一页项目" });
   fireEvent.click(screen.getByRole("listitem", { name: "2" }));
   await waitFor(() => expect(get).toHaveBeenLastCalledWith(
     "/api/v1/annotation-projects/trials",
     expect.objectContaining({ params: { query: { offset: 20, limit: 20 } } }),
   ));
-  expect(await screen.findByText("13")).toBeInTheDocument();
+  fireEvent.click(await screen.findByRole("button", { name: "第二页项目" }));
+  expect(navigate).toHaveBeenCalledWith("/trials/13");
 });
 
 it("filters trial status on the server and resets pagination when selecting or clearing", async () => {

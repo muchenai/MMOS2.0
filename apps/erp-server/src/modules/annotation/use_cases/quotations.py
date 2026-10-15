@@ -34,6 +34,17 @@ def serializable(data):
     return json.loads(json.dumps(data, cls=DjangoJSONEncoder))
 
 
+def replay_response(quote, response_key):
+    # Pre-subproject receipts retain their frozen business values. The persisted
+    # quote source supplies only the type metadata introduced by this release.
+    return {
+        "project_type": quote.source,
+        "source_type": quote.source,
+        "source_application_id": quote.source_application_id,
+        **quote.details[response_key],
+    }
+
+
 def lock_idempotency(actor, key, kind):
     key = int.from_bytes(
         hashlib.sha256(f"quote:{kind}:{actor.pk}:{key}".encode()).digest()[:8], signed=True
@@ -60,6 +71,12 @@ def quote_snapshot(quote):
                 "theoretical_output",
                 "profit_file_id",
                 "profit_url",
+                "aidp_project_id",
+                "aidp_subproject_id",
+                "signing_confirmation_result",
+                "signing_confirmed_at",
+                "signing_file_id",
+                "signing_required_at_review",
                 "version",
                 "submitted_at",
                 "submitted_by_id",
@@ -170,7 +187,7 @@ def quotation_create(actor, data):
     if previous_request:
         if previous_request.request_hash != request_hash:
             raise HttpError(409, "幂等键已用于不同报价")
-        return previous_request.details["create_response"]
+        return replay_response(previous_request, "create_response")
     source = require_eligible(project)
     previous = (
         ProjectQuote.objects.select_for_update()
@@ -285,7 +302,7 @@ def quotation_submit(actor, quote_id, data):
     if previous:
         if previous.submit_request_hash != request_hash:
             raise HttpError(409, "幂等键已用于不同提交")
-        return previous.details["submit_response"]
+        return replay_response(previous, "submit_response")
     check_quote_version(quote, payload["version"])
     submit_locked(actor, project, quote, key=payload["idempotency_key"], request_hash=request_hash)
     result = serializable(quotation_result(actor, quote, project))

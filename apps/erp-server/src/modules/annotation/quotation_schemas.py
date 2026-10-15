@@ -3,7 +3,7 @@ from decimal import Decimal
 from typing import Annotated, Literal
 
 from ninja import Schema
-from pydantic import Field, model_validator
+from pydantic import AwareDatetime, Field, model_validator
 
 from erp_server.business import NonEmpty, PositiveId, StrictSchema
 
@@ -50,7 +50,15 @@ class QuotationSubmit(StrictSchema):
     idempotency_key: NonEmpty = Field(max_length=128)
 
 
-class QuotationReview(StrictSchema):
+class QuotationSigningInput(StrictSchema):
+    aidp_project_id: str | None = Field(default=None, max_length=200)
+    aidp_subproject_id: str | None = Field(default=None, max_length=200)
+    signing_confirmation_result: Literal["CONFIRMED", "NOT_CONFIRMED"] | None = None
+    signing_confirmed_at: AwareDatetime | None = None
+    signing_file_id: PositiveId | None = None
+
+
+class QuotationReview(QuotationSigningInput):
     version: PositiveId
     decision: Literal["APPROVE", "RETURN"]
     reason: str = Field(default="", max_length=1000)
@@ -135,6 +143,15 @@ class QuotationEventOut(Schema):
 class QuotationOut(QuotationListItem):
     source_type: Literal["ORDINARY", "SUBPROJECT"]
     source_application_id: int | None
+    requires_signing_confirmation: bool = False
+    signing_required_at_review: bool | None = None
+    aidp_project_id: str = ""
+    aidp_subproject_id: str = ""
+    signing_confirmation_result: str = ""
+    signing_confirmed_at: datetime | None = None
+    signing_file_id: int | None = None
+    signing_file_name: str = ""
+    signing_file_content_type: str = ""
     quote_id: int
     status: str
     round: int

@@ -41,6 +41,23 @@ class ProjectQuote(models.Model):
     profit_file = models.ForeignKey(
         "integration.FileObject", null=True, blank=True, on_delete=models.PROTECT
     )
+    aidp_project_id = models.CharField(max_length=200, blank=True)
+    aidp_subproject_id = models.CharField(max_length=200, blank=True)
+    signing_confirmation_result = models.CharField(
+        max_length=16,
+        blank=True,
+        choices=[("CONFIRMED", "已确认"), ("NOT_CONFIRMED", "未确认")],
+    )
+    signing_confirmed_at = models.DateTimeField(null=True, blank=True)
+    signing_file = models.ForeignKey(
+        "integration.FileObject",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="signing_quotes",
+    )
+    # Null means historical/unreviewed, not an assertion that signing was unnecessary.
+    signing_required_at_review = models.BooleanField(null=True, blank=True)
     profit_url = models.URLField(max_length=2000, blank=True)
     version = models.PositiveIntegerField(default=1)
     submitted_at = models.DateTimeField(null=True, blank=True)

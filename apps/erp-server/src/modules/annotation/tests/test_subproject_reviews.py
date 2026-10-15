@@ -339,7 +339,7 @@ def _threaded_commands(calls):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier
 
-    from django.db import close_old_connections
+    from django.db import close_old_connections, connections
 
     barrier = Barrier(len(calls))
 
@@ -352,7 +352,7 @@ def _threaded_commands(calls):
             except HttpError as error:
                 return ("conflict", error.status_code)
         finally:
-            close_old_connections()
+            connections.close_all()
 
     with ThreadPoolExecutor(max_workers=len(calls)) as pool:
         return list(pool.map(invoke, calls))
@@ -555,3 +555,31 @@ def test_invalid_withdraw_reason_has_no_business_side_effects(
         assert response.status_code == 422, response.content
     assert facts() == before
     assert not SubprojectCommand.objects.filter(actor=f.creator, key=key).exists()
+
+
+@pytest.mark.parametrize("name", ["新运行子项目", "\t新运行子项目\u3000"])
+def test_child_approval_name_conflict_preserves_pending_application(review_fixture, name):
+    f = review_fixture
+    submitted = f.submit()
+    Project.objects.create(project_code="NAME-TAKEN", project_name=name, customer=f.customer)
+    with pytest.raises(HttpError) as error:
+        f.approve(submitted)
+    assert error.value.status_code == 409
+    assert error.value.message == "项目名称已存在，请使用其他名称"
+    from modules.annotation.models import ProjectInitiationRequest
+
+    row = ProjectInitiationRequest.objects.get(pk=submitted["id"])
+    assert row.status == "SUBMITTED" and row.project_id is None
+    assert ApprovalTask.objects.get().status == "PENDING"
+    assert not ProjectQuote.objects.exists()
+    assert not ApprovalAction.objects.exists()
+
+
+def test_child_approval_normalizes_project_name(review_fixture):
+    f = review_fixture
+    draft = f.save(
+        project_name="\x85新运行子项目\u3000",
+        quotation={"pricing_method": "计件", "unit_price": "2.125000"},
+    )
+    result = f.approve(f.submit(draft))
+    assert Project.objects.get(pk=result["project_id"]).project_name == "新运行子项目"

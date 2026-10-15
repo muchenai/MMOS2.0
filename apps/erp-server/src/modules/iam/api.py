@@ -10,6 +10,8 @@ from erp_server.business import ERRORS, PositiveId, StrictSchema
 from . import services
 from .authorization_schemas import (
     AuthorizationChange,
+    AuthorizationDelete,
+    AuthorizationDeleteSave,
     AuthorizationEventPage,
     AuthorizationExplanation,
     AuthorizationLegacyPage,
@@ -158,6 +160,38 @@ def authorization_preview(request, payload: AuthorizationChange):
 )
 def authorization_save(request, payload: AuthorizationSave):
     return services.authorization_save(request.auth, payload.model_dump())
+
+
+@router.post(
+    "authorization/delete-preview",
+    response={200: AuthorizationPreview, **ERRORS},
+    operation_id="authorization_delete_preview",
+)
+def authorization_delete_preview(request, payload: AuthorizationDelete):
+    return services.authorization_delete_preview(request.auth, payload.model_dump())
+
+
+@router.post(
+    "authorization/delete",
+    response={200: AuthorizationSaved, **ERRORS},
+    operation_id="authorization_delete",
+)
+def authorization_delete(request, payload: AuthorizationDeleteSave):
+    return services.authorization_delete(request.auth, payload.model_dump())
+
+
+@router.get(
+    "authorization/archives",
+    response={200: AuthorizationEventPage, **ERRORS},
+    operation_id="authorization_archives",
+)
+def authorization_archives(
+    request,
+    search: str = "",
+    offset: Annotated[int, Field(ge=0)] = 0,
+    limit: Annotated[int, Field(ge=1, le=100)] = 50,
+):
+    return services.authorization_archives(request.auth, search, offset, limit)
 
 
 @router.get(

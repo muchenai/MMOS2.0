@@ -59,6 +59,12 @@ V1_ADDITIONS = {
     "ProjectQuote": {
         "source",
         "source_application",
+        "aidp_project_id",
+        "aidp_subproject_id",
+        "signing_confirmation_result",
+        "signing_confirmed_at",
+        "signing_file",
+        "signing_required_at_review",
         "previous_quote",
         "submit_idempotency_key",
         "submit_request_hash",
@@ -92,7 +98,7 @@ V1_ADDITIONS = {
         "purpose",
     },
     "ApprovalTask": {"instance", "initiator", "handled_by", "round", "handled_at"},
-    "Customer": {"project_prefix"},
+    "Customer": {"project_prefix", "requires_quotation_signing"},
     "Project": {
         "project_type",
         "terminal",

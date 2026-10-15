@@ -10,6 +10,7 @@ export const legacyCapabilities: Capabilities = {
 };
 export const projectFixture: Project = {
   project_type: "ORDINARY", non_applicable_stages: [],
+  signing_summary: null,
   terminal: "", customer_manager: "", project_tag: "", pa_name: "", qa_lead_name: "", deputy_pm_name: "", mentor_pm_name: "",
   can_create_acceptance: false, can_request_execution_recruitment: false, can_retry_execution_recruitment: false,
   execution_plan: "",

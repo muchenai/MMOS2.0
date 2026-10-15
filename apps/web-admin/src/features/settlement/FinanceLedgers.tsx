@@ -31,8 +31,8 @@ function InvoiceRecords({ canManage, capabilities, projectId, onChanged, onDenie
     try {
       return await settlementApi.invoices({ search: filter.search, project_id: filter.projectId, offset: (filter.page - 1) * 20, limit: 20 }, signal);
     } catch (error) {
-      // Mark the parent denied before the deferred app-wide permission refresh.
-      // A React effect may run after that event when rendering is busy.
+      // Mark the owner denied before result()'s delayed permission notification.
+      // An effect after rendering the error can lose this race and reload it.
       if (!signal.aborted && error instanceof ApiError && [401, 403, 404].includes(error.status)) onDenied?.(error);
       throw error;
     }

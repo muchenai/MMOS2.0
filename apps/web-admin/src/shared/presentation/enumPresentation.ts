@@ -108,11 +108,7 @@ export function enumPresentation(domain: EnumDomain, value: string | null | unde
   const known = (catalog[domain] as Record<string, Entry>)[value];
   if (known) return known;
   if (domain === "security") return { ...neutral(value), rawValue: "历史密级，请编辑时重新选择 L1–L4；密级不控制访问权限" };
-  if (domain === "businessType") {
-    const palette: ValueTone[] = ["processing", "purple", "cyan", "attention", "success"];
-    const hash = Array.from(value).reduce((total, char) => (total * 31 + char.codePointAt(0)!) >>> 0, 0);
-    return { label: value, tone: palette[hash % palette.length] };
-  }
+  if (domain === "businessType") return neutral(value);
   if (domain === "auditOutcome") return { ...error("未完成"), rawValue: value };
   const unknownLabel = domain === "initiationMethod" || domain === "directoryMode"
     ? "未知类型"

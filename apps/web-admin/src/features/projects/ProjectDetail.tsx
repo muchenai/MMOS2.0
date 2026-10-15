@@ -21,7 +21,7 @@ import { ProjectCompactStages } from "./detail/ProjectCompactStages";
 import { projectRisk } from "./detail/projectDetailGroups";
 import "./detail/project-detail.css";
 
-export type ProjectSection = "overview" | "stages" | "acceptances" | "finance" | "history";
+export type ProjectSection = "overview" | "stages" | "acceptances" | "finance" | "history" | "signing";
 import { hasBusinessAccess } from "./permissions";
 
 export function ProjectDetail({ id, manageAll, navigate, section = "overview", stageKey, capabilities }: {
@@ -58,13 +58,13 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
   const lifecycleCodes: Record<Schema["DeliveryAction"]["action"], string> = { ESTABLISH: "annotation.establish_project", START: "annotation.start_project_execution", FINAL_REVIEW: "annotation.request_final_acceptance", REOPEN: "annotation.reopen_project_execution", SETTLE: "annotation.start_project_settlement", CLOSE: "annotation.close_project", PAUSE: "annotation.pause_project_execution", RESUME: "annotation.resume_project_execution", UPDATE_PLAN: "annotation.update_project_execution_plan" };
   const lifecycleActions = (project.lifecycle_actions ?? []).filter((action): action is Schema["DeliveryAction"]["action"] => (!capabilities || capabilities.permissions_mode === "LEGACY" || Boolean(lifecycleCodes[action as Schema["DeliveryAction"]["action"]] && can(lifecycleCodes[action as Schema["DeliveryAction"]["action"]]!))));
   const canUseLifecycle = lifecycleActions.length > 0;
-  const activeSection = section === "stages" ? (stageKey === "acceptance" ? "acceptances" : stageKey === "settlement" ? "finance" : stageKey === "initiation" ? "history" : "overview") : section;
-  const paths: Record<ProjectSection, string> = { overview: base, stages: `${base}/stages`, acceptances: `${base}/acceptances`, finance: `${base}/finance`, history: `${base}/history` };
+  const activeSection = section === "signing" ? "overview" : section === "stages" ? (stageKey === "acceptance" ? "acceptances" : stageKey === "settlement" ? "finance" : stageKey === "initiation" ? "history" : "overview") : section;
+  const paths: Record<ProjectSection, string> = { overview: base, stages: `${base}/stages`, acceptances: `${base}/acceptances`, finance: `${base}/finance`, history: `${base}/history`, signing: `${base}/signing` };
   const actions = [
     ...(project.can_reassign ? [{ key: "reassign", label: "改派 PM" }] : []),
     ...(project.can_void ? [{ key: "void", label: "作废项目", danger: true }] : []),
   ];
-  const content = activeSection === "overview" ? <ProjectDetailOverview project={project} capabilities={capabilities} navigate={navigate} onDenied={state.deny} manageAll={manageAll} />
+  const content = activeSection === "overview" ? <ProjectDetailOverview project={project} initialCategory={section === "signing" ? "客户标识与签单" : undefined} capabilities={capabilities} navigate={navigate} onDenied={state.deny} manageAll={manageAll} />
     : activeSection === "acceptances" ? canViewAcceptance || canCreateAcceptance ? <ProjectAcceptances capabilities={capabilities} canView={canViewAcceptance} canCreate={canCreateAcceptance} projectId={id} workflowVersion={project.commercial_workflow_version} projectSource={project} navigate={navigate} onChanged={refresh} onDenied={state.deny} /> : <PageState state="forbidden" />
     : activeSection === "finance" ? canViewFinance ? <ProjectFinance projectId={id} capabilities={capabilities} permissions={financePermissions} canManage={can("annotation.create_settlement_invoice")} canRecord={can("annotation.create_settlement_receipt")} canAllocate={can("annotation.allocate_settlement_receipt")} onDenied={state.deny} /> : <PageState state="forbidden" />
     : project.can_view_history ? <ProjectHistoryPanel projectId={id} onDenied={state.deny} /> : <PageState state="forbidden" />;

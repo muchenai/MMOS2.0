@@ -50,6 +50,21 @@ test('HR pages read real scoped HTTP, preserve observed facts and reject direct 
   await expect(page.getByLabel('待审批数量')).toContainText('2');
   await expect(page.getByRole('cell', { name: 'HR-SAME-DEPT-APPROVAL', exact: true })).toBeVisible();
   await expect(page.getByText('HR-HIDDEN', { exact: true })).toHaveCount(0);
+  const fromDate = page.getByLabel('接收日期起', { exact: true });
+  await fromDate.fill('2000-01-01');
+  const dateFiltered = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname === '/api/v1/integrations/feishu/approvals' && url.searchParams.get('received_from') === '2000-01-01';
+  });
+  await fromDate.press('Enter');
+  expect((await dateFiltered).status()).toBe(200);
+  const dateCleared = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname === '/api/v1/integrations/feishu/approvals' && !url.searchParams.has('received_from');
+  });
+  await page.locator('label').filter({ has: fromDate }).getByRole('button', { name: /清除|Clear/ }).click();
+  expect((await dateCleared).status()).toBe(200);
+  await expect(page.getByRole('cell', { name: 'HR-SYNTH-001', exact: true })).toBeVisible();
   await page.screenshot({ path: '../../scratch/hr-display/approvals-desktop.png', fullPage: true });
   await page.getByRole('cell', { name: 'HR-SYNTH-001', exact: true }).click();
   await expect(page.getByRole('heading', { name: '人事审批详情', exact: true })).toBeVisible();

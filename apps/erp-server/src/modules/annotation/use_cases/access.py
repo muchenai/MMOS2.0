@@ -496,11 +496,12 @@ def project_snapshot(project):
     return result
 
 
-def project_result(actor, project, *, authorization=None):
+def project_result(actor, project, *, authorization=None, signing_summaries=None):
     from functools import partial
 
     from .delivery import execution_plan, lifecycle_actions, project_progress
     from .project_read_authorization import ProjectReadAuthorization
+    from .project_signing import project_signing_summaries
     from .settlement_access import operation_allowed as check_operation
 
     # This is a response projection; default write callers need a fresh post-mutation read.
@@ -511,6 +512,9 @@ def project_result(actor, project, *, authorization=None):
     granular = authorization.granular if authorization else business_permissions_enabled()
 
     result = project_snapshot(project)
+    if signing_summaries is None:
+        signing_summaries = project_signing_summaries(actor, [project], authorization=authorization)
+    result["signing_summary"] = signing_summaries[project.pk]
     progress = project_progress(actor, project, authorization=authorization)
     if progress["overdue_amount"] is not None:
         progress["overdue_amount"] = str(progress["overdue_amount"])

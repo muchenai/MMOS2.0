@@ -150,7 +150,8 @@ test("administrator previews role scopes, recipient writes own progress, then UI
     await savePreview(page, "合成PM临时全量查看");
     await page.getByRole("tab", { name: "授权管理", exact: true }).click();
     await page.getByLabel("搜索授权对象或角色", { exact: true }).fill("合成细权浏览器角色");
-    await page.getByRole("row", { name: /合成PM一/ }).getByRole("button", { name: "管理授权", exact: true }).click();
+    await page.getByRole("button", { name: /展开授权明细：合成PM一/ }).click();
+    await page.getByRole("button", { name: "管理授权", exact: true }).click();
     await page.getByRole("switch", { name: "启用配置", exact: true }).uncheck();
     await savePreview(page, "撤回临时来源保留迁移来源");
     const explanation = await (await admin.request.get(`${auth}people/${identities.pm1.person_id}`)).json();

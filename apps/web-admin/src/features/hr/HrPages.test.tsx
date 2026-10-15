@@ -1,4 +1,5 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fillDateInput } from '../../test/dateInput';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { AppProviders } from '../../app/AppProviders';
 import BusinessPages from '../projects/BusinessPages';
@@ -40,8 +41,10 @@ it('shows separate statuses, unknown metadata, server-wide counts and keyboard r
 });
 it('sends ISO reception days and clears previous rows on a permission denial', async () => {
   page('/hr-approvals'); await screen.findByRole('cell', { name: '仅观察' });
-  fireEvent.change(screen.getByLabelText('接收日期起'), { target: { value: '2026-10-12' } });
+  fillDateInput(screen.getByLabelText('接收日期起'), '2026-10-12');
   await waitFor(() => expect(get).toHaveBeenLastCalledWith('/api/v1/integrations/feishu/approvals', expect.objectContaining({ params: { query: expect.objectContaining({ received_from: '2026-10-12' }) } })));
+  fireEvent.click(within(screen.getByLabelText('接收日期起').closest('.ant-picker')!).getByRole('button', { name: /清除|Clear/ }));
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith('/api/v1/integrations/feishu/approvals', expect.objectContaining({ params: { query: expect.objectContaining({ received_from: undefined }) } })));
   get.mockResolvedValue({ error: { detail: 'revoked' }, response: new Response('', { status: 403 }) });
   act(() => window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)));
   await screen.findByText(/已清除页面资料/);
@@ -97,7 +100,7 @@ it('sends server search, inclusive end date and page offset rather than filterin
   page('/hr-approvals'); await screen.findByRole('cell', { name: '仅观察' });
   fireEvent.change(screen.getByLabelText('搜索审批'), { target: { value: 'E007' } });
   fireEvent.keyDown(screen.getByLabelText('搜索审批'), { key: 'Enter' });
-  fireEvent.change(screen.getByLabelText('接收日期止'), { target: { value: '2026-10-13' } });
+  fillDateInput(screen.getByLabelText('接收日期止'), '2026-10-13');
   await waitFor(() => expect(get).toHaveBeenLastCalledWith('/api/v1/integrations/feishu/approvals', expect.objectContaining({ params: { query: expect.objectContaining({ q: 'E007', received_to: '2026-10-13', offset: 0, limit: 20 }) } })));
   await screen.findByRole('cell', { name: '仅观察' });
   fireEvent.click(screen.getByTitle('2'));

@@ -148,9 +148,11 @@ def test_project_list_returns_only_visible_page_stage_evidence(admin, setup_proj
         ("ESTABLISHED", "OPERATING"),
     ]:
         ProjectStatusHistory.objects.create(project_id=project_id, from_status=old, to_status=new)
-    second_id = post(admin, BASE + "projects", {**payload, "idempotency_key": "second"}).json()[
-        "project_id"
-    ]
+    second_id = post(
+        admin,
+        BASE + "projects",
+        {**payload, "idempotency_key": "second", "project_name": "测试项目-second"},
+    ).json()["project_id"]
     with CaptureQueriesContext(connection) as queries:
         response = pm.get(BASE + "projects")
     assert response.status_code == 200
@@ -458,6 +460,7 @@ def test_overview_status_filters_preserve_scope_counts_and_pagination(admin, set
     owned = Project.objects.get(pk=created["project_id"])
     owned.pk = None
     owned.project_code = "OVERVIEW-OTHER"
+    owned.project_name = "其他项目"
     owned.pm = other_person
     owned.status = "TRIAL"
     owned.save()
@@ -730,7 +733,12 @@ def test_project_master_filters_before_count_and_pagination(admin, setup_project
     second = post(
         admin,
         BASE + "projects",
-        {**payload, "pm_id": other_person.pk, "idempotency_key": "filter-second"},
+        {
+            **payload,
+            "pm_id": other_person.pk,
+            "idempotency_key": "filter-second",
+            "project_name": "测试项目-filter-second",
+        },
     ).json()
     Project.objects.filter(pk=first["project_id"]).update(
         project_name="甲项目",
@@ -799,6 +807,7 @@ def test_project_master_filter_options_only_include_visible_projects(admin, setu
             "requirement_id": other_requirement["id"],
             "pm_id": other_person.pk,
             "idempotency_key": "options-second",
+            "project_name": "测试项目-options-second",
         },
     ).json()
     Project.objects.filter(pk=first["project_id"]).update(risk_level="高")
@@ -859,6 +868,7 @@ def test_children_do_not_inherit_scope_and_parent_cannot_be_voided(admin, setup_
         {
             **payload,
             "idempotency_key": "child",
+            "project_name": "测试项目-child",
             "parent_id": parent["project_id"],
         },
     ).json()
@@ -973,7 +983,11 @@ def test_other_projects_typed_trial_does_not_block_void(admin, setup_project):
 
     _, _, _, payload = setup_project
     first = post(admin, BASE + "projects", payload).json()
-    other = post(admin, BASE + "projects", {**payload, "idempotency_key": "other-trial"}).json()
+    other = post(
+        admin,
+        BASE + "projects",
+        {**payload, "idempotency_key": "other-trial", "project_name": "测试项目-other-trial"},
+    ).json()
     ProjectTrial.objects.create(project_id=other["project_id"])
     response = post(
         admin,
@@ -992,7 +1006,12 @@ def test_child_pm_history_masks_parent_id(admin, setup_project):
     child = post(
         admin,
         BASE + "projects",
-        {**payload, "idempotency_key": "child-history", "parent_id": parent["project_id"]},
+        {
+            **payload,
+            "idempotency_key": "child-history",
+            "project_name": "测试项目-child-history",
+            "parent_id": parent["project_id"],
+        },
     ).json()
     history = pm.get(BASE + f"projects/{child['project_id']}/history").json()
     assert history["application"]["snapshot"]["parent_id"] is None
@@ -1140,7 +1159,11 @@ def test_customer_update_keeps_prefix_and_legacy_project_collision_is_skipped(
         ).status_code
         == 200
     )
-    next_project = post(admin, BASE + "projects", {**payload, "idempotency_key": "next"}).json()
+    next_project = post(
+        admin,
+        BASE + "projects",
+        {**payload, "idempotency_key": "next", "project_name": "测试项目-next"},
+    ).json()
     assert next_project["project_code"] == "AC202701010003"
     assert (
         admin.get(BASE + f"projects/{project['project_id']}").json()["project_code"]

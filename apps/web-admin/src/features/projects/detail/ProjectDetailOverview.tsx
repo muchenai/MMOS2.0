@@ -9,7 +9,7 @@ import { ProjectDetailFields } from "./ProjectDetailFields";
 import { canUseObjectAction } from "../permissions";
 import { ProjectGroupResult } from '../../project-groups/ProjectGroupResult';
 
-export function ProjectDetailOverview({ project, capabilities, navigate, onDenied, manageAll }: { project: Project; capabilities?: Capabilities; navigate: (path: string) => void; onDenied: (error: Error) => void; manageAll: boolean }) {
+export function ProjectDetailOverview({ project, capabilities, navigate, onDenied, manageAll, initialCategory }: { project: Project; capabilities?: Capabilities; navigate: (path: string) => void; onDenied: (error: Error) => void; manageAll: boolean; initialCategory?: string }) {
   const [configKeys, setConfigKeys] = useState<string[]>([]);
   const sourcePath = manageAll && project.requirement_id != null ? `/requirements/${project.requirement_id}` : `/projects/${project.project_id}/history`;
   const relatedContent =
@@ -25,5 +25,6 @@ export function ProjectDetailOverview({ project, capabilities, navigate, onDenie
         { key: "output", label: "产出数据配置", children: <ProjectOutputConfig projectId={project.project_id} /> },
       ]} />
     </section>;
-  return <ProjectDetailFields project={project} navigate={navigate} sourcePath={sourcePath} manageAll={manageAll} onDenied={onDenied} relatedContent={relatedContent} />;
+  const visibleProject = { ...project, signing_summary: canUseObjectAction(capabilities, "annotation.view_quotation", Boolean(project.signing_summary)) ? project.signing_summary : null };
+  return <ProjectDetailFields project={visibleProject} initialCategory={initialCategory} navigate={navigate} sourcePath={sourcePath} manageAll={manageAll} onDenied={onDenied} relatedContent={relatedContent} />;
 }

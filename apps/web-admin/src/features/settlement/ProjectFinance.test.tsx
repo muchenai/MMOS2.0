@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fillDateInput } from "../../test/dateInput";
 import { beforeEach, expect, it, vi } from "vitest";
 import { ProjectFinance } from "./ProjectFinance";
 import { FinanceEditor } from "./FinanceEditor";
@@ -29,7 +30,7 @@ it("locks receipt project and submits that project without requesting the projec
   expect(screen.getByLabelText("项目")).toHaveAttribute("readonly");
   expect(screen.getByLabelText("项目")).toHaveValue("7");
   fireEvent.change(screen.getByLabelText("收款流水号"), { target: { value: "R7" } });
-  fireEvent.change(screen.getByLabelText("收款日期"), { target: { value: "2026-09-30" } });
+  fillDateInput(screen.getByLabelText("收款日期"), "2026-09-30");
   fireEvent.change(screen.getByLabelText("收款金额（CNY）"), { target: { value: "10.00" } });
   fireEvent.change(screen.getByLabelText("凭证链接"), { target: { value: "https://example.com/proof" } });
   fireEvent.click(screen.getByRole("button", { name: "保 存" }));
@@ -52,14 +53,14 @@ it("locks invoice project for both allocation candidates and the submitted invoi
   fireEvent.click(screen.getByText("登记发票"));
   expect(screen.getByLabelText("项目")).toHaveAttribute("readonly");
   fireEvent.change(screen.getByLabelText("发票号码"), { target: { value: "INV7" } });
-  fireEvent.change(screen.getByLabelText("开票日期"), { target: { value: "2026-09-30" } });
+  fillDateInput(screen.getByLabelText("开票日期"), "2026-09-30");
   fireEvent.change(screen.getByLabelText("发票金额（CNY）"), { target: { value: "10.00" } });
   fireEvent.change(screen.getByLabelText("凭证链接"), { target: { value: "https://example.com/proof" } });
   fireEvent.click(screen.getByText("添加分配"));
   fireEvent.mouseDown(await screen.findByRole("combobox", { name: "验收批次" }));
   fireEvent.click(await screen.findByText("第 1 批 · 首批 · CNY 10.00"));
   fireEvent.change(screen.getByLabelText("本次分配金额（CNY）"), { target: { value: "10.00" } });
-  fireEvent.change(screen.getByLabelText("到期日"), { target: { value: "2026-10-31" } });
+  fillDateInput(screen.getByLabelText("到期日"), "2026-10-31");
   fireEvent.click(screen.getByRole("button", { name: "保 存" }));
   await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/invoices"), expect.objectContaining({ body: expect.objectContaining({ project_id: 7, allocations: [{ batch_id: 20, amount: "10.00", due_date: "2026-10-31" }] }) })));
   expect(get).toHaveBeenCalledWith(expect.stringContaining("/invoice-options"), expect.objectContaining({ params: { query: expect.objectContaining({ project_id: 7 }) } }));

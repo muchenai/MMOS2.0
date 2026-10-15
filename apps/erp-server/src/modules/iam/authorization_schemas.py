@@ -40,6 +40,16 @@ class AuthorizationSave(AuthorizationChange):
     preview_token: str
 
 
+class AuthorizationDelete(StrictSchema):
+    kind: Literal["binding", "exception"]
+    id: PositiveId
+    reason: str = Field(min_length=1, max_length=1000)
+
+
+class AuthorizationDeleteSave(AuthorizationDelete):
+    preview_token: str
+
+
 class AuthorizationCatalogItem(Schema):
     code: str
     name: str

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Button, Form } from "antd";
 import { expect, it, vi } from "vitest";
 import { FieldDetails, FieldInputs } from "./Fields";
@@ -8,6 +8,23 @@ import {
   requirementGroups,
 } from "./fieldDefinitions";
 import { ApiError, errorText } from "./api";
+import { fillDateInput } from "../../test/dateInput";
+
+it("keeps a requirement deadline in Beijing time while editing and clearing", async () => {
+  const submit = vi.fn();
+  render(<Form initialValues={{ expires_at: "2026-10-14T02:30:00Z" }} onFinish={submit}>
+    <FieldInputs fields={[{ name: "expires_at", label: "需求截止时间", kind: "datetime" }]} />
+    <Button htmlType="submit">保存截止时间</Button>
+  </Form>);
+  const input = screen.getByLabelText("需求截止时间");
+  expect(input).toHaveValue("2026-10-14 10:30");
+  fillDateInput(input, "2026-10-15 11:45");
+  fireEvent.click(screen.getByRole("button", { name: "保存截止时间" }));
+  await waitFor(() => expect(submit).toHaveBeenCalledWith({ expires_at: "2026-10-15T11:45:00+08:00" }));
+  fireEvent.click(within(input.closest(".ant-picker")!).getByRole("button", { name: /清除|Clear/ }));
+  fireEvent.click(screen.getByRole("button", { name: "保存截止时间" }));
+  await waitFor(() => expect(submit).toHaveBeenLastCalledWith({ expires_at: null }));
+});
 
 it("keeps project lifecycle labels separate from master-data status labels", () => {
   expect(projectStatusLabel("WAITING_TRIAL")).toBe("待试标");
@@ -17,7 +34,7 @@ it("keeps project lifecycle labels separate from master-data status labels", () 
   expect(masterDataStatusLabel("WAITING_TRIAL")).toBe("未知状态");
 });
 
-it("shows colored business categories and security labels without implying access control", () => {
+it("shows business categories and security labels without implying access control", () => {
   render(<FieldDetails fields={[{ name: "business_type", label: "业务类型" }, { name: "confidentiality_level", label: "密级标记" }]} values={{ business_type: "语音标注", confidentiality_level: "L2" }} />);
   expect(screen.getByText("语音标注").closest(".erp-value-tag")).not.toBeNull();
   expect(screen.getByText("L2").closest(".erp-value-tag")).not.toBeNull();
@@ -73,6 +90,23 @@ it("uses real boolean and null values for optional personnel requirements", asyn
       resource_start_date: null,
     }),
   );
+});
+
+it("selects a resource date from the whole field and submits only the calendar date", async () => {
+  const submit = vi.fn();
+  render(<Form initialValues={{ resource_start_date: "2026-10-01" }} onFinish={submit}>
+    <FieldInputs fields={[{ name: "resource_start_date", label: "资源开始日期", kind: "date" }]} />
+    <Button htmlType="submit">保存日期</Button>
+  </Form>);
+  const input = screen.getByLabelText("资源开始日期");
+  fireEvent.click(input.closest(".ant-picker") ?? input);
+  expect(await screen.findByText("今天")).toBeInTheDocument();
+  fireEvent.click(screen.getByTitle("2026-10-20"));
+  fireEvent.click(screen.getByRole("button", { name: "保存日期" }));
+  await waitFor(() => expect(submit).toHaveBeenCalledWith({ resource_start_date: "2026-10-20" }));
+  fireEvent.click(within(input.closest(".ant-picker")!).getByRole("button", { name: /清除|Clear/ }));
+  fireEvent.click(screen.getByRole("button", { name: "保存日期" }));
+  await waitFor(() => expect(submit).toHaveBeenLastCalledWith({ resource_start_date: null }));
 });
 
 it("only renders HTTP(S) document links with isolated opener", () => {

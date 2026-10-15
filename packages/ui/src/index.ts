@@ -1,4 +1,5 @@
 export { AppShell } from "./layout/AppShell";
+export { DateInput, DatePicker, DateRangePicker } from "./forms/DateInputs";
 export type { NavigationItem } from "./layout/AppShell";
 export type { AppBreadcrumbItem } from "./layout/AppBreadcrumbs";
 export { PageState } from "./feedback/PageState";
@@ -10,6 +11,7 @@ export {
   ObjectDetailPage,
 } from "./pages/PageTemplates";
 export { enterpriseTheme } from "./theme/tokens";
+export { ReviewWorkspace } from "./pages/ReviewWorkspace";
 export { ValueTag } from "./data/ValueTag";
 export { ProjectNameCell } from "./data/ProjectNameCell";
 export { clickableRow } from "./data/clickableRow";

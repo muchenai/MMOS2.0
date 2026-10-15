@@ -87,15 +87,61 @@ it("keeps migration source rows read-only while live records remain editable", a
   get.mockResolvedValue(ok({ ...base, exceptions: [{ ...record, is_legacy_source: true }, { ...record, id: 2 }], people: [{ id: 1, name: "员工", status: "ACTIVE", employee_no: "E1", department_id: null, parent_id: null }] }));
   render(<AppProviders><PermissionManagementPage canManage permissionsMode="GRANULAR" /></AppProviders>);
   fireEvent.click(await screen.findByRole("tab", { name: "授权管理" }));
-  expect(screen.getByText("只读迁移来源")).toBeInTheDocument();
+  expect(screen.queryByText("历史来源只读")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /展开授权明细/ }));
   expect(screen.getAllByRole("button", { name: "管理授权" })).toHaveLength(1);
+  fireEvent.click(screen.getByRole("tab", { name: /历史迁移来源/ }));
+  fireEvent.click(screen.getByRole("button", { name: /展开授权明细/ }));
+  expect(screen.getByText("历史来源只读")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "管理授权" })).not.toBeInTheDocument();
   expect(screen.getByText(/当前环境：GRANULAR/)).toBeInTheDocument();
+});
+
+it("preserves second-precision authorization instants and invalidates preview when cleared", async () => {
+  get.mockResolvedValue(ok([]));
+  render(<AppProviders><PermissionEditor initial={{ ...record, reason: "限时授权", valid_from: "2026-10-14T02:30:45Z", valid_until: "2026-10-15T02:30:45Z" }} data={base} onClose={vi.fn()} onSaved={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "预览影响" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/iam/authorization/preview", expect.objectContaining({ body: expect.objectContaining({ valid_from: "2026-10-14T02:30:45Z", valid_until: "2026-10-15T02:30:45Z" }) })));
+  expect(await screen.findByRole("button", { name: "确认保存配置" })).toBeEnabled();
+  const input = screen.getByLabelText("生效时间");
+  fireEvent.click(within(input.closest(".ant-picker")!).getByRole("button", { name: /清除|Clear/ }));
+  expect(screen.getByRole("button", { name: "确认保存配置" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "预览影响" }));
+  await waitFor(() => expect(post).toHaveBeenLastCalledWith("/api/v1/iam/authorization/preview", expect.objectContaining({ body: expect.objectContaining({ valid_from: null, valid_until: "2026-10-15T02:30:45Z" }) })));
+});
+it("groups matching targets without merging descendant coverage or different object IDs", async () => {
+  const binding = { ...record, kind: "binding", role_id: 1, target_type: "department", person_id: null, department_id: 2 };
+  get.mockResolvedValue(ok({ ...base,
+    roles: [{ id: 1, name: "PMO", description: "", is_active: true, permission_codes: [], version: 1 }],
+    departments: [2, 3].map(id => ({ id, name: "PMO经营治理办公室", status: "ACTIVE", parent_id: null })),
+    bindings: [binding, { ...binding, id: 2, is_active: false, reason: "独立有效期", valid_until: "2026-12-31T00:00:00Z" },
+      { ...binding, id: 3, include_descendants: true }, { ...binding, id: 4, department_id: 3 }],
+  }));
+  render(<AppProviders><PermissionManagementPage canManage /></AppProviders>);
+  fireEvent.click(await screen.findByRole("tab", { name: "授权管理" }));
+  expect(screen.getAllByRole("button", { name: /展开授权明细/ })).toHaveLength(3);
+  expect(screen.getByText("2 条记录")).toBeInTheDocument();
+  fireEvent.click(screen.getAllByRole("button", { name: /展开授权明细/ })[0]);
+  expect(screen.getAllByRole("button", { name: "管理授权" })).toHaveLength(2);
+  expect(screen.getByText("独立有效期")).toBeInTheDocument();
+  expect(screen.getByText(/2026-12-31/)).toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
+});
+it("keeps person grants and denies in separate read-only groups", async () => {
+  get.mockResolvedValue(ok({ ...base, exceptions: [record, { ...record, id: 2, effect: "deny" }] }));
+  render(<AppProviders><PermissionManagementPage canManage={false} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("tab", { name: "授权管理" }));
+  expect(screen.getAllByRole("button", { name: /展开授权明细/ })).toHaveLength(2);
+  fireEvent.click(screen.getAllByRole("button", { name: /展开授权明细/ })[0]);
+  expect(screen.queryByRole("button", { name: "管理授权" })).not.toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
 });
 it("does not send output flags in preview or save for a live authorization record", async () => {
   const people = [{ id: 1, name: "员工", status: "ACTIVE", employee_no: "E1", department_id: null, parent_id: null }];
   get.mockImplementation(async (path: string) => ok(path.endsWith("/people-options") ? people : { ...base, exceptions: [record], catalog: [{ code: "annotation.view_project", name: "查看项目", module: "annotation", object: "project", action: "view", integration_status: "integrated", deprecated: false, supported_scopes: ["self", "all"] }], people }));
   render(<AppProviders><PermissionManagementPage canManage /></AppProviders>);
   fireEvent.click(await screen.findByRole("tab", { name: "授权管理" }));
+  fireEvent.click(screen.getByRole("button", { name: /展开授权明细/ }));
   fireEvent.click(screen.getByRole("button", { name: "管理授权" }));
   const editor = within(await screen.findByRole("dialog"));
   expect(editor.getByText("人员例外配置", { exact: true })).toBeInTheDocument();
@@ -251,4 +297,61 @@ it("closes an open role editor when management permission is revoked", async () 
   view.rerender(<AppProviders><PermissionManagementPage canManage={false} /></AppProviders>);
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(post).not.toHaveBeenCalled();
+});
+
+it("deletes only the expanded current record, refreshes and keeps the authorization tab", async () => {
+  get.mockImplementation(async (path: string) => ok(path.endsWith("/state") ? { ...base, exceptions: [record] } : { count: 0, items: [] }));
+  render(<AppProviders><PermissionManagementPage canManage /></AppProviders>);
+  fireEvent.click(await screen.findByRole("tab", { name: "授权管理" }));
+  expect(screen.queryByRole("button", { name: "删除授权" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /展开授权明细/ }));
+  fireEvent.click(screen.getByRole("button", { name: "删除授权" }));
+  expect(screen.getByRole("button", { name: "确认撤销并归档" })).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("删除原因"), { target: { value: "清理测试授权" } });
+  fireEvent.click(screen.getByRole("button", { name: "预览删除影响" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "确认撤销并归档" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "确认撤销并归档" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(post.mock.calls).toEqual([
+    ["/api/v1/iam/authorization/delete-preview", { body: { kind: "exception", id: 1, reason: "清理测试授权" } }],
+    ["/api/v1/iam/authorization/delete", { body: { kind: "exception", id: 1, reason: "清理测试授权", preview_token: "token" } }],
+  ]);
+  expect(await screen.findByRole("tab", { name: "授权管理" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByText("授权已撤销并永久归档")).toBeInTheDocument();
+  expect(get.mock.calls.filter(([path]) => path.endsWith("/state"))).toHaveLength(2);
+});
+
+it("closes a deletion dialog when management permission is revoked", async () => {
+  get.mockResolvedValue(ok({ ...base, exceptions: [record] }));
+  const view = render(<AppProviders><PermissionManagementPage canManage /></AppProviders>);
+  fireEvent.click(await screen.findByRole("tab", { name: "授权管理" }));
+  fireEvent.click(screen.getByRole("button", { name: /展开授权明细/ }));
+  fireEvent.click(screen.getByRole("button", { name: "删除授权" }));
+  view.rerender(<AppProviders><PermissionManagementPage canManage={false} /></AppProviders>);
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(screen.queryByRole("button", { name: "删除授权" })).not.toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
+});
+
+it("pages read-only deleted snapshots and opens the original configuration", async () => {
+  get.mockResolvedValue(ok({ count: 51, items: [{ id: 8, action: "authorization.deleted", actor_name: "管理员", object_id: "1", reason: "清理测试授权", created_at: "2026-10-14T10:00:00Z", before: { configuration: { kind: "exception", id: 1, reason: "原始原因" } }, after: { configuration: { archived: true } }, person_names: {} }] }));
+  const onEvent = vi.fn();
+  render(<AppProviders><AuthorizationHistory kind="archives" onEvent={onEvent} /></AppProviders>);
+  expect(await screen.findByText("清理测试授权")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "删除授权" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "原始配置" }));
+  expect(onEvent.mock.calls[0][0].before.configuration.reason).toBe("原始原因");
+  fireEvent.click(screen.getByTitle("2"));
+  await waitFor(() => expect(get).toHaveBeenCalledWith("/api/v1/iam/authorization/archives", expect.objectContaining({ params: { query: { search: "", offset: 50, limit: 50 } } })));
+});
+
+it("retains original person IDs in archived configuration detail", async () => {
+  get.mockImplementation(async (path: string) => ok(path.endsWith("/state") ? base : { count: 1, items: [{ id: 8, action: "authorization.deleted", actor_name: "管理员", object_id: "12", reason: "清理", created_at: "2026-10-14T10:00:00Z", before: { configuration: { kind: "exception", id: 12, person_id: 4, scopes: [{ id: 88, person_ids: [4], effect: "deny", reason: "范围原因" }] } }, after: { configuration: { archived: true } }, person_names: { "4": "员工甲" } }] }));
+  render(<AppProviders><PermissionManagementPage canManage={false} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("tab", { name: "已删除授权" }));
+  fireEvent.click(await screen.findByRole("button", { name: "原始配置" }));
+  const dialog = within(screen.getByRole("dialog"));
+  expect(dialog.getByText(/"person_id": 4/)).toBeInTheDocument();
+  expect(dialog.getByText(/"id": 88/)).toBeInTheDocument();
+  expect(dialog.queryByRole("button", { name: "删除授权" })).not.toBeInTheDocument();
 });

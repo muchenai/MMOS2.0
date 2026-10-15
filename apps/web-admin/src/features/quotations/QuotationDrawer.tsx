@@ -14,6 +14,7 @@ import { refreshTodos } from "../todos/api";
 import { quotationApi, type Quote } from "./api";
 import { QuotationForm } from "./QuotationForm";
 import { QuotationActions } from "./QuotationActions";
+import { QuotationSigningDetails } from "./QuotationSigningDetails";
 import { CommercialDetail } from "@mmos/ui";
 
 const actionLabels: Record<string, string> = { CREATE: "创建报价", EDIT: "修改草稿", SUBMIT: "提交报价", APPROVE: "通过报价", RETURN: "退回报价" };
@@ -40,6 +41,7 @@ export function QuotationReadOnly({ quote, compact = false }: { quote: Quote; co
         <div><h2>理论利润测算表</h2>{safeLink(quote.profit_url) ? <Typography.Link href={quote.profit_url} target="_blank" rel="noopener noreferrer">查看测算表</Typography.Link> : quote.profit_file_id ? <Typography.Link href={`/api/v1/integrations/files/${quote.profit_file_id}/download`} target="_blank" rel="noopener noreferrer">已关联附件 #{quote.profit_file_id}</Typography.Link> : "—"}</div>
       </div>
     </section>
+    <QuotationSigningDetails quote={quote} />
     {!compact && <section className="stage-detail-section"><h2>处理记录</h2><QuotationEvents quote={quote} /></section>}
   </div>;
 }
@@ -67,11 +69,10 @@ function Content({ projectId, onChanged }: { projectId: number; onChanged: () =>
   const content = <>
     {canWrite && (!quote || editing || quote.status === "DRAFT")
       ? <section className="stage-detail-section"><h2>报价内容</h2><QuotationForm key={`${quote?.quote_id ?? "new"}-${quote?.version ?? 0}`} context={context} onChanged={changed} onDenied={state.deny} onCancel={quote && quote.status !== "DRAFT" ? () => setEditing(false) : undefined} /></section>
-      : quote ? <section className="stage-detail-section">
+      : quote ? <div className={quote.capabilities.can_review ? "quotation-review-workspace" : undefined}><section className="stage-detail-section">
         <h2>当前报价</h2><QuotationReadOnly quote={quote} compact />
-        <QuotationActions quote={quote} onChanged={changed} onDenied={state.deny} />
         {quote.status === "SUCCEEDED" && project.status === "ESTABLISHED" && <ProjectLifecycle projectId={projectId} projectVersion={project.version} executionPlan={project.execution_plan} actions={project.lifecycle_actions as Schema["DeliveryAction"]["action"][]} onChanged={changed} onDenied={state.deny} />}
-      </section> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无报价内容" />}
+      </section><QuotationActions key={`${quote.quote_id}-${quote.version}`} quote={quote} onChanged={changed} onDenied={state.deny} /></div> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无报价内容" />}
   </>;
   const history = <section className="stage-detail-section">
     <Table<Schema["QuotationHistoryOut"]> size="small" rowKey="id" pagination={false} scroll={{ x: 600 }} dataSource={context.history} columns={[
@@ -96,7 +97,7 @@ function Content({ projectId, onChanged }: { projectId: number; onChanged: () =>
       </dl>
       <div className="quotation-detail-reference"><span>报价标识：<span>{quote?.quote_id ?? "提交后生成"}</span></span>{quote?.submitted_at && <span>提交时间：{formatDateTime(quote.submitted_at)}</span>}</div>
     </section>
-    {context.blocked_reason && <Alert type="info" showIcon title={context.blocked_reason} />}
+    {context.blocked_reason && (!quote || ["DRAFT", "RETURNED"].includes(quote.status)) && <Alert type="info" showIcon title={context.blocked_reason} />}
     <section className="stage-detail-tabs" aria-label="报价资料">
       <Tabs activeKey={activeTab} onChange={setActiveTab} tabBarGutter={16} items={[
         { key: "content", label: "报价内容", children: content },
@@ -121,4 +122,15 @@ export function QuotationDrawer({ projectId, onClose, onChanged }: { projectId: 
 
 export function QuotationDetailPage({ projectId, onClose }: { projectId: number; onClose: () => void }) {
   return <div className="quotation-detail-page"><CommercialDetail title="项目报价" onBack={onClose}><Content key={projectId} projectId={projectId} onChanged={() => {}} /></CommercialDetail></div>;
+}
+
+export function QuotationHistoryPage({ projectId, quoteId, onClose }: { projectId: number; quoteId: number; onClose: () => void }) {
+  const state = useResource(useCallback(async (signal: AbortSignal) => {
+    const quote = await quotationApi.detail(quoteId, signal);
+    if (quote.project_id !== projectId) throw new ApiError(404, "报价与项目不匹配");
+    return quote;
+  }, [projectId, quoteId]), { refreshOnPermissionsChanged: true });
+  return <div className="quotation-detail-page"><CommercialDetail title="历史报价" onBack={onClose}>
+    {state.data ? <><Typography.Title level={3}>{state.data.source.project_name}</Typography.Title><QuotationReadOnly quote={state.data} /></> : <ResourceState error={state.error} reload={state.reload} />}
+  </CommercialDetail></div>;
 }

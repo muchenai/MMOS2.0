@@ -69,7 +69,7 @@ it("shows the requested project master columns, current phase and sticky identif
   await screen.findByText("语音项目");
 
   expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
-    "项目编号", "项目名称", "客户", "PM", "任务类型", "项目状态", "密级",
+    "项目编号", "项目名称", "客户", "PM", "任务类型", "项目状态", "签单情况", "密级",
     "风险等级", "起始日期", "结束日期", "项目阶段", "验收进度", "开票进度", "回款进度", "逾期未收（元）",
   ]);
   expect(screen.getByRole("columnheader", { name: "项目编号" })).toHaveClass("ant-table-cell-fix-start");

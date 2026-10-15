@@ -103,6 +103,7 @@ test("staged acceptance keeps delivery independent from invoices and receipts un
     const dialog = pmoPage.getByRole("dialog");
     await dialog.getByLabel("客户确认凭证链接", { exact: true }).fill("https://example.com/customer-batch1");
     await dialog.getByLabel("客户确认日期", { exact: true }).fill(today);
+    await dialog.getByLabel("客户确认日期", { exact: true }).press("Enter");
     const confirmed = await mutationAndRefresh<
       { acceptance_id: number; status: string }, { items: { acceptance_id: number; status: string }[] }
     >(pmoPage, "staged confirm", `${base}acceptances/${first.acceptance_id}/confirm`, listRequest.url(), () => dialog.getByRole("button", { name: /^确\s*认$/ }).click());
@@ -218,6 +219,7 @@ test("ordinary explicit historical finance source retains real receipt entry whi
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("收款流水号", { exact: true }).fill(`SOURCE-${suffix}`);
     await dialog.getByLabel("收款日期", { exact: true }).fill(date);
+    await dialog.getByLabel("收款日期", { exact: true }).press("Enter");
     await dialog.getByLabel("收款金额（CNY）", { exact: true }).fill("10.00");
     await dialog.getByLabel("凭证链接", { exact: true }).fill("https://example.com/test-proof");
     const posted = page.waitForResponse(response => response.url().endsWith(`${base}settlement/receipts`) && response.request().method() === "POST");

@@ -2,6 +2,7 @@
 
 from django.db import models
 
+from ..project_names import project_name_key
 from ..project_status import PROJECT_STATUS_VALUES, ProjectStatus
 
 
@@ -99,6 +100,9 @@ class Project(models.Model):
             ("close_project", "结项"),
         ]
         constraints = [
+            models.UniqueConstraint(
+                project_name_key("project_name"), name="project_name_normalized_uq"
+            ),
             models.CheckConstraint(
                 condition=models.Q(commercial_workflow_version__in=[1, 2]),
                 name="project_commercial_workflow_valid",

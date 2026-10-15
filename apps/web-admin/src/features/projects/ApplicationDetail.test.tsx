@@ -1,5 +1,5 @@
 import { applicationFixture } from "../../test/fixtures";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { ApplicationDetail } from "./ApplicationDetail";
 import { PERMISSIONS_CHANGED_EVENT } from "./permissions";
@@ -74,6 +74,67 @@ it("returns from the application detail to the three-stage application page", as
   fireEvent.click(await screen.findByRole("button", { name: "返回立项申请" }));
 
   expect(navigate).toHaveBeenCalledWith("/applications");
+});
+
+it("opens the start-date calendar from the field body and saves a date-only string", async () => {
+  get.mockImplementation((path: string) => Promise.resolve({
+    data: path.includes("/options/")
+      ? { count: 1, items: [{ id: 5, label: "C5 · 来源客户" }] }
+      : { ...application, snapshot: { ...application.snapshot, start_date: "2026-10-01" } },
+    response: new Response(),
+  }));
+  render(<ApplicationDetail id={9} navigate={vi.fn()} />);
+  const input = await screen.findByLabelText("起始日期");
+  expect(input).toHaveValue("2026-10-01");
+  fireEvent.click(input.closest(".ant-picker") ?? input);
+  // jsdom has no popup geometry; real visibility is covered by Playwright.
+  expect(await screen.findByText("今天")).toBeInTheDocument();
+  fireEvent.click(screen.getByTitle("2026-10-20"));
+  expect(input).toHaveValue("2026-10-20");
+  fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+  await waitFor(() => expect(patch).toHaveBeenCalledWith(
+    "/api/v1/annotation-projects/applications/{application_id}",
+    expect.objectContaining({ body: expect.objectContaining({ start_date: "2026-10-20" }) }),
+  ));
+  expect(post).not.toHaveBeenCalled();
+});
+
+it("clears a selected start date as null and still requires it for submission", async () => {
+  get.mockImplementation((path: string) => Promise.resolve({
+    data: path.includes("/options/")
+      ? { count: 1, items: [{ id: 5, label: "C5 · 来源客户" }] }
+      : { ...application, snapshot: { ...application.snapshot, start_date: "2026-10-01" } },
+    response: new Response(),
+  }));
+  render(<ApplicationDetail id={9} navigate={vi.fn()} />);
+  const input = await screen.findByLabelText("起始日期");
+  const clear = within(input.closest(".ant-picker")!).getByRole("button", { name: /清除|Clear/ });
+  fireEvent.mouseDown(clear);
+  fireEvent.click(clear);
+  fireEvent.click(screen.getByRole("button", { name: "提交审核" }));
+  expect(await screen.findByText("请选择起始日期")).toBeInTheDocument();
+  expect(patch).not.toHaveBeenCalled();
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+  await waitFor(() => expect(patch).toHaveBeenCalledWith(
+    "/api/v1/annotation-projects/applications/{application_id}",
+    expect.objectContaining({ body: expect.objectContaining({ start_date: null }) }),
+  ));
+});
+
+it("does not open a calendar or permit date edits on a noneditable application", async () => {
+  get.mockResolvedValue({ data: {
+    ...application, can_edit: false, can_submit: false,
+    snapshot: { ...application.snapshot, start_date: "2026-10-01" },
+  }, response: new Response() });
+  render(<ApplicationDetail id={9} navigate={vi.fn()} />);
+  const input = await screen.findByLabelText("起始日期");
+  expect(input).toBeDisabled();
+  expect(input).toHaveValue("2026-10-01");
+  fireEvent.click(input.closest(".ant-picker") ?? input);
+  expect(screen.queryByText("今天")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "保存草稿" })).not.toBeInTheDocument();
+  expect(patch).not.toHaveBeenCalled();
 });
 
 it("confirms force-only withdrawal of another initiator's application through the force route", async () => {
@@ -199,6 +260,8 @@ it("validates and saves incomplete granular drafts before asking the server for 
   expect(patch).not.toHaveBeenCalled();
   expect(post).not.toHaveBeenCalled();
   fireEvent.change(screen.getByLabelText("起始日期"), { target: { value: "2026-10-13" } });
+  fireEvent.keyDown(screen.getByLabelText("起始日期"), { key: "Enter", code: "Enter" });
+  fireEvent.blur(screen.getByLabelText("起始日期"));
   fireEvent.click(screen.getByRole("button", { name: "保存并继续" }));
   expect(await screen.findByRole("button", { name: "提交审核" })).toBeInTheDocument();
   expect(patch).toHaveBeenCalledExactlyOnceWith("/api/v1/annotation-projects/applications/{application_id}", expect.objectContaining({ body: expect.objectContaining({ start_date: "2026-10-13", version: 1 }) }));

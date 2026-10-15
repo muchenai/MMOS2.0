@@ -11,6 +11,7 @@ from modules.approval.services import (
 )
 from modules.audit.services import record_business_operation
 from modules.iam.services import business_permissions_enabled, project_has_permission
+from modules.integration.services import validate_file_reference
 from modules.organization.services import lock_structure_mutation
 
 from ..quotation_schemas import QuotationReview
@@ -50,10 +51,36 @@ def quotation_review(actor, quote_id, data, *, task_id=None):
     if not task or task.status != "PENDING" or (task_id is not None and task.pk != task_id):
         raise HttpError(409, "审批待办已更新")
     before = quote_snapshot(quote)
+    signing_fields = []
+    if payload["decision"] == "APPROVE":
+        quote.signing_required_at_review = project.customer.requires_quotation_signing
+        signing_fields = ["signing_required_at_review"]
+        if quote.signing_required_at_review:
+            if (
+                payload["signing_confirmation_result"] != "CONFIRMED"
+                or payload["signing_confirmed_at"] is None
+                or payload["signing_file_id"] is None
+            ):
+                raise HttpError(422, "该客户报价通过前须已确认签单、填写确认时间并上传签单凭证")
+            validate_file_reference(
+                actor, payload["signing_file_id"], project_id=project.pk, purpose="SIGNING"
+            )
+            signing_fields += [
+                "aidp_project_id",
+                "aidp_subproject_id",
+                "signing_confirmation_result",
+                "signing_confirmed_at",
+                "signing_file_id",
+            ]
+            for field in signing_fields[1:]:
+                value = payload[field]
+                if field in {"aidp_project_id", "aidp_subproject_id"}:
+                    value = value or ""
+                setattr(quote, field, value.strip() if isinstance(value, str) else value)
     quote.status = "SUCCEEDED" if payload["decision"] == "APPROVE" else "RETURNED"
     quote.version += 1
     quote.updated_by = actor
-    quote.save(update_fields=["status", "version", "updated_by", "updated_at"])
+    quote.save(update_fields=["status", "version", "updated_by", "updated_at", *signing_fields])
     now = timezone.now()
     record_business_review(
         approval_type="PROJECT_QUOTATION",

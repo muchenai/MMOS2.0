@@ -49,6 +49,7 @@ from .applications import (
 )
 from .creation import next_code, valid_pm
 from .project_group_events import capture_group_submission, event_snapshot, queue_group_event
+from .project_names import project_name_write, validate_project_name
 
 subproject_approved = Signal()
 
@@ -326,22 +327,24 @@ def _create(actor, row, customer, at):
     for name in fields:
         if fields[name] is None and name not in {"started_on", "risk_level"}:
             fields[name] = ""
-    project = Project.objects.create(
-        **fields,
-        project_name=snapshot["project_name"],
-        project_code=next_code(customer.project_prefix),
-        project_type="SUBPROJECT",
-        parent_id=row.parent_id,
-        customer=customer,
-        pm_id=row.responsible_pm_id,
-        status="OPERATING",
-        is_legacy=False,
-        commercial_workflow_version=2,
-        **{
-            role + "_id": snapshot.get(role + "_id")
-            for role in ("pa", "qa_lead", "deputy_pm", "mentor_pm")
-        },
-    )
+    name = validate_project_name(snapshot["project_name"])
+    with project_name_write():
+        project = Project.objects.create(
+            **fields,
+            project_name=name,
+            project_code=next_code(customer.project_prefix),
+            project_type="SUBPROJECT",
+            parent_id=row.parent_id,
+            customer=customer,
+            pm_id=row.responsible_pm_id,
+            status="OPERATING",
+            is_legacy=False,
+            commercial_workflow_version=2,
+            **{
+                role + "_id": snapshot.get(role + "_id")
+                for role in ("pa", "qa_lead", "deputy_pm", "mentor_pm")
+            },
+        )
     row.project = project
     ProjectStatusHistory.objects.create(
         project=project,

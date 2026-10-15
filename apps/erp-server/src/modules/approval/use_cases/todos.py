@@ -400,7 +400,20 @@ def review_todo(actor, task_id, data):
         return annotation_services.quotation_review(
             actor,
             detail["quote_id"],
-            {key: data[key] for key in ("version", "decision", "reason")},
+            {
+                key: data[key]
+                for key in (
+                    "version",
+                    "decision",
+                    "reason",
+                    "aidp_project_id",
+                    "aidp_subproject_id",
+                    "signing_confirmation_result",
+                    "signing_confirmed_at",
+                    "signing_file_id",
+                )
+                if key in data
+            },
             task_id=task_id,
         )
     if detail["type"] == "PROJECT_ACCEPTANCE":

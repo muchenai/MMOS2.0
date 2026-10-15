@@ -1,6 +1,8 @@
 import { outputBackfillFixture, outputJobFixture } from "../../test/outputFixtures";
 import { applicationFixture } from "../../test/fixtures";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { quotationFixture } from "../../test/quotationFixture";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fillDateInput } from "../../test/dateInput";
 import { beforeEach, expect, it, vi } from "vitest";
 import TodoPage from "./TodoPage";
 import type { Schema } from "../projects/api";
@@ -10,6 +12,44 @@ vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }))
 const task: Schema["TodoDetail"] = { id: 5, application_id: 9, type: "PROJECT_INITIATION", customer_name: "客户", initiator_name: "PM", initiator_department_name: "部门", title: "新立项", status: "PENDING", round: 1, initiator_id: 2, created_at: "2026-09-28T09:00:00Z", handled_at: null, can_review: true, submitted_snapshot: { project_name: "提交时名称", task_type: "标注" }, application: { ...applicationFixture, can_approve: true, can_return: true, id: 9, version: 3, snapshot: { project_name: "后来名称" }, review_history: [] } };
 const ok = (data: unknown) => ({ data, response: new Response() });
 beforeEach(() => { vi.resetAllMocks(); get.mockResolvedValue(ok(task)); post.mockResolvedValue(ok({})); });
+
+it("separates frozen quotation material from the decision without losing precise values", async () => {
+  get.mockResolvedValue(ok({ ...task, type: "PROJECT_QUOTATION", project_id: 12, quote_id: 21,
+    submitted_snapshot: { project_name: "报价提交名称", unit_price: "0.123456", project_plan: "第一阶段交付\n第二阶段复核", profit_file_id: 31 }, quotation: quotationFixture }));
+  render(<TodoPage path="/todos/5" navigate={vi.fn()} />);
+  const material = await screen.findByRole("region", { name: "本次提交资料" });
+  expect(within(material).getByText("0.123456")).toBeInTheDocument();
+  expect(within(material).getByText(/第一阶段交付/)).toHaveTextContent("第二阶段复核");
+  expect(within(material).getByText("已关联附件 #31")).toBeInTheDocument();
+  const decision = screen.getByRole("complementary", { name: "审核处理" });
+  expect(within(decision).getByLabelText("处理原因")).toBeInTheDocument();
+  expect(within(decision).getByRole("button", { name: "通过报价" })).toBeEnabled();
+  expect(within(material).queryByRole("button", { name: "通过报价" })).not.toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "处理记录" })).toBeInTheDocument();
+});
+
+it("places signing results recorded during approval in history, not submitted material", async () => {
+  get.mockResolvedValue(ok({ ...task, type: "PROJECT_QUOTATION", status: "APPROVED", can_review: false,
+    submitted_snapshot: { project_name: "提交报价", unit_price: "2.123456" },
+    quotation: { ...quotationFixture, signing_required_at_review: true, signing_confirmation_result: "CONFIRMED", signing_file_id: 73, signing_file_name: "审核签单凭证.pdf" } }));
+  render(<TodoPage path="/todos/5" navigate={vi.fn()} />);
+  const material = await screen.findByRole("region", { name: "本次提交资料" });
+  expect(within(material).queryByRole("region", { name: "签单审核记录" })).not.toBeInTheDocument();
+  const history = screen.getByRole("region", { name: "处理记录" });
+  expect(within(history).getByRole("region", { name: "签单审核记录" })).toBeInTheDocument();
+  expect(within(history).getByRole("link", { name: "审核签单凭证.pdf" })).toHaveAttribute("href", "/api/v1/integrations/files/73/download");
+  expect(post).not.toHaveBeenCalled();
+});
+
+it("keeps a read-only decision summary beside handled material without creating actions", async () => {
+  get.mockResolvedValue(ok({ ...task, status: "APPROVED", can_review: false, handled_at: "2026-10-14T01:00:00Z" }));
+  render(<TodoPage path="/todos/5" navigate={vi.fn()} />);
+  const decision = await screen.findByRole("complementary", { name: "审核处理" });
+  expect(within(decision).getByText("此待办当前不可处理，仅展示提交资料及处理记录。")).toBeInTheDocument();
+  expect(within(decision).queryByRole("textbox")).not.toBeInTheDocument();
+  expect(within(decision).queryByRole("button")).not.toBeInTheDocument();
+  expect(screen.getByText("提交时名称")).toBeInTheDocument();
+});
 
 it.each([true, false])("acceptance todo only offers its allowed decision (approve=%s)", async (approve) => {
   get.mockResolvedValue(ok({ ...task, type: "PROJECT_ACCEPTANCE", acceptance: { acceptance_id: 30, version: 4, title: "验收", amount: "0.00", revisions: [], can_approve: approve, can_return: !approve } }));
@@ -68,7 +108,7 @@ it("paginates each todo tab and opens its own detail route", async () => {
 });
 
 it("shows a quotation todo snapshot and reviews its quotation version", async () => {
-  get.mockResolvedValue(ok({ ...task, type: "PROJECT_QUOTATION", project_id: 12, quote_id: 21, submitted_snapshot: { project_name: "报价快照", pricing_method: "计件", unit_price: "2.123456", project_plan: "提交计划", theoretical_output: "预期产值描述", profit_url: "https://example.com/profit" }, quotation: { quote_id: 21, version: 7, project_id: 12, events: [] } }));
+  get.mockResolvedValue(ok({ ...task, type: "PROJECT_QUOTATION", project_id: 12, quote_id: 21, submitted_snapshot: { project_name: "报价快照", pricing_method: "计件", unit_price: "2.123456", project_plan: "提交计划", theoretical_output: "预期产值描述", profit_url: "https://example.com/profit" }, quotation: quotationFixture }));
   render(<TodoPage path="/todos/5" navigate={vi.fn()} />);
   expect(await screen.findByText("提交计划")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "通过报价" }));
@@ -76,18 +116,21 @@ it("shows a quotation todo snapshot and reviews its quotation version", async ()
 });
 
 it("shows a quotation snapshot attachment as a read-only association", async () => {
-  get.mockResolvedValue(ok({ ...task, type: "PROJECT_QUOTATION", project_id: 12, quote_id: 21, submitted_snapshot: { project_name: "报价快照", profit_url: "", profit_file_id: 31 }, quotation: { quote_id: 21, version: 7, project_id: 12, events: [] } }));
+  get.mockResolvedValue(ok({ ...task, type: "PROJECT_QUOTATION", project_id: 12, quote_id: 21, submitted_snapshot: { project_name: "报价快照", profit_url: "", profit_file_id: 31 }, quotation: quotationFixture }));
   render(<TodoPage path="/todos/5" navigate={vi.fn()} />);
   expect(await screen.findByText("已关联附件 #31")).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "查看测算表" })).not.toBeInTheDocument();
 });
 
-it("routes V2 acceptance approval through the unified todo", async () => {
+it.each([false, true])("routes V2 acceptance approval and date-only adjustments through the unified todo (adjust=%s)", async (adjust) => {
   get.mockResolvedValue(ok({ ...task, type: "PROJECT_ACCEPTANCE", project_id: 12, acceptance_id: 30, submitted_snapshot: { title: "十月验收", acceptance_no: "2610000001", amount: "0.00" }, acceptance: { acceptance_id: 30, version: 4, workflow_version: 2, revisions: [], period_start: "2026-10-01", period_end: "2026-10-07", evidence_file_id: 31, can_approve: true, can_return: true } }));
   render(<TodoPage path="/todos/5" navigate={vi.fn()} />);
   expect(await screen.findByText("2610000001")).toBeInTheDocument();
+  if (adjust) {
+    fillDateInput(screen.getByLabelText("审核调整结束日期"), "2026-10-09");
+  }
   fireEvent.click(screen.getByRole("button", { name: "通过验收" }));
-  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/approvals/todos/{task_id}/review", expect.objectContaining({ body: { version: 4, decision: "APPROVE", reason: "" } })));
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/approvals/todos/{task_id}/review", expect.objectContaining({ body: { version: 4, decision: "APPROVE", reason: "", ...(adjust ? { period_start: "2026-10-01", period_end: "2026-10-09" } : {}) } })));
 });
 
 it('reviews output backfill immutable dates without generic project access and requires return reason', async () => {

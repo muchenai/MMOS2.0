@@ -1,0 +1,25 @@
+.mmos-date-picker.ant-picker,
+.mmos-date-range-picker.ant-picker {
+  width: 100%;
+  min-width: 0;
+}
+
+@media (max-width: 767px) {
+  .mmos-calendar-popup {
+    /* Small screens may not have enough room above or below a range field. */
+    position: fixed !important;
+    inset: auto auto 12px 12px !important;
+    max-width: calc(100vw - 24px);
+  }
+  .mmos-calendar-popup .ant-picker-panel-container {
+    max-width: calc(100vw - 24px);
+    max-height: 65vh;
+    overflow: auto;
+  }
+  .mmos-date-range-popup .ant-picker-panels {
+    flex-direction: column;
+  }
+  .mmos-calendar-popup .ant-picker-datetime-panel {
+    flex-direction: column;
+  }
+}

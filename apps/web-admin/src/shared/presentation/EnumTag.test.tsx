@@ -4,6 +4,11 @@ import { EnumTag } from "./EnumTag";
 import { enumPresentation } from "./enumPresentation";
 
 describe("business value presentation", () => {
+  it("keeps ordinary categories quiet while approval states retain semantic color", () => {
+    render(<><EnumTag domain="businessType" value="语音标注" /><EnumTag domain="todo" value="PENDING" /></>);
+    expect(screen.getByText("语音标注").closest(".ant-tag")).toHaveClass("ant-tag-default");
+    expect(screen.getByText("待处理").closest(".ant-tag")).toHaveClass("ant-tag-warning");
+  });
   it('distinguishes pending execution, real success and partial failure in synchronization', () => {
     expect(enumPresentation('directoryBatch', 'CONFIRMED')).toMatchObject({ label: '已确认待执行', tone: 'attention' });
     expect(enumPresentation('directoryBatch', 'SUCCEEDED')).toMatchObject({ label: '全部成功', tone: 'success' });

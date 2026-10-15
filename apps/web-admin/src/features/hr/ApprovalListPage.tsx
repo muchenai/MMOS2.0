@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { EntityListPage, FilterPanel, SummaryCards, clickableRow } from '@mmos/ui';
+import { DateInput, EntityListPage, FilterPanel, SummaryCards, clickableRow } from '@mmos/ui';
 import { Alert, Input, Select, Table } from 'antd';
 import type { Schema } from '../projects/api';
 import { ResourceState } from '../projects/ResourceState';
@@ -44,8 +44,8 @@ export function ApprovalListPage({ navigate, personId, embedded = false }: { nav
     <Select aria-label="审批类型" placeholder="审批类型" allowClear style={{ minWidth: 140 }} options={typeOptions.map(value => ({ value, label: enumLabel('hrApprovalType', value) }))} onChange={approval_type => update({ approval_type })} />
     <Select aria-label="飞书审批状态" placeholder="飞书审批状态" allowClear style={{ minWidth: 150 }} options={feishuOptions.map(value => ({ value, label: enumLabel('feishuApproval', value) }))} onChange={feishu_status => update({ feishu_status })} />
     <Select aria-label="ERP同步状态" placeholder="ERP同步状态" allowClear style={{ minWidth: 150 }} options={erpOptions.map(value => ({ value, label: enumLabel('hrExecution', value) }))} onChange={erp_status => update({ erp_status })} />
-    <label>接收日期起<Input type="date" aria-label="接收日期起" value={query.received_from ?? ''} onChange={event => update({ received_from: event.target.value || undefined })} /></label>
-    <label>接收日期止<Input type="date" aria-label="接收日期止" value={query.received_to ?? ''} onChange={event => update({ received_to: event.target.value || undefined })} /></label>
+    <label>接收日期起<DateInput aria-label="接收日期起" value={query.received_from ?? ''} onChange={value => update({ received_from: value || undefined })} /></label>
+    <label>接收日期止<DateInput aria-label="接收日期止" value={query.received_to ?? ''} onChange={value => update({ received_to: value || undefined })} /></label>
   </FilterPanel>;
   const content = !state.data ? <ResourceState error={state.error} reload={state.reload} /> : <ApprovalTable data={state.data} navigate={navigate} page={(query.offset ?? 0) / 20 + 1} onPage={page => update({ offset: (page - 1) * 20 })} />;
   if (embedded) return <>{filters}{content}</>;

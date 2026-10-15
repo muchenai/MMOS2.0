@@ -4003,6 +4003,73 @@
         "title": "AuthorizationChange",
         "type": "object"
       },
+      "AuthorizationDelete": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "exclusiveMinimum": 0,
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "binding",
+              "exception"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "reason"
+        ],
+        "title": "AuthorizationDelete",
+        "type": "object"
+      },
+      "AuthorizationDeleteSave": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "exclusiveMinimum": 0,
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "binding",
+              "exception"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "preview_token": {
+            "title": "Preview Token",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "reason",
+          "preview_token"
+        ],
+        "title": "AuthorizationDeleteSave",
+        "type": "object"
+      },
       "AuthorizationEvent": {
         "properties": {
           "action": {
@@ -6298,6 +6365,11 @@
             ],
             "title": "Project Prefix"
           },
+          "requires_quotation_signing": {
+            "default": false,
+            "title": "Requires Quotation Signing",
+            "type": "boolean"
+          },
           "status": {
             "default": "ACTIVE",
             "enum": [
@@ -6322,6 +6394,17 @@
             "minLength": 1,
             "title": "Customer Name",
             "type": "string"
+          },
+          "requires_quotation_signing": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requires Quotation Signing"
           },
           "status": {
             "default": "ACTIVE",
@@ -6363,6 +6446,11 @@
               }
             ],
             "title": "Project Prefix"
+          },
+          "requires_quotation_signing": {
+            "default": false,
+            "title": "Requires Quotation Signing",
+            "type": "boolean"
           },
           "status": {
             "title": "Status",
@@ -11770,6 +11858,16 @@
             ],
             "title": "Risk Level"
           },
+          "signing_summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectSigningSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "stage_history": {
             "items": {
               "$ref": "#/components/schemas/ProjectStageHistory"
@@ -12208,6 +12306,116 @@
           "lifecycle_actions"
         ],
         "title": "ProjectSettlementSummary",
+        "type": "object"
+      },
+      "ProjectSigningSummary": {
+        "properties": {
+          "aidp_project_id": {
+            "title": "Aidp Project Id",
+            "type": "string"
+          },
+          "aidp_subproject_id": {
+            "title": "Aidp Subproject Id",
+            "type": "string"
+          },
+          "has_newer_quote": {
+            "title": "Has Newer Quote",
+            "type": "boolean"
+          },
+          "latest_quote_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Quote Status"
+          },
+          "quote_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote Id"
+          },
+          "quote_round": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote Round"
+          },
+          "signing_confirmation_result": {
+            "title": "Signing Confirmation Result",
+            "type": "string"
+          },
+          "signing_confirmed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing Confirmed At"
+          },
+          "signing_file_content_type": {
+            "title": "Signing File Content Type",
+            "type": "string"
+          },
+          "signing_file_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing File Id"
+          },
+          "signing_file_name": {
+            "title": "Signing File Name",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "CONFIRMED",
+              "PENDING",
+              "HISTORICAL",
+              "NOT_REQUIRED"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "quote_id",
+          "quote_round",
+          "latest_quote_status",
+          "has_newer_quote",
+          "aidp_project_id",
+          "aidp_subproject_id",
+          "signing_confirmation_result",
+          "signing_confirmed_at",
+          "signing_file_id",
+          "signing_file_name",
+          "signing_file_content_type"
+        ],
+        "title": "ProjectSigningSummary",
         "type": "object"
       },
       "ProjectStageHistory": {
@@ -12897,6 +13105,16 @@
       },
       "QuotationOut": {
         "properties": {
+          "aidp_project_id": {
+            "default": "",
+            "title": "Aidp Project Id",
+            "type": "string"
+          },
+          "aidp_subproject_id": {
+            "default": "",
+            "title": "Aidp Subproject Id",
+            "type": "string"
+          },
           "capabilities": {
             "$ref": "#/components/schemas/QuotationCapabilities"
           },
@@ -13004,9 +13222,63 @@
             "title": "Quote Id",
             "type": "integer"
           },
+          "requires_signing_confirmation": {
+            "default": false,
+            "title": "Requires Signing Confirmation",
+            "type": "boolean"
+          },
           "round": {
             "title": "Round",
             "type": "integer"
+          },
+          "signing_confirmation_result": {
+            "default": "",
+            "title": "Signing Confirmation Result",
+            "type": "string"
+          },
+          "signing_confirmed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing Confirmed At"
+          },
+          "signing_file_content_type": {
+            "default": "",
+            "title": "Signing File Content Type",
+            "type": "string"
+          },
+          "signing_file_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing File Id"
+          },
+          "signing_file_name": {
+            "default": "",
+            "title": "Signing File Name",
+            "type": "string"
+          },
+          "signing_required_at_review": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing Required At Review"
           },
           "source": {
             "$ref": "#/components/schemas/QuotationSource"
@@ -13168,6 +13440,30 @@
       "QuotationReview": {
         "additionalProperties": false,
         "properties": {
+          "aidp_project_id": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aidp Project Id"
+          },
+          "aidp_subproject_id": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aidp Subproject Id"
+          },
           "decision": {
             "enum": [
               "APPROVE",
@@ -13181,6 +13477,45 @@
             "maxLength": 1000,
             "title": "Reason",
             "type": "string"
+          },
+          "signing_confirmation_result": {
+            "anyOf": [
+              {
+                "enum": [
+                  "CONFIRMED",
+                  "NOT_CONFIRMED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing Confirmation Result"
+          },
+          "signing_confirmed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing Confirmed At"
+          },
+          "signing_file_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing File Id"
           },
           "version": {
             "exclusiveMinimum": 0,
@@ -16808,6 +17143,30 @@
       "TodoReview": {
         "additionalProperties": false,
         "properties": {
+          "aidp_project_id": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aidp Project Id"
+          },
+          "aidp_subproject_id": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aidp Subproject Id"
+          },
           "decision": {
             "enum": [
               "APPROVE",
@@ -16857,6 +17216,45 @@
             "maxLength": 1000,
             "title": "Reason",
             "type": "string"
+          },
+          "signing_confirmation_result": {
+            "anyOf": [
+              {
+                "enum": [
+                  "CONFIRMED",
+                  "NOT_CONFIRMED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing Confirmation Result"
+          },
+          "signing_confirmed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing Confirmed At"
+          },
+          "signing_file_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing File Id"
           },
           "version": {
             "exclusiveMinimum": 0,
@@ -31718,6 +32116,291 @@
         ]
       }
     },
+    "/api/v1/iam/authorization/archives": {
+      "get": {
+        "operationId": "authorization_archives",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationEventPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Authorization Archives",
+        "tags": [
+          "iam"
+        ]
+      }
+    },
+    "/api/v1/iam/authorization/delete": {
+      "post": {
+        "operationId": "authorization_delete",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthorizationDeleteSave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationSaved"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Authorization Delete",
+        "tags": [
+          "iam"
+        ]
+      }
+    },
+    "/api/v1/iam/authorization/delete-preview": {
+      "post": {
+        "operationId": "authorization_delete_preview",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthorizationDelete"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationPreview"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Authorization Delete Preview",
+        "tags": [
+          "iam"
+        ]
+      }
+    },
     "/api/v1/iam/authorization/events": {
       "get": {
         "operationId": "authorization_events",
@@ -35455,6 +36138,112 @@
           }
         ],
         "summary": "Download File",
+        "tags": [
+          "integration",
+          "controlled-files"
+        ]
+      }
+    },
+    "/api/v1/integrations/files/{file_id}/preview": {
+      "get": {
+        "operationId": "modules_integration_file_api_preview_file",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "title": "File Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Preview File",
         "tags": [
           "integration",
           "controlled-files"

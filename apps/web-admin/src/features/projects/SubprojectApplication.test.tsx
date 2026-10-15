@@ -46,11 +46,19 @@ it("retains input on conflict and refreshes saved inheritance only by explicit a
   expect(name).toHaveValue("保留输入");
 });
 it("requires a new positive quote for submission and blocks duplicate draft clicks", async () => {
+  const original = get.getMockImplementation()!;
+  let finishInheritance!: (data: unknown) => void;
+  get.mockImplementation((path: string, ...args: unknown[]) => path.includes("/inheritance")
+    ? new Promise(resolve => { finishInheritance = resolve; }) : original(path, ...args));
   let finish!: (data: unknown) => void;
   post.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
   render(<ApplicationDetail id={9} navigate={vi.fn()} />);
   await screen.findByRole("textbox", { name: "子项目名称" });
-  fireEvent.click(screen.getByRole("button", { name: "提交审核" }));
+  const submit = screen.getByRole("button", { name: "提交审核" });
+  expect(submit).toBeDisabled();
+  await act(async () => finishInheritance(ok(preview)));
+  await waitFor(() => expect(submit).toBeEnabled());
+  fireEvent.click(submit);
   expect(await screen.findByText("请选择计价方式")).toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
   const button = screen.getByRole("button", { name: "保存草稿" });

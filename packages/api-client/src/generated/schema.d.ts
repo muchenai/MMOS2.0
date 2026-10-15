@@ -2047,6 +2047,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/iam/authorization/archives": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Authorization Archives */
+        get: operations["authorization_archives"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/iam/authorization/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Authorization Delete */
+        post: operations["authorization_delete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/iam/authorization/delete-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Authorization Delete Preview */
+        post: operations["authorization_delete_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/iam/authorization/events": {
         parameters: {
             query?: never;
@@ -2656,6 +2707,23 @@ export interface paths {
         };
         /** Download File */
         get: operations["modules_integration_file_api_download_file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/files/{file_id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview File */
+        get: operations["modules_integration_file_api_preview_file"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4239,6 +4307,32 @@ export interface components {
             /** Valid Until */
             valid_until?: string | null;
         };
+        /** AuthorizationDelete */
+        AuthorizationDelete: {
+            /** Id */
+            id: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "binding" | "exception";
+            /** Reason */
+            reason: string;
+        };
+        /** AuthorizationDeleteSave */
+        AuthorizationDeleteSave: {
+            /** Id */
+            id: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "binding" | "exception";
+            /** Preview Token */
+            preview_token: string;
+            /** Reason */
+            reason: string;
+        };
         /** AuthorizationEvent */
         AuthorizationEvent: {
             /** Action */
@@ -5067,6 +5161,11 @@ export interface components {
             /** Project Prefix */
             project_prefix?: string | null;
             /**
+             * Requires Quotation Signing
+             * @default false
+             */
+            requires_quotation_signing: boolean;
+            /**
              * Status
              * @default ACTIVE
              * @enum {string}
@@ -5077,6 +5176,8 @@ export interface components {
         CustomerInput: {
             /** Customer Name */
             customer_name: string;
+            /** Requires Quotation Signing */
+            requires_quotation_signing?: boolean | null;
             /**
              * Status
              * @default ACTIVE
@@ -5094,6 +5195,11 @@ export interface components {
             customer_name: string;
             /** Project Prefix */
             project_prefix: string | null;
+            /**
+             * Requires Quotation Signing
+             * @default false
+             */
+            requires_quotation_signing: boolean;
             /** Status */
             status: string;
         };
@@ -6993,6 +7099,7 @@ export interface components {
             requirement_name: string;
             /** Risk Level */
             risk_level: string | null;
+            signing_summary?: components["schemas"]["ProjectSigningSummary"] | null;
             /** Stage History */
             stage_history?: components["schemas"]["ProjectStageHistory"][];
             /** Started On */
@@ -7133,6 +7240,36 @@ export interface components {
             received_amount?: string | null;
             /** Unallocated Amount */
             unallocated_amount?: string | null;
+        };
+        /** ProjectSigningSummary */
+        ProjectSigningSummary: {
+            /** Aidp Project Id */
+            aidp_project_id: string;
+            /** Aidp Subproject Id */
+            aidp_subproject_id: string;
+            /** Has Newer Quote */
+            has_newer_quote: boolean;
+            /** Latest Quote Status */
+            latest_quote_status: string | null;
+            /** Quote Id */
+            quote_id: number | null;
+            /** Quote Round */
+            quote_round: number | null;
+            /** Signing Confirmation Result */
+            signing_confirmation_result: string;
+            /** Signing Confirmed At */
+            signing_confirmed_at: string | null;
+            /** Signing File Content Type */
+            signing_file_content_type: string;
+            /** Signing File Id */
+            signing_file_id: number | null;
+            /** Signing File Name */
+            signing_file_name: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "CONFIRMED" | "PENDING" | "HISTORICAL" | "NOT_REQUIRED";
         };
         /** ProjectStageHistory */
         ProjectStageHistory: {
@@ -7339,6 +7476,16 @@ export interface components {
         };
         /** QuotationOut */
         QuotationOut: {
+            /**
+             * Aidp Project Id
+             * @default
+             */
+            aidp_project_id: string;
+            /**
+             * Aidp Subproject Id
+             * @default
+             */
+            aidp_subproject_id: string;
             capabilities: components["schemas"]["QuotationCapabilities"];
             /**
              * Created At
@@ -7382,8 +7529,34 @@ export interface components {
             project_type: "ORDINARY" | "SUBPROJECT";
             /** Quote Id */
             quote_id: number;
+            /**
+             * Requires Signing Confirmation
+             * @default false
+             */
+            requires_signing_confirmation: boolean;
             /** Round */
             round: number;
+            /**
+             * Signing Confirmation Result
+             * @default
+             */
+            signing_confirmation_result: string;
+            /** Signing Confirmed At */
+            signing_confirmed_at?: string | null;
+            /**
+             * Signing File Content Type
+             * @default
+             */
+            signing_file_content_type: string;
+            /** Signing File Id */
+            signing_file_id?: number | null;
+            /**
+             * Signing File Name
+             * @default
+             */
+            signing_file_name: string;
+            /** Signing Required At Review */
+            signing_required_at_review?: boolean | null;
             source: components["schemas"]["QuotationSource"];
             /** Source Application Id */
             source_application_id: number | null;
@@ -7430,6 +7603,10 @@ export interface components {
         };
         /** QuotationReview */
         QuotationReview: {
+            /** Aidp Project Id */
+            aidp_project_id?: string | null;
+            /** Aidp Subproject Id */
+            aidp_subproject_id?: string | null;
             /**
              * Decision
              * @enum {string}
@@ -7440,6 +7617,12 @@ export interface components {
              * @default
              */
             reason: string;
+            /** Signing Confirmation Result */
+            signing_confirmation_result?: ("CONFIRMED" | "NOT_CONFIRMED") | null;
+            /** Signing Confirmed At */
+            signing_confirmed_at?: string | null;
+            /** Signing File Id */
+            signing_file_id?: number | null;
             /** Version */
             version: number;
         };
@@ -8784,6 +8967,10 @@ export interface components {
         };
         /** TodoReview */
         TodoReview: {
+            /** Aidp Project Id */
+            aidp_project_id?: string | null;
+            /** Aidp Subproject Id */
+            aidp_subproject_id?: string | null;
             /**
              * Decision
              * @enum {string}
@@ -8800,6 +8987,12 @@ export interface components {
              * @default
              */
             reason: string;
+            /** Signing Confirmation Result */
+            signing_confirmation_result?: ("CONFIRMED" | "NOT_CONFIRMED") | null;
+            /** Signing Confirmed At */
+            signing_confirmed_at?: string | null;
+            /** Signing File Id */
+            signing_file_id?: number | null;
             /** Version */
             version: number;
         };
@@ -18453,6 +18646,213 @@ export interface operations {
             };
         };
     };
+    authorization_archives: {
+        parameters: {
+            query?: {
+                search?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthorizationEventPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    authorization_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AuthorizationDeleteSave"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthorizationSaved"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    authorization_delete_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AuthorizationDelete"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthorizationPreview"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     authorization_events: {
         parameters: {
             query?: {
@@ -20879,6 +21279,75 @@ export interface operations {
                 content: {
                     "application/json": string;
                     "application/octet-stream": string;
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_integration_file_api_preview_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                    "image/jpeg": string;
+                    "image/png": string;
+                    "image/webp": string;
                 };
             };
             /** @description Unauthorized */

@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fillDateInput } from "../../test/dateInput";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
 import { App } from "../../app/App";
@@ -11,6 +12,7 @@ import { ProjectFinance } from "./ProjectFinance";
 import { InvoiceLedger, ReceiptList } from "./FinanceLedgers";
 import { SourceSelect } from "./SourceSelect";
 import { ProjectDetail } from "../projects/ProjectDetail";
+import { ApiError, result as apiResult } from "../projects/api";
 import BusinessPages from "../projects/BusinessPages";
 import type { Acceptance, Invoice, Receipt } from "./api";
 import { EMPTY_CAPABILITIES, PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
@@ -247,19 +249,66 @@ it("shows denial for an unauthorized acceptance deep link without requesting bat
   expect(get).toHaveBeenCalledTimes(1);
 });
 
-it("denied ledger clears parent/private data and refreshes authority once without remounting", async () => {
+it.each([false, true])("denied ledger clears parent/private data and refreshes authority once without remounting (prior denial=%s)", async (priorDenial) => {
+  if (priorDenial) await expect(apiResult(Promise.resolve({ response: new Response(null, { status: 403 }) }))).rejects.toBeInstanceOf(ApiError);
+  // result() broadcasts on the next timer turn, even after its owner unmounts.
+  // Drain earlier notifications before measuring this mounted view's denial.
+  await act(async () => { await new Promise<void>((resolve) => window.setTimeout(resolve, 0)); });
   const refreshed = vi.fn(); window.addEventListener(PERMISSIONS_CHANGED_EVENT, refreshed);
   try {
     get.mockImplementation((path: string) => Promise.resolve(path.endsWith("{project_id}") ? ok({ ...projectFixture, project_name: "私有项目", can_view_settlement_invoice: true }) : { error: { detail: "无权限" }, response: new Response(null, { status: 403 }) }));
     render(<AppProviders><ProjectDetail id={1} section="finance" manageAll={false} navigate={vi.fn()} /></AppProviders>);
     await screen.findByText("当前无权访问或记录不存在，已清除页面资料。");
-    expect(screen.queryByText("私有项目")).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("私有项目")).not.toBeInTheDocument());
+    await waitFor(() => expect(refreshed).toHaveBeenCalledTimes(1));
+    await act(async () => { await new Promise<void>((resolve) => window.setTimeout(resolve, 0)); });
     expect(refreshed).toHaveBeenCalledTimes(1);
     expect(get).toHaveBeenCalledTimes(2);
   } finally { window.removeEventListener(PERMISSIONS_CHANGED_EVENT, refreshed); }
 });
 
+it("marks the finance parent denied before the permission notification timer runs", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const refreshed = vi.fn();
+  window.addEventListener(PERMISSIONS_CHANGED_EVENT, refreshed);
+  let rejectLedger!: () => void;
+  get.mockImplementation((path: string) => path.endsWith("{project_id}")
+    ? Promise.resolve(ok({ ...projectFixture, project_name: "私有项目", can_view_settlement_invoice: true }))
+    : new Promise((resolve) => { rejectLedger = () => resolve({ error: { detail: "无权限" }, response: new Response(null, { status: 403 }) }); }));
+  const view = render(<AppProviders><ProjectDetail id={1} section="finance" manageAll={false} navigate={vi.fn()} /></AppProviders>);
+  try {
+    await act(async () => {});
+    expect(get).toHaveBeenCalledTimes(2);
+    await act(async () => { rejectLedger(); await vi.advanceTimersByTimeAsync(0); });
+    expect(screen.queryByText("私有项目")).not.toBeInTheDocument();
+    expect(refreshed).toHaveBeenCalledTimes(1);
+    expect(get).toHaveBeenCalledTimes(2);
+  } finally {
+    view.unmount();
+    vi.clearAllTimers();
+    vi.useRealTimers();
+    window.removeEventListener(PERMISSIONS_CHANGED_EVENT, refreshed);
+  }
+});
+
 const invoice: Invoice = { id: 9, project_id: 7, project_name: "验收项目", invoice_no: "I9", issued_on: "2026-10-08", amount: "10.00", status: "POSTED", currency: "CNY", version: 2, evidence_url: "", reason: "", reversal_evidence_url: "", can_reverse: true, allocations: [] };
+it("ignores a superseded invoice denial when its transport completes after abort", async () => {
+  let rejectOld!: () => void;
+  get.mockResolvedValue(ok({ count: 1, items: [{ ...invoice, invoice_no: "当前项目发票" }] }));
+  get.mockImplementationOnce(() => new Promise((resolve) => { rejectOld = () => resolve({ response: new Response(null, { status: 403 }) }); }));
+  const denied = vi.fn();
+  const view = render(<InvoiceLedger embedded canManage={false} projectId={7} onDenied={denied} />);
+  await waitFor(() => expect(get).toHaveBeenCalledTimes(1));
+  expect(get.mock.calls[0][1].signal.aborted).toBe(false);
+  view.rerender(<InvoiceLedger embedded canManage={false} projectId={8} onDenied={denied} />);
+  await screen.findByText("当前项目发票");
+  expect(get.mock.calls[0][1].signal.aborted).toBe(true);
+  await act(async () => { rejectOld(); await new Promise<void>((resolve) => window.setTimeout(resolve, 0)); });
+  expect(denied).not.toHaveBeenCalled();
+  expect(screen.getByText("当前项目发票")).toBeInTheDocument();
+  expect(get).toHaveBeenCalledTimes(2);
+});
+
 const allocation = { id: 4, receivable_id: 5, invoice_no: "INV5", batch_title: "首批", amount: "10.00", status: "POSTED", version: 1, reason: "", evidence_url: "", can_reverse: true };
 async function mountAuthorityRoute(path: string, operations: Record<string, boolean>, rows: { batch?: Acceptance; receipt?: Receipt; receipts?: () => unknown } = {}) {
   let currentOperations = operations;
@@ -333,7 +382,7 @@ it.each([
   fireEvent.change(screen.getByLabelText("说明 / 退回原因"), { target: { value: "撤权测试" } });
   if (flag === "can_confirm") {
     fireEvent.change(screen.getByLabelText("客户确认凭证链接"), { target: { value: "https://example.com/confirmation" } });
-    fireEvent.change(screen.getByLabelText("客户确认日期"), { target: { value: "2026-10-08" } });
+    fillDateInput(screen.getByLabelText("客户确认日期"), "2026-10-08");
   }
   const submit = screen.getByRole("button", { name: /^确\s*认$/ });
   app.refresh({ ...operations, [operation]: false });

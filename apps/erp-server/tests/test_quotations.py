@@ -359,6 +359,7 @@ def test_list_database_queries_do_not_grow_per_v2_project():
         cloned = Project.objects.get(pk=project.pk)
         cloned.pk = None
         cloned.project_code = f"BATCH-QUOTE-{number}"
+        cloned.project_name = cloned.project_code
         cloned.save()
         child_trial = ProjectTrial.objects.create(
             project=cloned, status="SUCCEEDED", result="SUCCESS"
@@ -442,6 +443,7 @@ def test_actionable_stage_filters_all_actionable_states_before_pagination():
         cloned = Project.objects.get(pk=project.pk)
         cloned.pk = None
         cloned.project_code = f"ACTIONABLE-{number}"
+        cloned.project_name = cloned.project_code
         cloned.save()
         trial = ProjectTrial.objects.create(project=cloned, result="SUCCESS", status="SUCCEEDED")
         ProjectTrialResultRevision.objects.create(
@@ -511,6 +513,7 @@ def test_quotation_todo_queries_do_not_grow_per_task():
         cloned.pk = None
         cloned.project_code = f"TODO-QUOTE-{number}"
         cloned.status = "WAITING_QUOTE"
+        cloned.project_name = cloned.project_code
         cloned.save()
         trial = ProjectTrial.objects.create(project=cloned, result="SUCCESS", status="SUCCEEDED")
         ProjectTrialResultRevision.objects.create(
@@ -524,3 +527,34 @@ def test_quotation_todo_queries_do_not_grow_per_task():
     assert listing["count"] == 5
     assert all(item["can_review"] for item in listing["items"])
     assert len(queries) <= baseline + 3
+
+
+@pytest.mark.parametrize("operation", ["create", "submit"])
+def test_pre_subproject_quotation_replay_preserves_frozen_response(operation):
+    pmo, pm, project, _, payload = setup_quote()
+    if operation == "create":
+        row = create(pm, payload)
+        url, body, response_key = BASE, payload, "create_response"
+    else:
+        row = create(pm, {**payload, "submit": False})
+        url = f"{BASE}/{row['quote_id']}/submit"
+        body = {"version": row["version"], "idempotency_key": "historical-submit"}
+        response_key = "submit_response"
+        row = post(pm, url, body).json()
+    quote = ProjectQuote.objects.get(pk=row["quote_id"])
+    frozen = quote.details[response_key]
+    for key in ("project_type", "source_type", "source_application_id"):
+        frozen.pop(key)
+    frozen["source"].pop("project_type")
+    quote.save(update_fields=["details"])
+    assert review(pmo, row).status_code == 200
+    result = post(pm, url, body)
+    assert result.status_code == 200, result.content
+    replay = result.json()
+    assert replay["status"] == "SUBMITTED"
+    assert replay["version"] == row["version"]
+    assert replay["project_type"] == replay["source_type"] == "ORDINARY"
+    assert replay["source_application_id"] is None
+    quote.refresh_from_db()
+    assert quote.details[response_key] == frozen
+    assert ProjectQuote.objects.count() == 1

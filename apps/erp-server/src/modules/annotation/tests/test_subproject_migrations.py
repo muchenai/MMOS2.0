@@ -58,10 +58,11 @@ def test_upgrade_preserves_historical_type_parent_and_permission_ids():
     executor = MigrationExecutor(connection)
     leaves = executor.loader.graph.leaf_nodes()
     old = [
+        ("annotation", "0050_project_name_unique"),
         (
             "annotation",
             "0056_remove_monthlyattendancesubmission_attendance_active_project_month_uq_and_more",
-        )
+        ),
     ]
     executor.migrate(old)
     apps = executor.loader.project_state(old).apps

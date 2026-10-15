@@ -67,6 +67,8 @@ def save_customer(actor, data, *, customer_id=None):
     lock_structure_mutation()
     require_customer_admin(actor)
     data = validated(CustomerInput if customer_id is not None else CustomerCreate, data)
+    if customer_id is not None and data["requires_quotation_signing"] is None:
+        del data["requires_quotation_signing"]
     row = (
         get_object_or_404(Customer.objects.select_for_update(), pk=customer_id)
         if customer_id is not None
