@@ -1,0 +1,51 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { expect, it, vi } from "vitest";
+import { EMPTY_CAPABILITIES } from "../projects/permissions";
+import OutputAttendancePage from "./OutputAttendancePage";
+
+vi.mock("../output/OutputPage", () => ({ default: ({ path }: { path: string }) => <div>产出内容 {path}</div> }));
+vi.mock("../attendance/AttendancePage", () => ({ default: ({ path }: { path: string }) => <div>出勤内容 {path}</div> }));
+
+const capabilities = {
+  ...EMPTY_CAPABILITIES,
+  operations: { "annotation.view_project_output": true, "annotation.view_monthly_attendance": true },
+};
+
+it("combines both tabs and changes routes when switching", async () => {
+  const navigate = vi.fn();
+  render(<OutputAttendancePage path="/output-attendance" capabilities={capabilities} navigate={navigate} />);
+  expect(screen.getByRole("heading", { name: "产出出勤" })).toBeVisible();
+  expect(await screen.findByText("产出内容 /outputs")).toBeVisible();
+  fireEvent.click(screen.getByRole("tab", { name: "项目出勤" }));
+  expect(navigate).toHaveBeenCalledWith("/attendance");
+});
+
+it.each([
+  ["/outputs/projects/12", "产出收集", "产出内容 /outputs/projects/12"],
+  ["/attendance/submissions/3", "项目出勤", "出勤内容 /attendance/submissions/3"],
+])("keeps existing detail links usable: %s", async (path, tab, content) => {
+  render(<OutputAttendancePage path={path} capabilities={capabilities} navigate={vi.fn()} />);
+  expect(screen.getByRole("tab", { name: tab })).toHaveAttribute("aria-selected", "true");
+  expect(await screen.findByText(content)).toBeVisible();
+});
+
+it("opens attendance by default for an attendance-only account", async () => {
+  render(<OutputAttendancePage path="/output-attendance" capabilities={{ ...capabilities, operations: { "annotation.submit_monthly_attendance": true } }} navigate={vi.fn()} />);
+  expect(screen.queryByRole("tab", { name: "产出收集" })).not.toBeInTheDocument();
+  expect(await screen.findByText("出勤内容 /attendance")).toBeVisible();
+});
+
+it("denies a revoked detail route instead of displaying an unrelated tab", () => {
+  render(<OutputAttendancePage path="/attendance/submissions/3" capabilities={{ ...capabilities, operations: { "annotation.view_project_output": true } }} navigate={vi.fn()} />);
+  expect(screen.queryByText(/出勤内容/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/产出内容/)).not.toBeInTheDocument();
+  expect(screen.getByText("对象不存在或当前账号无权访问")).toBeVisible();
+});
+
+it("hides both tabs after permissions are revoked", async () => {
+  const view = render(<OutputAttendancePage path="/outputs" capabilities={capabilities} navigate={vi.fn()} />);
+  expect(await screen.findByText("产出内容 /outputs")).toBeVisible();
+  view.rerender(<OutputAttendancePage path="/outputs" capabilities={EMPTY_CAPABILITIES} navigate={vi.fn()} />);
+  expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+  expect(screen.queryByText(/产出内容/)).not.toBeInTheDocument();
+});

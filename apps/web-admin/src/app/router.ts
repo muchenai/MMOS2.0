@@ -5,13 +5,12 @@ export function normalizePath(path: string): string {
 }
 
 export function activeNavigationKey(path: string): string {
-  if (/^\/attendance(?:\/|$)/.test(path)) return '/attendance';
+  if (/^\/(outputs|attendance|output-attendance)(?:\/|$)/.test(path)) return "/output-attendance";
   for (const prefix of ['/people', '/hr-approvals', '/personnel-changes']) if (path.startsWith(`${prefix}/`)) return prefix;
   if (/^\/projects(?:\/|$)/.test(path)) return "/projects";
   if (/^\/requirements(?:\/|$)/.test(path)) return "/requirements";
   if (/^\/applications(?:\/|$)/.test(path)) return "/applications";
   if (/^\/trials(?:\/|$)/.test(path)) return "/trials";
-  if (/^\/outputs(?:\/|$)/.test(path)) return "/outputs";
   if (/^\/quotations(?:\/|$)/.test(path)) return "/quotations";
   return path;
 }

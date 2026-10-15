@@ -3,6 +3,7 @@ import type { Capabilities } from "../features/projects/api";
 import { canViewRequirements, hasBusinessAccess } from "../features/projects/permissions";
 import { activeNavigationKey } from "./router";
 import { canReadApprovals, canReadChanges } from '../features/hr/permissions';
+import { outputAttendanceAccess } from "../features/output-attendance/access";
 
 export interface NavigationContext {
   capabilities: Capabilities;
@@ -31,11 +32,12 @@ export function buildNavigation({
     if (can("annotation.view_settlement_invoice")) financeItems.push({ key: "/invoices", label: "开票台账" });
     if (can("annotation.view_settlement_receipt") || can("annotation.view_settlement_receivable")) financeItems.push({ key: "/receipts", label: "收款台账" });
   }
-  if (can("annotation.view_project_output_configuration") || can("annotation.manage_project_output_configuration") || can("annotation.view_project_output") || can("annotation.sync_project_output")) projectItems.push({ key: "/outputs", label: "产出收集" });
+  const outputAttendance = outputAttendanceAccess(capabilities);
   const management = [
     ...(can("annotation.view_application") ? [{ key: "/applications", label: "立项申请" }] : []),
     ...(can("annotation.view_trial") ? [{ key: "/trials", label: "试标管理" }] : []),
     ...((capabilities.permissions_mode === "LEGACY" ? can("annotation.view_project") : can("annotation.view_quotation")) ? [{ key: "/quotations", label: "报价管理" }] : []),
+    ...(outputAttendance.output || outputAttendance.attendance ? [{ key: "/output-attendance", label: "产出出勤" }] : []),
     ...(can("annotation.view_project") && (can("annotation.view_acceptance") || can("annotation.create_acceptance")) ? [{ key: "/acceptances", label: "验收管理" }] : []),
   ];
   if (management.length) projectItems.push({
@@ -51,7 +53,6 @@ export function buildNavigation({
     hrItems.push({ key: "/people", label: "人员主库" });
   }
   if (canReadApprovals(capabilities)) hrItems.push({ key: '/hr-approvals', label: '人事审批' });
-  if (can('annotation.view_monthly_attendance') || can('annotation.submit_monthly_attendance')) hrItems.push({ key: '/attendance', label: '项目出勤' });
   if (canReadChanges(capabilities)) hrItems.push({ key: '/personnel-changes', label: '人事异动' });
   if (can("organization.view_departments") || can("organization.view_positions")) organizationItems.push({ key: "/organization", label: "组织与职位维护" });
   if (can('integration.view_sync')) hrItems.push({ key: "/directory-sync", label: "飞书同步中心" });

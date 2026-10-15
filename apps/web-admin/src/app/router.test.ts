@@ -20,8 +20,8 @@ describe("application paths", () => {
   });
 });
 
-it.each(['/outputs/projects/12', '/outputs/projects/12/people/hash', '/outputs/jobs/3'])('keeps the output menu active for %s', path => {
-  expect(activeNavigationKey(path)).toBe('/outputs');
+it.each(['/outputs/projects/12', '/outputs/projects/12/people/hash', '/outputs/jobs/3', '/attendance', '/attendance/submissions/3', '/output-attendance'])('keeps the combined menu active for %s', path => {
+  expect(activeNavigationKey(path)).toBe('/output-attendance');
 });
 
 it("maps legacy customer links to finance", () => {

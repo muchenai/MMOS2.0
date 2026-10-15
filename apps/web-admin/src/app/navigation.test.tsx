@@ -75,7 +75,7 @@ describe("buildNavigation", () => {
       },
       canReadAudit: false,
     });
-    expect(items.find((item) => item.key === "project-center")?.children?.map((item) => item.key)).toEqual(["/outputs"]);
+    expect(items.find((item) => item.key === "project-center")?.children?.map((item) => item.key)).toEqual(["project-management"]);
     expect(items.find((item) => item.key === "finance-management")?.children?.map((item) => item.key)).toEqual(["/finance/customers"]);
     expect(items.find((item) => item.key === "hr-management")?.label).toBe("人事管理");
     expect(items.find((item) => item.key === "hr-management")?.children?.map((item) => item.key)).toEqual([
@@ -114,6 +114,7 @@ describe("buildNavigation", () => {
       ["/applications", "立项申请"],
       ["/trials", "试标管理"],
       ["/quotations", "报价管理"],
+      ["/output-attendance", "产出出勤"],
       ["/acceptances", "验收管理"],
     ]);
     const finance = items.find((item) => item.key === "finance-management");
@@ -134,7 +135,7 @@ describe("buildNavigation", () => {
     });
     const center = items.find((item) => item.key === "project-center");
 
-    expect(center?.children?.some((item) => item.key === "project-management")).toBe(false);
+    expect(center?.children?.find((item) => item.key === "project-management")?.children).toEqual([{ key: "/output-attendance", label: "产出出勤" }]);
     expect(items.some((item) => item.key === "finance-management")).toBe(false);
   });
 });
@@ -153,6 +154,24 @@ it("requires finance viewing permission in addition to project viewing permissio
 
 it("shows output collection for independent source access without project access", () => {
   const items = buildNavigation({ capabilities: { ...base, permissions_mode: "GRANULAR", can_view_projects: false, operations: { "annotation.view_project_output_configuration": true } }, canReadAudit: false });
-  expect(JSON.stringify(items)).toContain("产出收集");
+  expect(JSON.stringify(items)).toContain("产出出勤");
   expect(JSON.stringify(items)).not.toContain("项目主库");
+});
+
+it("places a single output-attendance entry between quotation and acceptance", () => {
+  const items = buildNavigation({ capabilities: { ...base, operations: { "annotation.view_monthly_attendance": true } }, canReadAudit: false });
+  const center = items.find(item => item.key === "project-center");
+  const management = center?.children?.find(item => item.key === "project-management")?.children ?? [];
+  const keys = management.map(item => item.key);
+  expect(keys.indexOf("/output-attendance")).toBe(keys.indexOf("/quotations") + 1);
+  expect(keys.indexOf("/acceptances")).toBe(keys.indexOf("/output-attendance") + 1);
+  expect(JSON.stringify(items)).not.toContain('"key":"/attendance"');
+  expect(JSON.stringify(items)).not.toContain('"key":"/outputs"');
+  expect(findNavigationLabel(items, "/attendance/submissions/3")).toBe("产出出勤");
+});
+
+it("offers the combined entry to attendance-only accounts", () => {
+  const items = buildNavigation({ capabilities: { ...base, permissions_mode: "GRANULAR", operations: { "annotation.submit_monthly_attendance": true } }, canReadAudit: false });
+  expect(items.find(item => item.key === "project-center")?.children?.[0].children).toEqual([{ key: "/output-attendance", label: "产出出勤" }]);
+  expect(items.some(item => item.key === "hr-management")).toBe(false);
 });

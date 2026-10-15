@@ -24,6 +24,17 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
   collect(navigation);
   const currentPath = normalizePath(path);
   const currentLabel = labels.get(currentPath);
+  if (labels.has("/output-attendance")) {
+    const parent: AppBreadcrumbItem = { label: "产出出勤", href: "/output-attendance" };
+    if (currentPath === "/outputs") return [root, parent, { label: "产出收集" }];
+    if (currentPath === "/attendance") return [root, parent, { label: "项目出勤" }];
+    if (/^\/attendance\/submissions\/\d+$/.test(currentPath)) return [root, parent, { label: "项目出勤", href: "/attendance" }, { label: "提报详情" }];
+    const project = /^\/outputs\/projects\/(\d+)(\/people\/[^/]+)?$/.exec(currentPath);
+    if (project) return [root, parent, { label: "产出收集", href: "/outputs" }, ...(project[2]
+      ? [{ label: "项目产出", href: `/outputs/projects/${project[1]}` }, { label: "人员历史" }]
+      : [{ label: "项目产出" }])];
+    if (/^\/outputs\/jobs\/\d+$/.test(currentPath)) return [root, parent, { label: "产出收集", href: "/outputs" }, { label: "同步任务" }];
+  }
   if (/^\/attendance\/submissions\/\d+$/.test(currentPath) && labels.has('/attendance')) return [root, {label:'项目出勤',href:'/attendance'}, {label:'提报详情'}];
   const requirementTab = requirementSection(currentPath);
   if (requirementTab?.status && labels.has("/requirements")) {

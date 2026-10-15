@@ -5,6 +5,18 @@ const items = [{ key: "project-center", label: "项目中心", children: [
   { key: "/trials", label: "试标管理" }, { key: "/applications", label: "立项申请" },
 ] }];
 
+it.each([
+  ["/output-attendance", ["MMOS", "产出出勤"]],
+  ["/outputs", ["MMOS", "产出出勤", "产出收集"]],
+  ["/outputs/projects/12", ["MMOS", "产出出勤", "产出收集", "项目产出"]],
+  ["/outputs/projects/12/people/hash", ["MMOS", "产出出勤", "产出收集", "项目产出", "人员历史"]],
+  ["/outputs/jobs/3", ["MMOS", "产出出勤", "产出收集", "同步任务"]],
+  ["/attendance", ["MMOS", "产出出勤", "项目出勤"]],
+  ["/attendance/submissions/3", ["MMOS", "产出出勤", "项目出勤", "提报详情"]],
+])("places %s under the combined workspace", (path, labels) => {
+  expect(buildBreadcrumbs(path as string, "MMOS", [{ key: "/output-attendance", label: "产出出勤" }]).map(item => item.label)).toEqual(labels);
+});
+
 it.each(["/applications/subprojects/new", "/applications/subprojects/new/parent/12"])("labels child creation %s under existing applications", path => {
   expect(buildBreadcrumbs(path, "MMOS", items)).toEqual([{ label: "MMOS", href: "/" }, { label: "立项申请", href: "/applications" }, { label: "子项目立项" }]);
 });
