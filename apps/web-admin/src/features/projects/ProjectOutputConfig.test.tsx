@@ -17,7 +17,7 @@ it("saves the project-specific source with its version without presenting collec
   expect(screen.queryByText("飞书多维表格采集尚未接入")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "保存产出配置" }));
   await waitFor(() => expect(put).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
-    params: { path: { project_id: 12 } }, body: { version: 3, kind: "FEISHU", file_id: null, sheet_name: "", table_url: "https://company.feishu.cn/base/abc?table=tbl1&view=vew1" },
+    params: { path: { project_id: 12 } }, body: { version: 3, mapping_confirmed: false, kind: "FEISHU", file_id: null, sheet_name: "", table_url: "https://company.feishu.cn/base/abc?table=tbl1&view=vew1" },
   })));
 });
 

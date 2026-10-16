@@ -117,7 +117,7 @@ async function facts(
   return response.json();
 }
 async function select(page: Page, month: string) {
-  await page.goto("/attendance");
+  await page.goto("/attendance/projects");
   await page
     .getByLabel("出勤项目", { exact: true })
     .selectOption(String(project.id));

@@ -1,68 +1,284 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
 import { ApiError } from "../projects/api";
 import type { OutputConfig } from "./api";
 import { OutputSourceForm } from "./OutputSourceForm";
-const { save, upload } = vi.hoisted(() => ({ save: vi.fn(), upload: vi.fn() }));
-vi.mock("./api", () => ({ outputApi: { save, upload } }));
-const config: OutputConfig = { collection_status: "NOT_CONNECTED", sync_ready: false, document_id: "", table_id: "", view_id: "", resource_kind: "", logical_source_id: "", project_id: 12, version: 3, kind: "FEISHU", table_url: "", can_edit: true, status: "UNCONFIGURED", missing_columns: [], present_columns: [], validated_at: null, file_id: null, file_name: "", sheet_name: "" };
+const { save, upload, preview, loadConfig } = vi.hoisted(() => ({
+  save: vi.fn(),
+  upload: vi.fn(),
+  preview: vi.fn(),
+  loadConfig: vi.fn(),
+}));
+vi.mock("./api", () => ({
+  outputApi: { save, upload, preview, config: loadConfig },
+}));
+const config: OutputConfig = {
+  field_mapping: {},
+  collection_status: "NOT_CONNECTED",
+  sync_ready: false,
+  document_id: "",
+  table_id: "",
+  view_id: "",
+  resource_kind: "",
+  logical_source_id: "",
+  project_id: 12,
+  version: 3,
+  kind: "FEISHU",
+  table_url: "",
+  can_edit: true,
+  status: "UNCONFIGURED",
+  missing_columns: [],
+  present_columns: [],
+  validated_at: null,
+  file_id: null,
+  file_name: "",
+  sheet_name: "",
+};
 it("requires a stable Base view before saving and retains values after failure", async () => {
   save.mockRejectedValue(new Error("来源暂时不可用"));
-  render(<AppProviders><OutputSourceForm config={config} onSaved={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
-  fireEvent.change(screen.getByLabelText("飞书产出表格链接"), { target: { value: "https://company.feishu.cn/base/abc" } });
+  render(
+    <AppProviders>
+      <OutputSourceForm config={config} onSaved={vi.fn()} onDenied={vi.fn()} />
+    </AppProviders>,
+  );
+  fireEvent.change(screen.getByLabelText("飞书产出表格链接"), {
+    target: { value: "https://company.feishu.cn/base/abc" },
+  });
   fireEvent.click(screen.getByRole("button", { name: /保存产出配置/ }));
   await screen.findByText("多维表格链接必须包含 view 参数");
   expect(save).not.toHaveBeenCalled();
-  fireEvent.change(screen.getByLabelText("飞书产出表格链接"), { target: { value: "https://company.feishu.cn/base/abc?table=tbl1&view=vew1" } });
+  fireEvent.change(screen.getByLabelText("飞书产出表格链接"), {
+    target: {
+      value: "https://company.feishu.cn/base/abc?table=tbl1&view=vew1",
+    },
+  });
   fireEvent.click(screen.getByRole("button", { name: /保存产出配置/ }));
   await screen.findByText("来源暂时不可用");
-  expect(screen.getByLabelText("飞书产出表格链接")).toHaveValue("https://company.feishu.cn/base/abc?table=tbl1&view=vew1");
+  expect(screen.getByLabelText("飞书产出表格链接")).toHaveValue(
+    "https://company.feishu.cn/base/abc?table=tbl1&view=vew1",
+  );
   await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
 });
 
 beforeEach(() => vi.clearAllMocks());
 it("blocks duplicate uploads and saving until upload completes", async () => {
   let resolve!: (value: { file_id: number; original_name: string }) => void;
-  upload.mockImplementation(() => new Promise(value => { resolve = value; }));
+  upload.mockImplementation(
+    () =>
+      new Promise((value) => {
+        resolve = value;
+      }),
+  );
   const fileConfig: OutputConfig = { ...config, kind: "FILE" };
-  render(<AppProviders><OutputSourceForm config={fileConfig} onSaved={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  render(
+    <AppProviders>
+      <OutputSourceForm
+        config={fileConfig}
+        onSaved={vi.fn()}
+        onDenied={vi.fn()}
+      />
+    </AppProviders>,
+  );
   const input = screen.getByLabelText("上传产出文件");
-  fireEvent.change(input, { target: { files: [new File(["工号,日期"], "output.csv")] } });
-  fireEvent.change(input, { target: { files: [new File(["工号,日期"], "other.csv")] } });
+  fireEvent.change(input, {
+    target: { files: [new File(["工号,日期"], "output.csv")] },
+  });
+  fireEvent.change(input, {
+    target: { files: [new File(["工号,日期"], "other.csv")] },
+  });
   fireEvent.click(screen.getByRole("button", { name: /保存产出配置/ }));
-  expect(upload).toHaveBeenCalledTimes(1); expect(save).not.toHaveBeenCalled();
+  expect(upload).toHaveBeenCalledTimes(1);
+  expect(save).not.toHaveBeenCalled();
   await act(async () => resolve({ file_id: 19, original_name: "output.csv" }));
   expect(await screen.findByText("output.csv")).toBeInTheDocument();
 });
 it("clears on upload revocation and rejects a response after unmount", async () => {
-  const deny = vi.fn(), saved = vi.fn();
+  const deny = vi.fn(),
+    saved = vi.fn();
   upload.mockRejectedValue(new ApiError(403, "权限已撤销"));
-  const view = render(<AppProviders><OutputSourceForm config={{ ...config, kind: "FILE" }} onSaved={saved} onDenied={deny} /></AppProviders>);
-  fireEvent.change(screen.getByLabelText("上传产出文件"), { target: { files: [new File(["a"], "output.csv")] } });
+  const view = render(
+    <AppProviders>
+      <OutputSourceForm
+        config={{ ...config, kind: "FILE" }}
+        onSaved={saved}
+        onDenied={deny}
+      />
+    </AppProviders>,
+  );
+  fireEvent.change(screen.getByLabelText("上传产出文件"), {
+    target: { files: [new File(["a"], "output.csv")] },
+  });
   await waitFor(() => expect(deny).toHaveBeenCalledTimes(1));
   view.unmount();
   let resolve!: (value: unknown) => void;
-  save.mockImplementation(() => new Promise(value => { resolve = value; }));
-  const next = render(<AppProviders><OutputSourceForm config={{ ...config, table_url: "https://company.feishu.cn/sheets/doc?sheet=sheet1" }} onSaved={saved} onDenied={deny} /></AppProviders>);
+  save.mockImplementation(
+    () =>
+      new Promise((value) => {
+        resolve = value;
+      }),
+  );
+  const next = render(
+    <AppProviders>
+      <OutputSourceForm
+        config={{
+          ...config,
+          table_url: "https://company.feishu.cn/sheets/doc?sheet=sheet1",
+        }}
+        onSaved={saved}
+        onDenied={deny}
+      />
+    </AppProviders>,
+  );
   fireEvent.click(screen.getByRole("button", { name: /保存产出配置/ }));
   await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
-  next.unmount(); await act(async () => resolve({})); expect(saved).not.toHaveBeenCalled();
+  next.unmount();
+  await act(async () => resolve({}));
+  expect(saved).not.toHaveBeenCalled();
 });
 
 it("accepts a Base view without a table parameter and confirms disable with frozen version", async () => {
   save.mockResolvedValue({});
   const saved = vi.fn();
-  render(<AppProviders><OutputSourceForm config={{ ...config, status: "CONFIGURED", table_url: "https://company.feishu.cn/base/abc?view=vew1" }} onSaved={saved} onDenied={vi.fn()} /></AppProviders>);
+  render(
+    <AppProviders>
+      <OutputSourceForm
+        config={{
+          ...config,
+          status: "CONFIGURED",
+          table_url: "https://company.feishu.cn/base/abc?view=vew1",
+        }}
+        onSaved={saved}
+        onDenied={vi.fn()}
+      />
+    </AppProviders>,
+  );
   fireEvent.click(screen.getByRole("button", { name: /保存产出配置/ }));
-  await waitFor(() => expect(save).toHaveBeenCalledWith(12, { version: 3, kind: "FEISHU", file_id: null, sheet_name: "", table_url: "https://company.feishu.cn/base/abc?view=vew1" }));
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith(12, {
+      version: 3,
+      kind: "FEISHU",
+      mapping_confirmed: false,
+      file_id: null,
+      sheet_name: "",
+      table_url: "https://company.feishu.cn/base/abc?view=vew1",
+    }),
+  );
   fireEvent.click(screen.getByRole("button", { name: "停用来源" }));
   fireEvent.click(await screen.findByRole("button", { name: /确\s*定/ }));
-  await waitFor(() => expect(save).toHaveBeenLastCalledWith(12, { version: 3, kind: "FEISHU", file_id: null, sheet_name: "", table_url: "" }));
+  await waitFor(() =>
+    expect(save).toHaveBeenLastCalledWith(12, {
+      version: 3,
+      kind: "FEISHU",
+      mapping_confirmed: false,
+      file_id: null,
+      sheet_name: "",
+      table_url: "",
+    }),
+  );
 });
 
 it("keeps internal file IDs hidden and shows a missing-file validation message", async () => {
-  render(<AppProviders><OutputSourceForm config={{ ...config, kind: "FILE", file_id: 19, file_name: "产出.csv" }} onSaved={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
-  expect(screen.queryByRole("textbox", { name: "产出文件" })).not.toBeInTheDocument();
+  render(
+    <AppProviders>
+      <OutputSourceForm
+        config={{ ...config, kind: "FILE", file_id: 19, file_name: "产出.csv" }}
+        onSaved={vi.fn()}
+        onDenied={vi.fn()}
+      />
+    </AppProviders>,
+  );
+  expect(
+    screen.queryByRole("textbox", { name: "产出文件" }),
+  ).not.toBeInTheDocument();
   expect(screen.getByDisplayValue("19")).not.toBeVisible();
+});
+
+it("previews aliases without choosing them and requires explicit mapping confirmation", async () => {
+  preview.mockResolvedValue({
+    actual_columns: ["实际产量"],
+    canonical_columns: ["产出量"],
+    mapped_columns: [],
+    missing_columns: ["产出量"],
+    field_mapping: {},
+    suggested_mapping: { 产出量: "实际产量" },
+  });
+  render(
+    <AppProviders>
+      <OutputSourceForm
+        config={{
+          ...config,
+          table_url: "https://company.feishu.cn/sheets/doc?sheet=s1",
+        }}
+        onSaved={vi.fn()}
+        onDenied={vi.fn()}
+      />
+    </AppProviders>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "预览字段" }));
+  await screen.findByText("建议：实际产量");
+  fireEvent.mouseDown(screen.getByLabelText("字段映射：产出量"));
+  fireEvent.click(
+    await screen.findByText("实际产量", {
+      selector: ".ant-select-item-option-content",
+    }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: /保存产出配置/ }));
+  await screen.findByText("请确认使用以上字段映射");
+  expect(save).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByLabelText("确认使用以上字段映射"));
+  fireEvent.click(screen.getByRole("button", { name: /保存产出配置/ }));
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith(
+      12,
+      expect.objectContaining({
+        field_mapping: { 产出量: "实际产量" },
+        mapping_confirmed: true,
+      }),
+    ),
+  );
+});
+
+it("refreshes a conflicted version while preserving the entered replacement source", async () => {
+  save.mockRejectedValueOnce(new ApiError(409, "配置已更新"));
+  loadConfig.mockResolvedValue({ ...config, version: 4 });
+  render(
+    <AppProviders>
+      <OutputSourceForm
+        config={{
+          ...config,
+          table_url: "https://company.feishu.cn/sheets/new?sheet=s1",
+        }}
+        onSaved={vi.fn()}
+        onDenied={vi.fn()}
+      />
+    </AppProviders>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: /保存产出配置/ }));
+  await screen.findByText(/配置已更新/);
+  fireEvent.click(screen.getByRole("button", { name: "刷新版本并保留输入" }));
+  await waitFor(() =>
+    expect(screen.queryByText(/配置已更新/)).not.toBeInTheDocument(),
+  );
+  expect(loadConfig).toHaveBeenCalled();
+  await waitFor(() => expect(screen.getByRole("button", { name: /保存产出配置/ })).not.toHaveClass("ant-btn-loading"));
+  expect(screen.getByLabelText("飞书产出表格链接")).toHaveValue(
+    "https://company.feishu.cn/sheets/new?sheet=s1",
+  );
+  fireEvent.click(screen.getByRole("button", { name: /保存产出配置/ }));
+  await waitFor(() =>
+    expect(save).toHaveBeenLastCalledWith(
+      12,
+      expect.objectContaining({
+        version: 4,
+        table_url: "https://company.feishu.cn/sheets/new?sheet=s1",
+      }),
+    ),
+  );
 });

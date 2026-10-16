@@ -112,8 +112,10 @@ export function AttendanceRows({
   review = false,
   onDenied,
   onEdit,
+  project,
 }: {
   submissionId: number;
+  project?: { code: string; name: string };
   review?: boolean;
   onDenied: (error: Error) => void;
   onEdit?: (row: Schema["AttendanceRowOut"]) => void;
@@ -170,6 +172,20 @@ export function AttendanceRows({
             render: displayValue,
           },
           { title: "姓名", dataIndex: "name", fixed: "left", width: 110 },
+          ...(project
+            ? [
+                {
+                  title: "项目编号",
+                  width: 125,
+                  render: () => displayValue(project.code),
+                },
+                {
+                  title: "项目名称",
+                  width: 160,
+                  render: () => displayValue(project.name),
+                },
+              ]
+            : []),
           {
             title: "项目角色",
             dataIndex: "role",
@@ -177,7 +193,14 @@ export function AttendanceRows({
             render: displayValue,
           },
           ...attendanceFields.map(([field, label]) => ({
-            title: label,
+            title:
+              field === "attendance_days"
+                ? "出勤总天数"
+                : field === "performance_amount"
+                  ? "提成/绩效"
+                  : field === "extra_amount"
+                    ? "其他额外发放金额"
+                    : label,
             width: field === "remarks" ? 220 : 120,
             render: (_: unknown, row: Schema["AttendanceRowOut"]) =>
               displayValue(row.values[field]),
@@ -252,8 +275,17 @@ export function AttendanceDetail({
     <Space orientation="vertical" style={{ width: "100%" }}>
       <Space wrap>
         <h2>出勤提报详情</h2>
-        <Button onClick={() => navigate("/attendance")}>返回项目出勤</Button>
+        <Button onClick={() => navigate("/attendance")}>返回出勤提报</Button>
         <Button onClick={state.reload}>刷新状态</Button>
+        <Button
+          onClick={() =>
+            navigate(
+              `/attendance/projects/${state.data!.project_id}/month/${state.data!.month}`,
+            )
+          }
+        >
+          项目工作台
+        </Button>
       </Space>
       <AttendanceSummary submission={state.data} />
       <Alert
@@ -264,6 +296,10 @@ export function AttendanceDetail({
       <AttendanceRows
         key={state.data.version}
         submissionId={id}
+        project={{
+          code: displayValue(state.data.source_snapshot.project_code),
+          name: displayValue(state.data.source_snapshot.project_name),
+        }}
         onDenied={state.deny}
         onEdit={setSelected}
       />

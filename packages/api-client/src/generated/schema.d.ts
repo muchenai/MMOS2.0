@@ -473,7 +473,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Attendance Submissions */
+        get: operations["modules_annotation_attendance_api_attendance_submissions"];
         put?: never;
         /** Submit Attendance */
         post: operations["modules_annotation_attendance_api_submit_attendance"];
@@ -807,6 +808,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/output-workspace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Output Workspace */
+        get: operations["modules_annotation_output_api_output_workspace"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/project-notifications": {
         parameters: {
             query?: never;
@@ -974,6 +992,23 @@ export interface paths {
         /** Put Output Config */
         put: operations["modules_annotation_output_api_put_output_config"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/projects/{project_id}/output-config/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Output Config */
+        post: operations["modules_annotation_output_api_preview_output_config"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4228,6 +4263,86 @@ export interface components {
             /** Type */
             type: string;
         };
+        /** AttendanceWorkspaceItem */
+        AttendanceWorkspaceItem: {
+            /** Actor Id */
+            actor_id: number;
+            /** Actor Name */
+            actor_name: string;
+            /** Approval Status */
+            approval_status: string;
+            /** Can View Submission */
+            can_view_submission: boolean;
+            /** Current Effective Count */
+            current_effective_count: number;
+            /**
+             * Effective Status
+             * @enum {string}
+             */
+            effective_status: "ALL_EFFECTIVE" | "PARTIALLY_EFFECTIVE" | "REPLACED" | "NOT_EFFECTIVE";
+            /** Error Code */
+            error_code: string;
+            /** Error Count */
+            error_count: number;
+            /** Finished At */
+            finished_at: string | null;
+            /** Id */
+            id: number;
+            /** Kind */
+            kind: string;
+            /** Late */
+            late: boolean;
+            /** Missing Columns */
+            missing_columns: string[];
+            /** Month */
+            month: string;
+            /** Pm Name */
+            pm_name: string;
+            /** Previously Effective Count */
+            previously_effective_count: number;
+            /** Project Code */
+            project_code: string;
+            /** Project Id */
+            project_id: number;
+            /** Project Name */
+            project_name: string;
+            /** Read Status */
+            read_status: string;
+            /** Review Reason */
+            review_reason: string;
+            /** Reviewed At */
+            reviewed_at: string | null;
+            /** Reviewer Id */
+            reviewer_id: number | null;
+            /** Reviewer Name */
+            reviewer_name: string;
+            /** Row Count */
+            row_count: number;
+            /** Source Kind */
+            source_kind: string;
+            /** Source Snapshot */
+            source_snapshot: {
+                [key: string]: unknown;
+            };
+            /**
+             * Submitted At
+             * Format: date-time
+             */
+            submitted_at: string;
+            /** Todo Id */
+            todo_id: number | null;
+            /** Valid Count */
+            valid_count: number;
+            /** Version */
+            version: number;
+        };
+        /** AttendanceWorkspacePage */
+        AttendanceWorkspacePage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["AttendanceWorkspaceItem"][];
+        };
         /** AuthorizationCatalogItem */
         AuthorizationCatalogItem: {
             /** Action */
@@ -5981,6 +6096,10 @@ export interface components {
         };
         /** OutputConfigurationInput */
         OutputConfigurationInput: {
+            /** Field Mapping */
+            field_mapping?: {
+                [key: string]: string;
+            };
             /** File Id */
             file_id?: number | null;
             /**
@@ -5989,6 +6108,11 @@ export interface components {
              * @enum {string}
              */
             kind: "FEISHU" | "FILE";
+            /**
+             * Mapping Confirmed
+             * @default false
+             */
+            mapping_confirmed: boolean;
             /**
              * Sheet Name
              * @default
@@ -6010,6 +6134,10 @@ export interface components {
             collection_status: string;
             /** Document Id */
             document_id: string;
+            /** Field Mapping */
+            field_mapping: {
+                [key: string]: string;
+            };
             /** File Id */
             file_id: number | null;
             /** File Name */
@@ -6239,6 +6367,25 @@ export interface components {
             /** Items */
             items: components["schemas"]["OutputJobOut"][];
         };
+        /** OutputMappingPreview */
+        OutputMappingPreview: {
+            /** Actual Columns */
+            actual_columns: string[];
+            /** Canonical Columns */
+            canonical_columns: string[];
+            /** Field Mapping */
+            field_mapping: {
+                [key: string]: string;
+            };
+            /** Mapped Columns */
+            mapped_columns: string[];
+            /** Missing Columns */
+            missing_columns: string[];
+            /** Suggested Mapping */
+            suggested_mapping: {
+                [key: string]: string;
+            };
+        };
         /** OutputNoticeOut */
         OutputNoticeOut: {
             /** Can View Task */
@@ -6329,6 +6476,10 @@ export interface components {
             collection_status: string;
             /** Document Id */
             document_id: string;
+            /** Field Mapping */
+            field_mapping: {
+                [key: string]: string;
+            };
             /** File Id */
             file_id: number | null;
             /** File Name */
@@ -6442,6 +6593,78 @@ export interface components {
             reason: string;
             /** Version */
             version: number;
+        };
+        /** OutputWorkspaceItem */
+        OutputWorkspaceItem: {
+            /** Can Bypass Backfill */
+            can_bypass_backfill: boolean;
+            /** Can Edit Source */
+            can_edit_source: boolean;
+            /** Can Sync */
+            can_sync: boolean;
+            /** Can Sync Permission */
+            can_sync_permission: boolean;
+            /** Can View Output */
+            can_view_output: boolean;
+            /** Can View Source */
+            can_view_source: boolean;
+            /** Customer Name */
+            customer_name: string;
+            /** Incomplete Metrics */
+            incomplete_metrics: string[] | null;
+            /** Last Successful Collection At */
+            last_successful_collection_at: string | null;
+            latest_job: components["schemas"]["OutputJobOut"] | null;
+            /** Logical Source Id */
+            logical_source_id: string;
+            /** Pending Quantity */
+            pending_quantity: string | null;
+            /** Person Entry Count */
+            person_entry_count: number | null;
+            /** Pm Name */
+            pm_name: string;
+            /** Project Code */
+            project_code: string;
+            /** Project Id */
+            project_id: number;
+            /** Project Name */
+            project_name: string;
+            /** Source Status */
+            source_status: string;
+            /** Source Version */
+            source_version: number;
+            summary: components["schemas"]["OutputSummaryOut"] | null;
+            /** Sync Ready */
+            sync_ready: boolean;
+            /** Sync Status */
+            sync_status: string;
+        };
+        /** OutputWorkspacePage */
+        OutputWorkspacePage: {
+            /** Count */
+            count: number;
+            /**
+             * Date From
+             * Format: date
+             */
+            date_from: string;
+            /**
+             * Date To
+             * Format: date
+             */
+            date_to: string;
+            /** Items */
+            items: components["schemas"]["OutputWorkspaceItem"][];
+            /**
+             * Recent Date From
+             * Format: date
+             */
+            recent_date_from: string;
+            /**
+             * Today
+             * Format: date
+             */
+            today: string;
         };
         /** ParentSummary */
         ParentSummary: {
@@ -11408,6 +11631,80 @@ export interface operations {
             };
         };
     };
+    modules_annotation_attendance_api_attendance_submissions: {
+        parameters: {
+            query?: {
+                project_id?: number | null;
+                month?: string;
+                search?: string;
+                read_status?: string;
+                approval_status?: string;
+                effective_status?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceWorkspacePage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_annotation_attendance_api_submit_attendance: {
         parameters: {
             query?: never;
@@ -12858,6 +13155,80 @@ export interface operations {
             };
         };
     };
+    modules_annotation_output_api_output_workspace: {
+        parameters: {
+            query?: {
+                date_from?: string | null;
+                date_to?: string | null;
+                project_id?: number | null;
+                search?: string;
+                source_status?: string;
+                sync_status?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutputWorkspacePage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_annotation_notification_api_list_notices: {
         parameters: {
             query?: {
@@ -13720,6 +14091,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OutputConfigurationOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_output_api_preview_output_config: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OutputConfigurationInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutputMappingPreview"];
                 };
             };
             /** @description Unauthorized */

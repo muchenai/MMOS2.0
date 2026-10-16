@@ -19,6 +19,7 @@ from ..models import (
     ProjectOutputSyncJob,
 )
 from .output_access import output_fact_project
+from .output_mapping import map_snapshot
 from .output_normalization import error_record_key, json_value, prepare
 
 TERMINAL = {"SUCCEEDED", "PARTIAL", "FAILED", "REJECTED", "CANCELED"}
@@ -37,6 +38,7 @@ SAFE_SOURCE_ERRORS = frozenset(
         "view_not_found",
         "unsupported_source",
         "invalid_headers",
+        "invalid_field_mapping",
         "source_too_large",
         "incomplete_pagination",
         "invalid_record_batch",
@@ -92,12 +94,14 @@ def read_source(job, *, original=False):
         ).first()
         if not file:
             raise integration.ProjectTableSourceError("file_unavailable")
-        return integration.inspect_project_output_file(
+        snapshot = integration.inspect_project_output_file(
             file.storage_key, file.original_name, sheet_name=source["sheet_name"]
         )
-    return integration.read_project_table_source(
-        integration.ProjectTableLocator(**source["locator"]), original_table=original
-    )
+    else:
+        snapshot = integration.read_project_table_source(
+            integration.ProjectTableLocator(**source["locator"]), original_table=original
+        )
+    return map_snapshot(snapshot, source.get("field_mapping", {}))
 
 
 def fail(job_id, token, code):

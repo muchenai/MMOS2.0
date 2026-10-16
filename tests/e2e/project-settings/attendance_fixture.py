@@ -22,7 +22,6 @@ class AttendanceE2EConfig(AppConfig):
 def seed(fixtures, write_private_json):
     from django.conf import settings
     from django.test import Client
-
     from modules.annotation.models import (
         Customer,
         ExternalWorkSubject,
@@ -102,33 +101,38 @@ def seed(fixtures, write_private_json):
         },
     }
     customer = Customer.objects.get(customer_code="SYNTH-V1")
-    requirement = ProjectRequirement.objects.create(
-        name="合成月度出勤需求", customer=customer, status="AVAILABLE", is_legacy=False
-    )
-    project = Project.objects.create(
-        project_code="SYNTH-ATTENDANCE",
-        project_name="合成月度出勤项目",
-        customer=customer,
-        requirement=requirement,
-        pm=pm,
-        pa=pa,
-        status="OPERATING",
-        is_legacy=False,
-        commercial_workflow_version=2,
-        started_on=date(2026, 1, 1),
-    )
-    for member, role in ((pm, "PM"), (pa, "PA")):
-        ProjectMember.objects.create(
-            project=project,
-            member_type="INTERNAL",
-            person=member,
-            project_role=role,
-            work_type="ANNOTATION",
-            status="ACTIVE",
-            name_snapshot=member.name,
-            employee_no_snapshot=member.employee_no,
-            joined_at=datetime(2026, 1, 1, tzinfo=ZoneInfo("Asia/Shanghai")),
+    def attendance_project(code, name):
+        requirement = ProjectRequirement.objects.create(
+            name=name + "需求", customer=customer, status="AVAILABLE", is_legacy=False
         )
+        result = Project.objects.create(
+            project_code=code,
+            project_name=name,
+            customer=customer,
+            requirement=requirement,
+            pm=pm,
+            pa=pa,
+            status="OPERATING",
+            is_legacy=False,
+            commercial_workflow_version=2,
+            started_on=date(2026, 1, 1),
+        )
+        for member, role in ((pm, "PM"), (pa, "PA")):
+            ProjectMember.objects.create(
+                project=result,
+                member_type="INTERNAL",
+                person=member,
+                project_role=role,
+                work_type="ANNOTATION",
+                status="ACTIVE",
+                name_snapshot=member.name,
+                employee_no_snapshot=member.employee_no,
+                joined_at=datetime(2026, 1, 1, tzinfo=ZoneInfo("Asia/Shanghai")),
+            )
+        return result
+
+    project = attendance_project("SYNTH-ATTENDANCE", "合成月度出勤项目")
+    workspace_project = attendance_project("SYNTH-ATTENDANCE-WORKSPACE", "合成出勤作业项目")
     external = ExternalWorkSubject.objects.create(
         subject_code="SYNTH-ATTENDANCE-TEMP",
         subject_type="PART_TIME_PERSON",
@@ -200,6 +204,12 @@ def seed(fixtures, write_private_json):
         "table_url": "https://synthetic.feishu.cn/base/syntheticAttendanceApp?table=syntheticAttendanceTable&view=syntheticAttendanceView",
         "protocol_path": str(protocol_path),
         "clock_path": str(owned_path("PROJECT_E2E_ATTENDANCE_CLOCK", "attendance-clock.json")),
+    }
+    output["attendance_workspace_project"] = {
+        **output["attendance_project"],
+        "id": workspace_project.pk,
+        "code": workspace_project.project_code,
+        "name": workspace_project.project_name,
     }
     # Replacing this exact already-private file preserves its ACL; never stdout credentials.
     fixtures.write_text(json.dumps(output), encoding="utf-8")

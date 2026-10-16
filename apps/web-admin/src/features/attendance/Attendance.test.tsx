@@ -145,7 +145,7 @@ beforeEach(() => {
   effective.mockResolvedValue({ count: 0, items: [] });
   history.mockResolvedValue({ count: 0, items: [] });
 });
-it("places independent attendance read/submit under HR and keeps reviewer-only out of project navigation", () => {
+it("places independent attendance read/submit under combined entry and keeps reviewer-only out of project navigation", () => {
   const navigation = buildNavigation({
     capabilities: {
       ...EMPTY_CAPABILITIES,
@@ -154,16 +154,16 @@ it("places independent attendance read/submit under HR and keeps reviewer-only o
     canReadAudit: false,
   });
   expect(
-    navigation.find((item) => item.key === "hr-management")?.children || [],
-  ).toContainEqual({ key: "/attendance", label: "项目出勤" });
+    navigation.find((item) => item.key === "project-center")?.children?.find(item => item.key === "project-management")?.children || [],
+  ).toContainEqual({ key: "/output-attendance", label: "产出出勤" });
   expect(findNavigationLabel(navigation, "/attendance/submissions/5")).toBe(
-    "项目出勤",
+    "产出出勤",
   );
   expect(
     buildBreadcrumbs("/attendance/submissions/5", "MMOS", navigation).map(
       (item) => item.label,
     ),
-  ).toEqual(["MMOS", "项目出勤", "提报详情"]);
+  ).toEqual(["MMOS", "产出出勤", "出勤提报", "提报详情"]);
   expect(
     JSON.stringify(
       buildNavigation({
@@ -330,6 +330,7 @@ it("keeps old effective values and renders denied edit reason in Chinese", async
   render(
     <AppProviders>
       <AttendancePage
+        path="/attendance/projects"
         capabilities={{
           ...EMPTY_CAPABILITIES,
           operations: { "annotation.view_monthly_attendance": true },
@@ -482,6 +483,7 @@ it("allows reading retained older month but disables new submissions", async () 
   render(
     <AppProviders>
       <AttendancePage
+        path="/attendance/projects"
         capabilities={{
           ...EMPTY_CAPABILITIES,
           operations: {

@@ -9,6 +9,8 @@ from erp_server.business import StrictSchema
 
 
 class OutputConfigurationInput(StrictSchema):
+    field_mapping: dict[str, str] = Field(default_factory=dict, max_length=22)
+    mapping_confirmed: bool = False
     version: int = Field(ge=0)
     kind: Literal["FEISHU", "FILE"] = "FEISHU"
     table_url: str = Field(default="", max_length=2000)
@@ -31,6 +33,7 @@ class OutputSyncReview(StrictSchema):
 
 
 class OutputConfigurationOut(Schema):
+    field_mapping: dict[str, str]
     project_id: int
     version: int
     table_url: str
@@ -210,3 +213,46 @@ class OutputSummaryOut(Schema):
     detail_count: int
     summary_count: int
     error_code: str
+
+
+class OutputMappingPreview(Schema):
+    actual_columns: list[str]
+    canonical_columns: list[str]
+    mapped_columns: list[str]
+    missing_columns: list[str]
+    field_mapping: dict[str, str]
+    suggested_mapping: dict[str, str]
+
+
+class OutputWorkspaceItem(Schema):
+    project_id: int
+    project_code: str
+    project_name: str
+    customer_name: str
+    pm_name: str
+    can_view_source: bool
+    can_edit_source: bool
+    can_view_output: bool
+    can_sync_permission: bool
+    can_sync: bool
+    can_bypass_backfill: bool
+    source_status: str
+    source_version: int
+    logical_source_id: str
+    sync_ready: bool
+    sync_status: str
+    latest_job: OutputJobOut | None
+    last_successful_collection_at: datetime | None
+    person_entry_count: int | None
+    incomplete_metrics: list[str] | None
+    pending_quantity: str | None
+    summary: OutputSummaryOut | None
+
+
+class OutputWorkspacePage(Schema):
+    count: int
+    items: list[OutputWorkspaceItem]
+    today: date
+    date_from: date
+    date_to: date
+    recent_date_from: date

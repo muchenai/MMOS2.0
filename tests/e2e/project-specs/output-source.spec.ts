@@ -47,12 +47,14 @@ test("PA configures a scoped output file; read-only access and failed replacemen
     expect(paProjectList.items).not.toEqual(expect.arrayContaining([expect.objectContaining({ project_id: project.id })]));
     const page = await pa.newPage();
     await page.goto("/outputs");
+    await page.getByLabel("产出项目搜索", { exact: true }).fill(project.code);
+    await page.getByLabel("产出项目搜索", { exact: true }).press("Enter");
     await expect(page.getByRole("row").filter({ hasText: project.code })).toBeVisible();
     const sourcesTab = page.getByRole("tab", { name: "来源配置", exact: true });
     if (await sourcesTab.count()) await sourcesTab.click();
     const row = page.getByRole("row").filter({ hasText: project.code });
     await expect(row).toBeVisible();
-    await expect(row.getByText("合成产出PA", { exact: true })).toBeVisible();
+    await expect(row.getByText(/PM 合成PM一/)).toBeVisible();
     await row.getByRole("button", { name: "配置来源", exact: true }).click();
     const modal = page.getByRole("dialog", { name: "产出来源配置" });
     await modal.getByLabel("来源类型", { exact: true }).click();
@@ -87,6 +89,8 @@ test("PA configures a scoped output file; read-only access and failed replacemen
     await page.screenshot({ path: resolve(captures, "source-mobile.png"), fullPage: true });
     const readerPage = await reader.newPage();
     await readerPage.goto("/outputs");
+    await readerPage.getByLabel("产出项目搜索", { exact: true }).fill(project.code);
+    await readerPage.getByLabel("产出项目搜索", { exact: true }).press("Enter");
     const readerRow = readerPage.getByRole("row").filter({ hasText: project.code });
     await expect(readerRow).toBeVisible();
     await readerRow.getByRole("button", { name: "查看来源", exact: true }).click();

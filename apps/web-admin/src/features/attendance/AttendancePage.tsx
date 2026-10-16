@@ -17,6 +17,7 @@ import {
   displayValue,
   sourceLabel,
 } from "./presentation";
+import { AttendanceWorkspace } from "./AttendanceWorkspace";
 import { AttendanceStatus } from "./AttendanceStatus";
 import { AttendanceSubmit } from "./AttendanceSubmit";
 import { AttendanceRowEditor } from "./AttendanceRowEditor";
@@ -396,11 +397,19 @@ function ProjectMonth({
     </>
   );
 }
-function AttendanceList({ navigate }: { navigate: (path: string) => void }) {
+function AttendanceList({
+  navigate,
+  initialProjectId,
+  initialMonth = "",
+}: {
+  navigate: (path: string) => void;
+  initialProjectId?: number;
+  initialMonth?: string;
+}) {
   const [search, setSearch] = useState(""),
     [projectPage, setProjectPage] = useState(1),
-    [projectId, setProjectId] = useState<number>(),
-    [chosenMonth, setChosenMonth] = useState("");
+    [projectId, setProjectId] = useState<number | undefined>(initialProjectId),
+    [chosenMonth, setChosenMonth] = useState(initialMonth);
   const caps = useResource(
     useCallback(
       (signal: AbortSignal) => attendanceApi.capabilities(signal),
@@ -525,8 +534,23 @@ export default function AttendancePage({
     ) : (
       <PageState state="forbidden" />
     );
-  return path === "/attendance" ? (
-    <AttendanceList navigate={navigate} />
+  if (path === "/attendance")
+    return (
+      <AttendanceWorkspace capabilities={capabilities} navigate={navigate} />
+    );
+  const workbench =
+    /^\/attendance\/projects(?:\/(\d+))?(?:\/month\/(\d{4}-\d{2}))?$/.exec(
+      path,
+    );
+  return workbench ? (
+    <>
+      <Button onClick={() => navigate("/attendance")}>返回出勤提报</Button>
+      <AttendanceList
+        navigate={navigate}
+        initialProjectId={workbench[1] ? Number(workbench[1]) : undefined}
+        initialMonth={workbench[2]}
+      />
+    </>
   ) : (
     <PageState state="forbidden" />
   );

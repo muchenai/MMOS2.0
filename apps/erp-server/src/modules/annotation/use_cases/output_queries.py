@@ -249,8 +249,12 @@ def output_summary(actor, project_id, query):
     for key, lookup in (("date_from", "work_date__gte"), ("date_to", "work_date__lte")):
         if query.get(key):
             rows = rows.filter(**{lookup: query[key]})
+    return summarize_output_rows(project_id, list(rows))
+
+
+def summarize_output_rows(project_id, rows, *, include_completeness=False):
     # Choose an explicit summary per day/subproject/work type. Never add its details a second time.
-    summaries = rows.filter(record_kind="SUMMARY")
+    summaries = [r for r in rows if r.record_kind == "SUMMARY"]
     candidates = list(summaries)
 
     def covers(summary, row):
@@ -274,7 +278,7 @@ def output_summary(actor, project_id, query):
             for p in candidates
         )
     ]
-    details = rows.filter(record_kind="DETAIL")
+    details = [r for r in rows if r.record_kind == "DETAIL"]
     for i, a in enumerate(selected):
         for b in selected[i + 1 :]:
             if (
@@ -292,12 +296,14 @@ def output_summary(actor, project_id, query):
                     project_id=project_id,
                     totals={},
                     basis="AMBIGUOUS_SOURCE_SUMMARIES",
-                    detail_count=details.count(),
-                    summary_count=summaries.count(),
+                    detail_count=len(details),
+                    summary_count=len(summaries),
                     error_code="overlapping_summary_scopes",
+                    **({"incomplete_metrics": []} if include_completeness else {}),
                 )
     totals = {}
-    for row in selected + [r for r in details if not any(covers(s, r) for s in selected)]:
+    contributing = selected + [r for r in details if not any(covers(s, r) for s in selected)]
+    for row in contributing:
         for field in ("output_quantity", "effective_quantity", "attendance_hours"):
             value = getattr(row, field)
             if value is not None:
@@ -306,7 +312,18 @@ def output_summary(actor, project_id, query):
         project_id=project_id,
         totals={k: str(v) for k, v in totals.items()},
         basis="SOURCE_SUMMARY_AND_UNCOVERED_DETAILS" if selected else "DETAIL_ONLY",
-        detail_count=details.count(),
-        summary_count=summaries.count(),
+        detail_count=len(details),
+        summary_count=len(summaries),
         error_code="",
+        **(
+            {
+                "incomplete_metrics": [
+                    field
+                    for field in ("output_quantity", "effective_quantity", "attendance_hours")
+                    if any(getattr(row, field) is None for row in contributing)
+                ]
+            }
+            if include_completeness
+            else {}
+        ),
     )

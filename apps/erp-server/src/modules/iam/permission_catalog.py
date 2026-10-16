@@ -436,6 +436,13 @@ BUSINESS_CATALOG = {
 BUSINESS_CATALOG["annotation.view_project_output_configuration"] = PermissionDefinition(
     "查看产出配置", "output_configuration", "view", ("self", "all"), "integrated"
 )
+BUSINESS_CATALOG["annotation.manage_project_output_configuration"] = PermissionDefinition(
+    "维护产出配置",
+    "output_configuration",
+    "manage_output_configuration",
+    ("self", "all"),
+    "integrated",
+)
 SETTLEMENT_READ_DEPENDENCIES["annotation.view_project_output_configuration"] = ()
 SETTLEMENT_READ_DEPENDENCIES["annotation.manage_project_output_configuration"] = ()
 

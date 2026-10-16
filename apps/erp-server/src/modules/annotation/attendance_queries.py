@@ -266,3 +266,82 @@ def monthly_attendance_capabilities(actor):
         can_review=scopes.get(REVIEW, "none") != "none",
         selectable_months=selectable_months(),
     )
+
+
+def monthly_attendance_submissions(actor, query):
+    from django.db.models import Case, CharField, Count, F, Value, When
+
+    _, scopes, person = authorization(actor)
+    scope = scopes.get(VIEW, "none")
+    if scope == "none":
+        raise PermissionDenied
+    offset, limit = pagination(query)
+    own = Q(project__pm_id=person) | Q(project__pa_id=person) if person else Q(pk__in=[])
+    rows = MonthlyAttendanceSubmission.objects.all()
+    if scope == "self":
+        rows = rows.filter(own)
+    elif scope == "all_except_self":
+        rows = rows.exclude(own)
+    if query.get("project_id"):
+        rows = rows.filter(project_id=query["project_id"])
+    if query.get("month"):
+        rows = rows.filter(month=month_date(query["month"]))
+    if query.get("search"):
+        search = query["search"]
+        rows = rows.filter(
+            Q(project__project_code__icontains=search)
+            | Q(project__project_name__icontains=search)
+            | Q(project__pm__name__icontains=search)
+        )
+    for key, choices in (
+        ("read_status", {"QUEUED", "RUNNING", "SUCCEEDED", "PARTIAL", "FAILED"}),
+        ("approval_status", {"NOT_REQUIRED", "PENDING_REVIEW", "APPROVED", "REJECTED"}),
+    ):
+        if query.get(key):
+            if query[key] not in choices:
+                raise HttpError(422, "状态筛选无效")
+            rows = rows.filter(**{key: query[key]})
+    rows = rows.annotate(
+        row_count=Count("rows", distinct=True),
+        current_effective_count=Count("rows__effectivemonthlyattendance", distinct=True),
+        previously_effective_count=Count(
+            "rows", filter=Q(rows__effective_at__isnull=False), distinct=True
+        ),
+    )
+    rows = rows.annotate(
+        effective_status=Case(
+            When(
+                current_effective_count=0, previously_effective_count__gt=0, then=Value("REPLACED")
+            ),
+            When(current_effective_count=0, then=Value("NOT_EFFECTIVE")),
+            When(current_effective_count=F("row_count"), then=Value("ALL_EFFECTIVE")),
+            default=Value("PARTIALLY_EFFECTIVE"),
+            output_field=CharField(),
+        )
+    )
+    if query.get("effective_status"):
+        if query["effective_status"] not in {
+            "REPLACED",
+            "NOT_EFFECTIVE",
+            "ALL_EFFECTIVE",
+            "PARTIALLY_EFFECTIVE",
+        }:
+            raise HttpError(422, "生效状态筛选无效")
+        rows = rows.filter(effective_status=query["effective_status"])
+    count = rows.count()
+    selected = list(
+        rows.select_related("project__pm").order_by("-submitted_at", "-pk")[offset : offset + limit]
+    )
+    items = _submission_page(selected)
+    for item, s in zip(items, selected, strict=True):
+        item.update(
+            project_code=s.project.project_code,
+            project_name=s.project.project_name,
+            pm_name=s.project.pm.name if s.project.pm else "",
+            row_count=s.row_count,
+            current_effective_count=s.current_effective_count,
+            previously_effective_count=s.previously_effective_count,
+            effective_status=s.effective_status,
+            can_view_submission=True,
+        )
+    return dict(count=count, items=items)

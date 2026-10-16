@@ -1,0 +1,79 @@
+"""Explicit per-source aliases. Only canonical output fields can cross this boundary."""
+
+from dataclasses import replace
+
+from ninja.errors import HttpError
+
+from modules.integration import services as integration
+
+ALIASES = {
+    "产出量": "实际产量",
+    "有效产出量": "有效产量",
+    "项目结算工时": "结算工时",
+    "项目角色": "职务",
+}
+
+
+def validate_mapping(headers, mapping):
+    if not isinstance(mapping, dict) or len(mapping) > len(integration.OUTPUT_COLUMNS):
+        raise HttpError(422, "字段映射无效")
+    if len(headers) != len(set(headers)):
+        raise HttpError(422, "来源列名重复，无法确定映射")
+    used = []
+    for target, source in mapping.items():
+        if (
+            target not in integration.OUTPUT_COLUMNS
+            or not isinstance(source, str)
+            or source not in headers
+        ):
+            raise HttpError(422, "字段映射包含不存在的列或不支持的目标")
+        if target in headers and source != target:
+            raise HttpError(422, "来源已包含标准列，请使用原字段")
+    for target in integration.OUTPUT_COLUMNS:
+        source = mapping.get(target, target)
+        if source in headers:
+            used.append(source)
+    if len(used) != len(set(used)):
+        raise HttpError(422, "同一来源列不能映射到多个目标")
+    return dict(mapping)
+
+
+def preview_mapping(headers, mapping):
+    mapping = validate_mapping(headers, mapping)
+    available = [
+        target for target in integration.OUTPUT_COLUMNS if mapping.get(target, target) in headers
+    ]
+    return dict(
+        actual_columns=list(headers),
+        canonical_columns=list(integration.OUTPUT_COLUMNS),
+        missing_columns=[c for c in integration.OUTPUT_COLUMNS if c not in available],
+        field_mapping=mapping,
+        suggested_mapping={
+            t: s
+            for t, s in ALIASES.items()
+            if t not in headers and t not in mapping and s in headers
+        },
+        mapped_columns=available,
+    )
+
+
+def map_snapshot(snapshot, mapping):
+    if not mapping:
+        return snapshot
+    try:
+        validate_mapping(snapshot.headers, mapping)
+    except HttpError:
+        raise integration.ProjectTableSourceError("invalid_field_mapping") from None
+    headers = tuple(c for c in integration.OUTPUT_COLUMNS if mapping.get(c, c) in snapshot.headers)
+    rows = tuple(
+        replace(
+            row,
+            values={
+                target: row.values[source]
+                for target in headers
+                if (source := mapping.get(target, target)) in row.values
+            },
+        )
+        for row in snapshot.rows
+    )
+    return replace(snapshot, headers=headers, rows=rows)

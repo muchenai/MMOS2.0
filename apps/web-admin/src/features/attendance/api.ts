@@ -1,6 +1,23 @@
 import { erpApi } from "../../shared/api/client";
 import { result, type Schema } from "../projects/api";
+export type AttendanceWorkspaceQuery = {
+  project_id?: number;
+  month?: string;
+  search?: string;
+  read_status?: string;
+  approval_status?: string;
+  effective_status?: string;
+  offset: number;
+  limit: number;
+};
 export const attendanceApi = {
+  workspace: (query: AttendanceWorkspaceQuery, signal: AbortSignal) =>
+    result(
+      erpApi.GET("/api/v1/annotation-projects/attendance/submissions", {
+        params: { query },
+        signal,
+      }),
+    ),
   capabilities: (signal: AbortSignal) =>
     result(
       erpApi.GET("/api/v1/annotation-projects/attendance/capabilities", {

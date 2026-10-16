@@ -157,3 +157,19 @@ class AttendanceCapabilities(Schema):
 class AttendanceRowPage(Schema):
     count: int
     items: list[AttendanceRowOut]
+
+
+class AttendanceWorkspaceItem(AttendanceSubmissionOut):
+    project_code: str
+    project_name: str
+    pm_name: str
+    row_count: int
+    current_effective_count: int
+    previously_effective_count: int
+    effective_status: Literal["ALL_EFFECTIVE", "PARTIALLY_EFFECTIVE", "REPLACED", "NOT_EFFECTIVE"]
+    can_view_submission: bool
+
+
+class AttendanceWorkspacePage(Schema):
+    count: int
+    items: list[AttendanceWorkspaceItem]

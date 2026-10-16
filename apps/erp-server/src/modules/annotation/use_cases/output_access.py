@@ -19,7 +19,7 @@ REVIEW = "annotation.review_project_output_backfill"
 BYPASS = "annotation.bypass_project_output_backfill"
 
 
-def output_authorization(actor):
+def output_authorization(actor, *, permission_codes=(VIEW, SYNC, REVIEW, BYPASS)):
     actor = User.objects.filter(
         pk=getattr(actor, "pk", None), is_active=True, is_integration_principal=False
     ).first()
@@ -29,7 +29,7 @@ def output_authorization(actor):
     summary = (
         business_authorization_summary(actor)
         if granular
-        else project_authorization_summary(actor, permission_codes=(VIEW, SYNC, REVIEW, BYPASS))
+        else project_authorization_summary(actor, permission_codes=permission_codes)
     )
     return {
         "scopes": summary["scopes"],

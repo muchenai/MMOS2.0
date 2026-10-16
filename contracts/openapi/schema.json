@@ -3786,6 +3786,231 @@
         "title": "AttendanceTodoDetail",
         "type": "object"
       },
+      "AttendanceWorkspaceItem": {
+        "properties": {
+          "actor_id": {
+            "title": "Actor Id",
+            "type": "integer"
+          },
+          "actor_name": {
+            "title": "Actor Name",
+            "type": "string"
+          },
+          "approval_status": {
+            "title": "Approval Status",
+            "type": "string"
+          },
+          "can_view_submission": {
+            "title": "Can View Submission",
+            "type": "boolean"
+          },
+          "current_effective_count": {
+            "title": "Current Effective Count",
+            "type": "integer"
+          },
+          "effective_status": {
+            "enum": [
+              "ALL_EFFECTIVE",
+              "PARTIALLY_EFFECTIVE",
+              "REPLACED",
+              "NOT_EFFECTIVE"
+            ],
+            "title": "Effective Status",
+            "type": "string"
+          },
+          "error_code": {
+            "title": "Error Code",
+            "type": "string"
+          },
+          "error_count": {
+            "title": "Error Count",
+            "type": "integer"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "late": {
+            "title": "Late",
+            "type": "boolean"
+          },
+          "missing_columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Columns",
+            "type": "array"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "pm_name": {
+            "title": "Pm Name",
+            "type": "string"
+          },
+          "previously_effective_count": {
+            "title": "Previously Effective Count",
+            "type": "integer"
+          },
+          "project_code": {
+            "title": "Project Code",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          },
+          "read_status": {
+            "title": "Read Status",
+            "type": "string"
+          },
+          "review_reason": {
+            "title": "Review Reason",
+            "type": "string"
+          },
+          "reviewed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed At"
+          },
+          "reviewer_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewer Id"
+          },
+          "reviewer_name": {
+            "title": "Reviewer Name",
+            "type": "string"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          },
+          "source_kind": {
+            "title": "Source Kind",
+            "type": "string"
+          },
+          "source_snapshot": {
+            "additionalProperties": true,
+            "title": "Source Snapshot",
+            "type": "object"
+          },
+          "submitted_at": {
+            "format": "date-time",
+            "title": "Submitted At",
+            "type": "string"
+          },
+          "todo_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Todo Id"
+          },
+          "valid_count": {
+            "title": "Valid Count",
+            "type": "integer"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "month",
+          "actor_id",
+          "actor_name",
+          "submitted_at",
+          "source_kind",
+          "source_snapshot",
+          "read_status",
+          "approval_status",
+          "late",
+          "valid_count",
+          "error_count",
+          "missing_columns",
+          "error_code",
+          "finished_at",
+          "version",
+          "kind",
+          "reviewer_id",
+          "reviewer_name",
+          "reviewed_at",
+          "review_reason",
+          "todo_id",
+          "project_code",
+          "project_name",
+          "pm_name",
+          "row_count",
+          "current_effective_count",
+          "previously_effective_count",
+          "effective_status",
+          "can_view_submission"
+        ],
+        "title": "AttendanceWorkspaceItem",
+        "type": "object"
+      },
+      "AttendanceWorkspacePage": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AttendanceWorkspaceItem"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "items"
+        ],
+        "title": "AttendanceWorkspacePage",
+        "type": "object"
+      },
       "AuthorizationCatalogItem": {
         "properties": {
           "action": {
@@ -8655,6 +8880,14 @@
       "OutputConfigurationInput": {
         "additionalProperties": false,
         "properties": {
+          "field_mapping": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "maxProperties": 22,
+            "title": "Field Mapping",
+            "type": "object"
+          },
           "file_id": {
             "anyOf": [
               {
@@ -8675,6 +8908,11 @@
             ],
             "title": "Kind",
             "type": "string"
+          },
+          "mapping_confirmed": {
+            "default": false,
+            "title": "Mapping Confirmed",
+            "type": "boolean"
           },
           "sheet_name": {
             "default": "",
@@ -8713,6 +8951,13 @@
           "document_id": {
             "title": "Document Id",
             "type": "string"
+          },
+          "field_mapping": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Field Mapping",
+            "type": "object"
           },
           "file_id": {
             "anyOf": [
@@ -8811,6 +9056,7 @@
           }
         },
         "required": [
+          "field_mapping",
           "project_id",
           "version",
           "table_url",
@@ -9310,6 +9556,62 @@
         "title": "OutputJobPage",
         "type": "object"
       },
+      "OutputMappingPreview": {
+        "properties": {
+          "actual_columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Actual Columns",
+            "type": "array"
+          },
+          "canonical_columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Canonical Columns",
+            "type": "array"
+          },
+          "field_mapping": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Field Mapping",
+            "type": "object"
+          },
+          "mapped_columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Mapped Columns",
+            "type": "array"
+          },
+          "missing_columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Columns",
+            "type": "array"
+          },
+          "suggested_mapping": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Suggested Mapping",
+            "type": "object"
+          }
+        },
+        "required": [
+          "actual_columns",
+          "canonical_columns",
+          "mapped_columns",
+          "missing_columns",
+          "field_mapping",
+          "suggested_mapping"
+        ],
+        "title": "OutputMappingPreview",
+        "type": "object"
+      },
       "OutputNoticeOut": {
         "properties": {
           "can_view_task": {
@@ -9531,6 +9833,13 @@
             "title": "Document Id",
             "type": "string"
           },
+          "field_mapping": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Field Mapping",
+            "type": "object"
+          },
           "file_id": {
             "anyOf": [
               {
@@ -9644,6 +9953,7 @@
           }
         },
         "required": [
+          "field_mapping",
           "project_id",
           "version",
           "table_url",
@@ -9805,6 +10115,213 @@
           "decision"
         ],
         "title": "OutputSyncReview",
+        "type": "object"
+      },
+      "OutputWorkspaceItem": {
+        "properties": {
+          "can_bypass_backfill": {
+            "title": "Can Bypass Backfill",
+            "type": "boolean"
+          },
+          "can_edit_source": {
+            "title": "Can Edit Source",
+            "type": "boolean"
+          },
+          "can_sync": {
+            "title": "Can Sync",
+            "type": "boolean"
+          },
+          "can_sync_permission": {
+            "title": "Can Sync Permission",
+            "type": "boolean"
+          },
+          "can_view_output": {
+            "title": "Can View Output",
+            "type": "boolean"
+          },
+          "can_view_source": {
+            "title": "Can View Source",
+            "type": "boolean"
+          },
+          "customer_name": {
+            "title": "Customer Name",
+            "type": "string"
+          },
+          "incomplete_metrics": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Incomplete Metrics"
+          },
+          "last_successful_collection_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Successful Collection At"
+          },
+          "latest_job": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OutputJobOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "logical_source_id": {
+            "title": "Logical Source Id",
+            "type": "string"
+          },
+          "pending_quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pending Quantity"
+          },
+          "person_entry_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Entry Count"
+          },
+          "pm_name": {
+            "title": "Pm Name",
+            "type": "string"
+          },
+          "project_code": {
+            "title": "Project Code",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          },
+          "source_status": {
+            "title": "Source Status",
+            "type": "string"
+          },
+          "source_version": {
+            "title": "Source Version",
+            "type": "integer"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OutputSummaryOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sync_ready": {
+            "title": "Sync Ready",
+            "type": "boolean"
+          },
+          "sync_status": {
+            "title": "Sync Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "project_code",
+          "project_name",
+          "customer_name",
+          "pm_name",
+          "can_view_source",
+          "can_edit_source",
+          "can_view_output",
+          "can_sync_permission",
+          "can_sync",
+          "can_bypass_backfill",
+          "source_status",
+          "source_version",
+          "logical_source_id",
+          "sync_ready",
+          "sync_status",
+          "latest_job",
+          "last_successful_collection_at",
+          "person_entry_count",
+          "incomplete_metrics",
+          "pending_quantity",
+          "summary"
+        ],
+        "title": "OutputWorkspaceItem",
+        "type": "object"
+      },
+      "OutputWorkspacePage": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "date_from": {
+            "format": "date",
+            "title": "Date From",
+            "type": "string"
+          },
+          "date_to": {
+            "format": "date",
+            "title": "Date To",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OutputWorkspaceItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "recent_date_from": {
+            "format": "date",
+            "title": "Recent Date From",
+            "type": "string"
+          },
+          "today": {
+            "format": "date",
+            "title": "Today",
+            "type": "string"
+          }
+        },
+        "required": [
+          "count",
+          "items",
+          "today",
+          "date_from",
+          "date_to",
+          "recent_date_from"
+        ],
+        "title": "OutputWorkspacePage",
         "type": "object"
       },
       "ParentSummary": {
@@ -21163,6 +21680,169 @@
       }
     },
     "/api/v1/annotation-projects/attendance/submissions": {
+      "get": {
+        "operationId": "modules_annotation_attendance_api_attendance_submissions",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "month",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Month",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "read_status",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Read Status",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "approval_status",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Approval Status",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "effective_status",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Effective Status",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceWorkspacePage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Attendance Submissions",
+        "tags": [
+          "annotation-projects",
+          "monthly-attendance"
+        ]
+      },
       "post": {
         "operationId": "modules_annotation_attendance_api_submit_attendance",
         "parameters": [],
@@ -23303,6 +23983,185 @@
         ]
       }
     },
+    "/api/v1/annotation-projects/output-workspace": {
+      "get": {
+        "operationId": "modules_annotation_output_api_output_workspace",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "source_status",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Source Status",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sync_status",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Sync Status",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutputWorkspacePage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Output Workspace",
+        "tags": [
+          "annotation-projects",
+          "project-output-sources"
+        ]
+      }
+    },
     "/api/v1/annotation-projects/project-notifications": {
       "get": {
         "operationId": "modules_annotation_notification_api_list_notices",
@@ -24852,6 +25711,104 @@
           }
         ],
         "summary": "Put Output Config",
+        "tags": [
+          "annotation-projects",
+          "project-output-sources"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/projects/{project_id}/output-config/preview": {
+      "post": {
+        "operationId": "modules_annotation_output_api_preview_output_config",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OutputConfigurationInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutputMappingPreview"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Preview Output Config",
         "tags": [
           "annotation-projects",
           "project-output-sources"
