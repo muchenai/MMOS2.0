@@ -58,7 +58,12 @@ def test_simultaneous_first_sequence_issues_unique_codes(setup_project):
     results = simultaneous(
         *[
             lambda actor, n=n: create_project(
-                actor, {**payload, "idempotency_key": f"parallel-{n}"}
+                actor,
+                {
+                    **payload,
+                    "idempotency_key": f"parallel-{n}",
+                    "project_name": f"测试项目-parallel-{n}",
+                },
             )
             for n in range(4)
         ]
@@ -74,7 +79,13 @@ def test_parent_void_and_child_creation_cannot_both_succeed(setup_project):
     parent = create_project(actor, payload)
     results = simultaneous(
         lambda actor: create_project(
-            actor, {**payload, "parent_id": parent["project_id"], "idempotency_key": "child-race"}
+            actor,
+            {
+                **payload,
+                "parent_id": parent["project_id"],
+                "idempotency_key": "child-race",
+                "project_name": "测试项目-child-race",
+            },
         ),
         lambda actor: void_project(actor, parent["project_id"], {"version": 1, "reason": "取消"}),
     )
@@ -99,6 +110,7 @@ def test_child_creation_and_parent_reassignment_have_consistent_lock_order(setup
                 "pm_id": replacement.pk,
                 "parent_id": parent["project_id"],
                 "idempotency_key": "assign-race",
+                "project_name": "测试项目-assign-race",
             },
         ),
         lambda actor: reassign_project(
