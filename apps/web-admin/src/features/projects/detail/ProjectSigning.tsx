@@ -1,7 +1,10 @@
 import { Button, Space, Typography } from "antd";
 import { ValueTag } from "@mmos/ui";
-import type { Schema } from "../api";
+import { ApiError, type Schema } from "../api";
 import { formatDateTime } from "../../../shared/presentation/dateTime";
+import { useCallback } from "react";
+import { useResource } from "../useResource";
+import { amendmentApi } from "../../quotations/amendmentApi";
 
 type Summary = Schema["ProjectSigningSummary"];
 const labels: Record<Summary["state"], string> = { CONFIRMED: "已确认", PENDING: "待确认", HISTORICAL: "历史未记录", NOT_REQUIRED: "无需确认" };
@@ -22,8 +25,8 @@ export function ProjectSigningCell({ projectId, summary, navigate }: {
   </span></Button>;
 }
 
-export function ProjectSigningDetails({ projectId, summary, navigate }: {
-  projectId: number; summary: Summary | null | undefined; navigate: (path: string) => void;
+export function ProjectSigningDetails({ projectId, summary, navigate, onDenied }: {
+  projectId: number; summary: Summary | null | undefined; navigate: (path: string) => void; onDenied: (e: Error) => void;
 }) {
   if (!summary) return <p className="pd-empty">暂无报价查看权限，签单资料不可见。</p>;
   const file = summary.signing_file_id;
@@ -45,5 +48,11 @@ export function ProjectSigningDetails({ projectId, summary, navigate }: {
       </Space> : "未记录"}</dd></div>
     </dl>
     {summary.quote_id && <Button type="link" className="pd-signing-source" onClick={() => navigate(`/quotations/${projectId}/history/${summary.quote_id}`)}>查看对应报价</Button>}
+    {summary.quote_id && <CurrentQuotationEntry projectId={projectId} navigate={navigate} onDenied={onDenied} />}
   </div>;
+}
+
+function CurrentQuotationEntry({ projectId, navigate, onDenied }: { projectId: number; navigate: (path: string) => void; onDenied: (e: Error) => void }) {
+  const state = useResource(useCallback(async (signal: AbortSignal) => { try { return await amendmentApi.context(projectId, signal); } catch (e) { if (!signal.aborted && e instanceof ApiError && [401, 403, 404].includes(e.status)) onDenied(e); throw e; } }, [projectId, onDenied]), { refreshOnPermissionsChanged: true });
+  return <Space wrap><Button onClick={() => navigate(`/quotations/${projectId}`)}>查看当前报价及修改记录</Button>{state.data && (state.data.capabilities.can_request || state.data.capabilities.can_apply) && <Button onClick={() => navigate(`/quotations/${projectId}/amend`)}>修改报价</Button>}{state.data?.capabilities.can_view_adjustments && <Button onClick={() => navigate(`/quotations/${projectId}/adjustments`)}>查看财务差额</Button>}</Space>;
 }

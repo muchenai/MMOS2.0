@@ -31,7 +31,13 @@ def _allocated(batch):
     )["total"] or Decimal("0.00")
 
 
-def batch_finance_status(batch, request, *, amounts=None):
+def batch_finance_status(batch, request, *, amounts=None, adjustment_pending=None):
+    if adjustment_pending is None:
+        from ..models import QuotationAdjustment
+
+        adjustment_pending = QuotationAdjustment.objects.filter(batch=batch, status="OPEN").exists()
+    if adjustment_pending:
+        return "ADJUSTMENT_PENDING", "ADJUSTMENT_PENDING"
     if amounts is None:
         invoiced = _allocated(batch)
         received = ReceiptAllocation.objects.filter(
@@ -68,9 +74,19 @@ def batch_finance_status(batch, request, *, amounts=None):
 def sync_billing_completion(batch):
     """Called with the project lock by finance ledger writes and by reads."""
     request = AcceptanceBillingRequest.objects.select_for_update().filter(batch=batch).first()
-    if request is None or request.amount == 0:
+    if request is None:
         return request
-    completed = _allocated(batch) >= request.amount
+    from ..models import QuotationAdjustment
+
+    target_amount = (
+        request.current_target_amount
+        if request.current_target_amount is not None
+        else request.amount
+    )
+    pending = QuotationAdjustment.objects.filter(batch=batch, status="OPEN").exists()
+    if target_amount == 0 and not pending:
+        return request
+    completed = _allocated(batch) == target_amount and not pending
     target = "COMPLETED" if completed else "PENDING"
     if request.status != target:
         request.status = target
@@ -173,8 +189,18 @@ def billing_requests(actor, *, project_id=None, offset=0, limit=50, search="", s
             actor, "annotation.view_settlement_invoice", authorization=authorization
         )
     )
-    rows = AcceptanceBillingRequest.objects.filter(project__in=projects).select_related(
-        "batch", "project"
+    from django.db.models import Exists, OuterRef
+
+    from ..models import QuotationAdjustment
+
+    rows = (
+        AcceptanceBillingRequest.objects.filter(project__in=projects)
+        .annotate(
+            adjustment_pending=Exists(
+                QuotationAdjustment.objects.filter(batch_id=OuterRef("batch_id"), status="OPEN")
+            )
+        )
+        .select_related("batch", "project")
     )
     if project_id is not None:
         rows = rows.filter(project_id=project_id)
@@ -243,8 +269,13 @@ def billing_request_out(row, actor, *, authorization=None, amounts=None):
     can_manage = operation_allowed(
         actor, row.project, "annotation.create_settlement_invoice", authorization=authorization
     )
-    invoice_status, receipt_status = batch_finance_status(row.batch, row, amounts=amounts)
-    if row.amount == 0 and row.status == "COMPLETED":
+    invoice_status, receipt_status = batch_finance_status(
+        row.batch, row, amounts=amounts, adjustment_pending=getattr(row, "adjustment_pending", None)
+    )
+    target_amount = (
+        row.current_target_amount if row.current_target_amount is not None else row.amount
+    )
+    if target_amount == 0 and row.status == "COMPLETED":
         invoice_status = "NO_INVOICE_REQUIRED"
     granular = (
         authorization.granular if authorization is not None else business_permissions_enabled()
@@ -263,6 +294,7 @@ def billing_request_out(row, actor, *, authorization=None, amounts=None):
         "project_name": row.project_name,
         "acceptance_no": row.acceptance_no,
         "amount": row.amount,
+        "current_target_amount": target_amount,
         "is_final": row.is_final,
         "period_start": row.period_start,
         "period_end": row.period_end,
@@ -271,7 +303,7 @@ def billing_request_out(row, actor, *, authorization=None, amounts=None):
         "status": row.status,
         "invoice_status": invoice_status,
         "receipt_status": receipt_status,
-        "can_complete_zero": can_manage and row.amount == 0 and row.status == "PENDING",
+        "can_complete_zero": can_manage and target_amount == 0 and row.status == "PENDING",
         "created_at": row.created_at,
         "completed_at": row.completed_at,
     }
@@ -286,7 +318,16 @@ def complete_zero_request(actor, request_id, data):
 
     require_operation(actor, project, "annotation.create_settlement_invoice")
     row = AcceptanceBillingRequest.objects.select_for_update().get(pk=request_id)
-    if row.amount != 0 or row.status != "PENDING":
+    from ..models import QuotationAdjustment
+
+    target_amount = (
+        row.current_target_amount if row.current_target_amount is not None else row.amount
+    )
+    if (
+        target_amount != 0
+        or row.status != "PENDING"
+        or QuotationAdjustment.objects.filter(batch=row.batch, status="OPEN").exists()
+    ):
         raise HttpError(409, "仅待处理的零金额事项可确认无需开票")
     row.status = "COMPLETED"
     row.completed_by = actor

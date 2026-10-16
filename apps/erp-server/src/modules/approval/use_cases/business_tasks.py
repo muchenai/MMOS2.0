@@ -12,6 +12,7 @@ def _type(approval_type, object_type=None):
     allowed = {
         "PROJECT_INITIATION": "project_initiation_request",
         "PROJECT_QUOTATION": "project_quote",
+        "PROJECT_QUOTATION_AMENDMENT": "quotation_amendment",
         "PROJECT_ACCEPTANCE": "acceptance_batch",
         "PROJECT_OUTPUT_BACKFILL": "project_output_sync_job",
         "PROJECT_MONTHLY_ATTENDANCE": "monthly_attendance_submission",

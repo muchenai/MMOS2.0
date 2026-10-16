@@ -1,0 +1,11 @@
+F
+================================== FAILURES ===================================
+_ test_child_quote_amendments_and_historical_adjustments_are_fenced[LEGACY-context-service] _
+apps\erp-server\src\modules\annotation\tests\test_subproject_read_compatibility.py:142: in test_child_quote_amendments_and_historical_adjustments_are_fenced
+    with pytest.raises(HttpError) as error:
+         ^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE <class 'ninja.errors.HttpError'>
+=========================== short test summary info ===========================
+FAILED apps\erp-server\src\modules\annotation\tests\test_subproject_read_compatibility.py::test_child_quote_amendments_and_historical_adjustments_are_fenced[LEGACY-context-service]
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!
+1 failed, 26 deselected in 28.30s

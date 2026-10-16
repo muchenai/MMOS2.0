@@ -12,7 +12,7 @@ export const quotationFixture: Schema["QuotationOut"] = {
   requires_signing_confirmation: false, signing_required_at_review: null,
   aidp_project_id: "", aidp_subproject_id: "", signing_confirmation_result: "", signing_confirmed_at: null,
   signing_file_id: null, signing_file_name: "", signing_file_content_type: "",
-  capabilities: { can_create: false, can_edit: false, can_submit: false, can_review: true, can_requote: false },
+  capabilities: { can_adjust_history: false, can_apply_amendment: false, can_request_amendment: false, can_create: false, can_edit: false, can_submit: false, can_review: true, can_requote: false },
   source: { project_type: "ORDINARY", project_id: 12, project_code: "TEST-012", project_name: "报价快照", customer_id: 2,
     customer_name: "合成客户", requirement_id: 3, requirement_code: "REQ-3", requirement_name: "需求",
     requirement_pricing_method: "计件", initiation_id: 4, initiation_status: "APPROVED", pm_id: 8,

@@ -187,9 +187,30 @@ def quote_capabilities(actor, project, quote=None, *, authorization=None, source
 
     write = allowed(authorization["write"])
     review = allowed(authorization["review"])
+    amendable_source = project.project_type != "SUBPROJECT" and (
+        quote is None or quote.source != "SUBPROJECT"
+    )
 
     return dict(
         can_create=bool(write and eligible and quote is None),
+        can_request_amendment=bool(
+            amendable_source
+            and quote
+            and quote.status == "SUCCEEDED"
+            and project.status not in {"CLOSED", "VOIDED", "CANCELLED", "ENDED"}
+            and allowed(
+                authorization["scopes"].get("annotation.request_quotation_amendment", "none")
+            )
+        ),
+        can_apply_amendment=bool(
+            amendable_source
+            and quote
+            and quote.status == "SUCCEEDED"
+            and project.status not in {"CLOSED", "VOIDED", "CANCELLED", "ENDED"}
+            and allowed(authorization["scopes"].get("annotation.apply_quotation_amendment", "none"))
+        ),
+        can_adjust_history=amendable_source
+        and allowed(authorization["scopes"].get("annotation.adjust_quotation_history", "none")),
         can_edit=bool(write and eligible and quote and quote.status == "DRAFT"),
         can_submit=bool(write and eligible and quote and quote.status == "DRAFT"),
         can_review=bool(

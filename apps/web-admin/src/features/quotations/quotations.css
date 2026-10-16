@@ -7,6 +7,14 @@
 .quotation-source-grid dd { margin: 0; color: var(--mmos-text); font-weight: 600; overflow-wrap: anywhere; }
 .quotation-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; }
 .quotation-form-wide { grid-column: 1 / -1; }
+.amendment-comparison { min-width: 0; margin: 20px 0; }
+.amendment-comparison > div { display: grid; grid-template-columns: minmax(100px, .6fr) repeat(2, minmax(0, 1fr)); border-bottom: 1px solid var(--mmos-border); }
+.amendment-comparison > div > * { padding: 12px; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.amendment-compare-heading { background: var(--mmos-bg); font-weight: 600; }
+.amendment-comparison small { display: none; color: var(--mmos-muted); }
+.amendment-actions { margin-top: 24px; }
+.amendment-selected { padding-left: 20px; overflow-wrap: anywhere; }
+@media (max-width: 600px) { .amendment-comparison > div { grid-template-columns: minmax(0, 1fr); padding: 4px 0; } .amendment-comparison > div > * { padding: 8px; } .amendment-comparison .amendment-compare-heading { display: none; } .amendment-comparison small { display: block; margin-bottom: 4px; } .amendment-actions .ant-btn { min-height: 44px; } }
 .quotation-multiline { white-space: pre-wrap; overflow-wrap: anywhere; }
 .quotation-drawer .ant-btn:focus-visible { outline: 2px solid var(--mmos-accent); outline-offset: 3px; }
 .quotation-detail-layout { display: grid; gap: 20px; min-width: 0; }

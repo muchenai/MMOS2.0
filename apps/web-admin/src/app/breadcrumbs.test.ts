@@ -33,6 +33,11 @@ it("labels the standalone quotation form and links back to quotation management"
     { label: "MMOS", href: "/" }, { label: "报价管理", href: "/quotations" }, { label: "项目报价" },
   ]);
 });
+it.each([["amend", "修改报价"], ["adjustments", "报价财务差额"], ["amendments/8", "报价修改记录"]])("keeps the actual quotation parent for %s", (suffix, label) => {
+  expect(buildBreadcrumbs(`/quotations/12/${suffix}`, "MMOS", [{ key: "/quotations", label: "报价管理" }])).toEqual([
+    { label: "MMOS", href: "/" }, { label: "报价管理", href: "/quotations" }, { label: "报价详情", href: "/quotations/12" }, { label },
+  ]);
+});
 
 it("preserves project and quotation parents for signing deep links", () => {
   expect(buildBreadcrumbs("/projects/12/signing", "MMOS", items)).toEqual([

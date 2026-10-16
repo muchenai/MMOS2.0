@@ -14,6 +14,11 @@ class PermissionDefinition:
 
 
 LEGACY_CATALOG = {
+    "annotation.request_quotation_amendment": ("申请修改报价", ["self", "all"]),
+    "annotation.review_quotation_amendment": ("审核报价修改", ["all"]),
+    "annotation.apply_quotation_amendment": ("直接修改报价", ["all"]),
+    "annotation.adjust_quotation_history": ("调整报价历史金额", ["self", "all"]),
+    "annotation.resolve_quotation_adjustment": ("登记报价差额处理", ["all"]),
     "annotation.direct_create_project": ("直接立项", ["all"]),
     "annotation.view_project": ("查看本人项目", ["self", "all"]),
     "annotation.change_project": ("编辑本人项目", ["self", "all"]),
@@ -282,6 +287,47 @@ BUSINESS_CATALOG.update(
 )
 
 RETAINED_DEFINITIONS = (
+    (
+        "annotation.request_quotation_amendment",
+        "申请修改报价",
+        "quotation",
+        "request_quotation_amendment",
+        (
+            "self",
+            "all",
+        ),
+    ),
+    (
+        "annotation.review_quotation_amendment",
+        "审核报价修改",
+        "quotation",
+        "review_quotation_amendment",
+        ("all",),
+    ),
+    (
+        "annotation.apply_quotation_amendment",
+        "直接修改报价",
+        "quotation",
+        "apply_quotation_amendment",
+        ("all",),
+    ),
+    (
+        "annotation.adjust_quotation_history",
+        "调整报价历史金额",
+        "quotation",
+        "adjust_quotation_history",
+        (
+            "self",
+            "all",
+        ),
+    ),
+    (
+        "annotation.resolve_quotation_adjustment",
+        "登记报价差额处理",
+        "quotation",
+        "resolve_quotation_adjustment",
+        ("all",),
+    ),
     ("annotation.manage_customers", "管理客户", "customer", "manage", ("all",)),
     ("annotation.view_quotation", "查看报价", "quotation", "view", ("self", "all")),
     ("annotation.change_quotation", "编辑提交报价", "quotation", "change", ("self", "all")),
@@ -328,6 +374,26 @@ SETTLEMENT_READ_DEPENDENCIES.update(
 SETTLEMENT_READ_DEPENDENCIES.update(
     {
         "annotation.view_quotation": ("annotation.view_project",),
+        "annotation.request_quotation_amendment": (
+            "annotation.view_project",
+            "annotation.view_quotation",
+        ),
+        "annotation.review_quotation_amendment": (
+            "annotation.view_project",
+            "annotation.view_quotation",
+        ),
+        "annotation.apply_quotation_amendment": (
+            "annotation.view_project",
+            "annotation.view_quotation",
+        ),
+        "annotation.adjust_quotation_history": (
+            "annotation.view_project",
+            "annotation.view_quotation",
+        ),
+        "annotation.resolve_quotation_adjustment": (
+            "annotation.view_project",
+            "annotation.view_quotation",
+        ),
         "annotation.change_quotation": ("annotation.view_project", "annotation.view_quotation"),
         "annotation.review_quotation": ("annotation.view_project", "annotation.view_quotation"),
     }

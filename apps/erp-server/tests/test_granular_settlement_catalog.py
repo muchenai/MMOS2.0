@@ -10,6 +10,128 @@ from modules.iam import services
 from modules.iam.models import AuthorizationBinding, BusinessPermissionCutover, PermissionScope
 from modules.iam.permission_catalog import BUSINESS_CATALOG, LEGACY_CATALOG, catalog_items
 
+# Frozen pre-amendment contract; registry values must not define their own expectations.
+BASE_BUSINESS_CODES = frozenset(
+    {
+        "annotation.create_subproject",
+        "annotation.view_monthly_attendance",
+        "annotation.submit_monthly_attendance",
+        "annotation.review_monthly_attendance",
+        "annotation.view_project_output_configuration",
+        "annotation.view_project_output",
+        "annotation.sync_project_output",
+        "annotation.review_project_output_backfill",
+        "annotation.bypass_project_output_backfill",
+        "integration.configure_project_groups",
+        "annotation.allocate_settlement_receipt",
+        "annotation.approve_acceptance",
+        "annotation.approve_application",
+        "annotation.change_quotation",
+        "annotation.claim_requirement",
+        "annotation.close_project",
+        "annotation.complete_trial_retrospective",
+        "annotation.confirm_acceptance",
+        "annotation.correct_trial_result",
+        "annotation.create_acceptance",
+        "annotation.create_requirement",
+        "annotation.create_settlement_invoice",
+        "annotation.create_settlement_receipt",
+        "annotation.direct_create_project",
+        "annotation.edit_acceptance",
+        "annotation.edit_application",
+        "annotation.edit_project_basics",
+        "annotation.edit_requirement",
+        "annotation.establish_project",
+        "annotation.force_withdraw_application",
+        "annotation.manage_customers",
+        "annotation.manage_project_output_configuration",
+        "annotation.pause_project_execution",
+        "annotation.reassign_project",
+        "annotation.record_trial_result",
+        "annotation.reopen_project_execution",
+        "annotation.request_execution_recruitment",
+        "annotation.request_final_acceptance",
+        "annotation.request_trial_recommendation",
+        "annotation.request_trial_recruitment",
+        "annotation.request_trial_secondment",
+        "annotation.resume_project_execution",
+        "annotation.retry_acceptance_billing",
+        "annotation.retry_execution_recruitment",
+        "annotation.return_acceptance",
+        "annotation.return_application",
+        "annotation.return_customer_acceptance",
+        "annotation.reverse_settlement_allocation",
+        "annotation.reverse_settlement_invoice",
+        "annotation.reverse_settlement_receipt",
+        "annotation.review_quotation",
+        "annotation.start_project_execution",
+        "annotation.start_project_settlement",
+        "annotation.start_trial_retrospective",
+        "annotation.submit_acceptance",
+        "annotation.submit_application",
+        "annotation.submit_requirement",
+        "annotation.update_project_execution_plan",
+        "annotation.update_project_progress",
+        "annotation.view_acceptance",
+        "annotation.view_acceptance_history",
+        "annotation.view_all_requirements",
+        "annotation.view_application",
+        "annotation.view_available_requirements",
+        "annotation.view_project",
+        "annotation.view_project_history",
+        "annotation.view_project_notifications",
+        "annotation.view_quotation",
+        "annotation.view_settlement_invoice",
+        "annotation.view_settlement_receipt",
+        "annotation.view_settlement_receivable",
+        "annotation.view_settlement_summary",
+        "annotation.view_trial",
+        "annotation.void_acceptance",
+        "annotation.void_project",
+        "annotation.withdraw_acceptance",
+        "annotation.withdraw_application",
+        "audit.view_all_audit_events",
+        "audit.view_auditevent",
+        "hr.change_primary_assignment",
+        "hr.create_person",
+        "hr.edit_person",
+        "hr.set_person_status",
+        "hr.view_assignment_history",
+        "hr.view_people",
+        "iam.manage_person_links",
+        "iam.provision_directory_accounts",
+        "iam.view_permission_management",
+        "integration.confirm_import",
+        "integration.confirm_writeback",
+        "integration.manage_mapping",
+        "integration.preview_sync",
+        "integration.retry_sync",
+        "integration.view_approval_events",
+        "integration.view_sync",
+        "organization.create_company",
+        "organization.create_department",
+        "organization.create_position",
+        "organization.edit_company",
+        "organization.edit_department",
+        "organization.edit_position",
+        "organization.reparent_department",
+        "organization.set_company_status",
+        "organization.set_department_status",
+        "organization.set_position_status",
+        "organization.view_companies",
+        "organization.view_departments",
+        "organization.view_positions",
+    }
+)
+QUOTATION_AMENDMENT_SCOPES = {
+    "annotation.request_quotation_amendment": ["self", "all"],
+    "annotation.review_quotation_amendment": ["all"],
+    "annotation.apply_quotation_amendment": ["all"],
+    "annotation.adjust_quotation_history": ["self", "all"],
+    "annotation.resolve_quotation_adjustment": ["all"],
+}
+EXPECTED_BUSINESS_CODES = BASE_BUSINESS_CODES | QUOTATION_AMENDMENT_SCOPES.keys()
+
 # Literal specification table, independent of the registry implementation.
 DEFINITIONS = (
     ("view_acceptance", "查看验收", "acceptance", "view", "acceptancebatch"),
@@ -120,9 +242,13 @@ DEPENDENCIES = {
 
 @pytest.mark.django_db
 def test_catalog_extends_43_operations_without_automatic_grants():
-    assert len(BUSINESS_CATALOG) == 108
+    assert len(BASE_BUSINESS_CODES) == 108
+    assert len(QUOTATION_AMENDMENT_SCOPES) == 5
+    assert set(BUSINESS_CATALOG) == EXPECTED_BUSINESS_CODES
+    assert set(BUSINESS_CATALOG) - BASE_BUSINESS_CODES == set(QUOTATION_AMENDMENT_SCOPES)
+    assert len(BUSINESS_CATALOG) == 113
     # 审批只读查询也已接入；回写与重试仍 pending，接入不代表自动授权。
-    assert sum(item.integration_status == "integrated" for item in BUSINESS_CATALOG.values()) == 106
+    assert sum(item.integration_status == "integrated" for item in BUSINESS_CATALOG.values()) == 111
     child = BUSINESS_CATALOG["annotation.create_subproject"]
     assert (child.object, child.action, child.supported_scopes) == (
         "application",
@@ -165,6 +291,17 @@ def test_catalog_extends_43_operations_without_automatic_grants():
         "close_project",
     }
     items = {item["code"]: item for item in catalog_items()}
+    for code, scopes in QUOTATION_AMENDMENT_SCOPES.items():
+        assert items[code]["supported_scopes"] == scopes
+        assert items[code]["integration_status"] == "integrated"
+        assert not items[code]["deprecated"]
+        permissions = Permission.objects.filter(
+            content_type__app_label="annotation", codename=code.split(".")[1]
+        )
+        assert list(permissions.values_list("content_type__model", flat=True)) == ["projectquote"]
+        assert not permissions.filter(group__isnull=False).exists()
+        assert not permissions.filter(user__isnull=False).exists()
+        assert not permissions.filter(roleprofile__isnull=False).exists()
     for key, name, object_name, action, owner in DEFINITIONS:
         item = items["annotation." + key]
         assert (item["name"], item["object"], item["action"]) == (name, object_name, action)

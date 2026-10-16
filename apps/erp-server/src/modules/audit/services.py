@@ -31,6 +31,8 @@ SECURITY_ACTIONS = {
 # Explicit business fields only; credentials, raw JSON, profiles and payroll are excluded.
 BUSINESS_FIELDS = {
     "project_group_configuration": {"enabled", "version", "ceo_person_id", "pmo_department_id"},
+    "quotation_amendment": {"status", "version", "quote_id"},
+    "quotation_adjustment": {"resolution_id", "method", "amount", "target_receipt_id"},
     "approval_target_mapping": {"kind", "target_id", "version", "external_fingerprint"},
     "personnel_change": {
         "person_id",
@@ -286,6 +288,13 @@ BUSINESS_ACTIONS = {
     "subproject.withdrawn",
     "output_sync.request",
     "output_sync.review",
+    "quotation.amend",
+    "quotation_amendment.submit",
+    "quotation_amendment.apply",
+    "quotation_amendment.approve",
+    "quotation_amendment.return",
+    "quotation_amendment.withdraw",
+    "quotation_adjustment.resolve",
     "lifecycle.staged",
     "lifecycle.applied",
     "lifecycle.review_required",

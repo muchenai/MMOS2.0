@@ -103,6 +103,11 @@ class SettlementReceivable(models.Model):
 
 
 class SettlementReceipt(SettlementDocument):
+    source_kind = models.CharField(
+        max_length=32,
+        default="BANK_RECEIPT",
+        choices=[("BANK_RECEIPT", "银行到账"), ("INTERNAL_TRANSFER", "内部转预收")],
+    )
     received_on = models.DateField()
     reference = models.CharField(max_length=128)
     status = models.CharField(max_length=16, default="POSTED")

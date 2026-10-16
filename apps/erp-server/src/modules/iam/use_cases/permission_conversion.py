@@ -172,6 +172,11 @@ DJANGO_ACTIONS = {
     ),
 }
 RETAINED_PROJECT_CODES = {
+    "annotation.request_quotation_amendment",
+    "annotation.review_quotation_amendment",
+    "annotation.apply_quotation_amendment",
+    "annotation.adjust_quotation_history",
+    "annotation.resolve_quotation_adjustment",
     "annotation.manage_customers",
     "annotation.view_quotation",
     "annotation.change_quotation",
@@ -684,6 +689,11 @@ def _domain_projection(scopes, *, review_qualified, direct_qualified=False, lega
         "annotation.view_quotation",
         "annotation.change_quotation",
         "annotation.review_quotation",
+        "annotation.request_quotation_amendment",
+        "annotation.review_quotation_amendment",
+        "annotation.apply_quotation_amendment",
+        "annotation.adjust_quotation_history",
+        "annotation.resolve_quotation_adjustment",
     ):
         allowed = _owners(scopes.get(operation, "none")) & _owners(scopes.get(VIEW, "none"))
         if operation != "annotation.view_quotation":
@@ -694,6 +704,14 @@ def _domain_projection(scopes, *, review_qualified, direct_qualified=False, lega
 
 def _file_projection(scopes, *, legacy_change=None):
     """Compare future as well as existing controlled files without querying their rows."""
+    amendment_write = set()
+    for amendment_code in (
+        "request_quotation_amendment",
+        "apply_quotation_amendment",
+        "review_quotation_amendment",
+    ):
+        amendment_write |= _owners(scopes.get("annotation." + amendment_code, "none"))
+    amendment_write &= _owners(scopes.get("annotation.view_quotation", "none"))
     if legacy_change is not None:
         read = scopes.get(VIEW, "none")
         write = _scope(_owners(read) & _owners(legacy_change))
@@ -701,13 +719,15 @@ def _file_projection(scopes, *, legacy_change=None):
             f"files.{purpose}.{action}": scope
             for purpose in ("PROFIT", "EVIDENCE", "ACCEPTANCE")
             for action, scope in (("read", read), ("write", write))
-        }
+        } | {"files.PROFIT.write": _scope(_owners(write) | amendment_write)}
     writes = set()
     for operation in ("create_acceptance", "edit_acceptance", "submit_acceptance"):
         writes |= _owners(scopes.get(f"annotation.{operation}", "none"))
     return {
         "files.PROFIT.read": scopes.get("annotation.view_quotation", "none"),
-        "files.PROFIT.write": scopes.get("annotation.change_quotation", "none"),
+        "files.PROFIT.write": _scope(
+            _owners(scopes.get("annotation.change_quotation", "none")) | amendment_write
+        ),
         **{
             f"files.{purpose}.{action}": scope
             for purpose in ("EVIDENCE", "ACCEPTANCE")

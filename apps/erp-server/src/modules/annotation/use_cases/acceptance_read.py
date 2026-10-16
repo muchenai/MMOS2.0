@@ -26,6 +26,13 @@ class AcceptanceReadProjection:
             + [event.recorded_by_id for batch in batches for event in batch.events.all()]
         )
         ids = [batch.pk for batch in batches]
+        from ..models import QuotationAdjustment
+
+        self.pending_adjustments = set(
+            QuotationAdjustment.objects.filter(batch_id__in=ids, status="OPEN").values_list(
+                "batch_id", flat=True
+            )
+        )
         self.invoiced = (
             dict(
                 InvoiceAllocation.objects.filter(batch_id__in=ids, invoice__status="ISSUED")
@@ -82,4 +89,5 @@ class AcceptanceReadProjection:
             batch,
             request,
             amounts=(self.invoiced.get(batch.pk, ZERO), self.received.get(batch.pk, ZERO)),
+            adjustment_pending=batch.pk in self.pending_adjustments,
         )

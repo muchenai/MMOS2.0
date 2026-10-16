@@ -1,0 +1,6 @@
+148 objects imported automatically (use -v 2 for details).
+
+annotation leaves: [('annotation', '0063_merge_quotation_amendments_and_output')]
+iam leaves: [('iam', '0023_merge_quotation_amendments_and_project_groups')]
+catalog: 113 annotation: 81
+converter implemented/manual: 91 22

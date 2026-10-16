@@ -41,3 +41,10 @@ it("shows the billing request to a read-only finance viewer without a completion
   expect(await screen.findByText("2610000001")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "确认无需开票" })).not.toBeInTheDocument();
 });
+it("uses the amended zero target rather than original handover when offering invoice entry", async () => {
+  get.mockResolvedValue(ok({ count: 1, items: [{ ...request, amount: "100.00", current_target_amount: "0.00", can_complete_zero: true }] }));
+  render(<BillingRequests projectId={12} canManage />);
+  await screen.findByText("2610000001");
+  expect(screen.getByRole("button", { name: "确认无需开票" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "登记发票" })).not.toBeInTheDocument();
+});

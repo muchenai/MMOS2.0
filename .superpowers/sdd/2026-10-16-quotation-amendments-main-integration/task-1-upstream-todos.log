@@ -1,0 +1,21 @@
+..............................................................FF........ [ 39%]
+........................................................................ [ 79%]
+......................................                                   [100%]
+================================== FAILURES ===================================
+_____ test_child_project_quote_history_and_overview_are_readable[LEGACY] ______
+apps\erp-server\src\modules\annotation\tests\test_subproject_read_compatibility.py:39: in test_child_project_quote_history_and_overview_are_readable
+    assert not any(context["capabilities"].values())
+E   AssertionError: assert not True
+E    +  where True = any(dict_values([False, True, True, True, False, False, False, False]))
+E    +    where dict_values([False, True, True, True, False, False, False, False]) = <built-in method values of dict object at 0x00000215DF9985C0>()
+E    +      where <built-in method values of dict object at 0x00000215DF9985C0> = {'can_adjust_history': True, 'can_apply_amendment': True, 'can_create': False, 'can_edit': False, ...}.values
+____ test_child_project_quote_history_and_overview_are_readable[GRANULAR] _____
+apps\erp-server\src\modules\annotation\tests\test_subproject_read_compatibility.py:39: in test_child_project_quote_history_and_overview_are_readable
+    assert not any(context["capabilities"].values())
+E   AssertionError: assert not True
+E    +  where True = any(dict_values([False, True, True, True, False, False, False, False]))
+E    +    where dict_values([False, True, True, True, False, False, False, False]) = <built-in method values of dict object at 0x00000215E4B568C0>()
+E    +      where <built-in method values of dict object at 0x00000215E4B568C0> = {'can_adjust_history': True, 'can_apply_amendment': True, 'can_create': False, 'can_edit': False, ...}.values
+=========================== short test summary info ===========================
+FAILED apps\erp-server\src\modules\annotation\tests\test_subproject_read_compatibility.py::test_child_project_quote_history_and_overview_are_readable[LEGACY]
+FAILED apps\erp-server\src\modules\annotation\tests\test_subproject_read_compatibility.py::test_child_project_quote_history_and_overview_are_readable[GRANULAR]

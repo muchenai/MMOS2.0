@@ -31,6 +31,28 @@ def project_file_access(actor, project_id, *, purpose=None, write=False, lock=Fa
                 raise PermissionDenied
         return {"project_id": project.pk}
     project = project_for_actor(actor, project_id, lock=lock)
+    if purpose == "PROFIT" and write:
+        from ..models import ProjectQuote
+        from .quotation_amendment_queries import TERMINAL
+
+        if (
+            project.status not in TERMINAL
+            and ProjectQuote.objects.filter(
+                project=project, is_legacy=False, status="SUCCEEDED"
+            ).exists()
+            and project_has_permission(
+                actor, "annotation.view_quotation", owner_person_id=project.pm_id
+            )
+            and any(
+                project_has_permission(actor, "annotation." + code, owner_person_id=project.pm_id)
+                for code in (
+                    "request_quotation_amendment",
+                    "apply_quotation_amendment",
+                    "review_quotation_amendment",
+                )
+            )
+        ):
+            return {"project_id": project.pk}
     if business_permissions_enabled():
         if purpose == "PROFIT":
             codes = ("change_quotation",) if write else ("view_quotation",)

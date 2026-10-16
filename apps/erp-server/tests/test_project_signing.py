@@ -144,6 +144,7 @@ def test_signing_list_uses_bounded_queries_with_complete_approved_material():
         clone = Project.objects.get(pk=project.pk)
         clone.pk = None
         clone.project_code = f"SIGNING-PERF-{number}"
+        clone.project_name = f"签单查询项目-{number}"
         clone.save()
         copy = ProjectQuote.objects.get(pk=quote["quote_id"])
         copy.pk = None

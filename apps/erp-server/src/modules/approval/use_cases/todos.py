@@ -203,7 +203,24 @@ def _todo_query(actor, tab, authorization):
         | Q(pk__in=acceptances.values("pk"))
         | Q(pk__in=outputs.values("pk"))
         | Q(pk__in=attendance.values("pk"))
+        | Q(pk__in=_amendment_tasks(actor, tab, authorization).values("pk"))
     ).select_related("instance")
+
+
+def _amendment_tasks(actor, tab, authorization):
+    from modules.annotation import services as annotation_services
+
+    ids = annotation_services.quotation_amendment_task_scope(
+        actor, review=tab != "INITIATED", authorization=authorization
+    )
+    rows = ApprovalTask.objects.filter(
+        instance__approval_type="PROJECT_QUOTATION_AMENDMENT", instance__object_id__in=ids
+    )
+    if tab == "PENDING":
+        return rows.filter(status="PENDING").exclude(initiator=actor)
+    if tab == "HANDLED":
+        return rows.filter(handled_by=actor).exclude(status="PENDING")
+    return rows.filter(initiator=actor)
 
 
 def _todo_result(actor, task, *, can_review):
@@ -216,6 +233,9 @@ def _todo_result(actor, task, *, can_review):
         ),
         "id": task.pk,
         "application_id": task.instance.object_id,
+        "amendment_id": task.instance.object_id
+        if task.instance.approval_type == "PROJECT_QUOTATION_AMENDMENT"
+        else None,
         "quote_id": task.instance.object_id
         if task.instance.approval_type == "PROJECT_QUOTATION"
         else None,
@@ -270,6 +290,7 @@ def todo_detail(actor, task_id):
         instance__approval_type__in=[
             "PROJECT_INITIATION",
             "PROJECT_QUOTATION",
+            "PROJECT_QUOTATION_AMENDMENT",
             "PROJECT_ACCEPTANCE",
             "PROJECT_OUTPUT_BACKFILL",
             "PROJECT_MONTHLY_ATTENDANCE",
@@ -285,7 +306,8 @@ def todo_detail(actor, task_id):
     can_review = (
         pending
         if authorization["granular"]
-        or task.instance.approval_type in {"PROJECT_QUOTATION", "PROJECT_ACCEPTANCE"}
+        or task.instance.approval_type
+        in {"PROJECT_QUOTATION", "PROJECT_ACCEPTANCE", "PROJECT_QUOTATION_AMENDMENT"}
         else authorization["reviewer_eligible"]
     )
     if task.instance.approval_type == "PROJECT_MONTHLY_ATTENDANCE":
@@ -311,6 +333,16 @@ def todo_detail(actor, task_id):
                 actor, task.instance.object_id, authorization=authorization
             ),
             "submitted_snapshot": task.details.get("snapshot", {}),
+        }
+    if task.instance.approval_type == "PROJECT_QUOTATION_AMENDMENT":
+        amendment = annotation_services.quotation_amendment_detail(actor, task.instance.object_id)
+        return {
+            **_todo_result(actor, task, can_review=can_review),
+            "amendment": amendment,
+            "submitted_snapshot": {
+                **task.details.get("snapshot", {}),
+                "history": amendment["history"],
+            },
         }
     if task.instance.approval_type == "PROJECT_ACCEPTANCE":
         return {
@@ -393,6 +425,13 @@ def review_todo(actor, task_id, data):
         return annotation_services.review_output_sync(
             actor,
             detail["output_request_id"],
+            {key: data[key] for key in ("version", "decision", "reason")},
+            task_id=task_id,
+        )
+    if detail["type"] == "PROJECT_QUOTATION_AMENDMENT":
+        return annotation_services.quotation_amendment_review(
+            actor,
+            detail["amendment_id"],
             {key: data[key] for key in ("version", "decision", "reason")},
             task_id=task_id,
         )

@@ -106,7 +106,13 @@ def _received(receivable):
 
 
 def _unallocated(receipt):
-    return receipt.amount - _sum(receipt.allocations.filter(status="POSTED"))
+    from .quotation_adjustments import outgoing_amount
+
+    return (
+        receipt.amount
+        - _sum(receipt.allocations.filter(status="POSTED"))
+        - outgoing_amount(receipt.pk)
+    )
 
 
 def _document(row):
@@ -169,6 +175,7 @@ def _receipt_out(actor, row, *, authorization=None, lines=None, unallocated=None
         )
     return _document(row) | {
         "reference": row.reference,
+        "source_kind": row.source_kind,
         "received_on": row.received_on,
         "unallocated_amount": str(
             (_unallocated(row) if posted else ZERO) if unallocated is None else unallocated
@@ -179,6 +186,8 @@ def _receipt_out(actor, row, *, authorization=None, lines=None, unallocated=None
             actor, row, "annotation.allocate_settlement_receipt", authorization=authorization
         ),
         "can_reverse": posted
+        and row.source_kind != "INTERNAL_TRANSFER"
+        and not row.outgoing_adjustments.exists()
         and not any(line.status == "POSTED" for line in lines)
         and _editable(
             actor, row, "annotation.reverse_settlement_receipt", authorization=authorization
@@ -310,13 +319,14 @@ def settlement_receipts(actor, *, search="", project_id=None, offset=0, limit=50
         authorization=authorization,
     )
     rows = rows.prefetch_related(
+        "outgoing_adjustments",
         Prefetch(
             "allocations",
             queryset=ReceiptAllocation.objects.select_related(
                 "receivable__batch", "receivable__invoice_allocation__invoice"
             ).order_by("pk"),
             to_attr="list_allocations",
-        )
+        ),
     )
     return {
         "count": rows.count(),
@@ -327,6 +337,7 @@ def settlement_receipts(actor, *, search="", project_id=None, offset=0, limit=50
                 authorization=authorization,
                 lines=row.list_allocations,
                 unallocated=row.amount
+                - sum((item.amount for item in row.outgoing_adjustments.all()), ZERO)
                 - sum(
                     (line.amount for line in row.list_allocations if line.status == "POSTED"), ZERO
                 )
@@ -382,6 +393,8 @@ def _invoice_write_result(actor, row):
 
 
 def _receipt_write_result(actor, row):
+    from .quotation_adjustments import outgoing_amount
+
     authorization = ProjectReadAuthorization(actor)
     lines = list(
         row.allocations.select_related(
@@ -389,7 +402,9 @@ def _receipt_write_result(actor, row):
         ).order_by("pk")
     )
     unallocated = (
-        row.amount - sum((line.amount for line in lines if line.status == "POSTED"), ZERO)
+        row.amount
+        - sum((line.amount for line in lines if line.status == "POSTED"), ZERO)
+        - outgoing_amount(row.pk)
         if row.status == "POSTED"
         else ZERO
     )
@@ -577,6 +592,8 @@ def settlement_reverse_receipt(actor, receipt_id, data):
     )
     _project(actor, reference.project_id, "annotation.reverse_settlement_receipt")
     row = SettlementReceipt.objects.select_for_update().get(pk=receipt_id)
+    if row.source_kind == "INTERNAL_TRANSFER" or row.outgoing_adjustments.exists():
+        raise HttpError(409, "已有资金处理或内部转入记录，不可冲销原到账事实")
     if row.allocations.filter(status="POSTED").exists():
         raise HttpError(409, "请先冲销到账分配")
     _reverse_document(actor, row, data)

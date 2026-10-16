@@ -42,6 +42,11 @@ PROJECT_PERMISSIONS = LEGACY_PMO_PERMISSIONS + (
     "annotation.view_quotation",
     "annotation.change_quotation",
     "annotation.review_quotation",
+    "annotation.request_quotation_amendment",
+    "annotation.review_quotation_amendment",
+    "annotation.apply_quotation_amendment",
+    "annotation.adjust_quotation_history",
+    "annotation.resolve_quotation_adjustment",
 )
 
 
@@ -106,6 +111,8 @@ def permission_scope_from_context(user, person, info, legacy, permission_code):
                 *PROJECT_PERMISSIONS[:2],
                 "annotation.view_quotation",
                 "annotation.change_quotation",
+                "annotation.request_quotation_amendment",
+                "annotation.adjust_quotation_history",
             )
             else "all"
         )
@@ -382,7 +389,12 @@ def initialize_pmo_policy(*, department_id, role_id, actor):
         return policy
     permissions = [
         Permission.objects.get(content_type__app_label="annotation", codename=k.split(".")[1])
-        for k in (*LEGACY_PMO_PERMISSIONS, *PROJECT_PERMISSIONS[8:])
+        for k in (
+            *LEGACY_PMO_PERMISSIONS,
+            "annotation.view_quotation",
+            "annotation.change_quotation",
+            "annotation.review_quotation",
+        )
         if k != "annotation.manage_customers"
     ]
     role.permissions.set(permissions)

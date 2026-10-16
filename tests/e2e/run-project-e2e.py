@@ -40,11 +40,38 @@ def require_postgresql18(connection):
 
 def create_private_directory(directory):
     directory.mkdir(mode=0o700, parents=True, exist_ok=False)
+    set_current_owner(directory)
+
+
+def set_current_owner(path):
+    # Windows elevated tokens default to Administrators as owner even for 0700/
+    # 0600 paths. Preserve the restricted DACL, but assign the actual user before
+    # any session material is written. Failure must abort credential generation.
+    if os.name == "nt":
+        subprocess.run(
+            [
+                shutil.which("pwsh") or "powershell",
+                "-NoProfile",
+                "-Command",
+                (
+                    "$ErrorActionPreference='Stop'; "
+                    "$acl=Get-Acl -LiteralPath $env:PROJECT_E2E_PRIVATE_PATH; "
+                    "$sid=[System.Security.Principal.WindowsIdentity]::GetCurrent().User; "
+                    "$acl.SetOwner($sid); "
+                    "Set-Acl -LiteralPath $env:PROJECT_E2E_PRIVATE_PATH -AclObject $acl"
+                ),
+            ],
+            env={**os.environ, "PROJECT_E2E_PRIVATE_PATH": str(path.resolve(strict=True))},
+            capture_output=True,
+            text=True,
+            check=True,
+        )
 
 
 def write_private_json(path, payload):
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
     with os.fdopen(os.open(path, flags, 0o600), "w", encoding="utf-8") as stream:
+        set_current_owner(path)
         json.dump(payload, stream)
 
 
@@ -599,10 +626,17 @@ def main(mode, arguments, *, partition=None):
         from modules.iam.use_cases.permission_conversion import converter_coverage
 
         assert BusinessPermissionCutover.objects.get(pk=1).mode == "LEGACY"
-        assert len(BUSINESS_CATALOG) == 108
+        assert len(BUSINESS_CATALOG) == 113
         coverage = converter_coverage()
         assert not coverage["missing_operations"]
-        assert len(coverage["implemented_operations"]) == 86
+        assert len(coverage["implemented_operations"]) == 91
+        assert {
+            "annotation.request_quotation_amendment",
+            "annotation.review_quotation_amendment",
+            "annotation.apply_quotation_amendment",
+            "annotation.adjust_quotation_history",
+            "annotation.resolve_quotation_adjustment",
+        } <= set(coverage["implemented_operations"])
         # 查询已经接入，仍必须显式授权，不能加入历史权限自动转换。
         assert "integration.view_approval_events" in coverage["manual_only_operations"]
         assert set(coverage["manual_only_operations"]) == {
@@ -655,7 +689,7 @@ def main(mode, arguments, *, partition=None):
             == 0
         )
         print(
-            "Fresh migrated origin: default LEGACY, exact catalog 108 (22 manual-only, 2 pending), "
+            "Fresh migrated origin: default LEGACY, exact catalog 113 (22 manual-only, 2 pending), "
             "no generated roles/bindings/scopes",
             flush=True,
         )

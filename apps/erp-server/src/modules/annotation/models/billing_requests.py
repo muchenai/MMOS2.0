@@ -18,6 +18,7 @@ class AcceptanceBillingRequest(models.Model):
     pm_name = models.CharField(max_length=200)
     acceptance_no = models.CharField(max_length=10)
     amount = models.DecimalField(max_digits=18, decimal_places=2)
+    current_target_amount = models.DecimalField(max_digits=18, decimal_places=2, null=True)
     is_final = models.BooleanField(default=False)
     period_start = models.DateField(null=True, blank=True)
     period_end = models.DateField(null=True, blank=True)

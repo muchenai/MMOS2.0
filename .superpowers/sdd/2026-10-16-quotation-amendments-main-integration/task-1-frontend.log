@@ -1,0 +1,142 @@
+
+> @mmos/web-admin@0.1.0 test D:\project\Intelligent Business Analysis Platform\.worktrees\quotation-amendments\apps\web-admin
+> vitest run "src/features/quotations" "src/features/todos" "src/features/projects/ProjectDetail" "src/features/settlement" "src/shared/components/ControlledFileUpload.test.tsx" "src/app/breadcrumbs.test.ts"
+
+
+ RUN  v4.1.11 D:/project/Intelligent Business Analysis Platform/.worktrees/quotation-amendments/apps/web-admin
+
+ ✓ src/features/quotations/QuotationPage.test.tsx (49 tests) 18434ms
+   ✓ opens the exact read-only quotation round linked from the project signing record  510ms
+   ✓ opens the quotation form from the price cell without submitting  408ms
+   ✓ opens WAITING_QUOTE rows directly in the quotation form  312ms
+   ✓ shows only the quotation form on the editing route and keeps draft saves there  537ms
+   ✓ validates and submits from the standalone quotation form  506ms
+   ✓ focuses the current quote and separates records and related identifiers  476ms
+   ✓ refreshes object quotation capabilities when write authorization is revoked  328ms
+   ✓ keeps the selected list stage when returning from a project-name link  598ms
+   ✓ loads aggregate tabs and backend pagination  349ms
+   ✓ opens unquoted projects directly with real IDs and submits decimal text  853ms
+   ✓ prefills first quotation from supported requirement pricing 包时  308ms
+   ✓ prefills first quotation from supported requirement pricing 包天  349ms
+   ✓ prefills first quotation from supported requirement pricing 包月  403ms
+   ✓ prefills first quotation from supported requirement pricing 计件  316ms
+   ✓ does not infer a nonstandard requirement pricing value  320ms
+   ✓ preserves 'DRAFT' own pricing '包月' without requirement fallback  368ms
+   ✓ preserves 'DRAFT' own pricing null without requirement fallback  399ms
+   ✓ preserves 'RETURNED' own pricing '包月' without requirement fallback  413ms
+   ✓ preserves 'RETURNED' own pricing null without requirement fallback  403ms
+   ✓ rejects nonpositive or overprecision price 0  541ms
+   ✓ rejects nonpositive or overprecision price -1  566ms
+   ✓ rejects nonpositive or overprecision price 1.1234567  522ms
+   ✓ preserves failed input and retries identical submissions with the same key  684ms
+   ✓ copies returned quotes into new drafts without patching history  395ms
+   ✓ blocks signing approval without required fields but allows returning without signing  458ms
+   ✓ uploads a genuine signing file and submits confirmed Beijing time without optional AIDP IDs  951ms
+   ✓ clears loaded form on 403  461ms
+   ✓ saves an incomplete draft  349ms
+   ✓ replaces a retained attachment with a profit link for DRAFT  443ms
+   ✓ replaces a retained attachment with a profit link for RETURNED  399ms
+   ✓ attaches a newly uploaded controlled profit file to a quotation draft  490ms
+   ✓ retries a lost draft-submit response directly with the same version and key  464ms
+   ✓ keeps conflict input and displays refresh guidance  572ms
+ ✓ src/features/settlement/GranularSettlement.test.tsx (49 tests) 25610ms
+   ✓ V2 project OPERATING permits scoped creation without loading a forbidden acceptance list  989ms
+   ✓ V2 project PAUSED permits scoped creation without loading a forbidden acceptance list  445ms
+   ✓ does not preload a second authorized ledger before its tab is selected  321ms
+   ✓ receipt allocation reversal is independent from receipt reversal and creation  550ms
+   ✓ create-only acceptance route loads no batch list or drawer  436ms
+   ✓ revokes /receipts annotation.allocate_settlement_receipt through the mounted app despite unchanged financial row flags  1698ms
+   ✓ revokes /projects/7/finance annotation.allocate_settlement_receipt through the mounted app despite unchanged financial row flags  1670ms
+   ✓ revokes /invoices annotation.reverse_settlement_invoice through the mounted app despite unchanged financial row flags  1275ms
+   ✓ revokes /receipts annotation.reverse_settlement_receipt through the mounted app despite unchanged financial row flags  1003ms
+   ✓ revokes /receipts annotation.reverse_settlement_allocation through the mounted app despite unchanged financial row flags  1394ms
+   ✓ revokes annotation.approve_acceptance through the mounted acceptance parent despite an unchanged batch  1306ms
+   ✓ revokes annotation.return_acceptance through the mounted acceptance parent despite an unchanged batch  1338ms
+   ✓ revokes annotation.confirm_acceptance through the mounted acceptance parent despite an unchanged batch  1560ms
+   ✓ revokes annotation.return_customer_acceptance through the mounted acceptance parent despite an unchanged batch  1306ms
+   ✓ revokes history through /acceptances while retaining acceptance read and unchanged revisions  1076ms
+   ✓ revokes history through /projects/7/acceptances while retaining acceptance read and unchanged revisions  957ms
+   ✓ rechecks unchanged operation scopes, closes loading confirmation and ignores a late old receipt response  1368ms
+   ✓ does not reload a denied mounted ledger when its 403 refresh returns unchanged operations  1157ms
+   ✓ blocks deferred real form completion after mounted allocation authority refresh unmounts the editor  1672ms
+ ✓ src/features/quotations/QuotationAmendment.test.tsx (23 tests) 9447ms
+   ✓ submits a PM proposal with exact decimal and preview without applying it  1137ms
+   ✓ offers immediate apply only from backend capability  521ms
+   ✓ invalidates a preview when reason changes and discards late old preview  429ms
+   ✓ clears the entire editor when a stale preview denies access with 401  545ms
+   ✓ clears the entire editor when a stale preview denies access with 403  502ms
+   ✓ clears the entire editor when a stale preview denies access with 404  463ms
+   ✓ clears the entire editor when a controlled upload denies access with 401  444ms
+   ✓ clears the entire editor when a controlled upload denies access with 403  439ms
+   ✓ clears the entire editor when a controlled upload denies access with 404  469ms
+   ✓ refreshes stale base version after conflict and preserves entered terms  785ms
+   ✓ clears draft and sensitive preview on 401  469ms
+   ✓ clears draft and sensitive preview on 403  421ms
+   ✓ clears draft and sensitive preview on 404  399ms
+   ✓ reuses idempotency after an uncertain submission response  634ms
+   ✓ history target changes invalidate preview without losing selection on server pagination  821ms
+ ✓ src/features/projects/ProjectDetail.layout.test.tsx (14 tests) 7213ms
+   ✓ shows the permitted OPERATING action once in the detail header  670ms
+   ✓ lets the responsible PM edit basic fields and select named project roles without a purpose  1637ms
+   ✓ switches field categories, preserves source navigation and never invents metrics  412ms
+   ✓ configuration panels open and close independently  433ms
+   ✓ keeps every category and distinguishes unfilled current data from unconnected metrics  1655ms
+   ✓ clears the whole detail and edit copy if milestone history access is revoked  744ms
+ ✓ src/features/settlement/AcceptanceV2.test.tsx (14 tests) 6260ms
+   ✓ V2 review exposes only the individual allowed decision (approve=true)  673ms
+   ✓ edit-only V2 editor saves without exposing or invoking submission  470ms
+   ✓ create-only V2 editor creates a draft without a save-then-forbidden-submit  596ms
+   ✓ does not submit when permission is revoked during asynchronous form validation  486ms
+   ✓ shows the real uploaded filename and blocks oversized evidence before upload  368ms
+   ✓ edits the compact form without sending hidden historical fields  372ms
+   ✓ requires a screenshot and period for V2 submission, while allowing zero amount  978ms
+   ✓ creates a new batch after closing and reopening the new batch editor  899ms
+   ✓ keeps save blocked until both concurrent uploads finish  738ms
+ ✓ src/features/projects/ProjectDetail.acceptance.test.tsx (9 tests) 4967ms
+   ✓ opens the fixed-project V2 acceptance form from the OPERATING detail header  1181ms
+   ✓ opens the fixed-project V2 acceptance form from the PAUSED detail header  582ms
+   ✓ saves a create-only V2 draft for the current project and refreshes the detail  964ms
+   ✓ retains entered data after failure and prevents duplicate pending saves  838ms
+   ✓ closes the form after the project loses creation permission  404ms
+   ✓ opens the V1 form with project context and creates a fixed-project legacy batch  442ms
+ ✓ src/features/settlement/Settlement.test.tsx (8 tests) 3718ms
+   ✓ filters acceptance workbench with server-wide counts and opens the project picker  1107ms
+   ✓ keeps permission-filtered financial status in the new full-page acceptance detail  462ms
+   ✓ requires customer evidence and confirmation date before posting  595ms
+   ✓ does not expose invoice writes to read-only finance users  342ms
+   ✓ allows allocating an existing advance to paginated same-project receivables  488ms
+ ✓ src/features/settlement/ProjectFinance.test.tsx (7 tests) 3297ms
+   ✓ loads summary only initially and fixes every ledger query to the current project  902ms
+   ✓ locks receipt project and submits that project without requesting the project selector  535ms
+   ✓ locks invoice project for both allocation candidates and the submitted invoice  875ms
+   ✓ keeps the selected ledger while loading another project  422ms
+ ✓ src/features/todos/TodoPage.test.tsx (14 tests) 3280ms
+   ✓ separates frozen quotation material from the decision without losing precise values  506ms
+   ✓ reviews the immutable submission with a required return reason and refreshes the header count  355ms
+   ✓ paginates each todo tab and opens its own detail route  359ms
+   ✓ routes V2 acceptance approval and date-only adjustments through the unified todo (adjust=true)  419ms
+ ✓ src/features/quotations/QuotationAdjustment.test.tsx (4 tests) 2846ms
+   ✓ requires evidence and uses exact typed refund payload without changing originals  1795ms
+   ✓ labels target-project search accurately and resets paged receipt context when searching  501ms
+   ✓ does not submit a late validated resolution after permission loss unmounts the editor  383ms
+ ✓ src/features/settlement/BillingRequests.test.tsx (4 tests) 2047ms
+   ✓ uses server billing counts, filters and opens an immutable detail screen  1122ms
+   ✓ shows the frozen billing snapshot and records zero amount disposition  523ms
+ ✓ src/features/settlement/ProjectAcceptances.test.tsx (5 tests) 1322ms
+   ✓ shows scope and revision history only after opening the batch drawer  600ms
+ ✓ src/shared/components/ControlledFileUpload.test.tsx (9 tests) 961ms
+   ✓ can mount an empty upload field controlled by Form  447ms
+ ✓ src/features/todos/SubprojectTodo.test.tsx (2 tests) 1153ms
+   ✓ reviews the child's frozen quote through Todo with one stable UUID on retry and a mandatory return reason  964ms
+ ✓ src/features/settlement/ProjectSelect.test.tsx (2 tests) 565ms
+   ✓ offers only creation candidates when starting acceptance  439ms
+ ✓ src/app/breadcrumbs.test.ts (38 tests) 10ms
+ ✓ src/features/settlement/validation.test.ts (2 tests) 4ms
+ ✓ src/features/todos/OutputNotices.test.tsx (4 tests) 1189ms
+   ✓ shows safe terminal notice fields and persists recipient read state, retaining ordinary mark failure  757ms
+
+ Test Files  18 passed (18)
+      Tests  257 passed (257)
+   Start at  11:30:56
+   Duration  83.70s (transform 1.59s, setup 4.57s, import 47.38s, tests 92.32s, environment 16.87s)
+

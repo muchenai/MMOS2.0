@@ -7,7 +7,86 @@ import pytest
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 
-from test_granular_settlement_catalog import DEFINITIONS
+from test_granular_settlement_catalog import (
+    DEFINITIONS,
+    EXPECTED_BUSINESS_CODES,
+    QUOTATION_AMENDMENT_SCOPES,
+)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_pinned_main_upgrade_preserves_quote_facts_and_exact_permission_grants():
+    executor = MigrationExecutor(connection)
+    latest = executor.loader.graph.leaf_nodes()
+    origin = [
+        ("annotation", "0062_projectoutputconfiguration_field_mapping"),
+        ("iam", "0022_register_project_group_permission"),
+    ]
+    try:
+        executor.migrate(
+            [
+                ("annotation", "0049_quotation_signing_review"),
+                ("iam", "0017_directory_account_confirmation"),
+            ]
+        )
+        executor = MigrationExecutor(connection)
+        executor.migrate(origin)
+        executor = MigrationExecutor(connection)
+        assert ("annotation", "0050_quotation_amendments") not in executor.loader.applied_migrations
+        assert (
+            "iam",
+            "0018_register_quotation_amendment_permissions",
+        ) not in executor.loader.applied_migrations
+        apps = executor.loader.project_state(origin).apps
+        permissions = apps.get_model("auth", "Permission").objects
+        # Reversing registration keeps rows. Remove only the ungranted feature rows
+        # in this synthetic database to exercise their first registration on main.
+        permissions.filter(
+            content_type__app_label="annotation",
+            codename__in=[code.split(".")[1] for code in QUOTATION_AMENDMENT_SCOPES],
+        ).delete()
+        permission_ids = dict(permissions.values_list("pk", "codename"))
+        user = apps.get_model("iam", "User").objects.create(username="main-upgrade-actor")
+        permission = permissions.get(
+            content_type__app_label="annotation", codename="change_quotation"
+        )
+        user.user_permissions.add(permission)
+        quote = apps.get_model("annotation", "ProjectQuote").objects.create(
+            details={"original_approval": "preserve", "signing": "immutable"},
+            is_legacy=True,
+        )
+        before = dict(quote.__class__.objects.values().get(pk=quote.pk))
+        MigrationExecutor(connection).migrate(latest)
+        final_apps = MigrationExecutor(connection).loader.project_state(latest).apps
+        assert (
+            dict(
+                final_apps.get_model("annotation", "ProjectQuote").objects.values().get(pk=quote.pk)
+            )
+            == before
+        )
+        assert (
+            dict(
+                final_apps.get_model("auth", "Permission")
+                .objects.filter(pk__in=permission_ids)
+                .values_list("pk", "codename")
+            )
+            == permission_ids
+        )
+        assert list(
+            final_apps.get_model("iam", "User")
+            .objects.get(pk=user.pk)
+            .user_permissions.values_list("pk", flat=True)
+        ) == [permission.pk]
+        amendment_permissions = final_apps.get_model("auth", "Permission").objects.filter(
+            content_type__app_label="annotation",
+            codename__in=[code.split(".")[1] for code in QUOTATION_AMENDMENT_SCOPES],
+        )
+        assert amendment_permissions.count() == 5
+        assert not amendment_permissions.filter(user__isnull=False).exists()
+        assert not amendment_permissions.filter(group__isnull=False).exists()
+        assert not amendment_permissions.filter(roleprofile__isnull=False).exists()
+    finally:
+        MigrationExecutor(connection).migrate(latest)
 
 
 @pytest.mark.django_db(transaction=True)
@@ -50,7 +129,9 @@ def test_upgrade_from_each_existing_branch_keeps_project_permissions_and_source_
         # Reverse migrations keep definition rows. Remove only these new test-only
         # definitions so registration is exercised as an actual branch upgrade.
         permissions.filter(
-            content_type__app_label="annotation", codename__in=[row[0] for row in DEFINITIONS]
+            content_type__app_label="annotation",
+            codename__in=[row[0] for row in DEFINITIONS]
+            + [code.split(".")[1] for code in QUOTATION_AMENDMENT_SCOPES],
         ).delete()
         permissions.filter(
             content_type__app_label="integration", codename="configure_project_groups"
@@ -191,7 +272,8 @@ def test_upgrade_from_each_existing_branch_keeps_project_permissions_and_source_
             .objects.filter(permissions=group_config_permission)
             .exists()
         )
-        assert len(BUSINESS_CATALOG) == 108
+        assert len(BUSINESS_CATALOG) == 113
+        assert set(BUSINESS_CATALOG) == EXPECTED_BUSINESS_CODES
         assert {
             code for code, row in BUSINESS_CATALOG.items() if row.integration_status == "pending"
         } == SYNC_OPERATIONS - INTEGRATED_SYNC_OPERATIONS
@@ -231,6 +313,15 @@ def test_upgrade_from_each_existing_branch_keeps_project_permissions_and_source_
             "原授权",
         )
         scopes = final_apps.get_model("iam", "PermissionScope").objects
+        amendment_permissions = final_apps.get_model("auth", "Permission").objects.filter(
+            content_type__app_label="annotation",
+            codename__in=[code.split(".")[1] for code in QUOTATION_AMENDMENT_SCOPES],
+        )
+        assert set(amendment_permissions.values_list("codename", "content_type__model")) == {
+            (code.split(".")[1], "projectquote") for code in QUOTATION_AMENDMENT_SCOPES
+        }
+        assert amendment_permissions.count() == 5
+        assert not scopes.filter(permission__in=amendment_permissions).exists()
         assert (scopes.get(pk=bound.pk).scope, scopes.get(pk=bound.pk).permission_id) == (
             "self",
             permission.pk,

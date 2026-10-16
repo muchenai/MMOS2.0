@@ -28,6 +28,7 @@ class AcceptanceBatch(models.Model):
         max_length=32, choices=AcceptanceStatus.choices, default=AcceptanceStatus.DRAFT
     )
     version = models.PositiveIntegerField(default=1)
+    quotation_amended = models.BooleanField(default=False)
     submission_number = models.PositiveIntegerField(default=0)
     evidence_url = models.URLField(max_length=2000, blank=True)
     confirmed_on = models.DateField(null=True, blank=True)
@@ -103,7 +104,8 @@ class AcceptanceBatch(models.Model):
             ),
             models.CheckConstraint(
                 condition=models.Q(workflow_version=1, amount__gt=0)
-                | models.Q(workflow_version=2, amount__gte=0),
+                | models.Q(workflow_version=2, amount__gte=0)
+                | models.Q(quotation_amended=True, amount__gte=0),
                 name="acceptance_amount_positive",
             ),
             models.CheckConstraint(

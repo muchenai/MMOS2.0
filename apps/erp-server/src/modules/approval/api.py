@@ -9,6 +9,7 @@ from modules.annotation.types import (
     AttendanceDetail,
     AttendanceSubmissionOut,
     OutputJobOut,
+    QuotationAmendmentOut,
     QuotationOut,
 )
 
@@ -19,6 +20,7 @@ router = Router(tags=["approval"])
 
 
 class TodoOut(Schema):
+    amendment_id: int | None = None
     type: str
     customer_name: str
     initiator_name: str
@@ -73,6 +75,11 @@ class AttendanceTodoDetail(TodoOut):
     submitted_snapshot: dict
 
 
+class QuotationAmendmentTodoDetail(TodoOut):
+    amendment: QuotationAmendmentOut
+    submitted_snapshot: dict
+
+
 @router.get("todos", response={200: TodoPage, **ERRORS})
 def todos(
     request,
@@ -95,7 +102,8 @@ def todo_count(request):
         | QuotationTodoDetail
         | AcceptanceTodoDetail
         | OutputBackfillTodoDetail
-        | AttendanceTodoDetail,
+        | AttendanceTodoDetail
+        | QuotationAmendmentTodoDetail,
         **ERRORS,
     },
 )
@@ -110,7 +118,8 @@ def todo_detail(request, task_id: int):
         | QuotationOut
         | AcceptanceOut
         | OutputJobOut
-        | AttendanceSubmissionOut,
+        | AttendanceSubmissionOut
+        | QuotationAmendmentOut,
         **ERRORS,
     },
 )

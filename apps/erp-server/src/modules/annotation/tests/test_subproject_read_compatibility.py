@@ -89,6 +89,74 @@ def test_all_child_quote_write_paths_are_fenced(review_fixture, operation):
     assert quote.unit_price == Decimal("2.125000") and quote.status == "SUCCEEDED"
 
 
+@pytest.mark.parametrize("transport", ["service", "http"])
+@pytest.mark.parametrize("operation", ["context", "history", "preview", "request", "direct"])
+def test_child_quote_amendments_and_historical_adjustments_are_fenced(
+    review_fixture, operation, transport
+):
+    from modules.annotation.models import AcceptanceBatch, QuotationAmendment
+
+    f = review_fixture
+    result = f.approve(f.submit())
+    quote = ProjectQuote.objects.get(project_id=result["project_id"])
+    batch = services.acceptance_create(
+        f.reviewer,
+        {"project_id": quote.project_id, "title": "子项目原验收", "amount": "100.00"},
+    )
+    payload = {
+        "version": quote.version,
+        "pricing_method": "计件",
+        "unit_price": "3.500000",
+        "reason": "不能通过独立改价绕过子项目立项确认",
+        "history": [{"batch_id": batch["acceptance_id"], "target_amount": "80.00"}],
+    }
+    suffix = {
+        "context": "quotation-amendment-context",
+        "history": "quotation-history-candidates",
+        "preview": "quotation-amendments/preview",
+        "request": "quotation-amendments",
+        "direct": "quotation-amendments",
+    }[operation]
+    if operation in {"request", "direct"}:
+        payload |= {
+            "preview_fingerprint": "0" * 64,
+            "idempotency_key": str(uuid4()),
+            "direct": operation == "direct",
+        }
+    if transport == "http":
+        client = Client()
+        client.force_login(f.reviewer)
+        session = client.session
+        session["iam_identity_id"] = FeishuIdentity.objects.get(user=f.reviewer).pk
+        session["iam_auth_version"] = f.reviewer.auth_version
+        session.save()
+        path = f"/api/v1/annotation-projects/projects/{quote.project_id}/{suffix}"
+        response = (
+            client.get(path)
+            if operation in {"context", "history"}
+            else client.post(path, payload, content_type="application/json")
+        )
+        assert response.status_code == 409, response.content
+        assert "子项目" in response.json()["detail"]
+    else:
+        with pytest.raises(HttpError) as error:
+            if operation == "context":
+                services.quotation_amendment_context(f.reviewer, quote.project_id)
+            elif operation == "history":
+                services.quotation_history_candidates(f.reviewer, quote.project_id)
+            elif operation == "preview":
+                services.quotation_amendment_preview(f.reviewer, quote.project_id, payload)
+            else:
+                services.quotation_amendment_submit(f.reviewer, quote.project_id, payload)
+        assert error.value.status_code == 409
+        assert "子项目" in str(error.value)
+    before_version = quote.version
+    quote.refresh_from_db()
+    assert quote.unit_price == Decimal("2.125000") and quote.version == before_version
+    assert AcceptanceBatch.objects.get(pk=batch["acceptance_id"]).amount == Decimal("100.00")
+    assert not QuotationAmendment.objects.exists()
+
+
 def test_ordinary_quote_still_requires_trial_and_child_source_requires_application(review_fixture):
     f = review_fixture
     result = f.approve(f.submit())

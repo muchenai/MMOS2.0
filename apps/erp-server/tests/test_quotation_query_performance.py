@@ -72,6 +72,7 @@ def test_stage_summary_counts_projects_not_distinct_stage_labels():
     other = Project.objects.get(pk=project.pk)
     other.pk = None
     other.project_code = "PERF-SAME-STAGE"
+    other.project_name = "另一同阶段报价项目"
     other.save()
     trial = ProjectTrial.objects.create(project=other, status="SUCCEEDED", result="SUCCESS")
     ProjectTrialResultRevision.objects.create(
@@ -110,6 +111,7 @@ def test_granular_list_intersects_scopes_and_refreshes_revocation(
     other = Project.objects.get(pk=project.pk)
     other.pk = None
     other.project_code = "PERF-OTHER"
+    other.project_name = "另一授权范围报价项目"
     other.save()
     trial = ProjectTrial.objects.create(project=other, status="SUCCEEDED", result="SUCCESS")
     actor, person = create_ready_actor(settings, suffix="quote-perf")

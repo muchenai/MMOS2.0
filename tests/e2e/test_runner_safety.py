@@ -491,7 +491,8 @@ class RunnerSafetyTests(unittest.TestCase):
         self.assertIsNotNone(creator, "runner must expose private directory creation")
         with tempfile.TemporaryDirectory() as parent:
             directory = Path(parent) / "owned"
-            with patch.object(Path, "mkdir", autospec=True, wraps=Path.mkdir) as mkdir:
+            real_mkdir = Path.mkdir
+            with patch.object(Path, "mkdir", autospec=True, side_effect=real_mkdir) as mkdir:
                 creator(directory)
             mkdir.assert_called_once_with(
                 directory,
