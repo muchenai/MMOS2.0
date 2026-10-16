@@ -274,6 +274,7 @@ def test_v2_withdraw_reuses_number_and_rejects_cross_project_file():
     foreign_project = Project.objects.get(pk=project.pk)
     foreign_project.pk = None
     foreign_project.project_code = "FOREIGN-ACCEPTANCE-TEST"
+    foreign_project.project_name = "跨项目验收附件测试项目"
     foreign_project.save()
     foreign_file = FileObject.objects.create(
         project=foreign_project,

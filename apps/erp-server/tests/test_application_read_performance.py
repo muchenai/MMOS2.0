@@ -143,11 +143,11 @@ def test_application_scope_and_same_actor_permission_narrowing(ctx, scope, expec
     result = applications(ctx.actor)
     assert result["count"] == expected
     assert {row["snapshot"]["project_name"] for row in result["items"]} == (
-        {"项目"}
+        {"待立项项目"}
         if scope == "self"
         else {"其他申请"}
         if scope == "all_except_self"
-        else {"项目", "其他申请"}
+        else {"待立项项目", "其他申请"}
     )
     view.scope = "self"
     view.save()
