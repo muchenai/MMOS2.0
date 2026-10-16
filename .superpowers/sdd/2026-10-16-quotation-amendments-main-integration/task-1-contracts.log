@@ -1,5 +1,0 @@
-
-> mmos@ contracts:check D:\project\Intelligent Business Analysis Platform\.worktrees\quotation-amendments
-> node scripts/check-contracts.mjs
-
-OpenAPI snapshot and TypeScript client are up to date.

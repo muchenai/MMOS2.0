@@ -1,9 +1,0 @@
-
-> mmos@ lint D:\project\Intelligent Business Analysis Platform\.worktrees\quotation-amendments
-> pnpm -r --if-present lint
-
-Scope: 5 of 6 workspace projects
-packages/ui lint$ eslint src --config ../../apps/web-admin/eslint.config.js --max-warnings 0
-packages/ui lint: Done
-apps/web-admin lint$ eslint . --max-warnings 0
-apps/web-admin lint: Done
