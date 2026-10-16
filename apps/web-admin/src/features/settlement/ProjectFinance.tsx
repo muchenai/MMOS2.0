@@ -36,12 +36,12 @@ function FinanceSummary({ projectId, capabilities, onDenied, onAdjustments }: { 
   </>;
 }
 
-export function ProjectFinance({ projectId, permissions, capabilities, canViewQuotation = false, canManage = false, canRecord = false, canAllocate = false, onDenied }: { projectId: number; permissions: FinancePermissions; capabilities?: Capabilities; canViewQuotation?: boolean; canManage?: boolean; canRecord?: boolean; canAllocate?: boolean; onDenied?: (error: Error) => void }) {
+export function ProjectFinance({ projectId, projectType, permissions, capabilities, canViewQuotation = false, canManage = false, canRecord = false, canAllocate = false, onDenied }: { projectId: number; projectType?: Project["project_type"]; permissions: FinancePermissions; capabilities?: Capabilities; canViewQuotation?: boolean; canManage?: boolean; canRecord?: boolean; canAllocate?: boolean; onDenied?: (error: Error) => void }) {
   const [activeTab, setActiveTab] = useState("batches");
   const [revision, setRevision] = useState(0);
   const [error, setError] = useState<Error>();
   const deny = useCallback((denied: Error) => { setError(denied); onDenied?.(denied); }, [onDenied]);
-  const canViewAdjustments = canViewQuotation && (permissions.can_view_settlement_invoice || permissions.can_view_settlement_receipt);
+  const canViewAdjustments = projectType === "ORDINARY" && canViewQuotation && (permissions.can_view_settlement_invoice || permissions.can_view_settlement_receipt);
   const keys = [
     ...(permissions.can_view_settlement_summary ? ["batches"] : []),
     ...(permissions.can_view_settlement_invoice ? ["invoices", "requests"] : []),
