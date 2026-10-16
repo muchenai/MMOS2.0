@@ -29,11 +29,11 @@ function QuotationEvents({ quote }: { quote: Quote }) {
 
 export function QuotationReadOnly({ quote, compact = false }: { quote: Quote; compact?: boolean }) {
   return <div className="quotation-readonly">
-    {quote.source_type === "SUBPROJECT" && <Alert type="info" title="子项目报价已随立项审核确认" description={`来源立项申请 #${quote.source_application_id}；无需单独提交或审核报价。`} />}
+    {quote.source_type === "SUBPROJECT" && <Alert type="info" title="子项目报价已随立项审核确认" description={`来源立项申请 #${quote.source_application_id}；初始报价随立项确认，后续修改按报价修订流程处理，原立项记录保留。`} />}
     {!compact && <Descriptions size="small" colon={false} column={{ xs: 1, sm: 2 }} items={[
       { key: "round", label: "报价轮次", children: `第 ${quote.round} 轮` },
       { key: "status", label: "报价状态", children: <EnumTag domain="quotation" value={quote.status} /> },
-      { key: "price", label: "单价（CNY）", children: quote.unit_price ?? "—" },
+      { key: "price", label: quote.source_type === "SUBPROJECT" && quote.status === "SUCCEEDED" ? "当前生效单价（CNY）" : "单价（CNY）", children: quote.unit_price ?? "—" },
       { key: "pricing", label: "计价方式", children: quote.pricing_method || "—" },
     ]} />}
     <section className="stage-detail-section">
@@ -94,7 +94,7 @@ function Content({ projectId, onChanged, navigate }: { projectId: number; onChan
       <Space wrap><span>报价状态</span><EnumTag domain="quotation" value={quote?.status ?? "WAITING_QUOTE"} />
         {quote && <><span>项目状态</span><EnumTag domain="project" value={project.status} /></>}</Space>
       <dl className="stage-detail-facts">
-        <div><dt>单价（CNY）</dt><dd>{quote?.unit_price ?? "—"}</dd></div>
+        <div><dt>{quote?.source_type === "SUBPROJECT" && quote.status === "SUCCEEDED" ? "当前生效单价（CNY）" : "单价（CNY）"}</dt><dd>{quote?.unit_price ?? "—"}</dd></div>
         <div><dt>计价方式</dt><dd>{quote?.pricing_method || "—"}</dd></div>
         <div><dt>已提交报价</dt><dd>{quote?.submitted_round_count ?? 0} 次</dd></div>
       </dl>

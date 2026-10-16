@@ -41,7 +41,7 @@ export function ProjectFinance({ projectId, projectType, permissions, capabiliti
   const [revision, setRevision] = useState(0);
   const [error, setError] = useState<Error>();
   const deny = useCallback((denied: Error) => { setError(denied); onDenied?.(denied); }, [onDenied]);
-  const canViewAdjustments = projectType === "ORDINARY" && canViewQuotation && (permissions.can_view_settlement_invoice || permissions.can_view_settlement_receipt);
+  const canViewAdjustments = (projectType === "ORDINARY" || projectType === "SUBPROJECT") && canViewQuotation && (permissions.can_view_settlement_invoice || permissions.can_view_settlement_receipt);
   const keys = [
     ...(permissions.can_view_settlement_summary ? ["batches"] : []),
     ...(permissions.can_view_settlement_invoice ? ["invoices", "requests"] : []),

@@ -7,6 +7,7 @@ type Application = components["schemas"]["InitiationApplicationOut"];
 const identities = JSON.parse(readFileSync(process.env.PROJECT_E2E_FIXTURES!, "utf8"));
 const base = "/api/v1/annotation-projects/";
 const origin = `http://127.0.0.1:${process.env.PROJECT_E2E_FRONTEND_PORT}`;
+test.use({ actionTimeout: 15_000 });
 async function session(browser: Browser, role: string) {
   const context = await browser.newContext({ storageState: identities[role].storage });
   await context.route("**/*", route => new URL(route.request().url()).hostname === "127.0.0.1" ? route.continue() : route.abort());
@@ -19,10 +20,10 @@ async function request(context: BrowserContext, path: string, data: unknown) {
 }
 async function write(context: BrowserContext, path: string, data: unknown) {
   const response = await request(context, path, data);
-  expect(response.status()).toBe(200);
+  expect(response.status(), await response.text()).toBe(200);
   return response.json();
 }
-async function clickPost(page: Page, path: string, label: string): Promise<Application> {
+async function clickPost<T = Application>(page: Page, path: string, label: string): Promise<T> {
   const response = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === path);
   await page.getByRole("button", { name: label, exact: true }).click();
   const completed = await response;
@@ -33,12 +34,21 @@ async function choose(page: Page, label: string) {
   await page.getByLabel("计价方式", { exact: true }).click();
   await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").getByText(label, { exact: true }).click();
 }
+async function revisionGrant(admin: BrowserContext, role: string, codes: string[]) {
+  for (const code of codes) {
+    const change = { kind: "exception", person_id: identities[role].person_id, effect: "allow",
+      reason: "合成子项目报价修订独立授权", scopes: [{ permission_code: `annotation.${code}`, scope: role === "subproject_pm" ? "self" : "all" }] };
+    const preview = await write(admin, "/api/v1/iam/authorization/preview", change);
+    await write(admin, "/api/v1/iam/authorization/save", { ...change, preview_token: preview.preview_token });
+  }
+}
 
 test("child draft, one PMO return/resubmit/withdraw/approve and accepted quote use real scoped HTTP", async ({ browser }, info) => {
-  test.setTimeout(180_000);
+  test.setTimeout(240_000);
   const actor = await session(browser, "subproject_pm");
   const reviewer = await session(browser, "pmo");
   const pa = await session(browser, "output_pa");
+  const admin = await session(browser, "permission_admin");
   try {
     const parent = identities.subproject_parents.other;
     expect([403, 404]).toContain((await actor.request.get(`${base}projects/${parent.id}`)).status());
@@ -155,12 +165,52 @@ test("child draft, one PMO return/resubmit/withdraw/approve and accepted quote u
     await page.goto(`/quotations/${projectId}`);
     await expect(page.getByText("子项目报价已随立项审核确认", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "提交项目报价", exact: true })).toHaveCount(0);
+    await revisionGrant(admin, "subproject_pm", ["request_quotation_amendment"]);
+    await revisionGrant(admin, "pmo", ["review_quotation_amendment", "apply_quotation_amendment"]);
+    await page.reload();
+    await page.getByRole("button", { name: "修改报价", exact: true }).click();
+    await page.getByLabel("拟修改单价", { exact: true }).fill("0.325678");
+    await page.getByLabel("修改原因", { exact: true }).fill("合成客户确认子项目调价");
+    await clickPost(page, `${base}projects/${projectId}/quotation-amendments/preview`, "预览修改影响");
+    const proposal = await clickPost<components["schemas"]["QuotationAmendmentOut"]>(page, `${base}projects/${projectId}/quotation-amendments`, "提交修改审核");
+    expect(proposal.status).toBe("SUBMITTED");
+    const unchanged = await (await actor.request.get(`${base}projects/${projectId}/quotation-context`)).json();
+    expect(unchanged.latest_quote.unit_price).toBe("0.225678");
+    expect((await request(actor, `${base}quotation-amendments/${proposal.id}/review`, { version: proposal.version, decision: "APPROVE" })).status()).toBe(403);
+    const pending = await (await reviewer.request.get("/api/v1/approvals/todos?tab=PENDING&limit=100")).json();
+    const revisionTask = pending.items.find((item: { amendment_id: number }) => item.amendment_id === proposal.id);
+    expect(revisionTask.type).toBe("PROJECT_QUOTATION_AMENDMENT");
+    await reviewPage.goto(`/todos/${revisionTask.id}`);
+    await clickPost(reviewPage, `/api/v1/approvals/todos/${revisionTask.id}/review`, "通过修改并生效");
+    const revised = await (await actor.request.get(`${base}projects/${projectId}/quotation-context`)).json();
+    expect(revised.latest_quote).toMatchObject({ unit_price: "0.325678", source_type: "SUBPROJECT", source_application_id: applicationId });
+    await reviewPage.goto(`/quotations/${projectId}/amend`);
+    await reviewPage.getByLabel("拟修改单价", { exact: true }).fill("0.425678");
+    await reviewPage.getByLabel("修改原因", { exact: true }).fill("合成PMO授权直接改价");
+    await clickPost(reviewPage, `${base}projects/${projectId}/quotation-amendments/preview`, "预览修改影响");
+    await reviewPage.screenshot({ path: info.outputPath("child-amendment-desktop.png"), fullPage: true, animations: "disabled" });
+    await reviewPage.setViewportSize({ width: 390, height: 844 });
+    expect(await reviewPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await reviewPage.screenshot({ path: info.outputPath("child-amendment-mobile.png"), fullPage: true, animations: "disabled" });
+    await clickPost(reviewPage, `${base}projects/${projectId}/quotation-amendments`, "保存并生效");
+    const direct = await (await actor.request.get(`${base}projects/${projectId}/quotation-context`)).json();
+    expect(direct.latest_quote.unit_price).toBe("0.425678");
+    const original = await (await actor.request.get(`${base}applications/${applicationId}`)).json();
+    expect(original.quotation.unit_price).toBe("0.225678");
+    await revisionGrant(admin, "pmo", [process.env.PROJECT_E2E_MODE === "LEGACY" ? "view_settlement" : "view_settlement_invoice"]);
+    const financialProject = await (await reviewer.request.get(`${base}projects/${projectId}`)).json();
+    expect(financialProject.can_view_settlement_invoice).toBe(true);
+    await reviewPage.setViewportSize({ width: 1440, height: 1000 });
+    await reviewPage.goto(`/projects/${projectId}/finance`);
+    await expect(reviewPage.getByRole("tab", { name: "报价财务差额", exact: true })).toBeVisible();
+    await reviewPage.getByRole("tab", { name: "报价财务差额", exact: true }).click();
+    await expect(reviewPage.getByRole("region", { name: "报价财务差额", exact: true })).toBeVisible();
     const tasks = await (await actor.request.get("/api/v1/approvals/todos?tab=INITIATED&offset=0&limit=20")).json();
     const related = tasks.items.filter((task: { application_id: number; type: string }) => task.application_id === applicationId);
     expect(related).toHaveLength(3);
     expect(related.every((task: { type: string }) => task.type === "PROJECT_INITIATION")).toBe(true);
     expect(errors).toEqual([]);
-  } finally { await actor.close(); await reviewer.close(); await pa.close(); }
+  } finally { await actor.close(); await reviewer.close(); await pa.close(); await admin.close(); }
 });
 
 test("own project fixes its parent and revoked create access clears browser and denies writes", async ({ browser }) => {

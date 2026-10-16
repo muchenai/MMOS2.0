@@ -6,6 +6,7 @@ from modules.iam.services import project_has_permission
 
 from ..models import AcceptanceBatch, ProjectQuote, QuotationAmendment
 from .quotation_queries import (
+    amendment_source_valid,
     quotation_authorization,
     quotation_project,
     quotation_projects,
@@ -43,8 +44,7 @@ def finance_visibility(authorization, project):
 
 def capabilities(actor, project, *, row=None, authorization=None, pending=False):
     authorization = authorization or quotation_authorization(actor)
-    ordinary = project.project_type != "SUBPROJECT"
-    active = ordinary and project.status not in TERMINAL
+    active = project.status not in TERMINAL
     history = scope_allows(authorization, "adjust_quotation_history", project)
     can_view = history or any(
         scope_allows(authorization, code, project)
@@ -63,7 +63,7 @@ def capabilities(actor, project, *, row=None, authorization=None, pending=False)
         and not pending
         and scope_allows(authorization, "apply_quotation_amendment", project),
         can_adjust_history=active and history,
-        can_view_adjustments=ordinary and can_view,
+        can_view_adjustments=can_view,
         can_review=bool(
             active
             and row
@@ -83,8 +83,8 @@ def capabilities(actor, project, *, row=None, authorization=None, pending=False)
 
 
 def require_amendment_source(project, quote=None):
-    if project.project_type == "SUBPROJECT" or quote and quote.source == "SUBPROJECT":
-        raise HttpError(409, "子项目报价已随立项审核确认，不支持独立修改报价或历史金额")
+    if not amendment_source_valid(project, quote):
+        raise HttpError(409, "报价与项目的原始审批来源不匹配或立项尚未通过，不可修改")
 
 
 def require_current(project, quote):

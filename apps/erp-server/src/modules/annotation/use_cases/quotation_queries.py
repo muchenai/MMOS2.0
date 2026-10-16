@@ -170,6 +170,30 @@ def quote_history(project):
     )
 
 
+def amendment_source_valid(project, quote):
+    """Revisions keep the original ordinary/child source and approval identity."""
+    if project.project_type == "ORDINARY":
+        return quote is None or quote.project_id == project.pk and quote.source == "ORDINARY"
+    if (
+        project.project_type != "SUBPROJECT"
+        or quote is None
+        or quote.project_id != project.pk
+        or quote.source != "SUBPROJECT"
+    ):
+        return False
+    from ..models import ProjectInitiationRequest
+
+    try:
+        application = project.initiation
+    except ProjectInitiationRequest.DoesNotExist:
+        return False
+    return (
+        application.project_type == "SUBPROJECT"
+        and application.status == "APPROVED"
+        and application.pk == quote.source_application_id
+    )
+
+
 def quote_capabilities(actor, project, quote=None, *, authorization=None, source=None):
     source = source if source is not None else source_for_project(project)
     eligible, _ = eligibility(project, source)
@@ -187,9 +211,7 @@ def quote_capabilities(actor, project, quote=None, *, authorization=None, source
 
     write = allowed(authorization["write"])
     review = allowed(authorization["review"])
-    amendable_source = project.project_type != "SUBPROJECT" and (
-        quote is None or quote.source != "SUBPROJECT"
-    )
+    amendable_source = amendment_source_valid(project, quote)
 
     return dict(
         can_create=bool(write and eligible and quote is None),

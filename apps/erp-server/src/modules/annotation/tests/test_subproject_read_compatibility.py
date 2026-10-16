@@ -36,7 +36,10 @@ def test_child_project_quote_history_and_overview_are_readable(review_fixture):
     assert context["source"]["requirement_id"] is None
     assert context["latest_quote"]["source_type"] == "SUBPROJECT"
     assert context["latest_quote"]["source_application_id"] == result["id"]
-    assert not any(context["capabilities"].values())
+    for code in ("can_create", "can_edit", "can_submit", "can_review", "can_requote"):
+        assert context["capabilities"][code] is False
+    assert context["capabilities"]["can_request_amendment"] is True
+    assert context["capabilities"]["can_apply_amendment"] is True
     assert services.quotations(actor)["summary"]["SUCCEEDED"] == 1
     assert services.acceptance_project_options(actor)["items"][0]["id"] == project_id
     assert services.project_settlement_summary(actor, project_id)
@@ -63,7 +66,7 @@ def test_child_http_contracts_handle_null_requirement_and_todo(review_fixture):
 
 
 @pytest.mark.parametrize("operation", ["create", "update", "submit", "review"])
-def test_all_child_quote_write_paths_are_fenced(review_fixture, operation):
+def test_first_round_child_quote_write_paths_are_fenced(review_fixture, operation):
     f = review_fixture
     result = f.approve(f.submit())
     quote = ProjectQuote.objects.get(project_id=result["project_id"])
@@ -91,14 +94,22 @@ def test_all_child_quote_write_paths_are_fenced(review_fixture, operation):
 
 @pytest.mark.parametrize("transport", ["service", "http"])
 @pytest.mark.parametrize("operation", ["context", "history", "preview", "request", "direct"])
-def test_child_quote_amendments_and_historical_adjustments_are_fenced(
+def test_child_quote_amendments_preserve_initial_approval_and_selective_history(
     review_fixture, operation, transport
 ):
-    from modules.annotation.models import AcceptanceBatch, QuotationAmendment
+    from copy import deepcopy
+
+    from modules.annotation.models import (
+        AcceptanceBatch,
+        ProjectInitiationRequest,
+        QuotationAmendment,
+    )
 
     f = review_fixture
     result = f.approve(f.submit())
     quote = ProjectQuote.objects.get(project_id=result["project_id"])
+    application = ProjectInitiationRequest.objects.get(pk=result["id"])
+    original = deepcopy((application.quotation, application.details, application.snapshot))
     batch = services.acceptance_create(
         f.reviewer,
         {"project_id": quote.project_id, "title": "子项目原验收", "amount": "100.00"},
@@ -107,7 +118,7 @@ def test_child_quote_amendments_and_historical_adjustments_are_fenced(
         "version": quote.version,
         "pricing_method": "计件",
         "unit_price": "3.500000",
-        "reason": "不能通过独立改价绕过子项目立项确认",
+        "reason": "客户确认子项目新价格，原立项审批事实保留",
         "history": [{"batch_id": batch["acceptance_id"], "target_amount": "80.00"}],
     }
     suffix = {
@@ -131,30 +142,60 @@ def test_child_quote_amendments_and_historical_adjustments_are_fenced(
         session["iam_auth_version"] = f.reviewer.auth_version
         session.save()
         path = f"/api/v1/annotation-projects/projects/{quote.project_id}/{suffix}"
+        if operation in {"request", "direct"}:
+            preview = client.post(
+                f"/api/v1/annotation-projects/projects/{quote.project_id}/quotation-amendments/preview",
+                {
+                    key: value
+                    for key, value in payload.items()
+                    if key not in {"preview_fingerprint", "idempotency_key", "direct"}
+                },
+                content_type="application/json",
+            )
+            assert preview.status_code == 200, preview.content
+            payload["preview_fingerprint"] = preview.json()["fingerprint"]
         response = (
             client.get(path)
             if operation in {"context", "history"}
             else client.post(path, payload, content_type="application/json")
         )
-        assert response.status_code == 409, response.content
-        assert "子项目" in response.json()["detail"]
+        assert response.status_code == 200, response.content
+        result_data = response.json()
     else:
-        with pytest.raises(HttpError) as error:
-            if operation == "context":
-                services.quotation_amendment_context(f.reviewer, quote.project_id)
-            elif operation == "history":
-                services.quotation_history_candidates(f.reviewer, quote.project_id)
-            elif operation == "preview":
-                services.quotation_amendment_preview(f.reviewer, quote.project_id, payload)
-            else:
-                services.quotation_amendment_submit(f.reviewer, quote.project_id, payload)
-        assert error.value.status_code == 409
-        assert "子项目" in str(error.value)
+        if operation == "context":
+            result_data = services.quotation_amendment_context(f.reviewer, quote.project_id)
+        elif operation == "history":
+            result_data = services.quotation_history_candidates(f.reviewer, quote.project_id)
+        elif operation == "preview":
+            result_data = services.quotation_amendment_preview(
+                f.reviewer, quote.project_id, payload
+            )
+        else:
+            preview_data = {
+                key: value
+                for key, value in payload.items()
+                if key not in {"preview_fingerprint", "idempotency_key", "direct"}
+            }
+            payload["preview_fingerprint"] = services.quotation_amendment_preview(
+                f.reviewer, quote.project_id, preview_data
+            )["fingerprint"]
+            result_data = services.quotation_amendment_submit(f.reviewer, quote.project_id, payload)
     before_version = quote.version
     quote.refresh_from_db()
-    assert quote.unit_price == Decimal("2.125000") and quote.version == before_version
-    assert AcceptanceBatch.objects.get(pk=batch["acceptance_id"]).amount == Decimal("100.00")
-    assert not QuotationAmendment.objects.exists()
+    applied = operation == "direct"
+    assert quote.unit_price == Decimal("3.500000" if applied else "2.125000")
+    assert quote.version == before_version + int(applied)
+    assert AcceptanceBatch.objects.get(pk=batch["acceptance_id"]).amount == Decimal(
+        "80.00" if applied else "100.00"
+    )
+    if operation in {"request", "direct"}:
+        assert result_data["status"] == ("APPLIED" if applied else "SUBMITTED")
+        assert QuotationAmendment.objects.count() == 1
+    else:
+        assert not QuotationAmendment.objects.exists()
+    application.refresh_from_db()
+    assert (application.quotation, application.details, application.snapshot) == original
+    assert quote.source == "SUBPROJECT" and quote.source_application_id == application.pk
 
 
 def test_ordinary_quote_still_requires_trial_and_child_source_requires_application(review_fixture):

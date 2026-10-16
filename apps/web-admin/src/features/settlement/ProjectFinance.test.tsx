@@ -16,35 +16,35 @@ beforeEach(() => {
   get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("settlement-summary") ? { can_view_finance: true, invoice_status: "UNINVOICED", receipt_status: "UNPAID", batches: [], invoiced_amount: "345.67" } : { count: 0, items: [] })));
   post.mockResolvedValue(ok({}));
 });
-function mountFinanceDetail(project_type: Project["project_type"], permissions_mode: Capabilities["permissions_mode"]) {
+function mountFinanceDetail(project_type: Project["project_type"], permissions_mode: Capabilities["permissions_mode"], canViewQuotation = true) {
   const project: Project = {
     ...permissions, project_type, project_id: 7, project_name: "有权查看的财务项目", status: "OPERATING",
     parent: project_type === "SUBPROJECT" ? { project_code: "PARENT-1", project_name: "主项目" } : null,
     requirement_id: project_type === "SUBPROJECT" ? null : 1,
-    signing_summary: {
+    signing_summary: canViewQuotation ? {
       state: "NOT_REQUIRED", quote_id: 21, quote_round: 1, latest_quote_status: "SUCCEEDED", has_newer_quote: false,
       aidp_project_id: "", aidp_subproject_id: "", signing_confirmation_result: "", signing_confirmed_at: null,
       signing_file_id: null, signing_file_name: "", signing_file_content_type: "",
-    },
+    } : null,
   };
   const capabilities: Capabilities = { ...legacyCapabilities, permissions_mode, operations: {
-    "annotation.view_project": true, "annotation.view_quotation": true,
+    "annotation.view_project": true, "annotation.view_quotation": canViewQuotation,
     "annotation.view_settlement_summary": true, "annotation.view_settlement_invoice": true,
     "annotation.view_settlement_receipt": true, "annotation.view_settlement_receivable": true,
   } };
   get.mockImplementation((path: string) => Promise.resolve(
     path.endsWith("/projects/{project_id}") ? ok(project)
       : path.endsWith("settlement-summary") ? ok({ invoice_status: "UNINVOICED", receipt_status: "UNPAID", batches: [], invoiced_amount: "345.67" })
-        : path.endsWith("quotation-adjustments") && project_type === "SUBPROJECT" ? { error: { detail: "子项目不提供报价差额" }, response: new Response(null, { status: 403 }) }
-          : ok({ count: 0, items: [] }),
+        : ok({ count: 0, items: [] }),
   ));
   render(<AppProviders><ProjectDetail id={7} section="finance" manageAll={false} navigate={vi.fn()} capabilities={capabilities} /></AppProviders>);
 }
-it.each(["LEGACY", "GRANULAR"] as const)("keeps child finance readable without an adjustment entry or forbidden probe in %s mode", async mode => {
+it.each(["LEGACY", "GRANULAR"] as const)("opens authorized child financial adjustments without clearing other ledgers in %s mode", async mode => {
   mountFinanceDetail("SUBPROJECT", mode);
   await screen.findByText("345.67");
-  expect(screen.queryByRole("tab", { name: "报价财务差额" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "查看财务差额" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("tab", { name: "报价财务差额" }));
+  expect(await screen.findByRole("region", { name: "报价财务差额" })).toBeVisible();
+  expect(get).toHaveBeenCalledWith(expect.stringContaining("quotation-adjustments"), expect.objectContaining({ params: { path: { project_id: 7 }, query: { offset: 0, limit: 20 } } }));
   for (const [label, column] of [["开票台账", "发票号码"], ["收款台账", "流水号"]]) {
     fireEvent.click(screen.getByRole("tab", { name: label }));
     await screen.findByRole("columnheader", { name: column });
@@ -52,6 +52,14 @@ it.each(["LEGACY", "GRANULAR"] as const)("keeps child finance readable without a
   }
   fireEvent.click(screen.getByRole("tab", { name: "分批进度" }));
   expect(await screen.findByText("345.67")).toBeVisible();
+  expect(screen.getByRole("heading", { name: "有权查看的财务项目" })).toBeVisible();
+});
+it.each(["LEGACY", "GRANULAR"] as const)("keeps child finance accessible without probing quotation data when quote access is absent in %s mode", async mode => {
+  mountFinanceDetail("SUBPROJECT", mode, false);
+  await screen.findByText("345.67");
+  expect(screen.queryByRole("tab", { name: "报价财务差额" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("tab", { name: "开票台账" }));
+  await screen.findByRole("columnheader", { name: "发票号码" });
   expect(get.mock.calls.some(([path]) => path.includes("quotation"))).toBe(false);
 });
 it.each(["LEGACY", "GRANULAR"] as const)("keeps the ordinary quotation-adjustment finance entry available in %s mode", async mode => {

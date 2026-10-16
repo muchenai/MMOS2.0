@@ -25,6 +25,26 @@ beforeEach(() => {
   patch.mockResolvedValue(ok(quote));
 });
 const mount = (path = "/quotations") => render(<AppProviders><QuotationPage path={path} navigate={vi.fn()} /></AppProviders>);
+it("shows the effective child quote and permitted revision entry without first-round quote actions", async () => {
+  const childQuote: Schema["QuotationOut"] = {
+    ...quote, project_type: "SUBPROJECT", source_type: "SUBPROJECT", source_application_id: 44,
+    status: "SUCCEEDED", stage: "SUCCEEDED", project_status: "OPERATING", unit_price: "3.500000",
+    source: { ...source, project_type: "SUBPROJECT", requirement_id: null, requirement_code: null,
+      requirement_name: "", requirement_pricing_method: "", trial_id: null, trial_result: "", trial_status: "",
+      trial_result_revision_id: null, trial_result_revision: null },
+    capabilities: { ...caps, can_create: false, can_request_amendment: true },
+  };
+  current = { ...current, eligible: false, latest_quote: childQuote, capabilities: childQuote.capabilities, source: childQuote.source };
+  const navigate = vi.fn();
+  render(<AppProviders><QuotationPage path="/quotations/12" navigate={navigate} /></AppProviders>);
+  expect(await screen.findByText("当前生效单价（CNY）")).toBeVisible();
+  expect(screen.getByText("3.500000", { exact: true })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "修改报价" }));
+  expect(navigate).toHaveBeenCalledWith("/quotations/12/amend");
+  expect(screen.queryByRole("button", { name: "提交项目报价" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "通过报价" })).not.toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
+});
 it("opens the exact read-only quotation round linked from the project signing record", async () => {
   mount("/quotations/12/history/21");
   expect(await screen.findByText("保留计划")).toBeVisible();
