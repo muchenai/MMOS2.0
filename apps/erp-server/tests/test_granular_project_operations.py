@@ -905,6 +905,7 @@ def test_granular_business_catalog_is_integrated_after_hr_organization_callers(c
     from modules.iam.models import BusinessPermissionCutover
     from modules.iam.permission_catalog import BUSINESS_CATALOG
     from modules.iam.services import preview_permission_conversion
+    from test_granular_settlement_catalog import EXPECTED_BUSINESS_CODES, QUOTATION_AMENDMENT_SCOPES
 
     ctx.actor.is_superuser = True
     ctx.actor.save()
@@ -912,7 +913,14 @@ def test_granular_business_catalog_is_integrated_after_hr_organization_callers(c
     # Readiness must reflect services actually switched in this task.
     report = preview_permission_conversion(ctx.actor)
     assert all(not code.startswith("annotation.") for code in report["pending_integrations"])
-    assert len([code for code in BUSINESS_CATALOG if code.startswith("annotation.")]) == 67
+    annotation_codes = {code for code in BUSINESS_CATALOG if code.startswith("annotation.")}
+    assert annotation_codes == {
+        code for code in EXPECTED_BUSINESS_CODES if code.startswith("annotation.")
+    }
+    assert len(annotation_codes) == 72
+    assert annotation_codes.intersection(QUOTATION_AMENDMENT_SCOPES) == set(
+        QUOTATION_AMENDMENT_SCOPES
+    )
     from modules.iam.permission_catalog import INTEGRATED_SYNC_OPERATIONS, SYNC_OPERATIONS
 
     assert set(report["pending_integrations"]) == SYNC_OPERATIONS - INTEGRATED_SYNC_OPERATIONS

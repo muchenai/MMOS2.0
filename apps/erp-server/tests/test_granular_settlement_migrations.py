@@ -7,7 +7,11 @@ import pytest
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 
-from test_granular_settlement_catalog import DEFINITIONS
+from test_granular_settlement_catalog import (
+    DEFINITIONS,
+    EXPECTED_BUSINESS_CODES,
+    QUOTATION_AMENDMENT_SCOPES,
+)
 
 
 @pytest.mark.django_db(transaction=True)
@@ -50,7 +54,9 @@ def test_upgrade_from_each_existing_branch_keeps_project_permissions_and_source_
         # Reverse migrations keep definition rows. Remove only these new test-only
         # definitions so registration is exercised as an actual branch upgrade.
         permissions.filter(
-            content_type__app_label="annotation", codename__in=[row[0] for row in DEFINITIONS]
+            content_type__app_label="annotation",
+            codename__in=[row[0] for row in DEFINITIONS]
+            + [code.split(".")[1] for code in QUOTATION_AMENDMENT_SCOPES],
         ).delete()
         old_ids = dict(permissions.values_list("pk", "codename"))
         old_content_types = dict(
@@ -162,7 +168,8 @@ def test_upgrade_from_each_existing_branch_keeps_project_permissions_and_source_
             SYNC_OPERATIONS,
         )
 
-        assert len(BUSINESS_CATALOG) == 98
+        assert len(BUSINESS_CATALOG) == 103
+        assert set(BUSINESS_CATALOG) == EXPECTED_BUSINESS_CODES
         assert {
             code for code, row in BUSINESS_CATALOG.items() if row.integration_status == "pending"
         } == SYNC_OPERATIONS - INTEGRATED_SYNC_OPERATIONS
@@ -202,6 +209,15 @@ def test_upgrade_from_each_existing_branch_keeps_project_permissions_and_source_
             "原授权",
         )
         scopes = final_apps.get_model("iam", "PermissionScope").objects
+        amendment_permissions = final_apps.get_model("auth", "Permission").objects.filter(
+            content_type__app_label="annotation",
+            codename__in=[code.split(".")[1] for code in QUOTATION_AMENDMENT_SCOPES],
+        )
+        assert set(amendment_permissions.values_list("codename", "content_type__model")) == {
+            (code.split(".")[1], "projectquote") for code in QUOTATION_AMENDMENT_SCOPES
+        }
+        assert amendment_permissions.count() == 5
+        assert not scopes.filter(permission__in=amendment_permissions).exists()
         assert (scopes.get(pk=bound.pk).scope, scopes.get(pk=bound.pk).permission_id) == (
             "self",
             permission.pk,
