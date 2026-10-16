@@ -53,3 +53,36 @@ def test_tied_outflows_are_each_subtracted_once_and_foreign_batch_is_excluded():
         [allocation("100.00", 1, 2)],
         [outgoing, {**outgoing, "adjustment__batch_id": 8}, outgoing],
     ) == {1: Decimal("59.50")}
+
+
+@pytest.mark.parametrize("reverse_second", [None, 5])
+def test_reversals_after_outflow_do_not_increase_cash(reverse_second):
+    outgoing = {
+        "receipt_id": 1,
+        "adjustment__batch_id": 7,
+        "amount": Decimal("50.00"),
+        "created_at": START + timedelta(seconds=3),
+    }
+    assert cash_by_receipt(
+        7, [allocation("40.00", 1, 4), allocation("60.00", 2, reverse_second)], [outgoing]
+    ) == {1: Decimal("50.00")}
+
+
+def test_new_allocation_after_partial_reversal_adds_at_most_its_amount():
+    outgoing = {
+        "receipt_id": 1,
+        "adjustment__batch_id": 7,
+        "amount": Decimal("50.00"),
+        "created_at": START + timedelta(seconds=3),
+    }
+    assert cash_by_receipt(
+        7,
+        [allocation("40.00", 1, 4), allocation("60.00", 2), allocation("40.00", 5)],
+        [outgoing],
+    ) == {1: Decimal("90.00")}
+
+
+def test_reallocation_without_outflow_reuses_already_attributed_cash():
+    assert cash_by_receipt(
+        7, [allocation("40.00", 1, 3), allocation("60.00", 2), allocation("40.00", 4)], []
+    ) == {1: Decimal("100.00")}

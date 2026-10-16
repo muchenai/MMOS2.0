@@ -671,3 +671,212 @@ def test_refund_then_increased_allocation_retains_cash_for_later_refund_and_clos
         ),
     )
     assert response.status_code == 200, response.content
+
+
+def split_allocations_after_refund():
+    pmo, _, actor, project, quote, batch, request, invoice, _ = financial_project(paid=False)
+    response = post(
+        pmo,
+        f"{BASE}/settlement/receipts",
+        dict(
+            project_id=project.pk,
+            received_on=date.today(),
+            amount="200.00",
+            reference="SPLIT-BANK-200",
+            evidence_url="https://example.com/bank-200",
+            idempotency_key="split-bank",
+            allocations=[
+                dict(receivable_id=invoice["allocations"][0]["receivable_id"], amount="40.00")
+            ],
+        ),
+    )
+    assert response.status_code == 200, response.content
+    receipt = response.json()
+    response = post(
+        pmo,
+        f"{BASE}/settlement/receipts/{receipt['id']}/allocate",
+        dict(
+            version=receipt["version"],
+            allocations=[
+                dict(receivable_id=invoice["allocations"][0]["receivable_id"], amount="60.00")
+            ],
+        ),
+    )
+    assert response.status_code == 200, response.content
+    receipt = response.json()
+    assert [line["amount"] for line in receipt["allocations"]] == ["40.00", "60.00"]
+    assert receipt["unallocated_amount"] == "100.00"
+    row = amend(pmo, project, quote, batch, "50.00")
+    response = post(
+        pmo,
+        f"{BASE}/quotation-adjustments/{row.pk}/resolve",
+        refund_payload(row, receipt["id"], "50.00", "split-actual-refund-50"),
+    )
+    assert response.status_code == 200, response.content
+    return pmo, actor, project, batch, request, invoice, receipt, row
+
+
+def test_split_reversals_after_refund_do_not_reopen_outgoing_and_can_close():
+    pmo, actor, project, batch, request, invoice, receipt, row = split_allocations_after_refund()
+    frozen_before = dict(row.before)
+    first_evidence = row.resolutions.values().get()
+    maxima = []
+    for allocation in receipt["allocations"]:
+        response = post(
+            pmo, f"{BASE}/settlement/allocations/{allocation['id']}/reverse", reverse_payload()
+        )
+        assert response.status_code == 200, response.content
+        context = pmo.get(f"{BASE}/quotation-adjustments/{row.pk}/resolution-context")
+        assert context.status_code == 200, context.content
+        maxima.append(context.json()["max_outgoing_amount"])
+    assert maxima == ["0.00", "0.00"]
+    assert (
+        post(
+            pmo,
+            f"{BASE}/quotation-adjustments/{row.pk}/resolve",
+            refund_payload(row, receipt["id"], "10.00", "split-invalid-second-refund"),
+        ).status_code
+        == 409
+    )
+    target = Project.objects.create(
+        project_code="SPLIT-TRANSFER",
+        project_name="合法同客户目标项目",
+        customer=project.customer,
+        pm=project.pm,
+        requirement=project.requirement,
+        is_legacy=False,
+        status="OPERATING",
+    )
+    assert (
+        post(
+            pmo,
+            f"{BASE}/quotation-adjustments/{row.pk}/resolve",
+            refund_payload(row, receipt["id"], "10.00", "split-invalid-transfer")
+            | dict(method="TRANSFER_ADVANCE", target_project_id=target.pk),
+        ).status_code
+        == 409
+    )
+    assert not SettlementReceipt.objects.filter(project=target).exists()
+    assert row.resolutions.values().get() == first_evidence
+    assert SettlementReceipt.objects.get(pk=receipt["id"]).amount == Decimal("200.00")
+    assert SettlementInvoice.objects.get(pk=invoice["id"]).amount == Decimal("100.00")
+    response = post(pmo, f"{BASE}/settlement/invoices/{invoice['id']}/reverse", reverse_payload())
+    assert response.status_code == 200, response.content
+    response = post(
+        pmo, f"{BASE}/settlement/invoices", invoice_data(project, batch, "50.00", "split-reissue")
+    )
+    assert response.status_code == 200, response.content
+    replacement = response.json()
+    response = post(
+        pmo,
+        f"{BASE}/settlement/receipts/{receipt['id']}/allocate",
+        dict(
+            version=SettlementReceipt.objects.get(pk=receipt["id"]).version,
+            allocations=[
+                dict(receivable_id=replacement["allocations"][0]["receivable_id"], amount="50.00")
+            ],
+        ),
+    )
+    assert response.status_code == 200, response.content
+    # The original unrelated advance100 must still be allocated, not silently refunded.
+    assert resolve(pmo, row).status_code == 409
+    batch_b = AcceptanceBatch.objects.create(
+        project=project,
+        sequence=2,
+        title="原预收对应的另一批次",
+        delivery_scope="第二批",
+        amount="100.00",
+        workflow_version=2,
+        status="ACCEPTED",
+        recorded_by=actor,
+    )
+    response = post(
+        pmo, f"{BASE}/settlement/invoices", invoice_data(project, batch_b, "100.00", "advance-b")
+    )
+    assert response.status_code == 200, response.content
+    invoice_b = response.json()
+    response = post(
+        pmo,
+        f"{BASE}/settlement/receipts/{receipt['id']}/allocate",
+        dict(
+            version=SettlementReceipt.objects.get(pk=receipt["id"]).version,
+            allocations=[
+                dict(receivable_id=invoice_b["allocations"][0]["receivable_id"], amount="100.00")
+            ],
+        ),
+    )
+    assert response.status_code == 200, response.content
+    from modules.annotation.use_cases.quotation_cash import current_cash_by_receipt
+
+    assert current_cash_by_receipt(project.pk, batch.pk) == {receipt["id"]: Decimal("50.00")}
+    assert current_cash_by_receipt(project.pk, batch_b.pk) == {receipt["id"]: Decimal("100.00")}
+    assert resolve(pmo, row).status_code == 200
+    assert row.resolutions.filter(method="REFUND").count() == 1
+    assert row.resolutions.filter(method="REFUND").values().get() == first_evidence
+    row.refresh_from_db()
+    assert row.before == frozen_before
+    assert row.status == "RESOLVED"
+    assert not QuotationAdjustment.objects.filter(project=project, status="OPEN").exists()
+    request.refresh_from_db()
+    assert request.amount == Decimal("100.00")
+    assert request.source_event.after == {"amount": "100.00"}
+    assert SettlementReceipt.objects.get(pk=receipt["id"]).amount == Decimal("200.00")
+    assert SettlementInvoice.objects.get(pk=invoice["id"]).amount == Decimal("100.00")
+    assert list(
+        ReceiptAllocation.objects.filter(receipt_id=receipt["id"])
+        .order_by("pk")
+        .values_list("amount", "status")
+    ) == [
+        (Decimal("40.00"), "REVERSED"),
+        (Decimal("60.00"), "REVERSED"),
+        (Decimal("50.00"), "POSTED"),
+        (Decimal("100.00"), "POSTED"),
+    ]
+    project.refresh_from_db()
+    project.status = "SETTLING"
+    project.save()
+    response = post(
+        pmo,
+        f"{BASE}/projects/{project.pk}/delivery-action",
+        dict(
+            version=project.version,
+            action="CLOSE",
+            reason="分配剩余预收后已结清",
+            archive_url="https://example.com/archive",
+        ),
+    )
+    assert response.status_code == 200, response.content
+
+
+def test_partial_reallocation_after_refund_cannot_attribute_more_than_new_amount():
+    pmo, _, _, _, _, invoice, receipt, row = split_allocations_after_refund()
+    first_evidence = row.resolutions.values().get()
+    allocation = receipt["allocations"][0]
+    response = post(
+        pmo, f"{BASE}/settlement/allocations/{allocation['id']}/reverse", reverse_payload()
+    )
+    assert response.status_code == 200, response.content
+    response = post(
+        pmo,
+        f"{BASE}/settlement/receipts/{receipt['id']}/allocate",
+        dict(
+            version=SettlementReceipt.objects.get(pk=receipt["id"]).version,
+            allocations=[
+                dict(receivable_id=invoice["allocations"][0]["receivable_id"], amount="40.00")
+            ],
+        ),
+    )
+    assert response.status_code == 200, response.content
+    context = pmo.get(f"{BASE}/quotation-adjustments/{row.pk}/resolution-context")
+    assert context.status_code == 200, context.content
+    assert context.json()["max_outgoing_amount"] == "40.00"  # cash50 + new40 - target50.
+    assert context.json()["receipts"][0]["available_amount"] == "50.00"
+    assert (
+        post(
+            pmo,
+            f"{BASE}/quotation-adjustments/{row.pk}/resolve",
+            refund_payload(row, receipt["id"], "40.01", "partial-over-refund"),
+        ).status_code
+        == 409
+    )
+    assert row.resolutions.values().get() == first_evidence

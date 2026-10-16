@@ -36,9 +36,12 @@ def cash_by_receipt(batch_id, allocations, resolutions):
                 cash = max(cash - amount, ZERO)
             else:
                 running += amount
-                # Reversals release allocation, not cash. A later allocation can
-                # attribute more of the receipt's remaining advance to this batch.
-                cash = max(cash, min(running, original_amount))
+                if kind == 0:
+                    # Reuse already attributed cash first. After an outflow,
+                    # running can exceed cash: only this new allocation's amount
+                    # may add attribution, never that entire historical gap.
+                    additional = min(amount, max(running - cash, ZERO))
+                    cash = min(cash + additional, original_amount)
         result[receipt_id] = cash
     return result
 
