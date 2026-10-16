@@ -46,6 +46,7 @@ def test_project_list_query_budget_does_not_grow_per_project():
         clone = Project.objects.get(pk=project.pk)
         clone.pk = None
         clone.project_code = f"PROJECT-PERF-{number}"
+        clone.project_name = clone.project_code
         clone.save()
     with CaptureQueriesContext(connection) as queries:
         result = projects(actor, limit=20)
@@ -99,6 +100,7 @@ def test_granular_void_projection_has_bounded_queries(ctx):
         clone = Project.objects.get(pk=ctx.project.pk)
         clone.pk = None
         clone.project_code = f"GRANULAR-PERF-{number}"
+        clone.project_name = clone.project_code
         clone.save()
     with CaptureQueriesContext(connection) as queries:
         result = projects(ctx.actor)
