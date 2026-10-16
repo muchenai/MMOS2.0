@@ -116,7 +116,7 @@ def test_v2_todos_scope_projects_not_colliding_batch_primary_keys(settings):
         return Project.objects.create(
             project_id=pk,
             project_code=f"scope-{pk}",
-            project_name="范围项目",
+            project_name=f"范围项目-{pk}",
             customer=ctx.project.customer,
             requirement=ctx.project.requirement,
             pm=pm,
