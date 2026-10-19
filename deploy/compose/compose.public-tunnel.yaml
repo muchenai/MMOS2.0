@@ -1,7 +1,7 @@
 name: mmos-public
 services:
   backend:
-    image: mmos-public-backend:20261019-pmo-unified-entry
+    image: mmos-public-backend:20261019-pmo-subproject
     container_name: mmos-public-backend
     env_file:
       - ../../.data/mmos-public/runtime.env

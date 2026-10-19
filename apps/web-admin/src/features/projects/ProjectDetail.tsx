@@ -74,7 +74,7 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
         <Button className="pd-back" icon={<ArrowLeftOutlined aria-hidden />} onClick={() => navigate("/projects")}>返回项目列表</Button>
       </div>
       <Space wrap className="pd-screen-actions">
-        {can("annotation.create_subproject") && capabilities?.person_id === project.pm_id && project.project_type === "ORDINARY" && !project.parent && project.status !== "VOIDED" && <Button onClick={() => navigate(capabilities?.operations?.["annotation.assign_application_pm"] ? "/applications/pmo/subprojects/new" : `/applications/subprojects/new/parent/${id}`)}>发起子项目立项</Button>}
+        {can("annotation.create_subproject") && (capabilities?.operations?.["annotation.assign_application_pm"] || capabilities?.person_id === project.pm_id) && project.project_type === "ORDINARY" && !project.parent && project.status !== "VOIDED" && <Button onClick={() => navigate(`/applications/subprojects/new/parent/${id}`)}>发起子项目立项</Button>}
         {canCreateAcceptance && (project.commercial_workflow_version === 2
           ? <AcceptanceV2Editor key={`acceptance:${id}`} allowed={canCreateAcceptance} canSubmit={!capabilities || legacy || can("annotation.submit_acceptance")} triggerLabel="发起验收" triggerType="primary" projectId={id} projectSource={project} onChanged={acceptanceSaved} onDenied={state.deny} />
           : <AcceptanceEditor key={`acceptance:${id}`} allowed={canCreateAcceptance} triggerLabel="发起验收" triggerType="primary" projectId={id} projectSource={project} onChanged={acceptanceSaved} onDenied={state.deny} />)}

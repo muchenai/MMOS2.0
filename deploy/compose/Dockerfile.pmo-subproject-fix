@@ -1,0 +1,6 @@
+# Build context: apps/erp-server/src/modules/annotation/use_cases
+FROM mmos-public-backend:20261019-project-groups
+
+COPY applications.py /app/src/modules/annotation/use_cases/applications.py
+COPY subproject_applications.py /app/src/modules/annotation/use_cases/subproject_applications.py
+COPY subproject_reviews.py /app/src/modules/annotation/use_cases/subproject_reviews.py

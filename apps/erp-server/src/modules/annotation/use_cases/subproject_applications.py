@@ -15,7 +15,12 @@ from ..models import ProjectInitiationRequest
 from ..subproject_queries import inheritance, parent_for_inheritance, subproject_creator
 from ..subproject_schemas import SubprojectDraftInput
 from .applications import _application_result
-from .pmo_initiation import require_pmo_initiator, require_subproject_assignment_scope, selected_pm
+from .pmo_initiation import (
+    pmo_initiation_allowed,
+    require_pmo_initiator,
+    require_subproject_assignment_scope,
+    selected_pm,
+)
 
 
 @transaction.atomic
@@ -23,7 +28,8 @@ def save_subproject_application(actor, data):
     lock_structure_mutation()
     person = subproject_creator(actor)
     payload = validated(SubprojectDraftInput, data)
-    pmo_entry = payload["initiation_entry"] == "PMO"
+    pmo_allowed = pmo_initiation_allowed(actor)
+    pmo_entry = payload["initiation_entry"] == "PMO" or pmo_allowed
     if pmo_entry:
         require_pmo_initiator(actor)
     elif payload.get("pm_id") not in {None, person.pk}:
@@ -57,7 +63,11 @@ def save_subproject_application(actor, data):
             raise HttpError(409, "幂等键已用于其他申请")
     parent = parent_for_inheritance(payload["parent_id"], lock=True)
     if application:
-        if application.details.get("initiation_entry", "PM") != payload["initiation_entry"]:
+        effective_entry = "PMO" if pmo_entry else "PM"
+        saved_entry = application.details.get("initiation_entry") or "PM"
+        if saved_entry != effective_entry and not (
+            pmo_allowed and saved_entry == "PM" and effective_entry == "PMO"
+        ):
             raise HttpError(409, "立项入口不可更改")
         entry = application.details["entry_source"]
         fixed = application.details.get("entry_parent_id")
@@ -66,9 +76,7 @@ def save_subproject_application(actor, data):
     else:
         entry, fixed = payload["entry_source"], payload["entry_parent_id"]
     if entry == "PROJECT_DETAIL":
-        if pmo_entry:
-            raise HttpError(422, "PMO 请使用独立立项入口")
-        if parent.pm_id != person.pk:
+        if not pmo_entry and parent.pm_id != person.pk:
             raise PermissionDenied
         if parent.pk != fixed:
             raise HttpError(409, "项目详情入口必须固定主项目")
@@ -110,7 +118,7 @@ def save_subproject_application(actor, data):
             details={
                 "entry_source": entry,
                 "entry_parent_id": fixed,
-                "initiation_entry": payload["initiation_entry"],
+                "initiation_entry": "PMO" if pmo_entry else "PM",
             },
         )
     else:

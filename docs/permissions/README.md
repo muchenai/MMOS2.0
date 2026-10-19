@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | 普通立项申请（统一界面入口） | 普通承接默认本人；具备指定 PM 权限时可明确选择 | 当前具备完整 PMO 直接立项资格的本人直接确认；其余 PM 提交其他合格 PMO 审核 |
 | PM 子项目申请 | 固定为本人 | 提交给其他合格 PMO 审核 |
-| PMO 子项目申请 | 由发起人明确指定 | 确认后直接立项并确认初始报价 |
+| PMO 子项目申请（与 PM 共用入口） | 必须选择有效 PM | 按当前 PMO 资格确认后直接立项并确认初始报价 |
 
 PMO 新入口要求当前有效任职属于已配置的 PMO 部门，并且具有：
 
@@ -27,4 +27,6 @@ PM 候选只包含有效内部人员、有效且员工编号及允许租户匹�
 
 2026-10-19 根据统一入口要求调整：普通立项按当前真实权限决定操作，不能仅凭原 `initiation_entry=PM` 标记禁止合格 PMO 直接立项。已有本人 PM 入口草稿也可直接确认，不需撤回重建；待审核的本人申请可转换并取消原待办。普通 PM 仍不能直接立项或审核自己的申请，写接口重新核对直接立项资格、数据范围、有效人员与版本。无入口标记的历史普通申请继续保留原兼容行为。
 
-PMO 普通入口：`/applications/pmo`、`/applications/pmo/requirements`、`/applications/pmo/pm-options`（均位于项目 API 前缀下）。子项目草稿显式传 `initiation_entry=PMO` 与 `pm_id`，确认调用 `subprojects/applications/{id}/direct-initiate`。两类入口不能通过修改请求参数互相转换。
+PMO 普通入口：`/applications/pmo`、`/applications/pmo/requirements`、`/applications/pmo/pm-options`（均位于项目 API 前缀下）。子项目草稿可传 `initiation_entry=PMO` 与 `pm_id`，服务端仍按实际权限判断，确认调用 `subprojects/applications/{id}/direct-initiate`。普通 PM 不能通过伪造入口字段获得 PMO 能力。
+
+子项目后续修正规则：通用子项目页面和主项目详情入口均根据当前服务端能力识别 PMO。保存时由服务端重新判断，具备完整 PMO 资格时必须选 PM，普通 PM 只能指定本人，不能通过伪造入口或 PM ID 越权。已有 PM 标记或无标记的本人子项目草稿也支持 PMO 指定 PM 和直接立项，保留原来源及固定父项目；原入口标记不单独决定直接立项资格。已提交本人申请可显式转为直接立项，取消原审核待办且保留提交记录，不伪造审核动作。资格撤销及目标 PM 的创建范围均在保存、确认时校验。

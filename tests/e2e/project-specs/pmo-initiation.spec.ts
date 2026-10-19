@@ -86,7 +86,7 @@ test(`PMO establishes projects without review from ${entry}`, async ({ browser }
       return;
     }
 
-    await page.goto("/applications/pmo/subprojects/new");
+    await page.goto("/applications/subprojects/new");
     const parent = identities.subproject_parents.other;
     const parentSelector = page.locator(".subproject-form").getByRole("combobox").first();
     await parentSelector.click();
@@ -116,6 +116,31 @@ test(`PMO establishes projects without review from ${entry}`, async ({ browser }
     await expect(page.getByLabel("子项目名称", { exact: true })).toBeDisabled();
     await page.mouse.move(0, 0);
     await page.screenshot({ path: info.outputPath("pmo-child-established.png"), fullPage: true, animations: "disabled" });
+
+    await page.goto(`/projects/${parent.id}`);
+    await page.getByRole("button", { name: "发起子项目立项", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/applications/subprojects/new/parent/${parent.id}$`));
+    await expect(page.getByRole("textbox", { name: "固定主项目", exact: true })).toBeDisabled();
+    await expect(page.getByRole("combobox", { name: "项目 PM", exact: true })).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "子项目 PM", exact: true })).toHaveCount(0);
+    await page.getByLabel("子项目名称", { exact: true }).fill("合成PMO详情入口子项目");
+    await choosePm(page);
+    await page.getByLabel("计价方式", { exact: true }).click();
+    await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").getByText("计件", { exact: true }).click();
+    await page.getByRole("textbox", { name: "单价（CNY）", exact: true }).fill("2.5");
+    await page.getByRole("button", { name: "保存草稿", exact: true }).click();
+    await expect(page).toHaveURL(/\/applications\/\d+$/);
+    await expect(page.getByRole("button", { name: "提交审核", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "确认立项及报价", exact: true })).toBeVisible();
+    await page.screenshot({ path: info.outputPath("pmo-fixed-parent-child-draft.png"), fullPage: true, animations: "disabled" });
+    const fixedChildId = new URL(page.url()).pathname.split("/").at(-1);
+    await page.getByRole("button", { name: "确认立项及报价", exact: true }).click();
+    await expect.poll(async () => (await (await actor.request.get(`${base}applications/${fixedChildId}`)).json()).status).toBe("APPROVED");
+    const fixedChild = await (await actor.request.get(`${base}applications/${fixedChildId}`)).json();
+    expect(fixedChild.responsible_pm_id).toBe(identities.subproject_pm.person_id);
+    expect(fixedChild.parent_id).toBe(parent.id);
+    expect(fixedChild.todo_id).toBeNull();
+    expect(fixedChild.initiation_method).toBe("DIRECT");
     expect(errors).toEqual([]);
   } finally {
     await actor.close(); await admin.close();

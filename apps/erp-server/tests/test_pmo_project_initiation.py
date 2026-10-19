@@ -389,6 +389,137 @@ def test_pmo_direct_child_confirms_quote_without_approval_task_or_self_review(ca
     assert f.parent.pm_id == f.other.person.pk
 
 
+def child_payload(f, **extra):
+    preview = ok(f.pmo.client.get(BASE + f"subprojects/parents/{f.parent.pk}/inheritance"))
+    return {
+        "parent_id": f.parent.pk,
+        "parent_version": preview["parent_version"],
+        "inheritance_token": preview["inheritance_token"],
+        "idempotency_key": str(uuid4()),
+        "project_name": "合成统一入口子项目",
+        "quotation": {"pricing_method": "计件", "unit_price": "1.25"},
+        **extra,
+    }
+
+
+@pytest.mark.parametrize("source", ["CREATE", "PROJECT_DETAIL"])
+def test_shared_child_entry_recognizes_pmo_and_explicit_selected_pm(case, source):
+    f = case
+    payload = child_payload(f, pm_id=f.pm.person.pk, entry_source=source)
+    if source == "PROJECT_DETAIL":
+        payload["entry_parent_id"] = f.parent.pk
+    application = ok(post(f.pmo.client, "subprojects/applications", payload))
+    assert application["responsible_pm_id"] == f.pm.person.pk
+    replay = ok(post(f.pmo.client, "subprojects/applications", payload))
+    assert replay["id"] == application["id"] and replay["version"] == application["version"]
+    assert application["can_assign_pm"] and application["can_direct_initiate"]
+    assert not application["can_submit"]
+    established = ok(
+        post(
+            f.pmo.client,
+            f"subprojects/applications/{application['id']}/direct-initiate",
+            {"version": application["version"], "idempotency_key": str(uuid4())},
+        )
+    )
+    assert established["status"] == "APPROVED"
+    assert Project.objects.get(pk=established["project_id"]).pm_id == f.pm.person.pk
+    assert not ApprovalTask.objects.exists()
+
+
+def test_shared_child_pmo_must_explicitly_select_pm(case):
+    f = case
+    response = post(f.pmo.client, "subprojects/applications", child_payload(f))
+    assert response.status_code == 422
+    assert not ProjectInitiationRequest.objects.exists()
+
+
+def test_existing_child_draft_uses_current_pmo_assignment_and_direct_authority(case):
+    f = case
+    permission = Permission.objects.get(
+        content_type__app_label="annotation", codename="assign_application_pm"
+    )
+    f.pmo.user.user_permissions.remove(permission)
+    PermissionScope.objects.filter(person=f.pmo.person, permission=permission).delete()
+    payload = child_payload(f)
+    draft = ok(post(f.pmo.client, "subprojects/applications", payload))
+    assert not draft["can_assign_pm"] and not draft["can_direct_initiate"]
+    grant(f.pmo.user, f.pmo.person, "assign_application_pm")
+    current = ok(f.pmo.client.get(BASE + f"applications/{draft['id']}"))
+    assert current["can_assign_pm"] and current["can_direct_initiate"]
+    assert not current["can_submit"]
+    saved = ok(
+        post(
+            f.pmo.client,
+            "subprojects/applications",
+            {
+                **payload,
+                "application_id": draft["id"],
+                "version": current["version"],
+                "idempotency_key": str(uuid4()),
+                "initiation_entry": "PMO",
+                "pm_id": f.pm.person.pk,
+            },
+        )
+    )
+    assert saved["responsible_pm_id"] == f.pm.person.pk
+    established = ok(
+        post(
+            f.pmo.client,
+            f"subprojects/applications/{saved['id']}/direct-initiate",
+            {"version": saved["version"], "idempotency_key": str(uuid4())},
+        )
+    )
+    assert Project.objects.get(pk=established["project_id"]).pm_id == f.pm.person.pk
+    assert not ApprovalTask.objects.exists()
+
+
+def test_existing_pending_pmo_child_converts_to_direct_and_cancels_review(case):
+    f = case
+    permission = Permission.objects.get(
+        content_type__app_label="annotation", codename="assign_application_pm"
+    )
+    f.pmo.user.user_permissions.remove(permission)
+    PermissionScope.objects.filter(person=f.pmo.person, permission=permission).delete()
+    grant(f.pmo.user, f.pmo.person, "submit_application")
+    AuthorizationBinding.objects.create(
+        role=ProjectAuthorizationPolicy.objects.get(pk=1).role,
+        person=f.other.person,
+        target_type="person",
+        reason="合成其他审核人",
+    )
+    for code in (
+        "manage_all_projects",
+        "view_project",
+        "view_application",
+        "approve_application",
+        "return_application",
+    ):
+        grant(f.other.user, f.other.person, code)
+    draft = ok(post(f.pmo.client, "subprojects/applications", child_payload(f)))
+    pending = ok(
+        post(
+            f.pmo.client,
+            f"subprojects/applications/{draft['id']}/submit",
+            {"version": draft["version"], "idempotency_key": str(uuid4())},
+        )
+    )
+    assert ApprovalTask.objects.get().status == "PENDING"
+    grant(f.pmo.user, f.pmo.person, "assign_application_pm")
+    detail = ok(f.pmo.client.get(BASE + f"applications/{draft['id']}"))
+    assert detail["can_convert_to_direct"]
+    command = {"version": pending["version"], "idempotency_key": str(uuid4())}
+    established = ok(
+        post(f.pmo.client, f"subprojects/applications/{draft['id']}/direct-initiate", command)
+    )
+    replay = ok(
+        post(f.pmo.client, f"subprojects/applications/{draft['id']}/direct-initiate", command)
+    )
+    assert replay["project_id"] == established["project_id"]
+    assert established["initiation_method"] == "DIRECT" and not established["review_history"]
+    assert ApprovalTask.objects.get().status == "CANCELLED"
+    assert not ApprovalAction.objects.exists()
+
+
 def test_assigned_pm_losing_access_blocks_confirmation_without_partial_writes(case):
     f = case
     application = ok(post(f.pmo.client, "applications/pmo", f.payload))

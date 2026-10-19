@@ -123,12 +123,12 @@ it("requires the exact create operation and actual parent PM for the project-det
   await waitFor(() => expect(screen.queryByRole("button", { name: "发起子项目立项" })).not.toBeInTheDocument());
 });
 
-it("routes PMO project-detail creation to its independent direct-initiation entry", async () => {
+it("keeps the source parent when a PMO starts a child from project detail", async () => {
   get.mockResolvedValue(ok({ ...projectFixture, status: "OPERATING", pm_id: 1 }));
   const navigate = vi.fn();
   render(<AppProviders><ProjectDetail id={1} manageAll={false} capabilities={{ ...legacyCapabilities, person_id: 1, operations: { "annotation.create_subproject": true, "annotation.assign_application_pm": true } }} navigate={navigate} /></AppProviders>);
   fireEvent.click(await screen.findByRole("button", { name: "发起子项目立项" }));
-  expect(navigate).toHaveBeenCalledWith("/applications/pmo/subprojects/new");
+  expect(navigate).toHaveBeenCalledWith("/applications/subprojects/new/parent/1");
 });
 
 it("denies new creation when the server operation is absent", async () => {
@@ -144,10 +144,10 @@ it("requires PMO assignment authority independently of child creation authority"
   expect(screen.queryByRole("combobox", { name: "项目 PM" })).not.toBeInTheDocument();
 });
 
-it("requires an explicit PM for a new PMO child and sends the selected PM with the PMO entry", async () => {
+it.each([false, true])("requires an explicit PM for a new PMO child through either route (pmo=%s)", async pmo => {
   const original = get.getMockImplementation()!;
   get.mockImplementation((path: string, ...args: unknown[]) => path.endsWith("/capabilities") ? Promise.resolve(ok({ ...legacyCapabilities, operations: { "annotation.create_subproject": true, "annotation.assign_application_pm": true } })) : path.endsWith("/pm-options") ? Promise.resolve(ok({ count: 1, items: [{ id: 42, label: "指定PM · E42" }] })) : original(path, ...args));
-  render(<SubprojectCreate pmo navigate={vi.fn()} />);
+  render(<SubprojectCreate pmo={pmo} navigate={vi.fn()} />);
   fireEvent.mouseDown((await screen.findAllByRole("combobox"))[0]);
   fireEvent.click(await screen.findByText("MAIN · 其他 PM 的主项目 · 父项目 PM"));
   await waitFor(() => expect(screen.getByRole("button", { name: "保存草稿" })).toBeEnabled());
@@ -159,6 +159,21 @@ it("requires an explicit PM for a new PMO child and sends the selected PM with t
   fireEvent.click(await screen.findByText("指定PM · E42"));
   fireEvent.click(screen.getByRole("button", { name: /保存草稿/ }));
   await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/annotation-projects/subprojects/applications", expect.objectContaining({ body: expect.objectContaining({ initiation_entry: "PMO", pm_id: 42, parent_id: 20, entry_source: "CREATE" }) })));
+});
+
+it("uses direct confirmation and PM selection for an existing PM-entry child with current PMO authority", async () => {
+  const current = { ...child, can_assign_pm: true, can_submit: false, can_direct_initiate: true, quotation: { currency: "CNY" as const, pricing_method: "计件" as const, unit_price: "1.25" } };
+  render(<SubprojectApplication application={current} navigate={vi.fn()} deny={vi.fn()} />);
+  expect(screen.getByRole("combobox", { name: "项目 PM" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "提交审核" })).not.toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "确认立项及报价" })).toBeInTheDocument();
+});
+
+it("offers direct conversion of a pending PMO child instead of submitting it again", async () => {
+  render(<SubprojectApplication application={{ ...child, status: "SUBMITTED", can_edit: false, can_submit: false, can_convert_to_direct: true }} navigate={vi.fn()} deny={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "转为直接立项" }));
+  fireEvent.click(screen.getByRole("button", { name: "确认转换" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/direct-initiate"), expect.objectContaining({ body: { version: child.version, idempotency_key: expect.any(String) } })));
 });
 
 it("does not confirm a PMO child after authority is revoked while saving", async () => {
