@@ -41,7 +41,7 @@ export function RemoteSelect({
         id={id}
         value={value === excludeId ? undefined : value}
         onChange={(next) => {
-          if (next === excludeId) return;
+          if (excludeId !== undefined && next === excludeId) return;
           const choice = choices.find((row) => row.value === next);
           setSelectedLabel(choice ? { id: choice.value, label: choice.label } : undefined);
           onChange?.(next);

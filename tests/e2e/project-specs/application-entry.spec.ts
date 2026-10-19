@@ -3,6 +3,7 @@ import { expect, test, type Browser, type BrowserContext } from "@playwright/tes
 
 const identities = JSON.parse(readFileSync(process.env.PROJECT_E2E_FIXTURES!, "utf8"));
 const base = "/api/v1/annotation-projects/";
+test.use({ actionTimeout: 15_000 });
 async function session(browser: Browser, role: string) {
   const context = await browser.newContext({ storageState: identities[role].storage });
   await context.route("**/*", route => new URL(route.request().url()).hostname === "127.0.0.1" ? route.continue() : route.abort());
@@ -15,6 +16,73 @@ async function write(context: BrowserContext, path: string, data: unknown) {
   expect(response.status(), await response.text()).toBe(200);
   return response.json();
 }
+
+test("customer selection can be cleared, validated and changed in requirement and application forms", async ({ browser }, testInfo) => {
+  test.setTimeout(120_000);
+  const admin = await session(browser, "permission_admin");
+  const pmo = await session(browser, "pmo");
+  const pm = await session(browser, "pm1");
+  try {
+    const first = await write(admin, `${base}customers`, { customer_name: "清除验证客户甲" });
+    const second = await write(admin, `${base}customers`, { customer_name: "清除验证客户乙" });
+    const page = await pmo.newPage();
+    const errors: string[] = [];
+    page.on("pageerror", error => errors.push(error.message));
+    const customerField = page.locator(".ant-form-item").filter({ has: page.getByLabel("客户", { exact: true }) });
+    const choose = async (name: string) => {
+      await page.getByLabel("客户", { exact: true }).click();
+      await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: name }).click();
+    };
+    const clear = async () => {
+      await customerField.hover();
+      await customerField.locator(".ant-select-clear").click();
+      await expect(customerField.locator(".ant-select-selection-item")).toHaveCount(0);
+    };
+    await page.goto("/requirements/new");
+    await page.getByLabel("需求名称", { exact: true }).fill("客户清除回归需求");
+    await page.getByLabel("业务类型", { exact: true }).fill("文本");
+    await choose("清除验证客户甲");
+    await clear();
+    await page.getByRole("button", { name: "创建需求", exact: true }).click();
+    await expect(page.getByText("请选择客户", { exact: true })).toBeVisible();
+    await expect(page).toHaveURL(/\/requirements\/new$/);
+    await choose("清除验证客户乙");
+    const created = page.waitForResponse(response => response.request().method() === "POST" && response.url().endsWith(`${base}requirements`));
+    await page.getByRole("button", { name: "创建需求", exact: true }).click();
+    const createdResponse = await created;
+    expect(createdResponse.status()).toBe(200);
+    const requirement = await createdResponse.json();
+    expect(requirement.customer_id).toBe(second.customer_id);
+    const available = await write(pmo, `${base}requirements/${requirement.id}/submit`, { version: requirement.version });
+    const application = await write(pm, `${base}requirements/${requirement.id}/claim`, { version: available.version, idempotency_key: `customer-clear-${requirement.id}` });
+    await page.close();
+    const applicationPage = await pm.newPage();
+    applicationPage.on("pageerror", error => errors.push(error.message));
+    await applicationPage.goto(`/applications/${application.id}`);
+    const field = applicationPage.locator(".ant-form-item").filter({ has: applicationPage.getByLabel("客户", { exact: true }) });
+    await expect(field).toContainText("清除验证客户乙");
+    await field.hover();
+    await field.locator(".ant-select-clear").click();
+    await expect(field.locator(".ant-select-selection-item")).toHaveCount(0);
+    await applicationPage.getByRole("button", { name: "提交审核", exact: true }).click();
+    await expect(applicationPage.getByText("请选择客户", { exact: true })).toBeVisible();
+    await applicationPage.getByLabel("客户", { exact: true }).click();
+    await applicationPage.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: "清除验证客户甲" }).click();
+    const saved = applicationPage.waitForResponse(response => response.request().method() === "PATCH" && response.url().endsWith(`${base}applications/${application.id}`));
+    await applicationPage.getByRole("button", { name: "保存草稿", exact: true }).click();
+    expect((await saved).status()).toBe(200);
+    await applicationPage.reload();
+    await expect(field).toContainText("清除验证客户甲");
+    const updated = await (await pm.request.get(`${base}applications/${application.id}`)).json();
+    expect(updated.status).toBe("EDITING");
+    expect(updated.snapshot.customer_id).toBe(first.customer_id);
+    expect((await (await pmo.request.get(`${base}requirements/${requirement.id}`)).json()).customer_id).toBe(second.customer_id);
+    await applicationPage.screenshot({ path: testInfo.outputPath("customer-clear-reselected.png"), animations: "disabled" });
+    expect(errors).toEqual([]);
+  } finally {
+    await admin.close(); await pmo.close(); await pm.close();
+  }
+});
 
 // PMO uses the separate assigned-PM path covered by pmo-initiation.spec.ts.
 for (const role of ["pm1"]) test(`application entry selects a requirement and requires complete fields for ${role}`, async ({ browser }, testInfo) => {
