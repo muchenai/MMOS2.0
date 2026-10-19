@@ -49,6 +49,7 @@ from .use_cases.directory_snapshot import (
 )
 from .use_cases.events import ingest_feishu_approval_event, mark_approval_event_processing
 from .use_cases.hr_app_migration import prepare_hr_application
+from .use_cases.person_link_access import person_link_people, person_link_status
 from .use_cases.sync_configuration import directory_configs
 from .use_cases.sync_initialization import initialize_directory_config
 from .use_cases.trial_resource_dispatch import (
@@ -65,6 +66,8 @@ from .use_cases.trial_resource_processing import (
 )
 
 __all__ = [
+    "person_link_people",
+    "person_link_status",
     "prepare_hr_application",
     "approval_display_detail",
     "approval_display_page",
