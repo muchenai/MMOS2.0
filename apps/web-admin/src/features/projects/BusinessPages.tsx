@@ -89,6 +89,7 @@ function BusinessRoute({
         readOnly={!can("annotation.view_all_requirements")}
         canCreate={can("annotation.create_requirement")}
         canClaim={can("annotation.claim_requirement")}
+        canPmoInitiate={capabilities.operations?.["annotation.assign_application_pm"] === true}
         title="需求列表"
         fixedStatus={section.status}
         canViewApplications={can("annotation.view_application")}
@@ -124,6 +125,7 @@ function BusinessRoute({
         navigate={navigate}
         readOnly={!can("annotation.view_all_requirements")}
         canClaim={can("annotation.claim_requirement")}
+        canPmoInitiate={capabilities.operations?.["annotation.assign_application_pm"] === true}
       />
     );
   if (path === "/projects" && can("annotation.view_project"))

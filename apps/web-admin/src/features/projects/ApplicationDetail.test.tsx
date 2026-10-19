@@ -41,6 +41,14 @@ beforeEach(() => {
   patch.mockResolvedValue({ data: { ...application, version: 2 }, response: new Response() });
 });
 
+it("offers only direct confirmation when the shared-entry draft has current PMO authority", async () => {
+  get.mockImplementation((path: string) => Promise.resolve({ data: path.includes("/options/") ? { count: 0, items: [] } : { ...application, can_submit: false, can_direct_initiate: true }, response: new Response() }));
+  render(<ApplicationDetail id={9} navigate={vi.fn()} />);
+  expect(await screen.findByRole("button", { name: "确认立项" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "提交审核" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "撤回申请" })).toBeInTheDocument();
+});
+
 it("shows copied fields and saves an incomplete draft without changing system fields", async () => {
   render(<ApplicationDetail id={9} navigate={vi.fn()} />);
   expect(await screen.findByDisplayValue("来源需求")).toBeInTheDocument();

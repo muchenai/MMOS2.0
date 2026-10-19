@@ -19,6 +19,7 @@ import { ResourceState } from "./ResourceState";
 import { useMutation, useResource } from "./useResource";
 import { RequirementOverview } from "./RequirementOverview";
 import { DateTimeValue } from "../../shared/presentation/DataValue";
+import { PmoApplicationPicker } from "./PmoApplicationPicker";
 
 function RequirementForm({
   current,
@@ -281,11 +282,13 @@ export function RequirementDetail({
   navigate,
   readOnly = false,
   canClaim,
+  canPmoInitiate = false,
 }: {
   id: number;
   navigate: (path: string) => void;
   readOnly?: boolean;
   canClaim: boolean;
+  canPmoInitiate?: boolean;
 }) {
   const loader = useCallback(
     (signal: AbortSignal) => api.requirement(id, signal),
@@ -295,6 +298,7 @@ export function RequirementDetail({
   const claimKey = useRef(claimIdempotencyKey(id));
   const claim = useMutation(state.deny);
   const [editing, setEditing] = useState(false);
+  const [pmoRequirement, setPmoRequirement] = useState<Schema["PmoRequirementPage"]["items"][number]>();
   const submit = useMutation(state.deny);
   const unpublish = useMutation(state.deny);
   const [unpublishOpen, setUnpublishOpen] = useState(false);
@@ -334,7 +338,8 @@ export function RequirementDetail({
           )}
           {row.can_unpublish && <Button danger disabled={unpublish.pending}
             onClick={() => { unpublishForm.resetFields(); setUnpublishOpen(true); }}>下架需求</Button>}
-          {row.can_claim && canClaim && (
+          {canPmoInitiate && row.status === "AVAILABLE" && <Button type="primary" onClick={() => setPmoRequirement({ id: row.id, version: row.version, label: row.name })}>发起立项申请</Button>}
+          {!canPmoInitiate && row.can_claim && canClaim && (
             <Button
               type="primary"
               loading={claim.pending}
@@ -351,10 +356,11 @@ export function RequirementDetail({
         </Space>
       }
     >
-      {row.status === "AVAILABLE" && !canClaim && (
+      {row.status === "AVAILABLE" && !canClaim && !canPmoInitiate && (
         <Alert type="info" title="当前账号不满足发起立项申请的条件，请联系管理员核对权限和人员关联。" />
       )}
       {claim.error && <Alert type="error" title={claim.error.message} />}
+      {canPmoInitiate && pmoRequirement && <PmoApplicationPicker requirement={pmoRequirement} navigate={navigate} onClose={() => { setPmoRequirement(undefined); state.reload(); }} />}
       {submit.error && <Alert type="error" title={submit.error.message} />}
       {row.status === "OFFLINE" && <Alert type="warning" title="需求已下架，无法再承接"
         description={<>{row.unpublish_source === "DEADLINE" ? "截止自动下架" : "手动下架"}：{row.unpublish_reason}

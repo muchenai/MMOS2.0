@@ -17,7 +17,8 @@ async function choosePm(page: Page) {
   await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: "合成子项目PM" }).click();
 }
 
-test("PMO assigns another PM and establishes ordinary and child projects without review", async ({ browser }, info) => {
+for (const entry of ["applications", "requirements-list", "requirements-detail", "shared-claim"] as const) {
+test(`PMO establishes projects without review from ${entry}`, async ({ browser }, info) => {
   test.setTimeout(180_000);
   const admin = await browser.newContext({ storageState: identities.permission_admin.storage });
   const actor = await browser.newContext({ storageState: identities.pmo.storage });
@@ -26,29 +27,45 @@ test("PMO assigns another PM and establishes ordinary and child projects without
     expect((await context.request.get("/api/v1/iam/session")).status()).toBe(200);
   }
   try {
-    for (const code of ["assign_application_pm", "create_subproject", "view_application", "edit_application"]) {
-      const change = { kind: "exception", person_id: identities.pmo.person_id, effect: "allow", reason: "合成PMO独立立项测试", scopes: [{ permission_code: `annotation.${code}`, scope: "all" }] };
+    for (const code of ["assign_application_pm", "create_subproject", "view_application", "edit_application", "claim_requirement"]) {
+      const change = { kind: "exception", person_id: identities.pmo.person_id, effect: "allow", reason: "合成PMO独立立项测试", scopes: [{ permission_code: `annotation.${code}`, scope: code === "claim_requirement" ? "self" : "all" }] };
       const preview = await write(admin, "/api/v1/iam/authorization/preview", change);
       await write(admin, "/api/v1/iam/authorization/save", { ...change, preview_token: preview.preview_token });
     }
     const capabilities = await (await actor.request.get(`${base}capabilities`)).json();
     expect(capabilities.operations["annotation.assign_application_pm"]).toBe(true);
-    const customer = await write(admin, `${base}customers`, { customer_name: "合成PMO指定客户", project_prefix: "PME" });
-    const requirement = await write(actor, `${base}requirements`, { name: "合成PMO指定需求", customer_id: customer.customer_id, business_type: "文本", pricing_method: "计件", resource_start_date: "2026-10-19" });
+    const customer = await write(admin, `${base}customers`, { customer_name: `合成PMO指定客户-${entry}`, project_prefix: entry === "applications" ? "PME" : entry === "requirements-list" ? "PML" : entry === "shared-claim" ? "PMS" : "PMD" });
+    const requirementName = `合成PMO指定需求-${entry}`;
+    const requirement = await write(actor, `${base}requirements`, { name: requirementName, customer_id: customer.customer_id, business_type: "文本", pricing_method: "计件", resource_start_date: "2026-10-19" });
     const available = await write(actor, `${base}requirements/${requirement.id}/submit`, { version: requirement.version });
     expect(available.status).toBe("AVAILABLE");
     const page = await actor.newPage();
     const errors: string[] = [];
     page.on("pageerror", error => errors.push(error.message));
-    await page.goto("/applications");
-    await page.getByRole("button", { name: "PMO发起立项", exact: true }).click();
-    await page.getByRole("menuitem", { name: "普通立项", exact: true }).click();
+    if (entry === "shared-claim") {
+      const draft = await write(actor, `${base}requirements/${requirement.id}/claim`, { version: available.version, idempotency_key: `shared-${requirement.id}` });
+      expect(draft.initiation_entry).toBe("PM");
+      await page.goto(`/applications/${draft.id}`);
+    } else {
+    await page.goto(entry === "applications" ? "/applications" : entry === "requirements-list" ? "/requirements/available" : `/requirements/${requirement.id}`);
+    if (entry === "requirements-list") {
+      await page.getByRole("searchbox", { name: "搜索需求", exact: true }).fill(requirementName);
+      await page.getByRole("searchbox", { name: "搜索需求", exact: true }).press("Enter");
+    }
+    await page.getByRole("button", { name: entry === "applications" ? "发起项目立项申请" : "发起立项申请", exact: true }).click();
+    if (entry === "applications") await page.getByRole("menuitem", { name: "普通立项", exact: true }).click();
     await choosePm(page);
-    const picker = page.getByRole("dialog", { name: "PMO发起立项", exact: true });
-    await picker.getByRole("searchbox", { name: "搜索 PMO 可用需求" }).fill("合成PMO指定需求");
-    await picker.getByRole("searchbox", { name: "搜索 PMO 可用需求" }).press("Enter");
-    await picker.getByRole("radio", { name: /选择需求 合成PMO指定需求/ }).check();
+    const picker = page.getByRole("dialog", { name: "发起立项申请", exact: true });
+    if (entry === "applications") {
+      await picker.getByRole("searchbox", { name: "搜索 PMO 可用需求" }).fill(requirementName);
+      await picker.getByRole("searchbox", { name: "搜索 PMO 可用需求" }).press("Enter");
+      await picker.getByRole("radio", { name: /选择需求 合成PMO指定需求/ }).check();
+    } else {
+      await expect(picker.getByText(requirementName, { exact: true })).toBeVisible();
+      await expect(picker.getByRole("searchbox")).toHaveCount(0);
+    }
     await picker.getByRole("button", { name: "创建草稿并填写", exact: true }).click();
+    }
     await expect(page).toHaveURL(/\/applications\/\d+$/);
     const id = new URL(page.url()).pathname.split("/").at(-1);
     await expect(page.getByRole("button", { name: "提交审核", exact: true })).toHaveCount(0);
@@ -58,11 +75,16 @@ test("PMO assigns another PM and establishes ordinary and child projects without
     await page.getByRole("tooltip").getByRole("button", { name: "确认立项", exact: true }).click();
     await expect.poll(async () => (await (await actor.request.get(`${base}applications/${id}`)).json()).status).toBe("APPROVED");
     const ordinary = await (await actor.request.get(`${base}applications/${id}`)).json();
-    expect(ordinary.responsible_pm_id).toBe(identities.subproject_pm.person_id);
+    expect(ordinary.responsible_pm_id).toBe(entry === "shared-claim" ? identities.pmo.person_id : identities.subproject_pm.person_id);
     expect(ordinary.initiator_id).toBe(identities.pmo.user_id);
     expect(ordinary.initiation_method).toBe("DIRECT");
     expect(ordinary.todo_id).toBeNull();
     expect(ordinary.review_history).toEqual([]);
+
+    if (entry !== "applications") {
+      expect(errors).toEqual([]);
+      return;
+    }
 
     await page.goto("/applications/pmo/subprojects/new");
     const parent = identities.subproject_parents.other;
@@ -99,3 +121,4 @@ test("PMO assigns another PM and establishes ordinary and child projects without
     await actor.close(); await admin.close();
   }
 });
+}

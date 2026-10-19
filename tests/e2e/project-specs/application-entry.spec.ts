@@ -56,14 +56,19 @@ for (const role of ["pm1"]) test(`application entry selects a requirement and re
     };
     await expect(page.getByLabel("项目名称", { exact: true })).toHaveValue(draft.name);
     const granular = process.env.PROJECT_E2E_MODE === "GRANULAR";
-    if (granular) await page.getByRole("button", { name: "保存并继续", exact: true }).click();
-    else await clickSubmit();
+    const startDate = page.getByLabel("起始日期", { exact: true });
+    const initial = await (await actor.request.get(`${base}applications/${id}`)).json();
+    expect(initial.snapshot.start_date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    await expect(startDate).toHaveValue(initial.snapshot.start_date);
+    await page.locator(".application-start-date").hover();
+    await page.locator(".application-start-date .ant-picker-clear").click();
+    await expect(startDate).toHaveValue("");
+    await clickSubmit();
     await expect(page.getByText("请选择起始日期", { exact: true })).toBeVisible();
     let application = await (await actor.request.get(`${base}applications/${id}`)).json();
     expect(application.status).toBe("EDITING");
     expect(application.project_id).toBeNull();
     expect((await (await actor.request.get(`${base}requirements/${draft.id}`)).json()).status).toBe("CLAIMING");
-    const startDate = page.getByLabel("起始日期", { exact: true });
     await startDate.fill("2026-10-13");
     await startDate.press("Enter");
     await expect(startDate).toHaveValue("2026-10-13");
@@ -94,7 +99,7 @@ for (const role of ["pm1"]) test(`application entry selects a requirement and re
     await calendar.locator('[title="2026-10-13"]').click();
     await expect(startDate).toHaveValue("2026-10-13");
     await page.setViewportSize({ width: 1440, height: 1000 });
-    if (granular) {
+    if (granular && await page.getByRole("button", { name: "保存并继续", exact: true }).count()) {
       await page.getByRole("button", { name: "保存并继续", exact: true }).click();
       await expect(page.getByRole("button", { name: role === "pm1" ? "提交审核" : "确认立项", exact: true })).toBeVisible();
     }

@@ -143,7 +143,7 @@ def _application_result(
     own = application.actor_id == actor.pk
     child = application.project_type == "SUBPROJECT"
     pmo_entry = application.details.get("initiation_entry") == "PMO"
-    pmo_allowed = pmo_initiation_allowed(actor, authorization=authorization) if pmo_entry else False
+    pmo_allowed = pmo_initiation_allowed(actor, authorization=authorization)
     editable = own and (
         application.status in {"EDITING", "RETURNED"} or child and application.status == "WITHDRAWN"
     )
@@ -165,8 +165,11 @@ def _application_result(
         pmo_allowed
         if pmo_entry
         else not child
-        and "initiation_entry" not in application.details
-        and bool(authorization.direct_eligibility)
+        and (
+            pmo_allowed
+            or "initiation_entry" not in application.details
+            and bool(authorization.direct_eligibility)
+        )
     )
     task = (
         tasks.get(application.pk)
@@ -183,6 +186,7 @@ def _application_result(
     complete = application_fields_complete(application) if child or granular or pmo_entry else True
     can_submit = (
         not pmo_entry
+        and not (pmo_allowed and not child)
         and editable
         and operation(actor, application, "submit_application")
         and complete
@@ -684,7 +688,11 @@ def save_application(actor, application_id, data):
 def submit_application(actor, application_id, data):
     lock_structure_mutation()
     application = _application_for_actor(actor, application_id, lock=True)
-    if application.details.get("initiation_entry") == "PMO":
+    if application.details.get("initiation_entry") == "PMO" or (
+        application.project_type != "SUBPROJECT"
+        and application.actor_id == actor.pk
+        and pmo_initiation_allowed(actor)
+    ):
         raise HttpError(409, "PMO发起的项目请使用确认立项")
     if (
         "initiation_entry" not in application.details
@@ -819,7 +827,7 @@ def _withdraw_locked(actor, application, data):
 def direct_initiate_application(actor, application_id, data):
     lock_structure_mutation()
     application = _application_for_actor(actor, application_id, lock=True)
-    if application.details.get("initiation_entry") == "PM":
+    if application.details.get("initiation_entry") == "PM" and not pmo_initiation_allowed(actor):
         raise PermissionDenied
     if application.details.get("initiation_entry") == "PMO":
         require_pmo_initiator(actor)

@@ -53,9 +53,9 @@ beforeEach(() => {
 it("offers PMO initiation without claim permission and removes its dialog when permission is revoked", async () => {
   get.mockImplementation((path: string) => Promise.resolve(ok(path.includes("/pmo/") ? { count: 0, items: [] } : { count: 0, can_claim: false, items: [] })));
   const view = render(<ApplicationList navigate={vi.fn()} canClaim={false} canPmoInitiate />);
-  fireEvent.click(screen.getByRole("button", { name: "PMO发起立项" }));
-  expect(await screen.findByRole("dialog", { name: "PMO发起立项" })).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "发起项目立项申请" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "发起项目立项申请" }));
+  expect(await screen.findByRole("dialog", { name: "发起立项申请" })).toBeInTheDocument();
+  expect(screen.getAllByRole("button", { name: "发起项目立项申请" })).toHaveLength(1);
   view.rerender(<ApplicationList navigate={vi.fn()} canClaim canPmoInitiate={false} />);
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });

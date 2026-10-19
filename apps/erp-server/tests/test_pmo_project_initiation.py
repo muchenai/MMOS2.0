@@ -1,4 +1,4 @@
-"""Real HTTP: PM self-claim and PMO assigned-PM direct initiation stay separate."""
+"""Real HTTP: shared initiation respects current PM/PMO authority and PM assignment."""
 
 from datetime import UTC, date, datetime
 from types import SimpleNamespace
@@ -405,7 +405,7 @@ def test_assigned_pm_losing_access_blocks_confirmation_without_partial_writes(ca
     assert not ApprovalTask.objects.exists()
 
 
-def test_pmo_capability_and_claim_entry_cannot_skip_review(case):
+def test_pmo_capability_and_shared_claim_entry_directly_initiates_without_review(case):
     f = case
     capabilities = ok(f.pmo.client.get(BASE + "capabilities"))
     assert capabilities["operations"]["annotation.assign_application_pm"] is True
@@ -414,26 +414,67 @@ def test_pmo_capability_and_claim_entry_cannot_skip_review(case):
         is False
     )
     grant(f.pmo.user, f.pmo.person, "claim_requirement", "self")
-    application = ok(
+    grant(f.pmo.user, f.pmo.person, "submit_application", "all")
+    response = post(
+        f.pmo.client,
+        f"requirements/{f.requirement.pk}/claim",
+        {"version": f.requirement.version, "idempotency_key": str(uuid4())},
+    )
+    application = ok(response)
+    assert application["initiation_entry"] == "PM"
+    assert application["can_direct_initiate"] is True
+    assert application["can_submit"] is False
+    assert (
         post(
             f.pmo.client,
-            f"requirements/{f.requirement.pk}/claim",
-            {
-                "version": f.requirement.version,
-                "idempotency_key": str(uuid4()),
-            },
-        )
+            f"applications/{application['id']}/submit",
+            {"version": application["version"]},
+        ).status_code
+        == 409
     )
-    assert application["initiation_entry"] == "PM"
-    assert not application["can_direct_initiate"]
-    assert (
+    established = ok(
         post(
             f.pmo.client,
             f"applications/{application['id']}/direct-initiate",
             {"version": application["version"]},
-        ).status_code
-        == 403
+        )
     )
+    assert established["initiation_method"] == "DIRECT"
+    assert established["status"] == "APPROVED"
+    assert not ApprovalTask.objects.exists()
+    f.requirement.refresh_from_db()
+    assert f.requirement.status == "CLAIMED"
+
+
+def test_existing_pm_entry_draft_uses_current_pmo_direct_authority(case):
+    f = case
+    permission = Permission.objects.get(
+        content_type__app_label="annotation", codename="assign_application_pm"
+    )
+    f.pmo.user.user_permissions.remove(permission)
+    PermissionScope.objects.filter(person=f.pmo.person, permission=permission).delete()
+    grant(f.pmo.user, f.pmo.person, "claim_requirement", "self")
+    application = ok(
+        post(
+            f.pmo.client,
+            f"requirements/{f.requirement.pk}/claim",
+            {"version": f.requirement.version, "idempotency_key": str(uuid4())},
+        )
+    )
+    assert not application["can_direct_initiate"]
+    grant(f.pmo.user, f.pmo.person, "assign_application_pm")
+    detail = ok(f.pmo.client.get(BASE + f"applications/{application['id']}"))
+    assert detail["can_direct_initiate"] is True
+    assert detail["can_submit"] is False
+    result = ok(
+        post(
+            f.pmo.client,
+            f"applications/{application['id']}/direct-initiate",
+            {"version": detail["version"]},
+        )
+    )
+    assert result["status"] == "APPROVED" and result["initiation_method"] == "DIRECT"
+    assert not ApprovalTask.objects.exists()
 
 
 def test_child_pmo_cannot_switch_entry_and_revocation_blocks_direct(case):
