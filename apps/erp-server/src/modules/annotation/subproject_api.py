@@ -49,6 +49,16 @@ def submit_child(request, application_id: int, payload: SubprojectAction):
 
 
 @router.post(
+    "subprojects/applications/{application_id}/direct-initiate",
+    response={200: InitiationApplicationOut, **ERRORS},
+)
+def direct_child(request, application_id: int, payload: SubprojectAction):
+    return services.direct_initiate_subproject_application(
+        request.auth, application_id, payload.model_dump()
+    )
+
+
+@router.post(
     "subprojects/applications/{application_id}/withdraw",
     response={200: InitiationApplicationOut, **ERRORS},
 )

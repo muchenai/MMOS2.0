@@ -21,6 +21,7 @@ class ProjectReadAuthorization:
                 actor,
                 granular=self.granular,
                 permission_codes=(
+                    "annotation.assign_application_pm",
                     "annotation.create_subproject",
                     "annotation.view_project_output_configuration",
                     "annotation.manage_project_output_configuration",

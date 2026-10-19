@@ -14,10 +14,12 @@ type Candidate = Schema["ApplicationCandidate"];
 export function ApplicationCandidatesTable({
   search,
   canClaim,
+  pmoInitiation = false,
   navigate,
 }: {
   search: string;
   canClaim: boolean;
+  pmoInitiation?: boolean;
   navigate: (path: string) => void;
 }) {
   const [page, setPage] = useState(1);
@@ -30,7 +32,7 @@ export function ApplicationCandidatesTable({
 
   return (
     <>
-      {(!canClaim || state.data?.can_claim === false) && (
+      {!pmoInitiation && (!canClaim || state.data?.can_claim === false) && (
         <Alert type="info" showIcon title="当前账号尚未关联有效内部人员，关联后才能发起申请。" />
       )}
       {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : (
@@ -76,7 +78,7 @@ export function ApplicationCandidatesTable({
                     ? `/requirements/${row.requirement_id}`
                     : `/applications/${row.application_id}`,
                 )}>
-                  {row.kind === "REQUIREMENT" ? "查看并申请" : "继续填写"}
+                  {row.kind === "REQUIREMENT" ? pmoInitiation ? "查看需求" : "查看并申请" : "继续填写"}
                 </Button>
               ),
             },

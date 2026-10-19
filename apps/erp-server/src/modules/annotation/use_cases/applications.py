@@ -1,3 +1,4 @@
+import hashlib
 import json
 from functools import partial
 
@@ -34,10 +35,12 @@ from ..schemas import (
     ApplicationReview,
     ApplicationUpdate,
     ApplicationWithdraw,
+    PmoApplicationCreate,
     RequirementClaim,
 )
 from .application_people import eligible_people, role_snapshots
 from .creation import create_project_from_application
+from .pmo_initiation import pmo_initiation_allowed, require_pmo_initiator, selected_pm
 from .project_group_events import capture_group_submission, emit_ordinary_group_event
 from .project_read_authorization import ProjectReadAuthorization
 from .requirement_lifecycle import deadline_reached, expire_locked
@@ -138,18 +141,32 @@ def _application_result(
     granular = authorization.granular
     own = application.actor_id == actor.pk
     child = application.project_type == "SUBPROJECT"
+    pmo_entry = application.details.get("initiation_entry") == "PMO"
+    pmo_allowed = pmo_initiation_allowed(actor, authorization=authorization) if pmo_entry else False
     editable = own and (
         application.status in {"EDITING", "RETURNED"} or child and application.status == "WITHDRAWN"
     )
     if child:
         editable = (
             editable
-            and authorization.person_id == application.responsible_pm_id
+            and (
+                pmo_allowed
+                if pmo_entry
+                else authorization.person_id == application.responsible_pm_id
+            )
             and authorization.has_permission(
                 actor, "annotation.create_subproject", owner_person_id=application.responsible_pm_id
             )
         )
-    direct = not child and own and bool(authorization.direct_eligibility)
+    if pmo_entry:
+        editable = editable and pmo_allowed
+    direct = own and (
+        pmo_allowed
+        if pmo_entry
+        else not child
+        and "initiation_entry" not in application.details
+        and bool(authorization.direct_eligibility)
+    )
     task = (
         tasks.get(application.pk)
         if tasks is not None
@@ -162,11 +179,23 @@ def _application_result(
     )
     approve = bool(reviewable and review_allowed(actor, application, "approve_application"))
     returnable = bool(reviewable and review_allowed(actor, application, "return_application"))
-    complete = application_fields_complete(application) if child or granular else True
-    can_submit = editable and operation(actor, application, "submit_application") and complete
+    complete = application_fields_complete(application) if child or granular or pmo_entry else True
+    can_submit = (
+        not pmo_entry
+        and editable
+        and operation(actor, application, "submit_application")
+        and complete
+    )
     if (granular or child) and can_submit:
         can_submit = has_approver(application, candidates=approvers)
     return {
+        "initiation_entry": "PMO" if pmo_entry else "PM",
+        "initiator_id": application.actor_id,
+        "initiator_name": application.snapshot.get("initiator_name")
+        or (names if names is not None else user_display_names([application.actor_id])).get(
+            application.actor_id, ""
+        ),
+        "can_assign_pm": bool(pmo_entry and editable and pmo_allowed),
         "can_edit": editable and operation(actor, application, "edit_application"),
         "can_withdraw": own
         and application.status in {"EDITING", "RETURNED", "SUBMITTED"}
@@ -233,11 +262,37 @@ def claim_requirement(actor, requirement_id, data):
     lock_structure_mutation()
     person = _pm_person(actor)
     payload = validated(RequirementClaim, data)
+    return _requirement_application(actor, requirement_id, payload, person)
+
+
+@transaction.atomic
+def create_pmo_application(actor, data):
+    from .catalog import visible_available_requirements
+
+    lock_structure_mutation()
+    require_pmo_initiator(actor)
+    payload = validated(PmoApplicationCreate, data)
+    person = selected_pm(payload["pm_id"])
+    # Validate source visibility even on replay; an existing draft is no longer AVAILABLE.
+    visible_available_requirements(actor)
+    return _requirement_application(actor, payload["requirement_id"], payload, person, pmo=True)
+
+
+def _requirement_application(actor, requirement_id, payload, person, *, pmo=False):
+    fingerprint = (
+        hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest() if pmo else ""
+    )
     existing = ProjectInitiationRequest.objects.filter(
         actor=actor, idempotency_key=payload["idempotency_key"]
     ).first()
     if existing:
-        require_application_operation(actor, existing, "claim_requirement")
+        require_application_operation(
+            actor, existing, "edit_application" if pmo else "claim_requirement"
+        )
+        if (existing.details.get("initiation_entry") == "PMO") != pmo:
+            raise HttpError(409, "幂等键已用于不同立项入口")
+        if pmo and existing.request_hash != fingerprint:
+            raise HttpError(409, "幂等键已用于不同立项内容")
         if existing.requirement_id != requirement_id:
             raise HttpError(409, "幂等键已用于其他承接申请")
         return _application_result(existing, actor)
@@ -292,16 +347,21 @@ def claim_requirement(actor, requirement_id, data):
         security_level=requirement.confidentiality_level,
         project_tag=requirement.business_tags,
         pm_name=person.name,
+        pm_id=person.pk,
+        pm_employee_no=person.employee_no,
     )
+    initiator = get_object_or_404(Person, pk=active_person_id(actor)) if pmo else person
+    snapshot.update(initiator_name=initiator.name, initiator_employee_no=initiator.employee_no)
     try:
         application = ProjectInitiationRequest.objects.create(
             requirement=requirement,
             responsible_pm=person,
             actor=actor,
             idempotency_key=payload["idempotency_key"],
-            request_hash="",
+            request_hash=fingerprint,
             snapshot=snapshot,
             status="EDITING",
+            details={"initiation_entry": "PMO" if pmo else "PM"},
         )
     except IntegrityError:
         raise HttpError(409, "需求已被其他 PM 承接") from None
@@ -310,7 +370,7 @@ def claim_requirement(actor, requirement_id, data):
     requirement.save(update_fields=["status", "version", "updated_at"])
     record_business_operation(
         actor=actor,
-        action="requirement.claimed",
+        action="application.pmo_created" if pmo else "requirement.claimed",
         object_type="requirement",
         object_id=requirement.pk,
         after={"application_id": application.pk, "responsible_pm_id": person.pk},
@@ -524,9 +584,14 @@ def applications(actor, *, offset=0, limit=50, search="", stage=None, pm_id=None
     ):
         approvers = eligible_approvers()
     names = user_display_names(
-        review.get("reviewer_id")
-        for row in page
-        for review in row.details.get("review_history", [])
+        [
+            *[row.actor_id for row in page if not row.snapshot.get("initiator_name")],
+            *[
+                review.get("reviewer_id")
+                for row in page
+                for review in row.details.get("review_history", [])
+            ],
+        ]
     )
     tasks = approval_services.current_project_tasks(row.pk for row in page)
     return {
@@ -577,10 +642,20 @@ def save_application(actor, application_id, data):
     provided = set(data) - {"version"}
     if application.actor_id != actor.pk:
         raise PermissionDenied
+    pmo_entry = application.details.get("initiation_entry") == "PMO"
+    if pmo_entry:
+        require_pmo_initiator(actor)
+    if "pm_id" in provided and not pmo_entry:
+        raise PermissionDenied
     payload = validated(ApplicationUpdate, data)
     if application.version != payload["version"]:
         raise HttpError(409, "申请已更新，请刷新后重试")
     changes = {field: payload[field] for field in provided}
+    previous_pm = application.responsible_pm_id
+    if "pm_id" in changes:
+        person = selected_pm(changes["pm_id"])
+        application.responsible_pm = person
+        changes.update(pm_name=person.name, pm_employee_no=person.employee_no)
     changes.update(role_snapshots(changes))
     if "customer_id" in changes and changes["customer_id"] is not None:
         customer = get_object_or_404(Customer, pk=changes["customer_id"])
@@ -593,16 +668,31 @@ def save_application(actor, application_id, data):
         changes["start_date"] = changes["start_date"].isoformat() if changes["start_date"] else None
     application.snapshot = {**application.snapshot, **changes}
     application.version += 1
-    application.save(update_fields=["snapshot", "version", "updated_at"])
+    application.save(update_fields=["responsible_pm", "snapshot", "version", "updated_at"])
+    if previous_pm != application.responsible_pm_id:
+        record_business_operation(
+            actor=actor,
+            action="application.pm_assigned",
+            object_type="project_initiation_request",
+            object_id=application.pk,
+            before={"pm_id": previous_pm},
+            after={"pm_id": application.responsible_pm_id, "version": application.version},
+        )
     return _application_result(application, actor)
 
 
 @transaction.atomic
 def submit_application(actor, application_id, data):
     lock_structure_mutation()
-    if not business_permissions_enabled() and project_direct_eligibility(actor):
-        return direct_initiate_application(actor, application_id, data)
     application = _application_for_actor(actor, application_id, lock=True)
+    if application.details.get("initiation_entry") == "PMO":
+        raise HttpError(409, "PMO发起的项目请使用确认立项")
+    if (
+        "initiation_entry" not in application.details
+        and not business_permissions_enabled()
+        and project_direct_eligibility(actor)
+    ):
+        return direct_initiate_application(actor, application_id, data)
     require_application_operation(actor, application, "submit_application")
     if application.actor_id != actor.pk:
         raise PermissionDenied
@@ -729,6 +819,11 @@ def _withdraw_locked(actor, application, data):
 def direct_initiate_application(actor, application_id, data):
     lock_structure_mutation()
     application = _application_for_actor(actor, application_id, lock=True)
+    if application.details.get("initiation_entry") == "PM":
+        raise PermissionDenied
+    if application.details.get("initiation_entry") == "PMO":
+        require_pmo_initiator(actor)
+        selected_pm(application.responsible_pm_id)
     require_application_operation(actor, application, "direct_create_project")
     basis = project_direct_eligibility(actor)
     if application.actor_id != actor.pk or not basis:

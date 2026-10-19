@@ -172,7 +172,27 @@ class RequirementClaim(StrictSchema):
     idempotency_key: NonEmpty = Field(max_length=128)
 
 
+class PmoApplicationCreate(RequirementClaim):
+    requirement_id: PositiveId
+    pm_id: PositiveId
+
+
+class PmoRequirementOption(Schema):
+    id: int
+    label: str
+    version: int
+
+
+class PmoRequirementPage(Schema):
+    count: int
+    items: list[PmoRequirementOption]
+
+
 class InitiationApplicationOut(Schema):
+    initiation_entry: Literal["PM", "PMO"] = "PM"
+    initiator_id: int | None = None
+    initiator_name: str = ""
+    can_assign_pm: bool = False
     withdrawal_history: list[dict] = Field(default_factory=list)
     approval_event_id: str | None = None
     confirmed_quote_id: int | None = None
@@ -240,6 +260,7 @@ class ApplicationCandidatePage(Schema):
 
 class ApplicationUpdate(StrictSchema):
     version: PositiveId
+    pm_id: PositiveId | None = None
     project_name: str | None = Field(default=None, max_length=200)
     main_project_name: str | None = Field(default=None, max_length=200)
     customer_id: PositiveId | None = None

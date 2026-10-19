@@ -227,6 +227,7 @@ BUSINESS_FIELDS = {
         "version",
     },
     "project_initiation_request": {
+        "pm_id",
         "parent_id",
         "method",
         "actor_id",
@@ -347,6 +348,8 @@ BUSINESS_ACTIONS = {
     "directory_accounts.synced",
     "authorization.pmo_initialized",
     "application.direct_initiated",
+    "application.pmo_created",
+    "application.pm_assigned",
     "authorization.changed",
     "authorization.deleted",
     "person.created",

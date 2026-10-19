@@ -93,7 +93,8 @@ function BusinessRoute({
       />
     );
   if (path === "/applications" && can("annotation.view_application"))
-    return <ApplicationList navigate={navigate} canClaim={can("annotation.claim_requirement")} canCreateSubproject={can("annotation.create_subproject")} />;
+    return <ApplicationList navigate={navigate} canClaim={can("annotation.claim_requirement")} canCreateSubproject={can("annotation.create_subproject")} canPmoInitiate={capabilities.operations?.["annotation.assign_application_pm"] === true} />;
+  if (path === "/applications/pmo/subprojects/new" && can("annotation.create_subproject") && capabilities.operations?.["annotation.assign_application_pm"] === true) return <SubprojectCreate key={path} pmo navigate={navigate} />;
   const childCreation = /^\/applications\/subprojects\/new(?:\/parent\/(\d+))?$/.exec(path);
   if (childCreation && can("annotation.create_subproject")) return <SubprojectCreate key={path} parentId={childCreation[1] ? Number(childCreation[1]) : undefined} navigate={navigate} />;
   if (path === "/trials" && can("annotation.view_trial"))

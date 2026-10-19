@@ -115,6 +115,7 @@ from .use_cases.project_authorization import (  # noqa: F401
     project_reviewer_candidates,
     project_reviewer_eligible,
 )
+from .use_cases.project_pm_candidates import project_pm_candidate_ids  # noqa: F401
 from .use_cases.project_roles import initialize_project_roles  # noqa: F401
 
 

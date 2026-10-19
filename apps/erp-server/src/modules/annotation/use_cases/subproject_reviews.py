@@ -48,6 +48,7 @@ from .applications import (
     require_application_operation,
 )
 from .creation import next_code, valid_pm
+from .pmo_initiation import require_pmo_initiator, require_subproject_assignment_scope, selected_pm
 from .project_group_events import capture_group_submission, event_snapshot, queue_group_event
 from .project_names import project_name_write, validate_project_name
 
@@ -112,7 +113,10 @@ def _quote(row):
 def _business_valid(row):
     # Frozen labels remain unchanged; current validity is independently checked.
     parent = parent_for_inheritance(row.parent_id, lock=True)
-    if active_person_id(row.actor) != row.responsible_pm_id:
+    if row.details.get("initiation_entry") == "PMO":
+        require_pmo_initiator(row.actor)
+        selected_pm(row.responsible_pm_id)
+    elif active_person_id(row.actor) != row.responsible_pm_id:
         raise HttpError(409, "创建人ERP身份已失效，请退回修正")
     valid_pm(row.responsible_pm_id)
     role_snapshots(row.snapshot)
@@ -127,6 +131,8 @@ def _business_valid(row):
 @transaction.atomic
 def submit_subproject_application(actor, application_id, data):
     row = _locked(actor, application_id)
+    if row.details.get("initiation_entry") == "PMO":
+        raise HttpError(409, "PMO 发起的申请请使用确认立项")
     creator = subproject_creator(actor)
     if row.actor_id != actor.pk or row.responsible_pm_id != creator.pk:
         raise PermissionDenied
@@ -319,7 +325,61 @@ def review_subproject_application(actor, application_id, data, *, task_id=None):
     return _application_result(row, actor)
 
 
-def _create(actor, row, customer, at):
+@transaction.atomic
+def direct_initiate_subproject_application(actor, application_id, data):
+    row = _locked(actor, application_id)
+    require_pmo_initiator(actor)
+    subproject_creator(actor)
+    if row.actor_id != actor.pk or row.details.get("initiation_entry") != "PMO":
+        raise PermissionDenied
+    require_subproject_assignment_scope(actor, row.responsible_pm_id)
+    require_application_operation(actor, row, "direct_create_project")
+    payload = validated(SubprojectAction, data)
+    replay, fingerprint = _command(actor, row, payload, "DIRECT")
+    if replay:
+        return _application_result(row, actor)
+    _version(row, payload, {"EDITING", "RETURNED", "WITHDRAWN"})
+    parent, customer = _business_valid(row)
+    preview = inheritance(parent)
+    if parent.version != row.parent_version or preview[
+        "inheritance_token"
+    ] != row.inheritance_snapshot.get("inheritance_token"):
+        raise HttpError(409, "主项目资料已更新，请重新保存继承预览")
+    row.quotation = _quote(row)
+    at = timezone.now()
+    project, quote, event = _create(actor, row, customer, at, direct=True)
+    row.status = "APPROVED"
+    row.version += 1
+    row.details = {
+        **row.details,
+        "initiation": {
+            "method": "DIRECT",
+            "actor_id": actor.pk,
+            "at": at.isoformat(),
+            "snapshot": row.snapshot.copy(),
+        },
+        "approval_event_id": str(event.pk),
+        "confirmed_quote_id": quote.pk,
+    }
+    row.save(update_fields=["project", "quotation", "status", "version", "details", "updated_at"])
+    _receipt(actor, row, payload, "DIRECT", fingerprint)
+    record_business_operation(
+        actor=actor,
+        action="application.direct_initiated",
+        object_type="project_initiation_request",
+        object_id=row.pk,
+        after={"project_id": project.pk, "pm_id": row.responsible_pm_id, "method": "DIRECT"},
+    )
+    transaction.on_commit(
+        partial(
+            subproject_approved.send_robust, sender=SubprojectApprovalEvent, event_id=str(event.pk)
+        ),
+        robust=True,
+    )
+    return _application_result(row, actor)
+
+
+def _create(actor, row, customer, at, *, direct=False):
     snapshot = row.snapshot
     fields = {source: snapshot.get(name) for name, source in INHERITED_FIELDS.items()}
     fields.pop("customer_id")
@@ -350,7 +410,7 @@ def _create(actor, row, customer, at):
         project=project,
         to_status="OPERATING",
         changed_by_id=actor.pk,
-        reason="子项目立项审核通过，直接运行",
+        reason="PMO 直接立项，子项目运行" if direct else "子项目立项审核通过，直接运行",
     )
     quote = ProjectQuote.objects.create(
         project=project,
@@ -394,7 +454,7 @@ def _create(actor, row, customer, at):
     ProjectQuoteEvent.objects.create(
         quote=quote,
         actor=actor,
-        action="SUBPROJECT_APPROVED",
+        action="SUBPROJECT_DIRECT" if direct else "SUBPROJECT_APPROVED",
         after={
             "source_application_id": row.pk,
             "status": "SUCCEEDED",
@@ -410,6 +470,7 @@ def _create(actor, row, customer, at):
         actor=actor,
         snapshot={
             **event_snapshot(row, project),
+            **({"group_feature": 0, "initiation_method": "DIRECT"} if direct else {}),
             "application_id": row.pk,
             "project_id": project.pk,
             "quote_id": quote.pk,

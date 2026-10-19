@@ -1,10 +1,11 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Button, Descriptions, Form, Input, Modal, Select, Space, Table, Typography } from "antd";
 import { ObjectDetailPage } from "@mmos/ui";
 import { ApiError, api, type Schema, type OptionKind, type Query } from "./api";
 import { useMutation, useResource } from "./useResource";
 import { ResourceState } from "./ResourceState";
 import { RemoteSelect } from "./RemoteSelect";
+import { PmoPmSelect } from "./PmoPmSelect";
 import { SubprojectInheritance } from "./SubprojectInheritance";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
@@ -14,7 +15,7 @@ import "./application-detail.css";
 
 type Application = Schema["InitiationApplicationOut"];
 type Preview = Schema["SubprojectInheritanceOut"];
-type Fields = { project_name?: string; pricing_method?: Schema["PricingMethod"]; unit_price?: string };
+type Fields = { project_name?: string; pricing_method?: Schema["PricingMethod"]; unit_price?: string; pm_id?: number };
 const pricing = ["包时", "包天", "包月", "计件"] as const;
 const projectNameMaxLength = 200;
 function savedPreview(application?: Application): Preview | undefined {
@@ -23,14 +24,14 @@ function savedPreview(application?: Application): Preview | undefined {
   return { parent_id: application.parent_id, parent_version: application.parent_version, inheritance_token: String(saved.inheritance_token ?? ""), snapshot: (saved.snapshot ?? {}) as Record<string, unknown> };
 }
 
-export function SubprojectCreate({ parentId, navigate }: { parentId?: number; navigate: (path: string) => void }) {
+export function SubprojectCreate({ parentId, navigate, pmo = false }: { parentId?: number; navigate: (path: string) => void; pmo?: boolean }) {
   const authority = useResource(useCallback((signal: AbortSignal) => api.capabilities(signal), []), { refreshOnPermissionsChanged: true });
   if (!authority.data) return <ResourceState error={authority.error} reload={authority.reload} />;
-  if (!authority.data.operations?.["annotation.create_subproject"]) return <Alert type="error" title="当前无权发起子项目立项" />;
-  return <SubprojectApplication parentId={parentId} navigate={navigate} deny={authority.deny} />;
+  if (!authority.data.operations?.["annotation.create_subproject"] || (pmo && !authority.data.operations?.["annotation.assign_application_pm"])) return <Alert type="error" title="当前无权发起子项目立项" />;
+  return <SubprojectApplication parentId={parentId} navigate={navigate} deny={authority.deny} pmo={pmo} />;
 }
 
-export function SubprojectApplication({ application, parentId, navigate, reload, deny }: { application?: Application; parentId?: number; navigate: (path: string) => void; reload?: () => void; deny: (error: Error) => void }) {
+export function SubprojectApplication({ application, parentId, navigate, reload, deny, pmo = false }: { application?: Application; parentId?: number; navigate: (path: string) => void; reload?: () => void; deny: (error: Error) => void; pmo?: boolean }) {
   const [current, setCurrent] = useState(application);
   const [parent, setParent] = useState(application?.parent_id ?? parentId);
   const [preview, setPreview] = useState<Preview | undefined>(() => savedPreview(application));
@@ -40,8 +41,12 @@ export function SubprojectApplication({ application, parentId, navigate, reload,
   const attempt = useRef(new Map<string, { content: string; key: string }>());
   const lastSaved = useRef<{ content: string; application: Application } | undefined>(undefined);
   const mutation = useMutation(deny);
+  const active = useRef(true);
+  useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   const fixed = application?.entry_source === "PROJECT_DETAIL" || parentId !== undefined;
   const editable = current ? current.can_edit : true;
+  const pmoEntry = current ? current.initiation_entry === "PMO" : pmo;
+  const canAssignPm = editable && (current ? current.can_assign_pm : pmo);
   const parentState = useResource(useCallback((signal: AbortSignal) => parent && editable ? api.subprojectInheritance(parent, signal) : Promise.resolve(undefined), [parent, editable]), { refreshOnPermissionsChanged: true });
   const loadParents = useCallback(async (_kind: OptionKind, query: Query, signal: AbortSignal) => {
     const page = await api.subprojectParents(query, signal);
@@ -55,9 +60,11 @@ export function SubprojectApplication({ application, parentId, navigate, reload,
     return attempt.current.get(action)!.key;
   };
   const save = async () => {
+    if (!active.current) throw new Error("权限已变更，请重新加载申请");
     if (!displayed || !parent) throw new Error("请先选择主项目并加载继承资料");
     const fields = form.getFieldsValue();
-    const payload = { application_id: current?.id, version: current?.version ?? 0, parent_id: parent, parent_version: displayed.parent_version, inheritance_token: displayed.inheritance_token, entry_source: current?.entry_source ?? (fixed ? "PROJECT_DETAIL" : "CREATE"), entry_parent_id: current?.entry_parent_id ?? (fixed ? parentId : null), project_name: fields.project_name?.trim() || null, quotation: { currency: "CNY" as const, pricing_method: fields.pricing_method ?? null, unit_price: fields.unit_price?.trim() || null } };
+    if (canAssignPm && !fields.pm_id) throw new Error("请选择项目 PM");
+    const payload = { initiation_entry: pmoEntry ? "PMO" as const : "PM" as const, ...(canAssignPm ? { pm_id: fields.pm_id } : {}), application_id: current?.id, version: current?.version ?? 0, parent_id: parent, parent_version: displayed.parent_version, inheritance_token: displayed.inheritance_token, entry_source: current?.entry_source ?? (fixed ? "PROJECT_DETAIL" : "CREATE"), entry_parent_id: current?.entry_parent_id ?? (fixed ? parentId : null), project_name: fields.project_name?.trim() || null, quotation: { currency: "CNY" as const, pricing_method: fields.pricing_method ?? null, unit_price: fields.unit_price?.trim() || null } };
     const content = JSON.stringify({ ...payload, application_id: undefined, version: undefined });
     if (lastSaved.current?.content === content) return lastSaved.current.application;
     const saved = await api.saveSubproject({ ...payload, idempotency_key: keyFor("save", payload) }).catch(error => { if (error instanceof ApiError && error.status === 409) parentState.reload(); throw error; });
@@ -69,20 +76,22 @@ export function SubprojectApplication({ application, parentId, navigate, reload,
   const submit = () => {
     void form.validateFields().then(() => mutation.run(async () => {
       const saved = editable ? await save() : current!;
-      if (!saved.can_submit) return saved;
+      if (!active.current) throw new Error("权限已变更，请重新加载申请");
+      if (pmoEntry ? !saved.can_direct_initiate : !saved.can_submit) return saved;
       const payload = { version: saved.version };
-      return api.submitSubproject(saved.id, { ...payload, idempotency_key: keyFor("submit", { id: saved.id, ...payload }) }).catch(error => { if (error instanceof ApiError && error.status === 409) parentState.reload(); throw error; });
+      const action = pmoEntry ? api.directInitiateSubproject : api.submitSubproject;
+      return action(saved.id, { ...payload, idempotency_key: keyFor(pmoEntry ? "direct" : "submit", { id: saved.id, ...payload }) }).catch(error => { if (error instanceof ApiError && error.status === 409) parentState.reload(); throw error; });
     }, changed)).catch(() => undefined);
   };
   const records = [
     ...(current?.review_history ?? []).map(row => ({ ...row, action: row.decision === "APPROVED" ? "审核通过" : "已退回", time: row.decided_at, actor: row.reviewer_name })),
     ...(current?.withdrawal_history ?? []).map(row => ({ ...row, action: "已撤回", time: row.at, actor: current?.snapshot.pm_name })),
   ];
-  return <ObjectDetailPage title="子项目立项" description={current ? `申请 #${current.id} · 单次 PMO 立项审核（含报价）` : "选择主项目，填写新的子项目名称与报价"} actions={<Space wrap>
+  return <ObjectDetailPage title="子项目立项" description={current ? `申请 #${current.id} · ${pmoEntry ? "PMO直接立项（含报价）" : "单次 PMO 立项审核（含报价）"}` : "选择主项目，填写新的子项目名称与报价"} actions={<Space wrap>
     <Button onClick={() => navigate("/applications")}>返回立项申请</Button>
     {editable && <Button disabled={mutation.pending || !displayed || Boolean(stale) || parentState.loading} loading={mutation.pending} onClick={() => void mutation.run(save, changed)}>保存草稿</Button>}
-    {current && editable && !current.can_submit && <Button type="primary" disabled={mutation.pending || !displayed || Boolean(stale) || parentState.loading} loading={mutation.pending} onClick={() => void form.validateFields().then(() => mutation.run(save, changed)).catch(() => undefined)}>保存并继续</Button>}
-    {current?.can_submit && <Button type="primary" disabled={mutation.pending || !displayed || Boolean(stale) || parentState.loading} loading={mutation.pending} onClick={submit}>提交审核</Button>}
+    {current && editable && !current.can_submit && !current.can_direct_initiate && <Button type="primary" disabled={mutation.pending || !displayed || Boolean(stale) || parentState.loading} loading={mutation.pending} onClick={() => void form.validateFields().then(() => mutation.run(save, changed)).catch(() => undefined)}>保存并继续</Button>}
+    {((pmoEntry && current?.can_direct_initiate) || (!pmoEntry && current?.can_submit)) && <Button type="primary" disabled={mutation.pending || !displayed || Boolean(stale) || parentState.loading} loading={mutation.pending} onClick={submit}>{pmoEntry ? "确认立项及报价" : "提交审核"}</Button>}
     {current?.can_withdraw && <Button danger disabled={mutation.pending} onClick={() => { setReason(""); setWithdrawOpen(true); }}>撤回申请</Button>}
     {current?.todo_id && <Button onClick={() => navigate(`/todos/${current.todo_id}`)}>查看审核待办</Button>}
     {current?.project_id && <Button type="primary" onClick={() => navigate(`/projects/${current.project_id}`)}>查看项目</Button>}
@@ -92,20 +101,21 @@ export function SubprojectApplication({ application, parentId, navigate, reload,
     {parentState.error && <Alert type="error" showIcon title={parentState.error.message} action={<Button onClick={parentState.reload}>重试加载主项目</Button>} />}
     {stale && <Alert type="warning" showIcon title="主项目资料已变更，请确认后刷新继承资料，再保存或提交。" action={<Button disabled={mutation.pending || !editable} onClick={() => setPreview(parentState.data)}>刷新继承资料</Button>} />}
     {Boolean(current?.review?.reason) && <Alert type="info" title={`审核意见：${String(current?.review?.reason)}`} />}
-    <Form form={form} className="application-detail-form subproject-form" layout="vertical" disabled={!editable || mutation.pending} initialValues={{ project_name: current?.snapshot.project_name ?? "", pricing_method: current?.quotation?.pricing_method ?? undefined, unit_price: current?.quotation?.unit_price == null ? "" : String(current.quotation.unit_price) }}>
+    <Form form={form} className="application-detail-form subproject-form" layout="vertical" disabled={!editable || mutation.pending} initialValues={{ pm_id: current?.responsible_pm_id, project_name: current?.snapshot.project_name ?? "", pricing_method: current?.quotation?.pricing_method ?? undefined, unit_price: current?.quotation?.unit_price == null ? "" : String(current.quotation.unit_price) }}>
       <Typography.Title level={4}>子项目资料与报价</Typography.Title>
       <Form.Item label="主项目" required>
         {fixed || !editable ? <Input aria-label="固定主项目" readOnly disabled value={String(displayed?.snapshot.main_project_name ?? "加载中…")} /> : <RemoteSelect kind="parents" value={parent ?? undefined} onChange={value => { setParent(value); setPreview(undefined); }} initialLabel={String(displayed?.snapshot.main_project_name ?? "")} loadOptions={loadParents} disabled={mutation.pending} />}
       </Form.Item>
       <div className="subproject-fields-grid">
         <Form.Item name="project_name" label="子项目名称" rules={[{ required: true, whitespace: true, message: "请填写子项目名称" }, { max: projectNameMaxLength, message: "子项目名称最多 200 字" }]}><Input maxLength={projectNameMaxLength} /></Form.Item>
-        <Form.Item label="发起人 / 子项目 PM"><Input readOnly disabled value={String(current?.snapshot.pm_name ?? "当前发起人（本人）")} /></Form.Item>
+        <Form.Item label="发起人"><Input aria-label="发起人" readOnly disabled value={current?.initiator_name || (pmoEntry ? "当前 PMO（本人）" : String(current?.snapshot.pm_name ?? "当前发起人（本人）"))} /></Form.Item>
+        {canAssignPm ? <Form.Item name="pm_id" label="项目 PM" rules={[{ required: true, message: "请选择项目 PM" }]}><PmoPmSelect initialLabel={String(current?.snapshot.pm_name ?? "")} disabled={mutation.pending} /></Form.Item> : <Form.Item label="子项目 PM"><Input aria-label="子项目 PM" readOnly disabled value={String(current?.snapshot.pm_name ?? "当前发起人（本人）")} /></Form.Item>}
         <Form.Item name="pricing_method" label="计价方式" rules={[{ required: true, message: "请选择计价方式" }]}><Select allowClear options={pricing.map(value => ({ value, label: value }))} /></Form.Item>
         <Form.Item name="unit_price" label="单价（CNY）" rules={[{ validator: (_, value: string | undefined) => value && /^(?:0|[1-9]\d{0,11})(?:\.\d{1,6})?$/.test(value.trim()) && Number(value) > 0 ? Promise.resolve() : Promise.reject(new Error("请填写正数单价，最多 12 位整数、6 位小数")) }]}><Input inputMode="decimal" placeholder="填写新的子项目报价" /></Form.Item>
       </div>
-      <Typography.Paragraph type="secondary">草稿可暂缺名称与报价。新申请先保存草稿，补齐后保存并继续，系统按当前资料与权限显示提交操作。提交后资料锁定，由 PMO 一次审核立项及报价。</Typography.Paragraph>
+      <Typography.Paragraph type="secondary">草稿可暂缺名称与报价。新申请先保存草稿，补齐后保存并继续，系统按当前资料与权限显示操作。{pmoEntry ? "PMO 确认后直接立项并确认初始报价。" : "提交后资料锁定，由 PMO 一次审核立项及报价。"}</Typography.Paragraph>
     </Form>
-    {displayed && <SubprojectInheritance snapshot={displayed.snapshot} />}
+    {displayed && <SubprojectInheritance snapshot={displayed.snapshot} pmo={pmoEntry} />}
     {current && <section className="subproject-records"><Typography.Title level={4}>审批和撤回记录</Typography.Title><Table size="small" rowKey={row => `${String(row.time)}-${row.action}`} scroll={{ x: 620 }} dataSource={records} pagination={false} columns={[{ title: "时间", dataIndex: "time", render: value => formatDateTime(typeof value === "string" ? value : null) }, { title: "操作", dataIndex: "action" }, { title: "操作人", dataIndex: "actor", render: value => String(value || "—") }, { title: "原因", dataIndex: "reason", render: value => String(value || "—") }]} /></section>}
     <Modal title="撤回子项目立项申请" open={withdrawOpen} onCancel={() => setWithdrawOpen(false)} closable={!mutation.pending} mask={{ closable: !mutation.pending }} cancelButtonProps={{ disabled: mutation.pending }} okText="确认撤回" cancelText="取消" okButtonProps={{ danger: true, disabled: !reason.trim() || !current?.can_withdraw, loading: mutation.pending }} onOk={() => {
       if (!current?.can_withdraw || !reason.trim()) return;

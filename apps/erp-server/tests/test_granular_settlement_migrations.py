@@ -272,7 +272,20 @@ def test_upgrade_from_each_existing_branch_keeps_project_permissions_and_source_
             .objects.filter(permissions=group_config_permission)
             .exists()
         )
-        assert len(BUSINESS_CATALOG) == 113
+        assignment_permission = final_apps.get_model("auth", "Permission").objects.get(
+            codename="assign_application_pm", content_type__app_label="annotation"
+        )
+        assert (
+            not final_apps.get_model("iam", "PermissionScope")
+            .objects.filter(permission=assignment_permission)
+            .exists()
+        )
+        assert (
+            not final_apps.get_model("auth", "Group")
+            .objects.filter(permissions=assignment_permission)
+            .exists()
+        )
+        assert len(BUSINESS_CATALOG) == 114
         assert set(BUSINESS_CATALOG) == EXPECTED_BUSINESS_CODES
         assert {
             code for code, row in BUSINESS_CATALOG.items() if row.integration_status == "pending"

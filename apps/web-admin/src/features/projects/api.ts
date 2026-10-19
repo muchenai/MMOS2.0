@@ -76,6 +76,10 @@ export async function result<T>(
   return data;
 }
 export const api = {
+  pmoRequirements: (query: Query, signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/applications/pmo/requirements", { params: { query }, signal })),
+  pmoPmOptions: (query: Query, signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/applications/pmo/pm-options", { params: { query }, signal })),
+  createPmoApplication: (body: Schema["PmoApplicationCreate"]) => result(erpApi.POST("/api/v1/annotation-projects/applications/pmo", { body })),
+  directInitiateSubproject: (application_id: number, body: Schema["SubprojectAction"]) => result(erpApi.POST("/api/v1/annotation-projects/subprojects/applications/{application_id}/direct-initiate", { params: { path: { application_id } }, body })),
   subprojectParents: (query: Query, signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/subprojects/parent-options", { params: { query }, signal })),
   subprojectInheritance: (parent_id: number, signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/subprojects/parents/{parent_id}/inheritance", { params: { path: { parent_id } }, signal })),
   saveSubproject: (body: Schema["SubprojectDraftInput"]) => result(erpApi.POST("/api/v1/annotation-projects/subprojects/applications", { body })),

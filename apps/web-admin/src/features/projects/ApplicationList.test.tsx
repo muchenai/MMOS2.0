@@ -50,6 +50,23 @@ beforeEach(() => {
   )));
 });
 
+it("offers PMO initiation without claim permission and removes its dialog when permission is revoked", async () => {
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.includes("/pmo/") ? { count: 0, items: [] } : { count: 0, can_claim: false, items: [] })));
+  const view = render(<ApplicationList navigate={vi.fn()} canClaim={false} canPmoInitiate />);
+  fireEvent.click(screen.getByRole("button", { name: "PMO发起立项" }));
+  expect(await screen.findByRole("dialog", { name: "PMO发起立项" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "发起项目立项申请" })).not.toBeInTheDocument();
+  view.rerender(<ApplicationList navigate={vi.fn()} canClaim canPmoInitiate={false} />);
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+it("does not present claiming or an unlinked-account warning in the PMO initiation mode", async () => {
+  render(<ApplicationList navigate={vi.fn()} canClaim canPmoInitiate />);
+  await screen.findByText("开放需求");
+  expect(screen.queryByText("当前账号尚未关联有效内部人员，关联后才能发起申请。")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "查看并申请" })).not.toBeInTheDocument();
+});
+
 it("offers the three approved application stages", async () => {
   render(<ApplicationList navigate={vi.fn()} />);
 

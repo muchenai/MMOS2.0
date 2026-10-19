@@ -14,6 +14,7 @@ class PermissionDefinition:
 
 
 LEGACY_CATALOG = {
+    "annotation.assign_application_pm": ("PMO发起立项并指定PM", ["all"]),
     "annotation.request_quotation_amendment": ("申请修改报价", ["self", "all"]),
     "annotation.review_quotation_amendment": ("审核报价修改", ["all"]),
     "annotation.apply_quotation_amendment": ("直接修改报价", ["all"]),
@@ -41,6 +42,9 @@ LEGACY_CATALOG = {
 
 # Granular integration remains pending until owning business callers are migrated.
 BUSINESS_CATALOG = {
+    "annotation.assign_application_pm": PermissionDefinition(
+        "PMO发起立项并指定PM", "application", "assign_pm", ("all",), "integrated"
+    ),
     "annotation.create_subproject": PermissionDefinition(
         "创建子项目申请", "application", "create_subproject", ("self", "all"), "integrated"
     ),

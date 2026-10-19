@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Button, Descriptions, Form, Input, Modal, Popconfirm, Select, Space, Typography } from "antd";
 import { securityOptions } from "./fieldDefinitions";
 import { DateInput, ObjectDetailPage } from "@mmos/ui";
@@ -11,6 +11,7 @@ import { EnumTag } from "../../shared/presentation/EnumTag";
 import { CodeValue } from "../../shared/presentation/DataValue";
 import "./application-detail.css";
 import { SubprojectApplication } from "./SubprojectApplication";
+import { PmoPmSelect } from "./PmoPmSelect";
 
 type ApplicationFields = Omit<Schema["ApplicationUpdate"], "version">;
 
@@ -33,14 +34,21 @@ const personRoles = [
 
 export function ApplicationDetail({ id, navigate }: { id: number; navigate: (path: string) => void }) {
   const state = useResource(useCallback((signal: AbortSignal) => api.application(id, signal), [id]), { refreshOnPermissionsChanged: true });
+  if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
+  if (state.data.project_type === "SUBPROJECT") return <SubprojectApplication application={state.data} navigate={navigate} reload={state.reload} deny={state.deny} />;
+  return <OrdinaryApplicationDetail application={state.data} navigate={navigate} reload={state.reload} deny={state.deny} />;
+}
+
+function OrdinaryApplicationDetail({ application, navigate, reload, deny }: { application: Schema["InitiationApplicationOut"]; navigate: (path: string) => void; reload: () => void; deny: (error: Error) => void }) {
+  const id = application.id;
+  const state = { reload, deny };
+  const active = useRef(true);
+  useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   const loadPeople = useCallback((_kind: OptionKind, query: Query, signal: AbortSignal) => api.applicationPeople(id, query, signal), [id]);
   const mutation = useMutation(state.deny);
   const [form] = Form.useForm<ApplicationFields>();
   const [withdrawMode, setWithdrawMode] = useState<"ordinary" | "force" | null>(null);
   const [withdrawReason, setWithdrawReason] = useState("");
-  if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
-  const application = state.data;
-  if (application.project_type === "SUBPROJECT") return <SubprojectApplication application={application} navigate={navigate} reload={state.reload} deny={state.deny} />;
   const snapshot = application.snapshot as Record<string, unknown>;
   const editable = application.can_edit;
   const canConfirmWithdrawal = withdrawMode === "ordinary" ? application.can_withdraw
@@ -54,9 +62,12 @@ export function ApplicationDetail({ id, navigate }: { id: number; navigate: (pat
       field, snapshot[field] ?? (field === "project_name" ? snapshot.name : undefined),
     ]),
   ) as ApplicationFields;
-  const save = (values: ApplicationFields) =>
-    api.updateApplication(id, {
+  if (application.can_assign_pm) initialValues.pm_id = application.responsible_pm_id;
+  const save = ({ pm_id, ...values }: ApplicationFields) => {
+    if (!active.current) return Promise.reject(new Error("权限已变更，请重新加载申请"));
+    return api.updateApplication(id, {
       ...values,
+      ...(application.can_assign_pm ? { pm_id } : {}),
       security_level: values.security_level || "",
       customer_id: values.customer_id ?? null,
       start_date: values.start_date || null,
@@ -65,10 +76,13 @@ export function ApplicationDetail({ id, navigate }: { id: number; navigate: (pat
         .map(({ name }) => [name, values[name] ?? null])),
       version: application.version,
     });
+  };
   const submit = (direct = false) => {
     void (editable ? form.validateFields() : Promise.resolve(initialValues)).then((values) =>
       mutation.run(async () => {
         const saved = editable ? await save(values) : application;
+        if (!active.current) throw new Error("权限已变更，请重新加载申请");
+        if (direct ? !saved.can_direct_initiate : !saved.can_submit) return saved;
         try {
           return direct ? await api.directInitiate(id, saved.version) : await api.submitApplication(id, saved.version);
         } catch (error) {
@@ -85,7 +99,7 @@ export function ApplicationDetail({ id, navigate }: { id: number; navigate: (pat
       actions={<Space wrap>
         <Button onClick={() => navigate("/applications")}>返回立项申请</Button>
         {application.can_direct_initiate && <Popconfirm title="确认直接立项？" description="按当前申请资料创建项目，记录本次直接立项依据。" onConfirm={() => submit(true)} okText="确认立项" cancelText="取消"><Button type="primary" loading={mutation.pending}>确认立项</Button></Popconfirm>}
-        {application.can_submit && <Button type={application.can_direct_initiate ? "default" : "primary"} loading={mutation.pending} onClick={() => submit()}>提交审核</Button>}
+        {application.initiation_entry !== "PMO" && application.can_submit && <Button type={application.can_direct_initiate ? "default" : "primary"} loading={mutation.pending} onClick={() => submit()}>提交审核</Button>}
         {application.can_convert_to_direct && <Popconfirm title="转为直接立项？" description="将取消当前审核待办，并按已提交资料直接创建项目。" onConfirm={() => mutation.run(() => api.directInitiate(id, application.version), changed)} okText="确认转换" cancelText="取消"><Button type="primary" loading={mutation.pending}>转为直接立项</Button></Popconfirm>}
         {(application.can_approve || application.can_return) && application.todo_id && <Button onClick={() => navigate(`/todos/${application.todo_id}`)}>前往待办处理</Button>}
         {application.can_withdraw && <Button danger disabled={mutation.pending} onClick={() => openWithdrawal("ordinary")}>撤回申请</Button>}
@@ -110,6 +124,7 @@ export function ApplicationDetail({ id, navigate }: { id: number; navigate: (pat
         { key: "project", label: "项目编号", children: application.project_code ? <CodeValue value={application.project_code} /> : "立项后自动生成" },
         { key: "project-id", label: "项目 ID", children: application.project_id ?? "立项后自动生成" },
         { key: "pm", label: "PM", children: String(snapshot.pm_name ?? "姓名未维护") },
+        { key: "initiator", label: "发起人", children: application.initiator_name || "—" },
         { key: "project-status", label: "项目状态", children: application.project_status ? <EnumTag domain="project" value={application.project_status} /> : <Typography.Text type="secondary">立项申请中</Typography.Text> },
       ]} />
       {typeof application.review?.reason === "string" && application.review.reason &&
@@ -128,6 +143,7 @@ export function ApplicationDetail({ id, navigate }: { id: number; navigate: (pat
         disabled={!editable || mutation.pending}
       >
         <div className="application-fields-grid">
+          {editable && application.can_assign_pm && <Form.Item name="pm_id" label="项目 PM" rules={[{ required: true, message: "请选择项目 PM" }]}><PmoPmSelect initialLabel={String(snapshot.pm_name ?? "")} disabled={mutation.pending} /></Form.Item>}
           {textFields.slice(0, 2).map(({ name, label, required }) => (
             <Form.Item key={name} name={name} label={label} rules={required ? [{ required: true, whitespace: true, message: `请填写${label}` }] : undefined}><Input /></Form.Item>
           ))}

@@ -35,6 +35,7 @@ from .use_cases.applications import (
     application_people_options,
     applications,
     claim_requirement,
+    create_pmo_application,
     direct_initiate_application,
     force_withdraw_application,
     review_application,
@@ -74,6 +75,7 @@ from .use_cases.monthly_attendance import (
     submit_monthly_attendance,
 )
 from .use_cases.overview import project_overview, project_overview_summary
+from .use_cases.pmo_initiation import pmo_pm_options, pmo_requirement_options
 from .use_cases.preflight import permission_conversion_blockers, project_v1_preflight
 from .use_cases.project_group_events import (
     authorize_project_group_read,
@@ -114,6 +116,7 @@ from .use_cases.settlements import (
 )
 from .use_cases.subproject_applications import save_subproject_application
 from .use_cases.subproject_reviews import (
+    direct_initiate_subproject_application,
     review_subproject_application,
     submit_subproject_application,
     withdraw_subproject_application,
@@ -189,6 +192,10 @@ __all__ = [
     "acceptance_void",
     "permission_conversion_blockers",
     "capabilities",
+    "create_pmo_application",
+    "pmo_pm_options",
+    "pmo_requirement_options",
+    "direct_initiate_subproject_application",
     "customers",
     "options",
     "requirement_detail",

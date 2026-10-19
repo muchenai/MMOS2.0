@@ -187,11 +187,12 @@ PROJECT_CODES = {VIEW, CHANGE, MANAGE, DIRECT, *FINANCIAL_MAPPINGS, *RETAINED_PR
 # This version certifies the implemented legacy mappings AND domain comparisons,
 # independently of the runtime callers' catalogue integration status. Extend only
 # when both conversion paths really cover the additional operations.
-CONVERTER_COVERAGE_VERSION = "project-groups-manual-grants.v8"
+CONVERTER_COVERAGE_VERSION = "pmo-initiation-manual-grants.v9"
 # 公司维护没有对应旧权限，必须独立授予，禁止加入旧管理权限扩展。
 MANUAL_ONLY_OPERATIONS = (
     frozenset(
         {
+            "annotation.assign_application_pm",
             "annotation.create_subproject",
             "integration.configure_project_groups",
             "annotation.view_monthly_attendance",
