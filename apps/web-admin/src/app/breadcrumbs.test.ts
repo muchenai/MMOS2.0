@@ -28,6 +28,12 @@ it("preserves the requirement parent for direct section links", () => {
   ]);
 });
 
+it.each([['onboarding', '入职'], ['probation', '转正'], ['transfer', '调岗'], ['resignation', '离职']])('places the %s approval section below the approval workspace', (path, label) => {
+  expect(buildBreadcrumbs(`/hr-approvals/${path}`, 'MMOS', [{ key: '/hr-approvals', label: '人事审批', children: [{ key: `/hr-approvals/${path}`, label }] }])).toEqual([
+    { label: 'MMOS', href: '/' }, { label: '人事审批', href: '/hr-approvals' }, { label },
+  ]);
+});
+
 it("labels the standalone quotation form and links back to quotation management", () => {
   expect(buildBreadcrumbs("/quotations/12/edit", "MMOS", [{ key: "/quotations", label: "报价管理" }])).toEqual([
     { label: "MMOS", href: "/" }, { label: "报价管理", href: "/quotations" }, { label: "项目报价" },
