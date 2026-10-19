@@ -245,7 +245,7 @@ def execute_output_sync(job_id):
                 from .output_normalization import RowError, work_date
 
                 try:
-                    day = work_date(row.values.get("日期"))
+                    day = work_date(row.values.get("日期"), source_kind=kind)
                 except RowError:
                     day = None
                 if day is None or current.date_from <= day <= current.date_to:

@@ -1,0 +1,5 @@
+# Targeted release over the currently deployed runtime. Build context:
+# apps/erp-server/src/modules/annotation/use_cases
+FROM mmos-public-backend:20261016
+
+COPY output_normalization.py output_sync.py /app/src/modules/annotation/use_cases/

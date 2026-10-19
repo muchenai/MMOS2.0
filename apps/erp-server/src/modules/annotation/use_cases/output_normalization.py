@@ -8,6 +8,8 @@ from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from zoneinfo import ZoneInfo
 
+from openpyxl.utils.datetime import from_excel
+
 from modules.hr.models import Person
 from modules.integration import services as integration
 
@@ -61,11 +63,28 @@ def digest(value):
     ).hexdigest()
 
 
-def work_date(value):
+def work_date(value, *, source_kind):
     if isinstance(value, datetime):
         return value.astimezone(ZoneInfo("Asia/Shanghai")).date() if value.tzinfo else value.date()
     if isinstance(value, date):
         return value
+    if source_kind in {"SHEETS", "FILE"} and (
+        isinstance(value, (int, float, Decimal))
+        and not isinstance(value, bool)
+        or isinstance(value, str)
+        and re.fullmatch(r"[+-]?\d+(?:\.\d+)?", value.strip())
+    ):
+        # Sheets/Excel use serial days; Base dates use Unix milliseconds.
+        try:
+            serial = float(value)
+            if serial < 1:
+                raise ValueError
+            parsed = from_excel(serial)
+            if not isinstance(parsed, datetime):
+                raise ValueError
+            return parsed.date()
+        except (ValueError, OverflowError, TypeError):
+            raise RowError("invalid_date") from None
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         try:
             return datetime.fromtimestamp(value / 1000, ZoneInfo("Asia/Shanghai")).date()
@@ -88,11 +107,11 @@ def work_date(value):
         raise RowError("invalid_date") from None
 
 
-def normalize_identity(project, row, *, old=None):
+def normalize_identity(project, row, *, source_kind, old=None):
     raw = {k: json_value(v) for k, v in row.values.items() if k in integration.OUTPUT_COLUMNS}
     merged = {**(old.raw_fields if old else {}), **raw}
     canonical = {k: v for k, v in merged.items() if k in integration.OUTPUT_COLUMNS}
-    day = work_date(canonical.get("日期"))
+    day = work_date(canonical.get("日期"), source_kind=source_kind)
     identifier = text(canonical.get("项目标识"))
     if identifier and identifier not in {str(project.pk), project.project_code}:
         raise RowError("project_mismatch")
@@ -161,9 +180,11 @@ def normalize_identity(project, row, *, old=None):
     return fields, canonical
 
 
-def normalize(project, row, *, old=None, identity=None):
+def normalize(project, row, *, source_kind, old=None, identity=None):
     fields, canonical = (
-        identity if identity is not None else normalize_identity(project, row, old=old)
+        identity
+        if identity is not None
+        else normalize_identity(project, row, source_kind=source_kind, old=old)
     )
     fields = dict(fields)
     fields["confirmation_status"] = text(canonical.get("确认状态"))
@@ -226,7 +247,7 @@ def prepare(project, snapshot, kind, existing):
             if kind == "BASE" and not row.record_key:
                 raise RowError("missing_record_key")
             old = existing.get(row.record_key) if kind == "BASE" else None
-            identity = normalize_identity(project, row, old=old)
+            identity = normalize_identity(project, row, source_kind=kind, old=old)
             fields, _ = identity
             key = row.record_key if kind == "BASE" else fields["business_key"]
             result.append((index, row, key, identity))
@@ -241,7 +262,7 @@ def prepare(project, snapshot, kind, existing):
             errors.append((index, row, "duplicate_business_key"))
         else:
             try:
-                fields = normalize(project, row, identity=identity)
+                fields = normalize(project, row, source_kind=kind, identity=identity)
                 valid.append((index, row, key, fields))
             except RowError as error:
                 errors.append((index, row, str(error)))
@@ -252,7 +273,7 @@ def error_record_key(project, row, kind):
     if kind == "BASE":
         return row.record_key
     try:
-        fields, _ = normalize_identity(project, row)
+        fields, _ = normalize_identity(project, row, source_kind=kind)
         return fields["business_key"]
     except RowError:
         return ""

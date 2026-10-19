@@ -12,6 +12,53 @@ def test_sync_public_service_exists():
     assert callable(getattr(services, "execute_output_sync", None))
 
 
+@pytest.mark.parametrize("value", [46305, 46305.75, "46305", "46305.75", Decimal("46305")])
+def test_sheet_serial_date_imports_fact_inside_requested_window(sync_fixture, value):
+    f = sync_fixture
+    job = f.sync([f.row(日期=value)])
+    assert job.status == "SUCCEEDED" and job.processed_count == 1
+    assert job.updated_count == 1
+    assert models.ProjectOutputFact.objects.get().work_date.isoformat() == "2026-10-10"
+
+
+def test_sheet_serial_date_keeps_invalid_row_in_requested_error_window(sync_fixture):
+    f = sync_fixture
+    job = f.sync([f.row(日期=46305, 产出量="bad")])
+    assert job.status == "FAILED" and job.error_count == 1
+    assert models.ProjectOutputError.objects.get().code == "invalid_number"
+
+
+def test_sheet_serial_and_iso_dates_share_duplicate_business_identity(sync_fixture):
+    f = sync_fixture
+    job = f.sync([f.row(日期=46305), f.row(日期="2026-10-10")])
+    assert job.status == "FAILED" and job.error_count == 2
+    assert not models.ProjectOutputFact.objects.exists()
+    assert set(job.row_errors.values_list("code", flat=True)) == {"duplicate_business_key"}
+
+
+@pytest.mark.parametrize("value", [0, -1, "NaN", "Infinity", 1e30])
+def test_invalid_sheet_serial_dates_are_reported(sync_fixture, value):
+    f = sync_fixture
+    job = f.sync([f.row(日期=value)])
+    assert job.status == "FAILED" and job.error_count == 1
+    assert models.ProjectOutputError.objects.get().code == "invalid_date"
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf")])
+def test_nonfinite_sheet_serial_date_is_rejected(value):
+    from modules.annotation.use_cases.output_normalization import RowError, work_date
+
+    with pytest.raises(RowError, match="invalid_date"):
+        work_date(value, source_kind="SHEETS")
+
+
+@pytest.mark.parametrize("value,want", [(0, "1970-01-01"), (1791572400000, "2026-10-10")])
+def test_base_numeric_dates_remain_millisecond_timestamps(value, want):
+    from modules.annotation.use_cases.output_normalization import work_date
+
+    assert work_date(value, source_kind="BASE").isoformat() == want
+
+
 @pytest.mark.parametrize("value", ["2026/10/10", "2026.10.10", "2026-10-10 12:30:00"])
 def test_unambiguous_year_first_formatted_source_dates(sync_fixture, value):
     f = sync_fixture
