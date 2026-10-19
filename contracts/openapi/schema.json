@@ -10683,6 +10683,285 @@
         "title": "PersonInput",
         "type": "object"
       },
+      "PersonLinkBatchOut": {
+        "properties": {
+          "company_id": {
+            "title": "Company Id",
+            "type": "integer"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "error_code": {
+            "title": "Error Code",
+            "type": "string"
+          },
+          "expires_at": {
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "profiles": {
+            "items": {
+              "enum": [
+                "login",
+                "hr"
+              ],
+              "type": "string"
+            },
+            "title": "Profiles",
+            "type": "array"
+          },
+          "selected_item_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Selected Item Ids",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "READING",
+              "READY",
+              "CONFIRMED",
+              "RUNNING",
+              "SUCCEEDED",
+              "PARTIAL",
+              "FAILED",
+              "EXPIRED"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "company_id",
+          "profiles",
+          "status",
+          "version",
+          "expires_at",
+          "error_code",
+          "count",
+          "selected_item_ids"
+        ],
+        "title": "PersonLinkBatchOut",
+        "type": "object"
+      },
+      "PersonLinkCandidateOut": {
+        "properties": {
+          "app_id": {
+            "title": "App Id",
+            "type": "string"
+          },
+          "department_labels": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Department Labels",
+            "type": "array"
+          },
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "open_id": {
+            "title": "Open Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "INACTIVE"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "tenant_key": {
+            "title": "Tenant Key",
+            "type": "string"
+          },
+          "union_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Union Id"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "employee_no",
+          "user_id",
+          "open_id",
+          "app_id",
+          "tenant_key",
+          "department_labels",
+          "status"
+        ],
+        "title": "PersonLinkCandidateOut",
+        "type": "object"
+      },
+      "PersonLinkConfirmInput": {
+        "additionalProperties": false,
+        "properties": {
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^\\S+$",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "item_ids": {
+            "items": {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Item Ids",
+            "type": "array"
+          },
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "item_ids",
+          "idempotency_key"
+        ],
+        "title": "PersonLinkConfirmInput",
+        "type": "object"
+      },
+      "PersonLinkHistoryItemOut": {
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/PersonLinkHistorySummaryOut"
+          }
+        },
+        "required": [
+          "id",
+          "action",
+          "summary",
+          "created_at"
+        ],
+        "title": "PersonLinkHistoryItemOut",
+        "type": "object"
+      },
+      "PersonLinkHistoryOut": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PersonLinkHistoryItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "items"
+        ],
+        "title": "PersonLinkHistoryOut",
+        "type": "object"
+      },
+      "PersonLinkHistorySummaryOut": {
+        "properties": {
+          "batch": {
+            "title": "Batch",
+            "type": "integer"
+          },
+          "config": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Config",
+            "type": "array"
+          },
+          "error_code": {
+            "title": "Error Code",
+            "type": "string"
+          },
+          "item": {
+            "title": "Item",
+            "type": "integer"
+          },
+          "person": {
+            "title": "Person",
+            "type": "integer"
+          },
+          "profile": {
+            "items": {
+              "enum": [
+                "login",
+                "hr"
+              ],
+              "type": "string"
+            },
+            "title": "Profile",
+            "type": "array"
+          },
+          "result": {
+            "title": "Result",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "batch",
+          "item",
+          "person",
+          "profile",
+          "config",
+          "version",
+          "result",
+          "error_code"
+        ],
+        "title": "PersonLinkHistorySummaryOut",
+        "type": "object"
+      },
       "PersonLinkInput": {
         "additionalProperties": false,
         "properties": {
@@ -10702,6 +10981,109 @@
           "person_id"
         ],
         "title": "PersonLinkInput",
+        "type": "object"
+      },
+      "PersonLinkItemOut": {
+        "properties": {
+          "checked_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
+          },
+          "classification": {
+            "enum": [
+              "READY",
+              "UNCHANGED",
+              "BLOCKED"
+            ],
+            "title": "Classification",
+            "type": "string"
+          },
+          "display_refresh_status": {
+            "enum": [
+              "NOT_REQUESTED",
+              "PENDING",
+              "SUCCEEDED",
+              "FAILED"
+            ],
+            "title": "Display Refresh Status",
+            "type": "string"
+          },
+          "error_code": {
+            "title": "Error Code",
+            "type": "string"
+          },
+          "execution_status": {
+            "enum": [
+              "PENDING",
+              "RUNNING",
+              "APPLIED",
+              "UNCHANGED",
+              "FAILED"
+            ],
+            "title": "Execution Status",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "profiles": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/PersonLinkProfileResultOut"
+            },
+            "propertyNames": {
+              "enum": [
+                "login",
+                "hr"
+              ]
+            },
+            "title": "Profiles",
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "person_id",
+          "classification",
+          "error_code",
+          "profiles",
+          "execution_status",
+          "checked_at",
+          "display_refresh_status"
+        ],
+        "title": "PersonLinkItemOut",
+        "type": "object"
+      },
+      "PersonLinkItemsOut": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PersonLinkItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "items"
+        ],
+        "title": "PersonLinkItemsOut",
         "type": "object"
       },
       "PersonLinkOption": {
@@ -10741,6 +11123,377 @@
           "items"
         ],
         "title": "PersonLinkOptions",
+        "type": "object"
+      },
+      "PersonLinkPageQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "default": 20,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          }
+        },
+        "title": "PersonLinkPageQuery",
+        "type": "object"
+      },
+      "PersonLinkPeopleOut": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PersonLinkPersonOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "items"
+        ],
+        "title": "PersonLinkPeopleOut",
+        "type": "object"
+      },
+      "PersonLinkPeopleQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "hr_state": {
+            "anyOf": [
+              {
+                "enum": [
+                  "UNLINKED",
+                  "LINKED",
+                  "REVIEW_REQUIRED",
+                  "CONFIG_UNAVAILABLE"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "",
+                "type": "string"
+              }
+            ],
+            "default": "",
+            "title": "Hr State"
+          },
+          "limit": {
+            "default": 20,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "login_state": {
+            "anyOf": [
+              {
+                "enum": [
+                  "UNLINKED",
+                  "LINKED",
+                  "REVIEW_REQUIRED",
+                  "CONFIG_UNAVAILABLE"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "",
+                "type": "string"
+              }
+            ],
+            "default": "",
+            "title": "Login State"
+          },
+          "offset": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "q": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Q",
+            "type": "string"
+          }
+        },
+        "title": "PersonLinkPeopleQuery",
+        "type": "object"
+      },
+      "PersonLinkPersonOut": {
+        "properties": {
+          "can_confirm": {
+            "title": "Can Confirm",
+            "type": "boolean"
+          },
+          "can_preview": {
+            "title": "Can Preview",
+            "type": "boolean"
+          },
+          "company_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Id"
+          },
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "links": {
+            "$ref": "#/components/schemas/PersonLinkProfilesOut"
+          },
+          "login_access": {
+            "enum": [
+              "NOT_PROVISIONED",
+              "ENABLED",
+              "DISABLED",
+              "CONFLICT",
+              "RESTRICTED"
+            ],
+            "title": "Login Access",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "person_id",
+          "name",
+          "employee_no",
+          "company_id",
+          "links",
+          "login_access",
+          "can_preview",
+          "can_confirm"
+        ],
+        "title": "PersonLinkPersonOut",
+        "type": "object"
+      },
+      "PersonLinkPreviewInput": {
+        "additionalProperties": false,
+        "properties": {
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^\\S+$",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "person_ids": {
+            "items": {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Person Ids",
+            "type": "array"
+          },
+          "profiles": {
+            "items": {
+              "enum": [
+                "login",
+                "hr"
+              ],
+              "type": "string"
+            },
+            "maxItems": 2,
+            "minItems": 1,
+            "title": "Profiles",
+            "type": "array"
+          }
+        },
+        "required": [
+          "person_ids",
+          "profiles",
+          "idempotency_key"
+        ],
+        "title": "PersonLinkPreviewInput",
+        "type": "object"
+      },
+      "PersonLinkProfileResultOut": {
+        "properties": {
+          "candidate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonLinkCandidateOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
+          },
+          "classification": {
+            "enum": [
+              "READY",
+              "UNCHANGED",
+              "BLOCKED"
+            ],
+            "title": "Classification",
+            "type": "string"
+          },
+          "error_code": {
+            "title": "Error Code",
+            "type": "string"
+          },
+          "retryable": {
+            "default": false,
+            "title": "Retryable",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "classification",
+          "error_code"
+        ],
+        "title": "PersonLinkProfileResultOut",
+        "type": "object"
+      },
+      "PersonLinkProfilesOut": {
+        "properties": {
+          "hr": {
+            "$ref": "#/components/schemas/PersonLinkStateOut"
+          },
+          "login": {
+            "$ref": "#/components/schemas/PersonLinkStateOut"
+          }
+        },
+        "required": [
+          "login",
+          "hr"
+        ],
+        "title": "PersonLinkProfilesOut",
+        "type": "object"
+      },
+      "PersonLinkStateOut": {
+        "properties": {
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "UNLINKED",
+              "LINKED",
+              "REVIEW_REQUIRED",
+              "CONFIG_UNAVAILABLE"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "technical": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonLinkTechnicalOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "verified_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verified At"
+          }
+        },
+        "required": [
+          "state",
+          "verified_at",
+          "reason"
+        ],
+        "title": "PersonLinkStateOut",
+        "type": "object"
+      },
+      "PersonLinkTechnicalOut": {
+        "properties": {
+          "app_id": {
+            "title": "App Id",
+            "type": "string"
+          },
+          "mapping_id": {
+            "title": "Mapping Id",
+            "type": "integer"
+          },
+          "open_id": {
+            "title": "Open Id",
+            "type": "string"
+          },
+          "union_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Union Id"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "mapping_id",
+          "app_id",
+          "open_id",
+          "user_id",
+          "union_id",
+          "version"
+        ],
+        "title": "PersonLinkTechnicalOut",
         "type": "object"
       },
       "PersonMappingInput": {
@@ -39897,6 +40650,764 @@
           }
         ],
         "summary": "Preflight Directory Import",
+        "tags": [
+          "integration"
+        ]
+      }
+    },
+    "/api/v1/integrations/feishu/person-links/people": {
+      "get": {
+        "operationId": "modules_integration_person_link_api_person_link_people",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 128,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "login_state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "UNLINKED",
+                    "LINKED",
+                    "REVIEW_REQUIRED",
+                    "CONFIG_UNAVAILABLE"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "const": "",
+                  "type": "string"
+                }
+              ],
+              "default": "",
+              "title": "Login State"
+            }
+          },
+          {
+            "in": "query",
+            "name": "hr_state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "UNLINKED",
+                    "LINKED",
+                    "REVIEW_REQUIRED",
+                    "CONFIG_UNAVAILABLE"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "const": "",
+                  "type": "string"
+                }
+              ],
+              "default": "",
+              "title": "Hr State"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonLinkPeopleOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Person Link People",
+        "tags": [
+          "integration"
+        ]
+      }
+    },
+    "/api/v1/integrations/feishu/person-links/people/{person_id}": {
+      "get": {
+        "operationId": "modules_integration_person_link_api_person_link_status",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "title": "Person Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonLinkPersonOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Person Link Status",
+        "tags": [
+          "integration"
+        ]
+      }
+    },
+    "/api/v1/integrations/feishu/person-links/people/{person_id}/history": {
+      "get": {
+        "operationId": "modules_integration_person_link_api_person_link_history",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "title": "Person Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonLinkHistoryOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Person Link History",
+        "tags": [
+          "integration"
+        ]
+      }
+    },
+    "/api/v1/integrations/feishu/person-links/previews": {
+      "post": {
+        "operationId": "modules_integration_person_link_api_create_person_link_preview",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonLinkPreviewInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonLinkBatchOut"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Create Person Link Preview",
+        "tags": [
+          "integration"
+        ]
+      }
+    },
+    "/api/v1/integrations/feishu/person-links/previews/{batch_id}": {
+      "get": {
+        "operationId": "modules_integration_person_link_api_person_link_preview_detail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "title": "Batch Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonLinkBatchOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Person Link Preview Detail",
+        "tags": [
+          "integration"
+        ]
+      }
+    },
+    "/api/v1/integrations/feishu/person-links/previews/{batch_id}/confirm": {
+      "post": {
+        "operationId": "modules_integration_person_link_api_confirm_person_link_preview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "title": "Batch Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonLinkConfirmInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonLinkBatchOut"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Confirm Person Link Preview",
+        "tags": [
+          "integration"
+        ]
+      }
+    },
+    "/api/v1/integrations/feishu/person-links/previews/{batch_id}/items": {
+      "get": {
+        "operationId": "modules_integration_person_link_api_person_link_preview_items",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "title": "Batch Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonLinkItemsOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Person Link Preview Items",
         "tags": [
           "integration"
         ]

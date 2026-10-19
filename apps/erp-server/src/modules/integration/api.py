@@ -33,6 +33,7 @@ from .dto.directory_review import (
 )
 from .dto.sync_configuration import SyncConfigurationOut
 from .file_api import router as file_router
+from .person_link_api import router as person_link_router
 from .project_group_api import router as project_group_router
 
 router = Router(tags=["integration"])
@@ -40,6 +41,7 @@ router.add_router("project-groups", project_group_router)
 router.add_router("feishu/approvals", approval_display_router)
 router.add_router("files", file_router)
 router.add_router("feishu/configs", approval_mapping_router)
+router.add_router("feishu/person-links", person_link_router)
 
 
 @router.get("feishu/configs", response={200: list[SyncConfigurationOut], **ERRORS})

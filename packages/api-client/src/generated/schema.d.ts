@@ -2961,6 +2961,125 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integrations/feishu/person-links/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Person Link People */
+        get: operations["modules_integration_person_link_api_person_link_people"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/feishu/person-links/people/{person_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Person Link Status */
+        get: operations["modules_integration_person_link_api_person_link_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/feishu/person-links/people/{person_id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Person Link History */
+        get: operations["modules_integration_person_link_api_person_link_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/feishu/person-links/previews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Person Link Preview */
+        post: operations["modules_integration_person_link_api_create_person_link_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/feishu/person-links/previews/{batch_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Person Link Preview Detail */
+        get: operations["modules_integration_person_link_api_person_link_preview_detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/feishu/person-links/previews/{batch_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm Person Link Preview */
+        post: operations["modules_integration_person_link_api_confirm_person_link_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/feishu/person-links/previews/{batch_id}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Person Link Preview Items */
+        get: operations["modules_integration_person_link_api_person_link_preview_items"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations/files": {
         parameters: {
             query?: never;
@@ -7012,12 +7131,142 @@ export interface components {
              */
             status: "ACTIVE" | "INACTIVE";
         };
+        /** PersonLinkBatchOut */
+        PersonLinkBatchOut: {
+            /** Company Id */
+            company_id: number;
+            /** Count */
+            count: number;
+            /** Error Code */
+            error_code: string;
+            /** Expires At */
+            expires_at: string;
+            /** Id */
+            id: number;
+            /** Profiles */
+            profiles: ("login" | "hr")[];
+            /** Selected Item Ids */
+            selected_item_ids: number[];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "READING" | "READY" | "CONFIRMED" | "RUNNING" | "SUCCEEDED" | "PARTIAL" | "FAILED" | "EXPIRED";
+            /** Version */
+            version: number;
+        };
+        /** PersonLinkCandidateOut */
+        PersonLinkCandidateOut: {
+            /** App Id */
+            app_id: string;
+            /** Department Labels */
+            department_labels: string[];
+            /** Employee No */
+            employee_no: string;
+            /** Name */
+            name: string;
+            /** Open Id */
+            open_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ACTIVE" | "INACTIVE";
+            /** Tenant Key */
+            tenant_key: string;
+            /** Union Id */
+            union_id?: string | null;
+            /** User Id */
+            user_id: string;
+        };
+        /** PersonLinkConfirmInput */
+        PersonLinkConfirmInput: {
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Item Ids */
+            item_ids: number[];
+            /** Version */
+            version: number;
+        };
+        /** PersonLinkHistoryItemOut */
+        PersonLinkHistoryItemOut: {
+            /** Action */
+            action: string;
+            /** Created At */
+            created_at: string;
+            /** Id */
+            id: number;
+            summary: components["schemas"]["PersonLinkHistorySummaryOut"];
+        };
+        /** PersonLinkHistoryOut */
+        PersonLinkHistoryOut: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["PersonLinkHistoryItemOut"][];
+        };
+        /** PersonLinkHistorySummaryOut */
+        PersonLinkHistorySummaryOut: {
+            /** Batch */
+            batch: number;
+            /** Config */
+            config: number[];
+            /** Error Code */
+            error_code: string;
+            /** Item */
+            item: number;
+            /** Person */
+            person: number;
+            /** Profile */
+            profile: ("login" | "hr")[];
+            /** Result */
+            result: string;
+            /** Version */
+            version: number;
+        };
         /** PersonLinkInput */
         PersonLinkInput: {
             /** Person Id */
             person_id: number;
             /** User Id */
             user_id: number;
+        };
+        /** PersonLinkItemOut */
+        PersonLinkItemOut: {
+            /** Checked At */
+            checked_at: string | null;
+            /**
+             * Classification
+             * @enum {string}
+             */
+            classification: "READY" | "UNCHANGED" | "BLOCKED";
+            /**
+             * Display Refresh Status
+             * @enum {string}
+             */
+            display_refresh_status: "NOT_REQUESTED" | "PENDING" | "SUCCEEDED" | "FAILED";
+            /** Error Code */
+            error_code: string;
+            /**
+             * Execution Status
+             * @enum {string}
+             */
+            execution_status: "PENDING" | "RUNNING" | "APPLIED" | "UNCHANGED" | "FAILED";
+            /** Id */
+            id: number;
+            /** Person Id */
+            person_id: number;
+            /** Profiles */
+            profiles: {
+                [key: string]: components["schemas"]["PersonLinkProfileResultOut"];
+            };
+        };
+        /** PersonLinkItemsOut */
+        PersonLinkItemsOut: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["PersonLinkItemOut"][];
         };
         /** PersonLinkOption */
         PersonLinkOption: {
@@ -7032,6 +7281,135 @@ export interface components {
             count: number;
             /** Items */
             items: components["schemas"]["PersonLinkOption"][];
+        };
+        /** PersonLinkPageQuery */
+        PersonLinkPageQuery: {
+            /**
+             * Limit
+             * @default 20
+             */
+            limit: number;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+        };
+        /** PersonLinkPeopleOut */
+        PersonLinkPeopleOut: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["PersonLinkPersonOut"][];
+        };
+        /** PersonLinkPeopleQuery */
+        PersonLinkPeopleQuery: {
+            /**
+             * Hr State
+             * @default
+             */
+            hr_state: ("UNLINKED" | "LINKED" | "REVIEW_REQUIRED" | "CONFIG_UNAVAILABLE") | "";
+            /**
+             * Limit
+             * @default 20
+             */
+            limit: number;
+            /**
+             * Login State
+             * @default
+             */
+            login_state: ("UNLINKED" | "LINKED" | "REVIEW_REQUIRED" | "CONFIG_UNAVAILABLE") | "";
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+            /**
+             * Q
+             * @default
+             */
+            q: string;
+        };
+        /** PersonLinkPersonOut */
+        PersonLinkPersonOut: {
+            /** Can Confirm */
+            can_confirm: boolean;
+            /** Can Preview */
+            can_preview: boolean;
+            /** Company Id */
+            company_id: number | null;
+            /** Employee No */
+            employee_no: string;
+            links: components["schemas"]["PersonLinkProfilesOut"];
+            /**
+             * Login Access
+             * @enum {string}
+             */
+            login_access: "NOT_PROVISIONED" | "ENABLED" | "DISABLED" | "CONFLICT" | "RESTRICTED";
+            /** Name */
+            name: string;
+            /** Person Id */
+            person_id: number;
+        };
+        /** PersonLinkPreviewInput */
+        PersonLinkPreviewInput: {
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Person Ids */
+            person_ids: number[];
+            /** Profiles */
+            profiles: ("login" | "hr")[];
+        };
+        /** PersonLinkProfileResultOut */
+        PersonLinkProfileResultOut: {
+            candidate?: components["schemas"]["PersonLinkCandidateOut"] | null;
+            /** Checked At */
+            checked_at?: string | null;
+            /**
+             * Classification
+             * @enum {string}
+             */
+            classification: "READY" | "UNCHANGED" | "BLOCKED";
+            /** Error Code */
+            error_code: string;
+            /**
+             * Retryable
+             * @default false
+             */
+            retryable: boolean;
+        };
+        /** PersonLinkProfilesOut */
+        PersonLinkProfilesOut: {
+            hr: components["schemas"]["PersonLinkStateOut"];
+            login: components["schemas"]["PersonLinkStateOut"];
+        };
+        /** PersonLinkStateOut */
+        PersonLinkStateOut: {
+            /** Reason */
+            reason: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "UNLINKED" | "LINKED" | "REVIEW_REQUIRED" | "CONFIG_UNAVAILABLE";
+            technical?: components["schemas"]["PersonLinkTechnicalOut"] | null;
+            /** Verified At */
+            verified_at: string | null;
+        };
+        /** PersonLinkTechnicalOut */
+        PersonLinkTechnicalOut: {
+            /** App Id */
+            app_id: string;
+            /** Mapping Id */
+            mapping_id: number;
+            /** Open Id */
+            open_id: string;
+            /** Union Id */
+            union_id: string | null;
+            /** User Id */
+            user_id: string | null;
+            /** Version */
+            version: number;
         };
         /** PersonMappingInput */
         PersonMappingInput: {
@@ -23382,6 +23760,509 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DirectoryPreflightOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_integration_person_link_api_person_link_people: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+                q?: string;
+                login_state?: ("UNLINKED" | "LINKED" | "REVIEW_REQUIRED" | "CONFIG_UNAVAILABLE") | "";
+                hr_state?: ("UNLINKED" | "LINKED" | "REVIEW_REQUIRED" | "CONFIG_UNAVAILABLE") | "";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonLinkPeopleOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_integration_person_link_api_person_link_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonLinkPersonOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_integration_person_link_api_person_link_history: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonLinkHistoryOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_integration_person_link_api_create_person_link_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonLinkPreviewInput"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonLinkBatchOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_integration_person_link_api_person_link_preview_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonLinkBatchOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_integration_person_link_api_confirm_person_link_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonLinkConfirmInput"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonLinkBatchOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_integration_person_link_api_person_link_preview_items: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                batch_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonLinkItemsOut"];
                 };
             };
             /** @description Unauthorized */

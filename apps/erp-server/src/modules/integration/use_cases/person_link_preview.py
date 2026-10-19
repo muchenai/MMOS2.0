@@ -129,6 +129,7 @@ def _batch_data(batch):
         expires_at=batch.expires_at.isoformat(),
         error_code=batch.error_code,
         count=batch.items.count(),
+        selected_item_ids=list(batch.execution_context.get("item_ids", [])),
     )
 
 
