@@ -1,0 +1,39 @@
+# Targeted release over the currently deployed runtime.
+# Patch the deployed files so newer workspace features cannot enter this image.
+FROM mmos-public-backend:20261019-output-dates
+
+RUN python - <<'PY'
+from pathlib import Path
+
+root = Path("/app/src/modules/annotation/use_cases")
+changes = {
+    "applications.py": [
+        (
+            "from .project_group_events import capture_group_submission, emit_ordinary_group_event\n",
+            "from .project_group_events import capture_group_submission, emit_ordinary_group_event\n"
+            "from .project_names import validate_project_name\n",
+        ),
+        (
+            "    if not has_approver(application):\n",
+            '    validate_project_name(application.snapshot["project_name"])\n'
+            "    if not has_approver(application):\n",
+        ),
+    ],
+    "subproject_reviews.py": [
+        (
+            "    quote = _quote(row)\n    if not has_approver(row):\n",
+            '    validate_project_name(row.snapshot["project_name"])\n'
+            "    quote = _quote(row)\n    if not has_approver(row):\n",
+        ),
+    ],
+}
+for name, replacements in changes.items():
+    path = root / name
+    source = path.read_text()
+    for before, after in replacements:
+        if source.count(before) != 1:
+            raise RuntimeError(f"Unexpected deployed source: {name}")
+        source = source.replace(before, after)
+    compile(source, str(path), "exec")
+    path.write_text(source)
+PY

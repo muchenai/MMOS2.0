@@ -153,6 +153,7 @@ def submit_subproject_application(actor, application_id, data):
         raise PermissionDenied
     if not str(row.snapshot.get("project_name") or "").strip():
         raise HttpError(422, "请填写子项目名称")
+    validate_project_name(row.snapshot["project_name"])
     quote = _quote(row)
     if not has_approver(row):
         raise HttpError(409, "没有可用的 PMO 审核人")

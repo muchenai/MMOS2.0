@@ -1,7 +1,7 @@
 name: mmos-public
 services:
   backend:
-    image: mmos-public-backend:20261019-output-dates
+    image: mmos-public-backend:20261019-application-names
     container_name: mmos-public-backend
     env_file:
       - ../../.data/mmos-public/runtime.env

@@ -42,6 +42,7 @@ from .application_people import eligible_people, role_snapshots
 from .creation import create_project_from_application
 from .pmo_initiation import pmo_initiation_allowed, require_pmo_initiator, selected_pm
 from .project_group_events import capture_group_submission, emit_ordinary_group_event
+from .project_names import validate_project_name
 from .project_read_authorization import ProjectReadAuthorization
 from .requirement_lifecycle import deadline_reached, expire_locked
 
@@ -722,6 +723,7 @@ def submit_application(actor, application_id, data):
             "请补充必填字段："
             + "、".join([*missing, *(["PM"] if not application.responsible_pm_id else [])]),
         )
+    validate_project_name(application.snapshot["project_name"])
     if not has_approver(application):
         raise HttpError(409, "没有可用的 PMO 审核人")
     submissions = application.details.get("submissions", [])

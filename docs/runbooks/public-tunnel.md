@@ -15,7 +15,7 @@
 - 前端：/var/www/mmos-public/current → releases 内本次构建。
 - Django 静态文件：/var/www/mmos-public/static。
 - 旧 Nginx 备份：/var/backups/mmos-public/nginx-20261016120224.conf。
-- 本机容器：mmos-public-backend，镜像 mmos-public-backend:20261019-output-dates（2026-10-19 日期解析修复）。
+- 本机容器：mmos-public-backend，镜像 mmos-public-backend:20261019-application-names（含日期解析修复和立项提交重名校验）。
 - Compose：deploy/compose/compose.public-tunnel.yaml。
 - 私有环境文件：.data/mmos-public/runtime.env（忽略提交，限制 ACL）。
 - Windows 计划任务：MMOS-Public-Tunnel，以 SYSTEM 开机运行，断线 5 秒重试。
@@ -54,6 +54,20 @@ https://mmos.muchenai.com/api/v1/iam/feishu/callback
 同一启动脚本，保留其现有环境。只重建 Gunicorn 容器不会刷新该 worker 已加载的 Python 模块。
 需核验 worker 重新上线、后台无活动的旧节点、来源日期落在请求范围且产出事实实际入库。
 旧镜像 `mmos-public-backend:20261016` 保留供回退；回退也需恢复对应 worker 代码。
+
+### 2026-10-19 立项提交重名校验发布
+
+在日期修复镜像内对 `applications.py`、`subproject_reviews.py` 定点加入校验。
+构建不复制当前工作区业务源码，避免后续合并的 PMO 等功能混入旧运行时；补丁锚点不符合预期时构建失败。
+普通项目与子项目在提交审批前检查已有项目名称，沿用全局唯一、忽略首尾空白与英文大小写的规则。
+冲突时返回 409，申请状态和版本不变，不新增审批任务；审核时仍复核以防审批期间发生同名竞争。
+本次没有模型或接口契约变更，无需迁移或重启 Celery worker。
+
+    docker build -f deploy/compose/Dockerfile.application-name-fix -t mmos-public-backend:20261019-application-names apps/erp-server/src/modules/annotation/use_cases
+    docker compose -f deploy/compose/compose.public-tunnel.yaml up -d --no-deps backend
+
+发布前备份数据库；回退时将 Compose 镜像恢复为 `mmos-public-backend:20261019-output-dates` 后重建后端。
+本次相关回归测试 239 项通过，Ruff、Django 系统检查与迁移漂移检查通过。
 
 ## 验证与限制
 
