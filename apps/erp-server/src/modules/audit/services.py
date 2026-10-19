@@ -284,6 +284,10 @@ BUSINESS_FIELDS = {
     },
 }
 BUSINESS_ACTIONS = {
+    "person_identity_link.previewed",
+    "person_identity_link.confirmed",
+    "person_identity_link.applied",
+    "person_identity_link.failed",
     "project_group.configuration_updated",
     "subproject.draft_saved",
     "subproject.withdrawn",
@@ -404,6 +408,16 @@ BUSINESS_FIELDS["project_output_sync_job"] = {
     "authority_mode",
     "status",
     "version",
+}
+BUSINESS_FIELDS["person_identity_link"] = {
+    "batch",
+    "item",
+    "person",
+    "profile",
+    "config",
+    "version",
+    "result",
+    "error_code",
 }
 
 

@@ -55,6 +55,12 @@ def read_person_link_preview_task(batch_id: int):
     services.read_person_link_preview(batch_id)
 
 
+@shared_task(max_retries=0, acks_late=True, reject_on_worker_lost=True)
+def execute_person_link_batch_task(batch_id: int):
+    # Per-item durable attempts and leases own initial + three transient retries.
+    services.execute_person_link_batch(batch_id)
+
+
 @shared_task(max_retries=0)
 def recover_directory_previews_task():
     return services.recover_directory_previews()

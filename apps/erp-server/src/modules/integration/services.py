@@ -263,3 +263,26 @@ __all__ += [
     "person_link_preview_detail",
     "person_link_preview_items",
 ]
+
+
+def confirm_person_link_preview(actor, batch_id, *, version, item_ids, idempotency_key):
+    from .use_cases.person_link_execution import confirm_person_link_preview as execute
+
+    return execute(
+        actor, batch_id, version=version, item_ids=item_ids, idempotency_key=idempotency_key
+    )
+
+
+def execute_person_link_batch(batch_id):
+    from .use_cases.person_link_execution import execute_person_link_batch as execute
+
+    return execute(batch_id)
+
+
+def person_link_history(actor, person_id, *, offset=0, limit=20):
+    from .use_cases.person_link_execution import person_link_history as execute
+
+    return execute(actor, person_id, offset=offset, limit=limit)
+
+
+__all__ += ["confirm_person_link_preview", "execute_person_link_batch", "person_link_history"]

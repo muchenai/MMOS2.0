@@ -529,3 +529,8 @@ def read_person_link_preview(batch_id: int) -> None:
                 if batch.expires_at <= checked_at:
                     batch.status = "EXPIRED"
         batch.save()
+        if batch.status != "READING":
+            from .person_link_execution import _audit
+
+            for item in batch.items.order_by("pk"):
+                _audit(batch, item, "previewed", item.classification, item.error_code)

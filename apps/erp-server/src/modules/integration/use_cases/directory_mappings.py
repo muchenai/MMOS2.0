@@ -167,6 +167,11 @@ def _person_mapping(actor, config, person, data):
         or person.employee_no != data["employee_no"]
     ):
         raise HttpError(422, "人员状态或员工编号不一致")
+    return _persist_person_mapping(actor, config, person, data)
+
+
+def _validate_person_mapping_identity(config, person, data):
+    """Internal identity invariant shared by verified and legacy persistence."""
     linked_users = UserPersonLink.objects.filter(person=person).values("user_id")
     identities = FeishuIdentity.objects.filter(
         app_id=config.app_id, tenant_key=config.tenant.tenant_key
@@ -198,6 +203,11 @@ def _person_mapping(actor, config, person, data):
         .exists()
     ):
         raise HttpError(409, "现有登录身份已关联其他人员")
+
+
+def _persist_person_mapping(actor, config, person, data):
+    """Internal persistence only; callers own authorization and verification."""
+    _validate_person_mapping_identity(config, person, data)
     row = (
         FeishuPersonMapping.objects.select_for_update()
         .filter(app_id=config.app_id, tenant=config.tenant, person=person)

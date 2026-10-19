@@ -2,8 +2,11 @@
 
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
-from django.db.models import Case, CharField, Exists, OuterRef, Q, Value, When
+from django.db.models import Case, CharField, Exists, F, OuterRef, Q, Subquery, Value, When
+from django.db.models.fields.json import KeyTextTransform, KeyTransform
+from django.db.models.functions import Cast, Coalesce
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from ninja.errors import HttpError
 
 from modules.hr.models import Person
@@ -12,7 +15,7 @@ from modules.iam.types import OrganizationObjectScope
 from modules.organization.models import Organization
 
 from ..feishu.apps import business_app, login_app
-from ..models import FeishuPersonMapping, FeishuSyncConfig
+from ..models import FeishuPersonMapping, FeishuSyncConfig, PersonIdentityLinkItem
 
 LINK_STATES = frozenset({"UNLINKED", "LINKED", "REVIEW_REQUIRED", "CONFIG_UNAVAILABLE"})
 
@@ -58,6 +61,46 @@ def _read_context(actor):
     return context, people
 
 
+def _receipt_rows(profile, config):
+    """Only committed receipts matching the current mapping and local identity count."""
+    rows = PersonIdentityLinkItem.objects.filter(
+        person_id=OuterRef("person_id"),
+        execution_status__in=["APPLIED", "UNCHANGED"],
+        executed_at__isnull=False,
+        executed_at__lte=timezone.now(),
+        checked_at__isnull=False,
+        checked_at__lte=F("executed_at"),
+    ).filter(executed_at__lte=F("batch__expires_at"))
+    fields = dict(
+        mapping_id="pk",
+        mapping_version="version",
+        app_id="app_id",
+        tenant_id="tenant_id",
+        open_id="open_id",
+        user_id="user_id",
+        union_id="union_id",
+        employee_no="person__employee_no",
+        name="person__name",
+        company_id="person__company_id",
+        person_type="person__person_type",
+    )
+    for key, field in fields.items():
+        alias = "receipt_" + key
+        rows = rows.annotate(
+            **{
+                alias: Coalesce(
+                    KeyTextTransform(key, KeyTransform(profile, "execution_receipt")),
+                    Value(""),
+                    output_field=CharField(),
+                )
+            }
+        )
+        rows = rows.filter(**{alias: Coalesce(Cast(OuterRef(field), CharField()), Value(""))})
+    rows = rows.filter(receipt_employee_no=OuterRef("employee_no_snapshot"))
+    rows = rows.filter(**{f"execution_receipt__{profile}__config_id": config.pk})
+    return rows.order_by("-executed_at", "-pk")
+
+
 def _annotate_states(people, configs):
     for profile, config in configs.items():
         if config is None:
@@ -68,12 +111,15 @@ def _annotate_states(people, configs):
                 app_id=config.app_id,
                 tenant_id=config.tenant_id,
             )
+            verified = mappings.annotate(has_receipt=Exists(_receipt_rows(profile, config))).filter(
+                has_receipt=True
+            )
             state = Case(
                 When(
                     ~Q(company_id=config.company_id) | Q(company_id__isnull=True),
                     then=Value("CONFIG_UNAVAILABLE"),
                 ),
-                # Existing mappings have no reliable verification evidence/time.
+                When(Exists(verified), then=Value("LINKED")),
                 When(Exists(mappings), then=Value("REVIEW_REQUIRED")),
                 default=Value("UNLINKED"),
                 output_field=CharField(),
@@ -94,14 +140,15 @@ def _items(actor, people, context, configs):
         )
         for code in ("integration.preview_sync", "integration.manage_mapping", "hr.edit_person")
     }
-    pairs = Q(pk__in=[])
-    for config in configs.values():
-        if config is not None:
-            pairs |= Q(app_id=config.app_id, tenant_id=config.tenant_id)
-    mappings = {
-        (mapping.person_id, mapping.app_id, mapping.tenant_id): mapping
-        for mapping in FeishuPersonMapping.objects.filter(pairs, person_id__in=ids)
-    }
+    mappings = {}
+    for profile, config in configs.items():
+        if config is None:
+            continue
+        rows = FeishuPersonMapping.objects.filter(
+            app_id=config.app_id, tenant_id=config.tenant_id, person_id__in=ids
+        ).annotate(verified_at=Subquery(_receipt_rows(profile, config).values("executed_at")[:1]))
+        for mapping in rows:
+            mappings[(profile, mapping.person_id)] = mapping
     result = []
     for person in people:
         links = {}
@@ -118,7 +165,9 @@ def _items(actor, people, context, configs):
                     "LINKED": "",
                 }[state],
             )
-            mapping = mappings.get((person.pk, config.app_id, config.tenant_id)) if config else None
+            mapping = mappings.get((profile, person.pk)) if config else None
+            if mapping and state == "LINKED":
+                link["verified_at"] = mapping.verified_at.isoformat()
             if mapping and state == "REVIEW_REQUIRED":
                 if mapping.employee_no_snapshot != person.employee_no:
                     link["reason"] = "映射工号与当前人员工号不一致，请人工核实"
