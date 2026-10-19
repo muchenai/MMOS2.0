@@ -12,6 +12,8 @@
 
 `PersonIdentityLinkItem.display_refresh_context` 持久化 `cursor`、`ceiling`、`check_version`、`attempt`、`token`、`lease_until`、`error_code`。租约 120 秒，每次 worker 的读取时间预算 90 秒；分页完成后继续投递。每个待处理页最多初次执行加 3 次瞬时故障重试；连续预算耗尽且游标无进展同样受四次上限约束。读取后和落库前重新核对租约、配置与核验回执。
 
+worker 丢失后，活动租约下的 late-ACK 重投会在事务提交后安排“剩余租约秒数向上取整再加 1 秒”的延迟续作，而非直接确认后丢失后续执行。队列接受发布后才保存 `recovery_token`；同租约重复重投不会再次发布，发布前进程退出也不会阻止下一次重投安排续作。当前 worker 在读取期间租约到期时同样自动续排。延迟任务按原游标、事件上限、检查版本与四次尝试上限恢复，第四次已耗尽则直接失败、不增加 HTTP 读取。队列发布失败只将刷新标记为 `FAILED/queue_unavailable`。无需新增 Beat 扫描。
+
 终态为 `SUCCEEDED` 或 `FAILED`。失败只保存固定安全错误码，不回滚身份映射；需要新的核验刷新时重新预检并确认，已有正确映射返回 `UNCHANGED`。队列故障记录 `queue_unavailable`。该流程不修改审批观察事件、不生成 `ApprovalEvidence` 或 `PersonnelChange`，也不修改 HR 处理开关。
 
 ## 旧人员 PUT 兼容约束

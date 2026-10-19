@@ -503,3 +503,189 @@ def test_binding_refreshes_existing_unmatched_projection_without_changing_observ
     assert list(IntegrationInboxEvent.objects.values()) == observation
     assert not ApprovalEvidence.objects.exists()
     assert not PersonnelChange.objects.exists()
+
+
+def test_active_lease_redelivery_recovers_at_expiry_once_without_resetting_cursor(
+    linked, monkeypatch, django_capture_on_commit_callbacks
+):
+    from modules.audit.models import BusinessOperation
+    from modules.integration.tasks import refresh_person_link_approvals_task
+    from modules.integration.use_cases import person_link_refresh
+
+    r, item = linked
+    first = event(r, instance="already-inspected")
+    second = event(r, instance="recover-subject")
+    clock = [timezone.now()]
+    monkeypatch.setattr(timezone, "now", lambda: clock[0])
+    claim = person_link_refresh._claim(item.pk)
+    assert claim is not None
+    item.refresh_from_db()
+    item.display_refresh_context["cursor"] = first.pk
+    item.save()
+    original = dict(item.display_refresh_context)
+    event(r, instance="received-after-claim")
+    reads = approval_reads(monkeypatch)
+    deliveries = []
+    monkeypatch.setattr(
+        refresh_person_link_approvals_task,
+        "apply_async",
+        lambda *, args, countdown: deliveries.append((args, countdown)),
+    )
+    before_audit = BusinessOperation.objects.count()
+    with django_capture_on_commit_callbacks(execute=True):
+        for _ in range(3):
+            services.refresh_person_link_approvals(item.pk)
+    assert len(deliveries) == 1
+    assert deliveries[0][0] == [item.pk]
+    assert deliveries[0][1] == 121
+    assert reads == []
+    item.refresh_from_db()
+    assert item.display_refresh_context["attempt"] == 1
+    assert item.display_refresh_context["cursor"] == original["cursor"]
+    assert item.display_refresh_context["ceiling"] == original["ceiling"]
+    assert item.display_refresh_context["check_version"] == original["check_version"]
+    clock[0] += timedelta(seconds=121)
+    refresh_person_link_approvals_task.apply(args=deliveries[0][0], throw=True)
+    assert reads == ["recover-subject"]
+    assert ApprovalDisplayMetadata.objects.get().source_event_id == second.pk
+    item.refresh_from_db()
+    assert item.display_refresh_status == "SUCCEEDED"
+    assert item.display_refresh_context["attempt"] == 2
+    assert BusinessOperation.objects.count() == before_audit
+
+
+def test_recovery_publish_failure_is_observable_and_preserves_mapping(
+    linked, monkeypatch, django_capture_on_commit_callbacks
+):
+    from modules.integration.tasks import refresh_person_link_approvals_task
+    from modules.integration.use_cases import person_link_refresh
+
+    r, item = linked
+    event(r)
+    person_link_refresh._claim(item.pk)
+    reads = approval_reads(monkeypatch)
+
+    def unavailable(**kwargs):
+        raise RuntimeError("private broker text")
+
+    monkeypatch.setattr(refresh_person_link_approvals_task, "apply_async", unavailable)
+    with django_capture_on_commit_callbacks(execute=True):
+        services.refresh_person_link_approvals(item.pk)
+    item.refresh_from_db()
+    assert item.display_refresh_status == "FAILED"
+    assert item.display_refresh_context["error_code"] == "queue_unavailable"
+    assert item.execution_status == "APPLIED"
+    assert "private" not in repr(item.display_refresh_context)
+    assert reads == []
+    assert services.person_link_status(r.actor, r.person.pk)["links"]["hr"]["state"] == "LINKED"
+
+
+@pytest.mark.parametrize("change", ["exhausted", "config", "receipt"])
+def test_delayed_recovery_keeps_attempt_cap_and_current_verified_basis(
+    linked, monkeypatch, django_capture_on_commit_callbacks, change
+):
+    from modules.integration.tasks import refresh_person_link_approvals_task
+    from modules.integration.use_cases import person_link_refresh
+
+    r, item = linked
+    event(r)
+    clock = [timezone.now()]
+    monkeypatch.setattr(timezone, "now", lambda: clock[0])
+    person_link_refresh._claim(item.pk)
+    deliveries = []
+    monkeypatch.setattr(
+        refresh_person_link_approvals_task,
+        "apply_async",
+        lambda *, args, countdown: deliveries.append(args),
+    )
+    with django_capture_on_commit_callbacks(execute=True):
+        services.refresh_person_link_approvals(item.pk)
+    assert len(deliveries) == 1
+    item.refresh_from_db()
+    if change == "exhausted":
+        item.display_refresh_context["attempt"] = 4
+        item.save()
+    elif change == "config":
+        r.config.read_enabled = False
+        r.config.save()
+    else:
+        item.execution_receipt = {}
+        item.save()
+    reads = approval_reads(monkeypatch)
+    clock[0] += timedelta(seconds=121)
+    refresh_person_link_approvals_task.apply(args=deliveries[0], throw=True)
+    item.refresh_from_db()
+    assert item.display_refresh_status == "FAILED"
+    assert reads == []
+    assert item.display_refresh_context["attempt"] <= 4
+
+
+def test_unpublished_recovery_callback_does_not_suppress_next_redelivery(
+    linked, monkeypatch, django_capture_on_commit_callbacks
+):
+    from modules.integration.tasks import refresh_person_link_approvals_task
+    from modules.integration.use_cases import person_link_refresh
+
+    r, item = linked
+    event(r)
+    clock = [timezone.now()]
+    monkeypatch.setattr(timezone, "now", lambda: clock[0])
+    person_link_refresh._claim(item.pk)
+    deliveries = []
+    monkeypatch.setattr(
+        refresh_person_link_approvals_task,
+        "apply_async",
+        lambda *, args, countdown: deliveries.append(args),
+    )
+    # Simulate process loss after DB commit but before its on-commit publisher.
+    with django_capture_on_commit_callbacks(execute=False) as discarded:
+        services.refresh_person_link_approvals(item.pk)
+    assert len(discarded) == 1
+    assert deliveries == []
+    item.refresh_from_db()
+    assert "recovery_token" not in item.display_refresh_context
+    with django_capture_on_commit_callbacks(execute=True):
+        services.refresh_person_link_approvals(item.pk)
+    assert len(deliveries) == 1
+    reads = approval_reads(monkeypatch)
+    clock[0] += timedelta(seconds=121)
+    refresh_person_link_approvals_task.apply(args=deliveries[0], throw=True)
+    item.refresh_from_db()
+    assert item.display_refresh_status == "SUCCEEDED"
+    assert reads == ["synthetic-instance"]
+
+
+def test_worker_expiring_during_read_automatically_continues_after_lease(
+    linked, monkeypatch, django_capture_on_commit_callbacks
+):
+    from modules.integration.tasks import refresh_person_link_approvals_task
+
+    r, item = linked
+    event(r)
+    clock = [timezone.now()]
+    monkeypatch.setattr(timezone, "now", lambda: clock[0])
+    expired = [False]
+
+    def expire_first_read():
+        if not expired[0]:
+            clock[0] += timedelta(seconds=121)
+            expired[0] = True
+
+    reads = approval_reads(monkeypatch, during=expire_first_read)
+    deliveries = []
+    monkeypatch.setattr(
+        refresh_person_link_approvals_task,
+        "apply_async",
+        lambda *, args, countdown: deliveries.append((args, countdown)),
+    )
+    with django_capture_on_commit_callbacks(execute=True):
+        services.refresh_person_link_approvals(item.pk)
+    assert not ApprovalDisplayMetadata.objects.exists()
+    assert deliveries == [([item.pk], 1)]
+    clock[0] += timedelta(seconds=2)
+    refresh_person_link_approvals_task.apply(args=deliveries[0][0], throw=True)
+    item.refresh_from_db()
+    assert item.display_refresh_status == "SUCCEEDED"
+    assert item.display_refresh_context["attempt"] == 2
+    assert reads == ["synthetic-instance", "synthetic-instance"]
+    assert ApprovalDisplayMetadata.objects.count() == 1

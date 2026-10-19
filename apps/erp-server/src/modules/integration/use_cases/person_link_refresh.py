@@ -1,6 +1,7 @@
 """Bounded local-observation display refresh, fenced by a verified HR receipt."""
 
-from datetime import timedelta
+from datetime import datetime, timedelta
+from math import ceil
 from time import monotonic
 from uuid import uuid4
 
@@ -35,18 +36,58 @@ def enqueue_person_link_refresh(item_id):
     try:
         refresh_person_link_approvals_task.delay(item_id)
     except Exception:
-        with transaction.atomic():
-            item = PersonIdentityLinkItem.objects.select_for_update().get(pk=item_id)
-            if item.display_refresh_status == "PENDING":
-                item.display_refresh_status = "FAILED"
-                item.display_refresh_context["error_code"] = "queue_unavailable"
-                item.save(
-                    update_fields=[
-                        "display_refresh_status",
-                        "display_refresh_context",
-                        "updated_at",
-                    ]
-                )
+        _queue_failed(item_id)
+
+
+@transaction.atomic
+def _queue_failed(item_id, token=None):
+    item = PersonIdentityLinkItem.objects.select_for_update().get(pk=item_id)
+    if item.display_refresh_status == "PENDING" and (
+        token is None or item.display_refresh_context.get("token") == token
+    ):
+        item.display_refresh_status = "FAILED"
+        item.display_refresh_context["error_code"] = "queue_unavailable"
+        item.save(update_fields=["display_refresh_status", "display_refresh_context", "updated_at"])
+
+
+def _queue_recovery(item_id, token):
+    from ..tasks import refresh_person_link_approvals_task
+
+    with transaction.atomic():
+        item = PersonIdentityLinkItem.objects.select_for_update().get(pk=item_id)
+        state = item.display_refresh_context
+        if (
+            item.display_refresh_status != "PENDING"
+            or state.get("token") != token
+            or state.get("recovery_token") == token
+        ):
+            return
+        countdown = max(
+            1,
+            ceil((datetime.fromisoformat(state["lease_until"]) - timezone.now()).total_seconds())
+            + 1,
+        )
+    try:
+        refresh_person_link_approvals_task.apply_async(args=[item_id], countdown=countdown)
+    except Exception:
+        _queue_failed(item_id, token)
+        return
+    # Mark only after broker acceptance. If the worker dies before publication,
+    # another late-ACK redelivery can still request recovery for this lease.
+    with transaction.atomic():
+        item = PersonIdentityLinkItem.objects.select_for_update().get(pk=item_id)
+        if (
+            item.display_refresh_status == "PENDING"
+            and item.display_refresh_context.get("token") == token
+        ):
+            item.display_refresh_context["recovery_token"] = token
+            item.save(update_fields=["display_refresh_context", "updated_at"])
+
+
+def _request_recovery(item):
+    token = item.display_refresh_context["token"]
+    if item.display_refresh_context.get("recovery_token") != token:
+        transaction.on_commit(lambda: _queue_recovery(item.pk, token))
 
 
 def _candidates(config, person_id):
@@ -76,6 +117,7 @@ def _claim(item_id):
         return None
     state = item.display_refresh_context
     if state.get("lease_until", "") > timezone.now().isoformat():
+        _request_recovery(item)
         return None
     verified = _verified(item)
     if not verified:
@@ -106,6 +148,7 @@ def _claim(item_id):
                 token=uuid4().hex,
                 lease_until=(timezone.now() + timedelta(seconds=120)).isoformat(),
             )
+            state.pop("recovery_token", None)
     item.save(update_fields=["display_refresh_status", "display_refresh_context", "updated_at"])
     if item.display_refresh_status == "FAILED":
         return None
@@ -116,7 +159,10 @@ def _claim(item_id):
 def _progress(item_id, token, *, cursor=None, complete=False, error=None):
     item = PersonIdentityLinkItem.objects.select_for_update().get(pk=item_id)
     state = item.display_refresh_context
-    if state.get("token") != token or state.get("lease_until", "") <= timezone.now().isoformat():
+    if item.display_refresh_status != "PENDING" or state.get("token") != token:
+        return False
+    if state.get("lease_until", "") <= timezone.now().isoformat():
+        _request_recovery(item)
         return False
     advanced = cursor is not None and cursor > state["cursor"]
     if cursor is not None:
@@ -137,6 +183,7 @@ def _progress(item_id, token, *, cursor=None, complete=False, error=None):
         state["error_code"] = "refresh_budget_exhausted"
     state.pop("token", None)
     state.pop("lease_until", None)
+    state.pop("recovery_token", None)
     item.save(update_fields=["display_refresh_status", "display_refresh_context", "updated_at"])
     if item.display_refresh_status == "PENDING":
         transaction.on_commit(lambda: enqueue_person_link_refresh(item_id))
@@ -147,7 +194,10 @@ def _progress(item_id, token, *, cursor=None, complete=False, error=None):
 def _apply(item_id, token, event_id, payload, check_version):
     item = PersonIdentityLinkItem.objects.select_for_update().get(pk=item_id)
     state = item.display_refresh_context
-    if state.get("token") != token or state.get("lease_until", "") <= timezone.now().isoformat():
+    if item.display_refresh_status != "PENDING" or state.get("token") != token:
+        return False
+    if state.get("lease_until", "") <= timezone.now().isoformat():
+        _request_recovery(item)
         return False
     receipt = item.execution_receipt.get("hr", {})
     if not display_configs().select_for_update().filter(
