@@ -106,6 +106,47 @@ def test_people_without_employee_number_remain_readable(http, case, view):
     assert person["employee_no"] is None
 
 
+def test_link_people_preserves_hr_directory_projection(http, case):
+    response = http.get(ROOT + "/people")
+    assert response.status_code == 200
+    ordinary = http.get("/api/v1/hr/people").json()["items"][0]
+    assert response.json()["items"][0]["person"] == ordinary
+
+
+def test_people_projection_has_bounded_queries_and_filters_scope(case):
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    from modules.hr import services as hr
+    from modules.hr.models import Person
+
+    ids = [case.person.pk]
+    for index in range(19):
+        ids.append(
+            Person.objects.create(
+                name=f"Synthetic {index}", employee_no=f"P-{index}", company=case.company
+            ).pk
+        )
+    with CaptureQueriesContext(connection) as one:
+        assert len(hr.people_projection(case.actor, ids[:1])) == 1
+    with CaptureQueriesContext(connection) as many:
+        assert len(hr.people_projection(case.actor, ids)) == 20
+    assert len(many) <= len(one) + 1
+    PermissionScope.objects.filter(person=case.owner, permission__codename="view_people").update(
+        scope="self"
+    )
+    assert hr.people_projection(case.actor, ids) == []
+
+
+def test_link_people_fails_closed_if_hr_projection_loses_scope(http, case, monkeypatch):
+    from modules.hr import services as hr
+
+    monkeypatch.setattr(hr, "people_projection", lambda *args, **kwargs: [])
+    response = http.get(ROOT + "/people")
+    assert response.status_code == 403
+    assert "Alice" not in response.content.decode()
+
+
 def test_missing_employee_number_preview_remains_blocked_without_name_fallback(
     http, case, upstream
 ):

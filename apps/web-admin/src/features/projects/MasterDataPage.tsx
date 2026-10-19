@@ -1,5 +1,5 @@
-import { useCallback, useState } from "react";
-import { Alert, Button, Checkbox, Form, Input, Modal, Space, Table } from "antd";
+import { useCallback, useEffect, useState } from "react";
+import { Alert, Button, Checkbox, Form, Input, Modal, Select, Space, Table } from "antd";
 import { EntityListPage, FilterPanel, clickableRow } from "@mmos/ui";
 import { api, type Capabilities, type Schema } from "./api";
 import { EMPTY_CAPABILITIES, hasBusinessAccess } from "./permissions";
@@ -12,6 +12,10 @@ import { ResourceState } from "./ResourceState";
 import { useMutation, useResource } from "./useResource";
 import { AssignmentButton } from "./AssignmentButton";
 import { canReadPersonDetail } from "../hr/permissions";
+import { canPreviewLinks, canReadLinks } from '../person-links/permissions';
+import { LINK_ACCESS_LOST, personLinksApi, type LinkPerson, type LinkSchema } from '../person-links/api';
+import { linkLabels, accessLabels } from '../person-links/presentation';
+import { PersonLinkPreview } from '../person-links/PersonLinkPreview';
 
 const personFields: Field[] = [
   { name: "employee_no", label: "员工编号", required: true, max: 64 },
@@ -34,6 +38,7 @@ type Row = {
   companyName?: string | null;
   employmentStatus?: Schema["PersonOut"]["employment_status"];
   prefix?: string | null;
+  identity?: LinkPerson;
 };
 
 const employmentStatusLabel = (value: Row["employmentStatus"]) =>
@@ -138,12 +143,18 @@ function MasterForm({
 export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manageAssignments = false, manageDirectorySync = false, navigate }: { kind: "people" | "customers"; capabilities?: Capabilities; manageAssignments?: boolean; manageDirectorySync?: boolean; navigate?: (path: string) => void }) {
   const [search, setSearch] = useState(() => kind === "people" ? new URLSearchParams(window.location.search).get("search") ?? "" : "");
   const [page, setPage] = useState(1);
+  const [identityMode, setIdentityMode] = useState(() => new URLSearchParams(window.location.search).get('identity_links') === '1');
+  const [linkFilters, setLinkFilters] = useState<Pick<LinkSchema['PersonLinkPeopleQuery'], 'login_state' | 'hr_state'>>({ login_state: '', hr_state: '' });
+  const scopedMode = kind === 'people' && canReadLinks(capabilities) && identityMode;
+  const basis = `${kind}:${search}:${page}:${scopedMode}:${linkFilters.login_state}:${linkFilters.hr_state}`;
   const loader = useCallback(
     async (signal: AbortSignal) => {
       const query = { search, offset: (page - 1) * 20, limit: 20 };
       if (kind === "people") {
-        const data = await api.people(query, signal);
+        const identities = scopedMode ? await personLinksApi.people({ ...linkFilters, q: search, offset: query.offset, limit: 20 }, signal) : undefined;
+        const data = identities ? { count: identities.count, items: identities.items.map(row => row.person) } : await api.people(query, signal);
         return {
+          basis,
           count: data.count,
           items: data.items.map((row) => ({
             id: row.person_id,
@@ -159,11 +170,13 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
             departmentName: row.current_department?.name,
             companyName: row.current_company?.name,
             employmentStatus: row.employment_status,
+            identity: identities?.items.find(identity => identity.person_id === row.person_id),
           })),
         };
       }
       const data = await api.customers(query, signal);
       return {
+        basis,
         count: data.count,
         items: data.items.map((row) => ({
           id: row.customer_id,
@@ -179,10 +192,17 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
         })),
       };
     },
-    [kind, search, page],
+    [kind, search, page, scopedMode, linkFilters, basis],
   );
-  const state = useResource<{ count: number; items: Row[] }>(loader, { refreshOnPermissionsChanged: true });
-  if (!state.data)
+  const state = useResource<{ basis: string; count: number; items: Row[] }>(loader, { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
+  const deny = state.deny;
+  useEffect(() => {
+    if (!scopedMode) return;
+    const revoke = (event: Event) => deny((event as CustomEvent<Error>).detail);
+    window.addEventListener(LINK_ACCESS_LOST, revoke);
+    return () => window.removeEventListener(LINK_ACCESS_LOST, revoke);
+  }, [scopedMode, deny]);
+  if (!state.data || state.data.basis !== basis)
     return (
       <EntityListPage title={kind === "people" ? "人员主库" : "客户管理"}>
         <ResourceState error={state.error} reload={state.reload} />
@@ -195,6 +215,10 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
       navigate={navigate}
       manageAssignments={manageAssignments}
       manageDirectorySync={manageDirectorySync}
+      identityMode={scopedMode}
+      linkFilters={linkFilters}
+      onIdentityMode={value => { setIdentityMode(value); setPage(1); setLinkFilters({ login_state: '', hr_state: '' }); }}
+      onLinkFilters={value => { setLinkFilters(value); setPage(1); }}
       search={search}
       page={page}
       state={{ data: state.data, reload: state.reload, deny: state.deny }}
@@ -224,6 +248,10 @@ function LoadedMasterDataPage({
   state,
   onSearch,
   onPageChange,
+  identityMode,
+  linkFilters,
+  onIdentityMode,
+  onLinkFilters,
 }: {
   kind: "people" | "customers";
   capabilities: Capabilities;
@@ -239,9 +267,15 @@ function LoadedMasterDataPage({
   };
   onSearch: (value: string) => void;
   onPageChange: (value: number) => void;
+  identityMode: boolean;
+  linkFilters: Pick<LinkSchema['PersonLinkPeopleQuery'], 'login_state' | 'hr_state'>;
+  onIdentityMode: (value: boolean) => void;
+  onLinkFilters: (value: Pick<LinkSchema['PersonLinkPeopleQuery'], 'login_state' | 'hr_state'>) => void;
 }) {
   const [edit, setEdit] = useState<Row | null | undefined>();
   const [category, setCategory] = useState<"data" | "status">("data");
+  const [selected, setSelected] = useState<number[]>([]);
+  const [preview, setPreview] = useState(false);
   const title = kind === "people" ? "人员" : "客户";
   const can = (code: string) => hasBusinessAccess(capabilities, `hr.${code}`);
   const editorAllowed = kind === "customers" || edit === undefined || can(edit === null
@@ -257,8 +291,11 @@ function LoadedMasterDataPage({
           新建{title}
         </Button>}
         {kind === "people" && manageDirectorySync && <Button href="/directory-sync">飞书同步中心</Button>}
+        {kind === 'people' && canReadLinks(capabilities) && <Button onClick={() => onIdentityMode(!identityMode)}>{identityMode ? '返回完整人员列表' : '身份关联筛选与批量关联'}</Button>}
       </Space>}
     >
+      {identityMode && <><Alert type="info" title="仅显示同时拥有人员和集成读取权限的人员；退出关联模式可返回原人员范围。" />{canPreviewLinks(capabilities) && <Space wrap><span>仅选择当前页人员，每批最多 100 人</span><Button type="primary" disabled={!selected.length || selected.length > 100} onClick={() => setPreview(true)}>预检已选人员（{selected.length}/100）</Button><Button disabled={!selected.length} onClick={() => setSelected([])}>清空选择</Button></Space>}</>}
+      {identityMode && preview && <PersonLinkPreview personIds={selected} people={state.data.items.flatMap(row => row.identity && selected.includes(row.id) ? [row.identity] : [])} capabilities={capabilities} onClose={() => setPreview(false)} onApplied={state.reload} />}
       {edit !== undefined && editorAllowed && (
         <MasterForm
           key={edit?.id ?? "new"}
@@ -284,9 +321,12 @@ function LoadedMasterDataPage({
           defaultValue={search}
           onSearch={onSearch}
         />
+        {identityMode && (['login_state', 'hr_state'] as const).map(field => <Select key={field} aria-label={field === 'login_state' ? '通讯录关联状态' : '审批关联状态'} value={linkFilters[field]} onChange={value => onLinkFilters({ ...linkFilters, [field]: value })} style={{ minWidth: 160 }} options={[{ value: '', label: field === 'login_state' ? '全部通讯录关联状态' : '全部审批关联状态' }, ...Object.entries(linkLabels).map(([value, label]) => ({ value, label }))]} />)}
 
       </FilterPanel>
       <Table<Row>
+        key={`${identityMode}:${search}:${page}:${linkFilters.login_state}:${linkFilters.hr_state}`}
+        rowSelection={identityMode && canPreviewLinks(capabilities) ? { selectedRowKeys: selected, hideSelectAll: true, onChange: keys => setSelected(keys.map(Number)), getCheckboxProps: row => ({ disabled: !row.identity?.can_preview, 'aria-label': `选择人员 ${row.id}` }) } : undefined}
         bordered
         onRow={kind === 'people' && navigate && canReadPersonDetail(capabilities) ? row => clickableRow(() => navigate(`/people/${row.id}`)) : undefined}
         rowKey="id"
@@ -319,6 +359,7 @@ function LoadedMasterDataPage({
             ? [{ title: "项目编号前缀", dataIndex: "prefix", render: (value: string | null) => <CodeValue value={value} /> }]
             : []),
           { title: kind === 'people' ? '档案状态' : '状态', dataIndex: "status", render: (value: string) => <EnumTag domain={kind === "people" ? "person" : "customer"} value={value} /> },
+          ...(identityMode ? [{ title: '飞书关联', render: (_: unknown, row: Row) => row.identity && <Space orientation="vertical" size={0}><span>通讯录：{linkLabels[row.identity.links.login.state]}</span><span>审批：{linkLabels[row.identity.links.hr.state]}</span><span>登录：{accessLabels[row.identity.login_access]}</span></Space> }] : []),
           {
             title: "操作",
             render: (_, row) => (

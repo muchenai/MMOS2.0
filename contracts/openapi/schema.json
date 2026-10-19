@@ -11280,12 +11280,16 @@
             "title": "Name",
             "type": "string"
           },
+          "person": {
+            "$ref": "#/components/schemas/PersonnelDirectoryEntry"
+          },
           "person_id": {
             "title": "Person Id",
             "type": "integer"
           }
         },
         "required": [
+          "person",
           "person_id",
           "name",
           "employee_no",

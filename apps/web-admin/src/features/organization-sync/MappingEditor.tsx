@@ -11,9 +11,11 @@ export function MappingEditor({ config, enabled, onChanged, onDenied, approval =
   const [q, setQ] = useState('');
   const [editing, setEditing] = useState<Mapping | null | undefined>();
   const rows = useResource(useCallback((signal: AbortSignal) => (approval ? syncApi.approvalMappings : syncApi.mappings)(config.id, kind, signal, (page - 1) * 20, q), [config.id, kind, page, q, approval]), { refreshOnPermissionsChanged: true });
-  return <><Space wrap><Select aria-label="映射类型" value={kind} onChange={value => { setKind(value); setPage(1); setEditing(undefined); }} options={[...(!approval ? [{ value: 'persons', label: '人员映射' }] : []), { value: 'departments', label: '部门映射' }, { value: 'positions', label: '职位映射' }]} /><Input.Search aria-label="搜索映射" placeholder={approval ? '搜索审批选项原文' : '搜索目标名称或外部标识'} onSearch={value => { setQ(value); setPage(1); }} />{enabled && <Button onClick={() => setEditing(null)}>新建明确映射</Button>}</Space>
-    {!rows.data ? <ResourceState error={rows.error} reload={rows.reload} /> : <Table rowKey="id" dataSource={rows.data.items} pagination={{ current: page, pageSize: 20, total: rows.data.total, showSizeChanger: false, onChange: setPage }} scroll={{ x: 680 }} columns={[{ title: '主库对象', dataIndex: 'target_name' }, { title: '员工编号', dataIndex: 'employee_no' }, { title: '外部标识', dataIndex: 'external_value' }, { title: '版本', dataIndex: 'version' }, { title: '操作', render: (_, row) => enabled && <Button type="link" onClick={() => setEditing(row)}>编辑映射</Button> }]} />}
-    {enabled && editing !== undefined && <MappingForm key={`${kind}:${editing?.id ?? 'new'}`} config={config} kind={kind} row={editing} approval={approval} onClose={() => setEditing(undefined)} onSaved={() => { setEditing(undefined); rows.reload(); onChanged(); }} onDenied={onDenied} />}
+  const person = kind === 'persons' && !approval;
+  return <><Space wrap><Select aria-label="映射类型" value={kind} onChange={value => { setKind(value); setPage(1); setEditing(undefined); }} options={[...(!approval ? [{ value: 'persons', label: '人员映射' }] : []), { value: 'departments', label: '部门映射' }, { value: 'positions', label: '职位映射' }]} /><Input.Search aria-label="搜索映射" placeholder={approval ? '搜索审批选项原文' : '搜索目标名称或外部标识'} onSearch={value => { setQ(value); setPage(1); }} />{person ? <Button href="/people?identity_links=1">前往人员关联预检</Button> : enabled && <Button onClick={() => setEditing(null)}>新建明确映射</Button>}</Space>
+    {person && <Alert type="info" title="人员身份请从主库预检后确认关联；仅关联身份，不开通登录。" />}
+    {!rows.data ? <ResourceState error={rows.error} reload={rows.reload} /> : <Table rowKey="id" dataSource={rows.data.items} pagination={{ current: page, pageSize: 20, total: rows.data.total, showSizeChanger: false, onChange: setPage }} scroll={{ x: 680 }} columns={[{ title: '主库对象', dataIndex: 'target_name' }, { title: '员工编号', dataIndex: 'employee_no' }, { title: '外部标识', dataIndex: 'external_value' }, { title: '版本', dataIndex: 'version' }, { title: '操作', render: (_, row) => person ? <Button type="link" href={`/people/${row.target_id}`}>查看人员关联</Button> : enabled && <Button type="link" onClick={() => setEditing(row)}>编辑映射</Button> }]} />}
+    {!person && enabled && editing !== undefined && <MappingForm key={`${kind}:${editing?.id ?? 'new'}`} config={config} kind={kind} row={editing} approval={approval} onClose={() => setEditing(undefined)} onSaved={() => { setEditing(undefined); rows.reload(); onChanged(); }} onDenied={onDenied} />}
   </>;
 }
 
@@ -33,7 +35,8 @@ function MappingForm({ config, kind, row, onClose, onSaved, onDenied, approval }
       void mutation.run(() => syncApi.saveApprovalMapping(config.id, kind, { ...common, target_id: target.id, external_value: values.external }), onSaved);
       return;
     }
-    void mutation.run(() => kind === 'persons' ? syncApi.savePersonMapping(config.id, target.id, { ...common, open_id: values.external, employee_no: target.employeeNo ?? '', user_id: values.user_id || null, union_id: values.union_id || null }) : kind === 'departments' ? syncApi.saveDepartmentMapping(config.id, target.id, { ...common, external_id: values.external }) : syncApi.savePositionMapping(config.id, target.id, { ...common, external_value: values.external, external_value_type: 'JOB_TITLE' }), onSaved);
+    if (kind === 'persons') return;
+    void mutation.run(() => kind === 'departments' ? syncApi.saveDepartmentMapping(config.id, target.id, { ...common, external_id: values.external }) : syncApi.savePositionMapping(config.id, target.id, { ...common, external_value: values.external, external_value_type: 'JOB_TITLE' }), onSaved);
   };
   return <Modal open title="明确映射到主库对象" footer={null} onCancel={onClose} destroyOnHidden>
     <Alert type="info" showIcon title={approval ? '填写岗位变动申请中的选项原文，并明确选择对应的 ERP 部门或职位。' : '请核实稳定外部 ID，不按姓名自动匹配；保存后需重新生成目录预览。'} />

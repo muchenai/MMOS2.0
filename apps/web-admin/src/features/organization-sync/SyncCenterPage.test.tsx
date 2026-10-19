@@ -179,8 +179,10 @@ it('discards an open mapping editor when the mapping read permission is revoked'
   let revoked = false;
   get.mockImplementation((path: string) => Promise.resolve(path.includes('/mappings/') && revoked ? { error: { detail: 'revoked' }, response: new Response('', { status: 403 }) } : ok(path.endsWith('/configs') ? [config] : path.endsWith('/batches') ? [batch] : path.includes('/mappings/') ? { items: [{ id: 8, kind: 'persons', target_id: 7, target_name: '合成员工', employee_no: 'E007', external_value: 'ou-protected', external_value_type: 'OPEN_ID', version: 1, config_version: 2 }], total: 1 } : { items: [], count: 0 })));
   page(); fireEvent.click(await screen.findByRole('tab', { name: '映射与配置' }));
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: '映射类型' }));
+  fireEvent.click(await screen.findByText('部门映射'));
   fireEvent.click(await screen.findByRole('button', { name: '编辑映射' }));
-  expect(await screen.findByLabelText('飞书 open_id')).toHaveValue('ou-protected');
+  expect(await screen.findByLabelText('飞书 open_department_id')).toHaveValue('ou-protected');
   revoked = true;
   act(() => window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)));
   await screen.findByText(/已清除页面资料/);

@@ -7348,6 +7348,7 @@ export interface components {
             login_access: "NOT_PROVISIONED" | "ENABLED" | "DISABLED" | "CONFLICT" | "RESTRICTED";
             /** Name */
             name: string;
+            person: components["schemas"]["PersonnelDirectoryEntry"];
             /** Person Id */
             person_id: number;
         };

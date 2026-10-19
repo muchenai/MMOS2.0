@@ -32,7 +32,7 @@ from .use_cases.execution_recruitment import (
 )
 from .use_cases.lifecycle import apply_lifecycle_approval
 from .use_cases.people import import_directory_people, save_person
-from .use_cases.people_queries import people_page
+from .use_cases.people_queries import people_page, people_projection
 from .use_cases.personnel_queries import (
     person_detail,
     personnel_change_detail,
@@ -82,6 +82,7 @@ __all__ = [
     "apply_probation_approval",
     "import_directory_people",
     "people_page",
+    "people_projection",
     "save_person",
     "create_trial_recruitment",
     "confirm_trial_recruitment_person",

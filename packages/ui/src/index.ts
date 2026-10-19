@@ -15,6 +15,7 @@ export { ReviewWorkspace } from "./pages/ReviewWorkspace";
 export { ValueTag } from "./data/ValueTag";
 export { ProjectNameCell } from "./data/ProjectNameCell";
 export { clickableRow } from "./data/clickableRow";
+export { IdentityRows } from "./data/IdentityRows";
 export { SummaryCards } from "./data/SummaryCards";
 export type { SummaryCard } from "./data/SummaryCards";
 export type { ValueTone } from "./data/ValueTag";

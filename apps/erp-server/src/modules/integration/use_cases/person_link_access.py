@@ -129,7 +129,17 @@ def _annotate_states(people, configs):
 
 
 def _items(actor, people, context, configs):
+    from modules.hr import services as hr
+
     ids = [person.pk for person in people]
+    projection = {row["person_id"]: row for row in hr.people_projection(actor, ids)}
+    # A scope reduction between the two public reads must not expose partial counts.
+    fresh_context, fresh_people = _read_context(actor)
+    if set(projection) != set(ids) or set(
+        fresh_people.filter(pk__in=ids).values_list("pk", flat=True)
+    ) != set(ids):
+        raise PermissionDenied
+    context = fresh_context
     states = iam.person_login_states(actor, ids)
     allowed = {
         code: set(
@@ -188,6 +198,7 @@ def _items(actor, people, context, configs):
         result.append(
             dict(
                 person_id=person.pk,
+                person=projection[person.pk],
                 name=person.name,
                 employee_no=person.employee_no,
                 company_id=person.company_id,

@@ -27,6 +27,22 @@ pytestmark = pytest.mark.django_db
 
 @pytest.fixture
 def link_case(settings):
+    # API transaction tests flush migration definitions; restore only catalog
+    # definitions, while every actor grant remains explicit below.
+    from django.contrib.auth.models import Permission
+    from django.contrib.contenttypes.models import ContentType
+
+    from modules.iam.permission_catalog import BUSINESS_CATALOG
+    from modules.integration.models import IntegrationSyncBatch
+
+    content_type = ContentType.objects.get_for_model(IntegrationSyncBatch)
+    for code, definition in BUSINESS_CATALOG.items():
+        if code.startswith("integration."):
+            Permission.objects.get_or_create(
+                content_type=content_type,
+                codename=code.split(".", 1)[1],
+                defaults={"name": definition.name},
+            )
     activate_granular_permissions()
     reader, reader_person = create_ready_actor(settings, suffix="link-reader")
     company = attach_company_fixture(reader_person)

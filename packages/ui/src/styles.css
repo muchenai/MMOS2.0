@@ -2,6 +2,7 @@
 @import "./forms/date-inputs.css";
 @import "./theme/status-colors.css";
 @import "./data/StageProgress.css";
+@import "./data/identity-rows.css";
 @import "./pages/commercial.css";
 @import "./pages/review-workspace.css";
 
