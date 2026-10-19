@@ -195,7 +195,7 @@ def test_complete_application_page_reuses_eligible_approvers_and_keeps_view_depe
 
 
 @pytest.mark.parametrize("mode", ["LEGACY", "GRANULAR"])
-def test_direct_flags_require_current_policy_department_and_refresh_revocation(ctx, mode):
+def test_direct_flags_ignore_policy_department_and_refresh_revocation(ctx, mode):
     configure(ctx, mode)
     granular_projects.reviewer(ctx, "approve_application")
     policy = ProjectAuthorizationPolicy.objects.get(pk=1)
@@ -214,5 +214,8 @@ def test_direct_flags_require_current_policy_department_and_refresh_revocation(c
     assert (row["can_direct_initiate"], row["can_convert_to_direct"]) == (False, True)
     policy.department = ctx.other_person.organization
     policy.save(update_fields=["department"])
+    row = application_detail(ctx.actor, ctx.application.pk)
+    assert (row["can_direct_initiate"], row["can_convert_to_direct"]) == (False, True)
+    grant_operation(ctx.person, "annotation.direct_create_project", "all", effect="deny")
     row = application_detail(ctx.actor, ctx.application.pk)
     assert (row["can_direct_initiate"], row["can_convert_to_direct"]) == (False, False)

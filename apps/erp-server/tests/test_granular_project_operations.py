@@ -748,12 +748,14 @@ def test_direct_eligibility_does_not_turn_normal_submit_into_direct(ctx):
     assert direct["status"] == "APPROVED"
 
 
-def test_superuser_cannot_direct_initiate_outside_policy_department(ctx):
+def test_superuser_with_valid_identity_can_direct_initiate_outside_policy_department(ctx):
     reviewer(ctx, "approve_application")
     ctx.actor.is_superuser = True
     ctx.actor.save()
-    with pytest.raises(PermissionDenied):
-        services.direct_initiate_application(ctx.actor, ctx.application.pk, {"version": 1})
+    ctx.requirement.status = "CLAIMING"
+    ctx.requirement.save(update_fields=["status"])
+    result = services.direct_initiate_application(ctx.actor, ctx.application.pk, {"version": 1})
+    assert result["status"] == "APPROVED"
 
 
 def test_legacy_project_create_endpoint_cannot_bypass_granular_application_flow(ctx):

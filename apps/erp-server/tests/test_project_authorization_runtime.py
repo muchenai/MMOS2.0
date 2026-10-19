@@ -93,7 +93,7 @@ def test_explicit_denial_subtracts_legacy_and_new_permissions(runtime):
     assert not project_has_permission(user, "annotation.change_project")
 
 
-def test_direct_requires_exact_current_department_even_superuser(runtime):
+def test_direct_requires_permission_and_identity_not_fixed_department(runtime):
     admin, user, person, dep, role, assignment = runtime
     assert not project_direct_eligibility(admin)
     child = Organization.objects.create(
@@ -114,6 +114,7 @@ def test_direct_requires_exact_current_department_even_superuser(runtime):
         scope="all",
     )
     assert project_reviewer_eligible(user)
+    # Only manage_all_projects was granted; direct_create_project is still required.
     assert not project_direct_eligibility(user)
     assignment.effective_to = timezone.localdate()
     assignment.save()

@@ -353,19 +353,11 @@ def project_direct_eligibility(actor):
 
 
 def direct_eligibility_from_context(user, person, assignment, info, policy, allowed):
-    if not (
-        user
-        and policy
-        and info
-        and info["login_ready"]
-        and assignment
-        and assignment.organization_id == policy.department_id
-        and allowed
-    ):
+    if not (user and info and info["login_ready"] and assignment and allowed):
         return None
     return dict(
-        department_id=policy.department_id,
-        role_id=policy.role_id,
+        department_id=assignment.organization_id,
+        role_id=policy.role_id if policy else None,
         assignment_id=assignment.pk,
         person_id=person.pk,
     )

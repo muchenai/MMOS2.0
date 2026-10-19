@@ -155,6 +155,22 @@ def test_assignment_operation_is_registered_without_implicit_grants():
     assert not PermissionScope.objects.filter(permission=permission).exists()
 
 
+@pytest.mark.parametrize("configured_policy", [True, False])
+def test_direct_initiation_depends_on_permissions_not_fixed_department(case, configured_policy):
+    from modules.annotation.use_cases.pmo_initiation import pmo_initiation_allowed
+
+    if configured_policy:
+        ProjectAuthorizationPolicy.objects.filter(pk=1).update(
+            department=case.other.person.organization
+        )
+    else:
+        ProjectAuthorizationPolicy.objects.all().delete()
+    assert pmo_initiation_allowed(case.pmo.user)
+    assert not pmo_initiation_allowed(case.pm.user)
+    response = post(case.pmo.client, "applications/pmo", case.payload)
+    assert response.status_code == 200, response.content
+
+
 @pytest.mark.parametrize("entry", ["PM", "PMO"])
 @pytest.mark.parametrize("resource_start", [None, date(2026, 10, 1)])
 def test_new_application_defaults_to_local_today_and_preserves_saved_date(
