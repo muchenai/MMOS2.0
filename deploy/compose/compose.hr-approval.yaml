@@ -1,0 +1,66 @@
+name: mmos-hr-approval
+
+# Reuse the verified backend runtime; do not start the global business scheduler.
+x-runtime: &runtime
+  image: ${MMOS_HR_RUNTIME_IMAGE:-mmos-public-backend:20261019-output-dates}
+  env_file:
+    - ../../.data/mmos-public/runtime.env
+  environment:
+    FEISHU_APPROVAL_APP_PROFILE: hr
+    FEISHU_APPROVAL_PROCESSING_ENABLED: "false"
+  networks:
+    - erp
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  listener:
+    <<: *runtime
+    container_name: mmos-hr-approval-listener
+    environment:
+      FEISHU_APPROVAL_APP_PROFILE: hr
+      FEISHU_APPROVAL_WEBSOCKET_ENABLED: "true"
+      FEISHU_APPROVAL_PROCESSING_ENABLED: "false"
+    command: [python, manage.py, listen_feishu_approvals]
+
+  display-worker:
+    <<: *runtime
+    container_name: mmos-hr-approval-display-worker
+    command:
+      - python
+      - -c
+      - |
+        from erp_server.celery import app
+        app.conf.update(CELERY_TASK_ROUTES={
+            'modules.integration.tasks.queue_approval_display_reads_task': {'queue': 'hr-approval-display'},
+            'modules.integration.tasks.enrich_approval_display_task': {'queue': 'hr-approval-display'},
+        })
+        assert app.conf.task_routes['modules.integration.tasks.enrich_approval_display_task']['queue'] == 'hr-approval-display'
+        app.worker_main(['worker', '--pool=solo', '--concurrency=1', '--loglevel=WARNING', '--queues=hr-approval-display', '--hostname=hr-approval-display@%h', '--without-gossip', '--without-mingle'])
+
+  display-scheduler:
+    <<: *runtime
+    container_name: mmos-hr-approval-display-scheduler
+    command:
+      - python
+      - -c
+      - |
+        from erp_server.celery import app
+        app.conf.update(CELERY_BEAT_SCHEDULE={
+            'read-hr-approval-display-only': {
+                'task': 'modules.integration.tasks.queue_approval_display_reads_task',
+                'schedule': 60.0,
+                'options': {'queue': 'hr-approval-display'},
+            },
+        })
+        assert set(app.conf.beat_schedule) == {'read-hr-approval-display-only'}
+        app.Beat(loglevel='WARNING', schedule='/tmp/hr-approval-display-schedule').run()
+
+networks:
+  erp:
+    external: true
+    name: enterprise-erp_default
