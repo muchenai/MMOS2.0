@@ -18,6 +18,10 @@ class PersonLinkReadError(FeishuError):
     pass
 
 
+class PersonLinkBudgetExhausted(PersonLinkReadError):
+    """The shared worker deadline ended, rather than a permanent directory defect."""
+
+
 class FeishuPersonLinkClient(FeishuContactClient):
     MAX_REQUESTS = 1024
 
@@ -29,12 +33,19 @@ class FeishuPersonLinkClient(FeishuContactClient):
         self.page_count = 0
 
     def _json(self, client, method, url, **kwargs):
-        if self.request_count >= self.MAX_REQUESTS or monotonic() >= self.deadline:
+        if monotonic() >= self.deadline:
+            raise PersonLinkBudgetExhausted("READ_FAILED")
+        if self.request_count >= self.MAX_REQUESTS:
             raise PersonLinkReadError("READ_FAILED")
         self.request_count += 1
-        body = super()._json(client, method, url, **kwargs)
+        try:
+            body = super()._json(client, method, url, **kwargs)
+        except FeishuError:
+            if monotonic() >= self.deadline:
+                raise PersonLinkBudgetExhausted("READ_FAILED") from None
+            raise
         if monotonic() >= self.deadline:
-            raise PersonLinkReadError("READ_FAILED")
+            raise PersonLinkBudgetExhausted("READ_FAILED")
         data = body.get("data", {})
         if isinstance(data, dict):
             if type(data.get("has_more")) is bool:

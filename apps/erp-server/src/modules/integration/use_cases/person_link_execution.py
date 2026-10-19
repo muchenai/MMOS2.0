@@ -20,7 +20,7 @@ from modules.organization import services as org
 
 from ..feishu.apps import business_app, login_app
 from ..feishu.oauth_client import FeishuError
-from ..feishu.person_link_client import FeishuPersonLinkClient
+from ..feishu.person_link_client import FeishuPersonLinkClient, PersonLinkBudgetExhausted
 from ..models import (
     FeishuPersonMapping,
     FeishuSyncConfig,
@@ -101,6 +101,68 @@ def _queue(batch_id, countdown=0):
         ).update(error_code="ENQUEUE_FAILED")
 
 
+def _terminal_item(batch, item, code):
+    """Caller holds locks and either owns the lease or has verified its expiry."""
+    item.execution_status, item.error_code = "FAILED", code
+    item.lease_token = item.lease_until = None
+    item.save()
+    _audit(batch, item, "failed", "FAILED", code)
+
+
+def _recover_exhausted(batch):
+    rows = (
+        batch.items.select_for_update()
+        .filter(
+            pk__in=batch.execution_context["item_ids"],
+            execution_status__in=["PENDING", "RUNNING"],
+            attempt__gte=MAX_ATTEMPTS,
+        )
+        .filter(Q(lease_until__isnull=True) | Q(lease_until__lte=timezone.now()))
+        .order_by("pk")
+    )
+    for item in rows:
+        _terminal_item(batch, item, "READ_RETRIES_EXHAUSTED")
+
+
+def _finish_batch(batch):
+    states = list(
+        batch.items.filter(pk__in=batch.execution_context["item_ids"]).values_list(
+            "execution_status", flat=True
+        )
+    )
+    if any(s in {"PENDING", "RUNNING"} for s in states):
+        return
+    successes = sum(s in {"APPLIED", "UNCHANGED"} for s in states)
+    batch.status = "SUCCEEDED" if successes == len(states) else "PARTIAL" if successes else "FAILED"
+    batch.error_code = ""
+    batch.save(update_fields=["status", "error_code", "updated_at"])
+
+
+def _continue_budget(batch):
+    """Bound durable continuations independently of per-person HTTP attempts."""
+    pending = list(
+        batch.items.select_for_update()
+        .filter(
+            pk__in=batch.execution_context["item_ids"],
+            execution_status="PENDING",
+            attempt__lt=MAX_ATTEMPTS,
+        )
+        .filter(Q(lease_until__isnull=True) | Q(lease_until__lte=timezone.now()))
+        .order_by("pk")
+    )
+    if not pending:
+        return
+    count = batch.execution_context.get("continuation_count", 0)
+    # At most four continuations per selected Person, even if no claim makes progress.
+    if count >= len(batch.execution_context["item_ids"]) * MAX_ATTEMPTS:
+        for item in pending:
+            _terminal_item(batch, item, "EXECUTION_BUDGET_EXHAUSTED")
+        return
+    batch.execution_context["continuation_count"] = count + 1
+    batch.save(update_fields=["execution_context", "updated_at"])
+    transaction.on_commit(lambda: _queue(batch.pk, countdown=1))
+
+
 @transaction.atomic
 def confirm_person_link_preview(actor, batch_id, *, version, item_ids, idempotency_key):
     if (
@@ -129,6 +191,9 @@ def confirm_person_link_preview(actor, batch_id, *, version, item_ids, idempoten
     if batch.execution_context:
         if batch.execution_context.get("confirmation_digest") != digest:
             raise HttpError(409, "确认内容已变化")
+        # An interrupted fourth attempt needs terminalization, not a fifth HTTP attempt.
+        _recover_exhausted(batch)
+        _finish_batch(batch)
         # Recover only expired/unclaimed work; active leases and durable receipts fence duplicates.
         recoverable = batch.items.filter(
             pk__in=batch.execution_context["item_ids"],
@@ -343,12 +408,32 @@ def _failure(batch_id, item_id, token, code, retryable=False):
         _audit(batch, item, "failed", "FAILED", item.error_code)
 
 
+@transaction.atomic
+def _defer_budget(batch_id, item_id, token):
+    batch = (
+        PersonIdentityLinkBatch.objects.select_for_update().select_related("actor").get(pk=batch_id)
+    )
+    item = batch.items.select_for_update().get(pk=item_id)
+    if not _owned(item, token):
+        return
+    if item.attempt >= MAX_ATTEMPTS:
+        _terminal_item(batch, item, "READ_RETRIES_EXHAUSTED")
+        return
+    item.execution_status, item.error_code = "PENDING", "WORKER_BUDGET_EXHAUSTED"
+    item.lease_token = item.lease_until = None
+    item.save()
+
+
 def execute_person_link_batch(batch_id: int) -> None:
     batch = PersonIdentityLinkBatch.objects.get(pk=batch_id)
     if batch.status not in {"CONFIRMED", "RUNNING"}:
         return
     clients, deadline = {}, monotonic() + 90
+    budget_exhausted = False
     for item_id in batch.execution_context.get("item_ids", []):
+        if monotonic() >= deadline:
+            budget_exhausted = True
+            break
         token = uuid.uuid4()
         claim_error = None
         with transaction.atomic():
@@ -363,10 +448,7 @@ def execute_person_link_batch(batch_id: int) -> None:
             ):
                 continue
             if item.attempt >= MAX_ATTEMPTS:
-                item.execution_status, item.error_code = "FAILED", "READ_RETRIES_EXHAUSTED"
-                item.lease_token = item.lease_until = None
-                item.save()
-                _audit(current, item, "failed", "FAILED", item.error_code)
+                _terminal_item(current, item, "READ_RETRIES_EXHAUSTED")
                 continue
             item.attempt += 1
             item.execution_status = "RUNNING"
@@ -396,23 +478,18 @@ def execute_person_link_batch(batch_id: int) -> None:
             _failure(batch_id, item_id, token, "PERMISSION_CHANGED")
         except HttpError as exc:
             _failure(batch_id, item_id, token, str(exc))
+        except PersonLinkBudgetExhausted:
+            _defer_budget(batch_id, item_id, token)
+            budget_exhausted = True
+            break
         except FeishuError as exc:
             _failure(batch_id, item_id, token, "READ_FAILED", str(exc) == "feishu_unavailable")
     with transaction.atomic():
         current = PersonIdentityLinkBatch.objects.select_for_update().get(pk=batch_id)
-        states = list(
-            current.items.filter(pk__in=current.execution_context["item_ids"]).values_list(
-                "execution_status", flat=True
-            )
-        )
-        if any(s in {"PENDING", "RUNNING"} for s in states):
-            return
-        successes = sum(s in {"APPLIED", "UNCHANGED"} for s in states)
-        current.status = (
-            "SUCCEEDED" if successes == len(states) else "PARTIAL" if successes else "FAILED"
-        )
-        current.error_code = ""
-        current.save(update_fields=["status", "error_code", "updated_at"])
+        _recover_exhausted(current)
+        if budget_exhausted:
+            _continue_budget(current)
+        _finish_batch(current)
 
 
 def person_link_history(actor, person_id: int, *, offset=0, limit=20) -> dict:

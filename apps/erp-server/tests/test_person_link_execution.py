@@ -454,6 +454,206 @@ def test_repeat_confirmation_does_not_requeue_active_lease(
     assert callbacks == []
 
 
+def test_interrupted_final_attempt_is_finalized_by_expired_lease_recovery(
+    case, upstream, ready, django_capture_on_commit_callbacks
+):
+    confirm(case, ready)
+    ready.items.update(
+        execution_status="RUNNING",
+        attempt=4,
+        lease_token=uuid.uuid4(),
+        lease_until=timezone.now() + timedelta(minutes=1),
+    )
+    PersonIdentityLinkBatch.objects.filter(pk=ready.pk).update(status="RUNNING")
+    upstream.calls.clear()
+    services.execute_person_link_batch(ready.pk)  # immediate broker redelivery
+    with django_capture_on_commit_callbacks(execute=True) as callbacks:
+        confirm(case, ready)
+    assert callbacks == []
+    assert ready.items.get().execution_status == "RUNNING"
+    assert not BusinessOperation.objects.filter(action="person_identity_link.failed").exists()
+    ready.items.update(lease_until=timezone.now() - timedelta(seconds=1))
+    with django_capture_on_commit_callbacks(execute=True) as callbacks:
+        result = confirm(case, ready)
+    assert result["status"] == "FAILED"
+    assert callbacks == []
+    item = ready.items.get()
+    assert item.execution_status == "FAILED"
+    assert item.error_code == "READ_RETRIES_EXHAUSTED"
+    assert item.attempt == 4 and item.lease_token is None and item.lease_until is None
+    services.execute_person_link_batch(ready.pk)
+    confirm(case, ready)
+    assert BusinessOperation.objects.filter(action="person_identity_link.failed").count() == 1
+    assert not upstream.calls
+
+
+@pytest.mark.parametrize("next_state", ["valid", "revoked", "expired"])
+def test_worker_budget_continues_unclaimed_people_with_fresh_checks(
+    case, upstream, monkeypatch, django_capture_on_commit_callbacks, next_state
+):
+    from modules.integration.feishu import person_link_client
+    from modules.integration.tasks import execute_person_link_batch_task
+    from modules.integration.use_cases import person_link_execution
+
+    batch, second = two_people(case)
+    confirm(case, batch)
+    upstream.calls.clear()
+    queued = []
+    monkeypatch.setattr(
+        execute_person_link_batch_task, "apply_async", lambda **kw: queued.append(kw)
+    )
+
+    def clock():
+        return 91 if batch.items.filter(execution_status="APPLIED").exists() else 0
+
+    monkeypatch.setattr(person_link_execution, "monotonic", clock)
+    monkeypatch.setattr(person_link_client, "monotonic", clock)
+    with django_capture_on_commit_callbacks(execute=True):
+        services.execute_person_link_batch(batch.pk)
+    assert batch.items.get(person=case.person).execution_status == "APPLIED"
+    untouched = batch.items.get(person=second)
+    assert untouched.execution_status == "PENDING" and untouched.attempt == 0
+    assert len(queued) == 1 and queued[0]["countdown"] >= 1
+    assert not any(r.url.path.endswith("stable-two") for r in upstream.calls)
+    calls = len(upstream.calls)
+    if next_state == "revoked":
+        PermissionScope.objects.filter(permission__codename="edit_person").delete()
+    elif next_state == "expired":
+        PersonIdentityLinkBatch.objects.filter(pk=batch.pk).update(
+            expires_at=timezone.now() - timedelta(seconds=1)
+        )
+    services.execute_person_link_batch(queued[0]["args"][0])
+    batch.refresh_from_db()
+    second_item = batch.items.get(person=second)
+    if next_state == "valid":
+        assert batch.status == "SUCCEEDED"
+        assert second_item.execution_status == "APPLIED"
+        assert second_item.attempt == 1
+    else:
+        assert batch.status == "PARTIAL"
+        assert second_item.execution_status == "FAILED"
+        assert second_item.error_code == (
+            "PERMISSION_CHANGED" if next_state == "revoked" else "PREVIEW_EXPIRED"
+        )
+        assert len(upstream.calls) == calls
+    assert batch.execution_context["continuation_count"] == 1
+
+
+def test_mid_read_budget_exhaustion_defers_without_permanent_read_failure(
+    case, upstream, ready, monkeypatch, django_capture_on_commit_callbacks
+):
+    from modules.integration.feishu import person_link_client
+    from modules.integration.tasks import execute_person_link_batch_task
+    from modules.integration.use_cases import person_link_execution
+
+    confirm(case, ready)
+    upstream.calls.clear()
+    clock = [0]
+    monkeypatch.setattr(person_link_execution, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(person_link_client, "monotonic", lambda: clock[0])
+    queued = []
+    monkeypatch.setattr(
+        execute_person_link_batch_task, "apply_async", lambda **kw: queued.append(kw)
+    )
+    upstream.during = lambda: clock.__setitem__(0, 91)
+    with django_capture_on_commit_callbacks(execute=True):
+        services.execute_person_link_batch(ready.pk)
+    item = ready.items.get()
+    assert item.execution_status == "PENDING"
+    assert item.attempt == 1 and item.lease_token is None
+    assert not FeishuPersonMapping.objects.exists()
+    assert not BusinessOperation.objects.filter(action="person_identity_link.failed").exists()
+    assert len(queued) == 1
+    services.execute_person_link_batch(queued[0]["args"][0])
+    assert ready.items.get().execution_status == "APPLIED"
+    assert ready.items.get().attempt == 2
+
+
+def test_budget_continuations_are_durably_bounded_without_http_or_busy_loop(
+    case, upstream, ready, monkeypatch, django_capture_on_commit_callbacks
+):
+    from modules.integration.tasks import execute_person_link_batch_task
+    from modules.integration.use_cases import person_link_execution
+
+    confirm(case, ready)
+    upstream.calls.clear()
+    ticks = iter(range(0, 10000, 91))
+    monkeypatch.setattr(person_link_execution, "monotonic", lambda: next(ticks))
+    queued = []
+    monkeypatch.setattr(
+        execute_person_link_batch_task, "apply_async", lambda **kw: queued.append(kw)
+    )
+    for _ in range(6):
+        with django_capture_on_commit_callbacks(execute=True):
+            services.execute_person_link_batch(ready.pk)
+    assert len(queued) == 4
+    assert all(q["countdown"] >= 1 for q in queued)
+    saved = PersonIdentityLinkBatch.objects.get(pk=ready.pk)
+    assert saved.status == "FAILED"
+    assert saved.execution_context["continuation_count"] == 4
+    assert ready.items.get().error_code == "EXECUTION_BUDGET_EXHAUSTED"
+    assert ready.items.get().attempt == 0
+    assert BusinessOperation.objects.filter(action="person_identity_link.failed").count() == 1
+    assert not upstream.calls
+
+
+def test_permanent_read_failed_is_not_retried_as_deadline_exhaustion(
+    case, upstream, ready, monkeypatch, django_capture_on_commit_callbacks
+):
+    from modules.integration.feishu.person_link_client import FeishuPersonLinkClient
+
+    confirm(case, ready)
+    monkeypatch.setattr(FeishuPersonLinkClient, "MAX_REQUESTS", 1)
+    with django_capture_on_commit_callbacks(execute=True) as callbacks:
+        services.execute_person_link_batch(ready.pk)
+    assert callbacks == []
+    item = ready.items.get()
+    assert item.execution_status == "FAILED"
+    assert item.error_code == "READ_FAILED" and item.attempt == 1
+    assert BusinessOperation.objects.filter(action="person_identity_link.failed").count() == 1
+
+
+def test_budget_continuation_broker_failure_preserves_pending_work_for_recovery(
+    case, upstream, monkeypatch, django_capture_on_commit_callbacks
+):
+    from modules.integration.feishu import person_link_client
+    from modules.integration.tasks import execute_person_link_batch_task
+    from modules.integration.use_cases import person_link_execution
+
+    batch, second = two_people(case)
+    expires_at = batch.expires_at
+    confirm(case, batch)
+
+    def clock():
+        return 91 if batch.items.filter(execution_status="APPLIED").exists() else 0
+
+    monkeypatch.setattr(person_link_execution, "monotonic", clock)
+    monkeypatch.setattr(person_link_client, "monotonic", clock)
+
+    def unavailable(**kwargs):
+        raise RuntimeError("synthetic broker outage")
+
+    monkeypatch.setattr(execute_person_link_batch_task, "apply_async", unavailable)
+    with django_capture_on_commit_callbacks(execute=True):
+        services.execute_person_link_batch(batch.pk)
+    saved = PersonIdentityLinkBatch.objects.get(pk=batch.pk)
+    assert saved.status == "RUNNING" and saved.error_code == "ENQUEUE_FAILED"
+    assert saved.items.get(person=second).execution_status == "PENDING"
+    assert saved.items.get(person=second).attempt == 0
+    assert saved.expires_at == expires_at
+    queued = []
+    monkeypatch.setattr(
+        execute_person_link_batch_task, "apply_async", lambda **kw: queued.append(kw)
+    )
+    with django_capture_on_commit_callbacks(execute=True):
+        confirm(case, batch)
+    assert len(queued) == 1
+    services.execute_person_link_batch(queued[0]["args"][0])
+    saved.refresh_from_db()
+    assert saved.status == "SUCCEEDED" and saved.expires_at == expires_at
+    assert not BusinessOperation.objects.filter(action="person_identity_link.failed").exists()
+
+
 @pytest.mark.django_db(transaction=True)
 def test_concurrent_workers_apply_each_person_once(case, upstream, monkeypatch):
     from concurrent.futures import ThreadPoolExecutor
