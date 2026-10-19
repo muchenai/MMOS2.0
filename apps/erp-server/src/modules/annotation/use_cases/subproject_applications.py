@@ -15,6 +15,7 @@ from ..models import ProjectInitiationRequest
 from ..subproject_queries import inheritance, parent_for_inheritance, subproject_creator
 from ..subproject_schemas import SubprojectDraftInput
 from .applications import _application_result
+from .pmo_initiation import require_pmo_initiator, require_subproject_assignment_scope, selected_pm
 
 
 @transaction.atomic
@@ -22,6 +23,11 @@ def save_subproject_application(actor, data):
     lock_structure_mutation()
     person = subproject_creator(actor)
     payload = validated(SubprojectDraftInput, data)
+    pmo_entry = payload["initiation_entry"] == "PMO"
+    if pmo_entry:
+        require_pmo_initiator(actor)
+    elif payload.get("pm_id") not in {None, person.pk}:
+        raise PermissionDenied
     # exclude_unset preserves explicitly entered name/quote when parent changes.
     provided = set(data)
     canonical = json.loads(
@@ -37,7 +43,9 @@ def save_subproject_application(actor, data):
             pk=payload["application_id"],
             project_type="SUBPROJECT",
         )
-        if application.actor_id != actor.pk or application.responsible_pm_id != person.pk:
+        if application.actor_id != actor.pk or (
+            not pmo_entry and application.responsible_pm_id != person.pk
+        ):
             raise PermissionDenied
     else:
         application = (
@@ -49,6 +57,8 @@ def save_subproject_application(actor, data):
             raise HttpError(409, "幂等键已用于其他申请")
     parent = parent_for_inheritance(payload["parent_id"], lock=True)
     if application:
+        if application.details.get("initiation_entry", "PM") != payload["initiation_entry"]:
+            raise HttpError(409, "立项入口不可更改")
         entry = application.details["entry_source"]
         fixed = application.details.get("entry_parent_id")
         if payload["entry_source"] != entry or payload["entry_parent_id"] != fixed:
@@ -56,12 +66,16 @@ def save_subproject_application(actor, data):
     else:
         entry, fixed = payload["entry_source"], payload["entry_parent_id"]
     if entry == "PROJECT_DETAIL":
+        if pmo_entry:
+            raise HttpError(422, "PMO 请使用独立立项入口")
         if parent.pm_id != person.pk:
             raise PermissionDenied
         if parent.pk != fixed:
             raise HttpError(409, "项目详情入口必须固定主项目")
     if application:
         previous = application.details.get("draft_commands", {}).get(payload["idempotency_key"])
+        if pmo_entry:
+            require_subproject_assignment_scope(actor, application.responsible_pm_id)
         if previous:
             if previous != fingerprint:
                 raise HttpError(409, "幂等键已用于其他草稿内容")
@@ -76,15 +90,28 @@ def save_subproject_application(actor, data):
         or preview["inheritance_token"] != payload["inheritance_token"]
     ):
         raise HttpError(409, "主项目资料已更新，请刷新继承预览后重试")
+    assigned = (
+        selected_pm(
+            payload.get("pm_id") or (application.responsible_pm_id if application else None)
+        )
+        if pmo_entry
+        else person
+    )
+    if pmo_entry:
+        require_subproject_assignment_scope(actor, assigned.pk)
     if application is None:
         application = ProjectInitiationRequest(
             project_type="SUBPROJECT",
             actor=actor,
-            responsible_pm=person,
+            responsible_pm=assigned,
             status="EDITING",
             idempotency_key=payload["idempotency_key"],
             request_hash=fingerprint,
-            details={"entry_source": entry, "entry_parent_id": fixed},
+            details={
+                "entry_source": entry,
+                "entry_parent_id": fixed,
+                "initiation_entry": payload["initiation_entry"],
+            },
         )
     else:
         application.version += 1
@@ -93,12 +120,18 @@ def save_subproject_application(actor, data):
         if "project_name" in provided
         else application.snapshot.get("project_name", "")
     )
+    previous_pm_id = application.responsible_pm_id
+    application.responsible_pm = assigned
     application.snapshot = {
         **preview["snapshot"],
         "project_name": name,
-        "pm_id": person.pk,
-        "pm_name": person.name,
-        "pm_employee_no": person.employee_no,
+        "pm_id": assigned.pk,
+        "pm_name": assigned.name,
+        "pm_employee_no": assigned.employee_no,
+        "initiator_name": application.snapshot.get("initiator_name", person.name),
+        "initiator_employee_no": application.snapshot.get(
+            "initiator_employee_no", person.employee_no
+        ),
         "project_type": "SUBPROJECT",
         "parent_id": parent.pk,
     }
@@ -117,6 +150,15 @@ def save_subproject_application(actor, data):
     if application.status == "WITHDRAWN":
         application.status = "EDITING"
     application.save()
+    if previous_pm_id != assigned.pk:
+        record_business_operation(
+            actor=actor,
+            action="application.pm_assigned",
+            object_type="project_initiation_request",
+            object_id=application.pk,
+            before={"pm_id": previous_pm_id},
+            after={"pm_id": assigned.pk},
+        )
     record_business_operation(
         actor=actor,
         action="subproject.draft_saved",

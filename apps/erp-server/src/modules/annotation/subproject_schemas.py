@@ -24,6 +24,8 @@ class SubprojectParentQuery(StrictSchema):
 
 
 class SubprojectDraftInput(StrictSchema):
+    initiation_entry: Literal["PM", "PMO"] = "PM"
+    pm_id: PositiveId | None = None
     application_id: PositiveId | None = None
     version: int = Field(default=0, ge=0)
     parent_id: PositiveId

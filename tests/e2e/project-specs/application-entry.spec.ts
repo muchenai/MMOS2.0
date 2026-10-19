@@ -16,7 +16,8 @@ async function write(context: BrowserContext, path: string, data: unknown) {
   return response.json();
 }
 
-for (const role of ["pm1", "pmo"]) test(`application entry selects a requirement and requires complete fields for ${role}`, async ({ browser }, testInfo) => {
+// PMO uses the separate assigned-PM path covered by pmo-initiation.spec.ts.
+for (const role of ["pm1"]) test(`application entry selects a requirement and requires complete fields for ${role}`, async ({ browser }, testInfo) => {
   const admin = await session(browser, "permission_admin");
   const pmo = await session(browser, "pmo");
   const actor = await session(browser, role);

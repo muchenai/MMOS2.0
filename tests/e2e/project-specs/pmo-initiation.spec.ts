@@ -1,0 +1,101 @@
+import { readFileSync } from "node:fs";
+import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+
+const identities = JSON.parse(readFileSync(process.env.PROJECT_E2E_FIXTURES!, "utf8"));
+const base = "/api/v1/annotation-projects/";
+test.use({ actionTimeout: 15_000 });
+async function write(context: BrowserContext, path: string, data: unknown) {
+  const csrf = (await context.cookies()).find(cookie => cookie.name === "erp_csrftoken")!;
+  const response = await context.request.post(path, { data, headers: {
+    "X-CSRFToken": csrf.value, Origin: `http://127.0.0.1:${process.env.PROJECT_E2E_FRONTEND_PORT}`,
+  } });
+  expect(response.status(), await response.text()).toBe(200);
+  return response.json();
+}
+async function choosePm(page: Page) {
+  await page.getByRole("combobox", { name: "项目 PM", exact: true }).click();
+  await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: "合成子项目PM" }).click();
+}
+
+test("PMO assigns another PM and establishes ordinary and child projects without review", async ({ browser }, info) => {
+  test.setTimeout(180_000);
+  const admin = await browser.newContext({ storageState: identities.permission_admin.storage });
+  const actor = await browser.newContext({ storageState: identities.pmo.storage });
+  for (const context of [admin, actor]) {
+    await context.route("**/*", route => new URL(route.request().url()).hostname === "127.0.0.1" ? route.continue() : route.abort());
+    expect((await context.request.get("/api/v1/iam/session")).status()).toBe(200);
+  }
+  try {
+    for (const code of ["assign_application_pm", "create_subproject", "view_application", "edit_application"]) {
+      const change = { kind: "exception", person_id: identities.pmo.person_id, effect: "allow", reason: "合成PMO独立立项测试", scopes: [{ permission_code: `annotation.${code}`, scope: "all" }] };
+      const preview = await write(admin, "/api/v1/iam/authorization/preview", change);
+      await write(admin, "/api/v1/iam/authorization/save", { ...change, preview_token: preview.preview_token });
+    }
+    const capabilities = await (await actor.request.get(`${base}capabilities`)).json();
+    expect(capabilities.operations["annotation.assign_application_pm"]).toBe(true);
+    const customer = await write(admin, `${base}customers`, { customer_name: "合成PMO指定客户", project_prefix: "PME" });
+    const requirement = await write(actor, `${base}requirements`, { name: "合成PMO指定需求", customer_id: customer.customer_id, business_type: "文本", pricing_method: "计件", resource_start_date: "2026-10-19" });
+    const available = await write(actor, `${base}requirements/${requirement.id}/submit`, { version: requirement.version });
+    expect(available.status).toBe("AVAILABLE");
+    const page = await actor.newPage();
+    const errors: string[] = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await page.goto("/applications");
+    await page.getByRole("button", { name: "PMO发起立项", exact: true }).click();
+    await page.getByRole("menuitem", { name: "普通立项", exact: true }).click();
+    await choosePm(page);
+    const picker = page.getByRole("dialog", { name: "PMO发起立项", exact: true });
+    await picker.getByRole("searchbox", { name: "搜索 PMO 可用需求" }).fill("合成PMO指定需求");
+    await picker.getByRole("searchbox", { name: "搜索 PMO 可用需求" }).press("Enter");
+    await picker.getByRole("radio", { name: /选择需求 合成PMO指定需求/ }).check();
+    await picker.getByRole("button", { name: "创建草稿并填写", exact: true }).click();
+    await expect(page).toHaveURL(/\/applications\/\d+$/);
+    const id = new URL(page.url()).pathname.split("/").at(-1);
+    await expect(page.getByRole("button", { name: "提交审核", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "确认立项", exact: true })).toBeVisible();
+    await page.screenshot({ path: info.outputPath("pmo-ordinary-draft.png"), fullPage: true, animations: "disabled" });
+    await page.getByRole("button", { name: "确认立项", exact: true }).click();
+    await page.getByRole("tooltip").getByRole("button", { name: "确认立项", exact: true }).click();
+    await expect.poll(async () => (await (await actor.request.get(`${base}applications/${id}`)).json()).status).toBe("APPROVED");
+    const ordinary = await (await actor.request.get(`${base}applications/${id}`)).json();
+    expect(ordinary.responsible_pm_id).toBe(identities.subproject_pm.person_id);
+    expect(ordinary.initiator_id).toBe(identities.pmo.user_id);
+    expect(ordinary.initiation_method).toBe("DIRECT");
+    expect(ordinary.todo_id).toBeNull();
+    expect(ordinary.review_history).toEqual([]);
+
+    await page.goto("/applications/pmo/subprojects/new");
+    const parent = identities.subproject_parents.other;
+    const parentSelector = page.locator(".subproject-form").getByRole("combobox").first();
+    await parentSelector.click();
+    await parentSelector.fill(parent.code);
+    await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: parent.code }).click();
+    await page.getByLabel("子项目名称", { exact: true }).fill("合成PMO指定子项目");
+    await choosePm(page);
+    await page.getByLabel("计价方式", { exact: true }).click();
+    await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").getByText("计件", { exact: true }).click();
+    await page.getByRole("textbox", { name: "单价（CNY）", exact: true }).fill("1.234567");
+    await page.getByRole("button", { name: "保存草稿", exact: true }).click();
+    await expect(page).toHaveURL(/\/applications\/\d+$/);
+    const childId = new URL(page.url()).pathname.split("/").at(-1);
+    await expect(page.getByRole("button", { name: "确认立项及报价", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "提交审核", exact: true })).toHaveCount(0);
+    await page.mouse.move(0, 0);
+    await page.screenshot({ path: info.outputPath("pmo-child-draft.png"), fullPage: true, animations: "disabled" });
+    await page.getByRole("button", { name: "确认立项及报价", exact: true }).click();
+    await expect.poll(async () => (await (await actor.request.get(`${base}applications/${childId}`)).json()).status).toBe("APPROVED");
+    const child = await (await actor.request.get(`${base}applications/${childId}`)).json();
+    expect(child.responsible_pm_id).toBe(identities.subproject_pm.person_id);
+    expect(child.initiation_method).toBe("DIRECT");
+    expect(child.project_status).toBe("OPERATING");
+    expect(child.confirmed_quote_id).toBeTruthy();
+    expect(child.todo_id).toBeNull();
+    expect(child.review_history).toEqual([]);
+    await expect(page.getByLabel("子项目名称", { exact: true })).toBeDisabled();
+    await page.mouse.move(0, 0);
+    await page.screenshot({ path: info.outputPath("pmo-child-established.png"), fullPage: true, animations: "disabled" });
+    expect(errors).toEqual([]);
+  } finally {
+    await actor.close(); await admin.close();
+  }
+});

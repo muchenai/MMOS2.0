@@ -317,12 +317,16 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
 
 
 def capabilities(actor):
+    from .pmo_initiation import pmo_initiation_allowed
+    from .project_read_authorization import ProjectReadAuthorization
+
     granular = business_permissions_enabled()
     person_id = active_person_id(actor)
     authorization = project_authorization_summary(
         actor,
         granular=granular,
         permission_codes=(
+            "annotation.assign_application_pm",
             "annotation.create_subproject",
             "integration.configure_project_groups",
             "annotation.view_project_output_configuration",
@@ -365,6 +369,12 @@ def capabilities(actor):
     result["permissions_mode"] = "GRANULAR" if granular else "LEGACY"
     result["operations"] = operation_capabilities(
         actor, authorization=authorization, person_id=person_id
+    )
+    result["operations"]["annotation.assign_application_pm"] = pmo_initiation_allowed(
+        actor,
+        authorization=ProjectReadAuthorization(
+            actor, snapshot={**authorization, "granular": granular, "person_id": person_id}
+        ),
     )
     if granular:
         result["manage_customers"] = result["operations"]["annotation.manage_customers"]

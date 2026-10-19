@@ -84,6 +84,7 @@ def seed(fixtures):
     from django.contrib.auth.models import Group, Permission
     from django.test import Client
     from django.utils import timezone
+
     from modules.hr.models import EmploymentAssignment, Person
     from modules.iam.models import (
         AuthorizationBinding,
@@ -616,6 +617,7 @@ def main(mode, arguments, *, partition=None):
 
         call_command("migrate", interactive=False, verbosity=0)
         from django.contrib.auth.models import Group, Permission
+
         from modules.iam.models import (
             AuthorizationBinding,
             BusinessPermissionCutover,
@@ -626,7 +628,7 @@ def main(mode, arguments, *, partition=None):
         from modules.iam.use_cases.permission_conversion import converter_coverage
 
         assert BusinessPermissionCutover.objects.get(pk=1).mode == "LEGACY"
-        assert len(BUSINESS_CATALOG) == 113
+        assert len(BUSINESS_CATALOG) == 114
         coverage = converter_coverage()
         assert not coverage["missing_operations"]
         assert len(coverage["implemented_operations"]) == 91
@@ -640,6 +642,7 @@ def main(mode, arguments, *, partition=None):
         # 查询已经接入，仍必须显式授权，不能加入历史权限自动转换。
         assert "integration.view_approval_events" in coverage["manual_only_operations"]
         assert set(coverage["manual_only_operations"]) == {
+            "annotation.assign_application_pm",
             "integration.configure_project_groups",
             "annotation.create_subproject",
             "annotation.view_monthly_attendance",
@@ -689,7 +692,7 @@ def main(mode, arguments, *, partition=None):
             == 0
         )
         print(
-            "Fresh migrated origin: default LEGACY, exact catalog 113 (22 manual-only, 2 pending), "
+            "Fresh migrated origin: default LEGACY, exact catalog 114 (23 manual-only, 2 pending), "
             "no generated roles/bindings/scopes",
             flush=True,
         )

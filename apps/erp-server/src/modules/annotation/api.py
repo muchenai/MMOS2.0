@@ -33,6 +33,8 @@ from .schemas import (
     Limit,
     Offset,
     Options,
+    PmoApplicationCreate,
+    PmoRequirementPage,
     ProjectCreate,
     ProjectFilterOptions,
     ProjectHistory,
@@ -163,6 +165,21 @@ def application_summary(request):
 @router.get("trials/summary", response={200: TrialSummary, **ERRORS})
 def trial_summary(request):
     return services.trial_summary(request.auth)
+
+
+@router.get("applications/pmo/requirements", response={200: PmoRequirementPage, **ERRORS})
+def pmo_requirements(request, search: str = "", offset: Offset = 0, limit: Limit = 50):
+    return services.pmo_requirement_options(request.auth, search=search, offset=offset, limit=limit)
+
+
+@router.get("applications/pmo/pm-options", response={200: Options, **ERRORS})
+def pmo_pm_options(request, search: str = "", offset: Offset = 0, limit: Limit = 50):
+    return services.pmo_pm_options(request.auth, search=search, offset=offset, limit=limit)
+
+
+@router.post("applications/pmo", response={200: InitiationApplicationOut, **ERRORS})
+def create_pmo_application(request, payload: PmoApplicationCreate):
+    return services.create_pmo_application(request.auth, payload.model_dump())
 
 
 @router.get("applications/{application_id}", response={200: InitiationApplicationOut, **ERRORS})

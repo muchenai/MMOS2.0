@@ -17,7 +17,7 @@ it.each([
   expect(buildBreadcrumbs(path as string, "MMOS", [{ key: "/output-attendance", label: "产出出勤" }]).map(item => item.label)).toEqual(labels);
 });
 
-it.each(["/applications/subprojects/new", "/applications/subprojects/new/parent/12"])("labels child creation %s under existing applications", path => {
+it.each(["/applications/subprojects/new", "/applications/subprojects/new/parent/12", "/applications/pmo/subprojects/new"])("labels child creation %s under existing applications", path => {
   expect(buildBreadcrumbs(path, "MMOS", items)).toEqual([{ label: "MMOS", href: "/" }, { label: "立项申请", href: "/applications" }, { label: "子项目立项" }]);
 });
 

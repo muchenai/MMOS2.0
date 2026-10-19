@@ -13,6 +13,25 @@ vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }))
 const preview = { parent_id: 20, parent_version: 3, inheritance_token: "saved-token", snapshot: { main_project_name: "其他 PM 的主项目", customer_name: "继承客户", task_type: "标注", pa: "合成 PA", pm_name: "父项目 PM", unit_price: "999" } };
 const child = { ...applicationFixture, id: 9, requirement_id: null, project_type: "SUBPROJECT" as const, parent_id: 20, parent_version: 3, entry_source: "CREATE" as const, entry_parent_id: null, inheritance_snapshot: { snapshot: preview.snapshot, inheritance_token: "saved-token" }, quotation: null, can_edit: true, can_submit: true, snapshot: { project_name: "已填子项目", pm_name: "本人 PM" } };
 const ok = (data: unknown) => ({ data, response: new Response() });
+it("uses direct confirmation for a PMO child and retries with the saved version and key", async () => {
+  const pmoChild = { ...child, initiation_entry: "PMO" as const, initiator_id: 5, initiator_name: "发起PMO", can_assign_pm: true, can_submit: false, can_direct_initiate: true, quotation: { currency: "CNY" as const, pricing_method: "计件" as const, unit_price: "0.25" } };
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.includes("/inheritance") ? preview : { count: 0, items: [] })));
+  post.mockImplementation((path: string) => path.endsWith("/direct-initiate") ? Promise.reject(new Error("确认响应丢失")) : Promise.resolve(ok({ ...pmoChild, version: 2 })));
+  render(<SubprojectApplication application={pmoChild} navigate={vi.fn()} deny={vi.fn()} />);
+  expect(screen.queryByRole("button", { name: "提交审核" })).not.toBeInTheDocument();
+  expect(screen.getByRole("textbox", { name: "发起人" })).toHaveValue("发起PMO");
+  expect(screen.getByText("以下业务资料和角色随本次申请保存；子项目 PM 由 PMO 指定，发起人保留为实际发起的 PMO。")).toBeInTheDocument();
+  expect(screen.queryByText("以下业务资料和角色随本次申请保存；子项目 PM 为发起人。")).not.toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole("button", { name: "确认立项及报价" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "确认立项及报价" }));
+  await screen.findByText("确认响应丢失");
+  fireEvent.click(screen.getByRole("button", { name: "确认立项及报价" }));
+  await waitFor(() => expect(post.mock.calls.filter(([path]) => path.endsWith("/direct-initiate"))).toHaveLength(2));
+  const actions = post.mock.calls.filter(([path]) => path.endsWith("/direct-initiate"));
+  expect(actions[0][1].body).toEqual(actions[1][1].body);
+  expect(actions[0][1].body.version).toBe(2);
+  expect(post.mock.calls.filter(([path]) => path.endsWith("/subprojects/applications"))).toHaveLength(1);
+});
 beforeEach(() => {
   vi.resetAllMocks();
   get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/capabilities") ? { ...legacyCapabilities, person_id: 1, operations: { "annotation.create_subproject": true } } : path.includes("/inheritance") ? preview : path.includes("parent-options") ? { count: 1, items: [{ id: 20, project_code: "MAIN", project_name: "其他 PM 的主项目", pm_name: "父项目 PM", customer_name: "继承客户" }] } : path.endsWith("/applications/summary") ? { visible: 0, pending: 0, my_drafts: 0, my_returned: 0 } : path.endsWith("/candidates") ? { count: 0, items: [], can_claim: true } : child)));
@@ -22,6 +41,7 @@ it("shows readonly saved inheritance without inheriting the parent quote or ordi
   render(<ApplicationDetail id={9} navigate={vi.fn()} />);
   expect(await screen.findByRole("textbox", { name: "子项目名称" })).toHaveValue("已填子项目");
   expect(screen.getByText("继承客户")).toBeInTheDocument();
+  expect(screen.getByText("以下业务资料和角色随本次申请保存；子项目 PM 为发起人。")).toBeInTheDocument();
   expect(screen.getByText("合成 PA")).toBeInTheDocument();
   expect(screen.queryByRole("combobox", { name: "PA" })).not.toBeInTheDocument();
   expect(screen.queryByLabelText("起始日期")).not.toBeInTheDocument();
@@ -103,11 +123,59 @@ it("requires the exact create operation and actual parent PM for the project-det
   await waitFor(() => expect(screen.queryByRole("button", { name: "发起子项目立项" })).not.toBeInTheDocument());
 });
 
+it("routes PMO project-detail creation to its independent direct-initiation entry", async () => {
+  get.mockResolvedValue(ok({ ...projectFixture, status: "OPERATING", pm_id: 1 }));
+  const navigate = vi.fn();
+  render(<AppProviders><ProjectDetail id={1} manageAll={false} capabilities={{ ...legacyCapabilities, person_id: 1, operations: { "annotation.create_subproject": true, "annotation.assign_application_pm": true } }} navigate={navigate} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "发起子项目立项" }));
+  expect(navigate).toHaveBeenCalledWith("/applications/pmo/subprojects/new");
+});
+
 it("denies new creation when the server operation is absent", async () => {
   get.mockResolvedValue(ok({ ...legacyCapabilities, operations: {} }));
   render(<SubprojectCreate navigate={vi.fn()} />);
   expect(await screen.findByText("当前无权发起子项目立项")).toBeInTheDocument();
   expect(screen.queryByRole("textbox", { name: "子项目名称" })).not.toBeInTheDocument();
+});
+
+it("requires PMO assignment authority independently of child creation authority", async () => {
+  render(<SubprojectCreate pmo navigate={vi.fn()} />);
+  expect(await screen.findByText("当前无权发起子项目立项")).toBeInTheDocument();
+  expect(screen.queryByRole("combobox", { name: "项目 PM" })).not.toBeInTheDocument();
+});
+
+it("requires an explicit PM for a new PMO child and sends the selected PM with the PMO entry", async () => {
+  const original = get.getMockImplementation()!;
+  get.mockImplementation((path: string, ...args: unknown[]) => path.endsWith("/capabilities") ? Promise.resolve(ok({ ...legacyCapabilities, operations: { "annotation.create_subproject": true, "annotation.assign_application_pm": true } })) : path.endsWith("/pm-options") ? Promise.resolve(ok({ count: 1, items: [{ id: 42, label: "指定PM · E42" }] })) : original(path, ...args));
+  render(<SubprojectCreate pmo navigate={vi.fn()} />);
+  fireEvent.mouseDown((await screen.findAllByRole("combobox"))[0]);
+  fireEvent.click(await screen.findByText("MAIN · 其他 PM 的主项目 · 父项目 PM"));
+  await waitFor(() => expect(screen.getByRole("button", { name: "保存草稿" })).toBeEnabled());
+  expect(screen.getByRole("textbox", { name: "发起人" })).toHaveValue("当前 PMO（本人）");
+  fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+  expect(await screen.findByText("请选择项目 PM")).toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "项目 PM" }));
+  fireEvent.click(await screen.findByText("指定PM · E42"));
+  fireEvent.click(screen.getByRole("button", { name: /保存草稿/ }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/annotation-projects/subprojects/applications", expect.objectContaining({ body: expect.objectContaining({ initiation_entry: "PMO", pm_id: 42, parent_id: 20, entry_source: "CREATE" }) })));
+});
+
+it("does not confirm a PMO child after authority is revoked while saving", async () => {
+  const pmoChild = { ...child, initiation_entry: "PMO", initiator_id: 8, initiator_name: "发起PMO", can_assign_pm: true, can_submit: false, can_direct_initiate: true, quotation: { currency: "CNY", pricing_method: "计件", unit_price: "0.25" } };
+  const original = get.getMockImplementation()!;
+  get.mockImplementation((path: string, ...args: unknown[]) => path.endsWith("/applications/{application_id}") ? Promise.resolve(ok(pmoChild)) : path.endsWith("/pm-options") ? Promise.resolve(ok({ count: 0, items: [] })) : original(path, ...args));
+  let finish!: (value: unknown) => void;
+  post.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+  render(<ApplicationDetail id={9} navigate={vi.fn()} />);
+  await waitFor(() => expect(screen.getByRole("button", { name: "确认立项及报价" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "确认立项及报价" }));
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+  get.mockResolvedValue({ response: new Response(null, { status: 403 }) });
+  act(() => window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)));
+  await waitFor(() => expect(screen.queryByRole("textbox", { name: "子项目名称" })).not.toBeInTheDocument());
+  await act(async () => finish(ok({ ...pmoChild, version: 2 })));
+  expect(post).toHaveBeenCalledTimes(1);
 });
 
 it("changes authorized parents without losing explicitly entered child name or quote", async () => {

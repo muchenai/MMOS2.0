@@ -45,7 +45,7 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
     return [root, { label: "财务" }, { label: currentLabel }];
   }
   if (currentLabel) return [root, { label: currentLabel }];
-  if (/^\/applications\/subprojects\/new(?:\/parent\/\d+)?$/.test(currentPath) && labels.has("/applications")) return [root, { label: "立项申请", href: "/applications" }, { label: "子项目立项" }];
+  if (/^\/applications\/(?:pmo\/)?subprojects\/new(?:\/parent\/\d+)?$/.test(currentPath) && labels.has("/applications")) return [root, { label: "立项申请", href: "/applications" }, { label: "子项目立项" }];
 
   if (labels.has('/outputs')) {
     const outputParent: AppBreadcrumbItem = { label: labels.get('/outputs')!, href: '/outputs' };

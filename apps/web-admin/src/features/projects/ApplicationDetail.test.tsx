@@ -76,6 +76,61 @@ it("returns from the application detail to the three-stage application page", as
   expect(navigate).toHaveBeenCalledWith("/applications");
 });
 
+it("keeps the PMO initiator distinct while saving the selected PM with ordinary fields", async () => {
+  const pmo = { ...application, initiation_entry: "PMO", initiator_id: 8, initiator_name: "发起PMO", can_assign_pm: true, can_submit: false };
+  get.mockImplementation((path: string) => Promise.resolve({ data: path.endsWith("/pm-options") ? { count: 1, items: [{ id: 42, label: "另一PM · E42" }] } : path.includes("/options/") || path.endsWith("people-options") ? { count: 0, items: [] } : pmo, response: new Response() }));
+  render(<ApplicationDetail id={9} navigate={vi.fn()} />);
+  expect(await screen.findByText("发起PMO")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "提交审核" })).not.toBeInTheDocument();
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "项目 PM" }));
+  fireEvent.click(await screen.findByText("另一PM · E42"));
+  fireEvent.change(screen.getByRole("textbox", { name: "项目名称" }), { target: { value: "PMO更新名称" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+  await waitFor(() => expect(patch).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ body: expect.objectContaining({ pm_id: 42, project_name: "PMO更新名称", version: 1 }) })));
+});
+
+it("does not offer or send a PM assignment for the ordinary PM application", async () => {
+  render(<ApplicationDetail id={9} navigate={vi.fn()} />);
+  await screen.findByRole("textbox", { name: "项目名称" });
+  expect(screen.queryByRole("combobox", { name: "项目 PM" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+  await waitFor(() => expect(patch).toHaveBeenCalledTimes(1));
+  expect(patch.mock.calls[0][1].body).not.toHaveProperty("pm_id");
+});
+
+it.each(["SUBMITTED", "APPROVED"])("keeps the PM readonly for a %s PMO application", async status => {
+  get.mockResolvedValue({ data: { ...application, status, can_edit: false, can_assign_pm: false, initiation_entry: "PMO", initiator_id: 8, initiator_name: "发起PMO" }, response: new Response() });
+  render(<ApplicationDetail id={9} navigate={vi.fn()} />);
+  expect(await screen.findByText("发起PMO")).toBeInTheDocument();
+  expect(screen.getByText("张 PM")).toBeInTheDocument();
+  expect(screen.queryByRole("combobox", { name: "项目 PM" })).not.toBeInTheDocument();
+});
+
+it("does not directly initiate when the saved PMO draft loses direct authority", async () => {
+  const pmo = { ...application, initiation_entry: "PMO", can_assign_pm: true, can_submit: false, can_direct_initiate: true, snapshot: { ...application.snapshot, start_date: "2026-10-01" } };
+  get.mockImplementation((path: string) => Promise.resolve({ data: path.includes("/options/") || path.endsWith("-options") ? { count: 0, items: [] } : pmo, response: new Response() }));
+  patch.mockResolvedValue({ data: { ...pmo, version: 2, can_direct_initiate: false }, response: new Response() });
+  render(<ApplicationDetail id={9} navigate={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "确认立项" }));
+  fireEvent.click(screen.getAllByRole("button", { name: "确认立项" })[1]);
+  await waitFor(() => expect(patch).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(get.mock.calls.filter(([path]) => path.endsWith("/applications/{application_id}"))).toHaveLength(2));
+  expect(post).not.toHaveBeenCalled();
+});
+
+it("does not save or submit after permission changes during form validation", async () => {
+  get.mockImplementation((path: string) => Promise.resolve({ data: path.includes("/options/") || path.endsWith("-options") ? { count: 0, items: [] } : { ...application, snapshot: { ...application.snapshot, start_date: "2026-10-01" } }, response: new Response() }));
+  render(<ApplicationDetail id={9} navigate={vi.fn()} />);
+  const submit = await screen.findByRole("button", { name: "提交审核" });
+  get.mockResolvedValue({ response: new Response(null, { status: 403 }) });
+  fireEvent.click(submit);
+  act(() => window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)));
+  await waitFor(() => expect(screen.queryByRole("textbox", { name: "项目名称" })).not.toBeInTheDocument());
+  await act(async () => { await Promise.resolve(); });
+  expect(patch).not.toHaveBeenCalled();
+  expect(post).not.toHaveBeenCalled();
+});
+
 it("opens the start-date calendar from the field body and saves a date-only string", async () => {
   get.mockImplementation((path: string) => Promise.resolve({
     data: path.includes("/options/")
@@ -179,7 +234,7 @@ it("shows only ordinary withdrawal when own and administrative capabilities over
   expect(screen.queryByRole("button", { name: "强制撤回申请" })).not.toBeInTheDocument();
 });
 
-it("clears the ordinary withdrawal reason after cancellation and disables confirmation after permission revocation", async () => {
+it("clears the ordinary withdrawal reason after cancellation and closes confirmation after permission revocation", async () => {
   render(<ApplicationDetail id={9} navigate={vi.fn()} />);
   fireEvent.click(await screen.findByRole("button", { name: "撤回申请" }));
   fireEvent.change(screen.getByRole("textbox", { name: "撤回原因" }), { target: { value: "未提交原因" } });
@@ -190,12 +245,11 @@ it("clears the ordinary withdrawal reason after cancellation and disables confir
   fireEvent.change(screen.getByRole("textbox", { name: "撤回原因" }), { target: { value: "业务取消" } });
   get.mockResolvedValue({ data: { ...application, can_withdraw: false }, response: new Response() });
   act(() => window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)));
-  await waitFor(() => expect(screen.getByRole("button", { name: "确认撤回" })).toBeDisabled());
-  fireEvent.click(screen.getByRole("button", { name: "确认撤回" }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "确认撤回" })).not.toBeInTheDocument());
   expect(post).not.toHaveBeenCalled();
 });
 
-it("disables an open force confirmation when refreshed capability is revoked", async () => {
+it("clears an open force confirmation when refreshed capability is revoked", async () => {
   const forceOnly = { ...application, can_edit: false, can_submit: false, can_withdraw: false, can_force_withdraw: true };
   get.mockResolvedValue({ data: forceOnly, response: new Response() });
   render(<ApplicationDetail id={9} navigate={vi.fn()} />);
@@ -204,8 +258,7 @@ it("disables an open force confirmation when refreshed capability is revoked", a
   get.mockResolvedValue({ data: { ...forceOnly, can_force_withdraw: false }, response: new Response() });
   act(() => window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)));
   await screen.findByRole("button", { name: "返回立项申请" });
-  expect(screen.getByRole("button", { name: "确认撤回" })).toBeDisabled();
-  fireEvent.click(screen.getByRole("button", { name: "确认撤回" }));
+  expect(screen.queryByRole("button", { name: "确认撤回" })).not.toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
 });
 
@@ -288,6 +341,7 @@ it("submits when risk level, purpose and security level are left blank", async (
 });
 
 it("requires confirmation before direct initiation and uses the saved version", async () => {
+  patch.mockResolvedValue({ data: { ...application, version: 2, can_direct_initiate: true }, response: new Response() });
   get.mockImplementation((path: string) => Promise.resolve({ data: path.includes("/options/") ? { count: 1, items: [{ id: 5, label: "来源客户" }] } : { ...application, can_direct_initiate: true, snapshot: { ...application.snapshot, start_date: "2026-10-01" } }, response: new Response() }));
   post.mockResolvedValue({ data: { ...application, status: "APPROVED", version: 3 }, response: new Response() });
   render(<ApplicationDetail id={9} navigate={vi.fn()} />);

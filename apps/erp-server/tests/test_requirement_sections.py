@@ -98,7 +98,7 @@ def test_return_keeps_claiming_and_approval_completes_claim(context, settings):
     assert client.get(BASE, {"status": "CLAIMED"}).json()["items"][0]["id"] == row.pk
 
 
-def test_direct_initiation_also_completes_claim(context):
+def test_historical_direct_initiation_also_completes_claim(context):
     admin = context[0]
     person = Person.objects.get(pk=active_person_id(admin))
     attach_company_fixture(person)
@@ -108,6 +108,10 @@ def test_direct_initiation_also_completes_claim(context):
     )
     row, app = claim(context, admin)
     assert row.status == "CLAIMING"
+    # Explicit historical fixture: current PM-created entries must use review.
+    historical = ProjectInitiationRequest.objects.get(pk=app["id"])
+    historical.details.pop("initiation_entry")
+    historical.save(update_fields=["details"])
     app = services.direct_initiate_application(admin, app["id"], {"version": app["version"]})
     row.refresh_from_db()
     assert row.status == "CLAIMED"

@@ -249,6 +249,7 @@ class ProjectInitiationRequest(models.Model):
     class Meta:
         db_table = "project_initiation_request"
         permissions = [
+            ("assign_application_pm", "PMO发起立项并指定PM"),
             ("create_subproject", "创建子项目申请"),
             ("view_application", "查看申请"),
             ("edit_application", "编辑申请"),

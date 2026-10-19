@@ -210,6 +210,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/applications/pmo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Pmo Application */
+        post: operations["modules_annotation_api_create_pmo_application"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/applications/pmo/pm-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pmo Pm Options */
+        get: operations["modules_annotation_api_pmo_pm_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/applications/pmo/requirements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pmo Requirements */
+        get: operations["modules_annotation_api_pmo_requirements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/applications/summary": {
         parameters: {
             query?: never;
@@ -1765,6 +1816,23 @@ export interface paths {
         put?: never;
         /** Save Draft */
         post: operations["modules_annotation_subproject_api_save_draft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/subprojects/applications/{application_id}/direct-initiate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Direct Child */
+        post: operations["modules_annotation_subproject_api_direct_child"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3656,6 +3724,8 @@ export interface components {
             mentor_pm_id?: number | null;
             /** Pa Id */
             pa_id?: number | null;
+            /** Pm Id */
+            pm_id?: number | null;
             /** Project Name */
             project_name?: string | null;
             /** Project Tag */
@@ -5964,6 +6034,11 @@ export interface components {
              * @default false
              */
             can_approve: boolean;
+            /**
+             * Can Assign Pm
+             * @default false
+             */
+            can_assign_pm: boolean;
             /** Can Convert To Direct */
             can_convert_to_direct: boolean;
             /** Can Direct Initiate */
@@ -6007,8 +6082,21 @@ export interface components {
             initiation: {
                 [key: string]: unknown;
             } | null;
+            /**
+             * Initiation Entry
+             * @default PM
+             * @enum {string}
+             */
+            initiation_entry: "PM" | "PMO";
             /** Initiation Method */
             initiation_method: string | null;
+            /** Initiator Id */
+            initiator_id?: number | null;
+            /**
+             * Initiator Name
+             * @default
+             */
+            initiator_name: string;
             /** Parent Id */
             parent_id: number | null;
             /** Parent Version */
@@ -7141,6 +7229,33 @@ export interface components {
             position_name?: string | null;
             /** Status */
             status: string;
+        };
+        /** PmoApplicationCreate */
+        PmoApplicationCreate: {
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Pm Id */
+            pm_id: number;
+            /** Requirement Id */
+            requirement_id: number;
+            /** Version */
+            version: number;
+        };
+        /** PmoRequirementOption */
+        PmoRequirementOption: {
+            /** Id */
+            id: number;
+            /** Label */
+            label: string;
+            /** Version */
+            version: number;
+        };
+        /** PmoRequirementPage */
+        PmoRequirementPage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["PmoRequirementOption"][];
         };
         /** PositionInput */
         PositionInput: {
@@ -9481,10 +9596,18 @@ export interface components {
             idempotency_key: string;
             /** Inheritance Token */
             inheritance_token: string;
+            /**
+             * Initiation Entry
+             * @default PM
+             * @enum {string}
+             */
+            initiation_entry: "PM" | "PMO";
             /** Parent Id */
             parent_id: number;
             /** Parent Version */
             parent_version: number;
+            /** Pm Id */
+            pm_id?: number | null;
             /** Project Name */
             project_name?: string | null;
             quotation?: components["schemas"]["SubprojectQuotation"] | null;
@@ -11090,6 +11213,213 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApplicationCandidatePage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_api_create_pmo_application: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PmoApplicationCreate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InitiationApplicationOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_api_pmo_pm_options: {
+        parameters: {
+            query?: {
+                search?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Options"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_api_pmo_requirements: {
+        parameters: {
+            query?: {
+                search?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PmoRequirementPage"];
                 };
             };
             /** @description Unauthorized */
@@ -18419,6 +18749,77 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SubprojectDraftInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InitiationApplicationOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_subproject_api_direct_child: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubprojectAction"];
             };
         };
         responses: {

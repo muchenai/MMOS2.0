@@ -149,9 +149,13 @@ def test_return_and_withdraw_have_no_group_and_resubmit_freezes_latest(group_fix
     assert row.approval_round == 2 and row.reason_code == "configuration_missing"
 
 
-def test_direct_ordinary_does_not_trigger_group(group_fixture):
+def test_historical_direct_ordinary_does_not_trigger_group(group_fixture):
     f = group_fixture
     submitted = ordinary(f)
+    # Preserve the legacy conversion fixture, not the new PM entry which requires review.
+    historical = ProjectInitiationRequest.objects.get(pk=submitted["id"])
+    historical.details.pop("initiation_entry")
+    historical.save(update_fields=["details"])
     f.creator.is_superuser = True
     f.creator.save()
     from django.contrib.auth.models import Group

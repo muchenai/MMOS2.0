@@ -601,6 +601,14 @@ def test_direct_conversion_creates_once_without_fake_review():
     pmo, pm, application_id, submitted = _submitted_application()
     _qualify_pm_for_direct(pmo, pm)
     url = f"/api/v1/annotation-projects/applications/{application_id}/direct-initiate"
+    # New PM entries cannot convert to direct; only pre-entry historical records can.
+    assert (
+        pm.post(url, {"version": submitted["version"]}, content_type="application/json").status_code
+        == 403
+    )
+    historical = ProjectInitiationRequest.objects.get(pk=application_id)
+    historical.details.pop("initiation_entry")
+    historical.save(update_fields=["details"])
     response = pm.post(url, {"version": submitted["version"]}, content_type="application/json")
     assert response.status_code == 200, response.content
     assert response.json()["initiation_method"] == "DIRECT"
