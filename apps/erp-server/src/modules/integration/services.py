@@ -231,3 +231,35 @@ __all__ += [
     "recover_project_group_deliveries",
     "reconcile_project_group_results",
 ]
+
+
+def create_person_link_preview(actor, *, person_ids, profiles, idempotency_key):
+    from .use_cases.person_link_preview import create_person_link_preview as execute
+
+    return execute(actor, person_ids=person_ids, profiles=profiles, idempotency_key=idempotency_key)
+
+
+def read_person_link_preview(batch_id):
+    from .use_cases.person_link_preview import read_person_link_preview as execute
+
+    return execute(batch_id)
+
+
+def person_link_preview_detail(actor, batch_id):
+    from .use_cases.person_link_preview import person_link_preview_detail as execute
+
+    return execute(actor, batch_id)
+
+
+def person_link_preview_items(actor, batch_id, *, offset=0, limit=20):
+    from .use_cases.person_link_preview import person_link_preview_items as execute
+
+    return execute(actor, batch_id, offset=offset, limit=limit)
+
+
+__all__ += [
+    "create_person_link_preview",
+    "read_person_link_preview",
+    "person_link_preview_detail",
+    "person_link_preview_items",
+]

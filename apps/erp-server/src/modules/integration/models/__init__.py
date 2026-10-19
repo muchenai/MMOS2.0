@@ -14,6 +14,7 @@ from .files import (
     BusinessAttachment,
     FileObject,
 )
+from .person_links import PersonIdentityLinkBatch, PersonIdentityLinkItem
 from .sync import (
     IntegrationInboxEvent,
     IntegrationSyncBatch,
@@ -22,6 +23,8 @@ from .sync import (
 )
 
 __all__ = [
+    "PersonIdentityLinkBatch",
+    "PersonIdentityLinkItem",
     "ApprovalDisplayMetadata",
     "ApprovalEvidence",
     "ApprovalTargetMapping",

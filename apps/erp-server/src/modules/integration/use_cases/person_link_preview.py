@@ -1,0 +1,472 @@
+"""Fresh app-scoped previews. External I/O runs outside row-lock transactions."""
+
+import hashlib
+import json
+import uuid
+from datetime import timedelta
+from time import monotonic
+
+from django.core.exceptions import PermissionDenied
+from django.db import transaction
+from django.db.models import Q
+from django.http import Http404
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from ninja.errors import HttpError
+
+from modules.iam import services as iam
+from modules.iam.models import AuthorizationRevision
+
+from ..feishu.apps import business_app, login_app
+from ..feishu.oauth_client import FeishuError
+from ..feishu.person_link_client import FeishuPersonLinkClient
+from ..models import FeishuPersonMapping, PersonIdentityLinkBatch, PersonIdentityLinkItem
+from .person_link_access import _read_context, _scope, person_link_configs
+
+MAX_ATTEMPTS = 4  # Initial read plus at most three transient retries.
+
+
+def _digest(value):
+    return hashlib.sha256(
+        json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+
+
+def _revision():
+    return AuthorizationRevision.objects.values_list("version", flat=True).first() or 0
+
+
+def _configs(profiles):
+    selected = person_link_configs()
+    return {profile: selected[profile] for profile in profiles}
+
+
+def _config_versions(configs):
+    return {
+        profile: (
+            dict(
+                id=c.pk,
+                version=c.version,
+                app_id=c.app_id,
+                tenant_id=c.tenant_id,
+                tenant_key=c.tenant.tenant_key,
+                company_id=c.company_id,
+            )
+            if c
+            else None
+        )
+        for profile, c in configs.items()
+    }
+
+
+def _source(person, configs):
+    mappings = list(
+        FeishuPersonMapping.objects.filter(
+            person=person, tenant_id__in=[c.tenant_id for c in configs.values() if c]
+        )
+        .order_by("pk")
+        .values(
+            "id",
+            "version",
+            "app_id",
+            "tenant_id",
+            "open_id",
+            "user_id",
+            "union_id",
+            "employee_no_snapshot",
+        )
+    )
+    local = dict(
+        id=person.pk,
+        name=person.name,
+        employee_no=person.employee_no,
+        company_id=person.company_id,
+        person_type=person.person_type,
+    )
+    return dict(local=local, mappings=mappings)
+
+
+def _preview_people(actor):
+    context, people = _read_context(actor)
+    iam.require_sync_operation(actor, "integration.preview_sync")
+    return people.filter(_scope(context, "integration.preview_sync").people_filter())
+
+
+def _authorize_batch(batch):
+    people = list(
+        _preview_people(batch.actor).filter(pk__in=batch.items.values("person_id")).order_by("pk")
+    )
+    if len(people) != batch.items.count():
+        raise PermissionDenied
+    if (
+        batch.actor.auth_version != batch.actor_auth_version
+        or _revision() != batch.authorization_revision
+    ):
+        raise PermissionDenied
+    return people
+
+
+def _queue(batch_id, countdown=0):
+    from ..tasks import read_person_link_preview_task
+
+    try:
+        read_person_link_preview_task.apply_async(args=[batch_id], countdown=countdown)
+    except Exception:
+        # A broker outage never turns an already committed request into a rollback.
+        PersonIdentityLinkBatch.objects.filter(pk=batch_id, status="READING").update(
+            status="FAILED", error_code="ENQUEUE_FAILED"
+        )
+
+
+def _batch_data(batch):
+    return dict(
+        id=batch.pk,
+        company_id=batch.company_id,
+        profiles=batch.profiles,
+        status=batch.status,
+        version=batch.version,
+        expires_at=batch.expires_at.isoformat(),
+        error_code=batch.error_code,
+        count=batch.items.count(),
+    )
+
+
+def create_person_link_preview(actor, *, person_ids, profiles, idempotency_key) -> dict:
+    if (
+        not isinstance(person_ids, list)
+        or not 1 <= len(person_ids) <= 100
+        or any(type(i) is not int or i < 1 for i in person_ids)
+        or len(set(person_ids)) != len(person_ids)
+        or not isinstance(profiles, list)
+        or not 1 <= len(profiles) <= 2
+        or any(not isinstance(p, str) or p not in {"login", "hr"} for p in profiles)
+        or len(set(profiles)) != len(profiles)
+        or not isinstance(idempotency_key, str)
+        or not 1 <= len(idempotency_key) <= 128
+        or any(c.isspace() for c in idempotency_key)
+    ):
+        raise HttpError(422, "预检参数不合法")
+    people = list(_preview_people(actor).filter(pk__in=person_ids).order_by("pk"))
+    if len(people) != len(person_ids):
+        raise Http404
+    companies = {p.company_id for p in people}
+    if len(companies) != 1 or None in companies:
+        raise HttpError(422, "必须选择同一已确认公司的人员")
+    company_id = companies.pop()
+    profiles = sorted(profiles)
+    digest = _digest(
+        dict(actor=actor.pk, company=company_id, person_ids=sorted(person_ids), profiles=profiles)
+    )
+    configs = _configs(profiles)
+    with transaction.atomic():
+        # Unique constraint plus get_or_create serializes concurrent identical keys.
+        batch, created = PersonIdentityLinkBatch.objects.get_or_create(
+            actor=actor,
+            idempotency_key=idempotency_key,
+            defaults=dict(
+                company_id=company_id,
+                profiles=profiles,
+                request_digest=digest,
+                expires_at=timezone.now() + timedelta(minutes=10),
+                authorization_revision=_revision(),
+                actor_auth_version=actor.auth_version,
+                config_versions=_config_versions(configs),
+            ),
+        )
+        if batch.request_digest != digest:
+            raise HttpError(409, "幂等键已用于不同预检内容")
+        if created:
+            PersonIdentityLinkItem.objects.bulk_create(
+                [
+                    PersonIdentityLinkItem(
+                        batch=batch,
+                        person=person,
+                        old_value_digest=_digest(_source(person, configs)),
+                        source_versions={
+                            profile: dict(
+                                config_version=c.version,
+                                config_id=c.pk,
+                                mapping_versions=list(
+                                    FeishuPersonMapping.objects.filter(
+                                        person=person, app_id=c.app_id, tenant_id=c.tenant_id
+                                    ).values("id", "version")
+                                ),
+                            )
+                            for profile, c in configs.items()
+                            if c
+                        },
+                    )
+                    for person in people
+                ]
+            )
+            transaction.on_commit(lambda: _queue(batch.pk))
+    return _batch_data(batch)
+
+
+def _expire(batch):
+    if batch.expires_at <= timezone.now() and batch.status == "READY":
+        batch.status = "EXPIRED"
+        batch.lease_until = batch.lease_token = None
+        batch.save(update_fields=["status", "lease_until", "lease_token", "updated_at"])
+    return batch
+
+
+def _visible_batch(actor, batch_id):
+    _, visible = _read_context(actor)
+    batch = get_object_or_404(PersonIdentityLinkBatch, pk=batch_id, actor=actor)
+    if batch.items.exclude(person_id__in=visible.values("pk")).exists():
+        raise Http404
+    return _expire(batch)
+
+
+def person_link_preview_detail(actor, batch_id: int) -> dict:
+    return _batch_data(_visible_batch(actor, batch_id))
+
+
+def person_link_preview_items(actor, batch_id: int, *, offset=0, limit=20) -> dict:
+    if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 100:
+        raise HttpError(422, "分页参数不合法")
+    batch = _visible_batch(actor, batch_id)
+    rows = batch.items.order_by("pk")
+    return dict(
+        count=rows.count(),
+        items=[
+            dict(
+                id=item.pk,
+                person_id=item.person_id,
+                classification=item.classification,
+                error_code=item.error_code,
+                profiles=item.profiles,
+                execution_status=item.execution_status,
+                checked_at=item.checked_at.isoformat() if item.checked_at else None,
+                display_refresh_status=item.display_refresh_status,
+            )
+            for item in rows[offset : offset + limit]
+        ],
+    )
+
+
+def _blocked(code):
+    return dict(classification="BLOCKED", error_code=code, candidate=None)
+
+
+def _evaluate(person, candidate, mapping, config):
+    if candidate["employee_no"] != person.employee_no:
+        return _blocked("EMPLOYEE_NO_MISMATCH")
+    if candidate["name"] != person.name:
+        return _blocked("NAME_MISMATCH")
+    conflicts = FeishuPersonMapping.objects.filter(app_id=config.app_id, tenant_id=config.tenant_id)
+    if (
+        conflicts.filter(Q(open_id=candidate["open_id"]) | Q(user_id=candidate["user_id"]))
+        .exclude(person=person)
+        .exists()
+    ):
+        return _blocked("IDENTITY_OCCUPIED")
+    if mapping and (
+        mapping["open_id"] != candidate["open_id"]
+        or mapping["user_id"] not in {None, candidate["user_id"]}
+        or mapping["employee_no_snapshot"] != person.employee_no
+    ):
+        return _blocked("IDENTITY_CONFLICT")
+    return dict(
+        classification="UNCHANGED" if mapping else "READY", error_code="", candidate=candidate
+    )
+
+
+def _read_results(batch, people, configs):
+    items = {item.person_id: item for item in batch.items.all()}
+    sources = {p.pk: _source(p, configs) for p in people}
+    results = {p.pk: {} for p in people}
+    retryable = False
+    # One complete directory per app, reused across every Person without a stable ID.
+    directories = {}
+    directory_cache = {}
+    clients = {}
+    deadline = monotonic() + 90
+    for profile, config in configs.items():
+        needed = [p for p in people if p.employee_no and p.person_type == "INTERNAL"]
+        if config is None or config.company_id != batch.company_id:
+            for p in people:
+                results[p.pk][profile] = _blocked("CONFIG_UNAVAILABLE")
+            continue
+        try:
+            clients[profile] = FeishuPersonLinkClient(
+                app=login_app() if profile == "login" else business_app("hr"),
+                tenant_key=config.tenant.tenant_key,
+                deadline=deadline,
+            )
+            no_stable = any(
+                not any(
+                    m["user_id"] and m["tenant_id"] == config.tenant_id
+                    for m in sources[p.pk]["mappings"]
+                )
+                for p in needed
+            )
+            if no_stable:
+                key = (config.app_id, config.tenant_id)
+                if key not in directory_cache:
+                    try:
+                        directory_cache[key] = clients[profile].directory()
+                    except FeishuError as exc:
+                        directory_cache[key] = exc
+                if isinstance(directory_cache[key], FeishuError):
+                    raise directory_cache[key]
+                directories[profile] = directory_cache[key]
+        except FeishuError as exc:
+            code = (
+                str(exc)
+                if str(exc) in {"TENANT_MISMATCH", "IDENTITY_INCOMPLETE"}
+                else "READ_FAILED"
+            )
+            retryable |= str(exc) == "feishu_unavailable"
+            for p in people:
+                results[p.pk][profile] = _blocked(code)
+    for person in people:
+        item = items[person.pk]
+        if _digest(sources[person.pk]) != item.old_value_digest:
+            results[person.pk] = {p: _blocked("STALE_PREVIEW") for p in batch.profiles}
+            continue
+        for profile, config in configs.items():
+            if profile in results[person.pk]:
+                continue
+            if not person.employee_no:
+                results[person.pk][profile] = _blocked("MISSING_EMPLOYEE_NO")
+                continue
+            if person.person_type != "INTERNAL":
+                results[person.pk][profile] = _blocked("PERSON_TYPE_UNSUPPORTED")
+                continue
+            mappings = [
+                m for m in sources[person.pk]["mappings"] if m["tenant_id"] == config.tenant_id
+            ]
+            stable = {m["user_id"] for m in mappings if m["user_id"]}
+            mapping = next((m for m in mappings if m["app_id"] == config.app_id), None)
+            try:
+                if len(stable) > 1:
+                    result = _blocked("IDENTITY_CONFLICT")
+                elif stable:
+                    result = _evaluate(
+                        person, clients[profile].person(stable.pop()), mapping, config
+                    )
+                else:
+                    candidates = [
+                        c
+                        for c in directories.get(profile, [])
+                        if c["employee_no"] == person.employee_no
+                    ]
+                    if len(candidates) != 1:
+                        result = _blocked(
+                            "DUPLICATE_EMPLOYEE_NO" if candidates else "APP_NOT_VISIBLE"
+                        )
+                    else:
+                        result = _evaluate(person, candidates[0], mapping, config)
+                results[person.pk][profile] = result
+            except FeishuError as exc:
+                retryable |= str(exc) == "feishu_unavailable"
+                results[person.pk][profile] = _blocked(
+                    str(exc)
+                    if str(exc) in {"TENANT_MISMATCH", "IDENTITY_CONFLICT", "IDENTITY_INCOMPLETE"}
+                    else "READ_FAILED"
+                )
+        candidates = [r["candidate"] for r in results[person.pk].values() if r.get("candidate")]
+        if len({c["user_id"] for c in candidates}) > 1:
+            results[person.pk] = {p: _blocked("IDENTITY_CONFLICT") for p in batch.profiles}
+    return results, retryable
+
+
+def _fail(batch, code):
+    batch.status, batch.error_code = "FAILED", code
+    batch.lease_token = batch.lease_until = None
+    batch.save(update_fields=["status", "error_code", "lease_token", "lease_until", "updated_at"])
+    batch.items.update(
+        classification="BLOCKED", error_code=code, profiles={}, lease_token=None, lease_until=None
+    )
+
+
+def read_person_link_preview(batch_id: int) -> None:
+    token = uuid.uuid4()
+    with transaction.atomic():
+        batch = _expire(
+            PersonIdentityLinkBatch.objects.select_for_update()
+            .select_related("actor")
+            .get(pk=batch_id)
+        )
+        if batch.status != "READING" or (batch.lease_until and batch.lease_until > timezone.now()):
+            return
+        if batch.attempt >= MAX_ATTEMPTS:
+            _fail(batch, "READ_RETRIES_EXHAUSTED")
+            return
+        try:
+            people = _authorize_batch(batch)
+        except PermissionDenied:
+            _fail(batch, "PERMISSION_CHANGED")
+            return
+        configs = _configs(batch.profiles)
+        if _config_versions(configs) != batch.config_versions:
+            _fail(batch, "CONFIG_CHANGED")
+            return
+        batch.attempt += 1
+        batch.lease_token, batch.lease_until = token, timezone.now() + timedelta(minutes=2)
+        batch.save(update_fields=["attempt", "lease_token", "lease_until", "updated_at"])
+        batch.items.update(lease_token=token, lease_until=batch.lease_until, attempt=batch.attempt)
+        version = batch.version
+    # No row locks held across HTTP; token/version ownership gates every writeback.
+    results, retryable = _read_results(batch, people, configs)
+    with transaction.atomic():
+        batch = (
+            PersonIdentityLinkBatch.objects.select_for_update()
+            .select_related("actor")
+            .get(pk=batch_id)
+        )
+        if (
+            batch.status != "READING"
+            or batch.lease_token != token
+            or batch.version != version
+            or not batch.lease_until
+            or batch.lease_until <= timezone.now()
+        ):
+            return
+        if _expire(batch).status == "EXPIRED":
+            return
+        try:
+            fresh_people = _authorize_batch(batch)
+        except PermissionDenied:
+            _fail(batch, "PERMISSION_CHANGED")
+            return
+        fresh_configs = _configs(batch.profiles)
+        if _config_versions(fresh_configs) != batch.config_versions:
+            _fail(batch, "CONFIG_CHANGED")
+            return
+        fresh = {p.pk: p for p in fresh_people}
+        checked_at = timezone.now()
+        for item in batch.items.select_for_update().order_by("pk"):
+            rows = results[item.person_id]
+            if _digest(_source(fresh[item.person_id], fresh_configs)) != item.old_value_digest:
+                rows = {p: _blocked("STALE_PREVIEW") for p in batch.profiles}
+            blocked = next((r for r in rows.values() if r["classification"] == "BLOCKED"), None)
+            item.classification = (
+                "BLOCKED"
+                if blocked
+                else (
+                    "UNCHANGED"
+                    if all(r["classification"] == "UNCHANGED" for r in rows.values())
+                    else "READY"
+                )
+            )
+            item.error_code = blocked["error_code"] if blocked else ""
+            item.profiles = rows
+            item.checked_at = checked_at
+            for profile, evidence in item.source_versions.items():
+                evidence["checked_at"] = checked_at.isoformat()
+                rows[profile]["checked_at"] = checked_at.isoformat()
+            item.lease_token = item.lease_until = None
+            item.save()
+        batch.lease_token = batch.lease_until = None
+        batch.version += 1
+        if retryable and batch.attempt < MAX_ATTEMPTS:
+            transaction.on_commit(lambda: _queue(batch.pk, countdown=2**batch.attempt))
+        else:
+            batch.status = "FAILED" if retryable else "READY"
+            batch.error_code = "READ_RETRIES_EXHAUSTED" if retryable else ""
+            if batch.status == "READY":
+                batch.expires_at = checked_at + timedelta(minutes=10)
+        batch.save()

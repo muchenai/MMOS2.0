@@ -50,6 +50,12 @@ def read_directory_preview_task(batch_id: int):
 
 
 @shared_task(max_retries=0)
+def read_person_link_preview_task(batch_id: int):
+    # Durable attempt count owns retries (initial + 3), including restarted Workers.
+    services.read_person_link_preview(batch_id)
+
+
+@shared_task(max_retries=0)
 def recover_directory_previews_task():
     return services.recover_directory_previews()
 
