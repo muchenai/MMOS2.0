@@ -200,3 +200,45 @@ it('wraps plain Tab within the preview while skipping disabled controls and leav
   nextCancel.focus(); fireEvent.keyDown(nextCancel, { key: 'Tab' });
   expect(document.activeElement).toBe(close);
 });
+
+it.each(['preview', 'confirm'] as const)('keeps replacement dialog and scoped selection when a closed %s POST is denied late', async phase => {
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/items') ? { count: 2, items: [item, blocked] } : path.includes('/person-links/') ? { count: 1, items: [person] } : { count: 1, items: [directory] })));
+  let denyOld: () => void = () => {};
+  const oldResponse = new Promise(resolve => { denyOld = () => resolve({ error: { detail: 'old request denied' }, response: new Response('', { status: 404 }) }); });
+  render(<ConfigProvider theme={{ token: { motion: false } }}><AppProviders><MasterDataPage kind="people" capabilities={caps} /></AppProviders></ConfigProvider>);
+  fireEvent.click(await screen.findByRole('button', { name: '身份关联筛选与批量关联' }));
+  fireEvent.click(await screen.findByRole('checkbox', { name: '选择人员 12' }));
+  fireEvent.click(screen.getByRole('button', { name: '预检已选人员（1/100）' }));
+  if (phase === 'preview') post.mockReturnValueOnce(oldResponse);
+  fireEvent.click(await screen.findByRole('button', { name: '生成预检' }));
+  if (phase === 'confirm') {
+    const oldDialog = await screen.findByRole('dialog');
+    fireEvent.click(await within(oldDialog).findByRole('checkbox', { name: '选择人员 12' }));
+    post.mockReturnValueOnce(oldResponse);
+    fireEvent.click(screen.getByRole('button', { name: '确认关联（1）' }));
+  }
+  fireEvent.click(screen.getByRole('button', { name: /取\s*消/ }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  fireEvent.click(screen.getByRole('button', { name: '预检已选人员（1/100）' }));
+  fireEvent.click(await screen.findByRole('button', { name: '生成预检' }));
+  const nextDialog = await screen.findByRole('dialog');
+  fireEvent.click(await within(nextDialog).findByRole('checkbox', { name: '选择人员 12' }));
+  await act(async () => denyOld());
+  expect(screen.getByRole('dialog')).toBeInTheDocument();
+  expect(within(nextDialog).getByText('飞书合成员工')).toBeInTheDocument();
+  expect(within(nextDialog).getByRole('button', { name: '确认关联（1）' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: '预检已选人员（1/100）' })).toBeInTheDocument();
+});
+
+it('ignores a late denied GET after switching to the current person', async () => {
+  let denyOld: () => void = () => {};
+  get.mockReturnValueOnce(new Promise(resolve => { denyOld = () => resolve({ error: { detail: 'old read denied' }, response: new Response('', { status: 403 }) }); }));
+  get.mockResolvedValue(ok({ ...person, person_id: 13, links: { ...person.links, hr: { ...person.links.hr, reason: '当前人员身份' } } }));
+  const view = render(<AppProviders><PersonIdentityPanel personId={12} capabilities={caps} /></AppProviders>);
+  await waitFor(() => expect(get).toHaveBeenCalledOnce());
+  view.rerender(<AppProviders><PersonIdentityPanel personId={13} capabilities={caps} /></AppProviders>);
+  expect(await screen.findByText('当前人员身份')).toBeInTheDocument();
+  await act(async () => denyOld());
+  expect(screen.getByText('当前人员身份')).toBeInTheDocument();
+  expect(screen.queryByText(/已清除页面资料/)).not.toBeInTheDocument();
+});

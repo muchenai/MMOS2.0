@@ -1,6 +1,6 @@
 import type { components } from '@mmos/api-client';
 import { erpApi } from '../../shared/api/client';
-import { ApiError, result } from '../projects/api';
+import { result } from '../projects/api';
 
 export type LinkSchema = components['schemas'];
 export type LinkPerson = LinkSchema['PersonLinkPersonOut'];
@@ -8,12 +8,7 @@ export type LinkBatch = LinkSchema['PersonLinkBatchOut'];
 export type LinkItem = LinkSchema['PersonLinkItemOut'];
 export type Profile = 'login' | 'hr';
 export const LINK_ACCESS_LOST = 'erp:person-link-access-lost';
-async function read<T>(request: Parameters<typeof result<T>>[0]): Promise<T> {
-  try { return await result(request, false); } catch (error) {
-    if (error instanceof ApiError && [401, 403, 404].includes(error.status)) window.dispatchEvent(new CustomEvent(LINK_ACCESS_LOST, { detail: error }));
-    throw error;
-  }
-}
+const read = <T>(request: Parameters<typeof result<T>>[0]): Promise<T> => result(request, false);
 export const personLinksApi = {
   people: (query: LinkSchema['PersonLinkPeopleQuery'], signal: AbortSignal) => read(erpApi.GET('/api/v1/integrations/feishu/person-links/people', { params: { query }, signal })),
   person: (person_id: number, signal: AbortSignal) => read(erpApi.GET('/api/v1/integrations/feishu/person-links/people/{person_id}', { params: { path: { person_id } }, signal })),

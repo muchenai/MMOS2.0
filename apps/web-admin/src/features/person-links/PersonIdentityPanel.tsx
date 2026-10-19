@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import { IdentityRows } from '@mmos/ui';
 import { Button, Space, Typography } from 'antd';
 import type { Capabilities } from '../projects/api';
-import { useResource } from '../projects/useResource';
+import { usePersonLinkResource } from './hooks';
 import { ResourceState } from '../projects/ResourceState';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 import { personLinksApi, type Profile } from './api';
@@ -16,7 +16,7 @@ export function PersonIdentityPanel(props: { personId: number; capabilities: Cap
   return canReadLinks(props.capabilities) ? <PersonLinkBoundary><IdentityPanel {...props} /></PersonLinkBoundary> : null;
 }
 function IdentityPanel({ personId, capabilities, onApplied }: { personId: number; capabilities: Capabilities; onApplied?: () => void }) {
-  const state = useResource(useCallback((signal: AbortSignal) => personLinksApi.person(personId, signal), [personId]), { preserveDataOnReload: true });
+  const state = usePersonLinkResource(useCallback((signal: AbortSignal) => personLinksApi.person(personId, signal), [personId]), { preserveDataOnReload: true });
   const [preview, setPreview] = useState(false);
   const [history, setHistory] = useState(false);
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;

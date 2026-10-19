@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Button, Checkbox, Pagination, Space } from 'antd';
 import type { Capabilities } from '../projects/api';
-import { useMutation, useResource } from '../projects/useResource';
+import { notifyLinkAccessLost, usePersonLinkMutation, usePersonLinkResource } from './hooks';
 import { ResourceState } from '../projects/ResourceState';
 import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
 import { formatDateTime } from '../../shared/presentation/dateTime';
@@ -16,8 +16,8 @@ export function PersonLinkBatch({ initial, people, capabilities, onApplied, onRe
   const [selected, setSelected] = useState<number[]>([]);
   const [expired, setExpired] = useState(() => Date.parse(initial.expires_at) <= Date.now());
   const [pollError, setPollError] = useState<Error>();
-  const mutation = useMutation();
-  const items = useResource(useCallback((signal: AbortSignal) => personLinksApi.items(batch.id, (page - 1) * 20, signal), [batch.id, page]));
+  const mutation = usePersonLinkMutation();
+  const items = usePersonLinkResource(useCallback((signal: AbortSignal) => personLinksApi.items(batch.id, (page - 1) * 20, signal), [batch.id, page]));
   const reloadItems = items.reload;
   useEffect(() => { reloadItems(); }, [batch.version, batch.status, reloadItems]);
   const notified = useRef(false);
@@ -29,7 +29,7 @@ export function PersonLinkBatch({ initial, people, capabilities, onApplied, onRe
   useEffect(() => {
     if (!progressing(batch.status) || pollError) return;
     const controller = new AbortController();
-    const timer = window.setTimeout(() => { void personLinksApi.batch(batch.id, controller.signal).then(row => { if (!controller.signal.aborted) setBatch(row); }, error => { if (!controller.signal.aborted) setPollError(error as Error); }); }, 2000);
+    const timer = window.setTimeout(() => { void personLinksApi.batch(batch.id, controller.signal).then(row => { if (!controller.signal.aborted) setBatch(row); }, error => { if (!controller.signal.aborted) { setPollError(error as Error); notifyLinkAccessLost(error as Error); } }); }, 2000);
     return () => { controller.abort(); window.clearTimeout(timer); };
   }, [batch, pollError]);
   useEffect(() => {

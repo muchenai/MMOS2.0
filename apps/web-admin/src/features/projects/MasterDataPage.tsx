@@ -9,13 +9,14 @@ import { EnumTag } from "../../shared/presentation/EnumTag";
 import { enumLabel } from "../../shared/presentation/enumPresentation";
 import { CodeValue } from "../../shared/presentation/DataValue";
 import { ResourceState } from "./ResourceState";
-import { useMutation, useResource } from "./useResource";
+import { useMutation } from "./useResource";
 import { AssignmentButton } from "./AssignmentButton";
 import { canReadPersonDetail } from "../hr/permissions";
 import { canPreviewLinks, canReadLinks } from '../person-links/permissions';
 import { LINK_ACCESS_LOST, personLinksApi, type LinkPerson, type LinkSchema } from '../person-links/api';
 import { linkLabels, accessLabels } from '../person-links/presentation';
 import { PersonLinkPreview } from '../person-links/PersonLinkPreview';
+import { usePersonLinkResource } from '../person-links/hooks';
 
 const personFields: Field[] = [
   { name: "employee_no", label: "员工编号", required: true, max: 64 },
@@ -194,7 +195,7 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
     },
     [kind, search, page, scopedMode, linkFilters, basis],
   );
-  const state = useResource<{ basis: string; count: number; items: Row[] }>(loader, { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
+  const state = usePersonLinkResource<{ basis: string; count: number; items: Row[] }>(loader, { refreshOnPermissionsChanged: true, preserveDataOnReload: true, notifyDenied: scopedMode });
   const deny = state.deny;
   useEffect(() => {
     if (!scopedMode) return;

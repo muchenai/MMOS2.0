@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type Reac
 import { Alert, Button, Checkbox, Modal, Space } from 'antd';
 import type { Capabilities } from '../projects/api';
 import { EMPTY_CAPABILITIES } from '../projects/permissions';
-import { useMutation, useResource } from '../projects/useResource';
+import { usePersonLinkMutation, usePersonLinkResource } from './hooks';
 import { ResourceState } from '../projects/ResourceState';
 import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
 import { personLinksApi, type LinkBatch, type LinkPerson, type Profile } from './api';
@@ -31,7 +31,7 @@ export function PersonLinkPreview(props: Props) {
   return <PersonLinkBoundary>{invalid ? <Modal open title="身份关联预检" modalRender={renderDialog} footer={<Button onClick={props.onClose}>取消</Button>} onCancel={props.onClose}><Alert type="warning" title="请明确选择人员，每批最多 100 人，不能重复。" /></Modal> : <Preview {...props} />}</PersonLinkBoundary>;
 }
 function Preview({ personIds, people, capabilities = EMPTY_CAPABILITIES, onClose, onApplied }: Props) {
-  const state = useResource(useCallback((signal: AbortSignal) => {
+  const state = usePersonLinkResource(useCallback((signal: AbortSignal) => {
     if (people && personIds.every(id => people.some(row => row.person_id === id))) return Promise.resolve(people.filter(row => personIds.includes(row.person_id)));
     if (personIds.length === 1) return personLinksApi.person(personIds[0], signal).then(row => [row]);
     return Promise.reject(new Error('请从人员主库重新选择人员后预检。'));
@@ -43,7 +43,7 @@ function Preview({ personIds, people, capabilities = EMPTY_CAPABILITIES, onClose
 function LoadedPreview({ people, capabilities, onClose, onApplied }: { people: LinkPerson[]; capabilities: Capabilities; onClose: () => void; onApplied: () => void }) {
   const [profiles, setProfiles] = useState<Profile[]>(() => (['login', 'hr'] as Profile[]).filter(profile => people.some(row => row.links[profile].state !== 'LINKED' && row.links[profile].state !== 'CONFIG_UNAVAILABLE')));
   const [batch, setBatch] = useState<LinkBatch>();
-  const mutation = useMutation();
+  const mutation = usePersonLinkMutation();
   const key = useRef<{ basis: string; value: string } | undefined>(undefined);
   const canPreview = canPreviewLinks(capabilities) && people.every(row => row.can_preview);
   const create = () => {
