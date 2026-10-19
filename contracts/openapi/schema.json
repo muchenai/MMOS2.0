@@ -12535,6 +12535,17 @@
             "title": "Remarks",
             "type": "string"
           },
+          "requirement_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requirement Code"
+          },
           "requirement_id": {
             "anyOf": [
               {

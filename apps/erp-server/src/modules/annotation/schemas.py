@@ -519,6 +519,7 @@ class ProjectOut(Schema):
     project_name: str
     requirement_id: int | None
     requirement_name: str
+    requirement_code: str | None = None
     purpose: str
     customer_id: int
     customer_name: str

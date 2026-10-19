@@ -133,6 +133,27 @@ def setup_project(admin):
     return pm, user, person, payload
 
 
+def test_project_reads_include_source_business_id_without_replacing_relation_id(
+    admin, setup_project
+):
+    from modules.annotation.models import ProjectRequirement
+
+    pm, _, _, payload = setup_project
+    code = "REQ-7687542852665999370"
+    ProjectRequirement.objects.filter(pk=payload["requirement_id"]).update(requirement_code=code)
+    created = post(admin, BASE + "projects", payload)
+    assert created.status_code == 200, created.content
+    project_id = created.json()["project_id"]
+    detail = pm.get(BASE + f"projects/{project_id}")
+    assert detail.status_code == 200, detail.content
+    assert detail.json()["requirement_id"] == payload["requirement_id"]
+    assert detail.json()["requirement_code"] == code
+    row = next(
+        p for p in pm.get(BASE + "projects").json()["items"] if p["project_id"] == project_id
+    )
+    assert row["requirement_code"] == code
+
+
 def test_project_list_returns_only_visible_page_stage_evidence(admin, setup_project):
     from django.db import connection
     from django.test.utils import CaptureQueriesContext

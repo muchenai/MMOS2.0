@@ -563,6 +563,7 @@ def project_result(actor, project, *, authorization=None, signing_summaries=None
         ),
         project_id=project.pk,
         requirement_name="" if project.project_type == "SUBPROJECT" else project.requirement.name,
+        requirement_code=project.requirement.requirement_code if project.requirement_id else None,
         non_applicable_stages=["REQUIREMENT", "TRIAL", "QUOTATION_REVIEW"]
         if project.project_type == "SUBPROJECT"
         else [],

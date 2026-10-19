@@ -7622,6 +7622,8 @@ export interface components {
             receipt_status: string;
             /** Remarks */
             remarks: string;
+            /** Requirement Code */
+            requirement_code?: string | null;
             /** Requirement Id */
             requirement_id: number | null;
             /** Requirement Name */
