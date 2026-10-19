@@ -7339,7 +7339,7 @@ export interface components {
             /** Company Id */
             company_id: number | null;
             /** Employee No */
-            employee_no: string;
+            employee_no: string | null;
             links: components["schemas"]["PersonLinkProfilesOut"];
             /**
              * Login Access

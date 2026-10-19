@@ -11252,8 +11252,15 @@
             "title": "Company Id"
           },
           "employee_no": {
-            "title": "Employee No",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employee No"
           },
           "links": {
             "$ref": "#/components/schemas/PersonLinkProfilesOut"

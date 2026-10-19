@@ -90,6 +90,42 @@ def test_session_people_detail_preview_poll_and_items(http, case, upstream):
     assert not FeishuPersonMapping.objects.exists()
 
 
+@pytest.mark.parametrize("view", ["list", "detail"])
+def test_people_without_employee_number_remain_readable(http, case, view):
+    case.person.employee_no = None
+    case.person.save(update_fields=["employee_no"])
+    http.raise_request_exception = False
+    response = (
+        http.get(ROOT + "/people", {"q": "Alice"})
+        if view == "list"
+        else http.get(f"{ROOT}/people/{case.person.pk}")
+    )
+    assert response.status_code == 200
+    person = response.json()["items"][0] if view == "list" else response.json()
+    assert person["person_id"] == case.person.pk
+    assert person["employee_no"] is None
+
+
+def test_missing_employee_number_preview_remains_blocked_without_name_fallback(
+    http, case, upstream
+):
+    case.person.employee_no = None
+    case.person.save(update_fields=["employee_no"])
+    response = post(http, "/previews", preview_payload(case))
+    assert response.status_code == 202
+    batch_id = response.json()["id"]
+    services.read_person_link_preview(batch_id)
+    items = http.get(f"{ROOT}/previews/{batch_id}/items")
+    assert items.status_code == 200
+    item = items.json()["items"][0]
+    assert item["classification"] == "BLOCKED"
+    assert item["error_code"] == "MISSING_EMPLOYEE_NO"
+    assert set(item["profiles"]) == {"login", "hr"}
+    assert all(profile["candidate"] is None for profile in item["profiles"].values())
+    assert upstream.calls == []
+    assert not FeishuPersonMapping.objects.exists()
+
+
 def test_confirm_202_polls_selected_ids_and_safe_history(http, case, ready, monkeypatch):
     from modules.integration.tasks import refresh_person_link_approvals_task
 

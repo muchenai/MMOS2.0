@@ -79,7 +79,7 @@ class PersonLinkProfilesOut(Schema):
 class PersonLinkPersonOut(Schema):
     person_id: int
     name: str
-    employee_no: str
+    employee_no: str | None
     company_id: int | None
     links: PersonLinkProfilesOut
     login_access: Literal["NOT_PROVISIONED", "ENABLED", "DISABLED", "CONFLICT", "RESTRICTED"]
