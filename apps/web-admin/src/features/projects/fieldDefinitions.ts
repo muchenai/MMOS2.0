@@ -46,7 +46,6 @@ export const requirementGroups: { title: string; fields: Field[] }[] = [
       {
         name: "pricing_method",
         label: "计价方式",
-        required: true,
         kind: "select",
         options: pricingMethods.map((value) => ({ value, label: value })),
       },

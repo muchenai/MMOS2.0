@@ -1,0 +1,4 @@
+# Build context: apps/erp-server/src/modules/annotation/use_cases
+FROM mmos-public-backend:20261019-pmo-b3da07a
+
+COPY catalog.py /app/src/modules/annotation/use_cases/catalog.py

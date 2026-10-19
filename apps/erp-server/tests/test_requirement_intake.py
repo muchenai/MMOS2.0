@@ -37,8 +37,8 @@ def pricing_context():
     }
 
 
-@pytest.mark.parametrize("pricing_method", ["包时", "包天", "包月", "计件"])
-def test_pricing_supports_four_standard_choices(pricing_context, pricing_method):
+@pytest.mark.parametrize("pricing_method", ["", "包时", "包天", "包月", "计件"])
+def test_pricing_supports_empty_or_four_standard_choices(pricing_context, pricing_method):
     pmo, body = pricing_context
     created = pmo.post(
         "/api/v1/annotation-projects/requirements",
@@ -118,7 +118,7 @@ def test_pricing_historical_values_are_readable_but_need_correction_for_submit(p
 
 @pytest.mark.parametrize("status", ["AVAILABLE", "CLAIMING", "CLAIMED"])
 @pytest.mark.parametrize("pricing_fields", [{}, {"pricing_method": ""}])
-def test_pricing_cannot_be_cleared_after_submission(pricing_context, status, pricing_fields):
+def test_optional_pricing_can_be_cleared_after_submission(pricing_context, status, pricing_fields):
     pmo, body = pricing_context
     row = ProjectRequirement.objects.create(
         **body, pricing_method="计件", status=status, is_legacy=False
@@ -129,12 +129,12 @@ def test_pricing_cannot_be_cleared_after_submission(pricing_context, status, pri
         {**body, **pricing_fields, "version": row.version},
         content_type="application/json",
     )
-    assert result.status_code == 422, result.content
+    assert result.status_code == 200, result.content
     row.refresh_from_db()
-    assert row.pricing_method == "计件"
-    assert row.version == 1
+    assert row.pricing_method == ""
+    assert row.version == 2
     assert row.status == status
-    assert BusinessOperation.objects.count() == audit_count
+    assert BusinessOperation.objects.count() == audit_count + 1
 
 
 def _actor(employee_no, *, admin=False, permissions=()):
@@ -411,7 +411,7 @@ def test_submit_marks_complete_requirement_available_and_pm_can_read_it():
     assert pm.get(detail_path).status_code == 404
 
 
-def test_submit_marks_missing_pricing_incomplete_and_unlinked_user_cannot_read_available():
+def test_submit_without_pricing_is_available_and_unlinked_user_still_cannot_read():
     pmo = _actor("PMO-INCOMPLETE", admin=True)
     unlinked_pm = _actor("UNLINKED-PM", permissions=("annotation.view_project",))
     customer = pmo.post(
@@ -434,7 +434,8 @@ def test_submit_marks_missing_pricing_incomplete_and_unlinked_user_cannot_read_a
         content_type="application/json",
     )
     assert response.status_code == 200
-    assert response.json()["status"] == "INCOMPLETE"
+    assert response.json()["status"] == "AVAILABLE"
+    assert response.json()["pricing_method"] == ""
     assert unlinked_pm.get("/api/v1/annotation-projects/requirements").status_code == 403
 
 
@@ -604,6 +605,13 @@ def test_pm_claims_available_requirement_into_private_application_without_mutati
     assert body["snapshot"]["task_type"] == "标注"
     assert body["snapshot"]["pm_name"] == "承接PM"
 
+    cleared = pm.patch(
+        f"/api/v1/annotation-projects/applications/{body['id']}",
+        {"version": body["version"], "start_date": None},
+        content_type="application/json",
+    )
+    assert cleared.status_code == 200, cleared.content
+    body = cleared.json()
     incomplete = pm.post(
         f"/api/v1/annotation-projects/applications/{body['id']}/submit",
         {"version": body["version"]},

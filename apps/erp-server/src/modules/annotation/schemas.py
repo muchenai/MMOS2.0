@@ -90,7 +90,7 @@ class RequirementFields(StrictSchema):
 
 class RequirementInput(RequirementFields):
     confidentiality_level: str = Field(default="", pattern=r"^(L[1-4])?$")
-    # 空值仅兼容未提交草稿；读取历史记录仍使用 RequirementFields 的 str。
+    # 需求计价方式可留空；读取历史记录仍使用 RequirementFields 的 str。
     pricing_method: PricingMethod | Literal[""] = ""
     requirement_code: str | None = Field(
         default=None, max_length=64, pattern=r"^[A-Za-z0-9][A-Za-z0-9-]*$"

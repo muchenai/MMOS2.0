@@ -378,7 +378,7 @@ it("reuses its claim key after a failed attempt", async () => {
   expect(post.mock.calls[1][1].body.idempotency_key).toBe(post.mock.calls[0][1].body.idempotency_key);
 });
 
-it("recognizes labeled source text and saves the original with the selected customer", async () => {
+it("creates a requirement without optional pricing and preserves recognized source text", async () => {
   const navigate = vi.fn();
   get.mockResolvedValue({
     data: { count: 1, items: [{ id: 7, label: "CS · 原文客户" }] },
@@ -390,7 +390,7 @@ it("recognizes labeled source text and saves the original with the selected cust
   });
   render(<RequirementCreate navigate={navigate} canViewList canViewCreatedRecord />);
 
-  const source = "需求ID：REQ-2026-001\n项目名称：语音标注\n客户：原文客户\n业务类型：标注\n计价方式：计件\n需求人数：12人\n人员画像：需有语音经验";
+  const source = "需求ID：REQ-2026-001\n项目名称：语音标注\n客户：原文客户\n业务类型：标注\n需求人数：12人\n人员画像：需有语音经验";
   fireEvent.change(screen.getByRole("textbox", { name: "原始需求文字" }), {
     target: { value: source },
   });
@@ -399,7 +399,6 @@ it("recognizes labeled source text and saves the original with the selected cust
   expect(await screen.findByDisplayValue("语音标注")).toBeInTheDocument();
   expect(screen.getByRole("textbox", { name: "需求 ID" })).toHaveValue("REQ-2026-001");
   expect(screen.getByDisplayValue("标注")).toBeInTheDocument();
-  expect(screen.getByRole("combobox", { name: "计价方式" }).closest(".ant-select")).toHaveTextContent("计件");
   expect(screen.getByDisplayValue("需有语音经验")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "创建需求" }));
   await waitFor(() => {
@@ -409,7 +408,7 @@ it("recognizes labeled source text and saves the original with the selected cust
         body: expect.objectContaining({
           name: "语音标注",
           business_type: "标注",
-          pricing_method: "计件",
+          pricing_method: "",
           customer_id: 7,
           headcount: 12,
           source_text: source,

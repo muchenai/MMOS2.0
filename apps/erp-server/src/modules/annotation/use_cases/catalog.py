@@ -331,7 +331,7 @@ def submit_requirement(actor, requirement_id, data):
     required = {
         "name": row.name.strip(),
         "business_type": row.business_type.strip(),
-        "pricing_method": row.pricing_method in PricingMethod,
+        "pricing_method": not row.pricing_method or row.pricing_method in PricingMethod,
         "customer_id": row.customer_id,
     }
     missing = [key for key, value in required.items() if not value]
@@ -376,9 +376,10 @@ def save_requirement(actor, data, *, requirement_id=None):
             raise HttpError(409, "需求已更新，请刷新后重试")
         if (
             row.status in {"AVAILABLE", "CLAIMING", "CLAIMED"}
+            and data["pricing_method"]
             and data["pricing_method"] not in PricingMethod
         ):
-            raise HttpError(422, "已提交需求必须选择有效的计价方式")
+            raise HttpError(422, "请选择有效的计价方式或留空")
         if row.customer_id != data["customer_id"]:
             raise HttpError(422, "需求客户创建后不可修改")
         proposed_code = data.pop("requirement_code")
