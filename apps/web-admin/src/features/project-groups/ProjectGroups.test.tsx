@@ -21,6 +21,35 @@ it('loads minimal contexts, keeps current labels and submits versioned choices o
   expect(put.mock.calls[0][1].body).toMatchObject({ version: 3, enabled: true, ceo_person_id: 7, pmo_department_id: 9, idempotency_key: expect.any(String) });
   expect(get.mock.calls.every(([path]) => path.includes('/project-groups/'))).toBe(true);
 });
+it('saves on LAN HTTP without randomUUID and reuses a retry key only for unchanged choices', async () => {
+  const webCrypto = globalThis.crypto;
+  vi.stubGlobal('crypto', { getRandomValues: webCrypto.getRandomValues.bind(webCrypto) });
+  put.mockResolvedValue({ error: { detail: '网络中断' }, response: new Response('', { status: 500 }) });
+  try {
+    render(<App><ProjectGroupSettings capabilities={caps} /></App>);
+    await screen.findByText('合成CEO');
+    const save = screen.getByRole('button', { name: '保存配置' });
+    fireEvent.click(save); fireEvent.click(save);
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+    await screen.findByText('网络中断');
+    const first = put.mock.calls[0][1].body;
+    expect(first.idempotency_key).toMatch(/^[0-9a-f]{32}$/);
+    expect(screen.queryByText(/randomUUID/)).not.toBeInTheDocument();
+    await waitFor(() => expect(save).not.toHaveClass('ant-btn-loading'));
+    fireEvent.click(save);
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(2));
+    expect(put.mock.calls[1][1].body).toEqual(first);
+    await screen.findByText('网络中断');
+    await waitFor(() => expect(save).not.toHaveClass('ant-btn-loading'));
+    fireEvent.click(screen.getByRole('switch', { name: '启用自动建群' }));
+    fireEvent.click(save);
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(3));
+    expect(put.mock.calls[2][1].body.enabled).toBe(false);
+    expect(put.mock.calls[2][1].body.idempotency_key).not.toBe(first.idempotency_key);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 it.each([409, 422, 500])('retains choices on %s and gives conflict guidance', async status => {
   put.mockResolvedValue({ error: { detail: '合成校验提示' }, response: new Response('', { status }) });
   render(<App><ProjectGroupSettings capabilities={caps} /></App>);
