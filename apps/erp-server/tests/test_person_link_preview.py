@@ -49,7 +49,15 @@ def case(settings):
 
 @pytest.fixture
 def upstream(monkeypatch):
-    state = SimpleNamespace(mode="ok", calls=[], during=None, scope_calls={})
+    state = SimpleNamespace(
+        mode="ok",
+        calls=[],
+        during=None,
+        scope_calls={},
+        app_modes={},
+        app_tenants={},
+        user_modes={},
+    )
     real_client = httpx.Client
 
     def handle(request):
@@ -61,10 +69,12 @@ def upstream(monkeypatch):
             app = json.loads(request.content)["app_id"]
             return httpx.Response(200, json={"code": 0, "tenant_access_token": app})
         app = request.headers["Authorization"].removeprefix("Bearer ")
-        if state.mode == "timeout":
+        requested_id = request.url.path.rsplit("/", 1)[-1]
+        mode = state.user_modes.get(requested_id, state.app_modes.get(app, state.mode))
+        if mode == "timeout":
             raise httpx.ReadTimeout("synthetic", request=request)
         if request.url.path.endswith("/scopes"):
-            if state.mode == "endless":
+            if mode == "endless":
                 state.scope_calls[app] = state.scope_calls.get(app, 0) + 1
                 if state.scope_calls[app] > 1100:
                     raise AssertionError("Unbounded directory pagination")
@@ -89,7 +99,7 @@ def upstream(monkeypatch):
             "user_id": "stable-one",
             "name": "Alice",
             "employee_no": "E-001",
-            "tenant_key": "test-tenant",
+            "tenant_key": state.app_tenants.get(app, "test-tenant"),
             "status": {
                 "is_activated": False,
                 "is_exited": False,
@@ -100,20 +110,27 @@ def upstream(monkeypatch):
             "email": "private@example.test",
             "mobile": "private",
         }
-        if state.mode == "name":
+        if requested_id == "stable-two":
+            user.update(
+                user_id="stable-two",
+                employee_no="E-002",
+                name="Other",
+                open_id="ou_" + app + "_two",
+            )
+        if mode == "name":
             user["name"] = "Bob"
-        if state.mode == "employee":
+        if mode == "employee":
             user["employee_no"] = "E-CHANGED"
-        if state.mode == "tenant":
+        if mode == "tenant":
             user["tenant_key"] = "foreign"
-        if state.mode == "stable" and app == "hr-tests":
+        if mode == "stable" and app == "hr-tests":
             user["user_id"] = "other-person"
         users = [user]
-        if state.mode == "duplicate":
+        if mode == "duplicate":
             users.append({**user, "open_id": "ou_duplicate", "user_id": "duplicate"})
         if request.url.path.endswith("find_by_department"):
             data = {"items": users, "has_more": False}
-            if state.mode == "incomplete":
+            if mode == "incomplete":
                 data["has_more"] = True
             return httpx.Response(200, json={"code": 0, "data": data})
         return httpx.Response(200, json={"code": 0, "data": {"user": user}})
@@ -397,6 +414,126 @@ def test_same_server_app_profiles_share_one_complete_directory(case, upstream, s
     item = read(case, create(case))
     assert item["classification"] == "READY"
     assert sum(r.url.path.endswith("find_by_department") for r in upstream.calls) == 1
+
+
+def test_selected_apps_in_two_allowed_tenants_reject_before_io(case, upstream, settings):
+    second = FeishuTenant.objects.create(tenant_key="second-allowed")
+    settings.FEISHU_ALLOWED_TENANT_KEYS = ["test-tenant", "second-allowed"]
+    FeishuSyncConfig.objects.filter(pk=case.configs["hr"].pk).update(tenant=second)
+    upstream.app_tenants["hr-tests"] = "second-allowed"
+    batch = create(case)
+    item = read(case, batch)
+    assert item["classification"] == "BLOCKED"
+    assert item["error_code"] == "TENANT_MISMATCH"
+    assert not upstream.calls
+
+
+def test_retry_retains_permanent_profile_result_and_retries_only_transient_profile(case, upstream):
+    upstream.app_modes = {"granular-tests": "name", "hr-tests": "timeout"}
+    batch = create(case)
+    first = read(case, batch)
+    login_calls = sum(
+        "granular-tests" in str(r.headers) or b"granular-tests" in r.content for r in upstream.calls
+    )
+    upstream.app_modes = {"granular-tests": "ok", "hr-tests": "ok"}
+    second = read(case, batch)
+    assert (
+        sum(
+            "granular-tests" in str(r.headers) or b"granular-tests" in r.content
+            for r in upstream.calls
+        )
+        == login_calls
+    )
+    assert first["profiles"]["login"]["retryable"] is False
+    assert first["profiles"]["hr"]["retryable"] is True
+    assert second["profiles"]["login"]["error_code"] == "NAME_MISMATCH"
+    assert second["profiles"]["login"]["read_attempt"] == 1
+    assert second["profiles"]["hr"]["classification"] == "READY"
+    assert second["profiles"]["hr"]["read_attempt"] == 2
+    assert second["profiles"]["login"]["checked_at"] == first["profiles"]["login"]["checked_at"]
+
+
+def test_persisted_candidates_retain_bounded_complete_read_provenance(case, upstream):
+    from modules.integration.models import PersonIdentityLinkItem
+
+    batch = create(case)
+    read(case, batch)
+    saved = PersonIdentityLinkItem.objects.get(batch_id=batch["id"])
+    provenance = saved.source_versions["login"]["read_provenance"]
+    assert provenance["app_id"] == "granular-tests"
+    assert provenance["tenant_key"] == "test-tenant"
+    assert provenance["source"] == "DIRECTORY"
+    assert provenance["pagination_complete"] is True
+    assert provenance["scope_rechecked"] is True
+    assert provenance["pages_read"] == 3
+    assert len(provenance["scope_digest"]) == 64
+    assert "private" not in repr(provenance)
+    assert len(json.dumps(provenance)) < 1024
+
+
+def test_retry_retains_other_person_permanent_result_in_same_app(case, upstream):
+    second = Person.objects.create(company=case.company, employee_no="E-002", name="Other")
+    for person, user_id, open_id in (
+        (case.person, "stable-one", "ou_login_one"),
+        (second, "stable-two", "ou_login_two"),
+    ):
+        FeishuPersonMapping.objects.create(
+            app_id=case.configs["login"].app_id,
+            tenant=case.tenant,
+            person=person,
+            user_id=user_id,
+            open_id=open_id,
+            employee_no_snapshot=person.employee_no,
+        )
+    upstream.user_modes = {"stable-one": "name", "stable-two": "timeout"}
+    batch = services.create_person_link_preview(
+        case.actor,
+        person_ids=[case.person.pk, second.pk],
+        profiles=["hr"],
+        idempotency_key="two-retries",
+    )
+    services.read_person_link_preview(batch["id"])
+    upstream.user_modes = {}
+    services.read_person_link_preview(batch["id"])
+    rows = services.person_link_preview_items(case.actor, batch["id"])["items"]
+    assert rows[0]["error_code"] == "NAME_MISMATCH"
+    assert rows[0]["profiles"]["hr"]["read_attempt"] == 1
+    assert rows[1]["classification"] == "READY"
+    assert rows[1]["profiles"]["hr"]["read_attempt"] == 2
+    assert sum(r.url.path.endswith("/stable-one") for r in upstream.calls) == 1
+    assert sum(r.url.path.endswith("/stable-two") for r in upstream.calls) == 2
+    proof = rows[1]["profiles"]["hr"]["read_provenance"]
+    assert proof["source"] == "USER_ID"
+    assert proof["pagination_complete"] is True
+    assert proof["scope_rechecked"] is False
+    assert proof["pages_read"] == 0
+    assert len(proof["scope_digest"]) == 64
+
+
+def test_source_change_before_retry_blocks_retained_and_retryable_profiles_without_io(
+    case, upstream
+):
+    upstream.app_modes = {"hr-tests": "timeout"}
+    batch = create(case)
+    read(case, batch)
+    calls = len(upstream.calls)
+    Person.objects.filter(pk=case.person.pk).update(employee_no="CHANGED")
+    assert read(case, batch)["error_code"] == "STALE_PREVIEW"
+    assert len(upstream.calls) == calls
+
+
+def test_delayed_retry_never_extends_retained_candidate_freshness(case, upstream, monkeypatch):
+    from datetime import timedelta
+
+    upstream.app_modes = {"hr-tests": "timeout"}
+    batch = create(case)
+    first = read(case, batch)
+    shifted = timezone.now() + timedelta(minutes=11)
+    monkeypatch.setattr(timezone, "now", lambda: shifted)
+    upstream.app_modes = {}
+    second = read(case, batch)
+    assert second["profiles"]["login"]["checked_at"] == first["profiles"]["login"]["checked_at"]
+    assert services.person_link_preview_detail(case.actor, batch["id"])["status"] == "EXPIRED"
 
 
 @pytest.mark.django_db(transaction=True)

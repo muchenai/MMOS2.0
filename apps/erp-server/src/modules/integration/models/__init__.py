@@ -14,7 +14,7 @@ from .files import (
     BusinessAttachment,
     FileObject,
 )
-from .person_links import PersonIdentityLinkBatch, PersonIdentityLinkItem
+from .person_identity_links import PersonIdentityLinkBatch, PersonIdentityLinkItem
 from .sync import (
     IntegrationInboxEvent,
     IntegrationSyncBatch,

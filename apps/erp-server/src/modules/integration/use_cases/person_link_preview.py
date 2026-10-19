@@ -3,7 +3,8 @@
 import hashlib
 import json
 import uuid
-from datetime import timedelta
+from copy import deepcopy
+from datetime import datetime, timedelta
 from time import monotonic
 
 from django.core.exceptions import PermissionDenied
@@ -247,7 +248,27 @@ def person_link_preview_items(actor, batch_id: int, *, offset=0, limit=20) -> di
 
 
 def _blocked(code):
-    return dict(classification="BLOCKED", error_code=code, candidate=None)
+    return dict(classification="BLOCKED", error_code=code, candidate=None, retryable=False)
+
+
+def _read_error(exc):
+    result = _blocked(
+        str(exc)
+        if str(exc) in {"TENANT_MISMATCH", "IDENTITY_CONFLICT", "IDENTITY_INCOMPLETE"}
+        else "READ_FAILED"
+    )
+    result["retryable"] = str(exc) == "feishu_unavailable"
+    return result
+
+
+def _attempt_result(result, previous, provenance=None):
+    return dict(
+        result,
+        retryable=result.get("retryable", False),
+        read_attempt=previous.get("read_attempt", 0) + 1,
+        checked_at=timezone.now().isoformat(),
+        read_provenance=provenance,
+    )
 
 
 def _evaluate(person, candidate, mapping, config):
@@ -276,18 +297,49 @@ def _evaluate(person, candidate, mapping, config):
 def _read_results(batch, people, configs):
     items = {item.person_id: item for item in batch.items.all()}
     sources = {p.pk: _source(p, configs) for p in people}
-    results = {p.pk: {} for p in people}
-    retryable = False
+    previous = {p.pk: deepcopy(items[p.pk].profiles) for p in people}
+    results = {
+        p.pk: {
+            profile: row
+            for profile, row in previous[p.pk].items()
+            if not row.get("retryable", False)
+        }
+        for p in people
+    }
+    # Recheck source facts before any I/O, including retained permanent/successful rows.
+    for person in people:
+        if _digest(sources[person.pk]) != items[person.pk].old_value_digest:
+            results[person.pk] = {
+                profile: _attempt_result(
+                    _blocked("STALE_PREVIEW"), previous[person.pk].get(profile, {})
+                )
+                for profile in batch.profiles
+            }
+            continue
+        for profile in batch.profiles:
+            if profile not in results[person.pk] and (
+                not person.employee_no or person.person_type != "INTERNAL"
+            ):
+                code = (
+                    "MISSING_EMPLOYEE_NO" if not person.employee_no else "PERSON_TYPE_UNSUPPORTED"
+                )
+                results[person.pk][profile] = _attempt_result(
+                    _blocked(code), previous[person.pk].get(profile, {})
+                )
     # One complete directory per app, reused across every Person without a stable ID.
     directories = {}
     directory_cache = {}
     clients = {}
     deadline = monotonic() + 90
     for profile, config in configs.items():
-        needed = [p for p in people if p.employee_no and p.person_type == "INTERNAL"]
+        needed = [p for p in people if profile not in results[p.pk]]
+        if not needed:
+            continue
         if config is None or config.company_id != batch.company_id:
-            for p in people:
-                results[p.pk][profile] = _blocked("CONFIG_UNAVAILABLE")
+            for p in needed:
+                results[p.pk][profile] = _attempt_result(
+                    _blocked("CONFIG_UNAVAILABLE"), previous[p.pk].get(profile, {})
+                )
             continue
         try:
             clients[profile] = FeishuPersonLinkClient(
@@ -295,14 +347,22 @@ def _read_results(batch, people, configs):
                 tenant_key=config.tenant.tenant_key,
                 deadline=deadline,
             )
-            no_stable = any(
-                not any(
+            directory_people = [
+                p
+                for p in needed
+                if not any(
                     m["user_id"] and m["tenant_id"] == config.tenant_id
                     for m in sources[p.pk]["mappings"]
                 )
-                for p in needed
-            )
-            if no_stable:
+            ]
+        except FeishuError as exc:
+            for p in needed:
+                results[p.pk][profile] = _attempt_result(
+                    _read_error(exc), previous[p.pk].get(profile, {})
+                )
+            continue
+        if directory_people:
+            try:
                 key = (config.app_id, config.tenant_id)
                 if key not in directory_cache:
                     try:
@@ -312,46 +372,33 @@ def _read_results(batch, people, configs):
                 if isinstance(directory_cache[key], FeishuError):
                     raise directory_cache[key]
                 directories[profile] = directory_cache[key]
-        except FeishuError as exc:
-            code = (
-                str(exc)
-                if str(exc) in {"TENANT_MISMATCH", "IDENTITY_INCOMPLETE"}
-                else "READ_FAILED"
-            )
-            retryable |= str(exc) == "feishu_unavailable"
-            for p in people:
-                results[p.pk][profile] = _blocked(code)
+            except FeishuError as exc:
+                for p in directory_people:
+                    results[p.pk][profile] = _attempt_result(
+                        _read_error(exc), previous[p.pk].get(profile, {})
+                    )
     for person in people:
-        item = items[person.pk]
-        if _digest(sources[person.pk]) != item.old_value_digest:
-            results[person.pk] = {p: _blocked("STALE_PREVIEW") for p in batch.profiles}
-            continue
         for profile, config in configs.items():
             if profile in results[person.pk]:
-                continue
-            if not person.employee_no:
-                results[person.pk][profile] = _blocked("MISSING_EMPLOYEE_NO")
-                continue
-            if person.person_type != "INTERNAL":
-                results[person.pk][profile] = _blocked("PERSON_TYPE_UNSUPPORTED")
                 continue
             mappings = [
                 m for m in sources[person.pk]["mappings"] if m["tenant_id"] == config.tenant_id
             ]
             stable = {m["user_id"] for m in mappings if m["user_id"]}
             mapping = next((m for m in mappings if m["app_id"] == config.app_id), None)
+            provenance = None
             try:
                 if len(stable) > 1:
                     result = _blocked("IDENTITY_CONFLICT")
                 elif stable:
-                    result = _evaluate(
-                        person, clients[profile].person(stable.pop()), mapping, config
-                    )
+                    read = clients[profile].person(stable.pop())
+                    provenance = read["read_provenance"]
+                    result = _evaluate(person, read["candidate"], mapping, config)
                 else:
+                    read = directories[profile]
+                    provenance = read["read_provenance"]
                     candidates = [
-                        c
-                        for c in directories.get(profile, [])
-                        if c["employee_no"] == person.employee_no
+                        c for c in read["candidates"] if c["employee_no"] == person.employee_no
                     ]
                     if len(candidates) != 1:
                         result = _blocked(
@@ -359,18 +406,16 @@ def _read_results(batch, people, configs):
                         )
                     else:
                         result = _evaluate(person, candidates[0], mapping, config)
-                results[person.pk][profile] = result
             except FeishuError as exc:
-                retryable |= str(exc) == "feishu_unavailable"
-                results[person.pk][profile] = _blocked(
-                    str(exc)
-                    if str(exc) in {"TENANT_MISMATCH", "IDENTITY_CONFLICT", "IDENTITY_INCOMPLETE"}
-                    else "READ_FAILED"
-                )
+                result = _read_error(exc)
+            results[person.pk][profile] = _attempt_result(
+                result, previous[person.pk].get(profile, {}), provenance
+            )
         candidates = [r["candidate"] for r in results[person.pk].values() if r.get("candidate")]
-        if len({c["user_id"] for c in candidates}) > 1:
-            results[person.pk] = {p: _blocked("IDENTITY_CONFLICT") for p in batch.profiles}
-    return results, retryable
+        if len({(c["tenant_key"], c["user_id"]) for c in candidates}) > 1:
+            for row in results[person.pk].values():
+                row.update(_blocked("IDENTITY_CONFLICT"))
+    return results
 
 
 def _fail(batch, code):
@@ -404,13 +449,16 @@ def read_person_link_preview(batch_id: int) -> None:
         if _config_versions(configs) != batch.config_versions:
             _fail(batch, "CONFIG_CHANGED")
             return
+        if len({c.tenant_id for c in configs.values() if c}) > 1:
+            _fail(batch, "TENANT_MISMATCH")
+            return
         batch.attempt += 1
         batch.lease_token, batch.lease_until = token, timezone.now() + timedelta(minutes=2)
         batch.save(update_fields=["attempt", "lease_token", "lease_until", "updated_at"])
         batch.items.update(lease_token=token, lease_until=batch.lease_until, attempt=batch.attempt)
         version = batch.version
     # No row locks held across HTTP; token/version ownership gates every writeback.
-    results, retryable = _read_results(batch, people, configs)
+    results = _read_results(batch, people, configs)
     with transaction.atomic():
         batch = (
             PersonIdentityLinkBatch.objects.select_for_update()
@@ -438,10 +486,12 @@ def read_person_link_preview(batch_id: int) -> None:
             return
         fresh = {p.pk: p for p in fresh_people}
         checked_at = timezone.now()
+        retryable = False
+        candidate_checks = []
         for item in batch.items.select_for_update().order_by("pk"):
             rows = results[item.person_id]
             if _digest(_source(fresh[item.person_id], fresh_configs)) != item.old_value_digest:
-                rows = {p: _blocked("STALE_PREVIEW") for p in batch.profiles}
+                rows = {p: dict(rows[p], **_blocked("STALE_PREVIEW")) for p in batch.profiles}
             blocked = next((r for r in rows.values() if r["classification"] == "BLOCKED"), None)
             item.classification = (
                 "BLOCKED"
@@ -456,8 +506,14 @@ def read_person_link_preview(batch_id: int) -> None:
             item.profiles = rows
             item.checked_at = checked_at
             for profile, evidence in item.source_versions.items():
-                evidence["checked_at"] = checked_at.isoformat()
-                rows[profile]["checked_at"] = checked_at.isoformat()
+                evidence["checked_at"] = rows[profile].get("checked_at")
+                evidence["read_provenance"] = rows[profile].get("read_provenance")
+            retryable |= any(row.get("retryable", False) for row in rows.values())
+            candidate_checks.extend(
+                datetime.fromisoformat(row["checked_at"])
+                for row in rows.values()
+                if row.get("candidate")
+            )
             item.lease_token = item.lease_until = None
             item.save()
         batch.lease_token = batch.lease_until = None
@@ -468,5 +524,8 @@ def read_person_link_preview(batch_id: int) -> None:
             batch.status = "FAILED" if retryable else "READY"
             batch.error_code = "READ_RETRIES_EXHAUSTED" if retryable else ""
             if batch.status == "READY":
-                batch.expires_at = checked_at + timedelta(minutes=10)
+                # Retrying a peer must not renew retained successful evidence.
+                batch.expires_at = min([checked_at, *candidate_checks]) + timedelta(minutes=10)
+                if batch.expires_at <= checked_at:
+                    batch.status = "EXPIRED"
         batch.save()
