@@ -209,6 +209,24 @@ def execute_project_group_creation(*args, **kwargs):
     return execute(*args, **kwargs)
 
 
+def project_group_summaries(*args, **kwargs):
+    from .use_cases.project_groups import project_group_summaries as execute
+
+    return execute(*args, **kwargs)
+
+
+def resume_disabled_project_group_creation(*args, **kwargs):
+    from .use_cases.project_groups import resume_disabled_project_group_creation as execute
+
+    return execute(*args, **kwargs)
+
+
+def resume_project_group_creation(*args, **kwargs):
+    from .use_cases.project_groups import resume_project_group_creation as execute
+
+    return execute(*args, **kwargs)
+
+
 def recover_project_group_deliveries(*args, **kwargs):
     from .use_cases.project_groups import recover_project_group_deliveries as execute
 
@@ -225,6 +243,9 @@ __all__ += [
     "schedule_project_group_creation",
     "project_group_result",
     "execute_project_group_creation",
+    "project_group_summaries",
+    "resume_disabled_project_group_creation",
+    "resume_project_group_creation",
     "recover_project_group_deliveries",
     "reconcile_project_group_results",
 ]

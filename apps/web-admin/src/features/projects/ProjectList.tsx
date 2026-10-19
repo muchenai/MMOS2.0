@@ -6,6 +6,7 @@ import { DateRangePicker, EntityListPage, FilterPanel, ProjectNameCell, StagePro
 import { projectStageItems } from "./projectStages";
 import { api, type Project } from "./api";
 import { EnumTag } from "../../shared/presentation/EnumTag";
+import { ProjectGroupLink } from "../project-groups/ProjectGroupLink";
 import { enumLabel } from "../../shared/presentation/enumPresentation";
 import { CodeValue } from "../../shared/presentation/DataValue";
 import { ProjectFilterSelect } from "./ProjectFilterSelect";
@@ -26,6 +27,7 @@ const projectPhases: Partial<Record<Project["status"], string>> = {
 const statusOptions = (Object.keys(projectPhases) as Project["status"][]).map((value) => ({ value, label: enumLabel("project", value) }));
 
 const columnLabels: Record<ProjectColumnKey, string> = {
+  project_group: "项目群",
   acceptance_summary: "验收进度", invoice_status: "开票进度", receipt_status: "回款进度", overdue_amount: "逾期未收（元）",
   project_code: "项目编号", project_name: "项目名称", customer_name: "客户",
   pm_name: "PM", business_type: "任务类型", status: "项目状态",
@@ -98,6 +100,7 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
     render: (value: string, row: Project) => <ProjectNameCell name={value} subtitle={row.customer_name} icon={<FileTextOutlined />} onClick={() => navigate(`/projects/${row.project_id}`)} />,
   };
   const masterColumns: NonNullable<TableProps<Project>["columns"]> = [
+    { key: "project_group", title: "项目群", width: 150, render: (_: unknown, row: Project) => <ProjectGroupLink state={row.project_group_state} chatId={row.project_group_chat_id} /> },
     { key: "signing_summary", title: "签单情况", width: 190, render: (_: unknown, row: Project) => <ProjectSigningCell projectId={row.project_id} summary={row.signing_summary} navigate={navigate} /> },
     { key: "acceptance_summary", title: "验收进度", dataIndex: "acceptance_summary", render: (value: string) => value || "尚无验收批次" },
     { key: "invoice_status", title: "开票进度", dataIndex: "invoice_status", render: (value: string) => <ValueTag label={({ UNINVOICED: "未开票", PARTIAL: "部分开票", INVOICED: "已开完" } as Record<string, string>)[value] ?? "—"} /> },

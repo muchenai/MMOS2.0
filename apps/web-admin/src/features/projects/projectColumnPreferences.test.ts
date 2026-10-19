@@ -19,7 +19,14 @@ it("uses the default columns when a stored preference is malformed", () => {
 
 it("adds signing to an old saved layout once but respects a new explicit hide", () => {
   localStorage.setItem("erp.project-columns.v1.7", JSON.stringify(["project_code", "project_name", "status"]));
-  expect(readProjectColumns(7)).toEqual(["project_code", "project_name", "status", "signing_summary"]);
+  expect(readProjectColumns(7)).toEqual(["project_code", "project_name", "status", "signing_summary", "project_group"]);
+  saveProjectColumns(7, ["project_code", "project_name", "status"]);
+  expect(readProjectColumns(7)).toEqual(["project_code", "project_name", "status"]);
+});
+
+it("adds project groups to a v2 layout once and remembers an explicit hide", () => {
+  localStorage.setItem("erp.project-columns.v2.7", JSON.stringify(["project_code", "project_name", "status"]));
+  expect(readProjectColumns(7)).toEqual(["project_code", "project_name", "status", "project_group"]);
   saveProjectColumns(7, ["project_code", "project_name", "status"]);
   expect(readProjectColumns(7)).toEqual(["project_code", "project_name", "status"]);
 });

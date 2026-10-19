@@ -70,6 +70,10 @@ def group_fixture(review_fixture, settings, monkeypatch):
         },
     )
     calls, name, members = [], [], []
+    member_statuses = {
+        f"ou_{p.pk}": {"is_frozen": False, "is_resigned": False}
+        for p in (f.person, f.pa_person, f.reviewer_person, staff)
+    }
 
     def transport(request):
         import json
@@ -78,6 +82,20 @@ def group_fixture(review_fixture, settings, monkeypatch):
         path = request.url.path
         if path.endswith("/tenant_access_token/internal"):
             return httpx.Response(200, json={"code": 0, "tenant_access_token": "test-token"})
+        if path == "/open-apis/contact/v3/users/batch":
+            return httpx.Response(
+                200,
+                json={
+                    "code": 0,
+                    "data": {
+                        "items": [
+                            {"open_id": oid, "status": member_statuses[oid]}
+                            for oid in request.url.params.get_list("user_ids")
+                            if oid in member_statuses
+                        ]
+                    },
+                },
+            )
         if request.method == "POST":
             data = json.loads(request.content)
             name[:] = [data["name"]]
@@ -122,6 +140,7 @@ def group_fixture(review_fixture, settings, monkeypatch):
         config=config,
         calls=calls,
         members=members,
+        member_statuses=member_statuses,
         transport=transport,
         enqueue=real_enqueue,
     )
@@ -188,6 +207,128 @@ def approved_request(f):
     return ProjectGroupRequest.objects.get(project_id=result["project_id"])
 
 
+def test_execution_excludes_feishu_inactive_members_without_rewriting_approval(group_fixture):
+    f = group_fixture
+    row = approved_request(f)
+    original = row.snapshot
+    f.member_statuses[f"ou_{f.staff.pk}"] = {"is_frozen": True, "is_resigned": True}
+    assert services.execute_project_group_creation(row.pk) == "SUCCEEDED"
+    assert f"ou_{f.staff.pk}" not in f.members
+    row.refresh_from_db()
+    assert row.snapshot == original
+    assert row.excluded_members == [
+        {"person_id": f.staff.pk, "is_frozen": True, "is_resigned": True}
+    ]
+    result = services.project_group_result(f.creator, row.project_id)
+    assert result["excluded_member_count"] == 1
+    assert (
+        result["member_count"]
+        == result["verified_member_count"]
+        == len(original["audience"]["members"]) - 1
+    )
+
+
+def test_missing_member_status_blocks_create_without_omitting_unknown_people(group_fixture):
+    f = group_fixture
+    row = approved_request(f)
+    del f.member_statuses[f"ou_{f.staff.pk}"]
+    assert services.execute_project_group_creation(row.pk) == "FAILED"
+    row.refresh_from_db()
+    assert row.attempt_started_at is None
+    assert not [r for r in f.calls if r.url.path.endswith("/chats")]
+
+
+def test_all_inactive_members_never_creates_an_empty_group(group_fixture):
+    f = group_fixture
+    row = approved_request(f)
+    for status in f.member_statuses.values():
+        status["is_frozen"] = True
+    assert services.execute_project_group_creation(row.pk) == "FAILED"
+    row.refresh_from_db()
+    assert row.reason_code == "no_active_members"
+    assert row.attempt_started_at is None
+    assert not [r for r in f.calls if r.url.path.endswith("/chats")]
+
+
+def test_known_rejection_resume_requires_explicit_operator_choice(group_fixture):
+    from django.utils import timezone
+    from ninja.errors import HttpError
+
+    f = group_fixture
+    row = approved_request(f)
+    row.state, row.reason_code, row.attempt_started_at = (
+        "FAILED",
+        "upstream_rejected",
+        timezone.now(),
+    )
+    row.save()
+    with pytest.raises(HttpError):
+        services.resume_project_group_creation(row.pk)
+    assert (
+        services.resume_project_group_creation(row.pk, allow_confirmed_rejection=True) == "PENDING"
+    )
+    assert services.execute_project_group_creation(row.pk) == "SUCCEEDED"
+
+
+def test_project_list_exposes_only_verified_group_link(group_fixture):
+    from modules.annotation import services as annotation
+
+    f = group_fixture
+    row = approved_request(f)
+    for state, chat_id, expected in [
+        ("SUCCEEDED", "oc_test", "oc_test"),
+        ("UNKNOWN", "oc_test", ""),
+        ("FAILED", "", ""),
+    ]:
+        row.state, row.chat_id = state, chat_id
+        row.save(update_fields=["state", "chat_id"])
+        result = next(
+            p for p in annotation.projects(f.creator)["items"] if p["project_id"] == row.project_id
+        )
+        assert result["project_group_state"] == state
+        assert result["project_group_chat_id"] == expected
+
+
+def test_disabled_group_can_resume_once_without_changing_frozen_members(group_fixture, settings):
+    f = group_fixture
+    row = approved_request(f)
+    frozen = row.snapshot
+    settings.FEISHU_PROJECT_GROUPS_ENABLED = False
+    assert services.execute_project_group_creation(row.pk) == "FAILED"
+    settings.FEISHU_PROJECT_GROUPS_ENABLED = True
+    assert services.resume_disabled_project_group_creation(row.pk) == "PENDING"
+    assert services.resume_disabled_project_group_creation(row.pk) == "PENDING"
+    assert services.execute_project_group_creation(row.pk) == "SUCCEEDED"
+    row.refresh_from_db()
+    assert row.snapshot == frozen
+    assert services.resume_disabled_project_group_creation(row.pk) == "SUCCEEDED"
+    assert len([r for r in f.calls if r.method == "POST" and r.url.path.endswith("/chats")]) == 1
+
+
+@pytest.mark.parametrize("change", ["unknown", "chat", "attempt", "identity", "disabled"])
+def test_disabled_group_resume_rejects_unsafe_or_changed_requests(group_fixture, settings, change):
+    from django.utils import timezone
+    from ninja.errors import HttpError
+
+    f = group_fixture
+    row = approved_request(f)
+    row.state, row.reason_code = "FAILED", "execution_disabled"
+    if change == "unknown":
+        row.state = "UNKNOWN"
+    elif change == "chat":
+        row.chat_id = "oc_observed"
+    elif change == "attempt":
+        row.attempt_started_at = timezone.now()
+    elif change == "identity":
+        FeishuPersonMapping.objects.filter(person=f.staff).delete()
+    else:
+        settings.FEISHU_PROJECT_GROUPS_ENABLED = False
+    row.save()
+    with pytest.raises(HttpError):
+        services.resume_disabled_project_group_creation(row.pk)
+    assert not f.calls
+
+
 def test_timeout_never_creates_again_and_keeps_operating_approval(group_fixture, monkeypatch):
     from modules.annotation.models import Project, ProjectInitiationRequest
     from modules.integration.feishu.project_group_client import FeishuProjectGroupClient
@@ -225,7 +366,11 @@ def test_known_chat_reconciles_only_get_and_success_is_immutable(group_fixture, 
     failed = [True]
 
     def transport(request):
-        if failed[0] and request.method == "GET":
+        if (
+            failed[0]
+            and request.method == "GET"
+            and request.url.path.startswith("/open-apis/im/v1/chats/")
+        ):
             raise httpx.ReadTimeout("verification interrupted")
         return f.transport(request)
 
@@ -448,6 +593,7 @@ def test_result_scope_no_leaks_and_http_serializes_every_state(group_fixture):
             "reason",
             "member_count",
             "verified_member_count",
+            "excluded_member_count",
         }
         assert f.staff.employee_no not in response.content.decode()
     f.creator.is_active = False
@@ -637,6 +783,8 @@ def test_fifty_unique_humans_allowed_with_duplicate_roles_and_customer_text_excl
             employee_no_snapshot=person.employee_no,
         )
     row = approved_request(f)
+    for member in row.snapshot["audience"]["members"]:
+        f.member_statuses.setdefault(member["open_id"], {"is_frozen": False, "is_resigned": False})
     assert services.execute_project_group_creation(row.pk) == "SUCCEEDED"
     assert len(f.members) == len(set(f.members)) == 50
 

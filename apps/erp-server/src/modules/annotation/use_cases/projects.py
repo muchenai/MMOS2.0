@@ -10,6 +10,7 @@ from modules.iam.services import (
     business_permissions_enabled,
     project_has_permission,
 )
+from modules.integration.services import project_group_summaries
 from modules.organization.services import lock_structure_mutation
 
 from ..models import AcceptanceBatch, AcceptanceBillingRequest, ProjectQuote, ProjectStatusHistory
@@ -139,6 +140,7 @@ def projects(
     )
     page = list(rows.order_by("-project_id")[offset : offset + limit])
     signing_summaries = project_signing_summaries(actor, page, authorization=authorization)
+    group_summaries = project_group_summaries([project.pk for project in page])
     if authorization.granular:
         preload_void_blockers(
             [
@@ -169,6 +171,9 @@ def projects(
                     actor, p, authorization=authorization, signing_summaries=signing_summaries
                 ),
                 "stage_history": histories[p.pk],
+                **group_summaries.get(
+                    p.pk, {"project_group_state": None, "project_group_chat_id": ""}
+                ),
             }
             for p in page
         ],

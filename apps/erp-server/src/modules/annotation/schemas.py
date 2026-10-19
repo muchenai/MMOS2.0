@@ -477,6 +477,8 @@ class ProjectSigningSummary(Schema):
 
 
 class ProjectOut(Schema):
+    project_group_state: str | None = None
+    project_group_chat_id: str = ""
     project_type: Literal["ORDINARY", "SUBPROJECT"]
     non_applicable_stages: list[str]
     signing_summary: ProjectSigningSummary | None = None

@@ -55,6 +55,7 @@ class ProjectGroupRequest(models.Model):
     group_name = models.TextField(blank=True)
     chat_id = models.CharField(max_length=128, blank=True)
     verified_members = models.JSONField(default=list)
+    excluded_members = models.JSONField(default=list)
     attempt_started_at = models.DateTimeField(null=True)
     lease_until = models.DateTimeField(null=True)
     fence = models.UUIDField(null=True)

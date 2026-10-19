@@ -1,0 +1,12 @@
+# Build context: scratch/project-group-launch-20261019/backend (only the nine named source files).
+FROM mmos-public-backend:20261019-pmo-subproject
+COPY annotation/schemas.py /app/src/modules/annotation/schemas.py
+COPY annotation/projects.py /app/src/modules/annotation/use_cases/projects.py
+COPY integration/services.py /app/src/modules/integration/services.py
+COPY integration/project_groups.py /app/src/modules/integration/use_cases/project_groups.py
+COPY audit/services.py /app/src/modules/audit/services.py
+COPY integration/project_group_client.py /app/src/modules/integration/feishu/project_group_client.py
+COPY integration/models_project_groups.py /app/src/modules/integration/models/project_groups.py
+COPY integration/dto_project_groups.py /app/src/modules/integration/dto/project_groups.py
+COPY integration/0021_projectgrouprequest_excluded_members.py /app/src/modules/integration/migrations/0021_projectgrouprequest_excluded_members.py
+RUN python -m compileall -q /app/src/modules/annotation /app/src/modules/integration /app/src/modules/audit

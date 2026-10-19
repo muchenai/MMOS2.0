@@ -108,11 +108,13 @@ it('deduplicates an ambiguous save retry with the same idempotency key and prese
   expect(put.mock.calls[1][1].body.idempotency_key).toBe(put.mock.calls[0][1].body.idempotency_key);
 });
 it.each([[null, '未触发自动建群'], ['PENDING', '等待建群'], ['RUNNING', '正在建群'], ['SUCCEEDED', '建群成功'], ['FAILED', '建群失败'], ['UNKNOWN', '结果待核实']])('shows %s from state even with a null request ID and offers read-only refresh', async (state, label) => {
-  get.mockResolvedValue(ok({ request_id: null, state, group_name: '完整客户 · 完整项目名称 · SYNTH-001', chat_id: state === 'UNKNOWN' ? 'oc_observed' : '', reason: state === 'FAILED' ? '自动建群配置未启用' : '', member_count: 4, verified_member_count: 0 }));
+  get.mockResolvedValue(ok({ request_id: null, state, group_name: '完整客户 · 完整项目名称 · SYNTH-001', chat_id: state === 'UNKNOWN' ? 'oc_observed' : state === 'SUCCEEDED' ? 'oc_verified' : '', reason: state === 'FAILED' ? '自动建群配置未启用' : '', member_count: 4, verified_member_count: 0, excluded_member_count: state === 'SUCCEEDED' ? 1 : 0 }));
   render(<ProjectGroupResult projectId={5} onDenied={vi.fn()} />);
   await screen.findByText(label!);
   if (state) expect(screen.getByText('完整客户 · 完整项目名称 · SYNTH-001')).toBeVisible();
   if (state === 'UNKNOWN') { expect(screen.getByText(/可能已创建/)).toBeVisible(); expect(screen.getByText('oc_observed')).toBeVisible(); }
+  if (state === 'SUCCEEDED') expect(screen.getByRole('link', { name: '打开项目群' })).toHaveAttribute('href', 'https://applink.feishu.cn/client/chat/open?openChatId=oc_verified');
+  if (state === 'SUCCEEDED') expect(screen.getByText(/已按飞书状态排除 1 名/)).toBeVisible();
   if (state === 'FAILED') expect(screen.getByText('自动建群配置未启用')).toBeVisible();
   expect(screen.queryByRole('button', { name: /重试|创建/ })).not.toBeInTheDocument();
   await waitFor(() => expect(screen.getByRole('button', { name: '刷新建群结果' })).not.toHaveClass('ant-btn-loading'));

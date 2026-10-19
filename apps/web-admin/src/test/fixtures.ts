@@ -9,6 +9,7 @@ export const legacyCapabilities: Capabilities = {
   view_permission_management: false, manage_permission_management: false,
 };
 export const projectFixture: Project = {
+  project_group_state: null, project_group_chat_id: "",
   project_type: "ORDINARY", non_applicable_stages: [],
   signing_summary: null,
   terminal: "", customer_manager: "", project_tag: "", pa_name: "", qa_lead_name: "", deputy_pm_name: "", mentor_pm_name: "",

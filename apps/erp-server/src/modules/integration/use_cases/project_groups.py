@@ -10,6 +10,7 @@ from django.utils import timezone
 from ninja.errors import HttpError
 
 from modules.annotation import services as annotation
+from modules.audit.services import record_business_operation
 
 from ..feishu.project_group_client import FeishuProjectGroupClient, GroupClientError
 from ..models import ProjectGroupRequest
@@ -39,6 +40,8 @@ REASONS = {
     "delivery_exhausted": "任务投递已达到重试上限，尚未发起建群",
     "internal_error": "建群执行未能完成，结果待核实",
     "invalid_request": "建群参数校验失败",
+    "member_status_unavailable": "无法读取完整的飞书成员状态，请检查通讯录权限与可见范围",
+    "no_active_members": "所有拟入群成员均已离职或冻结，未创建群",
 }
 
 
@@ -130,9 +133,85 @@ def project_group_result(actor, project_id):
         "group_name": row.group_name,
         "chat_id": row.chat_id,
         "reason": REASONS.get(row.reason_code, "建群尚未完成" if row.reason_code else ""),
-        "member_count": len(row.snapshot.get("audience", {}).get("members", [])),
+        "member_count": len(row.snapshot.get("audience", {}).get("members", []))
+        - len(row.excluded_members),
+        "excluded_member_count": len(row.excluded_members),
         "verified_member_count": len(row.verified_members),
     }
+
+
+def project_group_summaries(project_ids):
+    """Read projection; callers must supply only projects already authorized for reading."""
+    return {
+        row["project_id"]: {
+            "project_group_state": row["state"],
+            "project_group_chat_id": row["chat_id"] if row["state"] == "SUCCEEDED" else "",
+        }
+        for row in ProjectGroupRequest.objects.filter(project_id__in=project_ids).values(
+            "project_id", "state", "chat_id"
+        )
+    }
+
+
+def resume_disabled_project_group_creation(request_id):
+    return resume_project_group_creation(request_id)
+
+
+@transaction.atomic
+def resume_project_group_creation(request_id, *, allow_confirmed_rejection=False):
+    """Privileged server maintenance only: resume a request blocked before any external call.
+
+    Not exposed through an API or Assistant tool. Never recover an uncertain create.
+    """
+    row = ProjectGroupRequest.objects.select_for_update().get(pk=request_id)
+    if row.state in {"PENDING", "SUCCEEDED"}:
+        return row.state
+    rejected = allow_confirmed_rejection and row.reason_code == "upstream_rejected"
+    if (
+        row.state != "FAILED"
+        or not (row.reason_code == "execution_disabled" or rejected)
+        or row.chat_id
+        or (row.attempt_started_at and not rejected)
+        or row.delivery_attempts >= 3
+    ):
+        raise HttpError(409, "该建群任务不能安全补执行，请人工核实")
+    try:
+        validate_frozen_audience(row.snapshot["audience"])
+        proof = annotation.project_group_approval_proof(
+            row.application_kind, row.application_id, row.approval_round
+        )
+        if fingerprint(proof) != row.fingerprint:
+            raise ValueError("snapshot_missing")
+    except (ValueError, KeyError):
+        raise HttpError(409, "建群配置或原始成员快照已失效，请人工核实") from None
+    before = {
+        "state": row.state,
+        "reason_code": row.reason_code,
+        "attempt_started_at": row.attempt_started_at,
+    }
+    row.state, row.reason_code, row.delivery_error, row.delivery_at = "PENDING", "", False, None
+    row.attempt_started_at = None
+    row.save(
+        update_fields=[
+            "state",
+            "reason_code",
+            "delivery_error",
+            "delivery_at",
+            "attempt_started_at",
+            "updated_at",
+        ]
+    )
+    record_business_operation(
+        actor=None,
+        action="project_group.execution_resumed",
+        object_type="project_group_execution",
+        object_id=row.project_id,
+        before=before,
+        after={"state": "PENDING", "reason_code": "", "request_id": str(row.pk)},
+        reason="经服务器运维授权，恢复执行前被拦截或已明确拒绝且没有群ID的原任务",
+    )
+    transaction.on_commit(lambda: enqueue_project_group(row.pk), robust=True)
+    return row.state
 
 
 def execute_project_group_creation(request_id):
@@ -156,17 +235,56 @@ def execute_project_group_creation(request_id):
             return row.state
         creating = row.attempt_started_at is None
         row.state, row.fence, row.lease_until = "RUNNING", fence, now + timedelta(minutes=5)
-        if creating:
-            # Persist before any HTTP. A crash at any later point never repeats POST.
-            row.attempt_started_at = now
         row.save(
             update_fields=["state", "fence", "lease_until", "attempt_started_at", "updated_at"]
         )
     client = group_client()
     audience = row.snapshot["audience"]
-    ids = [member["open_id"] for member in audience["members"]]
+    excluded_ids = {m["person_id"] for m in row.excluded_members}
+    ids = [
+        member["open_id"]
+        for member in audience["members"]
+        if member["person_id"] not in excluded_ids
+    ]
     try:
         if creating:
+            all_ids = [member["open_id"] for member in audience["members"]]
+            statuses = client.member_statuses(all_ids)
+            exclusions = [
+                {"person_id": m["person_id"], **statuses[m["open_id"]]}
+                for m in audience["members"]
+                if any(statuses[m["open_id"]].values())
+            ]
+            excluded_ids = {m["person_id"] for m in exclusions}
+            ids = [m["open_id"] for m in audience["members"] if m["person_id"] not in excluded_ids]
+            if not ids:
+                raise GroupClientError("no_active_members")
+            with transaction.atomic():
+                current = ProjectGroupRequest.objects.select_for_update().get(pk=row.pk)
+                if (
+                    current.fence != fence
+                    or current.state != "RUNNING"
+                    or not current.lease_until
+                    or current.lease_until <= timezone.now()
+                ):
+                    return current.state
+                current.excluded_members = exclusions
+                current.attempt_started_at = timezone.now()
+                current.save(update_fields=["excluded_members", "attempt_started_at", "updated_at"])
+                row.excluded_members = exclusions
+                if exclusions:
+                    record_business_operation(
+                        actor=None,
+                        action="project_group.members_filtered",
+                        object_type="project_group_execution",
+                        object_id=row.project_id,
+                        after={
+                            "request_id": str(row.pk),
+                            "excluded_person_ids": sorted(excluded_ids),
+                            "excluded_member_count": len(exclusions),
+                        },
+                        reason="按已确认规则排除飞书已离职或冻结成员，保留原审批快照",
+                    )
             chat_id = client.create(request_id=str(row.pk), name=row.group_name, open_ids=ids)
             # Persist observed identity before any verification I/O. A late worker
             # may retain the observation, but cannot declare success after expiry.

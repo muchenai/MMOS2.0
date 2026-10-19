@@ -5,6 +5,7 @@ import { ApiError } from '../projects/api';
 import { useResource } from '../projects/useResource';
 import { EnumTag } from '../../shared/presentation/EnumTag';
 import { groupApi } from './api';
+import { ProjectGroupLink } from './ProjectGroupLink';
 import './project-groups.css';
 export function ProjectGroupResult({ projectId, onDenied }: { projectId: number; onDenied: (error: Error) => void }) {
   const state = useResource(useCallback((signal: AbortSignal) => groupApi.project(projectId, signal), [projectId]), { refreshOnPermissionsChanged: true });
@@ -17,10 +18,12 @@ export function ProjectGroupResult({ projectId, onDenied }: { projectId: number;
         { key: 'state', label: '建群状态', children: <EnumTag domain="projectGroup" value={row.state} /> },
         { key: 'name', label: '完整群名', children: <span className="group-full-value">{row.group_name || '尚未生成'}</span> },
         { key: 'id', label: row.state === 'UNKNOWN' ? '已观察到的群 ID' : '群 ID', children: <span className="group-full-value">{row.chat_id || '尚未取得'}</span> },
+        ...(row.state === 'SUCCEEDED' && row.chat_id ? [{ key: 'link', label: '项目群链接', children: <ProjectGroupLink state={row.state} chatId={row.chat_id} /> }] : []),
         ...(row.reason ? [{ key: 'reason', label: '处理说明', children: row.reason }] : []),
       ]} />
       {row.state === 'UNKNOWN' && <Alert type="warning" showIcon title="群可能已创建，结果仍待核实" description="请联系集成管理员核实已有群。刷新仅查询原结果，不能盲目重复建群。" />}
       <p className="group-note">成员范围已在立项提交时冻结；建群结果不改变项目业务状态。</p>
+      {row.excluded_member_count > 0 && <p className="group-note">已按飞书状态排除 {row.excluded_member_count} 名已离职或冻结成员；原审批名单仍保留。</p>}
     </>}
   </section>;
 }

@@ -30,6 +30,14 @@ SECURITY_ACTIONS = {
 
 # Explicit business fields only; credentials, raw JSON, profiles and payroll are excluded.
 BUSINESS_FIELDS = {
+    "project_group_execution": {
+        "state",
+        "reason_code",
+        "request_id",
+        "attempt_started_at",
+        "excluded_person_ids",
+        "excluded_member_count",
+    },
     "project_group_configuration": {"enabled", "version", "ceo_person_id", "pmo_department_id"},
     "quotation_amendment": {"status", "version", "quote_id"},
     "quotation_adjustment": {"resolution_id", "method", "amount", "target_receipt_id"},
@@ -284,6 +292,8 @@ BUSINESS_FIELDS = {
     },
 }
 BUSINESS_ACTIONS = {
+    "project_group.execution_resumed",
+    "project_group.members_filtered",
     "project_group.configuration_updated",
     "subproject.draft_saved",
     "subproject.withdrawn",
@@ -416,6 +426,8 @@ def record_business_operation(
 
     before, after = before or {}, after or {}
     if actor is None and (action, object_type) not in {
+        ("project_group.execution_resumed", "project_group_execution"),
+        ("project_group.members_filtered", "project_group_execution"),
         ("requirement.expired", "requirement"),
         ("lifecycle.processing_blocked", "personnel_change"),
     }:
