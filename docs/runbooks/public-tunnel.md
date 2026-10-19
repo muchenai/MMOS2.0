@@ -15,7 +15,7 @@
 - 前端：/var/www/mmos-public/current → releases 内本次构建。
 - Django 静态文件：/var/www/mmos-public/static。
 - 旧 Nginx 备份：/var/backups/mmos-public/nginx-20261016120224.conf。
-- 本机容器：mmos-public-backend，镜像 mmos-public-backend:20261019-application-names（含日期解析修复和立项提交重名校验）。
+- 本机容器：mmos-public-backend，镜像 mmos-public-backend:20261019-application-start-date（含日期解析修复、立项提交重名校验和起始日期默认当天）。
 - Compose：deploy/compose/compose.public-tunnel.yaml。
 - 私有环境文件：.data/mmos-public/runtime.env（忽略提交，限制 ACL）。
 - Windows 计划任务：MMOS-Public-Tunnel，以 SYSTEM 开机运行，断线 5 秒重试。
@@ -68,6 +68,21 @@ https://mmos.muchenai.com/api/v1/iam/feishu/callback
 
 发布前备份数据库；回退时将 Compose 镜像恢复为 `mmos-public-backend:20261019-output-dates` 后重建后端。
 本次相关回归测试 239 项通过，Ruff、Django 系统检查与迁移漂移检查通过。
+
+### 2026-10-19 立项起始日期默认当天
+
+新建普通立项草稿时，项目起始日期默认使用业务时区 `Asia/Shanghai` 的当天日期，
+可在申请中修改；需求本身的资源开始日期不变。已有申请、幂等重试与子项目继承日期不受影响。
+PM 自承接和 PMO 指定 PM 的工作区入口共用此初始化逻辑。
+
+在现网重名校验镜像中只修改日期初始化，不复制工作区源码，不新增接口或模型变更。
+发布前备份数据库，仅重建后端，无需迁移或重启 Celery worker。
+
+    docker build -f deploy/compose/Dockerfile.application-start-date-fix -t mmos-public-backend:20261019-application-start-date apps/erp-server/src/modules/annotation/use_cases
+    docker compose -f deploy/compose/compose.public-tunnel.yaml up -d --no-deps backend
+
+回退时将 Compose 镜像恢复为 `mmos-public-backend:20261019-application-names` 后重建后端。
+相关回归测试 278 项通过，含北京时间跨日与已有申请日期保留；Ruff、Django 系统检查及迁移漂移检查通过。
 
 ## 验证与限制
 

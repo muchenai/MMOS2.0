@@ -342,9 +342,7 @@ def _requirement_application(actor, requirement_id, payload, person, *, pmo=Fals
         customer_name=requirement.customer.customer_name,
         customer_code=requirement.customer.customer_code,
         task_type=requirement.business_type,
-        start_date=requirement.resource_start_date.isoformat()
-        if requirement.resource_start_date
-        else None,
+        start_date=timezone.localdate().isoformat(),
         security_level=requirement.confidentiality_level,
         project_tag=requirement.business_tags,
         pm_name=person.name,

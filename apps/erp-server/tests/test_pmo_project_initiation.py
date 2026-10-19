@@ -1,6 +1,6 @@
 """Real HTTP: PM self-claim and PMO assigned-PM direct initiation stay separate."""
 
-from datetime import date
+from datetime import UTC, date, datetime
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -8,6 +8,7 @@ import pytest
 from django.contrib.auth.models import Group, Permission
 from django.contrib.contenttypes.models import ContentType
 from django.test import Client
+from django.utils import timezone
 from tests.granular_helpers import attach_company_fixture, create_ready_actor, grant_operation
 
 from modules.annotation.models import (
@@ -152,6 +153,44 @@ def test_assignment_operation_is_registered_without_implicit_grants():
     assert not permission.user_set.exists()
     assert not permission.group_set.exists()
     assert not PermissionScope.objects.filter(permission=permission).exists()
+
+
+@pytest.mark.parametrize("entry", ["PM", "PMO"])
+@pytest.mark.parametrize("resource_start", [None, date(2026, 10, 1)])
+def test_new_application_defaults_to_local_today_and_preserves_saved_date(
+    case, monkeypatch, settings, entry, resource_start
+):
+    f = case
+    settings.SESSION_COOKIE_AGE = 3 * 24 * 60 * 60
+    for actor in (f.pm, f.pmo):
+        session = actor.client.session
+        session.set_expiry(settings.SESSION_COOKIE_AGE)
+        session.save()
+    f.requirement.resource_start_date = resource_start
+    f.requirement.save(update_fields=["resource_start_date"])
+    # UTC is still October 19; the business day in Shanghai is October 20.
+    monkeypatch.setattr(timezone, "now", lambda: datetime(2026, 10, 19, 16, 30, tzinfo=UTC))
+    if entry == "PMO":
+        client, path, payload = f.pmo.client, "applications/pmo", f.payload
+    else:
+        client, path, payload = (
+            f.pm.client,
+            f"requirements/{f.requirement.pk}/claim",
+            {"version": f.requirement.version, "idempotency_key": str(uuid4())},
+        )
+    application = ok(post(client, path, payload))
+    assert application["snapshot"]["start_date"] == "2026-10-20"
+    f.requirement.refresh_from_db()
+    assert f.requirement.resource_start_date == resource_start
+
+    saved = ok(patch(client, application, {"start_date": "2026-11-05"}))
+    monkeypatch.setattr(timezone, "now", lambda: datetime(2026, 10, 20, 16, 30, tzinfo=UTC))
+    replayed = ok(post(client, path, payload))
+    assert replayed["id"] == saved["id"]
+    assert replayed["version"] == saved["version"]
+    assert replayed["snapshot"]["start_date"] == "2026-11-05"
+    detail = ok(client.get(BASE + f"applications/{saved['id']}"))
+    assert detail["snapshot"]["start_date"] == "2026-11-05"
 
 
 def test_pmo_creates_for_selected_pm_without_claim_and_directly_establishes(case):

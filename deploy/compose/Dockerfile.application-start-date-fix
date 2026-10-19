@@ -1,0 +1,20 @@
+# Patch the deployed runtime without copying newer workspace features.
+FROM mmos-public-backend:20261019-application-names
+
+RUN python - <<'PY'
+from pathlib import Path
+
+path = Path("/app/src/modules/annotation/use_cases/applications.py")
+source = path.read_text()
+before = (
+    "        start_date=requirement.resource_start_date.isoformat()\n"
+    "        if requirement.resource_start_date\n"
+    "        else None,\n"
+)
+after = "        start_date=timezone.localdate().isoformat(),\n"
+if source.count(before) != 1:
+    raise RuntimeError("Unexpected deployed application date initialization")
+source = source.replace(before, after)
+compile(source, str(path), "exec")
+path.write_text(source)
+PY
