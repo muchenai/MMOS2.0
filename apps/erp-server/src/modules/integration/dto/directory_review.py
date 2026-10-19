@@ -166,6 +166,9 @@ class MappingInput(StrictSchema):
 
 
 class PersonMappingInput(MappingInput):
+    # Compatibility no-op: version is the owning batch's stored confirmed version.
+    preview_item_id: StrictInt | None = Field(default=None, gt=0)
+    preview_version: StrictInt | None = Field(default=None, gt=0)
     open_id: str = Field(min_length=1, max_length=128, pattern=r"^\S+$")
     employee_no: str = Field(min_length=1, max_length=64, pattern=r"^\S+$")
     user_id: str | None = Field(default=None, min_length=1, max_length=128, pattern=r"^\S+$")

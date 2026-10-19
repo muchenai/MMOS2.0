@@ -10777,6 +10777,30 @@
             "title": "Open Id",
             "type": "string"
           },
+          "preview_item_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preview Item Id"
+          },
+          "preview_version": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preview Version"
+          },
           "target_version": {
             "minimum": 0,
             "title": "Target Version",
@@ -38217,6 +38241,7 @@
     },
     "/api/v1/integrations/feishu/configs/{config_id}/mappings/persons/{person_id}": {
       "put": {
+        "description": "Compatibility no-op for an exact successful owner-bound link receipt.\n\npreview_version is the confirmed batch's stored version, not a mapping version.\nNew or changed identities must use person-link preview and confirmation.",
         "operationId": "modules_integration_api_save_person_mapping",
         "parameters": [
           {

@@ -2721,7 +2721,13 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Save Person Mapping */
+        /**
+         * Save Person Mapping
+         * @description Compatibility no-op for an exact successful owner-bound link receipt.
+         *
+         *     preview_version is the confirmed batch's stored version, not a mapping version.
+         *     New or changed identities must use person-link preview and confirmation.
+         */
         put: operations["modules_integration_api_save_person_mapping"];
         post?: never;
         delete?: never;
@@ -7037,6 +7043,10 @@ export interface components {
             expected_version?: number | null;
             /** Open Id */
             open_id: string;
+            /** Preview Item Id */
+            preview_item_id?: number | null;
+            /** Preview Version */
+            preview_version?: number | null;
             /** Target Version */
             target_version: number;
             /** Union Id */

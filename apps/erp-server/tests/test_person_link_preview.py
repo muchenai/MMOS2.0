@@ -26,6 +26,22 @@ pytestmark = pytest.mark.django_db
 
 @pytest.fixture
 def case(settings):
+    # Transaction-test flush removes migration-seeded catalog rows. Restore only
+    # definitions here; actor grants remain explicit below, as in execution tests.
+    from django.contrib.auth.models import Permission
+    from django.contrib.contenttypes.models import ContentType
+
+    from modules.iam.permission_catalog import BUSINESS_CATALOG
+    from modules.integration.models import IntegrationSyncBatch
+
+    content_type = ContentType.objects.get_for_model(IntegrationSyncBatch)
+    for code, definition in BUSINESS_CATALOG.items():
+        if code.startswith("integration."):
+            Permission.objects.get_or_create(
+                content_type=content_type,
+                codename=code.split(".", 1)[1],
+                defaults={"name": definition.name},
+            )
     activate_granular_permissions()
     actor, owner = create_ready_actor(settings, suffix="preview")
     company = attach_company_fixture(owner)

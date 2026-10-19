@@ -384,7 +384,13 @@ def _commit(batch_id, item_id, token, reads):
     item.executed_at = timezone.now()
     item.error_code = ""
     item.lease_token = item.lease_until = None
+    item.display_refresh_status = "PENDING" if "hr" in receipt else "NOT_REQUESTED"
+    item.display_refresh_context = {}
     item.save()
+    if "hr" in receipt:
+        from .person_link_refresh import enqueue_person_link_refresh
+
+        transaction.on_commit(lambda: enqueue_person_link_refresh(item.pk))
     batch.save(update_fields=["execution_context", "updated_at"])
     _audit(batch, item, "applied", item.execution_status)
 

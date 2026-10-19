@@ -28,7 +28,7 @@ from ..dto.directory_review import (
     PositionMappingInput,
     SyncQuery,
 )
-from ..models import FeishuPersonMapping
+from ..models import DirectoryImportEntry, FeishuPersonMapping, PersonIdentityLinkItem
 from .sync_access import current_configs, full_scope, locked_config, object_scope, sync_context
 
 KINDS = {
@@ -245,6 +245,151 @@ def _persist_person_mapping(actor, config, person, data):
 
 @transaction.atomic
 def save_directory_mapping(actor, config_id, kind, target_id, data):
+    if kind != "persons":
+        return _save_mapping(actor, config_id, kind, target_id, data)
+    org.lock_structure_mutation()
+    context = sync_context(actor, "integration.manage_mapping")
+    iam.require_sync_operation(actor, "integration.view_sync")
+    data = validated(PersonMappingInput, data)
+    config = locked_config(config_id, data["config_version"])
+    person = get_object_or_404(
+        _targets(context, config, kind, writing=True).select_for_update(), pk=target_id
+    )
+    item = (
+        PersonIdentityLinkItem.objects.select_related("batch")
+        .filter(
+            pk=data["preview_item_id"],
+            person=person,
+            batch__actor=actor,
+            batch__version=data["preview_version"],
+            execution_status__in=["APPLIED", "UNCHANGED"],
+        )
+        .first()
+    )
+    if item is None or person.assignment_version != data["target_version"]:
+        raise HttpError(409, "人员映射必须通过预检并确认关联")
+    from .person_link_access import _receipt_rows, person_link_configs
+
+    selected_configs = person_link_configs()
+
+    row = (
+        FeishuPersonMapping.objects.select_related("person")
+        .filter(
+            person=person,
+            app_id=config.app_id,
+            tenant=config.tenant,
+            version=data["expected_version"],
+            open_id=data["open_id"],
+            user_id=data["user_id"],
+            union_id=data["union_id"],
+            employee_no_snapshot=data["employee_no"],
+        )
+        .first()
+    )
+    if row is None or person.status != "ACTIVE" or person.employment_status in {"LEFT", "LEAVING"}:
+        raise HttpError(409, "现有映射与核验回执不一致")
+    from django.db.models import Exists
+
+    if not any(
+        selected_configs.get(profile) is not None
+        and selected_configs[profile].pk == config.pk
+        and FeishuPersonMapping.objects.filter(pk=row.pk)
+        .annotate(verified=Exists(_receipt_rows(profile, config).filter(pk=item.pk)))
+        .filter(verified=True)
+        .exists()
+        for profile in ("login", "hr")
+    ):
+        raise HttpError(409, "现有映射与核验回执不一致")
+    _validate_person_mapping_identity(config, person, data)
+    return _result(row, kind, config)
+
+
+@transaction.atomic
+def apply_confirmed_directory_person(actor, item_id):
+    """Import-only entry: derive both HR command and mapping from stored consent.
+
+    No client snapshots, source receipts or target Person IDs are accepted.
+    Called in the existing import worker's short per-item transaction only.
+    """
+    from django.core.exceptions import PermissionDenied
+    from django.utils import timezone
+
+    from modules.hr import services as hr
+    from modules.hr.types import DirectoryPersonCommand
+
+    from .directory_confirmation import approved_digest
+    from .directory_execution import _basis, _receipt
+    from .directory_write_scope import write_allowed
+
+    org.lock_structure_mutation()
+    entry = get_object_or_404(
+        DirectoryImportEntry.objects.select_related("item__batch__config", "confirmation"),
+        item_id=item_id,
+    )
+    receipt = _receipt(entry.item.batch_id)
+    if (
+        receipt is None
+        or receipt.pk != entry.confirmation_id
+        or receipt.actor_id != actor.pk
+        or not receipt.worker_token
+        or not receipt.lease_until
+        or receipt.lease_until <= timezone.now()
+        or receipt.batch.status != "RUNNING"
+    ):
+        raise HttpError(409, "缺少正在执行的目录确认依据")
+    fresh_actor, config, context = _basis(receipt)
+    item = entry.item
+    if (
+        entry.completed_at is not None
+        or item.entity_kind != "PERSON"
+        or item.status != "PROCESSING"
+        or item.version != entry.approved_version + 1
+        or item.decision != "APPLY"
+        or approved_digest(item, entry.approved_version) != entry.approved_digest
+    ):
+        raise HttpError(409, "目录确认明细已变化")
+    if not write_allowed(context, item):
+        raise PermissionDenied
+    after, before = item.after_snapshot, item.before_snapshot
+    result = hr.import_directory_person(
+        fresh_actor,
+        DirectoryPersonCommand(
+            company_id=config.company_id,
+            employee_no=after["employee_no"],
+            name=after["name"],
+            department_id=after["department_id"],
+            position_id=after["position_id"],
+            person_id=item.person_id,
+            expected_version=item.expected_version,
+            before_name=before.get("name"),
+            before_department_id=before.get("department_id"),
+            before_position_id=before.get("position_id"),
+            idempotency_key=f"directory-item:{item.pk}",
+        ),
+    )
+    mapping = FeishuPersonMapping.objects.filter(
+        app_id=config.app_id, tenant=config.tenant, person_id=result.person_id
+    ).first()
+    _save_mapping(
+        fresh_actor,
+        config.pk,
+        "persons",
+        result.person_id,
+        dict(
+            config_version=config.version,
+            target_version=result.result_version,
+            expected_version=mapping.version if mapping else None,
+            open_id=after["open_id"],
+            employee_no=after["employee_no"],
+            user_id=after.get("user_id") or (mapping.user_id if mapping else None),
+            union_id=after.get("union_id") or (mapping.union_id if mapping else None),
+        ),
+    )
+    return "person", result.person_id, result.changed
+
+
+@transaction.atomic
+def _save_mapping(actor, config_id, kind, target_id, data):
     org.lock_structure_mutation()
     # config 行锁与结构锁使同配置的并发绑定、改版按统一顺序串行。
     context = sync_context(actor, "integration.manage_mapping")

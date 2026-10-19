@@ -286,3 +286,21 @@ def person_link_history(actor, person_id, *, offset=0, limit=20):
 
 
 __all__ += ["confirm_person_link_preview", "execute_person_link_batch", "person_link_history"]
+
+
+def refresh_person_link_approvals(item_id: int) -> None:
+    from .use_cases.person_link_refresh import refresh_person_link_approvals as execute
+
+    execute(item_id)
+
+
+__all__ += ["refresh_person_link_approvals"]
+
+
+def apply_confirmed_directory_person(actor, item_id):
+    from .use_cases.directory_mappings import apply_confirmed_directory_person as execute
+
+    return execute(actor, item_id)
+
+
+__all__ += ["apply_confirmed_directory_person"]

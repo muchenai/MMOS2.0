@@ -70,6 +70,11 @@ def directory_mappings(request, config_id: int, kind: str, query: Query[SyncPage
     "feishu/configs/{config_id}/mappings/persons/{person_id}", response={200: MappingOut, **ERRORS}
 )
 def save_person_mapping(request, config_id: int, person_id: int, payload: PersonMappingInput):
+    """Compatibility no-op for an exact successful owner-bound link receipt.
+
+    preview_version is the confirmed batch's stored version, not a mapping version.
+    New or changed identities must use person-link preview and confirmation.
+    """
     return services.save_directory_mapping(
         request.auth, config_id, "persons", person_id, payload.model_dump()
     )

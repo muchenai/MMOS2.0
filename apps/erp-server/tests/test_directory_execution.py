@@ -82,6 +82,8 @@ def test_two_writes_advance_own_checkpoint_and_switch_only_when_complete(ready):
 
 
 def test_duplicate_worker_preserves_success_receipts_and_never_reimports(ready):
+    from modules.hr.models import DirectoryPersonImportReceipt
+
     r = ready
     confirmed(r)
     run(r)
@@ -95,6 +97,42 @@ def test_duplicate_worker_preserves_success_receipts_and_never_reimports(ready):
         m.objects.count() for m in (Person, EmploymentAssignment, FeishuPersonMapping)
     ]
     assert r.config.version == version
+    receipt = DirectoryPersonImportReceipt.objects.get(
+        actor=r.actor, idempotency_key=f"directory-item:{r.item.pk}"
+    )
+    assert receipt.person.employee_no == "NEW-01"
+    assert receipt.person_id == DirectoryImportEntry.objects.get(item=r.item).result_person_id
+    assert receipt.result_version == receipt.person.assignment_version
+
+
+@pytest.mark.parametrize("change", ["unclaimed", "source", "version", "actor", "permission"])
+def test_trusted_person_import_requires_stored_confirmed_execution_basis(ready, change):
+    from django.core.exceptions import PermissionDenied
+    from ninja.errors import HttpError
+
+    from modules.integration.use_cases.directory_execution import _claim
+
+    r = ready
+    confirmed(r)
+    if change != "unclaimed":
+        _claim(r.batch.pk)
+    item = r.batch.sync_items.get(pk=r.item.pk)
+    item.status = "PROCESSING"
+    item.version += 1
+    if change == "source":
+        item.after_snapshot["open_id"] = "ou_forged"
+    elif change == "version":
+        item.version += 1
+    item.save()
+    actor = r.actor
+    if change == "actor":
+        actor = User.objects.create_user(username="foreign-importer")
+    elif change == "permission":
+        PermissionScope.objects.filter(permission__codename="manage_mapping").delete()
+    with pytest.raises((HttpError, PermissionDenied)):
+        services.apply_confirmed_directory_person(actor, item.pk)
+    assert not Person.objects.filter(employee_no="NEW-01").exists()
+    assert not FeishuPersonMapping.objects.filter(open_id__in=["ou-new", "ou_forged"]).exists()
 
 
 @pytest.mark.parametrize("change", ["master", "permission", "payload", "config", "actor"])
@@ -124,12 +162,11 @@ def test_changed_basis_or_revocation_blocks_all_writes(ready, change):
 def test_mapping_failure_rolls_back_domain_write_and_keeps_authority(ready, monkeypatch):
     r = ready
     confirmed(r)
-    from modules.integration.use_cases import directory_commands
 
     def fail(*args, **kwargs):
         raise RuntimeError("sensitive upstream text must not be persisted")
 
-    monkeypatch.setattr(directory_commands, "save_directory_mapping", fail)
+    monkeypatch.setattr(services, "apply_confirmed_directory_person", fail)
     run(r)
     assert r.batch.status == "FAILED"
     assert r.config.authority_mode == "INITIALIZING"

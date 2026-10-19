@@ -61,6 +61,12 @@ def execute_person_link_batch_task(batch_id: int):
     services.execute_person_link_batch(batch_id)
 
 
+@shared_task(max_retries=0, acks_late=True, reject_on_worker_lost=True)
+def refresh_person_link_approvals_task(item_id: int):
+    # Durable page lease/attempts own the initial read plus three retries.
+    services.refresh_person_link_approvals(item_id)
+
+
 @shared_task(max_retries=0)
 def recover_directory_previews_task():
     return services.recover_directory_previews()

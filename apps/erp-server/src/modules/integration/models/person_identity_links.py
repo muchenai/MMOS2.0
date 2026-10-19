@@ -107,6 +107,7 @@ class PersonIdentityLinkItem(models.Model):
     executed_at = models.DateTimeField(null=True)
     execution_receipt = models.JSONField(default=dict)
     display_refresh_status = models.CharField(max_length=32, default="NOT_REQUESTED")
+    display_refresh_context = models.JSONField(default=dict)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
