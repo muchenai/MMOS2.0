@@ -35,7 +35,7 @@ export function PersonLinkBatch({ initial, people, capabilities, onApplied, onRe
   useEffect(() => {
     if (!notified.current && batch.selected_item_ids.length > 0 && ['SUCCEEDED', 'PARTIAL', 'FAILED'].includes(batch.status)) { notified.current = true; onApplied(); }
   }, [batch.status, batch.selected_item_ids.length, onApplied]);
-  const eligible = (item: LinkItem) => item.classification === 'READY' && Object.values(item.profiles).every(result => result.classification !== 'BLOCKED') && people.some(person => person.person_id === item.person_id && !!person.employee_no && person.can_confirm);
+  const eligible = (item: LinkItem) => ['READY', 'UNCHANGED'].includes(item.classification) && !item.error_code && Object.values(item.profiles).every(result => result.classification !== 'BLOCKED' && !result.error_code) && people.some(person => person.person_id === item.person_id && !!person.employee_no && person.can_confirm);
   const editable = batch.status === 'READY' && !expired && !mutation.pending && canConfirmLinks(capabilities);
   const selectionAllowed = selected.length > 0 && selected.every(id => items.data?.items.some(item => item.id === id && eligible(item)));
   const confirm = () => {
@@ -45,6 +45,8 @@ export function PersonLinkBatch({ initial, people, capabilities, onApplied, onRe
     void mutation.run(() => personLinksApi.confirm(batch.id, { version: batch.version, item_ids: selected, idempotency_key: confirmKey.current!.value }), row => { setSelected([]); setBatch(row); items.reload(); });
   };
   const submitted = batch.selected_item_ids;
+  const verificationItems = items.data?.items.filter(item => selected.length ? selected.includes(item.id) : eligible(item)) ?? [];
+  const verificationOnly = verificationItems.length > 0 && verificationItems.every(item => item.classification === 'UNCHANGED');
   return <div className="person-link-batch"><Space wrap><strong role="status">{batchLabels[batch.status]}</strong><span>预检有效至 {formatDateTime(batch.expires_at)}</span><span>共 {batch.count} 人</span></Space>
     {(expired || batch.status === 'EXPIRED') && <Alert type="warning" title="预检已过期，请重新预检。" />}
     {batch.error_code && <Alert type="warning" title={linkError(batch.error_code)} />}
@@ -54,10 +56,10 @@ export function PersonLinkBatch({ initial, people, capabilities, onApplied, onRe
       const person = people.find(row => row.person_id === item.person_id);
       return <article className="person-link-item" key={item.id}><div className="person-link-item-heading"><Checkbox aria-label={`选择人员 ${item.person_id}`} checked={(batch.status === 'READY' ? selected : submitted).includes(item.id)} disabled={!editable || !eligible(item)} onChange={event => setSelected(current => event.target.checked ? [...current, item.id] : current.filter(id => id !== item.id))}>{person?.name ?? `人员 ${item.person_id}`}</Checkbox><span>{batch.status === 'READY' || batch.status === 'READING' ? classificationLabels[item.classification] : executionLabels[item.execution_status]}</span></div>
         {item.error_code && <Alert type="warning" title={linkError(item.error_code)} />}
-        <div className="person-link-comparison"><div><strong>本地人员</strong><p>{person?.name ?? `人员 ${item.person_id}`}</p><p>工号：{person?.employee_no ?? '未填写'}</p></div><div><strong>飞书核验结果</strong>{Object.entries(item.profiles).map(([profile, result]) => <div key={profile}><span>{profileLabel[profile as Profile]} · {classificationLabels[result.classification]}</span>{result.error_code && <p>{linkError(result.error_code)}</p>}{result.candidate && <><p>{result.candidate.name}</p><p>工号：{result.candidate.employee_no}</p><p>部门：{result.candidate.department_labels.join('、') || '—'}</p><p>账号状态：{result.candidate.status === 'ACTIVE' ? '有效' : '停用'}</p><details><summary>技术信息</summary><p>user_id：{result.candidate.user_id}</p><p>open_id：{result.candidate.open_id}</p><p>app_id：{result.candidate.app_id}</p><p>tenant：{result.candidate.tenant_key}</p></details></>}</div>)}</div></div>
+        <div className="person-link-comparison"><div><strong>本地人员</strong><p>{person?.name ?? `人员 ${item.person_id}`}</p><p>工号：{person?.employee_no ?? '未填写'}</p></div><div><strong>飞书核验结果</strong>{Object.entries(item.profiles).map(([profile, result]) => <div key={profile}><span>{profileLabel[profile as Profile]} · {classificationLabels[result.classification]}</span>{result.error_code && <p>{linkError(result.error_code)}</p>}{result.candidate && <><p>{result.candidate.name}</p><p>工号：{result.candidate.employee_no}</p><p>部门：{result.candidate.department_labels.join('、') || '—'}</p><p>账号状态：{result.candidate.status === 'ACTIVE' ? '有效' : '停用'}</p>{result.candidate.technical && <details><summary>技术信息</summary><p>user_id：{result.candidate.technical.user_id}</p><p>open_id：{result.candidate.technical.open_id}</p><p>app_id：{result.candidate.technical.app_id}</p><p>tenant：{result.candidate.technical.tenant_key}</p></details>}</>}</div>)}</div></div>
         {!['READY', 'READING'].includes(batch.status) && <p>审批展示刷新：{refreshLabels[item.display_refresh_status]}</p>}
       </article>;
     })}</div><Pagination current={page} pageSize={20} total={items.data.count} showSizeChanger={false} onChange={value => { setSelected([]); setPage(value); }} /></>}
-    <Space wrap>{batch.status === 'READY' && <Button type="primary" disabled={!editable || !selectionAllowed} loading={mutation.pending} onClick={confirm}>确认关联（{selected.length}）</Button>}{!progressing(batch.status) && <Button disabled={mutation.pending} onClick={onRecheck}>重新预检</Button>}<Button onClick={onClose}>{progressing(batch.status) ? '关闭（后台继续）' : '取消'}</Button></Space>
+    <Space wrap>{batch.status === 'READY' && <Button type="primary" disabled={!editable || !selectionAllowed} loading={mutation.pending} onClick={confirm}>{verificationOnly ? '确认核验' : '确认关联'}（{selected.length}）</Button>}{!progressing(batch.status) && <Button disabled={mutation.pending} onClick={onRecheck}>重新预检</Button>}<Button onClick={onClose}>{progressing(batch.status) ? '关闭（后台继续）' : '取消'}</Button></Space>
   </div>;
 }

@@ -83,7 +83,7 @@ def test_session_people_detail_preview_poll_and_items(http, case, upstream):
     assert items.status_code == 200
     item = items.json()["items"][0]
     assert item["classification"] == "READY"
-    assert item["profiles"]["hr"]["candidate"]["open_id"] == "ou_hr-tests"
+    assert item["profiles"]["hr"]["candidate"]["technical"] is None
     assert item["display_refresh_status"] == "NOT_REQUESTED"
     assert "read_provenance" not in repr(item)
     assert "private" not in items.content.decode()
@@ -384,7 +384,7 @@ def test_response_nested_allowlist_filters_unexpected_persisted_fields(http, rea
     response = http.get(f"{ROOT}/previews/{ready.pk}/items")
     assert response.status_code == 200
     assert (
-        response.json()["items"][0]["profiles"]["login"]["candidate"]["open_id"]
+        response.json()["items"][0]["profiles"]["login"]["candidate"]["technical"]["open_id"]
         == "ou_granular-tests"
     )
     for forbidden in (

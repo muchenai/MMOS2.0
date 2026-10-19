@@ -398,7 +398,7 @@ def test_confirmation_mismatched_replay_cannot_change_selection(case, ready):
     assert error.value.status_code == 409
 
 
-def test_lost_enqueue_is_durable_and_same_confirmation_can_resume(case, ready, monkeypatch):
+def test_lost_enqueue_is_terminal_and_requires_fresh_preview(case, ready, monkeypatch):
     from modules.integration.tasks import execute_person_link_batch_task
 
     def unavailable(*args, **kwargs):
@@ -412,11 +412,13 @@ def test_lost_enqueue_is_durable_and_same_confirmation_can_resume(case, ready, m
 
     _queue(ready.pk)
     ready.refresh_from_db()
-    assert ready.status == "CONFIRMED"
+    assert ready.status == "FAILED"
     assert ready.error_code == "ENQUEUE_FAILED"
     services.execute_person_link_batch(ready.pk)
     ready.refresh_from_db()
-    assert ready.status == "SUCCEEDED"
+    assert ready.status == "FAILED"
+    assert ready.items.get().error_code == "ENQUEUE_FAILED"
+    assert not FeishuPersonMapping.objects.exists()
 
 
 @pytest.mark.parametrize("change", ["snapshot", "future_check"])
@@ -604,16 +606,18 @@ def test_permanent_read_failed_is_not_retried_as_deadline_exhaustion(
 
     confirm(case, ready)
     monkeypatch.setattr(FeishuPersonLinkClient, "MAX_REQUESTS", 1)
-    with django_capture_on_commit_callbacks(execute=True) as callbacks:
+    with django_capture_on_commit_callbacks(execute=True):
         services.execute_person_link_batch(ready.pk)
-    assert callbacks == []
+    calls = len(upstream.calls)
+    services.execute_person_link_batch(ready.pk)
+    assert len(upstream.calls) == calls
     item = ready.items.get()
     assert item.execution_status == "FAILED"
     assert item.error_code == "READ_FAILED" and item.attempt == 1
     assert BusinessOperation.objects.filter(action="person_identity_link.failed").count() == 1
 
 
-def test_budget_continuation_broker_failure_preserves_pending_work_for_recovery(
+def test_budget_continuation_broker_failure_preserves_success_and_terminalizes_pending(
     case, upstream, monkeypatch, django_capture_on_commit_callbacks
 ):
     from modules.integration.feishu import person_link_client
@@ -637,8 +641,9 @@ def test_budget_continuation_broker_failure_preserves_pending_work_for_recovery(
     with django_capture_on_commit_callbacks(execute=True):
         services.execute_person_link_batch(batch.pk)
     saved = PersonIdentityLinkBatch.objects.get(pk=batch.pk)
-    assert saved.status == "RUNNING" and saved.error_code == "ENQUEUE_FAILED"
-    assert saved.items.get(person=second).execution_status == "PENDING"
+    assert saved.status == "PARTIAL" and saved.error_code == "ENQUEUE_FAILED"
+    assert saved.items.get(person=second).execution_status == "FAILED"
+    assert saved.items.get(person=second).error_code == "ENQUEUE_FAILED"
     assert saved.items.get(person=second).attempt == 0
     assert saved.expires_at == expires_at
     queued = []
@@ -647,11 +652,15 @@ def test_budget_continuation_broker_failure_preserves_pending_work_for_recovery(
     )
     with django_capture_on_commit_callbacks(execute=True):
         confirm(case, batch)
-    assert len(queued) == 1
-    services.execute_person_link_batch(queued[0]["args"][0])
+    assert queued == []
+    services.execute_person_link_batch(batch.pk)
     saved.refresh_from_db()
-    assert saved.status == "SUCCEEDED" and saved.expires_at == expires_at
-    assert not BusinessOperation.objects.filter(action="person_identity_link.failed").exists()
+    assert saved.status == "PARTIAL" and saved.expires_at == expires_at
+    assert saved.items.get(person=case.person).execution_status == "APPLIED"
+    assert FeishuPersonMapping.objects.filter(person=case.person).count() == 2
+    assert not FeishuPersonMapping.objects.filter(person=second, app_id="hr-tests").exists()
+    assert BusinessOperation.objects.filter(action="feishu_mapping.saved").count() == 2
+    assert BusinessOperation.objects.filter(action="person_identity_link.failed").count() == 1
 
 
 @pytest.mark.django_db(transaction=True)

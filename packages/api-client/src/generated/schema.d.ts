@@ -7157,21 +7157,25 @@ export interface components {
         };
         /** PersonLinkCandidateOut */
         PersonLinkCandidateOut: {
-            /** App Id */
-            app_id: string;
             /** Department Labels */
             department_labels: string[];
             /** Employee No */
             employee_no: string;
             /** Name */
             name: string;
-            /** Open Id */
-            open_id: string;
             /**
              * Status
              * @enum {string}
              */
             status: "ACTIVE" | "INACTIVE";
+            technical?: components["schemas"]["PersonLinkCandidateTechnicalOut"] | null;
+        };
+        /** PersonLinkCandidateTechnicalOut */
+        PersonLinkCandidateTechnicalOut: {
+            /** App Id */
+            app_id: string;
+            /** Open Id */
+            open_id: string;
             /** Tenant Key */
             tenant_key: string;
             /** Union Id */

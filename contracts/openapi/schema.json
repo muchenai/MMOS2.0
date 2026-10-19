@@ -10758,10 +10758,6 @@
       },
       "PersonLinkCandidateOut": {
         "properties": {
-          "app_id": {
-            "title": "App Id",
-            "type": "string"
-          },
           "department_labels": {
             "items": {
               "type": "string"
@@ -10777,16 +10773,42 @@
             "title": "Name",
             "type": "string"
           },
-          "open_id": {
-            "title": "Open Id",
-            "type": "string"
-          },
           "status": {
             "enum": [
               "ACTIVE",
               "INACTIVE"
             ],
             "title": "Status",
+            "type": "string"
+          },
+          "technical": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonLinkCandidateTechnicalOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "employee_no",
+          "department_labels",
+          "status"
+        ],
+        "title": "PersonLinkCandidateOut",
+        "type": "object"
+      },
+      "PersonLinkCandidateTechnicalOut": {
+        "properties": {
+          "app_id": {
+            "title": "App Id",
+            "type": "string"
+          },
+          "open_id": {
+            "title": "Open Id",
             "type": "string"
           },
           "tenant_key": {
@@ -10810,16 +10832,12 @@
           }
         },
         "required": [
-          "name",
-          "employee_no",
           "user_id",
           "open_id",
           "app_id",
-          "tenant_key",
-          "department_labels",
-          "status"
+          "tenant_key"
         ],
-        "title": "PersonLinkCandidateOut",
+        "title": "PersonLinkCandidateTechnicalOut",
         "type": "object"
       },
       "PersonLinkConfirmInput": {

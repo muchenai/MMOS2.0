@@ -8,7 +8,7 @@ function person(id = 12, employeeNo: string | null = `SYNTH-${id}`) {
   const directory = { person_id: id, name: `${name} ${id}`, employee_no: employeeNo, person_type: 'INTERNAL', status: 'ACTIVE', employment_status: 'EMPLOYED', organization_id: null, position_id: null, manager_id: null, position_name: null, current_company: { id: 1, name: '合成测试公司', code: 'SYNTH' }, current_department: null, current_position: null, assignment_version: 0, assignment_status: 'NO_CURRENT_ASSIGNMENT', assignment_issue: null };
   return { person: directory, person_id: id, name: directory.name, employee_no: employeeNo, company_id: 1, links: { login: state, hr: { ...state, state: 'LINKED', reason: '', verified_at: '2026-10-19T01:00:00Z' } }, login_access: 'NOT_PROVISIONED', can_preview: true, can_confirm: true };
 }
-const candidate = { name: '飞书合成候选人 · 长姓名跨列换行验证', employee_no: 'SYNTH-12', app_id: 'synthetic-app', tenant_key: 'synthetic-tenant', open_id: 'ou_synthetic_identity', user_id: 'user-synthetic', union_id: null, department_labels: ['合成运营部门'], status: 'ACTIVE' };
+const candidate = { name: '飞书合成候选人 · 长姓名跨列换行验证', employee_no: 'SYNTH-12', technical: { app_id: 'synthetic-app', tenant_key: 'synthetic-tenant', open_id: 'ou_synthetic_identity', user_id: 'user-synthetic', union_id: null } as { app_id: string; tenant_key: string; open_id: string; user_id: string; union_id: string | null } | null, department_labels: ['合成运营部门'], status: 'ACTIVE' };
 const readyBatch = { id: 42, count: 4, company_id: 1, profiles: ['login'], status: 'READY', version: 3, expires_at: '2099-10-19T10:00:00Z', error_code: '', selected_item_ids: [] as number[] };
 function item(id = 12, classification = 'READY') {
   const code = classification === 'BLOCKED' ? 'MISSING_EMPLOYEE_NO' : '';
@@ -125,7 +125,9 @@ for (const width of [1440, 390]) {
       };
       await openBulk(page);
       const dialog = page.getByRole('dialog');
-      for (const id of [13, 14]) await expect(dialog.getByRole('checkbox', { name: `选择人员 ${id}`, exact: true })).toBeDisabled();
+      await expect(dialog.getByRole('checkbox', { name: '选择人员 13', exact: true })).toBeDisabled();
+      await expect(dialog.getByRole('checkbox', { name: '选择人员 14', exact: true })).toBeEnabled();
+      await expect(dialog.getByRole('checkbox', { name: '选择人员 14', exact: true })).not.toBeChecked();
       const choice = dialog.getByRole('checkbox', { name: '选择人员 12', exact: true });
       await choice.focus(); await page.keyboard.press('Space');
       await expect(choice).toBeChecked();
@@ -192,7 +194,49 @@ for (const width of [1440, 390]) {
       await expect(page.getByText('无权查看', { exact: true })).toBeVisible();
       await expect(page.getByRole('button', { name: '核验关联', exact: true })).toHaveCount(0);
       await expect(page.getByText('技术信息', { exact: true })).toHaveCount(0);
-      for (const value of ['open_id', 'user_id', candidate.open_id, candidate.user_id, candidate.app_id]) await expect(page.getByText(value, { exact: false })).toHaveCount(0);
+      for (const value of ['open_id', 'user_id', candidate.technical!.open_id, candidate.technical!.user_id, candidate.technical!.app_id]) await expect(page.getByText(value, { exact: false })).toHaveCount(0);
+      await assertClean(page, control);
+    });
+
+    test('explicit unchanged confirmation verifies legacy identity and updates the result', async ({ page }, testInfo) => {
+      const control = await intercept(page);
+      control.people[0].links.login = { ...state, state: 'REVIEW_REQUIRED', reason: '缺少核验回执' };
+      control.items = [item(12, 'UNCHANGED')];
+      control.confirm = async route => {
+        control.batch = { ...readyBatch, count: 1, status: 'SUCCEEDED', selected_item_ids: [61] };
+        control.items[0].execution_status = 'UNCHANGED';
+        control.people[0].links.login = { ...state, state: 'LINKED', reason: '' };
+        await route.fulfill({ status: 202, json: control.batch });
+      };
+      await openSingle(page); await generate(page);
+      const dialog = page.getByRole('dialog');
+      const choice = dialog.getByRole('checkbox', { name: '选择人员 12', exact: true });
+      await expect(choice).toBeEnabled();
+      await expect(choice).not.toBeChecked();
+      await expect(dialog.getByText('核验无变更', { exact: true })).toBeVisible();
+      await expect(dialog.getByRole('button', { name: '确认核验（0）' })).toBeDisabled();
+      await choice.focus(); await page.keyboard.press('Space');
+      await dialog.getByRole('button', { name: '确认核验（1）' }).click();
+      await expect(dialog.getByText('已确认核验（无变更）', { exact: true })).toBeVisible();
+      expect(control.submitted).toEqual([expect.objectContaining({ item_ids: [61], version: 3 })]);
+      await page.screenshot({ path: testInfo.outputPath(`unchanged-${width}.png`), animations: 'disabled' });
+      await dialog.getByRole('button', { name: /取\s*消/ }).click();
+      await expect(page.getByRole('region', { name: '飞书身份关联' }).getByText('已关联', { exact: true })).toHaveCount(2);
+      await assertClean(page, control);
+    });
+
+    test('server-stripped preview identities stay private despite stale manager capability', async ({ page }, testInfo) => {
+      const control = await intercept(page);
+      control.people[0].can_confirm = false;
+      control.items = [item()];
+      control.items[0].profiles.login.candidate!.technical = null;
+      await openSingle(page); await generate(page);
+      const dialog = page.getByRole('dialog');
+      await expect(dialog.getByText(candidate.name, { exact: true })).toBeVisible();
+      await expect(dialog.getByText('技术信息', { exact: true })).toHaveCount(0);
+      for (const value of ['open_id', 'user_id', 'app_id', 'tenant_key', 'ou_synthetic_identity', 'user-synthetic']) await expect(dialog.getByText(value, { exact: false })).toHaveCount(0);
+      await expect(dialog.getByRole('checkbox', { name: '选择人员 12', exact: true })).toBeDisabled();
+      await page.screenshot({ path: testInfo.outputPath(`private-preview-${width}.png`), animations: 'disabled' });
       await assertClean(page, control);
     });
   });

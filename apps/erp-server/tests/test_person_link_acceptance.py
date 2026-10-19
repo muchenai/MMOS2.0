@@ -357,7 +357,7 @@ def test_empty_database_migrates_entire_graph_without_default_grants():
         ):
             cursor.execute(
                 "SELECT count(*) FROM django_migrations WHERE app='integration' "
-                "AND name='0023_person_link_display_refresh'"
+                "AND name='0024_person_link_lease_recovery'"
             )
             assert cursor.fetchone() == (1,)
             for table in (

@@ -29,13 +29,14 @@
 
 | 文件 | 职责 |
 |---|---|
-| `iam/use_cases/person_login_status.py` | 批量只读登录状态、权限与身份一致性 |
+| `iam/use_cases/person_login_status.py`、`person_identity_anchor.py` | 批量只读登录状态；当前登录应用的可信稳定身份锚点（内部只读） |
 | `integration/models/person_identity_links.py` | 批次、逐人项、执行租约、核验回执 |
 | `integration/dto/person_identity_links.py` | 请求/响应 DTO、profile 与状态枚举 |
 | `integration/use_cases/person_link_access.py` | 范围交集、专用配置、状态/列表查询 |
 | `integration/use_cases/person_link_preview.py` | 预检请求、候选读取和冲突分类 |
 | `integration/use_cases/person_link_execution.py` | 确认、重核验、逐人幂等写入 |
 | `integration/use_cases/person_link_refresh.py` | 有界审批展示刷新及状态 |
+| `integration/use_cases/person_link_recovery.py` | 预检/执行租约的有界自动看护投递；不依赖全局 Beat |
 | `integration/person_link_api.py` | Ninja 路由，不承载业务逻辑 |
 | `integration/use_cases/directory_mappings.py` | 复用持久化、不留下旧写入旁路 |
 | `integration/services.py`、`tasks.py` | 公开入口及可重试任务 |
@@ -241,7 +242,9 @@ it('does not offer login provisioning while linking HR identity', async () => {
 - [ ] api.ts 只使用生成客户端；状态三行纵向排列，技术信息折叠；左右对照窄屏变上下，长名称自然换行，读写按钮按 capabilities 和服务端 can_* 共同控制。
 - [ ] 人员列表保留原字段与操作，加入关联状态筛选和显式勾选；筛选涉及新状态时使用 integration 范围列表，列表旧排序/分页及人员详情跳转保持一致，不让普通 HR 只读用户被新 integration 权限挡住整个原人员列表。无集成权限者隐藏新筛选与选择操作。
 - [ ] 单人和批量共用预检组件，默认勾选缺失 profiles，展示“仅关联身份，不开通登录”。轮询只对进行中批次启用，确认后刷新状态/列表/审批。所有 401/403/404 与 PERMISSIONS_CHANGED_EVENT 清理候选、已选人员、批次、弹窗，忽略迟到响应。
-- [ ] 测试取消、键盘选择、分页、部分失败、重新预检、已关联不变与账号状态 RESTRICTED；跑 ESLint、TypeScript、Vitest；提交 `feat: add person identity linking workspace`。
+- [ ] 测试取消、键盘选择、分页、部分失败、重新预检、核验无变更与账号状态 RESTRICTED；跑 ESLint、TypeScript、Vitest；提交 `feat: add person identity linking workspace`。
+
+2026-10-19 最终评审裁定：Task 6 中将 UNCHANGED 当作不可选项的解释已废止。READY 与无异常的 UNCHANGED 均可由用户显式选择，不能自动勾选；BLOCKED 始终禁选。UNCHANGED 标为「核验无变更」，仅选择此类项时按钮为「确认核验」。执行仍校验完整权限、范围、来源和新鲜度，只增加核验回执/操作记录并更新最近核验时间；不修改映射 ID、版本或映射审计。技术候选 DTO 必须按每个人的最新 manage_mapping 范围投影，不能只依赖前端 capabilities。
 
 ## Task 7：隔离验收与交付
 

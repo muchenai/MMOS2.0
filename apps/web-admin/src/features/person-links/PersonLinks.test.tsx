@@ -19,7 +19,7 @@ const state: Schema['PersonLinkStateOut'] = { state: 'UNLINKED', verified_at: nu
 const directory: Schema['PersonnelDirectoryEntry'] = { person_id: 12, name: '合成员工', employee_no: 'E012', person_type: 'INTERNAL', status: 'ACTIVE', employment_status: 'EMPLOYED', organization_id: null, position_id: null, manager_id: null, position_name: null, current_company: null, current_department: null, current_position: null, assignment_version: 0, assignment_status: 'NO_CURRENT_ASSIGNMENT', assignment_issue: null };
 const person: Schema['PersonLinkPersonOut'] = { person: directory, person_id: 12, name: '合成员工', employee_no: 'E012', company_id: 1, links: { login: state, hr: { ...state, state: 'LINKED' } }, login_access: 'NOT_PROVISIONED', can_preview: true, can_confirm: true };
 const batch: Schema['PersonLinkBatchOut'] = { id: 42, company_id: 1, count: 2, profiles: ['login'], status: 'READY', version: 3, expires_at: '2099-10-19T10:00:00Z', error_code: '', selected_item_ids: [] };
-const candidate: Schema['PersonLinkCandidateOut'] = { name: '飞书合成员工', employee_no: 'E012', app_id: 'app-test', tenant_key: 'tenant-test', open_id: 'ou-test', user_id: 'u-test', union_id: null, department_labels: ['研发'], status: 'ACTIVE' };
+const candidate: Schema['PersonLinkCandidateOut'] = { name: '飞书合成员工', employee_no: 'E012', technical: { app_id: 'app-test', tenant_key: 'tenant-test', open_id: 'ou-test', user_id: 'u-test', union_id: null }, department_labels: ['研发'], status: 'ACTIVE' };
 const item: Schema['PersonLinkItemOut'] = { id: 61, person_id: 12, classification: 'READY', error_code: '', execution_status: 'PENDING', checked_at: null, display_refresh_status: 'NOT_REQUESTED', profiles: { login: { classification: 'READY', error_code: '', candidate, checked_at: null, retryable: false } } };
 const blocked: Schema['PersonLinkItemOut'] = { ...item, id: 62, person_id: 13, classification: 'BLOCKED', error_code: 'MISSING_EMPLOYEE_NO', profiles: { login: { classification: 'BLOCKED', error_code: 'MISSING_EMPLOYEE_NO', candidate: null, checked_at: null, retryable: false } } };
 function preview(ids = [12, 13], onClose = vi.fn(), onApplied = vi.fn()) { return render(<ConfigProvider theme={{ token: { motion: false } }}><AppProviders><PersonLinkPreview personIds={ids} people={ids.map(id => ({ ...person, person_id: id }))} capabilities={caps} onClose={onClose} onApplied={onApplied} /></AppProviders></ConfigProvider>); }
@@ -116,12 +116,34 @@ it('renders partial failures separately from approval display refresh and suppor
   expect((await screen.findAllByText('审批展示刷新：未请求')).length).toBeGreaterThan(0);
   expect(screen.getByRole('button', { name: '重新预检' })).toBeEnabled();
 });
-it('keeps unchanged identities visible and nonselectable', async () => {
+it('allows explicit unchanged verification without automatic selection', async () => {
   preview(); await screen.findByRole('checkbox', { name: '通讯录身份' });
   get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/items') ? { count: 1, items: [{ ...item, classification: 'UNCHANGED' }] } : batch)));
   fireEvent.click(screen.getByRole('button', { name: '生成预检' }));
-  await waitFor(() => expect(screen.getByText('已关联不变')).toBeVisible());
-  expect(within(screen.getByRole('dialog')).getByRole('checkbox', { name: '选择人员 12' })).toBeDisabled();
+  const choice = await screen.findByRole('checkbox', { name: '选择人员 12' });
+  expect(choice).toBeEnabled();
+  expect(choice).not.toBeChecked();
+  expect(screen.getByRole('button', { name: '确认核验（0）' })).toBeDisabled();
+  fireEvent.click(choice);
+  fireEvent.click(screen.getByRole('button', { name: '确认核验（1）' }));
+  expect(post).toHaveBeenLastCalledWith('/api/v1/integrations/feishu/person-links/previews/{batch_id}/confirm', expect.objectContaining({ body: expect.objectContaining({ item_ids: [61] }) }));
+});
+
+it('hides technical sections when the server strips optional evidence even for global managers', async () => {
+  get.mockResolvedValue(ok({ count: 1, items: [{ ...item, profiles: { login: { ...item.profiles.login, candidate: { name: '普通候选', employee_no: 'E012', department_labels: [], status: 'ACTIVE', technical: null } } } }] }));
+  render(<AppProviders><PersonLinkBatch initial={batch} people={[person]} capabilities={caps} onApplied={vi.fn()} onRecheck={vi.fn()} onClose={vi.fn()} /></AppProviders>);
+  expect(await screen.findByText('普通候选')).toBeVisible();
+  expect(screen.queryByText('技术信息')).not.toBeInTheDocument();
+});
+
+it('explains confirmation expiry codes without echoing the backend code', async () => {
+  preview(); await screen.findByRole('checkbox', { name: '通讯录身份' });
+  fireEvent.click(screen.getByRole('button', { name: '生成预检' }));
+  fireEvent.click(await screen.findByRole('checkbox', { name: '选择人员 12' }));
+  post.mockResolvedValue({ error: { detail: 'PREVIEW_EXPIRED' }, response: new Response('', { status: 409 }) });
+  fireEvent.click(screen.getByRole('button', { name: '确认关联（1）' }));
+  expect(await screen.findByText(/预检已过期，请重新预检/)).toBeVisible();
+  expect(screen.queryByText(/PREVIEW_EXPIRED/)).not.toBeInTheDocument();
 });
 
 it('routes the legacy person mapping entry into verified preview without raw identity input', async () => {

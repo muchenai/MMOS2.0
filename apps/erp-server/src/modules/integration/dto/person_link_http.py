@@ -108,16 +108,20 @@ class PersonLinkBatchOut(Schema):
     selected_item_ids: list[int]
 
 
-class PersonLinkCandidateOut(Schema):
-    name: str
-    employee_no: str
+class PersonLinkCandidateTechnicalOut(Schema):
     user_id: str
     open_id: str
     union_id: str | None = None
     app_id: str
     tenant_key: str
+
+
+class PersonLinkCandidateOut(Schema):
+    name: str
+    employee_no: str
     department_labels: list[str]
     status: Literal["ACTIVE", "INACTIVE"]
+    technical: PersonLinkCandidateTechnicalOut | None = None
 
 
 class PersonLinkProfileResultOut(Schema):

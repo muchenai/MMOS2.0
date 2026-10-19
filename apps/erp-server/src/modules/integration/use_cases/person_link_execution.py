@@ -96,9 +96,18 @@ def _queue(batch_id, countdown=0):
     try:
         execute_person_link_batch_task.apply_async(args=[batch_id], countdown=countdown)
     except Exception:
-        PersonIdentityLinkBatch.objects.filter(
-            pk=batch_id, status__in=["CONFIRMED", "RUNNING"]
-        ).update(error_code="ENQUEUE_FAILED")
+        with transaction.atomic():
+            batch = PersonIdentityLinkBatch.objects.select_for_update().get(pk=batch_id)
+            if batch.status in {"CONFIRMED", "RUNNING"}:
+                for item in (
+                    batch.items.select_for_update()
+                    .filter(pk__in=batch.execution_context["item_ids"], execution_status="PENDING")
+                    .order_by("pk")
+                ):
+                    _terminal_item(batch, item, "ENQUEUE_FAILED")
+                _finish_batch(batch)
+                batch.error_code = "ENQUEUE_FAILED"
+                batch.save(update_fields=["error_code", "updated_at"])
 
 
 def _terminal_item(batch, item, code):
@@ -311,7 +320,7 @@ def _commit(batch_id, item_id, token, reads):
     person = people.select_for_update().get()
     list(FeishuPersonMapping.objects.select_for_update().filter(person=person).order_by("pk"))
     _evidence(item, batch)
-    if _digest(_source(person, configs)) != item.old_value_digest:
+    if _digest(_source(person, configs, lock_identity=True)) != item.old_value_digest:
         raise HttpError(409, "STALE_PREVIEW")
     receipt, persisted = {}, {}
     changed = False
@@ -431,6 +440,8 @@ def _defer_budget(batch_id, item_id, token):
 
 
 def execute_person_link_batch(batch_id: int) -> None:
+    from .person_link_recovery import request_recovery
+
     batch = PersonIdentityLinkBatch.objects.get(pk=batch_id)
     if batch.status not in {"CONFIRMED", "RUNNING"}:
         return
@@ -449,9 +460,10 @@ def execute_person_link_batch(batch_id: int) -> None:
                 .get(pk=batch_id)
             )
             item = current.items.select_for_update().get(pk=item_id)
-            if item.execution_status in {"APPLIED", "UNCHANGED", "FAILED"} or (
-                item.lease_until and item.lease_until > timezone.now()
-            ):
+            if item.execution_status in {"APPLIED", "UNCHANGED", "FAILED"}:
+                continue
+            if item.lease_until and item.lease_until > timezone.now():
+                request_recovery(current, item)
                 continue
             if item.attempt >= MAX_ATTEMPTS:
                 _terminal_item(current, item, "READ_RETRIES_EXHAUSTED")
@@ -471,6 +483,11 @@ def execute_person_link_batch(batch_id: int) -> None:
                 claim_error = "PERMISSION_CHANGED"
             except HttpError as exc:
                 claim_error = str(exc)
+            request_recovery(current, item)
+        if not current.items.filter(
+            pk=item_id, lease_token=token, execution_status="RUNNING"
+        ).exists():
+            continue
         if claim_error:
             _failure(batch_id, item_id, token, claim_error)
             continue

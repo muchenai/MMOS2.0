@@ -60,7 +60,7 @@ def _config_versions(configs):
     }
 
 
-def _source(person, configs):
+def _source(person, configs, *, lock_identity=False):
     mappings = list(
         FeishuPersonMapping.objects.filter(
             person=person, tenant_id__in=[c.tenant_id for c in configs.values() if c]
@@ -84,7 +84,17 @@ def _source(person, configs):
         company_id=person.company_id,
         person_type=person.person_type,
     )
-    return dict(local=local, mappings=mappings)
+    anchors = {
+        str(c.tenant_id): iam.person_identity_anchor(
+            person.pk,
+            employee_no=person.employee_no,
+            tenant_key=c.tenant.tenant_key,
+            lock=lock_identity,
+        )
+        for c in configs.values()
+        if c
+    }
+    return dict(local=local, mappings=mappings, anchors=anchors)
 
 
 def _preview_people(actor):
@@ -230,6 +240,13 @@ def person_link_preview_items(actor, batch_id: int, *, offset=0, limit=20) -> di
         raise HttpError(422, "分页参数不合法")
     batch = _visible_batch(actor, batch_id)
     rows = batch.items.order_by("pk")
+    context, people = _read_context(actor)
+    managers = set(
+        people.filter(
+            _scope(context, "integration.manage_mapping").people_filter(),
+            pk__in=rows.values("person_id"),
+        ).values_list("pk", flat=True)
+    )
     return dict(
         count=rows.count(),
         items=[
@@ -238,7 +255,7 @@ def person_link_preview_items(actor, batch_id: int, *, offset=0, limit=20) -> di
                 person_id=item.person_id,
                 classification=item.classification,
                 error_code=item.error_code,
-                profiles=item.profiles,
+                profiles=_public_profiles(item.profiles, item.person_id in managers),
                 execution_status=item.execution_status,
                 checked_at=item.checked_at.isoformat() if item.checked_at else None,
                 display_refresh_status=item.display_refresh_status,
@@ -246,6 +263,30 @@ def person_link_preview_items(actor, batch_id: int, *, offset=0, limit=20) -> di
             for item in rows[offset : offset + limit]
         ],
     )
+
+
+def _public_profiles(profiles, manager):
+    """Allowlisted projection; internal provenance/identity evidence stays persisted."""
+    result = {}
+    for profile, row in profiles.items():
+        projected = {
+            k: row[k]
+            for k in ("classification", "error_code", "checked_at", "retryable")
+            if k in row
+        }
+        candidate = row.get("candidate")
+        projected["candidate"] = None
+        if candidate:
+            projected["candidate"] = {
+                k: candidate[k] for k in ("name", "employee_no", "department_labels", "status")
+            }
+            if manager:
+                projected["candidate"]["technical"] = {
+                    k: candidate[k]
+                    for k in ("user_id", "open_id", "union_id", "app_id", "tenant_key")
+                }
+        result[profile] = projected
+    return result
 
 
 def _blocked(code):
@@ -317,6 +358,17 @@ def _read_results(batch, people, configs):
                 for profile in batch.profiles
             }
             continue
+        anchor_error = next(
+            (a["error_code"] for a in sources[person.pk]["anchors"].values() if a["error_code"]), ""
+        )
+        if anchor_error:
+            results[person.pk] = {
+                profile: _attempt_result(
+                    _blocked(anchor_error), previous[person.pk].get(profile, {})
+                )
+                for profile in batch.profiles
+            }
+            continue
         for profile in batch.profiles:
             if profile not in results[person.pk] and (
                 not person.employee_no or person.person_type != "INTERNAL"
@@ -355,6 +407,7 @@ def _read_results(batch, people, configs):
                     m["user_id"] and m["tenant_id"] == config.tenant_id
                     for m in sources[p.pk]["mappings"]
                 )
+                and not sources[p.pk]["anchors"][str(config.tenant_id)]["user_id"]
             ]
         except FeishuError as exc:
             for p in needed:
@@ -386,6 +439,9 @@ def _read_results(batch, people, configs):
                 m for m in sources[person.pk]["mappings"] if m["tenant_id"] == config.tenant_id
             ]
             stable = {m["user_id"] for m in mappings if m["user_id"]}
+            anchor = sources[person.pk]["anchors"][str(config.tenant_id)]["user_id"]
+            if anchor:
+                stable.add(anchor)
             mapping = next((m for m in mappings if m["app_id"] == config.app_id), None)
             provenance = None
             try:
@@ -429,6 +485,8 @@ def _fail(batch, code):
 
 
 def read_person_link_preview(batch_id: int) -> None:
+    from .person_link_recovery import request_recovery
+
     token = uuid.uuid4()
     with transaction.atomic():
         batch = _expire(
@@ -436,7 +494,10 @@ def read_person_link_preview(batch_id: int) -> None:
             .select_related("actor")
             .get(pk=batch_id)
         )
-        if batch.status != "READING" or (batch.lease_until and batch.lease_until > timezone.now()):
+        if batch.status != "READING":
+            return
+        if batch.lease_until and batch.lease_until > timezone.now():
+            request_recovery(batch)
             return
         if batch.attempt >= MAX_ATTEMPTS:
             _fail(batch, "READ_RETRIES_EXHAUSTED")
@@ -458,6 +519,12 @@ def read_person_link_preview(batch_id: int) -> None:
         batch.save(update_fields=["attempt", "lease_token", "lease_until", "updated_at"])
         batch.items.update(lease_token=token, lease_until=batch.lease_until, attempt=batch.attempt)
         version = batch.version
+        request_recovery(batch)
+    # An on-commit publication failure invalidates the owner before any HTTP.
+    if not PersonIdentityLinkBatch.objects.filter(
+        pk=batch_id, lease_token=token, status="READING"
+    ).exists():
+        return
     # No row locks held across HTTP; token/version ownership gates every writeback.
     results = _read_results(batch, people, configs)
     with transaction.atomic():

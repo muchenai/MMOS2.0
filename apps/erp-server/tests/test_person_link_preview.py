@@ -26,6 +26,8 @@ pytestmark = pytest.mark.django_db
 
 @pytest.fixture
 def case(settings):
+    # ETA watchdogs require queued delivery; eager execution ignores countdown.
+    settings.CELERY_TASK_ALWAYS_EAGER = False
     # Transaction-test flush removes migration-seeded catalog rows. Restore only
     # definitions here; actor grants remain explicit below, as in execution tests.
     from django.contrib.auth.models import Permission
@@ -179,8 +181,12 @@ def test_two_apps_distinct_ids_and_no_account_or_mapping_writes(case, upstream):
     batch = create(case)
     item = read(case, batch)
     assert item["classification"] == "READY"
-    assert item["profiles"]["login"]["candidate"]["open_id"] == "ou_granular-tests"
-    assert item["profiles"]["hr"]["candidate"]["open_id"] == "ou_hr-tests"
+    from modules.integration.models import PersonIdentityLinkBatch
+
+    internal = PersonIdentityLinkBatch.objects.get(pk=batch["id"]).items.get().profiles
+    assert internal["login"]["candidate"]["open_id"] == "ou_granular-tests"
+    assert internal["hr"]["candidate"]["open_id"] == "ou_hr-tests"
+    assert "technical" not in item["profiles"]["hr"]["candidate"]
     assert item["profiles"]["hr"]["candidate"]["status"] == "INACTIVE"
     assert "private" not in repr(item)
     assert not FeishuPersonMapping.objects.exists()
@@ -463,9 +469,12 @@ def test_retry_retains_permanent_profile_result_and_retries_only_transient_profi
     assert first["profiles"]["login"]["retryable"] is False
     assert first["profiles"]["hr"]["retryable"] is True
     assert second["profiles"]["login"]["error_code"] == "NAME_MISMATCH"
-    assert second["profiles"]["login"]["read_attempt"] == 1
+    from modules.integration.models import PersonIdentityLinkBatch
+
+    internal = PersonIdentityLinkBatch.objects.get(pk=batch["id"]).items.get().profiles
+    assert internal["login"]["read_attempt"] == 1
     assert second["profiles"]["hr"]["classification"] == "READY"
-    assert second["profiles"]["hr"]["read_attempt"] == 2
+    assert internal["hr"]["read_attempt"] == 2
     assert second["profiles"]["login"]["checked_at"] == first["profiles"]["login"]["checked_at"]
 
 
@@ -512,13 +521,16 @@ def test_retry_retains_other_person_permanent_result_in_same_app(case, upstream)
     upstream.user_modes = {}
     services.read_person_link_preview(batch["id"])
     rows = services.person_link_preview_items(case.actor, batch["id"])["items"]
+    from modules.integration.models import PersonIdentityLinkBatch
+
+    internal = list(PersonIdentityLinkBatch.objects.get(pk=batch["id"]).items.order_by("pk"))
     assert rows[0]["error_code"] == "NAME_MISMATCH"
-    assert rows[0]["profiles"]["hr"]["read_attempt"] == 1
+    assert internal[0].profiles["hr"]["read_attempt"] == 1
     assert rows[1]["classification"] == "READY"
-    assert rows[1]["profiles"]["hr"]["read_attempt"] == 2
+    assert internal[1].profiles["hr"]["read_attempt"] == 2
     assert sum(r.url.path.endswith("/stable-one") for r in upstream.calls) == 1
     assert sum(r.url.path.endswith("/stable-two") for r in upstream.calls) == 2
-    proof = rows[1]["profiles"]["hr"]["read_provenance"]
+    proof = internal[1].profiles["hr"]["read_provenance"]
     assert proof["source"] == "USER_ID"
     assert proof["pagination_complete"] is True
     assert proof["scope_rechecked"] is False
