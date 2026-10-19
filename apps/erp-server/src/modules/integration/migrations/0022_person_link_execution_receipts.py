@@ -4,25 +4,24 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('integration', '0021_person_identity_link_previews'),
+        ("integration", "0021_person_identity_link_previews"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='personidentitylinkbatch',
-            name='execution_context',
+            model_name="personidentitylinkbatch",
+            name="execution_context",
             field=models.JSONField(default=dict),
         ),
         migrations.AddField(
-            model_name='personidentitylinkitem',
-            name='executed_at',
+            model_name="personidentitylinkitem",
+            name="executed_at",
             field=models.DateTimeField(null=True),
         ),
         migrations.AddField(
-            model_name='personidentitylinkitem',
-            name='execution_receipt',
+            model_name="personidentitylinkitem",
+            name="execution_receipt",
             field=models.JSONField(default=dict),
         ),
     ]

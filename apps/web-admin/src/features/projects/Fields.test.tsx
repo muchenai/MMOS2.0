@@ -129,7 +129,7 @@ it("only renders HTTP(S) document links with isolated opener", () => {
   );
 });
 
-it("requires choosing a pricing method from exactly four options", async () => {
+it("allows omitting pricing and restricts a chosen method to exactly four options", async () => {
   const submit = vi.fn();
   render(
     <Form onFinish={submit}>
@@ -140,8 +140,9 @@ it("requires choosing a pricing method from exactly four options", async () => {
   const pricing = screen.getByRole("combobox", { name: "计价方式" });
   expect(screen.queryByRole("textbox", { name: "计价方式" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "保存计价" }));
-  expect(await screen.findByText("请选择计价方式")).toBeInTheDocument();
-  expect(submit).not.toHaveBeenCalled();
+  await waitFor(() => expect(submit).toHaveBeenCalledWith({ pricing_method: undefined }));
+  expect(submit).toHaveBeenCalledTimes(1);
+  submit.mockClear();
   fireEvent.mouseDown(pricing);
   expect(Array.from(document.querySelectorAll(".ant-select-item-option-content"), (item) => item.textContent))
     .toEqual(["包时", "包天", "包月", "计件"]);

@@ -53,11 +53,18 @@ it('pages server personnel results without a refresh control', async () => {
   await waitFor(() => expect(get).toHaveBeenCalledWith('/api/v1/integrations/feishu/directory/batches/{batch_id}/items', expect.objectContaining({ params: { path: { batch_id: 3 }, query: { limit: 20, offset: 40, q: '' } } })));
   expect(screen.queryByRole('button', { name: /刷新/ })).not.toBeInTheDocument();
 });
-it('maintains explicit mappings in their own form instead of reopening legacy JSON', async () => {
+it('routes personnel into verified linking and keeps department mappings in their own form', async () => {
   page(); await open(); fireEvent.click(screen.getByRole('tab', { name: '稳定映射' }));
+  expect(await screen.findByRole('link', { name: '前往人员关联预检' })).toHaveAttribute('href', '/people?identity_links=1');
+  expect(screen.queryByRole('button', { name: '新建明确映射' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('textbox', { name: '飞书 open_id' })).not.toBeInTheDocument();
+  const realGet = get.getMockImplementation()!;
+  get.mockImplementation((path: string) => path === '/api/v1/organization/departments' ? Promise.resolve(ok([])) : realGet(path));
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: '映射类型' }));
+  fireEvent.click(screen.getByText('部门映射', { selector: '.ant-select-item-option-content' }));
   fireEvent.click(await screen.findByRole('button', { name: '新建明确映射' }));
   expect(await screen.findByRole('combobox', { name: '主库对象' })).toBeInTheDocument();
-  expect(screen.getByRole('textbox', { name: '飞书 open_id' })).toBeInTheDocument();
+  expect(screen.getByRole('textbox', { name: '飞书 open_department_id' })).toBeInTheDocument();
   expect(screen.queryByRole('textbox', { name: '新职位名称' })).not.toBeInTheDocument();
 });
 it('decides by item ID, version and preview digest without raw personnel choices', async () => {

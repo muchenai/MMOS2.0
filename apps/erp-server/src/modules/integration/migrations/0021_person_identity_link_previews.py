@@ -6,101 +6,224 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('hr', '0019_approval_transfer_guard'),
-        ('integration', '0020_projectgroupconfiguration_and_more'),
-        ('organization', '0007_feishu_mapping_scope'),
+        ("hr", "0019_approval_transfer_guard"),
+        ("integration", "0020_projectgroupconfiguration_and_more"),
+        ("organization", "0007_feishu_mapping_scope"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
     operations = [
         migrations.CreateModel(
-            name='PersonIdentityLinkBatch',
+            name="PersonIdentityLinkBatch",
             fields=[
-                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('profiles', models.JSONField(default=list)),
-                ('status', models.CharField(choices=[('READING', 'Reading'), ('READY', 'Ready'), ('CONFIRMED', 'Confirmed'), ('RUNNING', 'Running'), ('SUCCEEDED', 'Succeeded'), ('PARTIAL', 'Partial'), ('FAILED', 'Failed'), ('EXPIRED', 'Expired')], default='READING', max_length=16)),
-                ('version', models.PositiveIntegerField(default=1)),
-                ('expires_at', models.DateTimeField()),
-                ('idempotency_key', models.CharField(max_length=128)),
-                ('request_digest', models.CharField(max_length=64)),
-                ('authorization_revision', models.PositiveBigIntegerField(default=0)),
-                ('actor_auth_version', models.PositiveIntegerField(default=1)),
-                ('config_versions', models.JSONField(default=dict)),
-                ('attempt', models.PositiveSmallIntegerField(default=0)),
-                ('lease_until', models.DateTimeField(null=True)),
-                ('lease_token', models.UUIDField(null=True)),
-                ('error_code', models.CharField(blank=True, max_length=64)),
-                ('created_at', models.DateTimeField(auto_now_add=True)),
-                ('updated_at', models.DateTimeField(auto_now=True)),
-                ('actor', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, to=settings.AUTH_USER_MODEL)),
-                ('company', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, to='organization.organization')),
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True, primary_key=True, serialize=False, verbose_name="ID"
+                    ),
+                ),
+                ("profiles", models.JSONField(default=list)),
+                (
+                    "status",
+                    models.CharField(
+                        choices=[
+                            ("READING", "Reading"),
+                            ("READY", "Ready"),
+                            ("CONFIRMED", "Confirmed"),
+                            ("RUNNING", "Running"),
+                            ("SUCCEEDED", "Succeeded"),
+                            ("PARTIAL", "Partial"),
+                            ("FAILED", "Failed"),
+                            ("EXPIRED", "Expired"),
+                        ],
+                        default="READING",
+                        max_length=16,
+                    ),
+                ),
+                ("version", models.PositiveIntegerField(default=1)),
+                ("expires_at", models.DateTimeField()),
+                ("idempotency_key", models.CharField(max_length=128)),
+                ("request_digest", models.CharField(max_length=64)),
+                ("authorization_revision", models.PositiveBigIntegerField(default=0)),
+                ("actor_auth_version", models.PositiveIntegerField(default=1)),
+                ("config_versions", models.JSONField(default=dict)),
+                ("attempt", models.PositiveSmallIntegerField(default=0)),
+                ("lease_until", models.DateTimeField(null=True)),
+                ("lease_token", models.UUIDField(null=True)),
+                ("error_code", models.CharField(blank=True, max_length=64)),
+                ("created_at", models.DateTimeField(auto_now_add=True)),
+                ("updated_at", models.DateTimeField(auto_now=True)),
+                (
+                    "actor",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.PROTECT, to=settings.AUTH_USER_MODEL
+                    ),
+                ),
+                (
+                    "company",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.PROTECT, to="organization.organization"
+                    ),
+                ),
             ],
             options={
-                'db_table': 'person_identity_link_batch',
-                'default_permissions': (),
+                "db_table": "person_identity_link_batch",
+                "default_permissions": (),
             },
         ),
         migrations.CreateModel(
-            name='PersonIdentityLinkItem',
+            name="PersonIdentityLinkItem",
             fields=[
-                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('old_value_digest', models.CharField(max_length=64)),
-                ('source_versions', models.JSONField(default=dict)),
-                ('profiles', models.JSONField(default=dict)),
-                ('classification', models.CharField(choices=[('READY', 'Ready'), ('UNCHANGED', 'Unchanged'), ('BLOCKED', 'Blocked')], default='BLOCKED', max_length=16)),
-                ('error_code', models.CharField(blank=True, default='READING', max_length=64)),
-                ('execution_status', models.CharField(choices=[('PENDING', 'Pending'), ('RUNNING', 'Running'), ('APPLIED', 'Applied'), ('UNCHANGED', 'Unchanged'), ('FAILED', 'Failed')], default='PENDING', max_length=16)),
-                ('attempt', models.PositiveSmallIntegerField(default=0)),
-                ('lease_until', models.DateTimeField(null=True)),
-                ('lease_token', models.UUIDField(null=True)),
-                ('checked_at', models.DateTimeField(null=True)),
-                ('display_refresh_status', models.CharField(default='NOT_REQUESTED', max_length=32)),
-                ('created_at', models.DateTimeField(auto_now_add=True)),
-                ('updated_at', models.DateTimeField(auto_now=True)),
-                ('batch', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='items', to='integration.personidentitylinkbatch')),
-                ('person', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, to='hr.person')),
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True, primary_key=True, serialize=False, verbose_name="ID"
+                    ),
+                ),
+                ("old_value_digest", models.CharField(max_length=64)),
+                ("source_versions", models.JSONField(default=dict)),
+                ("profiles", models.JSONField(default=dict)),
+                (
+                    "classification",
+                    models.CharField(
+                        choices=[
+                            ("READY", "Ready"),
+                            ("UNCHANGED", "Unchanged"),
+                            ("BLOCKED", "Blocked"),
+                        ],
+                        default="BLOCKED",
+                        max_length=16,
+                    ),
+                ),
+                ("error_code", models.CharField(blank=True, default="READING", max_length=64)),
+                (
+                    "execution_status",
+                    models.CharField(
+                        choices=[
+                            ("PENDING", "Pending"),
+                            ("RUNNING", "Running"),
+                            ("APPLIED", "Applied"),
+                            ("UNCHANGED", "Unchanged"),
+                            ("FAILED", "Failed"),
+                        ],
+                        default="PENDING",
+                        max_length=16,
+                    ),
+                ),
+                ("attempt", models.PositiveSmallIntegerField(default=0)),
+                ("lease_until", models.DateTimeField(null=True)),
+                ("lease_token", models.UUIDField(null=True)),
+                ("checked_at", models.DateTimeField(null=True)),
+                (
+                    "display_refresh_status",
+                    models.CharField(default="NOT_REQUESTED", max_length=32),
+                ),
+                ("created_at", models.DateTimeField(auto_now_add=True)),
+                ("updated_at", models.DateTimeField(auto_now=True)),
+                (
+                    "batch",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="items",
+                        to="integration.personidentitylinkbatch",
+                    ),
+                ),
+                (
+                    "person",
+                    models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, to="hr.person"),
+                ),
             ],
             options={
-                'db_table': 'person_identity_link_item',
-                'default_permissions': (),
+                "db_table": "person_identity_link_item",
+                "default_permissions": (),
             },
         ),
         migrations.AddConstraint(
-            model_name='personidentitylinkbatch',
-            constraint=models.UniqueConstraint(fields=('actor', 'idempotency_key'), name='person_link_batch_key_uq'),
+            model_name="personidentitylinkbatch",
+            constraint=models.UniqueConstraint(
+                fields=("actor", "idempotency_key"), name="person_link_batch_key_uq"
+            ),
         ),
         migrations.AddConstraint(
-            model_name='personidentitylinkbatch',
-            constraint=models.CheckConstraint(condition=models.Q(('attempt__lte', 4), ('version__gte', 1)), name='person_link_batch_attempt_valid'),
+            model_name="personidentitylinkbatch",
+            constraint=models.CheckConstraint(
+                condition=models.Q(("attempt__lte", 4), ("version__gte", 1)),
+                name="person_link_batch_attempt_valid",
+            ),
         ),
         migrations.AddConstraint(
-            model_name='personidentitylinkbatch',
-            constraint=models.CheckConstraint(condition=models.Q(('status__in', ['READING', 'READY', 'CONFIRMED', 'RUNNING', 'SUCCEEDED', 'PARTIAL', 'FAILED', 'EXPIRED'])), name='person_link_batch_status_valid'),
+            model_name="personidentitylinkbatch",
+            constraint=models.CheckConstraint(
+                condition=models.Q(
+                    (
+                        "status__in",
+                        [
+                            "READING",
+                            "READY",
+                            "CONFIRMED",
+                            "RUNNING",
+                            "SUCCEEDED",
+                            "PARTIAL",
+                            "FAILED",
+                            "EXPIRED",
+                        ],
+                    )
+                ),
+                name="person_link_batch_status_valid",
+            ),
         ),
         migrations.AddConstraint(
-            model_name='personidentitylinkbatch',
-            constraint=models.CheckConstraint(condition=models.Q(models.Q(('lease_token__isnull', True), ('lease_until__isnull', True)), models.Q(('lease_token__isnull', False), ('lease_until__isnull', False)), _connector='OR'), name='person_link_batch_lease_valid'),
+            model_name="personidentitylinkbatch",
+            constraint=models.CheckConstraint(
+                condition=models.Q(
+                    models.Q(("lease_token__isnull", True), ("lease_until__isnull", True)),
+                    models.Q(("lease_token__isnull", False), ("lease_until__isnull", False)),
+                    _connector="OR",
+                ),
+                name="person_link_batch_lease_valid",
+            ),
         ),
         migrations.AddConstraint(
-            model_name='personidentitylinkitem',
-            constraint=models.UniqueConstraint(fields=('batch', 'person'), name='person_link_item_person_uq'),
+            model_name="personidentitylinkitem",
+            constraint=models.UniqueConstraint(
+                fields=("batch", "person"), name="person_link_item_person_uq"
+            ),
         ),
         migrations.AddConstraint(
-            model_name='personidentitylinkitem',
-            constraint=models.CheckConstraint(condition=models.Q(('attempt__lte', 4)), name='person_link_item_attempt_valid'),
+            model_name="personidentitylinkitem",
+            constraint=models.CheckConstraint(
+                condition=models.Q(("attempt__lte", 4)), name="person_link_item_attempt_valid"
+            ),
         ),
         migrations.AddConstraint(
-            model_name='personidentitylinkitem',
-            constraint=models.CheckConstraint(condition=models.Q(('classification__in', ['READY', 'UNCHANGED', 'BLOCKED'])), name='person_link_item_class_valid'),
+            model_name="personidentitylinkitem",
+            constraint=models.CheckConstraint(
+                condition=models.Q(("classification__in", ["READY", "UNCHANGED", "BLOCKED"])),
+                name="person_link_item_class_valid",
+            ),
         ),
         migrations.AddConstraint(
-            model_name='personidentitylinkitem',
-            constraint=models.CheckConstraint(condition=models.Q(('execution_status__in', ['PENDING', 'RUNNING', 'APPLIED', 'UNCHANGED', 'FAILED'])), name='person_link_item_execution_valid'),
+            model_name="personidentitylinkitem",
+            constraint=models.CheckConstraint(
+                condition=models.Q(
+                    (
+                        "execution_status__in",
+                        ["PENDING", "RUNNING", "APPLIED", "UNCHANGED", "FAILED"],
+                    )
+                ),
+                name="person_link_item_execution_valid",
+            ),
         ),
         migrations.AddConstraint(
-            model_name='personidentitylinkitem',
-            constraint=models.CheckConstraint(condition=models.Q(models.Q(('lease_token__isnull', True), ('lease_until__isnull', True)), models.Q(('lease_token__isnull', False), ('lease_until__isnull', False)), _connector='OR'), name='person_link_item_lease_valid'),
+            model_name="personidentitylinkitem",
+            constraint=models.CheckConstraint(
+                condition=models.Q(
+                    models.Q(("lease_token__isnull", True), ("lease_until__isnull", True)),
+                    models.Q(("lease_token__isnull", False), ("lease_until__isnull", False)),
+                    _connector="OR",
+                ),
+                name="person_link_item_lease_valid",
+            ),
         ),
     ]

@@ -160,18 +160,30 @@ def test_changed_basis_or_revocation_blocks_all_writes(ready, change):
 
 
 def test_mapping_failure_rolls_back_domain_write_and_keeps_authority(ready, monkeypatch):
+    from modules.hr.models import DirectoryPersonImportReceipt
+    from modules.integration.use_cases import directory_mappings
+
     r = ready
     confirmed(r)
+    reached = []
 
     def fail(*args, **kwargs):
+        # Fail inside the same transaction AFTER the real HR service persisted.
+        person = Person.objects.get(employee_no="NEW-01")
+        assert EmploymentAssignment.objects.filter(person=person).exists()
+        assert DirectoryPersonImportReceipt.objects.filter(person=person).exists()
+        reached.append(person.pk)
         raise RuntimeError("sensitive upstream text must not be persisted")
 
-    monkeypatch.setattr(services, "apply_confirmed_directory_person", fail)
+    monkeypatch.setattr(directory_mappings, "_save_mapping", fail)
     run(r)
+    assert len(reached) == 1
     assert r.batch.status == "FAILED"
     assert r.config.authority_mode == "INITIALIZING"
     assert not Person.objects.filter(employee_no="NEW-01").exists()
     assert not FeishuPersonMapping.objects.filter(open_id="ou-new").exists()
+    assert not EmploymentAssignment.objects.filter(person_id__in=reached).exists()
+    assert not DirectoryPersonImportReceipt.objects.filter(person_id__in=reached).exists()
     assert not DirectoryImportEntry.objects.filter(completed_at__isnull=False).exists()
     assert "sensitive" not in str(list(r.batch.failures.values()))
 
