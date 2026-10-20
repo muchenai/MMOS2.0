@@ -109,7 +109,7 @@
 
 ## 验证边界
 
-本批将以真实 React 页面 + 明确合成 HTTP 做视觉/布局/表单交互验证；不会把固定样本筛选声称为后端业务筛选验收。深层未访问状态以上明确标注。独立预览服务的夹具扩展另批处理；本批不改现有 `nexerp-preview.ts` 或 Vite 预览配置。
+Task 1 以真实 React 页面 + 明确合成 HTTP 做视觉/布局/表单交互验证；不会把固定样本筛选声称为后端业务筛选验收。深层未访问状态以上明确标注。Task 1 未改预览夹具或配置；Task 2 的独立预览扩展和新增覆盖见下表。
 
 本批专属截图：`scratch/nexerp-rollout/task1`，38张。`trials/requirement/people/todo/finance/permissions/sync` 各1440、1366、720、390、320；登录1440/390/320。720 CSS px 为1440桌面200%缩放的等效重排宽度，并非操作浏览器原生缩放。每个新增业务页还实际启用减少动态效果并确认顶栏动画关闭。既有样板截图在 `scratch/nexerp-samples/task1`，原布局测试截图在 Playwright `test-results/smoke`。
 
@@ -123,3 +123,27 @@
 - `pnpm verify:static`：通过（共享Ruff检查范围 + ESLint）；`pnpm typecheck`：通过。未改静态检查工具，未运行工具自测。
 - 既有非阻断输出：Node FORCE_COLOR/NO_COLOR 提示；AppShell单元测试的 JSDOM `Not implemented: navigation to another Document`。
 - 未执行全量前端、生产构建、完整smoke或后端验证；最终门禁待预览夹具扩展完成后由主任务统一运行。本批结果是本地定向验证，不是远端CI或真实业务闭环验收。
+
+## 独立预览覆盖（2026-10-21）
+
+仅在隔离工作区执行专用 Vite 配置，打开 [试标管理](http://127.0.0.1:4186/trials) 或任意下列路径。左侧使用真实生产导航组件及预览专属合成管理员能力，未改生产权限判断。所有主导航落地页均经实际点击验证标题和数据/空态，浏览器无请求拦截。
+
+| 主导航 | 支持的精确页面路径 | 固定样本或原空态 |
+| --- | --- | --- |
+| 工作台、账号与系统 | `/`、`/account`、`/system`、`/settings` | 原建设进度、合成会话、原系统边界、原个人设置空态 |
+| 项目中心 | `/requirements`、`/projects`、`/applications`、`/trials`、`/quotations` | 合成需求 #31、原五项目、合成立项 #9、试标 #14（项目 #12）、报价 #21（项目 #12） |
+| 项目管理 | `/output-attendance`、`/acceptances`、`/project-group-settings` | 合成未配置产出项目、验收空表、已验证同步配置原空态 |
+| 财务 | `/finance/customers`、`/invoices`、`/receipts` | 合成客户、`SYNTH-INV-002`、`SYNTH-RCP-003`；其余财务标签为空表 |
+| 人事管理 | `/people`、`/hr-approvals/onboarding`、`/hr-approvals/probation`、`/hr-approvals/transfer`、`/hr-approvals/resignation`、`/personnel-changes`、`/directory-sync` | 合成人员、原入职空态、转正/调岗/离职/异动空表、原同步未配置说明 |
+| 组织管理 | `/organization` | 合成数据部、合成标注员 |
+| 系统管理 | `/audit`、`/permissions` | 合成安全事件、空授权状态与原角色配置入口 |
+| 顶栏待办 | `/todos`、`/todos/5`、`/todos/6` | 原报价审核普通/需签单样本，拒绝写入 |
+| 代表性详情与编辑 | `/requirements/31`、`/applications/9`、`/projects/12`、`/trials/12`、`/quotations/12` | 实际标题及内容；需求详情的“编辑需求/取消编辑”可操作 |
+
+`/customers`、`/hr-approvals` 为原路由别名/默认分区，继承对应页面；未追加专门浏览器用例。其余参数化详情、项目阶段、组织编辑/同步批次/人员异动执行等深层业务不在本次预览支持范围，未知 API 继续 JSON 404。没有模拟业务状态机。所有 API 非 GET（含审核、上传、退出、OPTIONS、HEAD）均 405；查询参数只返回固定样本，不代表真实筛选、翻页、后端授权或业务写入验收。
+
+夹具拆分到 `tests/e2e/fixtures/preview/`，复用 Task 1 精确样本及现有 DTO，单文件均少于 250 行。普通 Vite 入口、生产路由/样式、API 契约和客户端生成文件未变。`envDir:false`、loopback、无代理、无 Cookie、`no-store` 和写入拒绝边界保留。
+
+Task 2 本地定向验证：真实 HTTP 18 项、专用浏览器 35 项通过；新增规格最终以 1440×900 重跑 31 项。严格类型检查覆盖独立预览配置、HTTP 测试及新增浏览器规格，定向 ESLint 通过。截图 `scratch/nexerp-rollout/task2/{试标管理,组织与职位维护,收款台账}-1440.png` 来自真实预览 HTTP，已人工查看试标桌面图；不是全站逐页视觉截图验收。旧浏览器规格另外覆盖 320/390px 的提示条及原样板。
+
+首次实际 HTTP 和无拦截浏览器均复现 `/trials` 404 后补齐为 GREEN。测试期间发现的缺失立项候选接口已明确补齐，页面文案断言按真实组件空态校正；未为测试改动业务组件。完整前端、构建隔离扫描、真实后端 smoke 由主任务统一执行，本节不替代最终门禁或远端 CI 结果。启动/复验命令及服务边界见 [样板运行手册](nexerp-visual-samples.md)。

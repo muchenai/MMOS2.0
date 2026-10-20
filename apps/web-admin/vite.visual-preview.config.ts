@@ -40,6 +40,7 @@ function syntheticPreview(): Plugin {
         ` },
         { tag: "aside", attrs: { class: "visual-preview-notice", "aria-label": "视觉样板预览说明" }, injectTo: "body-prepend", children: `
           <strong>视觉样板 · 合成数据 · 写入禁用</strong>
+          <span>主导航为固定样本；支持需求 #31、立项 #9、项目/试标/报价 #12 详情及需求编辑。其他深层接口未配置时返回 404。</span>
           <nav aria-label="视觉样板导航">
             <a href="/projects">项目主库</a>
             <a href="/todos/5">报价审核（普通）</a>

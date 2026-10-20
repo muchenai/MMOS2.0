@@ -1,5 +1,9 @@
-import { legacyCapabilities, projectFixture } from "../../../apps/web-admin/src/test/fixtures";
+import { projectFixture } from "../../../apps/web-admin/src/test/fixtures";
 import { quotationFixture } from "../../../apps/web-admin/src/test/quotationFixture";
+import { previewProjectResponses } from "./preview/projects";
+import { previewFinanceResponses } from "./preview/finance";
+import { previewHrResponses } from "./preview/hr";
+import { previewOrganizationSystemResponses } from "./preview/organization-system";
 
 // Synthetic HTTP data shared by browser acceptance and the isolated visual preview.
 // Keep browser tooling and production behavior out of this module.
@@ -23,7 +27,6 @@ const quotationTask = {
 
 export const nexerpPreviewResponses: Record<string, unknown> = {
   "/api/v1/iam/session": { authenticated: true, configured: true, user: { id: 1, display_name: "陈宁", employee_no: "SAMPLE001", permissions: [] } },
-  "/api/v1/annotation-projects/capabilities": { ...legacyCapabilities, can_view_projects: true, manage_all_projects: true, person_id: 7 },
   "/api/v1/approvals/todos/count": { count: 2 },
   "/api/v1/approvals/todos": { count: 2, items: [quotationTask, { ...quotationTask, id: 6 }] },
   "/api/v1/approvals/todos/5": quotationTask,
@@ -34,4 +37,8 @@ export const nexerpPreviewResponses: Record<string, unknown> = {
   "/api/v1/annotation-projects/projects/filter-options/pm": { items: [{ value: "7", label: "林清" }, { value: "8", label: "周然" }] },
   "/api/v1/annotation-projects/projects/filter-options/risk": { items: [{ value: "中", label: "中" }] },
   "/api/v1/annotation-projects/projects/filter-options/security": { items: [{ value: "L1", label: "L1" }, { value: "L2", label: "L2" }, { value: "L3", label: "L3" }] },
+  ...previewProjectResponses,
+  ...previewFinanceResponses,
+  ...previewHrResponses,
+  ...previewOrganizationSystemResponses,
 };

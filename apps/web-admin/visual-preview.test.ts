@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createServer, type ViteDevServer } from "vite";
 import { fileURLToPath } from "node:url";
 import previewConfig from "./vite.visual-preview.config";
+import { nexerpPreviewResponses } from "../../tests/e2e/fixtures/nexerp-preview";
 
 describe("isolated visual preview HTTP boundary", () => {
   let server: ViteDevServer;
@@ -25,6 +26,25 @@ describe("isolated visual preview HTTP boundary", () => {
 
   afterAll(async () => { await server?.close(); });
 
+  it("serves the previously missing trial landing page reads with fixed samples", async () => {
+    for (const path of ["/api/v1/annotation-projects/trials", "/api/v1/annotation-projects/trials/summary"]) {
+      const response = await fetch(`${origin}${path}?status=FAILED`);
+      expect(response.status, path).toBe(200);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(response.headers.get("set-cookie")).toBeNull();
+    }
+  });
+
+  it("serves every declared exact read without cookies and ignores all filter queries", async () => {
+    for (const [path, body] of Object.entries(nexerpPreviewResponses)) {
+      const response = await fetch(`${origin}${path}?search=unmatched&offset=900&status=FAILED`);
+      expect(response.status, path).toBe(200);
+      expect(response.headers.get("cache-control"), path).toBe("no-store");
+      expect(response.headers.get("set-cookie"), path).toBeNull();
+      expect(await response.json(), path).toEqual(body);
+    }
+  });
+
   it("keeps the standalone listener local and removes environment/proxy configuration", () => {
     expect(previewConfig.envDir).toBe(false);
     expect(previewConfig.server).toMatchObject({ host: "127.0.0.1", port: 4186, strictPort: true });
@@ -42,7 +62,7 @@ describe("isolated visual preview HTTP boundary", () => {
     expect(await projects.json()).toMatchObject({ count: 5 });
   });
 
-  it.each(["/api", "/api/", "/api/unknown", "/api/v1/iam/session/", "/api/v1/iam/session/extra"])(
+  it.each(["/api", "/api/", "/api/unknown", "/api/v1/iam/session/", "/api/v1/iam/session/extra", "/api/v1/annotation-projects/projects/999", "/api/v1/annotation-projects/trials/unknown"])(
     "returns JSON 404 for unknown API GET %s even when HTML is accepted", async path => {
       const response = await fetch(`${origin}${path}`, { headers: { Accept: "text/html" } });
       expect(response.status).toBe(404);
@@ -54,11 +74,12 @@ describe("isolated visual preview HTTP boundary", () => {
 
   it.each(["POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"])(
     "blocks %s on both known and unknown API paths before SPA fallback", async method => {
-      for (const path of ["/api", "/api/", "/api/v1/iam/session", "/api/v1/iam/session/", "/api/unknown"]) {
+      for (const path of ["/api", "/api/", "/api/v1/iam/session", "/api/v1/iam/session/", "/api/unknown", "/api/v1/integrations/files", "/api/v1/annotation-projects/requirements/31"]) {
         const response = await fetch(`${origin}${path}`, { method, headers: { Accept: "text/html" } });
         expect(response.status, `${method} ${path}`).toBe(405);
         expect(response.headers.get("allow")).toBe("GET");
         expect(response.headers.get("set-cookie")).toBeNull();
+        expect(response.headers.get("cache-control")).toBe("no-store");
         if (method !== "HEAD") expect(await response.json()).toEqual({ detail: "视觉样板禁止业务写入" });
       }
     },
