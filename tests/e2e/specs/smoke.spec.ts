@@ -96,13 +96,15 @@ test("authorized layout navigates and logs out", async ({ page }, testInfo) => {
   await expect(
     page.getByRole("menuitem", { name: "项目主库" }),
   ).toBeVisible();
-  await expect
-    .poll(() =>
-      page
-        .locator(".erp-content")
-        .evaluate((element) => getComputedStyle(element).backgroundColor),
-    )
-    .toBe("rgb(244, 248, 254)");
+  // The content stays transparent so the approved, non-interactive canvas shows
+  // through; the shell retains the same pearl-blue solid fallback beneath it.
+  await expect(page.locator(".erp-content")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(page.locator(".erp-shell")).toHaveCSS("background-color", "rgb(244, 248, 254)");
+  const atmosphere = page.locator(".erp-atmosphere");
+  await expect(atmosphere).toBeVisible();
+  await expect(atmosphere).toHaveCSS("background-image", /radial-gradient/);
+  await expect(atmosphere).toHaveAttribute("aria-hidden", "true");
+  await expect(atmosphere).toHaveCSS("pointer-events", "none");
   await page.screenshot({
     path: testInfo.outputPath("workspace.png"),
     fullPage: true,
