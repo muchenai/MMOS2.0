@@ -29,3 +29,15 @@
 ## 发布前后
 
 按[启用手册](hr-approval-execution.md)完成备份、合并、完整迁移和镜像/前端/专用进程更新，再预检并显式记录首次启用起点。上线后还需使用真实 HR 应用的一条新审批验证实际权限与后台执行；启用前历史不会补放。
+
+## 2026-10-20 主线合并验证
+
+合入主线 `9a0db13` 的人员账号关联及工程修复，同时保留本次审批自动生效功能。新增 integration `0026_merge_hr_execution_person_links` 汇合两条迁移分支；完整迁移图检查无漂移。账号关联与审批执行的交叉代码经独立审查，无未处理的 P1/P2。
+
+- 隔离 PostgreSQL 18 与 Redis 后执行全仓 **3863 项**后端用例：初次 **3855 passed / 4 skipped / 4 failed**。四个失败分别为人员验收测试的三处固定端口断言和一处跨模块内部 schema 引用。
+- 修复后运行人员 API、完整生命周期验收、环境保护及架构边界回归，**92 passed**，120.27 秒。逐项核对 JUnit，四个失败均被本次通过的用例覆盖；没有遗留失败。独立人员验收脚本仍保留原有严格环境保护。
+- 合并后的前端全量 **87 个文件、947 项测试通过**，486.92 秒；ESLint、TypeScript、生产构建及 OpenAPI/客户端一致性检查通过。
+- 真实 HTTP 的配置启用、转正调岗及未来离职三个 Chromium 阶段全部通过，Pytest 桥接通过；未调用真实飞书或修改业务人员。
+- Ruff 及格式检查、Django check、迁移漂移检查、专用人事任务 Compose 校验通过。
+
+证据位于忽略目录 `scratch/hr-approval-execution/`：`integrated-backend-all.xml` 保留首次全仓结果，`integration-gate-final.xml` 为修复后的 92 项回归；`integrated-frontend.log`、`integrated-browser.log`、`real-http-browser.xml`、`integrated-contracts.log`、`integrated-build.log` 分别记录前端、浏览器、契约及构建。并行后端使用互相独立的数据库及 Redis 分区，原始失败记录未覆盖。本次仅完成代码验证与 Git 集成，运行环境升级与真实自动生效仍按启用手册单独进行。

@@ -10,7 +10,7 @@
 
 ## 升级与进程
 
-先备份现有数据库，在新镜像执行完整迁移图，再更新 API、接收器与专用进程；本次新增 HR `0020`、integration `0022`。不能让旧镜像访问新功能，也不能删除数据卷来完成升级。
+先备份现有数据库，在新镜像执行完整迁移图，再更新 API、接收器与专用进程；本次新增 HR `0020_probation_status`、integration `0022_hr_approval_execution`。与人员账号关联功能合并后，须同时执行该功能的迁移分支，并到达 `0026_merge_hr_execution_person_links`；这条空迁移仅汇合依赖，不修改既有数据。不能让旧镜像访问新功能，也不能删除数据卷来完成升级。
 
 API 运行环境使用 `FEISHU_APPROVAL_APP_PROFILE=hr`、`FEISHU_APPROVAL_PROCESSING_ENABLED=true`、`FEISHU_APPROVAL_EXECUTION_ENABLED=true`，并配置 HR 应用凭据和允许的租户。HTTP 审批回调仍保持隔离。
 
