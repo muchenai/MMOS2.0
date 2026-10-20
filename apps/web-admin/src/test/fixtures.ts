@@ -28,6 +28,7 @@ export const projectFixture: Project = {
   can_view_history: false, can_view_trial: false,
 };
 export const applicationFixture: Schema["InitiationApplicationOut"] = {
+  parent_name: null,
   requires_business_fields: false,
   requires_quotation_confirmation: false,
   initiation_entry: "PM", initiator_id: null, initiator_name: "", can_assign_pm: false,

@@ -189,6 +189,7 @@ class PmoRequirementPage(Schema):
 
 
 class InitiationApplicationOut(Schema):
+    parent_name: str | None = None
     requires_business_fields: bool = False
     requires_quotation_confirmation: bool = False
     quotation_customer_id: int | None = None
@@ -265,7 +266,6 @@ class ApplicationUpdate(StrictSchema):
     version: PositiveId
     pm_id: PositiveId | None = None
     project_name: str | None = Field(default=None, max_length=200)
-    main_project_name: str | None = Field(default=None, max_length=200)
     customer_id: PositiveId | None = None
     customer_manager: str | None = Field(default=None, max_length=200)
     task_type: str | None = Field(default=None, max_length=100)

@@ -21,6 +21,7 @@ const application = {
   snapshot: {
     name: "来源需求",
     project_name: "来源需求",
+    main_project_name: "不应保留的手填主项目",
     customer_id: 5,
     customer_name: "来源客户",
     task_type: "标注",
@@ -54,6 +55,7 @@ it("shows copied fields and saves an incomplete draft without changing system fi
   expect(await screen.findByDisplayValue("来源需求")).toBeInTheDocument();
   expect(screen.queryByLabelText("风险等级")).not.toBeInTheDocument();
   expect(screen.queryByLabelText("创建用途")).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("主项目名称")).not.toBeInTheDocument();
   for (const name of ["PA", "QA 负责人", "代理 PM", "带教 PM"]) {
     expect(screen.getByRole("combobox", { name })).toBeInTheDocument();
   }
@@ -73,6 +75,7 @@ it("shows copied fields and saves an incomplete draft without changing system fi
   ));
   expect(post).not.toHaveBeenCalled();
   expect(patch.mock.calls[0][1].body).not.toHaveProperty("risk_level");
+  expect(patch.mock.calls[0][1].body).not.toHaveProperty("main_project_name");
 });
 
 it("returns from the application detail to the three-stage application page", async () => {
@@ -89,6 +92,7 @@ it("keeps the PMO initiator distinct while saving the selected PM with ordinary 
   get.mockImplementation((path: string) => Promise.resolve({ data: path.endsWith("/pm-options") ? { count: 1, items: [{ id: 42, label: "另一PM · E42" }] } : path.includes("/options/") || path.endsWith("people-options") ? { count: 0, items: [] } : pmo, response: new Response() }));
   render(<ApplicationDetail id={9} navigate={vi.fn()} />);
   expect(await screen.findByText("发起PMO")).toBeInTheDocument();
+  expect(screen.queryByLabelText("主项目名称")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "提交审核" })).not.toBeInTheDocument();
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "项目 PM" }));
   fireEvent.click(await screen.findByText("另一PM · E42"));

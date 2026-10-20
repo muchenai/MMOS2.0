@@ -1387,18 +1387,6 @@
             ],
             "title": "Deputy Pm Id"
           },
-          "main_project_name": {
-            "anyOf": [
-              {
-                "maxLength": 200,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Main Project Name"
-          },
           "mentor_pm_id": {
             "anyOf": [
               {
@@ -8786,6 +8774,17 @@
               }
             ],
             "title": "Parent Id"
+          },
+          "parent_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Name"
           },
           "parent_version": {
             "anyOf": [

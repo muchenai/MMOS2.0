@@ -70,11 +70,14 @@ test(`PMO establishes projects without review from ${entry}`, async ({ browser }
     const id = new URL(page.url()).pathname.split("/").at(-1);
     await expect(page.getByRole("button", { name: "提交审核", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "确认立项", exact: true })).toBeVisible();
+    await expect(page.getByLabel("主项目名称", { exact: true })).toHaveCount(0);
     await page.screenshot({ path: info.outputPath("pmo-ordinary-draft.png"), fullPage: true, animations: "disabled" });
     await page.getByRole("button", { name: "确认立项", exact: true }).click();
     await page.getByRole("tooltip").getByRole("button", { name: "确认立项", exact: true }).click();
     await expect.poll(async () => (await (await actor.request.get(`${base}applications/${id}`)).json()).status).toBe("APPROVED");
     const ordinary = await (await actor.request.get(`${base}applications/${id}`)).json();
+    expect(ordinary.snapshot).not.toHaveProperty("main_project_name");
+    expect(ordinary.parent_name).toBeNull();
     expect(ordinary.responsible_pm_id).toBe(entry === "shared-claim" ? identities.pmo.person_id : identities.subproject_pm.person_id);
     expect(ordinary.initiator_id).toBe(identities.pmo.user_id);
     expect(ordinary.initiation_method).toBe("DIRECT");

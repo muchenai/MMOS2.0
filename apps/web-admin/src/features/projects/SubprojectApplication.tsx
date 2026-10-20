@@ -60,6 +60,9 @@ export function SubprojectApplication({ application, parentId, navigate, reload,
     return { count: page.count, items: page.items.map(row => ({ id: row.id, label: `${row.project_code} · ${row.project_name} · ${row.pm_name}` })) };
   }, []);
   const displayed = preview?.parent_id === parent ? preview : parentState.data?.parent_id === parent ? parentState.data : undefined;
+  const parentName = parentState.data && parentState.data.parent_id === parent
+    ? parentState.data.snapshot.main_project_name
+    : current && current.parent_id === parent ? current.parent_name : undefined;
   const stale = displayed && parentState.data && displayed.inheritance_token !== parentState.data.inheritance_token;
   const needsQuoteConfirmation = Boolean(customerId && (customerChanged || current?.requires_quotation_confirmation || customerId !== displayed?.snapshot.customer_id));
   const loadPeople = useCallback((_kind: OptionKind, query: Query, signal: AbortSignal) => api.subprojectFieldOptions("people", query, signal), []);
@@ -139,7 +142,7 @@ export function SubprojectApplication({ application, parentId, navigate, reload,
     }}>
       <Typography.Title level={4}>基础信息</Typography.Title>
       <Form.Item label="主项目" required>
-        {fixed || !editable ? <Input aria-label="固定主项目" readOnly disabled value={String(displayed?.snapshot.main_project_name ?? "加载中…")} /> : <RemoteSelect kind="parents" value={parent ?? undefined} onChange={value => { if (parent && value !== parent) setPendingParent(value ?? null); else changeParent(value); }} initialLabel={String(displayed?.snapshot.main_project_name ?? "")} loadOptions={loadParents} disabled={mutation.pending} />}
+        {fixed || !editable ? <Input aria-label="固定主项目" readOnly disabled value={String(parentName ?? "加载中…")} /> : <RemoteSelect key={`${parent ?? ""}:${String(parentName ?? "")}`} kind="parents" value={parent ?? undefined} onChange={value => { if (parent && value !== parent) setPendingParent(value ?? null); else changeParent(value); }} initialLabel={String(parentName ?? "")} loadOptions={loadParents} disabled={mutation.pending} />}
       </Form.Item>
       <Typography.Paragraph type="secondary">选择主项目后自动预填，可按子项目实际情况修改。修改不影响主项目，保存后不会被主项目资料覆盖。</Typography.Paragraph>
       <div className="application-fields-grid">

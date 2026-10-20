@@ -48,6 +48,9 @@ def ordinary(f):
 def test_ordinary_manual_review_creates_trial_and_single_group_event(group_fixture):
     f = group_fixture
     submitted = ordinary(f)
+    assert "main_project_name" not in submitted["snapshot"]
+    app = ProjectInitiationRequest.objects.get(pk=submitted["id"])
+    assert "main_project_name" not in app.details["submissions"][-1]["group_audience"]
     assert not ProjectGroupRequest.objects.exists()
     approved = annotation.review_application(
         f.reviewer, submitted["id"], {"version": submitted["version"], "decision": "APPROVE"}

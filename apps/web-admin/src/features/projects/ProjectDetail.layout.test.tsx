@@ -30,6 +30,14 @@ it.each([["OPERATING", "PAUSE", "项目暂停"], ["PAUSED", "RESUME", "项目恢
   expect(screen.getAllByRole("button", { name: label })).toHaveLength(1);
   expect(screen.queryByRole("button", { name: "项目流转" })).not.toBeInTheDocument();
 });
+it("does not display a main-project field for an ordinary root project", async () => {
+  get.mockImplementation(async (path: string) => ({ data: path.endsWith("/personnel") ? [] : path.endsWith("/history") ? { application: null, operations: [], statuses: [] } : { ...project, parent: null }, response: new Response() }));
+  render(<ProjectDetail id={42} manageAll={false} navigate={vi.fn()} />);
+  await screen.findByRole("heading", { name: "真实语音项目" });
+  expect(screen.queryByText(/主项目：/)).not.toBeInTheDocument();
+  expect(screen.queryByText("主项目", { exact: true })).not.toBeInTheDocument();
+});
+
 beforeEach(() => {
   patch.mockReset();
   get.mockReset();

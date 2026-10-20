@@ -3962,8 +3962,6 @@ export interface components {
             customer_manager?: string | null;
             /** Deputy Pm Id */
             deputy_pm_id?: number | null;
-            /** Main Project Name */
-            main_project_name?: string | null;
             /** Mentor Pm Id */
             mentor_pm_id?: number | null;
             /** Pa Id */
@@ -6510,6 +6508,8 @@ export interface components {
             initiator_name: string;
             /** Parent Id */
             parent_id: number | null;
+            /** Parent Name */
+            parent_name?: string | null;
             /** Parent Version */
             parent_version: number | null;
             /** Project Code */

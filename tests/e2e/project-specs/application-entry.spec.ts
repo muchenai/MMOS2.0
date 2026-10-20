@@ -123,6 +123,7 @@ for (const role of ["pm1"]) test(`application entry selects a requirement and re
       }
     };
     await expect(page.getByLabel("项目名称", { exact: true })).toHaveValue(draft.name);
+    await expect(page.getByLabel("主项目名称", { exact: true })).toHaveCount(0);
     const granular = process.env.PROJECT_E2E_MODE === "GRANULAR";
     const startDate = page.getByLabel("起始日期", { exact: true });
     const initial = await (await actor.request.get(`${base}applications/${id}`)).json();

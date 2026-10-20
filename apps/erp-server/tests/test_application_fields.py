@@ -1,4 +1,14 @@
+import pytest
+from pydantic import ValidationError
+
 from modules.annotation.schemas import ApplicationUpdate
+
+
+def test_ordinary_application_rejects_removed_main_project_name():
+    assert "main_project_name" not in ApplicationUpdate.model_json_schema()["properties"]
+    with pytest.raises(ValidationError) as error:
+        ApplicationUpdate(version=1, main_project_name="旧手填主项目")
+    assert error.value.errors()[0]["type"] == "extra_forbidden"
 
 
 def test_application_contract_no_longer_exposes_risk_level():

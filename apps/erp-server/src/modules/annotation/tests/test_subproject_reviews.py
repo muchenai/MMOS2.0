@@ -66,6 +66,27 @@ def review_fixture(subproject_fixture, settings):
     )
 
 
+def test_child_detail_reads_current_parent_name_but_preserves_submitted_evidence(review_fixture):
+    from modules.annotation.models import ProjectInitiationRequest
+
+    f = review_fixture
+    submitted = f.submit()
+    frozen = ProjectInitiationRequest.objects.get(pk=submitted["id"])
+    before = frozen.snapshot.copy()
+    inheritance = frozen.inheritance_snapshot.copy()
+    task = ApprovalTask.objects.get(pk=submitted["todo_id"])
+    task_before = task.details.copy()
+    Project.objects.filter(pk=f.parent.pk).update(project_name="主项目新名称")
+    detail = services.application_detail(f.creator, submitted["id"])
+    assert detail["parent_name"] == "主项目新名称"
+    frozen.refresh_from_db()
+    task.refresh_from_db()
+    assert frozen.snapshot == before
+    assert frozen.inheritance_snapshot == inheritance
+    assert task.details == task_before
+    assert frozen.snapshot["main_project_name"] == "主项目"
+
+
 def test_one_review_creates_operating_child_without_trial_or_quote_todo(review_fixture):
     f = review_fixture
     assert hasattr(services, "submit_subproject_application"), (

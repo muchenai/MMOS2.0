@@ -136,6 +136,7 @@ test("child draft, one PMO return/resubmit/withdraw/approve and accepted quote u
     let application = await clickPost(page, `${base}subprojects/applications`, "保存草稿");
     expect(application.requirement_id).toBeNull();
     expect(application.project_type).toBe("SUBPROJECT");
+    expect(application.parent_name).toBe(application.snapshot.main_project_name);
     const applicationId = application.id;
     await expect(page).toHaveURL(new RegExp(`/applications/${applicationId}$`));
     await page.goto("/applications");

@@ -11,7 +11,7 @@ import { AppProviders } from "../../app/AppProviders";
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }));
 const preview = { parent_id: 20, parent_version: 3, inheritance_token: "saved-token", snapshot: { main_project_name: "其他 PM 的主项目", customer_id: 2, customer_name: "继承客户", task_type: "标注", start_date: "2026-10-01", pa_id: 11, pa: "合成 PA", pm_name: "父项目 PM", unit_price: "999" } };
-const child = { ...applicationFixture, id: 9, requirement_id: null, project_type: "SUBPROJECT" as const, parent_id: 20, parent_version: 3, entry_source: "CREATE" as const, entry_parent_id: null, inheritance_snapshot: { snapshot: preview.snapshot, inheritance_token: "saved-token" }, quotation: null, can_edit: true, can_submit: true, snapshot: { ...preview.snapshot, project_name: "已填子项目", pm_name: "本人 PM" } };
+const child = { ...applicationFixture, id: 9, requirement_id: null, project_type: "SUBPROJECT" as const, parent_id: 20, parent_name: "其他 PM 的主项目", parent_version: 3, entry_source: "CREATE" as const, entry_parent_id: null, inheritance_snapshot: { snapshot: preview.snapshot, inheritance_token: "saved-token" }, quotation: null, can_edit: true, can_submit: true, snapshot: { ...preview.snapshot, project_name: "已填子项目", pm_name: "本人 PM" } };
 const ok = (data: unknown) => ({ data, response: new Response() });
 it("uses direct confirmation for a PMO child and retries with the saved version and key", async () => {
   const pmoChild = { ...child, initiation_entry: "PMO" as const, initiator_id: 5, initiator_name: "发起PMO", can_assign_pm: true, can_submit: false, can_direct_initiate: true, quotation: { currency: "CNY" as const, pricing_method: "计件" as const, unit_price: "0.25" } };
@@ -31,10 +31,33 @@ it("uses direct confirmation for a PMO child and retries with the saved version 
   expect(actions[0][1].body.version).toBe(2);
   expect(post.mock.calls.filter(([path]) => path.endsWith("/subprojects/applications"))).toHaveLength(1);
 });
+it("displays the current associated parent name separately from the saved reference", async () => {
+  render(<SubprojectApplication application={{ ...child, can_edit: false, status: "SUBMITTED", parent_name: "关联主项目的新名称" }} navigate={vi.fn()} deny={vi.fn()} />);
+  expect(screen.getByRole("textbox", { name: "固定主项目" })).toHaveValue("关联主项目的新名称");
+  expect(post).not.toHaveBeenCalled();
+});
+
 beforeEach(() => {
   vi.resetAllMocks();
   get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/capabilities") ? { ...legacyCapabilities, person_id: 1, operations: { "annotation.create_subproject": true } } : path.includes("/inheritance") ? preview : path.includes("/field-options/") ? { count: 0, items: [] } : path.includes("parent-options") ? { count: 1, items: [{ id: 20, project_code: "MAIN", project_name: "其他 PM 的主项目", pm_name: "父项目 PM", customer_name: "继承客户" }] } : path.endsWith("/applications/summary") ? { visible: 0, pending: 0, my_drafts: 0, my_returned: 0 } : path.endsWith("/candidates") ? { count: 0, items: [], can_claim: true } : child)));
   post.mockResolvedValue(ok({ ...child, version: 2 }));
+});
+
+it("refreshes a cached parent option label when live inheritance reports a new name", async () => {
+  const original = get.getMockImplementation()!;
+  let finishInheritance!: (value: unknown) => void;
+  let renamed = false;
+  get.mockImplementation((path: string, ...args: unknown[]) => path.includes("/inheritance")
+    ? new Promise(resolve => { finishInheritance = resolve; })
+    : path.includes("parent-options") ? Promise.resolve(ok({ count: 1, items: [{ id: 20, project_code: "MAIN", project_name: renamed ? "主项目新名称" : "其他 PM 的主项目", pm_name: "父项目 PM" }] }))
+      : original(path, ...args));
+  render(<SubprojectApplication application={child} navigate={vi.fn()} deny={vi.fn()} />);
+  expect(await screen.findByText("MAIN · 其他 PM 的主项目 · 父项目 PM")).toBeInTheDocument();
+  renamed = true;
+  await act(async () => finishInheritance(ok({ ...preview, inheritance_token: "renamed-token", snapshot: { ...preview.snapshot, main_project_name: "主项目新名称" } })));
+  expect(await screen.findByText("MAIN · 主项目新名称 · 父项目 PM")).toBeInTheDocument();
+  expect(screen.queryByText("MAIN · 其他 PM 的主项目 · 父项目 PM")).not.toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
 });
 it("prefills editable fields once and saves a cleared role without restoring parent values", async () => {
   const data = { ...preview, snapshot: { ...preview.snapshot, customer_id: 2, terminal: "主项目终端", pa_id: 11, start_date: "2026-10-01" } };
