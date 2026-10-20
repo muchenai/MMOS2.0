@@ -32,10 +32,13 @@ for (const submit of [true, false]) test(`quotation ${submit ? "submit" : "draft
   expect(await page.evaluate(() => typeof crypto.randomUUID)).toBe("undefined");
   await page.getByLabel("单价", { exact: true }).fill("1.123456");
   await page.getByLabel("项目计划", { exact: true }).fill("保留未提交资料");
-  const button = page.getByRole("button", { name: submit ? "提交项目报价" : "保存草稿", exact: true });
+  // Ant Design's collapsed loading icon can retain its accessible "loading"
+  // label during exit; match the exact visible action, still requiring a button.
+  const button = page.getByRole("button").filter({ hasText: submit ? /^提交项目报价$/ : /^保存草稿$/ });
   await button.click();
   await expect(page.getByText("模拟报价接口失败，请重试", { exact: true })).toBeVisible();
   await expect(page.getByLabel("单价", { exact: true })).toHaveValue("1.123456");
+  await expect(button).toBeEnabled();
   await button.click();
   await expect.poll(() => requests.length).toBe(2);
   expect(requests[0]).toMatchObject({ submit, unit_price: "1.123456", project_id: 12, idempotency_key: expect.any(String) });
