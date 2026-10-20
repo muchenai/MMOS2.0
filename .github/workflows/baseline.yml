@@ -76,6 +76,12 @@ jobs:
           pnpm test:web
           pnpm build:web
 
+      - name: Verify test planning tool
+        run: |
+          uv run --project apps/erp-server python -m unittest discover -s scripts/tests -v
+          uv run --project apps/erp-server ruff check --config apps/erp-server/pyproject.toml scripts/test-gate.py scripts/test_gate scripts/tests
+          uv run --project apps/erp-server ruff format --check --config apps/erp-server/pyproject.toml scripts/test-gate.py scripts/test_gate scripts/tests
+
       - name: Verify Django and migrations
         working-directory: apps/erp-server
         run: |
@@ -84,7 +90,15 @@ jobs:
           uv run python manage.py check
           uv run python manage.py makemigrations --check --dry-run
           uv run python manage.py migrate --noinput
-          uv run pytest
+          uv run pytest --junitxml=../../scratch/test-results/backend.xml --durations=25
+
+      - name: Upload backend test timings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-timings
+          path: scratch/test-results/backend.xml
+          if-no-files-found: ignore
 
       - name: Verify generated contracts
         run: |

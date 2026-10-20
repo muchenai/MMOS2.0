@@ -13,6 +13,7 @@
     "test:web": "pnpm --filter @mmos/web-admin test",
     "test:web:changed": "pnpm --filter @mmos/web-admin test:changed",
     "test:web:profile": "pnpm --filter @mmos/web-admin test:profile",
+    "test:gate": "uv run --project apps/erp-server python scripts/test-gate.py",
     "test:e2e": "pnpm --filter @mmos/e2e test",
     "test:e2e:project": "uv run --project apps/erp-server python tests/e2e/run-project-e2e.py",
     "test:e2e:sync": "uv run --project apps/erp-server python tests/e2e/run-sync-e2e.py",

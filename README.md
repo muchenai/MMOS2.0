@@ -129,6 +129,8 @@ pnpm test:e2e:sync
 `pnpm test:web:profile` 执行全量测试并生成 `scratch/test-results/frontend.json` 耗时报告。
 测试环境固定使用 jsdom 30.1.0，Node 补丁版本同步固定为 22.22.2，详见
 [前端测试与性能说明](docs/runbooks/frontend-testing.md)。
+后端可用 `pnpm test:gate` 规划文件级均衡分片并检查固定版本；工具不执行分片，
+历史耗时仅作估算，详见[后端测试耗时规划](docs/runbooks/test-gate.md)。
 pnpm 会按 `pnpm-workspace.yaml` 自动准备并使用该 Node 运行仓库脚本；首次使用需联网。
 
 ## 工程边界
