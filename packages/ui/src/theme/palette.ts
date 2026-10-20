@@ -29,7 +29,7 @@ export const pearlBlueTokens = {
     sidebar: "linear-gradient(160deg, #FCFDFF 0%, #F0F7FF 68%, #EAF4FF 100%)",
     topbar: "linear-gradient(100deg, #FAFCFF 0%, #F2F8FF 62%, #FFFFFF 100%)",
     ribbons: "linear-gradient(135deg, transparent 30%, rgba(133, 181, 255, 0.1) 30%, rgba(133, 181, 255, 0.1) 37%, transparent 37%, transparent 39%, rgba(86, 160, 250, 0.17) 39%, rgba(86, 160, 250, 0.17) 45%, rgba(75, 192, 235, 0.23) 45%, rgba(75, 192, 235, 0.23) 53%, transparent 53%, transparent 55%, rgba(169, 212, 255, 0.18) 55%, rgba(169, 212, 255, 0.18) 62%, transparent 62%)",
-    selected: "linear-gradient(105deg, #245DDA 0%, #3070DC 100%)",
+    selected: "linear-gradient(105deg, #244ECF 0%, #087BA6 100%)",
     selectedText: "#FFFFFF",
     selectedShadow: "inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 4px 12px rgba(38, 103, 222, 0.2)",
     surface: "linear-gradient(115deg, #FFFFFF 0%, #F7FBFF 100%)",

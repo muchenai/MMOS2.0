@@ -15,6 +15,41 @@ test.beforeEach(async ({ page }) => {
   await mkdir(screenshots, { recursive: true });
 });
 
+test("selected navigation visibly blends blue into cyan-blue on both menu surfaces", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto("/projects");
+  await expect(page.getByRole("button", { name: "多语种客服语音质量评估", exact: true })).toBeVisible();
+  const desktop = page.locator(".erp-sidebar .ant-menu-item-selected");
+  await expect(desktop).toBeVisible();
+  const hues = await desktop.evaluate(element =>
+    (getComputedStyle(element).backgroundImage.match(/rgb\([^)]+\)/g) ?? []).map(stop => {
+      const [r, g, b] = stop.match(/\d+/g)!.map(Number);
+      const max = Math.max(r, g, b), delta = max - Math.min(r, g, b);
+      if (delta === 0) return 0;
+      const hue = max === r ? (g - b) / delta : max === g ? (b - r) / delta + 2 : (r - g) / delta + 4;
+      return (hue * 60 + 360) % 360;
+    }),
+  );
+  expect(hues).toHaveLength(2);
+  expect(hues[0]).toBeGreaterThanOrEqual(215);
+  expect(hues[0]).toBeLessThanOrEqual(240);
+  expect(hues[1]).toBeGreaterThanOrEqual(185);
+  expect(hues[1]).toBeLessThanOrEqual(205);
+  expect(hues[0] - hues[1]).toBeGreaterThanOrEqual(20);
+  const gradient = await desktop.evaluate(element => getComputedStyle(element).backgroundImage);
+  await desktop.hover();
+  await expect(desktop).toHaveCSS("background-image", gradient);
+  await expect(desktop).toHaveCSS("color", "rgb(255, 255, 255)");
+  await expect(desktop).toHaveCSS("animation-name", "none");
+  await page.screenshot({ path: testInfo.outputPath("selected-gradient-desktop.png"), animations: "disabled" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "打开导航" }).click();
+  const mobile = page.locator(".erp-mobile-navigation .ant-menu-item-selected");
+  await expect(mobile).toHaveCSS("background-image", gradient);
+  await expect(mobile).toHaveCSS("color", "rgb(255, 255, 255)");
+  await page.screenshot({ path: testInfo.outputPath("selected-gradient-mobile.png"), animations: "disabled" });
+});
+
 test("layered shell stays decorative while project filters and keyboard navigation work", async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.goto("/projects");
