@@ -436,7 +436,7 @@ test("attendance workspace submits online and roster entries with separate effec
     await modal.getByLabel("提报项目", { exact: true }).fill(project.code);
     await page
       .locator(".ant-select-dropdown:visible .ant-select-item-option")
-      .filter({ hasText: project.code })
+      .filter({ hasText: project.name })
       .click();
     await modal.getByLabel("提报月份", { exact: true }).fill("2026-09");
     await modal.getByLabel("提报月份", { exact: true }).press("Enter");
@@ -452,6 +452,8 @@ test("attendance workspace submits online and roster entries with separate effec
       .getByRole("button", { name: "读取并提报", exact: true })
       .click();
     const online = await (await onlineResponse).json();
+    expect(online.project_id).toBe(project.id);
+    expect(online.month).toBe("2026-09");
     expect(online.approval_status).toBe("NOT_REQUIRED");
     await expect(modal).toHaveCount(0);
     const submissions = async () =>
@@ -474,7 +476,7 @@ test("attendance workspace submits online and roster entries with separate effec
     await modal.getByLabel("提报项目", { exact: true }).fill(project.code);
     await page
       .locator(".ant-select-dropdown:visible .ant-select-item-option")
-      .filter({ hasText: project.code })
+      .filter({ hasText: project.name })
       .click();
     await modal.getByLabel("提报月份", { exact: true }).fill("2026-09");
     await modal.getByLabel("提报月份", { exact: true }).press("Enter");
@@ -495,6 +497,13 @@ test("attendance workspace submits online and roster entries with separate effec
       .getByRole("button", { name: "提报全员数据", exact: true })
       .click();
     const manual = await (await manualResponse).json();
+    expect(manual.id).not.toBe(online.id);
+    expect(manual.project_id).toBe(project.id);
+    expect(manual.month).toBe("2026-09");
+    await expect.poll(async () => {
+      const row = (await submissions()).find((s: { id: number }) => s.id === manual.id);
+      return row?.read_status;
+    }).toBe("SUCCEEDED");
     await expect
       .poll(
         async () =>
@@ -520,7 +529,7 @@ test("attendance workspace submits online and roster entries with separate effec
     });
     await page
       .getByRole("row")
-      .filter({ hasText: project.code })
+      .filter({ hasText: project.name })
       .first()
       .getByRole("button", { name: "人员条目", exact: true })
       .click({ trial: true });

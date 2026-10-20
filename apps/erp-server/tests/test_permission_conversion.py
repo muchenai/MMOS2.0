@@ -90,7 +90,7 @@ def allowed(actor):
 
 
 @pytest.mark.parametrize("with_policy", [False, True])
-def test_direct_creation_compares_only_own_applications_and_policy_qualification(
+def test_direct_creation_compares_only_own_applications_independent_of_department_policy(
     admin, ready, with_policy
 ):
     actor, person = ready
@@ -111,7 +111,8 @@ def test_direct_creation_compares_only_own_applications_and_policy_qualification
     report = preview(admin)
     assert report["blocked_reasons"] == []
     row = next(item for item in report["comparisons"] if item["user_id"] == actor.pk)
-    expected = "self" if with_policy else "none"
+    # The explicit permission is authoritative; legacy department policy is not a gate.
+    expected = "self"
     assert row["before"]["annotation.direct_create_project"] == expected
     assert row["after"]["annotation.direct_create_project"] == expected
     apply(admin, report)

@@ -618,8 +618,8 @@ def _domain_projection(scopes, *, review_qualified, direct_qualified=False, lega
     third public owner class. Its pure adapter decision is not a public ability.
     """
     result = dict(scopes)
-    # The direct path requires policy qualification and an application created by
-    # the caller. A nominal "all" grant never permits initiating someone else's.
+    # Direct eligibility follows identity and explicit permission, not a fixed
+    # department policy. Even an "all" grant only covers the caller's applications.
     result[DIRECT] = (
         "self"
         if direct_qualified

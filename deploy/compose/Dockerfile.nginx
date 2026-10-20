@@ -4,6 +4,7 @@ RUN corepack enable && corepack prepare pnpm@10.27.0 --activate
 WORKDIR /workspace
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY patches ./patches
 COPY packages ./packages
 COPY apps/web-admin ./apps/web-admin
 COPY tests/e2e/package.json ./tests/e2e/package.json

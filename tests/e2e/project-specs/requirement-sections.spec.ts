@@ -38,7 +38,7 @@ test("requirement sections show claiming until approval and retain completed and
     await page.goto("/requirements");
     await page.getByRole("tab", { name: "可承接", exact: true }).click();
     await expect(page.getByRole("tab", { name: "可承接", exact: true })).toHaveAttribute("aria-selected", "true");
-    await page.getByRole("row", { name: /需求分类审批项目/ }).getByRole("button", { name: "承接需求", exact: true }).click();
+    await page.getByRole("row", { name: /需求分类审批项目/ }).getByRole("button", { name: "发起立项申请", exact: true }).click();
     await expect(page).toHaveURL(/\/applications\/\d+$/);
     const applicationId = Number(new URL(page.url()).pathname.split("/").at(-1));
     await page.goto("/requirements/applying");

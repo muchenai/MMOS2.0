@@ -597,14 +597,14 @@ def test_requirement_intake_sources_submit_and_correct_legacy_incomplete(ctx, mo
     row = services.save_requirement(ctx.actor, data)
     assert row.status == ("ACTIVE" if mode == "LEGACY" else "DRAFT")
     assert services.requirement_detail(ctx.actor, row.pk).can_submit is True
-    # Current input requires business_type; simulate a historical incomplete row.
-    # Pricing is optional and must not be used as a missing-field sentinel.
-    ProjectRequirement.objects.filter(pk=row.pk).update(business_type="")
+    # Historical unsupported values still require correction; blank pricing is valid.
+    row.pricing_method = "按量"
+    row.save(update_fields=["pricing_method"])
     incomplete = services.submit_requirement(ctx.actor, row.pk, {"version": row.version})
     assert (incomplete.status, incomplete.can_submit) == ("INCOMPLETE", True)
     edited = services.save_requirement(
         ctx.actor,
-        {**data, "business_type": "文本", "pricing_method": "计件", "version": incomplete.version},
+        {**data, "pricing_method": "", "version": incomplete.version},
         requirement_id=row.pk,
     )
     available = services.submit_requirement(ctx.actor, row.pk, {"version": edited.version})

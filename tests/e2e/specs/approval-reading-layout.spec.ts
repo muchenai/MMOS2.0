@@ -92,6 +92,8 @@ for (const acceptance of [false, true]) test(`review layout preserves ${acceptan
   await page.screenshot({ path: testInfo.outputPath(`${acceptance ? "acceptance" : "handled-initiation"}-mobile.png`), fullPage: true, animations: "disabled" });
   if (acceptance) {
     await decision.getByLabel("审核调整结束日期").fill("2026-09-30");
+    await decision.getByLabel("审核调整结束日期").press("Enter");
+    await expect(decision.getByLabel("审核调整结束日期")).toHaveValue("2026-09-30");
     await decision.getByRole("button", { name: "通过验收", exact: true }).click();
     await expect(page.getByText("结束日期不能早于开始日期", { exact: true })).toBeVisible();
   }

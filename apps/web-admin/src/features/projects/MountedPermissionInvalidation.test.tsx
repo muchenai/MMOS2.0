@@ -31,8 +31,8 @@ it("revalidates a mounted application after shell edit permission revocation whi
   });
   window.history.replaceState(null, "", "/applications/9");
   render(<AppProviders><App /></AppProviders>);
-  await waitFor(() => expect(get.mock.calls.some(([path]) => String(path).endsWith("{application_id}"))).toBe(true));
-  expect(await screen.findByRole("button", { name: "保存草稿" })).toBeEnabled();
+  // The shell loads the route lazily; wait for its usable UI, not an intermediate request.
+  expect(await screen.findByRole("button", { name: "保存草稿" }, { timeout: 5000 })).toBeEnabled();
   fireEvent.change(screen.getByLabelText("项目名称"), { target: { value: "尚未保存的修改" } });
   revoked = true;
   changed();

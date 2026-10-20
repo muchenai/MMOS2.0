@@ -7,6 +7,7 @@ const base = "/api/v1/annotation-projects/";
 const auth = "/api/v1/iam/authorization/";
 const origin = `http://127.0.0.1:${process.env.PROJECT_E2E_FRONTEND_PORT}`;
 const captures = resolve(`test-results/project-${process.env.PROJECT_E2E_MODE}/quotation-amendments-ui`);
+const testBindings = new WeakMap<BrowserContext, Record<string, unknown>[]>();
 test.use({ actionTimeout: 15_000 });
 async function session(browser: Browser, actor: string) {
   const context = await browser.newContext({ storageState: identities[actor].storage });
@@ -31,7 +32,20 @@ async function grant(admin: BrowserContext, actor: string, codes: string[], suff
   const permission_codes = codes.map(code => `annotation.${code}`);
   const role = await configure(admin, { kind: "role", name: `报价修改隔离-${actor}-${suffix}`, permission_codes, is_active: true, reason: "隔离浏览器场景明确授权" });
   const change = { kind: "binding", role_id: role.id, target_type: "person", person_id: identities[actor].person_id, is_active: true, scopes: permission_codes.map(permission_code => ({ permission_code, scope: "all" })), reason: "隔离浏览器场景逐项范围" };
-  const binding = await configure(admin, change); return { ...change, id: binding.id };
+  const binding = await configure(admin, change);
+  const saved = { ...change, id: binding.id };
+  testBindings.set(admin, [...(testBindings.get(admin) ?? []), saved]);
+  return saved;
+}
+async function releaseGrants(admin: BrowserContext) {
+  const failures: unknown[] = [];
+  for (const binding of testBindings.get(admin) ?? []) {
+    try {
+      await configure(admin, { ...binding, is_active: false, reason: "结束合成场景，撤回本用例临时授权" });
+    } catch (error) { failures.push(error); }
+  }
+  testBindings.delete(admin);
+  if (failures.length) throw new AggregateError(failures, "临时授权清理失败");
 }
 async function approvedProject(admin: BrowserContext, pmo: BrowserContext, pm: BrowserContext, title: string, customerId?: number) {
   const customer = customerId ? { customer_id: customerId } : await write(admin, `${base}customers`, { customer_name: `${title}客户` });
@@ -159,7 +173,10 @@ test("approved quotation proposal, independent review, direct apply and evidence
     await expect(review.getByText("内部转预收", { exact: true })).toBeVisible();
     await review.getByText("内部转预收", { exact: true }).scrollIntoViewIfNeeded();
     await screenshot(review, "internal-transfer-mobile", true);
-  } finally { await Promise.allSettled([admin, pm, pmo].map(context => context.close())); }
+  } finally {
+    try { await releaseGrants(admin); }
+    finally { await Promise.allSettled([admin, pm, pmo].map(context => context.close())); }
+  }
 });
 
 test("conflicts preserve draft, late real previews stay invalid, owners withdraw and revoked grants discard inputs", async ({ browser }) => {
@@ -226,5 +243,9 @@ test("conflicts preserve draft, late real previews stay invalid, owners withdraw
     await page.evaluate(() => window.dispatchEvent(new Event("erp:permissions-changed")));
     await expect(page.getByText(/已清除页面资料/)).toBeVisible();
     await expect(page.getByLabel("拟修改单价", { exact: true })).toHaveCount(0);
-  } finally { release?.(); await Promise.allSettled([admin, pm, pmo].map(context => context.close())); }
+  } finally {
+    release?.();
+    try { await releaseGrants(admin); }
+    finally { await Promise.allSettled([admin, pm, pmo].map(context => context.close())); }
+  }
 });

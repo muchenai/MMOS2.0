@@ -75,9 +75,11 @@ def test_granular_list_scope_projection_and_revocation(ctx):
     item = result["items"][0]
     assert item["can_view_history"] is True
     assert item["can_view_finance"] is True
-    assert {k: v for k, v in item.items() if k != "stage_history"} == project_result(
-        ctx.actor, ctx.project
-    )
+    assert {k: v for k, v in item.items() if k != "stage_history"} == {
+        **project_result(ctx.actor, ctx.project),
+        "project_group_state": None,
+        "project_group_chat_id": "",
+    }
     history.delete()
     assert projects(ctx.actor)["items"][0]["can_view_history"] is False
     view.scope = "all"
@@ -213,9 +215,11 @@ def test_legacy_list_quote_plan_matches_detail_and_explicit_plan_wins():
         project.save()
         item = projects(actor)["items"][0]
         assert item["execution_plan"] == (explicit or "报价执行计划")
-        assert {k: v for k, v in item.items() if k != "stage_history"} == project_result(
-            actor, project
-        )
+        assert {k: v for k, v in item.items() if k != "stage_history"} == {
+            **project_result(actor, project),
+            "project_group_state": None,
+            "project_group_chat_id": "",
+        }
 
 
 @pytest.mark.parametrize("revoke", ["deny", "login", "inactive"])
@@ -244,6 +248,8 @@ def test_v2_list_billing_projection_matches_detail():
         project.refresh_from_db()
         item = projects(actor)["items"][0]
         assert item["invoice_status"] == status
-        assert {k: v for k, v in item.items() if k != "stage_history"} == project_result(
-            actor, project
-        )
+        assert {k: v for k, v in item.items() if k != "stage_history"} == {
+            **project_result(actor, project),
+            "project_group_state": None,
+            "project_group_chat_id": "",
+        }

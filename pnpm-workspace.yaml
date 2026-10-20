@@ -8,3 +8,6 @@ useNodeVersion: 22.22.2
 
 onlyBuiltDependencies:
   - esbuild
+
+patchedDependencies:
+  '@rc-component/util@1.13.0': patches/@rc-component__util@1.13.0.patch
