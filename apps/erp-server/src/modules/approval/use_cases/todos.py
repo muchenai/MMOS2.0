@@ -44,6 +44,9 @@ def _read_authorization(actor):
             actor,
             granular=granular,
             permission_codes=(
+                # Superset of the application detail projection delegated below.
+                "annotation.assign_application_pm",
+                "annotation.create_subproject",
                 "annotation.view_project_output_configuration",
                 "annotation.manage_project_output_configuration",
                 "annotation.view_project_output",
