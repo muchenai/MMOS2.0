@@ -48,6 +48,7 @@ export function SubprojectApplication({ application, parentId, navigate, reload,
   const attempt = useRef(new Map<string, { content: string; key: string }>());
   const lastSaved = useRef<{ content: string; application: Application } | undefined>(undefined);
   const mutation = useMutation(deny);
+  const submitting = useRef(false);
   const active = useRef(true);
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   const fixed = application?.entry_source === "PROJECT_DETAIL" || parentId !== undefined;
@@ -107,16 +108,30 @@ export function SubprojectApplication({ application, parentId, navigate, reload,
     setCurrent(saved); setPreview(savedPreview(saved));
     return saved;
   };
-  const changed = (saved: Application) => { refreshTodos(); if (!application) navigate(`/applications/${saved.id}`); else { setCurrent(saved); reload?.(); } };
-  const submit = () => {
-    void form.validateFields().then(() => mutation.run(async () => {
-      const saved = editable ? await save() : current!;
-      if (!active.current) throw new Error("权限已变更，请重新加载申请");
-      if (pmoEntry ? !saved.can_direct_initiate : !saved.can_submit) return saved;
-      const payload = { version: saved.version };
-      const action = pmoEntry ? api.directInitiateSubproject : api.submitSubproject;
-      return action(saved.id, { ...payload, idempotency_key: keyFor(pmoEntry ? "direct" : "submit", { id: saved.id, ...payload }) }).catch(error => { if (error instanceof ApiError && error.status === 409) parentState.reload(); throw error; });
-    }, changed)).catch(() => undefined);
+  const changed = (saved: Application) => { refreshTodos(); if (saved.status === "APPROVED" && saved.project_id) { navigate(`/projects/${saved.project_id}`); return; } if (!application) navigate(`/applications/${saved.id}`); else { setCurrent(saved); reload?.(); } };
+  const submit = async () => {
+    if (submitting.current || mutation.pending) return;
+    submitting.current = true;
+    try {
+      await form.validateFields();
+      await mutation.run(async () => {
+        const saved = editable ? await save() : current!;
+        if (!active.current) throw new Error("权限已变更，请重新加载申请");
+        if (pmoEntry ? !saved.can_direct_initiate : !saved.can_submit)
+          throw new Error("资料已保存，但申请尚未提交。请检查资料完整性及当前提交权限后重试。");
+        const payload = { version: saved.version };
+        const action = pmoEntry ? api.directInitiateSubproject : api.submitSubproject;
+        const result = await action(saved.id, { ...payload, idempotency_key: keyFor(pmoEntry ? "direct" : "submit", { id: saved.id, ...payload }) }).catch(error => { if (error instanceof ApiError && error.status === 409) parentState.reload(); throw error; });
+        if (pmoEntry ? result.status !== "APPROVED" || !result.project_id : result.status !== "SUBMITTED")
+          throw new Error("未取得立项操作成功结果，请重试或查看申请状态。");
+        return result;
+      }, changed);
+    } catch (error) {
+      const field = (error as { errorFields?: { name: (string | number)[] }[] })?.errorFields?.[0];
+      if (field) form.scrollToField(field.name, { block: "center" });
+    } finally {
+      submitting.current = false;
+    }
   };
   const records = [
     ...(current?.review_history ?? []).map(row => ({ ...row, action: row.decision === "APPROVED" ? "审核通过" : "已退回", time: row.decided_at, actor: row.reviewer_name })),
@@ -124,16 +139,14 @@ export function SubprojectApplication({ application, parentId, navigate, reload,
   ];
   return <ObjectDetailPage title="子项目立项" description={current ? `申请 #${current.id} · ${pmoEntry ? "PMO直接立项（含报价）" : "单次 PMO 立项审核（含报价）"}` : "选择主项目，填写新的子项目名称与报价"} actions={<Space wrap>
     <Button onClick={() => navigate("/applications")}>返回立项申请</Button>
-    {editable && <Button disabled={mutation.pending || !displayed || Boolean(stale) || parentState.loading} loading={mutation.pending} onClick={() => void mutation.run(save, changed)}>保存草稿</Button>}
-    {current && editable && !current.can_submit && !current.can_direct_initiate && <Button type="primary" disabled={mutation.pending || !displayed || Boolean(stale) || parentState.loading} loading={mutation.pending} onClick={() => void form.validateFields().then(() => mutation.run(save, changed)).catch(() => undefined)}>保存并继续</Button>}
-    {((pmoEntry && current?.can_direct_initiate) || (!pmoEntry && current?.can_submit)) && <Button type="primary" disabled={mutation.pending || !displayed || Boolean(stale) || parentState.loading} loading={mutation.pending} onClick={submit}>{pmoEntry ? "确认立项及报价" : "提交审核"}</Button>}
+    {(editable || (pmoEntry ? current?.can_direct_initiate : current?.can_submit)) && <Button type="primary" disabled={mutation.pending || !displayed || Boolean(stale) || parentState.loading} loading={mutation.pending} onClick={() => void submit()}>{pmoEntry ? "确认立项及报价" : "发起立项申请"}</Button>}
     {current?.can_convert_to_direct && <Popconfirm title="转为直接立项？" description="将取消原审核待办，按当前负责 PM、资料与报价直接创建子项目。" okText="确认转换" cancelText="取消" onConfirm={() => { const payload = { version: current.version }; return mutation.run(() => api.directInitiateSubproject(current.id, { ...payload, idempotency_key: keyFor("direct", { id: current.id, ...payload }) }), changed); }}><Button type="primary" loading={mutation.pending}>转为直接立项</Button></Popconfirm>}
     {current?.can_withdraw && <Button danger disabled={mutation.pending} onClick={() => { setReason(""); setWithdrawOpen(true); }}>撤回申请</Button>}
     {current?.todo_id && <Button onClick={() => navigate(`/todos/${current.todo_id}`)}>查看审核待办</Button>}
     {current?.project_id && <Button type="primary" onClick={() => navigate(`/projects/${current.project_id}`)}>查看项目</Button>}
   </Space>}>
     {current && <Descriptions size="small" items={[{ key: "status", label: "申请状态", children: <EnumTag domain="application" value={current.status} /> }, { key: "type", label: "立项类型", children: "子项目立项" }]} />}
-    {mutation.error && <Alert type="error" showIcon title={mutation.error.message} />}
+    {mutation.error && <Alert type="error" showIcon title={pmoEntry ? "立项操作未完成" : "申请操作未完成"} description={mutation.error.message} />}
     {parentState.error && <Alert type="error" showIcon title={parentState.error.message} action={<Button onClick={parentState.reload}>重试加载主项目</Button>} />}
     {stale && <Alert type="warning" showIcon title="主项目资料已变更，请确认后刷新继承资料，再保存或提交。" action={<Button disabled={mutation.pending || !editable} onClick={() => setPreview(parentState.data)}>刷新继承资料</Button>} />}
     {Boolean(current?.review?.reason) && <Alert type="info" title={`审核意见：${String(current?.review?.reason)}`} />}
@@ -158,7 +171,7 @@ export function SubprojectApplication({ application, parentId, navigate, reload,
         <Form.Item name="unit_price" label="单价（CNY）" rules={[{ validator: (_, value: string | undefined) => value && /^(?:0|[1-9]\d{0,11})(?:\.\d{1,6})?$/.test(value.trim()) && Number(value) > 0 ? Promise.resolve() : Promise.reject(new Error("请填写正数单价，最多 12 位整数、6 位小数")) }]}><Input inputMode="decimal" placeholder="填写新的子项目报价" /></Form.Item>
       </div>
       {needsQuoteConfirmation && editable && <Form.Item name="quote_confirmed" valuePropName="checked" rules={[{ validator: (_, value) => value ? Promise.resolve() : Promise.reject(new Error("请确认子项目报价适用于当前客户")) }]}><Checkbox>已确认此报价适用于当前选择的客户</Checkbox></Form.Item>}
-      <Typography.Paragraph type="secondary">草稿可暂缺名称与报价。新申请先保存草稿，补齐后保存并继续，系统按当前资料与权限显示操作。{pmoEntry ? "PMO 确认后直接立项并确认初始报价。" : "提交后资料锁定，由 PMO 一次审核立项及报价。"}</Typography.Paragraph>
+      <Typography.Paragraph type="secondary">填写完整后一次提交，系统自动保存资料并发起立项，无需单独保存草稿。{pmoEntry ? "PMO 确认后直接立项并确认初始报价。" : "提交后资料锁定，由 PMO 一次审核立项及报价。"}</Typography.Paragraph>
     </Form>
     {displayed && <Collapse ghost items={[{ key: "parent-reference", label: "主项目原始资料（仅供对照）", children: <SubprojectInheritance snapshot={displayed.snapshot} pmo={pmoEntry} /> }]} />}
     <Modal title="更换主项目？" open={pendingParent !== undefined} okText="确认更换" cancelText="保留当前主项目" onCancel={() => setPendingParent(undefined)} onOk={() => { changeParent(pendingParent ?? undefined); setPendingParent(undefined); }}><Typography.Paragraph>基础信息和人员分工将按新主项目重新预填；子项目名称和已填写报价保留。客户变化后需要重新确认报价。</Typography.Paragraph></Modal>
