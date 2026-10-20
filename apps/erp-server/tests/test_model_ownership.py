@@ -201,6 +201,9 @@ V1_ADDITIONS = {
         "version",
     },
     "IntegrationInboxEvent": {
+        "approval_created_at",
+        "execution_job",
+        "execution_policy_version",
         "transport",
         "config",
         "config_version",
