@@ -6,12 +6,48 @@ import { fillDateInput } from "../../test/dateInput";
 import { beforeEach, expect, it, vi } from "vitest";
 import TodoPage from "./TodoPage";
 import type { Schema } from "../projects/api";
+import { formatDateTime } from "../../shared/presentation/dateTime";
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }));
 const task: Schema["TodoDetail"] = { routing_mode: "LEGACY", assignment_version: 0, can_reassign: false, id: 5, application_id: 9, type: "PROJECT_INITIATION", customer_name: "客户", initiator_name: "PM", initiator_department_name: "部门", title: "新立项", status: "PENDING", round: 1, initiator_id: 2, created_at: "2026-09-28T09:00:00Z", handled_at: null, can_review: true, submitted_snapshot: { project_name: "提交时名称", task_type: "标注" }, application: { ...applicationFixture, routing_mode: "LEGACY", assignment_version: 0, can_reassign: false, can_view_project: false, can_view_parent_project: false, can_approve: true, can_return: true, id: 9, version: 3, snapshot: { project_name: "后来名称" }, review_history: [] } };
 const ok = (data: unknown) => ({ data, response: new Response() });
 beforeEach(() => { vi.resetAllMocks(); get.mockResolvedValue(ok(task)); post.mockResolvedValue(ok({})); });
+
+it.each([
+  ["ORDINARY", "APPROVED"], ["ORDINARY", "RETURNED"],
+  ["SUBPROJECT", "APPROVED"], ["SUBPROJECT", "RETURNED"],
+])("renders immutable handled %s %s history without fetching the current application", async (projectType, decision) => {
+  const reason = "完".repeat(996) + "结尾标记";
+  const decidedAt = "2026-10-20T09:00:00Z";
+  get.mockResolvedValue(ok({
+    ...task, routing_mode: "CONFIGURED", status: decision, can_review: false,
+    application: null, handled_at: decidedAt,
+    submitted_snapshot: { ...task.submitted_snapshot, project_type: projectType },
+    review_history: [{ round: 1, decision, reviewer_id: 4, reviewer_name: "历史审核人", decided_at: decidedAt, reason }],
+  }));
+  render(<TodoPage path="/todos/5" navigate={vi.fn()} />);
+  const history = await screen.findByRole("region", { name: "处理记录" });
+  expect(await within(history).findByText(reason, { exact: true })).toHaveTextContent(reason);
+  expect(within(history).getByText("历史审核人")).toBeInTheDocument();
+  expect(within(history).getByText(formatDateTime(decidedAt))).toBeInTheDocument();
+  expect(within(history).getByText(decision === "APPROVED" ? "已通过" : "已退回")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "通过并立项" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "退回申请" })).not.toBeInTheDocument();
+  expect(get.mock.calls.map(([path]) => path)).toEqual(["/api/v1/approvals/todos/{task_id}"]);
+  expect(post).not.toHaveBeenCalled();
+});
+
+it("preserves non-null application history ahead of the immutable handled fallback", async () => {
+  get.mockResolvedValue(ok({
+    ...task, status: "RETURNED", can_review: false,
+    application: { ...task.application!, review_history: [{ round: 1, decision: "RETURNED", reviewer_id: 4, reviewer_name: "原审核人", reason: "原申请历史", decided_at: "2026-10-20T09:00:00Z" }] },
+    review_history: [{ round: 1, decision: "RETURNED", reason: "任务备用历史" }],
+  }));
+  render(<TodoPage path="/todos/5" navigate={vi.fn()} />);
+  expect(await screen.findByText("原申请历史")).toBeInTheDocument();
+  expect(screen.queryByText("任务备用历史")).not.toBeInTheDocument();
+});
 
 it("separates frozen quotation material from the decision without losing precise values", async () => {
   get.mockResolvedValue(ok({ ...task, type: "PROJECT_QUOTATION", project_id: 12, quote_id: 21,

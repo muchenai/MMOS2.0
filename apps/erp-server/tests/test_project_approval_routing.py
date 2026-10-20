@@ -354,7 +354,8 @@ def test_subproject_routed_return_uses_same_double_gate_and_handler_history(rout
     assert services.todo_count(c.reviewer)["count"] == 0
 
 
-def test_configured_ordinary_review_and_creation_accept_assigned_candidate(settings):
+@pytest.mark.parametrize("decision", ["APPROVE", "RETURN"])
+def test_configured_ordinary_review_and_creation_accept_assigned_candidate(settings, decision):
     from tests.test_project_review import _submitted_application
 
     from modules.annotation import services as annotation
@@ -393,11 +394,89 @@ def test_configured_ordinary_review_and_creation_accept_assigned_candidate(setti
     task = services.open_project_task(
         application_id=row.pk, initiator_id=row.actor_id, round=2, snapshot=row.snapshot
     )
+    reason = "完整处理意见" * 166 + "结尾标记"
     result = annotation.review_application(
-        reviewer, row.pk, {"version": submitted["version"], "decision": "APPROVE"}, task_id=task.pk
+        reviewer,
+        row.pk,
+        {"version": submitted["version"], "decision": decision, "reason": reason},
+        task_id=task.pk,
     )
-    assert result["status"] == "APPROVED"
+    assert result["status"] == ("APPROVED" if decision == "APPROVE" else "RETURNED")
     assert ApprovalAction.objects.filter(instance=task.instance).count() == 1
+    action = ApprovalAction.objects.get(instance=task.instance)
+    historical = services.todo_detail(reviewer, task.pk)
+    assert historical["application"] is None
+    assert historical["review_history"] == [
+        {
+            "round": task.round,
+            "decision": result["status"],
+            "reviewer_id": reviewer.pk,
+            "reviewer_name": person.name,
+            "reason": reason,
+            "decided_at": action.decided_at,
+        }
+    ]
+    from django.core.serializers.json import DjangoJSONEncoder
+    from django.test import Client
+
+    from modules.iam.models import FeishuIdentity
+
+    client = Client()
+    client.force_login(reviewer)
+    session = client.session
+    session["iam_identity_id"] = FeishuIdentity.objects.get(user=reviewer).pk
+    session["iam_auth_version"] = reviewer.auth_version
+    session.save()
+    response = client.get(f"/api/v1/approvals/todos/{task.pk}")
+    assert response.status_code == 200, response.content
+    assert response.json()["application"] is None
+    assert response.json()["review_history"][0]["reason"] == reason
+    assert response.json()["review_history"][0]["decided_at"] == DjangoJSONEncoder().default(
+        action.decided_at
+    )
+    assert (
+        client.post(
+            f"/api/v1/approvals/todos/{task.pk}/review",
+            {"version": 1, "decision": "RETURN", "reason": "超" * 1001},
+            content_type="application/json",
+        ).status_code
+        == 422
+    )
+
+
+def test_selected_empty_department_labels_survive_policy_reload(routing_case):
+    from django.core.exceptions import PermissionDenied
+
+    from modules.approval import services
+    from modules.organization.models import Organization
+
+    c = routing_case
+    for number in range(51):
+        Organization.objects.create(
+            organization_code=f"empty-options-{number}",
+            organization_name=f"选项部门{number}",
+            status="ACTIVE",
+        )
+    empty = Organization.objects.create(
+        organization_code="selected-empty", organization_name="已选空部门", status="ACTIVE"
+    )
+    departments = [{"id": empty.pk, "include_descendants": True}]
+    saved = publish(c, departments=departments)
+    assert empty.pk not in {
+        row["id"] for row in services.project_routing_options(c.admin, kind="department")["items"]
+    }
+    assert saved["department_labels"] == [{"id": empty.pk, "name": "已选空部门"}]
+    frozen = saved["candidates"]
+    empty.organization_name = "空部门当前名称"
+    empty.status = "INACTIVE"
+    empty.save()
+    reloaded = services.project_routing_detail(c.admin, "SUBPROJECT")
+    assert reloaded["department_labels"] == [{"id": empty.pk, "name": "空部门当前名称"}]
+    assert reloaded["departments"] == departments
+    assert reloaded["candidates"] == frozen
+    assert reloaded["version"] == saved["version"]
+    with pytest.raises(PermissionDenied):
+        services.project_routing_detail(c.reviewer, "SUBPROJECT")
 
 
 def test_bypass_conversion_refuses_review_only_latent_authority(routing_case):
@@ -584,6 +663,15 @@ def test_old_round_candidate_cannot_access_new_round_task(routing_case, settings
     old = services.open_project_task(
         application_id=c.application.pk, initiator_id=c.initiator.pk, round=1, snapshot={}
     )
+    services.record_project_review(
+        application_id=c.application.pk,
+        actor_id=c.reviewer.pk,
+        decision="RETURNED",
+        reason="旧轮次专属原因",
+        version=1,
+        round=1,
+        decided_at=timezone.now(),
+    )
     services.finish_project_task(
         application_id=c.application.pk,
         actor_id=c.reviewer.pk,
@@ -597,10 +685,54 @@ def test_old_round_candidate_cannot_access_new_round_task(routing_case, settings
     current = services.open_project_task(
         application_id=c.application.pk, initiator_id=c.initiator.pk, round=2, snapshot={}
     )
-    assert services.todo_detail(c.reviewer, old.pk)["application"] is None
+    historical = services.todo_detail(c.reviewer, old.pk)
+    assert historical["application"] is None
+    assert [row["reason"] for row in historical["review_history"]] == ["旧轮次专属原因"]
     with pytest.raises(PermissionDenied):
         services.todo_detail(c.reviewer, current.pk)
     assert services.todo_detail(replacement, current.pk)["can_review"]
+    services.record_project_review(
+        application_id=c.application.pk,
+        actor_id=replacement.pk,
+        decision="APPROVED",
+        reason="新轮次保密原因",
+        version=2,
+        round=2,
+        decided_at=timezone.now(),
+    )
+    services.finish_project_task(
+        application_id=c.application.pk,
+        actor_id=replacement.pk,
+        status="APPROVED",
+        at=timezone.now(),
+    )
+    from modules.approval.models import ApprovalAction, ApprovalInstance
+
+    unrelated = ApprovalInstance.objects.create(approval_type="PROJECT_INITIATION")
+    ApprovalAction.objects.create(
+        instance=unrelated, round=1, decision="RETURNED", reason="其他申请私有原因"
+    )
+    historical = services.todo_detail(c.reviewer, old.pk)
+    assert [row["reason"] for row in historical["review_history"]] == ["旧轮次专属原因"]
+    assert historical["submitted_snapshot"] == old.details["snapshot"]
+    from modules.iam.models import FeishuIdentity, LoginGrant, PermissionScope, UserPersonLink
+
+    PermissionScope.objects.filter(
+        person=c.person, permission__codename="view_application"
+    ).delete()
+    with pytest.raises(PermissionDenied):
+        services.todo_detail(c.reviewer, old.pk)
+    grant_operation(c.person, "annotation.view_application", "assigned")
+    substitute, subperson = create_ready_actor(settings, suffix="history-rebind")
+    UserPersonLink.objects.filter(user=substitute).delete()
+    LoginGrant.objects.filter(user=substitute).delete()
+    FeishuIdentity.objects.filter(user=substitute).delete()
+    UserPersonLink.objects.filter(user=c.reviewer).update(person=subperson)
+    LoginGrant.objects.filter(user=c.reviewer).update(employee_no=subperson.employee_no)
+    FeishuIdentity.objects.filter(user=c.reviewer).update(employee_no=subperson.employee_no)
+    grant_operation(subperson, "annotation.view_application", "assigned")
+    with pytest.raises(PermissionDenied):
+        services.todo_detail(c.reviewer, old.pk)
 
 
 @pytest.mark.parametrize("days,expected", [(-1, False), (0, False), (1, True)])

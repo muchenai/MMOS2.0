@@ -19125,6 +19125,13 @@
             "title": "Configured",
             "type": "boolean"
           },
+          "department_labels": {
+            "items": {
+              "$ref": "#/components/schemas/RoutingOption"
+            },
+            "title": "Department Labels",
+            "type": "array"
+          },
           "departments": {
             "items": {
               "$ref": "#/components/schemas/RoutingDepartment"
@@ -21601,6 +21608,13 @@
             ],
             "title": "Quote Id"
           },
+          "review_history": {
+            "items": {
+              "$ref": "#/components/schemas/TodoReviewRecord"
+            },
+            "title": "Review History",
+            "type": "array"
+          },
           "round": {
             "title": "Round",
             "type": "integer"
@@ -21974,6 +21988,63 @@
           "decision"
         ],
         "title": "TodoReview",
+        "type": "object"
+      },
+      "TodoReviewRecord": {
+        "properties": {
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "decision": {
+            "enum": [
+              "APPROVED",
+              "RETURNED"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "reviewer_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewer Id"
+          },
+          "reviewer_name": {
+            "title": "Reviewer Name",
+            "type": "string"
+          },
+          "round": {
+            "title": "Round",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "round",
+          "decision",
+          "reviewer_id",
+          "reviewer_name",
+          "decided_at",
+          "reason"
+        ],
+        "title": "TodoReviewRecord",
         "type": "object"
       },
       "TrialCorrection": {

@@ -388,6 +388,29 @@ def todo_count(actor):
     return {"count": _todo_query(actor, "PENDING", authorization).count()}
 
 
+def _task_review_history(task):
+    """Project immutable decisions only for the task already authorized by todo_detail."""
+    from modules.iam.services import attach_user_names
+
+    from ..models import ApprovalAction
+
+    rows = [
+        {
+            "round": action.round,
+            "decision": action.decision,
+            "reviewer_id": action.actor_id,
+            "decided_at": action.decided_at,
+            "reason": action.reason,
+        }
+        for action in ApprovalAction.objects.filter(
+            instance_id=task.instance_id,
+            round=task.round,
+            decision__in=("APPROVED", "RETURNED"),
+        ).order_by("decided_at", "pk")
+    ]
+    return attach_user_names(rows, id_field="reviewer_id", name_field="reviewer_name")
+
+
 def todo_detail(actor, task_id):
     from django.core.exceptions import PermissionDenied
     from django.shortcuts import get_object_or_404
@@ -471,6 +494,7 @@ def todo_detail(actor, task_id):
         return {
             **_todo_result(actor, task, can_review=False, authorization=authorization),
             "application": None,
+            "review_history": _task_review_history(task),
             "submitted_snapshot": task.details.get("snapshot", {}),
         }
     application = annotation_services.application_detail(

@@ -117,7 +117,7 @@ function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => 
   const canApprove = isQuotation(task) || task.application?.can_approve;
   const canReturn = isQuotation(task) || task.application?.can_return;
   const subjectVersion = isQuotation(task) ? task.quotation.version : task.application?.version ?? 0;
-  const records = isQuotation(task) ? task.quotation.events.filter(event => ["APPROVE", "RETURN"].includes(event.action)).map(event => ({ round: task.round, decided_at: event.recorded_at, decision: event.action === "APPROVE" ? "APPROVED" : "RETURNED", reviewer_id: event.actor_id, reviewer_name: event.actor_name, reason: event.reason })) : task.application?.review_history ?? [];
+  const records = isQuotation(task) ? task.quotation.events.filter(event => ["APPROVE", "RETURN"].includes(event.action)).map(event => ({ round: task.round, decided_at: event.recorded_at, decision: event.action === "APPROVE" ? "APPROVED" : "RETURNED", reviewer_id: event.actor_id, reviewer_name: event.actor_name, reason: event.reason })) : task.application?.review_history ?? task.review_history ?? [];
   const review = (decision: "APPROVE" | "RETURN") => {
     if (!task.can_review || !(decision === "APPROVE" ? canApprove : canReturn) || mutation.pending) return;
     const reason = (form.getFieldValue("reason") ?? "").trim();

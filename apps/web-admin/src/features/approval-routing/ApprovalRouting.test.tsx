@@ -10,6 +10,20 @@ const policy = { project_type: "ORDINARY", configured: false, enabled: false, ve
 const candidate = { person_id: 7, user_id: 8, name: "候选甲", sources: [{ kind: "person", id: 7, name: "候选甲", include_descendants: false }], eligible: true, exclusion_reason: "", can_approve: true, can_return: true };
 const caps = { ...legacyCapabilities, operations: { "approval.configure_project_approval": true } };
 beforeEach(() => { vi.resetAllMocks(); get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("project-routing") ? { items: [policy], count: 1 } : { items: [{ id: 7, name: "候选甲" }], count: 1 }))); post.mockResolvedValue(ok({ candidates: [candidate], preview_token: "preview" })); put.mockResolvedValue(ok({ ...policy, configured: true, version: 1 })); });
+it("reloads a selected empty department name without loading its option page or a directory", async () => {
+ const saved = { ...policy, configured: true, version: 3, person_ids: [7], candidates: [candidate], departments: [{ id: 99, include_descendants: true }], department_labels: [{ id: 99, name: "已选空部门当前名" }] };
+ get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("project-routing") ? { items: [saved] } : { items: [{ id: 7, name: "其他选项" }], count: 100 })));
+ const mounted = render(<ProjectGroupSettings capabilities={caps} />);
+ expect(await screen.findByRole("checkbox", { name: "已选空部门当前名 包含子部门" })).toBeChecked();
+ expect(screen.getByText("已选空部门当前名", { selector: ".ant-select-selection-item-content" })).toBeInTheDocument();
+ mounted.unmount();
+ render(<ProjectGroupSettings capabilities={caps} />);
+ expect(await screen.findByRole("checkbox", { name: "已选空部门当前名 包含子部门" })).toBeChecked();
+ fireEvent.change(screen.getByLabelText("变更原因"), { target: { value: "保持已选空部门" } });
+ fireEvent.click(screen.getByRole("button", { name: "预览候选" }));
+ await waitFor(() => expect(post).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ body: expect.objectContaining({ version: 3, person_ids: [7], departments: [{ id: 99, include_descendants: true }] }) })));
+ expect(get.mock.calls.every(([path]) => path.startsWith("/api/v1/approvals/project-routing"))).toBe(true);
+});
 it("approval-only settings mount independently without integration access", async () => {
  render(<ProjectGroupSettings capabilities={caps} />);
  expect(await screen.findByRole("heading", { name: "审批配置" })).toBeInTheDocument();

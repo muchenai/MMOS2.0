@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import Literal
 
 from ninja import Router, Schema
+from pydantic import Field
 
 from erp_server.business import ERRORS
 from modules.annotation.types import (
@@ -53,9 +54,19 @@ class TodoCount(Schema):
     count: int
 
 
+class TodoReviewRecord(Schema):
+    round: int
+    decision: Literal["APPROVED", "RETURNED"]
+    reviewer_id: int | None
+    reviewer_name: str
+    decided_at: datetime | None
+    reason: str
+
+
 class TodoDetail(TodoOut):
     application: ApprovalApplicationOut | None
     submitted_snapshot: dict
+    review_history: list[TodoReviewRecord] = Field(default_factory=list)
 
 
 class QuotationTodoDetail(TodoOut):

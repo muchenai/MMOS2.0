@@ -62,6 +62,11 @@ class RoutingHistory(Schema):
     created_at: datetime
 
 
+class RoutingOption(Schema):
+    id: int
+    name: str
+
+
 class RoutingPolicyOut(Schema):
     project_type: Literal["ORDINARY", "SUBPROJECT"]
     configured: bool
@@ -69,17 +74,13 @@ class RoutingPolicyOut(Schema):
     version: int
     person_ids: list[int]
     departments: list[RoutingDepartment]
+    department_labels: list[RoutingOption] = Field(default_factory=list)
     candidates: list[RoutingCandidate]
     history: list[RoutingHistory]
 
 
 class RoutingPolicyPage(Schema):
     items: list[RoutingPolicyOut]
-
-
-class RoutingOption(Schema):
-    id: int
-    name: str
 
 
 class RoutingOptionPage(Schema):

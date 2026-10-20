@@ -228,13 +228,23 @@ def project_routing_detail(actor, project_type):
     policy = ProjectApprovalPolicy.objects.filter(project_type=project_type).first()
     versions = list(policy.versions.order_by("-version")) if policy else []
     latest = versions[0] if versions else None
+    departments = latest.sources["departments"] if latest else []
+    # Current display labels for saved selections, including empty/inactive departments.
+    # Frozen candidate source labels remain unchanged in the published preview.
+    department_labels = [
+        {"id": row.pk, "name": row.organization_name}
+        for row in Organization.objects.filter(pk__in=[row["id"] for row in departments]).order_by(
+            "pk"
+        )
+    ]
     return {
         "project_type": project_type,
         "configured": bool(latest),
         "enabled": policy.enabled if policy else False,
         "version": policy.version if policy else 0,
         "person_ids": latest.sources["person_ids"] if latest else [],
-        "departments": latest.sources["departments"] if latest else [],
+        "departments": departments,
+        "department_labels": department_labels,
         "candidates": latest.preview if latest else [],
         "history": [
             {

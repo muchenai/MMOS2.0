@@ -55,9 +55,21 @@ test("published routing freezes ordinary and child tasks, isolates assigned revi
   expect(reads.some(path => /annotation-projects\/projects\/\d+/.test(path))).toBe(false);
   await reviewPage.screenshot({ path: info.outputPath("assigned-review-desktop.png"), fullPage: true });
   await reviewPage.setViewportSize({ width: 390, height: 844 }); expect(await reviewPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true); await reviewPage.screenshot({ path: info.outputPath("assigned-review-mobile.png"), fullPage: true });
-  await clickWrite(reviewPage, "通过并立项", `/todos/${submitted.todo_id}/review`); await expect(reviewPage.getByRole("button", { name: "通过并立项" })).toHaveCount(0);
+  await reviewPage.getByLabel("处理原因", { exact: true }).fill("普通项目完整审批意见");
+  await clickWrite(reviewPage, "通过并立项", `/todos/${submitted.todo_id}/review`);
+  await expect(reviewPage.getByRole("button", { name: "通过并立项" })).toHaveCount(0);
+  await reviewPage.reload();
+  const ordinaryHistory = reviewPage.getByRole("region", { name: "处理记录" });
+  await expect(ordinaryHistory.getByText("普通项目完整审批意见", { exact: true })).toBeVisible();
+  await expect(ordinaryHistory.getByText("合成任务审核甲", { exact: true })).toBeVisible();
+  await expect(ordinaryHistory.getByText("已通过", { exact: true })).toBeVisible();
+  await reviewPage.setViewportSize({ width: 1440, height: 1000 });
+  await reviewPage.screenshot({ path: info.outputPath("handled-ordinary-history.png"), fullPage: true });
   const competing = await request(pmo, `${routing}todos/${submitted.todo_id}/review`, { version: submitted.version, decision: "RETURN", reason: "其他候选重复处理" }); expect([403,409]).toContain(competing.status());
-  const history = await first.request.get(`${routing}todos/${submitted.todo_id}`); expect((await history.json()).application).toBeNull();
+  const history = await first.request.get(`${routing}todos/${submitted.todo_id}`);
+  const handled = await history.json();
+  expect(handled.application).toBeNull();
+  expect(handled.review_history).toEqual([expect.objectContaining({ round: frozen.round, decision: "APPROVED", reason: "普通项目完整审批意见", reviewer_name: "合成任务审核甲" })]);
   const pendingDraft = await ordinary("等待改派申请"); const pending = await write(pm, `${base}applications/${pendingDraft.id}/submit`, { version: pendingDraft.version });
   const managerPage = await manager.newPage(); await managerPage.goto("/project-group-settings"); const row = managerPage.getByRole("row").filter({ hasText: "等待改派申请" }); await row.getByRole("button", { name: "改派", exact: true }).click();
   const dialog = managerPage.getByRole("dialog", { name: "改派审批任务" });
@@ -70,6 +82,14 @@ test("published routing freezes ordinary and child tasks, isolates assigned revi
   await reviewPage.goto(`/todos/${child.todo_id}`); await expect(reviewPage.getByText("冻结路由子项目", { exact: true }).first()).toBeVisible(); await expect(reviewPage.getByRole("button", { name: "查看项目", exact: true })).toHaveCount(0);
   await reviewPage.screenshot({ path: info.outputPath("assigned-child-review.png"), fullPage: true });
   await reviewPage.getByLabel("处理原因", { exact: true }).fill("子项目资料待补充"); await clickWrite(reviewPage, "退回申请", `/todos/${child.todo_id}/review`);
+  await reviewPage.reload();
+  const childHistory = reviewPage.getByRole("region", { name: "处理记录" });
+  await expect(childHistory.getByText("子项目资料待补充", { exact: true })).toBeVisible();
+  await expect(childHistory.getByText("合成任务审核甲", { exact: true })).toBeVisible();
+  await expect(childHistory.getByText("已退回", { exact: true })).toBeVisible();
+  await expect(reviewPage.getByRole("button", { name: "退回申请", exact: true })).toHaveCount(0);
+  await reviewPage.screenshot({ path: info.outputPath("handled-child-return-history.png"), fullPage: true });
+  expect(reads.some(path => /annotation-projects\/(?:applications|projects)\/\d+/.test(path))).toBe(false);
   const legacyTask = await pmo.request.get(`${routing}todos/${legacy.todo_id}`); expect(legacyTask.status()).toBe(200); expect((await legacyTask.json()).routing_mode).toBe("LEGACY");
   await write(pmo, `${routing}todos/${legacy.todo_id}/review`, { version: legacy.version, decision: "APPROVE", reason: "旧任务兼容" });
   // Review authority alone cannot authorize quotation bypass.
