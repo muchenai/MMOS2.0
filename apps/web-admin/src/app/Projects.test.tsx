@@ -164,14 +164,8 @@ it("409 preserves current edits and requires explicit refresh without automatic 
   expect(screen.getByLabelText("备注")).toHaveValue("我的新备注");
   expect(patch).toHaveBeenCalledTimes(1);
   expect(patch.mock.calls[0][1].body).toEqual({
-    project_name: "语音项目", business_type: "语音", confidentiality_level: "L2",
-    terminal: "", customer_manager: "", project_tag: "", risk_level: "",
-    pa_id: null, qa_lead_id: null, deputy_pm_id: null, mentor_pm_id: null,
-    started_on: null, ended_on: null,
     version: 1,
     remarks: "我的新备注",
-    management_document_url: "",
-    key_progress: "进行中",
   });
 }, PROJECT_PAGE_TEST_TIMEOUT);
 
@@ -184,11 +178,17 @@ it.each([403, 404])(
     });
     mount();
     fireEvent.click(await findPageButton("编辑资料"));
+    fireEvent.change(screen.getByLabelText("备注"), {
+      target: { value: "触发真实保存请求的修改" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "保存项目" }));
+    await waitFor(() => expect(patch).toHaveBeenCalledTimes(1));
+    expect(patch.mock.calls[0][1].body).toEqual({ version: 1, remarks: "触发真实保存请求的修改" });
     await waitFor(() =>
-      expect(screen.queryByText("AC202609170001")).not.toBeInTheDocument(),
+      expect(screen.queryAllByText("AC202609170001")).toHaveLength(0),
     );
     expect(screen.queryByDisplayValue("内部备注")).not.toBeInTheDocument();
+    expect(screen.queryByDisplayValue("触发真实保存请求的修改")).not.toBeInTheDocument();
   },
   PROJECT_PAGE_TEST_TIMEOUT,
 );
