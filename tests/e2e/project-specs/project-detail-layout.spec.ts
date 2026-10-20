@@ -92,20 +92,14 @@ test("project detail reference layout uses real records, scoped navigation and r
     expect(people.items.length).toBeGreaterThan(0);
     await expect(page.getByRole("button", { name: "维护基础资料", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "更新项目进展", exact: true })).toHaveCount(0);
-    if (granular) {
-      // The API retains its object permission checks; the dedicated UI was removed.
-      await write(pm, `projects/${id}`, { version: project.version, terminal: "真实接口测试终端", pa_id: people.items[0].id }, "PATCH");
-      await page.reload();
-    } else {
-      await page.getByRole("button", { name: "编辑资料", exact: true }).click();
-      const editor = page.getByRole("dialog", { name: "编辑项目资料" });
-      await expect(editor.getByLabel("用途", { exact: true })).toHaveCount(0);
-      await editor.getByLabel("终端", { exact: true }).fill("真实接口测试终端");
-      await editor.getByRole("combobox", { name: "PA", exact: true }).click();
-      await page.locator(".ant-select-dropdown:visible").getByText(people.items[0].label, { exact: true }).click();
-      await editor.getByRole("button", { name: "保存项目", exact: true }).click();
-      await expect(editor).toHaveCount(0);
-    }
+    await page.getByRole("button", { name: granular ? "编辑基础信息" : "编辑资料", exact: true }).click();
+    const editor = page.getByRole("dialog", { name: "编辑项目资料" });
+    await expect(editor.getByLabel("用途", { exact: true })).toHaveCount(0);
+    await editor.getByLabel("终端", { exact: true }).fill("真实接口测试终端");
+    await editor.getByRole("combobox", { name: "PA", exact: true }).click();
+    await page.locator(".ant-select-dropdown:visible").getByText(people.items[0].label, { exact: true }).click();
+    await editor.getByRole("button", { name: "保存项目", exact: true }).click();
+    await expect(editor).toHaveCount(0);
     await expect(fields.getByText("真实接口测试终端", { exact: true })).toBeVisible();
     const edited = await (await pm.request.get(`${base}projects/${id}`)).json();
     expect(edited.pa_id).toBe(people.items[0].id);
@@ -145,6 +139,27 @@ test("project detail reference layout uses real records, scoped navigation and r
       await expect(personnel.getByRole("columnheader", { name: column, exact: true })).toBeVisible();
     await expect(personnel.getByText(edited.pm_name, { exact: true })).toBeVisible();
     await expect(personnel.getByText(edited.pa_name, { exact: true })).toBeVisible();
+    await personnel.getByRole("button", { name: "配置项目人员", exact: true }).click();
+    const roleEditor = page.getByRole("dialog", { name: "配置项目人员", exact: true });
+    await expect(roleEditor).toContainText(project.project_code);
+    await expect(roleEditor.getByRole("combobox", { name: "PA", exact: true })).toBeVisible();
+    await roleEditor.getByRole("combobox", { name: "QA 负责人", exact: true }).click();
+    const qa = people.items[1] ?? people.items[0];
+    await page.locator(".ant-select-dropdown:visible").getByText(qa.label, { exact: true }).click();
+    await expect(page.locator(".ant-select-dropdown:visible")).toHaveCount(0);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.screenshot({ path: resolve(captures, "detail-roles-mobile.png"), fullPage: true });
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    const savedRoles = page.waitForResponse(response => response.request().method() === "PATCH" && new URL(response.url()).pathname === `${base}projects/${id}`);
+    await roleEditor.getByRole("button", { name: "保存人员配置", exact: true }).click();
+    expect((await savedRoles).status()).toBe(200);
+    await expect(roleEditor).toHaveCount(0);
+    await expect(page.getByRole("tab", { name: "项目人员", exact: true })).toHaveAttribute("aria-selected", "true");
+    const configured = await (await pm.request.get(`${base}projects/${id}`)).json();
+    expect(configured.qa_lead_id).toBe(qa.id);
+    expect(configured.pa_id).toBe(edited.pa_id);
+    await expect(personnel.getByRole("cell", { name: "QA", exact: true })).toBeVisible();
     await page.screenshot({ path: resolve(captures, "detail-people.png"), fullPage: true });
     await page.getByRole("tab", { name: "验收与回款", exact: true }).click();
     await page.screenshot({ path: resolve(captures, "detail-category.png"), fullPage: true });

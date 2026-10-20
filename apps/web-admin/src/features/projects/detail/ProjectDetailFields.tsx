@@ -4,16 +4,17 @@ import { InfoCircleOutlined, LinkOutlined } from "@ant-design/icons";
 import type { Project } from "../api";
 import { projectDetailGroups } from "./projectDetailGroups";
 import { ProjectPersonnel } from "./ProjectPersonnel";
+import { ProjectPersonnelEditor } from "./ProjectPersonnelEditor";
 import { ProjectSigningDetails } from "./ProjectSigning";
 
-export function ProjectDetailFields({ project, navigate, sourcePath, manageAll, onDenied, relatedContent, initialCategory = "基本信息" }: { project: Project; navigate: (path: string) => void; sourcePath: string; manageAll: boolean; onDenied: (error: Error) => void; relatedContent: ReactNode; initialCategory?: string }) {
+export function ProjectDetailFields({ project, navigate, sourcePath, manageAll, onDenied, onChanged, onCategoryChange, canConfigurePeople, relatedContent, initialCategory = "基本信息" }: { project: Project; navigate: (path: string) => void; sourcePath: string; manageAll: boolean; onDenied: (error: Error) => void; onChanged: () => void; onCategoryChange: (title: string) => void; canConfigurePeople: boolean; relatedContent: ReactNode; initialCategory?: string }) {
   const [selected, setSelected] = useState(initialCategory);
   const groups = projectDetailGroups(project, navigate);
   // If permissions change, do not leave an inaccessible category selected.
   const active = selected === "关联记录与配置" || groups.some(group => group.title === selected) ? selected : "基本信息";
   const visible = groups.filter(group => group.title === active);
   return <section className="pd-section pd-details" aria-label="按分类查看">
-    <Tabs className="pd-category-tabs" activeKey={active} onChange={setSelected} size="small"
+    <Tabs className="pd-category-tabs" activeKey={active} onChange={title => { setSelected(title); onCategoryChange(title); }} size="small"
       tabBarExtraContent={<Button className="pd-source-link" type="link" icon={<LinkOutlined aria-hidden />} onClick={() => navigate(sourcePath)}>{project.project_type === "SUBPROJECT" ? "查看子项目立项记录" : manageAll ? "查看来源需求" : "查看需求快照"}</Button>}
       items={[
       ...groups.map(group => ({ key: group.title, label: group.title })),
@@ -23,7 +24,10 @@ export function ProjectDetailFields({ project, navigate, sourcePath, manageAll, 
       {active === "关联记录与配置" && relatedContent}
       {visible.map(group => <section className={`pd-field-group${group.wide ? " pd-field-group--wide" : ""}${group.kind ? ` pd-field-group--${group.kind}` : ""}`} key={group.title} aria-label={group.title}>
         {group.kind === "signing" && <ProjectSigningDetails projectId={project.project_id} summary={project.signing_summary} navigate={navigate} onDenied={onDenied} />}
-        {group.kind === "people" ? <ProjectPersonnel key={`${project.project_id}:${project.version}`} projectId={project.project_id} onDenied={onDenied} /> : group.fields.length > 0 && <dl className="pd-field-grid">
+        {group.kind === "people" ? <>
+          {canConfigurePeople && <ProjectPersonnelEditor key={`editor:${project.project_id}:${project.version}`} project={project} onChanged={onChanged} onDenied={onDenied} />}
+          <ProjectPersonnel key={`${project.project_id}:${project.version}`} projectId={project.project_id} onDenied={onDenied} />
+        </> : group.fields.length > 0 && <dl className="pd-field-grid">
           {group.fields.map(({ label, value, wide }) => <div className={`pd-field${wide ? " pd-field--wide" : ""}`} key={label}>
             <dt>{label}{label === "密级" && <Tooltip title="密级是资料标记，访问范围由权限管理决定。"><InfoCircleOutlined aria-label="密级说明" /></Tooltip>}</dt>
             <dd>{value ?? <span className="pd-empty">未填写</span>}</dd>
