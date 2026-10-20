@@ -148,7 +148,7 @@ it("allows an empty pricing method and offers exactly four options", async () =>
     .toEqual(["包时", "包天", "包月", "计件"]);
   fireEvent.click(screen.getByText("计件", { selector: ".ant-select-item-option-content" }));
   fireEvent.click(screen.getByRole("button", { name: "保存计价" }));
-  await waitFor(() => expect(submit).toHaveBeenCalledWith({ pricing_method: "计件" }));
+  await waitFor(() => expect(submit).toHaveBeenLastCalledWith({ pricing_method: "计件" }));
 });
 
 it("requires reselection before saving an unsupported historical pricing value", async () => {

@@ -268,6 +268,7 @@ SYNC_DEFINITIONS = (
     ("integration.confirm_writeback", "确认飞书回写", "sync", "confirm_writeback"),
     ("integration.retry_sync", "重试同步明细", "sync", "retry"),
     ("integration.view_approval_events", "查看人事审批事件", "approval_event", "view"),
+    ("integration.configure_hr_approvals", "配置人事审批自动生效", "hr_approval", "configure"),
     ("iam.provision_directory_accounts", "开通通讯录人员登录", "directory_account", "provision"),
 )
 SYNC_OPERATIONS = frozenset(code for code, *_ in SYNC_DEFINITIONS)
@@ -279,6 +280,7 @@ INTEGRATED_SYNC_OPERATIONS = frozenset(
         "integration.confirm_import",
         "iam.provision_directory_accounts",
         "integration.view_approval_events",
+        "integration.configure_hr_approvals",
     }
 )
 BUSINESS_CATALOG.update(
@@ -544,6 +546,9 @@ for _code, _name, _action in (
 
 BUSINESS_CATALOG["integration.configure_project_groups"] = PermissionDefinition(
     "配置项目飞书群", "project_groups", "configure", ("all",), "integrated"
+)
+BUSINESS_CATALOG["integration.configure_hr_approvals"] = PermissionDefinition(
+    "配置人事审批自动生效", "hr_approval", "configure", ("all",), "integrated"
 )
 
 PERMISSION_CATALOG = {

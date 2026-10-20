@@ -9,6 +9,27 @@ from .use_cases.trial_resource_dispatch import RetryableTrialResourceDispatchErr
 from .use_cases.trial_resource_processing import RetryableInboxProcessingError
 
 
+@shared_task(max_retries=0, queue="hr-approval-execution")
+def queue_approval_execution_observation_task(event_id: int):
+    result = services.queue_approval_execution_observation(event_id)
+    return result.pk if result else None
+
+
+@shared_task(max_retries=0, queue="hr-approval-execution")
+def execute_approval_execution_job_task(job_id: int):
+    services.execute_approval_execution_job(job_id)
+
+
+@shared_task(max_retries=0, queue="hr-approval-execution")
+def recover_approval_execution_jobs_task():
+    return services.recover_approval_execution_jobs()
+
+
+@shared_task(max_retries=0, queue="hr-approval-execution")
+def scan_approval_execution_instances_task():
+    return services.scan_approval_execution_instances()
+
+
 @shared_task(bind=True, max_retries=3)
 def enrich_approval_display_task(self, event_id: int):
     try:

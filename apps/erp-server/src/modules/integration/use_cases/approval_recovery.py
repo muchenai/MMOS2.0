@@ -20,6 +20,8 @@ def enqueue_approval_event(event_id):
         event = IntegrationInboxEvent.objects.select_for_update().get(
             pk=event_id, provider=PROVIDER
         )
+        if event.transport == "API_CONFIRMED":
+            return
         if event.enqueue_attempts >= 4 or event.status not in {"RECEIVED", "FAILED", "PROCESSING"}:
             return
         if event.worker_token and event.lease_until and event.lease_until > timezone.now():
@@ -54,9 +56,11 @@ def recover_approval_events(*, limit=100):
     if not settings.FEISHU_APPROVAL_PROCESSING_ENABLED:
         return 0
     now = timezone.now()
-    query = IntegrationInboxEvent.objects.filter(
-        provider=PROVIDER, config__approval_enabled=True
-    ).exclude(status="OBSERVED")
+    query = (
+        IntegrationInboxEvent.objects.filter(provider=PROVIDER, config__approval_enabled=True)
+        .exclude(status="OBSERVED")
+        .exclude(transport="API_CONFIRMED")
+    )
     exhausted = query.filter(status="PROCESSING", lease_until__lte=now, round_attempt_count__gte=4)
     exhausted.update(
         status="FAILED",

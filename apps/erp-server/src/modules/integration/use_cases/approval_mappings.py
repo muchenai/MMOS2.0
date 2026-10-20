@@ -2,7 +2,9 @@
 
 import hashlib
 
+from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from ninja.errors import HttpError
 
@@ -16,7 +18,28 @@ from ..dto.directory_review import SyncPageQuery
 from ..feishu.approval_field_mapping import MAPPINGS
 from ..models import ApprovalTargetMapping
 from .directory_mappings import _targets
-from .sync_access import current_configs, locked_config, sync_context
+from .sync_access import current_configs, sync_context
+
+
+def _mapping_config(actor, config_id, expected_version=None):
+    from ..models import FeishuSyncConfig
+    from .approval_execution_policy import execution_configs
+
+    rows = FeishuSyncConfig.objects.filter(
+        Q(pk__in=current_configs().values("pk")) | Q(pk__in=execution_configs().values("pk"))
+    ).select_related("tenant", "company")
+    if expected_version is not None:
+        rows = rows.select_for_update(of=("self",))
+    config = get_object_or_404(rows, pk=config_id)
+    if execution_configs().filter(pk=config.pk).exists():
+        iam.require_sync_operation(actor, "integration.configure_hr_approvals")
+    if expected_version is not None and config.version != expected_version:
+        raise HttpError(409, "同步配置或映射已变化，请重新读取")
+    try:
+        config.full_clean()
+    except ValidationError:
+        raise HttpError(409, "同步配置不合法，请人工核实") from None
+    return config
 
 
 def _field(kind):
@@ -44,7 +67,7 @@ def approval_target_mappings(actor, config_id, kind, *, limit=20, offset=0, q=""
     field = _field(kind)
     data = validated(SyncPageQuery, dict(limit=limit, offset=offset, q=q))
     context = sync_context(actor)
-    config = get_object_or_404(current_configs(), pk=config_id)
+    config = _mapping_config(actor, config_id)
     targets = _targets(context, config, kind)
     rows = ApprovalTargetMapping.objects.filter(
         config=config,
@@ -69,7 +92,7 @@ def save_approval_target_mapping(actor, config_id, kind, payload):
     lock_structure_mutation()
     context = sync_context(actor, "integration.manage_mapping")
     iam.require_sync_operation(actor, "integration.view_sync")
-    config = locked_config(config_id, data["config_version"])
+    config = _mapping_config(actor, config_id, data["config_version"])
     allowed = _targets(context, config, kind, writing=True)
     target = get_object_or_404(allowed.select_for_update(), pk=data["target_id"])
     if target.version != data["target_version"] or target.status != "ACTIVE":

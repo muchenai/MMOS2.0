@@ -29,6 +29,7 @@ class IntegrationInboxEvent(models.Model):
     class Transport(models.TextChoices):
         HTTP_SIGNED = "HTTP_SIGNED", "HTTP 签名"
         SDK_WEBSOCKET = "SDK_WEBSOCKET", "SDK 长连接"
+        API_CONFIRMED = "API_CONFIRMED", "官方详情核验"
 
     id = models.BigAutoField(primary_key=True)
     config = models.ForeignKey(
@@ -52,6 +53,15 @@ class IntegrationInboxEvent(models.Model):
     event_type = models.CharField(max_length=128, blank=True)
     provider = models.CharField(max_length=64, null=True, blank=True)
     transport = models.CharField(max_length=32, choices=Transport.choices, null=True, blank=True)
+    execution_job = models.ForeignKey(
+        "integration.ApprovalExecutionJob",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="confirmed_events",
+    )
+    execution_policy_version = models.PositiveIntegerField(null=True, blank=True)
+    approval_created_at = models.DateTimeField(null=True, blank=True)
     event_key = models.CharField(max_length=256, null=True, blank=True)
     resource_kind = models.CharField(max_length=32, null=True, blank=True)
     external_request_id = models.CharField(max_length=128, null=True, blank=True)
@@ -78,7 +88,7 @@ class IntegrationInboxEvent(models.Model):
         constraints = [
             models.CheckConstraint(
                 condition=models.Q(transport__isnull=True)
-                | models.Q(transport__in=["HTTP_SIGNED", "SDK_WEBSOCKET"]),
+                | models.Q(transport__in=["HTTP_SIGNED", "SDK_WEBSOCKET", "API_CONFIRMED"]),
                 name="inbox_transport_valid",
             ),
             models.CheckConstraint(
@@ -92,6 +102,17 @@ class IntegrationInboxEvent(models.Model):
                 condition=~models.Q(status="OBSERVED")
                 | models.Q(transport="SDK_WEBSOCKET", transport__isnull=False),
                 name="inbox_observation_transport",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(transport="API_CONFIRMED", transport__isnull=False)
+                | models.Q(
+                    provider="FEISHU_APPROVAL_V1",
+                    execution_job__isnull=False,
+                    execution_policy_version__gte=1,
+                    execution_policy_version__isnull=False,
+                    approval_created_at__isnull=False,
+                ),
+                name="inbox_api_confirmation_valid",
             ),
             models.CheckConstraint(
                 condition=~models.Q(provider="FEISHU_APPROVAL_V1")

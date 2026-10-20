@@ -11,7 +11,7 @@ import { approvalPath, hrApi, type ApprovalQuery } from './api';
 
 const typeOptions = ['RESIGNATION', 'PROBATION_CONVERSION', 'POSITION_TRANSFER'] as const;
 const feishuOptions = ['PENDING', 'APPROVED', 'REJECTED', 'CANCELED', 'DELETED', 'REVERTED'] as const;
-const erpOptions = ['OBSERVED', 'RECEIVED', 'PROCESSING', 'PROCESSED', 'FAILED', 'IGNORED_STALE', 'CONFLICT', 'WAITING', 'APPLIED', 'REVIEW_REQUIRED', 'CANCELED', 'COMPENSATION_REQUIRED', 'UNCHANGED'] as const;
+const erpOptions = ['OBSERVED', 'RECEIVED', 'PROCESSING', 'PROCESSED', 'BEFORE_CUTOFF', 'PENDING_APPROVAL', 'FAILED', 'IGNORED_STALE', 'CONFLICT', 'WAITING', 'APPLIED', 'REVIEW_REQUIRED', 'CANCELED', 'COMPENSATION_REQUIRED', 'UNCHANGED'] as const;
 
 export function ApprovalTable({ data, navigate, page = 1, onPage }: { data: Schema['ApprovalDisplayPage']; navigate: (path: string) => void; page?: number; onPage?: (page: number) => void }) {
   return (
@@ -31,6 +31,7 @@ export function ApprovalTable({ data, navigate, page = 1, onPage }: { data: Sche
         { title: 'ERP同步状态', dataIndex: 'erp_status', render: value => <EnumTag domain="hrExecution" value={value} /> },
         { title: '接收时间', dataIndex: 'received_at', render: formatDateTime },
         { title: '生效时间', dataIndex: 'effective_at', render: formatDateTime },
+        { title: '执行说明', dataIndex: 'execution_error', render: value => value || '—' },
       ]}
     />
   );
@@ -59,7 +60,7 @@ export function ApprovalListPage({ navigate, personId, embedded = false, approva
   ]} />;
   const notice = <Alert type="info" showIcon
     title="仅观察未产生人事业务变更；事件处理完成也不代表人员异动已生效。"
-    description="只展示已接收实例，不自动补齐飞书历史审批。" />;
+    description="启用前的观察记录保留查询；自动生效仅核验启用起点后新发起的审批。" />;
   return (
     <EntityListPage
       title={title}

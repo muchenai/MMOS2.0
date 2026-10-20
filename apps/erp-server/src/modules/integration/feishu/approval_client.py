@@ -3,6 +3,7 @@
 import json
 import re
 from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime, timedelta
 from urllib.parse import quote
 
 import httpx
@@ -31,6 +32,7 @@ class ApprovalInstanceDetail:
     reverted: bool
     initiator_open_id: str
     controls: tuple[dict, ...] = field(repr=False)
+    start_time: datetime | None = None
 
     @property
     def actionable(self):
@@ -41,6 +43,13 @@ class ApprovalInstanceDetail:
 class ApprovalDisplayDetail:
     instance: ApprovalInstanceDetail = field(repr=False)
     serial_number: str | None
+
+
+@dataclass(frozen=True)
+class ApprovalInstancePage:
+    instance_codes: tuple[str, ...]
+    has_more: bool
+    page_token: str | None
 
 
 def _identifier(value):
@@ -88,6 +97,67 @@ class FeishuApprovalClient:
     def fetch_display_metadata(self, instance_code, approval_code) -> ApprovalDisplayDetail:
         detail, serial = self._fetch_instance(instance_code, approval_code, display=True)
         return ApprovalDisplayDetail(detail, serial)
+
+    @sensitive_variables()
+    def list_instances(
+        self, approval_code, *, start_time, end_time, page_token=None, page_size=100
+    ):
+        """Official creation-time index, one bounded page; callers persist continuation."""
+        approval_code = _identifier(approval_code)
+        if (
+            not isinstance(start_time, datetime)
+            or not isinstance(end_time, datetime)
+            or start_time.tzinfo is None
+            or end_time.tzinfo is None
+            or not timedelta(0) < end_time - start_time <= timedelta(hours=10)
+            or type(page_size) is not int
+            or not 1 <= page_size <= 100
+            or page_token is not None
+            and (not isinstance(page_token, str) or not page_token or len(page_token) > 4096)
+        ):
+            raise ApprovalReadError("approval_scan_bounds_invalid")
+        if (
+            not any(m.approval_code == approval_code for m in MAPPINGS.values())
+            or not self.app.app_id
+            or not self.app.app_secret
+        ):
+            raise ApprovalReadError("approval_read_not_configured")
+        params = dict(
+            approval_code=approval_code,
+            start_time=str(int(start_time.timestamp() * 1000)),
+            end_time=str(int(end_time.timestamp() * 1000)),
+            page_size=page_size,
+        )
+        if page_token is not None:
+            params["page_token"] = page_token
+        with httpx.Client(timeout=10, follow_redirects=False, transport=self.transport) as client:
+            token = self._json(
+                client,
+                "POST",
+                TENANT_TOKEN_URL,
+                json={"app_id": self.app.app_id, "app_secret": self.app.app_secret},
+            ).get("tenant_access_token")
+            if not isinstance(token, str) or not token or len(token) > 4096:
+                raise ApprovalReadError()
+            data = self._json(
+                client,
+                "GET",
+                INSTANCE_URL.rstrip("/"),
+                headers={"Authorization": f"Bearer {token}"},
+                params=params,
+            ).get("data")
+        if not isinstance(data, dict) or type(data.get("has_more")) is not bool:
+            raise ApprovalReadError()
+        codes = data.get("instance_code_list")
+        if not isinstance(codes, list) or len(codes) > page_size:
+            raise ApprovalReadError()
+        codes = tuple(_identifier(code) for code in codes)
+        token = data.get("page_token")
+        if data["has_more"] and (
+            not isinstance(token, str) or not token or len(token) > 4096 or token == page_token
+        ):
+            raise ApprovalReadError()
+        return ApprovalInstancePage(codes, data["has_more"], token if data["has_more"] else None)
 
     @sensitive_variables()
     def _fetch_instance(self, instance_code, approval_code, *, display=False):
@@ -175,9 +245,23 @@ class FeishuApprovalClient:
             not isinstance(serial, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", serial)
         ):
             raise ApprovalReadError()
+        start_time = data.get("start_time")
+        if start_time is not None:
+            if not isinstance(start_time, str) or not re.fullmatch(r"\d{13}", start_time):
+                raise ApprovalReadError("approval_creation_time_invalid")
+            try:
+                start_time = datetime.fromtimestamp(int(start_time) / 1000, UTC)
+            except (OverflowError, OSError, ValueError):
+                raise ApprovalReadError("approval_creation_time_invalid") from None
         return (
             ApprovalInstanceDetail(
-                instance_code, approval_code, data["status"], data["reverted"], open_id, safe
+                instance_code,
+                approval_code,
+                data["status"],
+                data["reverted"],
+                open_id,
+                safe,
+                start_time,
             ),
             serial,
         )

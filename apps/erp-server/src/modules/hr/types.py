@@ -1,6 +1,9 @@
-"""HR 公开命令：明确 ID、版本及请求键，不按姓名推断任职。"""
+"""HR 公开命令及只读投影类型；任职只接受明确 ID、版本与请求键。"""
 
 from dataclasses import dataclass
+
+# Stable schema of the people_projection service for cross-module consumers.
+from .schemas import PersonnelDirectoryEntry as PersonnelDirectoryEntry
 
 
 @dataclass(frozen=True)

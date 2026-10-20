@@ -285,7 +285,7 @@ def test_upgrade_from_each_existing_branch_keeps_project_permissions_and_source_
             .objects.filter(permissions=assignment_permission)
             .exists()
         )
-        assert len(BUSINESS_CATALOG) == 114
+        assert len(BUSINESS_CATALOG) == len(EXPECTED_BUSINESS_CODES)
         assert set(BUSINESS_CATALOG) == EXPECTED_BUSINESS_CODES
         assert {
             code for code, row in BUSINESS_CATALOG.items() if row.integration_status == "pending"

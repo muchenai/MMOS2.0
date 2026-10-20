@@ -4,6 +4,11 @@ from django.db.models import Q
 
 
 class Person(models.Model):
+    class ProbationStatus(models.TextChoices):
+        UNKNOWN = "UNKNOWN", "未确认"
+        PROBATION = "PROBATION", "试用期"
+        REGULAR = "REGULAR", "已转正"
+
     class EmploymentStatus(models.TextChoices):
         EMPLOYED = "EMPLOYED", "在职"
         LEAVING = "LEAVING", "离职中"
@@ -45,6 +50,9 @@ class Person(models.Model):
     employment_status = models.CharField(
         max_length=16, choices=EmploymentStatus.choices, null=True, blank=True, default=None
     )
+    probation_status = models.CharField(
+        max_length=16, choices=ProbationStatus.choices, default=ProbationStatus.UNKNOWN
+    )
     work_location = models.CharField(max_length=128, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -59,6 +67,10 @@ class Person(models.Model):
             ("set_person_status", "启停人员"),
         ]
         constraints = [
+            models.CheckConstraint(
+                condition=Q(probation_status__in=["UNKNOWN", "PROBATION", "REGULAR"]),
+                name="person_probation_status_allowed",
+            ),
             models.CheckConstraint(
                 condition=(
                     Q(employment_status__in=["EMPLOYED", "LEAVING", "LEFT"])

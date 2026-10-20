@@ -38,6 +38,8 @@ type Row = {
   departmentName?: string | null;
   companyName?: string | null;
   employmentStatus?: Schema["PersonOut"]["employment_status"];
+  probationStatus?: Schema["PersonDetail"]["probation_status"];
+  conversionDate?: string | null;
   prefix?: string | null;
   identity?: LinkPerson;
 };
@@ -171,6 +173,8 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
             departmentName: row.current_department?.name,
             companyName: row.current_company?.name,
             employmentStatus: row.employment_status,
+            probationStatus: row.probation_status,
+            conversionDate: row.conversion_date,
             identity: identities?.items.find(identity => identity.person_id === row.person_id),
           })),
         };
@@ -352,6 +356,8 @@ function LoadedMasterDataPage({
             ? [
                 { title: "部门", dataIndex: "departmentName", render: (value: string | null | undefined) => value ?? "未分配" },
                 { title: "公司", dataIndex: "companyName", render: (value: string | null | undefined) => value ?? "未确认" },
+                { title: "试用阶段", dataIndex: "probationStatus", render: (value: Row["probationStatus"]) => <EnumTag domain="probation" value={value ?? 'UNKNOWN'} /> },
+                { title: "转正日期", dataIndex: "conversionDate", render: (value: string | null | undefined) => value ?? '—' },
                 { title: "公司职位", dataIndex: "positionName", render: (value: string | null | undefined) => value ?? "未分配" },
                 { title: "在职状态", dataIndex: "employmentStatus", render: (value: Row["employmentStatus"]) => value ? <EnumTag domain="employment" value={value} /> : "待确认" },
               ]

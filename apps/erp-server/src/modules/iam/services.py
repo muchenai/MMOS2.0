@@ -77,6 +77,7 @@ from .use_cases.directory_accounts import (  # noqa: F401
     sync_directory_accounts,
 )
 from .use_cases.display_names import attach_user_names, user_display_names  # noqa: F401
+from .use_cases.hr_approval_authorities import configure_hr_approval_authority  # noqa: F401
 from .use_cases.hr_roles import initialize_hr_roles  # noqa: F401
 from .use_cases.integration_authorization import (
     interactive_login_forbidden,

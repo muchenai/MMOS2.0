@@ -46,7 +46,7 @@ const project: Project = {
 };
 const person: Schema["PersonOut"] = {
   person_id: 1, employee_no: "E1", name: "员工", status: "ACTIVE", person_type: "INTERNAL",
-  organization_id: null, position_id: null, position_name: null, employment_status: null, manager_id: null,
+  organization_id: null, position_id: null, position_name: null, employment_status: null, probation_status: "UNKNOWN", manager_id: null,
 };
 const department: Schema["OrganizationOut"] = { organization_id: 1, organization_code: "D1", organization_name: "部门甲", organization_type: "DEPARTMENT", parent_id: 10, status: "ACTIVE", company_id: 10, company_name: "重庆沐晨人工智能科技有限公司", version: 0 };
 const position: Schema["PositionOut"] = { position_id: 1, position_code: "P1", position_name: "职位甲", position_type: "STAFF", organization_id: null, status: "ACTIVE", company_id: 10, company_name: "重庆沐晨人工智能科技有限公司", version: 0 };
@@ -71,6 +71,13 @@ it("keeps project detail readable when history is forbidden", async () => {
   expect(await screen.findByRole("heading", { name: "合成项目" })).toBeInTheDocument();
   expect(screen.queryByText("状态流转")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "改派 PM" })).not.toBeInTheDocument();
+});
+
+it('allows a configure-only operator to open the HR execution page by direct URL', async () => {
+  mount(page('/directory-sync', { 'integration.configure_hr_approvals': true }));
+  expect(await screen.findByRole('tab', { name: '人事审批自动生效' })).toHaveAttribute('aria-selected', 'true');
+  expect(await screen.findByText('暂无可配置的 HR 审批公司')).toBeInTheDocument();
+  expect(get.mock.calls.some(([path]) => path.endsWith('/configs') || path.includes('/directory/'))).toBe(false);
 });
 it("renders allowed history without an application snapshot", () => {
   mount(<ProjectHistory history={{ application: null, statuses: [], operations: [] }} />);

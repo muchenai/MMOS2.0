@@ -50,6 +50,17 @@ def upstream(request):
     return request.getfixturevalue("preview_upstream")
 
 
+def assert_owned_test_database():
+    """Use the Pytest-owned database; the standalone runner has stricter guards."""
+    assert os.environ.get("DJANGO_SETTINGS_MODULE") == "erp_server.settings.test"
+    assert connection.pg_version // 10000 == 18
+    assert connection.settings_dict["HOST"] == "127.0.0.1"
+    assert connection.settings_dict["NAME"].startswith("test_mmos_granular_")
+    port = int(connection.settings_dict["PORT"])
+    assert 1024 <= port <= 65535
+    return port
+
+
 def fingerprint_models():
     """Include through tables and complete rows, not just counts or selected columns."""
     allowed = {
@@ -132,10 +143,7 @@ def existing_business_evidence(case):
 def test_pg18_http_preview_confirm_refresh_preserves_all_business_rows(
     case, upstream, settings, monkeypatch
 ):
-    assert connection.pg_version // 10000 == 18
-    assert connection.settings_dict["HOST"] == "127.0.0.1"
-    assert str(connection.settings_dict["PORT"]) == "55445"
-    assert connection.settings_dict["NAME"].startswith("test_mmos_granular_")
+    assert_owned_test_database()
     settings.SESSION_COOKIE_SECURE = False
     settings.FEISHU_APPROVAL_APP_PROFILE = "hr"
     for code in (
@@ -259,9 +267,7 @@ def test_pg18_http_preview_confirm_refresh_preserves_all_business_rows(
 
 @pytest.mark.django_db(transaction=True)
 def test_forward_upgrade_preserves_mapping_and_grants():
-    assert connection.settings_dict["HOST"] == "127.0.0.1"
-    assert str(connection.settings_dict["PORT"]) == "55445"
-    assert connection.settings_dict["NAME"].startswith("test_mmos_granular_")
+    assert_owned_test_database()
     executor = MigrationExecutor(connection)
     latest = executor.loader.graph.leaf_nodes()
     old_target = [(app, name) for app, name in latest if app != "integration"] + [
@@ -326,9 +332,7 @@ def test_forward_upgrade_preserves_mapping_and_grants():
 
 @pytest.mark.django_db(transaction=True)
 def test_empty_database_migrates_entire_graph_without_default_grants():
-    assert connection.settings_dict["HOST"] == "127.0.0.1"
-    assert str(connection.settings_dict["PORT"]) == "55445"
-    assert connection.settings_dict["NAME"].startswith("test_mmos_granular_")
+    port = assert_owned_test_database()
     # A fresh owned database avoids assuming every historical migration supports
     # full reversal. The child runs the whole graph with ordinary manage.py.
     database = "mmos_person_link_acceptance_" + uuid4().hex[:12]
@@ -348,7 +352,7 @@ def test_empty_database_migrates_entire_graph_without_default_grants():
         with (
             psycopg.connect(
                 host="127.0.0.1",
-                port=55445,
+                port=port,
                 dbname=database,
                 user=connection.settings_dict["USER"],
                 password=connection.settings_dict["PASSWORD"],

@@ -24,13 +24,20 @@ def authority_for(event):
     from modules.iam.services import require_integration_operation
 
     config = event.config
+    api_confirmed = event.transport == "API_CONFIRMED"
+    if api_confirmed:
+        from .approval_execution_policy import execution_event_authorized
+
+        execution_event_authorized(event)
     if (
         not settings.FEISHU_APPROVAL_PROCESSING_ENABLED
         or event.status == "OBSERVED"
         or event.transport == "SDK_WEBSOCKET"
         or config is None
-        or not config.approval_enabled
-        or config.authority_mode != "ERP"
+        or not api_confirmed
+        and not config.approval_enabled
+        or not api_confirmed
+        and config.authority_mode != "ERP"
         or config.version != event.config_version
         or config.tenant_id != event.tenant_id
         or config.app_id != event.app_id
@@ -40,16 +47,17 @@ def authority_for(event):
     mapping = next((m for m in MAPPINGS.values() if m.approval_code == event.approval_code), None)
     if mapping is None:
         raise ApprovalSubjectError("approval_mapping_required")
-    grants = list(
-        IntegrationAuthorityGrant.objects.filter(
-            app_id=event.app_id,
-            tenant_key=config.tenant.tenant_key,
-            company_id=config.company_id,
-            operation=mapping.approval_type,
-            is_active=True,
-            valid_until__gt=timezone.now(),
-        )[:2]
+    query = IntegrationAuthorityGrant.objects.filter(
+        app_id=event.app_id,
+        tenant_key=config.tenant.tenant_key,
+        company_id=config.company_id,
+        operation=mapping.approval_type,
+        is_active=True,
+        valid_until__gt=timezone.now(),
     )
+    if api_confirmed:
+        query = query.filter(principal_id=event.execution_job.policy.principal_id)
+    grants = list(query[:2])
     if len(grants) != 1:
         raise PermissionDenied
     grant = grants[0]
@@ -68,6 +76,18 @@ def read_approval(event):
     detail = FeishuApprovalClient(app_id=event.app_id).fetch_instance(
         event.instance_code, event.approval_code
     )
+    if event.transport == "API_CONFIRMED":
+        # The second read is an independent execution boundary, including the cutoff.
+        from .approval_execution_policy import execution_event_authorized
+
+        execution_event_authorized(event)
+        if (
+            detail.start_time is None
+            or detail.start_time != event.approval_created_at
+            or detail.start_time < event.execution_job.policy.started_at
+            or detail.start_time > timezone.now()
+        ):
+            raise ApprovalReadError("approval_creation_time_invalid")
     if detail.actionable and event.approval_status in {
         "REVERTED",
         "CANCELED",

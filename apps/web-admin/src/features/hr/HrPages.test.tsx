@@ -7,15 +7,15 @@ import { EMPTY_CAPABILITIES, PERMISSIONS_CHANGED_EVENT } from '../projects/permi
 import type { Capabilities, Schema } from '../projects/api';
 import { buildNavigation } from '../../app/navigation';
 
-const { get } = vi.hoisted(() => ({ get: vi.fn() }));
-vi.mock('../../shared/api/client', () => ({ erpApi: { GET: get } }));
+const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
+vi.mock('../../shared/api/client', () => ({ erpApi: { GET: get, POST: post } }));
 const ok = (data: unknown) => ({ data, response: new Response() });
-const approval: Schema['ApprovalDisplayEntry'] = { instance_code: 'instance-A', latest_event_id: 1, serial_number: null, approval_type: 'POSITION_TRANSFER', person_id: null, employee_no: null, person_name: null, feishu_status: 'PENDING', erp_status: 'OBSERVED', metadata_status: 'NOT_READ', metadata_error_code: '', occurred_at: null, received_at: '2026-10-13T00:00:00Z', effective_at: null, personnel_change_ids: [], read_only: true };
-const person: Schema['PersonDetail'] = { person_id: 7, name: '合成员工', employee_no: 'E007', status: 'ACTIVE', employment_status: 'EMPLOYED', employment_type: '', job_level: '', hire_date: null, created_at: '2026-10-13T00:00:00Z', person_type: 'EMPLOYEE', organization_id: null, position_id: null, position_name: null, manager_id: null, current_company: null, current_department: null, current_position: null, assignment_version: 0, assignment_status: 'NO_CURRENT_ASSIGNMENT', assignment_issue: null };
+const approval: Schema['ApprovalDisplayEntry'] = { instance_code: 'instance-A', latest_event_id: 1, serial_number: null, approval_type: 'POSITION_TRANSFER', person_id: null, employee_no: null, person_name: null, feishu_status: 'PENDING', erp_status: 'OBSERVED', metadata_status: 'NOT_READ', metadata_error_code: '', occurred_at: null, received_at: '2026-10-13T00:00:00Z', effective_at: null, personnel_change_ids: [], read_only: true, can_retry_execution: false };
+const person: Schema['PersonDetail'] = { person_id: 7, name: '合成员工', employee_no: 'E007', status: 'ACTIVE', employment_status: 'EMPLOYED', probation_status: 'UNKNOWN', employment_type: '', job_level: '', hire_date: null, conversion_date: null, created_at: '2026-10-13T00:00:00Z', person_type: 'EMPLOYEE', organization_id: null, position_id: null, position_name: null, manager_id: null, current_company: null, current_department: null, current_position: null, assignment_version: 0, assignment_status: 'NO_CURRENT_ASSIGNMENT', assignment_issue: null };
 const linkState: Schema['PersonLinkStateOut'] = { state: 'UNLINKED', verified_at: null, reason: '尚未关联', technical: null };
 const identity: Schema['PersonLinkPersonOut'] = { person, person_id: 7, name: person.name, employee_no: person.employee_no, company_id: null, links: { login: linkState, hr: linkState }, login_access: 'NOT_PROVISIONED', can_preview: false, can_confirm: false };
 const change: Schema['PersonnelChangeEntry'] = { id: 9, person_id: 7, employee_no: 'E007', person_name: '合成员工', change_type: 'ASSIGNMENT', status: 'APPLIED', source_instance_code: null, effective_at: null, applied_at: '2026-10-13T00:00:00Z', created_at: '2026-10-13T00:00:00Z', result_version: 1 };
-const summary: Schema['PersonnelChangeSummary'] = { company_id: null, company_name: null, department_id: null, department_name: null, position_id: null, position_name: null, manager_id: null, manager_name: null, employment_status: null, conversion_date: null };
+const summary: Schema['PersonnelChangeSummary'] = { company_id: null, company_name: null, department_id: null, department_name: null, position_id: null, position_name: null, manager_id: null, manager_name: null, employment_status: null, probation_status: null, conversion_date: null };
 const capabilities: Capabilities = { ...EMPTY_CAPABILITIES, operations: { 'hr.view_people': true, 'hr.view_assignment_history': true, 'integration.view_approval_events': true, 'integration.view_sync': true } };
 const navigate = vi.fn();
 function page(path: string, caps: Capabilities = capabilities) { return render(<AppProviders><BusinessPages path={path} capabilities={caps} navigate={navigate} userId={1} /></AppProviders>); }
@@ -151,4 +151,59 @@ it('returns an approval detail to the category identified by its real type', asy
   await screen.findByRole('heading', { name: '事件时间线' });
   fireEvent.click(screen.getByRole('button', { name: '返回审批列表' }));
   expect(navigate).toHaveBeenCalledWith('/hr-approvals/transfer');
+});
+
+it('distinguishes future execution and cutoff states from receipt handling', async () => {
+  get.mockResolvedValue(ok({ ...approval, erp_status: 'BEFORE_CUTOFF', target: {}, timeline: [], execution_error: '审批发起早于启用起点', can_retry_execution: false, unprocessed_reason: null }));
+  page('/hr-approvals/instance-A');
+  expect(await screen.findByText('启用前审批')).toBeInTheDocument();
+  expect(screen.getByText('审批发起早于启用起点')).toBeInTheDocument();
+});
+
+it('shows independent probation status without assuming existing employees are on trial', async () => {
+  page('/people/7');
+  await screen.findByRole('heading', { name: '基础资料' });
+  expect(screen.getByText('试用阶段')).toBeInTheDocument();
+  expect(screen.getAllByText('未确认').length).toBeGreaterThan(0);
+  expect(screen.getByText('转正日期')).toBeInTheDocument();
+  expect(screen.queryByText('试用期')).not.toBeInTheDocument();
+});
+
+it('rechecks executable approvals once and preserves safe evidence on an upstream failure', async () => {
+  get.mockResolvedValue(ok({ ...approval, erp_status: 'REVIEW_REQUIRED', target: {}, timeline: [], can_retry_execution: true, execution_error: '生效日期需要人工核实', execution_before: { department_name: '原部门' }, execution_after: { department_name: '新部门' } }));
+  post.mockResolvedValue({ error: { detail: '飞书读取失败，请稍后重新核验' }, response: new Response('', { status: 502 }) });
+  page('/hr-approvals/instance-A', { ...capabilities, operations: { ...capabilities.operations, 'integration.configure_hr_approvals': true } });
+  fireEvent.click(await screen.findByRole('button', { name: '重新核验' }));
+  await screen.findByText('飞书读取失败，请稍后重新核验');
+  expect(screen.getByText('原部门')).toBeInTheDocument();
+  expect(screen.getByText('新部门')).toBeInTheDocument();
+  expect(post).toHaveBeenCalledExactlyOnceWith('/api/v1/integrations/feishu/approval-execution/instances/{instance_code}/retry', expect.objectContaining({ params: { path: { instance_code: 'instance-A' } }, body: { idempotency_key: expect.any(String) } }));
+});
+
+it('does not restore approval details when a pending recheck succeeds after a permission denial', async () => {
+  const row = { ...approval, erp_status: 'REVIEW_REQUIRED', target: {}, timeline: [], can_retry_execution: true };
+  get.mockResolvedValue(ok(row));
+  let finish: (value: unknown) => void = () => {};
+  post.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+  page('/hr-approvals/instance-A', { ...capabilities, operations: { ...capabilities.operations, 'integration.configure_hr_approvals': true } });
+  const retry = await screen.findByRole('button', { name: '重新核验' });
+  fireEvent.click(retry); fireEvent.click(retry);
+  expect(post).toHaveBeenCalledTimes(1);
+  get.mockResolvedValue({ error: { detail: 'revoked' }, response: new Response('', { status: 403 }) });
+  act(() => window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)));
+  await screen.findByText(/已清除页面资料/);
+  const reads = get.mock.calls.length;
+  get.mockResolvedValue(ok(row));
+  await act(async () => finish(ok({ job_id: 1, state: 'PENDING' })));
+  expect(screen.queryByRole('heading', { name: '事件时间线' })).not.toBeInTheDocument();
+  expect(get).toHaveBeenCalledTimes(reads);
+});
+
+it('keeps raw receipt handling distinct from actual HR application', async () => {
+  get.mockResolvedValue(ok({ ...approval, erp_status: 'PROCESSED', target: {}, timeline: [{ id: 1, event_version: 1, erp_status: 'OBSERVED', feishu_status: 'APPROVED', transport: 'SDK_WEBSOCKET', occurred_at: null, received_at: approval.received_at }], can_retry_execution: false }));
+  page('/hr-approvals/instance-A');
+  expect(await screen.findByText('事件处理完成不代表人员异动已生效，请以真实异动结果为准。')).toBeInTheDocument();
+  expect(screen.getByRole('cell', { name: '仅观察' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '重新核验' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /同意|驳回/ })).not.toBeInTheDocument();
 });

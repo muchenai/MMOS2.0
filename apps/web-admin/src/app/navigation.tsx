@@ -56,7 +56,7 @@ export function buildNavigation({
   if (canReadApprovals(capabilities)) hrItems.push({ key: '/hr-approvals', label: '人事审批', children: approvalSections.map(section => ({ key: section.path, label: section.label })) });
   if (canReadChanges(capabilities)) hrItems.push({ key: '/personnel-changes', label: '人事异动' });
   if (can("organization.view_departments") || can("organization.view_positions")) organizationItems.push({ key: "/organization", label: "组织与职位维护" });
-  if (can('integration.view_sync')) hrItems.push({ key: "/directory-sync", label: "飞书同步中心" });
+  if (can('integration.view_sync') || can('integration.configure_hr_approvals')) hrItems.push({ key: "/directory-sync", label: "飞书同步中心" });
 
   if (canReadAudit) {
     systemItems.push({ key: "/audit", label: "安全审计" });

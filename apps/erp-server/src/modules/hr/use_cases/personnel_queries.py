@@ -126,6 +126,7 @@ def _summary(assignment=None):
             "manager_id",
             "manager_name",
             "employment_status",
+            "probation_status",
             "conversion_date",
         ]
     }
@@ -170,8 +171,22 @@ def personnel_change_detail(actor, change_id):
     if lifecycle:
         before["employment_status"] = lifecycle.before_employment_status
         after["employment_status"] = lifecycle.after_employment_status
+        if (
+            isinstance(lifecycle.details, dict)
+            and lifecycle.details.get("probation_snapshot_version") == 1
+        ):
+            for label, summary in (("before", before), ("after", after)):
+                snapshot = lifecycle.details.get(label)
+                value = snapshot.get("probation_status") if isinstance(snapshot, dict) else None
+                if value in Person.ProbationStatus.values:
+                    summary["probation_status"] = value
     conversion = ProbationConversion.objects.filter(
-        change=change, person_id=change.person_id
+        change=change,
+        person_id=change.person_id,
+        change__applied_at__isnull=False,
+        change__status__in=["APPLIED", "COMPENSATION_REQUIRED"],
+        status="APPLIED",
+        conversion_date__isnull=False,
     ).first()
     if conversion:
         after["conversion_date"] = conversion.conversion_date

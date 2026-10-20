@@ -6,7 +6,7 @@ from ninja import Schema
 from pydantic import Field, StrictInt, StringConstraints, field_validator
 
 from erp_server.business import StrictSchema
-from modules.hr.schemas import PersonnelDirectoryEntry
+from modules.hr.types import PersonnelDirectoryEntry
 
 Profile = Literal["login", "hr"]
 LinkState = Literal["UNLINKED", "LINKED", "REVIEW_REQUIRED", "CONFIG_UNAVAILABLE"]

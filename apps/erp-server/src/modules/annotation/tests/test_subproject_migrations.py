@@ -58,6 +58,9 @@ def test_upgrade_preserves_historical_type_parent_and_permission_ids():
     executor = MigrationExecutor(connection)
     leaves = executor.loader.graph.leaf_nodes()
     old = [
+        # Roll back the independent HR branch as well: the historical Person
+        # model cannot populate the newer non-null probation_status column.
+        ("hr", "0019_approval_transfer_guard"),
         ("annotation", "0050_project_name_unique"),
         (
             "annotation",

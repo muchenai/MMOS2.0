@@ -14,6 +14,15 @@ describe("business value presentation", () => {
     expect(enumPresentation('directoryBatch', 'SUCCEEDED')).toMatchObject({ label: '全部成功', tone: 'success' });
     expect(enumPresentation('directoryBatch', 'PARTIAL_FAILED')).toMatchObject({ label: '部分失败', tone: 'error' });
   });
+  it('keeps HR cutoff, pending approval and unverified probation distinct from successful application', () => {
+    expect(enumPresentation('hrExecution', 'BEFORE_CUTOFF')).toEqual({ label: '启用前审批', tone: 'neutral' });
+    expect(enumPresentation('hrExecution', 'PENDING_APPROVAL')).toEqual({ label: '待审批通过', tone: 'attention' });
+    expect(enumPresentation('hrExecution', 'PROCESSED')).toEqual({ label: '事件处理完成', tone: 'processing' });
+    expect(enumPresentation('hrExecution', 'APPLIED')).toEqual({ label: '已生效', tone: 'success' });
+    expect(enumPresentation('probation', 'UNKNOWN')).toEqual({ label: '未确认', tone: 'neutral' });
+    expect(enumPresentation('probation', 'PROBATION')).toEqual({ label: '试用期', tone: 'attention' });
+    expect(enumPresentation('probation', 'REGULAR')).toEqual({ label: '已转正', tone: 'success' });
+  });
   it("labels scoped read permissions without claiming full access", () => {
     render(<EnumTag domain="permissionScope" value="restricted" />);
     expect(screen.getByText("限定部门 / 人员范围")).toBeInTheDocument();

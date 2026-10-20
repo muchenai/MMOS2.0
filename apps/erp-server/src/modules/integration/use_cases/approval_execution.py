@@ -1,0 +1,537 @@
+"""Current official reads produce new evidence; immutable SDK receipts never execute."""
+
+from datetime import datetime, timedelta
+from time import monotonic
+from uuid import uuid4
+
+from django.conf import settings
+from django.core.exceptions import PermissionDenied
+from django.db import transaction
+from django.db.models import Max, Q
+from django.utils import timezone
+
+from modules.organization.services import lock_structure_mutation
+
+from ..feishu.approval_client import ApprovalReadError, FeishuApprovalClient
+from ..feishu.approval_field_mapping import MAPPINGS
+from ..feishu.apps import approval_app
+from ..feishu.oauth_client import FeishuError
+from ..models import (
+    ApprovalExecutionCommand,
+    ApprovalExecutionJob,
+    ApprovalExecutionPolicy,
+    IntegrationInboxEvent,
+)
+from .approval_inbox import PROVIDER, scoped_digest
+
+MAX_ATTEMPTS = 4
+LEASE_SECONDS = 120
+POLL_SECONDS = 300
+
+
+def _runtime_enabled():
+    return bool(
+        getattr(settings, "FEISHU_APPROVAL_EXECUTION_ENABLED", False)
+        and settings.FEISHU_APPROVAL_PROCESSING_ENABLED
+        and settings.FEISHU_APPROVAL_APP_PROFILE == "hr"
+    )
+
+
+def _active(policy):
+    return bool(
+        _runtime_enabled()
+        and policy.enabled
+        and policy.started_at
+        and policy.principal_id
+        and policy.valid_until
+        and policy.valid_until > timezone.now()
+        and policy.config.app_id == approval_app().app_id
+        and policy.config.read_enabled
+        and policy.config.tenant.status == "ACTIVE"
+    )
+
+
+def _mapping(code):
+    return next((m for m in MAPPINGS.values() if m.approval_code == code), None)
+
+
+def _bounds(limit):
+    if type(limit) is not int or not 1 <= limit <= 100:
+        raise ValueError("Invalid approval execution bounds")
+
+
+def _enqueue(job_id):
+    from ..tasks import execute_approval_execution_job_task
+
+    if not _runtime_enabled():
+        return
+    with transaction.atomic():
+        job = (
+            ApprovalExecutionJob.objects.select_for_update()
+            .select_related("policy__config__tenant")
+            .get(pk=job_id)
+        )
+        now = timezone.now()
+        if (
+            not _active(job.policy)
+            or job.enqueue_attempts >= MAX_ATTEMPTS
+            or job.round_attempt_count >= MAX_ATTEMPTS
+            or job.state not in {"PENDING", "FAILED", "WAITING", "PENDING_APPROVAL", "APPLIED"}
+            or job.lease_until
+            and job.lease_until > now
+            or job.next_attempt_at
+            and job.next_attempt_at > now
+            or job.state != "PENDING"
+            and job.next_attempt_at is None
+        ):
+            return
+        job.enqueue_attempts += 1
+        job.save(update_fields=["enqueue_attempts", "updated_at"])
+    try:
+        execute_approval_execution_job_task.delay(job_id)
+    except Exception:
+        # Broker errors may include connection secrets. Store only a fixed code.
+        with transaction.atomic():
+            current = ApprovalExecutionJob.objects.select_for_update().get(pk=job_id)
+            # A publish timeout may follow actual delivery. Never overwrite a worker's result.
+            if (
+                current.state != job.state
+                or current.attempt_count != job.attempt_count
+                or current.enqueue_attempts != job.enqueue_attempts
+            ):
+                return
+            current.error_code = "approval_execution_queue_unavailable"
+            if current.enqueue_attempts >= MAX_ATTEMPTS:
+                current.state, current.next_attempt_at = "FAILED", None
+            current.save(update_fields=["state", "next_attempt_at", "error_code", "updated_at"])
+
+
+def enqueue_approval_execution_job(job_id):
+    """Public queue boundary; retry services must first reset the persisted job."""
+    return _enqueue(job_id)
+
+
+def queue_approval_execution_observation(event_id):
+    if not _runtime_enabled():
+        return None
+    with transaction.atomic():
+        event = IntegrationInboxEvent.objects.select_for_update().get(pk=event_id)
+        if (
+            event.provider != PROVIDER
+            or event.transport != "SDK_WEBSOCKET"
+            or event.status != "OBSERVED"
+        ):
+            return None
+        policy = (
+            ApprovalExecutionPolicy.objects.select_for_update()
+            .select_related("config__tenant")
+            .filter(config_id=event.config_id)
+            .first()
+        )
+        mapping = _mapping(event.approval_code)
+        if (
+            not policy
+            or not _active(policy)
+            or not mapping
+            or mapping.approval_type not in policy.enabled_types
+            or event.created_at < policy.started_at
+        ):
+            return None
+        if (event.app_id, event.tenant_id) != (policy.config.app_id, policy.config.tenant_id):
+            return None
+        job, created = ApprovalExecutionJob.objects.get_or_create(
+            policy=policy,
+            instance_code=event.instance_code,
+            defaults=dict(
+                config=policy.config, approval_code=event.approval_code, observation=event
+            ),
+        )
+        if job.approval_code != event.approval_code or job.state == "BEFORE_CUTOFF":
+            return None
+        if not created and job.state != "RUNNING":
+            job.observation = event
+            job.state, job.round_attempt_count, job.enqueue_attempts = "PENDING", 0, 0
+            job.next_attempt_at = None
+            job.save(
+                update_fields=[
+                    "observation",
+                    "state",
+                    "round_attempt_count",
+                    "enqueue_attempts",
+                    "next_attempt_at",
+                    "updated_at",
+                ]
+            )
+        transaction.on_commit(lambda: _enqueue(job.pk), robust=True)
+        return job
+
+
+@transaction.atomic
+def _claim(job_id):
+    job = (
+        ApprovalExecutionJob.objects.select_for_update()
+        .select_related("policy__config__tenant", "config__tenant")
+        .get(pk=job_id)
+    )
+    now = timezone.now()
+    mapping = _mapping(job.approval_code)
+    if (
+        not _active(job.policy)
+        or not mapping
+        or mapping.approval_type not in job.policy.enabled_types
+        or job.config_id != job.policy.config_id
+    ):
+        return None
+    if job.state in {"BEFORE_CUTOFF", "REVIEW_REQUIRED", "COMPENSATION_REQUIRED", "CANCELED"}:
+        return None
+    if job.lease_until and job.lease_until > now:
+        return None
+    if job.next_attempt_at and job.next_attempt_at > now or job.round_attempt_count >= MAX_ATTEMPTS:
+        return None
+    if job.state == "FAILED" and not job.next_attempt_at:
+        return None
+    job.state, job.fence, job.lease_until = (
+        "RUNNING",
+        uuid4(),
+        now + timedelta(seconds=LEASE_SECONDS),
+    )
+    job.attempt_count += 1
+    job.round_attempt_count += 1
+    job.error_code, job.next_attempt_at = "", None
+    job.save()
+    return job
+
+
+def _current(job):
+    current = (
+        ApprovalExecutionJob.objects.select_for_update()
+        .select_related("policy__config__tenant", "config__tenant")
+        .get(pk=job.pk)
+    )
+    if (
+        current.state != "RUNNING"
+        or current.fence != job.fence
+        or not current.lease_until
+        or current.lease_until <= timezone.now()
+    ):
+        return None
+    if current.policy.version != job.policy.version or not _active(current.policy):
+        return None
+    return current
+
+
+def _finish(job, state, error="", *, retry=False):
+    with transaction.atomic():
+        current = _current(job)
+        if current is None:
+            return
+        current.state, current.error_code = state, error
+        # The completed-round boundary also consumes explicit manual retry intent.
+        # Transient attempts in the same round retain it until success or exhaustion.
+        if not retry or current.round_attempt_count >= MAX_ATTEMPTS:
+            current.last_checked_at = timezone.now()
+        current.next_attempt_at = (
+            timezone.now() + timedelta(seconds=30 * current.round_attempt_count)
+            if retry and current.round_attempt_count < MAX_ATTEMPTS
+            else None
+        )
+        if state in {"PENDING_APPROVAL", "WAITING", "APPLIED"}:
+            current.round_attempt_count = current.enqueue_attempts = 0
+            next_poll = timezone.now() + timedelta(seconds=POLL_SECONDS)
+            current.next_attempt_at = (
+                min(next_poll, current.effective_at)
+                if state == "WAITING"
+                and current.effective_at
+                and current.effective_at > timezone.now()
+                else next_poll
+            )
+        current.lease_until, current.fence = None, None
+        current.save()
+
+
+def _confirm(job, detail):
+    from .approval_execution_policy import _digest
+
+    with transaction.atomic():
+        current = _current(job)
+        if current is None:
+            return None
+        if current.source_created_at and detail.start_time != current.source_created_at:
+            return "approval_creation_time_changed"
+        commands = ApprovalExecutionCommand.objects.filter(
+            policy_id=current.policy_id,
+            result__job_id=current.pk,
+            result__state="PENDING",
+            request_digest=_digest({"retry": current.instance_code}),
+        )
+        if current.last_checked_at:
+            commands = commands.filter(created_at__gt=current.last_checked_at)
+        retry_command = commands.order_by("-created_at", "-pk").first()
+        current.source_created_at = detail.start_time
+        current.remote_status = "REVERTED" if detail.reverted else detail.status
+        if detail.start_time is None:
+            current.save()
+            return "approval_creation_time_required"
+        if detail.start_time < current.policy.started_at:
+            current.save()
+            return "approval_before_activation"
+        if detail.start_time > timezone.now():
+            current.save()
+            return "approval_creation_time_invalid"
+        # Different fences always receive different receipts. SDK payloads are untouched.
+        correlation = scoped_digest(
+            current.config.app_id, current.config.tenant.tenant_key, current.instance_code
+        )
+        latest = (
+            IntegrationInboxEvent.objects.filter(provider=PROVIDER, correlation_key=correlation)
+            .exclude(status="OBSERVED")
+            .aggregate(value=Max("event_version"))["value"]
+            or 0
+        )
+        version = max(int(timezone.now().timestamp() * 1000), latest + 1)
+        key = scoped_digest("api-confirmed", current.pk, str(current.fence))
+        event = IntegrationInboxEvent.objects.create(
+            config=current.config,
+            config_version=current.config.version,
+            app_id=current.config.app_id,
+            tenant=current.config.tenant,
+            provider=PROVIDER,
+            transport="API_CONFIRMED",
+            status="RECEIVED",
+            event_id=f"feishu-api-confirmed:{key}",
+            event_key=key,
+            external_event_id=str(current.fence),
+            instance_code=current.instance_code,
+            approval_code=current.approval_code,
+            approval_status=current.remote_status,
+            event_type="approval_instance",
+            correlation_key=correlation,
+            event_version=version,
+            payload_hash=scoped_digest(key, current.remote_status, detail.start_time.isoformat()),
+            occurred_at=timezone.now(),
+            verified_at=timezone.now(),
+            execution_job=current,
+            execution_policy_version=current.policy.version,
+            approval_created_at=detail.start_time,
+            details={"execution_retry_command_id": retry_command.pk} if retry_command else {},
+        )
+        current.confirmed_event = event
+        current.save()
+        return event
+
+
+@transaction.atomic
+def _hold_failed_confirmation(job, event):
+    from modules.hr import services as hr
+
+    lock_structure_mutation()
+    current = _current(job)
+    if current is None:
+        return
+    if event.next_attempt_at and current.round_attempt_count < MAX_ATTEMPTS:
+        return
+    if event.status == "FAILED" and event.next_attempt_at:
+        # The job owns retries; an exhausted job must not leave a retryable receipt.
+        IntegrationInboxEvent.objects.filter(pk=event.pk).update(next_attempt_at=None)
+    hr.hold_unprocessable_approval_change(event.pk)
+
+
+def execute_approval_execution_job(job_id):
+    from .approval_processing import process_approval_inbox_event
+
+    if not _runtime_enabled():
+        return
+    job = _claim(job_id)
+    if job is None:
+        return
+    try:
+        detail = FeishuApprovalClient(app_id=job.config.app_id).fetch_instance(
+            job.instance_code, job.approval_code
+        )
+        confirmed = _confirm(job, detail)
+        if confirmed is None:
+            return
+        if isinstance(confirmed, str):
+            _finish(
+                job,
+                "BEFORE_CUTOFF" if confirmed == "approval_before_activation" else "REVIEW_REQUIRED",
+                confirmed,
+            )
+            return
+        change = process_approval_inbox_event(confirmed.pk)
+        confirmed.refresh_from_db()
+        if confirmed.status != "PROCESSED":
+            _hold_failed_confirmation(job, confirmed)
+            _finish(
+                job,
+                "FAILED" if confirmed.status == "FAILED" else "REVIEW_REQUIRED",
+                confirmed.error_code or "approval_execution_unconfirmed",
+                retry=bool(confirmed.next_attempt_at),
+            )
+            return
+        state = (
+            change.status
+            if change
+            else ("PENDING_APPROVAL" if detail.status == "PENDING" else "CANCELED")
+        )
+        state = "REVIEW_REQUIRED" if state == "CONFLICT" else state
+        if change:
+            ApprovalExecutionJob.objects.filter(pk=job.pk, fence=job.fence, state="RUNNING").update(
+                effective_at=change.effective_at
+            )
+        _finish(job, state, change.error_code if change else "")
+    except ApprovalReadError as exc:
+        _finish(
+            job, "FAILED" if exc.retryable else "REVIEW_REQUIRED", exc.code, retry=exc.retryable
+        )
+    except (PermissionDenied, FeishuError):
+        _finish(job, "REVIEW_REQUIRED", "approval_authority_denied")
+    except Exception:
+        # Persist failures without exception payloads. Recovery is explicitly finite.
+        _finish(job, "FAILED", "approval_execution_failed", retry=True)
+
+
+def recover_approval_execution_jobs(limit=100):
+    _bounds(limit)
+    if not _runtime_enabled():
+        return 0
+    now = timezone.now()
+    query = ApprovalExecutionJob.objects.filter(policy__enabled=True)
+    query.filter(
+        state="RUNNING", lease_until__lte=now, round_attempt_count__gte=MAX_ATTEMPTS
+    ).update(
+        state="FAILED",
+        lease_until=None,
+        fence=None,
+        next_attempt_at=None,
+        error_code="approval_retry_exhausted",
+        updated_at=now,
+    )
+    ids = list(
+        query.filter(round_attempt_count__lt=MAX_ATTEMPTS, enqueue_attempts__lt=MAX_ATTEMPTS)
+        .filter(
+            Q(state="PENDING")
+            | Q(state="FAILED", next_attempt_at__lte=now)
+            | Q(state__in=["WAITING", "PENDING_APPROVAL", "APPLIED"], next_attempt_at__lte=now)
+            | Q(state="RUNNING", lease_until__lte=now)
+        )
+        .order_by("next_attempt_at", "pk")
+        .values_list("pk", flat=True)[:limit]
+    )
+    for pk in ids:
+        # Expired leases may now be safely handed to a different fence.
+        ApprovalExecutionJob.objects.filter(pk=pk, state="RUNNING", lease_until__lte=now).update(
+            state="PENDING", fence=None, lease_until=None
+        )
+        _enqueue(pk)
+    return len(ids)
+
+
+@transaction.atomic
+def _claim_scan(policy_id):
+    policy = (
+        ApprovalExecutionPolicy.objects.select_for_update()
+        .select_related("config__tenant")
+        .get(pk=policy_id)
+    )
+    if not _active(policy) or policy.scan_lease_until and policy.scan_lease_until > timezone.now():
+        return None
+    policy.scan_fence, policy.scan_lease_until = (
+        uuid4(),
+        timezone.now() + timedelta(seconds=LEASE_SECONDS),
+    )
+    policy.save(update_fields=["scan_fence", "scan_lease_until", "updated_at"])
+    return policy
+
+
+def scan_approval_execution_instances(limit=100):
+    """One API page per policy per call; watermark advances only after every type."""
+    _bounds(limit)
+    if not _runtime_enabled():
+        return 0
+    scanned = 0
+    deadline = monotonic() + 30
+    ids = (
+        ApprovalExecutionPolicy.objects.filter(enabled=True)
+        .order_by("pk")
+        .values_list("pk", flat=True)[:limit]
+    )
+    for policy_id in ids:
+        if monotonic() >= deadline or scanned >= limit:
+            break
+        policy = _claim_scan(policy_id)
+        if policy is None:
+            continue
+        try:
+            start = max(policy.started_at, policy.scan_cursor_at or policy.started_at)
+            end = min(start + timedelta(hours=10), timezone.now())
+            state = policy.scan_state or {}
+            if state:
+                start, end = (
+                    datetime.fromisoformat(state["start"]),
+                    datetime.fromisoformat(state["end"]),
+                )
+            index = state.get("type_index", 0)
+            mapping = MAPPINGS[policy.enabled_types[index]]
+            page = FeishuApprovalClient(app_id=policy.config.app_id).list_instances(
+                mapping.approval_code,
+                start_time=start,
+                end_time=end,
+                page_token=state.get("page_token"),
+                page_size=limit - scanned,
+            )
+            with transaction.atomic():
+                current = (
+                    ApprovalExecutionPolicy.objects.select_for_update()
+                    .select_related("config__tenant")
+                    .get(pk=policy.pk)
+                )
+                if (
+                    current.scan_fence != policy.scan_fence
+                    or current.version != policy.version
+                    or current.scan_lease_until <= timezone.now()
+                    or not _active(current)
+                ):
+                    continue
+                for code in page.instance_codes:
+                    job, created = ApprovalExecutionJob.objects.get_or_create(
+                        policy=current,
+                        instance_code=code,
+                        defaults=dict(config=current.config, approval_code=mapping.approval_code),
+                    )
+                    if created:
+                        transaction.on_commit(lambda pk=job.pk: _enqueue(pk), robust=True)
+                if page.has_more:
+                    current.scan_state = dict(
+                        start=start.isoformat(),
+                        end=end.isoformat(),
+                        type_index=index,
+                        page_token=page.page_token,
+                    )
+                elif index + 1 < len(current.enabled_types):
+                    current.scan_state = dict(
+                        start=start.isoformat(), end=end.isoformat(), type_index=index + 1
+                    )
+                else:
+                    # Recently created instances may enter the official index late.
+                    # Backlog windows progress fully; the live edge overlaps five minutes.
+                    live_edge = timezone.now() - end < timedelta(minutes=5)
+                    current.scan_cursor_at = (
+                        max(current.started_at, end - timedelta(minutes=5)) if live_edge else end
+                    )
+                    current.scan_state = {}
+                current.last_scan_at, current.last_scan_error = timezone.now(), ""
+                current.scan_fence = current.scan_lease_until = None
+                current.save()
+                scanned += len(page.instance_codes)
+        except Exception as exc:
+            code = exc.code if isinstance(exc, ApprovalReadError) else "approval_scan_failed"
+            ApprovalExecutionPolicy.objects.filter(
+                pk=policy.pk, scan_fence=policy.scan_fence
+            ).update(
+                last_scan_error=code,
+                scan_fence=None,
+                scan_lease_until=None,
+                updated_at=timezone.now(),
+            )
+    return scanned

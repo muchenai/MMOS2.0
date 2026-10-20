@@ -125,6 +125,7 @@ def process_approval_inbox_event(event_id, *, due=False):
     event = _claim(event_id, due)
     if event is None:
         return
+    change = None
     try:
         grant = authority_for(event)
         detail, subject, contact = read_approval(event)
@@ -141,12 +142,16 @@ def process_approval_inbox_event(event_id, *, due=False):
                     raise PermissionDenied
                 if detail.actionable:
                     evidence = record_evidence(current, grant, detail, subject, contact)
+                    if current.transport == "API_CONFIRMED":
+                        retry_command_id = current.details.get("execution_retry_command_id")
+                        if retry_command_id is not None:
+                            hr.resume_approval_change(evidence.pk, retry_command_id)
                     change = hr.stage_approval_change(evidence.pk)
-                    hr.apply_approval_change(change.pk, evidence.pk)
+                    change = hr.apply_approval_change(change.pk, evidence.pk)
                 else:
                     evidence = record_revocation_evidence(current, grant, detail)
                     if evidence is not None:
-                        hr.reconcile_revoked_approval(evidence.pk)
+                        change = hr.reconcile_revoked_approval(evidence.pk)
                 current.status = "PROCESSED"
                 # 接收与到期复核是独立轮次；总尝试和失败回执仍保留。
                 current.round_attempt_count = current.enqueue_attempts = 0
@@ -163,6 +168,7 @@ def process_approval_inbox_event(event_id, *, due=False):
                     "updated_at",
                 ]
             )
+            return change
     except ApprovalReadError as exc:
         _failed(event, exc.code, exc.retryable)
     except ApprovalSubjectError as exc:
@@ -183,6 +189,9 @@ def process_due_approval_changes():
     ids = hr.due_approval_event_ids()
     for pk in ids:
         source = IntegrationInboxEvent.objects.get(pk=pk)
+        if source.transport == "API_CONFIRMED":
+            # API evidence can only execute while its dedicated job owns a current fence.
+            continue
         latest = (
             IntegrationInboxEvent.objects.filter(
                 provider=PROVIDER, correlation_key=source.correlation_key
