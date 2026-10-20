@@ -3,6 +3,7 @@
 from datetime import timedelta
 from zoneinfo import ZoneInfo
 
+from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.utils import timezone
 from ninja.errors import HttpError
@@ -109,6 +110,7 @@ def apply_approval_change(change_id, evidence_id):
     if assignment is None:
         raise HttpError(409, "缺少有效主任职")
     before = person.employment_status
+    before_probation = person.probation_status
     effective_date = change.effective_at.astimezone(ZoneInfo("Asia/Shanghai")).date()
     if change.change_type == "RESIGNATION":
         assignment.status, assignment.effective_to = "CLOSED", effective_date
@@ -147,11 +149,19 @@ def apply_approval_change(change_id, evidence_id):
         ProbationConversion.objects.create(
             person=person, change=change, conversion_date=effective_date, status="APPLIED"
         )
+        person.probation_status = Person.ProbationStatus.REGULAR
     else:
         raise HttpError(409, "异动类型尚未完成映射")
     if change.change_type != "POSITION_TRANSFER":
         person.assignment_version += 1
-        person.save(update_fields=["employment_status", "assignment_version", "updated_at"])
+        person.save(
+            update_fields=[
+                "employment_status",
+                "probation_status",
+                "assignment_version",
+                "updated_at",
+            ]
+        )
     change.status, change.applied_at = "APPLIED", timezone.now()
     change.assignment, change.result_version = assignment, person.assignment_version
     change.approval_evidence = evidence
@@ -171,6 +181,11 @@ def apply_approval_change(change_id, evidence_id):
         status="APPLIED",
         before_employment_status=before,
         after_employment_status=person.employment_status,
+        details={
+            "probation_snapshot_version": 1,
+            "before": {"probation_status": before_probation},
+            "after": {"probation_status": person.probation_status},
+        },
     )
     if change.change_type == "RESIGNATION":
         revoke_resigned_person_access(change.pk)
@@ -242,6 +257,67 @@ def hold_unprocessable_approval_change(event_id):
         change.status, change.error_code = "REVIEW_REQUIRED", "approval_processing_blocked"
         change.save(update_fields=["status", "error_code", "updated_at"])
         _audit(None, "lifecycle.processing_blocked", change)
+
+
+@transaction.atomic
+def resume_approval_change(evidence_id, retry_command_id):
+    """Only a later explicit retry may reopen a transient hold before its deadline."""
+    from modules.iam.services import business_read_scope, require_sync_operation
+    from modules.integration.models import ApprovalExecutionCommand
+    from modules.integration.services import verify_approval_execution_retry
+
+    lock_structure_mutation()
+    evidence, actor = verified_evidence(evidence_id)
+    if evidence.event.transport != "API_CONFIRMED" or type(retry_command_id) is not int:
+        raise PermissionDenied
+    change = (
+        PersonnelChange.objects.select_for_update()
+        .filter(source_key=evidence.event.correlation_key)
+        .first()
+    )
+    if change is None or change.status != "REVIEW_REQUIRED":
+        return change
+    verify_approval_execution_retry(evidence.event_id, retry_command_id)
+    command = (
+        ApprovalExecutionCommand.objects.select_related("actor")
+        .filter(
+            pk=retry_command_id,
+            policy_id=evidence.event.execution_job.policy_id,
+            result__job_id=evidence.event.execution_job_id,
+            result__state="PENDING",
+            created_at__gt=change.updated_at,
+        )
+        .first()
+    )
+    if command is None:
+        raise PermissionDenied
+    require_sync_operation(command.actor, "integration.configure_hr_approvals")
+    approvals = business_read_scope(command.actor, "integration.view_approval_events")
+    people = business_read_scope(command.actor, "hr.view_people")
+    if not Person.objects.filter(
+        approvals.people_filter(), people.people_filter(), pk=evidence.person_id
+    ).exists():
+        raise PermissionDenied
+    person = Person.objects.select_for_update().get(pk=change.person_id)
+    if (
+        change.error_code != "approval_processing_blocked"
+        or change.applied_at is not None
+        or change.effective_at <= timezone.now()
+        or change.person_id != evidence.person_id
+        or change.company_id != person.company_id
+        or change.request_digest != evidence.detail_digest
+        or change.effective_at != evidence.effective_at
+        or change.expected_version != person.assignment_version
+        or evidence.assignment_version != person.assignment_version
+        or evidence.approval_status != "APPROVED"
+        or evidence.reverted
+    ):
+        raise HttpError(409, "当前人事计划需要人工核实，不能自动恢复")
+    current_for_change(person, timezone.now().astimezone(ZoneInfo("Asia/Shanghai")).date())
+    change.status, change.error_code = "WAITING", ""
+    change.save(update_fields=["status", "error_code", "updated_at"])
+    _audit(actor, "lifecycle.resumed", change)
+    return change
 
 
 def due_approval_event_ids(*, limit=100):

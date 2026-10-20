@@ -1,5 +1,6 @@
-"""SDK 通道的仅观察接收：不投递、不读取审批详情、不触及 HR。"""
+"""SDK 原始观察记录不可变；独立任务在官方 API 核验后才可执行业务。"""
 
+import logging
 import time
 from datetime import UTC, datetime
 
@@ -13,6 +14,26 @@ from ..feishu.apps import approval_app
 from ..feishu.event_verifier import VerificationError, parse_approval_notification
 from ..models import FeishuSyncConfig, IntegrationInboxEvent
 from .approval_inbox import PROVIDER, scoped_digest
+
+logger = logging.getLogger(__name__)
+
+
+def _dispatch_execution_observation(event_id):
+    from ..tasks import queue_approval_execution_observation_task as task
+
+    try:
+        # SDK acknowledgement has a three-second budget. Broker failure is recovered
+        # by the bounded instance scanner, never by doing remote work in this handler.
+        with task.app.connection_for_write(connect_timeout=0.5) as broker:
+            broker.transport_options = {
+                **broker.transport_options,
+                "socket_connect_timeout": 0.5,
+                "socket_timeout": 0.5,
+                "retry_on_timeout": False,
+            }
+            task.apply_async(args=[event_id], connection=broker, retry=False)
+    except Exception:
+        logger.warning("hr_approval_observation_queue_unavailable")
 
 
 def _config(*, lock=False):
@@ -85,4 +106,6 @@ def observe_approval_event(body: bytes):
         )
         if not created and (row.provider != PROVIDER or row.payload_hash != event.payload_hash):
             raise VerificationError("approval_observation_conflict")
+        if created and getattr(settings, "FEISHU_APPROVAL_EXECUTION_ENABLED", False):
+            transaction.on_commit(lambda: _dispatch_execution_observation(row.pk), robust=True)
         return row

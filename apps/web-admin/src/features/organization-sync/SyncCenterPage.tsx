@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { EntityListPage, FilterPanel, clickableRow } from '@mmos/ui';
 import { Alert, Button, Empty, Input, Modal, Select, Space, Table, Tabs } from 'antd';
 import { ApiError, type Capabilities } from '../projects/api';
-import { canOperate } from '../projects/permissions';
+import { canOperate, hasBusinessAccess } from '../projects/permissions';
 import { ResourceState } from '../projects/ResourceState';
 import { useMutation, useResource } from '../projects/useResource';
 import { EnumTag } from '../../shared/presentation/EnumTag';
@@ -11,8 +11,20 @@ import { MappingEditor } from './MappingEditor';
 import { syncApi } from './api';
 import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
 import { formatDateTime } from '../../shared/presentation/dateTime';
+import { ApprovalExecutionSettings } from '../hr/ApprovalExecutionSettings';
 
 export function SyncCenterPage({ capabilities, navigate }: { capabilities: Capabilities; navigate: (path: string) => void }) {
+  const [area, setArea] = useState('directory');
+  const canConfigure = canOperate(capabilities, 'integration.configure_hr_approvals');
+  const canDirectory = hasBusinessAccess(capabilities, 'integration.view_sync');
+  const selected = canDirectory ? area : 'approval';
+  return <>
+    {canConfigure && <Tabs activeKey={selected} onChange={setArea} items={[...(canDirectory ? [{ key: 'directory', label: '通讯录同步' }] : []), { key: 'approval', label: '人事审批自动生效' }]} />}
+    {selected === 'approval' && canConfigure ? <ApprovalExecutionSettings capabilities={capabilities} /> : canDirectory ? <DirectorySyncCenter capabilities={capabilities} navigate={navigate} /> : <Alert type="info" title="当前账号无权访问同步配置。" />}
+  </>;
+}
+
+function DirectorySyncCenter({ capabilities, navigate }: { capabilities: Capabilities; navigate: (path: string) => void }) {
   const configs = useResource(useCallback((signal: AbortSignal) => syncApi.configs(signal), []), { refreshOnPermissionsChanged: true });
   const [configId, setConfigId] = useState<number>();
   const [batchId, setBatchId] = useState<number>();

@@ -21,6 +21,16 @@ beforeEach(() => {
   post.mockResolvedValue(ok(batch));
 });
 
+it('opens approval configuration without directory reads for a configure-only operator', async () => {
+  get.mockResolvedValue(ok({ items: [] }));
+  const onlyConfigure = { ...EMPTY_CAPABILITIES, operations: { 'integration.configure_hr_approvals': true } };
+  render(<AppProviders><SyncCenterPage capabilities={onlyConfigure} navigate={vi.fn()} /></AppProviders>);
+  expect(await screen.findByRole('tab', { name: '人事审批自动生效' })).toHaveAttribute('aria-selected', 'true');
+  expect(await screen.findByText('暂无可配置的 HR 审批公司')).toBeInTheDocument();
+  expect(get).toHaveBeenCalledWith('/api/v1/integrations/feishu/approval-execution/configurations', expect.anything());
+  expect(get.mock.calls.some(([path]) => path.includes('/directory/') || path.endsWith('/configs'))).toBe(false);
+});
+
 it('uses the unified center and never displays legacy JSON snapshots', async () => {
   page();
   expect(await screen.findByRole('heading', { name: '飞书同步中心' })).toBeInTheDocument();

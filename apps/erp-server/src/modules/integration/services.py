@@ -249,3 +249,100 @@ __all__ += [
     "recover_project_group_deliveries",
     "reconcile_project_group_results",
 ]
+
+
+def verify_approval_execution_event(event_id):
+    from .use_cases.approval_execution_policy import verify_approval_execution_event as execute
+
+    return execute(event_id)
+
+
+def approval_execution_configurations(*args, **kwargs):
+    from .use_cases.approval_execution_policy import approval_execution_configurations as execute
+
+    return execute(*args, **kwargs)
+
+
+def save_approval_execution_configuration(*args, **kwargs):
+    from .use_cases.approval_execution_policy import (
+        save_approval_execution_configuration as execute,
+    )
+
+    return execute(*args, **kwargs)
+
+
+def approval_execution_preflight(*args, **kwargs):
+    from .use_cases.approval_execution_policy import approval_execution_preflight as execute
+
+    return execute(*args, **kwargs)
+
+
+def approval_execution_targets(*args, **kwargs):
+    from .use_cases.approval_execution_policy import approval_execution_targets as execute
+
+    return execute(*args, **kwargs)
+
+
+def retry_approval_execution(*args, **kwargs):
+    from .use_cases.approval_execution_policy import retry_approval_execution as execute
+
+    return execute(*args, **kwargs)
+
+
+def approval_execution_jobs(*args, **kwargs):
+    from .use_cases.approval_execution_policy import approval_execution_jobs as execute
+
+    return execute(*args, **kwargs)
+
+
+def verify_approval_execution_retry(*args, **kwargs):
+    from .use_cases.approval_execution_policy import verify_approval_execution_retry as execute
+
+    return execute(*args, **kwargs)
+
+
+def queue_approval_execution_observation(*args, **kwargs):
+    from .use_cases.approval_execution import queue_approval_execution_observation as execute
+
+    return execute(*args, **kwargs)
+
+
+def enqueue_approval_execution_job(*args, **kwargs):
+    from .use_cases.approval_execution import enqueue_approval_execution_job as execute
+
+    return execute(*args, **kwargs)
+
+
+def execute_approval_execution_job(*args, **kwargs):
+    from .use_cases.approval_execution import execute_approval_execution_job as execute
+
+    return execute(*args, **kwargs)
+
+
+def recover_approval_execution_jobs(*args, **kwargs):
+    from .use_cases.approval_execution import recover_approval_execution_jobs as execute
+
+    return execute(*args, **kwargs)
+
+
+def scan_approval_execution_instances(*args, **kwargs):
+    from .use_cases.approval_execution import scan_approval_execution_instances as execute
+
+    return execute(*args, **kwargs)
+
+
+__all__ += [
+    "verify_approval_execution_event",
+    "verify_approval_execution_retry",
+    "approval_execution_configurations",
+    "save_approval_execution_configuration",
+    "approval_execution_preflight",
+    "approval_execution_targets",
+    "approval_execution_jobs",
+    "retry_approval_execution",
+    "queue_approval_execution_observation",
+    "enqueue_approval_execution_job",
+    "execute_approval_execution_job",
+    "recover_approval_execution_jobs",
+    "scan_approval_execution_instances",
+]

@@ -30,6 +30,17 @@ SECURITY_ACTIONS = {
 
 # Explicit business fields only; credentials, raw JSON, profiles and payroll are excluded.
 BUSINESS_FIELDS = {
+    "hr_approval_authority": {"company_id", "enabled", "operations", "valid_until"},
+    "hr_approval_policy": {
+        "config_id",
+        "enabled",
+        "version",
+        "enabled_types",
+        "started_at",
+        "valid_until",
+        "principal_id",
+        "job_id",
+    },
     "project_group_execution": {
         "state",
         "reason_code",
@@ -292,6 +303,9 @@ BUSINESS_FIELDS = {
     },
 }
 BUSINESS_ACTIONS = {
+    "hr_approval.authority_updated",
+    "hr_approval.policy_updated",
+    "hr_approval.execution_retried",
     "project_group.execution_resumed",
     "project_group.members_filtered",
     "project_group.configuration_updated",
@@ -307,6 +321,7 @@ BUSINESS_ACTIONS = {
     "quotation_amendment.withdraw",
     "quotation_adjustment.resolve",
     "lifecycle.staged",
+    "lifecycle.resumed",
     "lifecycle.applied",
     "lifecycle.review_required",
     "lifecycle.processing_blocked",

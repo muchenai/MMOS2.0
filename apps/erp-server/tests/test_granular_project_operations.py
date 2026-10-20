@@ -62,6 +62,16 @@ def test_todo_application_output_preserves_legacy_superuser_review(ctx):
 
 @pytest.fixture
 def ctx(settings):
+    from django.contrib.contenttypes.models import ContentType
+
+    # Restore migration-only registrations after transactional migration tests;
+    # registration alone does not authorize either synthetic actor.
+    for codename in ("view_project_notifications", "manage_project_output_configuration"):
+        Permission.objects.get_or_create(
+            content_type=ContentType.objects.get_for_model(Project),
+            codename=codename,
+            defaults={"name": codename},
+        )
     activate_granular_permissions()
     actor, person = create_ready_actor(settings)
     other, other_person = create_ready_actor(settings, suffix="other")
@@ -580,18 +590,21 @@ def requirement_submit_actor(ctx, mode):
 
 
 @pytest.mark.parametrize("mode", ["LEGACY", "GRANULAR"])
-def test_requirement_intake_sources_submit_and_correct_incomplete(ctx, mode):
+def test_requirement_intake_sources_submit_and_correct_legacy_incomplete(ctx, mode):
     requirement_submit_actor(ctx, mode)
     grant(ctx, "edit_requirement")
     data = {"name": "intake", "customer_id": ctx.customer.pk, "business_type": "文本"}
     row = services.save_requirement(ctx.actor, data)
     assert row.status == ("ACTIVE" if mode == "LEGACY" else "DRAFT")
     assert services.requirement_detail(ctx.actor, row.pk).can_submit is True
+    # Current input requires business_type; simulate a historical incomplete row.
+    # Pricing is optional and must not be used as a missing-field sentinel.
+    ProjectRequirement.objects.filter(pk=row.pk).update(business_type="")
     incomplete = services.submit_requirement(ctx.actor, row.pk, {"version": row.version})
     assert (incomplete.status, incomplete.can_submit) == ("INCOMPLETE", True)
     edited = services.save_requirement(
         ctx.actor,
-        {**data, "pricing_method": "计件", "version": incomplete.version},
+        {**data, "business_type": "文本", "pricing_method": "计件", "version": incomplete.version},
         requirement_id=row.pk,
     )
     available = services.submit_requirement(ctx.actor, row.pk, {"version": edited.version})

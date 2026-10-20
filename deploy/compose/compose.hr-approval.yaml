@@ -4,7 +4,7 @@ name: mmos-hr-approval
 x-runtime: &runtime
   image: ${MMOS_HR_RUNTIME_IMAGE:-mmos-public-backend:20261019-output-dates}
   env_file:
-    - ../../.data/mmos-public/runtime.env
+    - ${MMOS_HR_RUNTIME_ENV_FILE:-../../.data/mmos-public/runtime.env}
   environment:
     FEISHU_APPROVAL_APP_PROFILE: hr
     FEISHU_APPROVAL_PROCESSING_ENABLED: "false"
@@ -25,6 +25,7 @@ services:
       FEISHU_APPROVAL_APP_PROFILE: hr
       FEISHU_APPROVAL_WEBSOCKET_ENABLED: "true"
       FEISHU_APPROVAL_PROCESSING_ENABLED: "false"
+      FEISHU_APPROVAL_EXECUTION_ENABLED: ${FEISHU_APPROVAL_EXECUTION_ENABLED:-false}
     command: [python, manage.py, listen_feishu_approvals]
 
   display-worker:
@@ -59,6 +60,47 @@ services:
         })
         assert set(app.conf.beat_schedule) == {'read-hr-approval-display-only'}
         app.Beat(loglevel='WARNING', schedule='/tmp/hr-approval-display-schedule').run()
+
+  execution-worker:
+    <<: *runtime
+    profiles: [execution]
+    container_name: mmos-hr-approval-execution-worker
+    environment:
+      FEISHU_APPROVAL_APP_PROFILE: hr
+      FEISHU_APPROVAL_PROCESSING_ENABLED: "true"
+      FEISHU_APPROVAL_EXECUTION_ENABLED: "true"
+    command:
+      - python
+      - -c
+      - |
+        from erp_server.celery import app
+        app.worker_main(['worker', '--pool=solo', '--concurrency=1', '--loglevel=WARNING', '--queues=hr-approval-execution', '--hostname=hr-approval-execution@%h', '--without-gossip', '--without-mingle'])
+
+  execution-scheduler:
+    <<: *runtime
+    profiles: [execution]
+    container_name: mmos-hr-approval-execution-scheduler
+    environment:
+      FEISHU_APPROVAL_APP_PROFILE: hr
+      FEISHU_APPROVAL_PROCESSING_ENABLED: "true"
+      FEISHU_APPROVAL_EXECUTION_ENABLED: "true"
+    command:
+      - python
+      - -c
+      - |
+        from erp_server.celery import app
+        app.conf.update(CELERY_BEAT_SCHEDULE={
+            'scan-new-hr-approvals-only': {
+                'task': 'modules.integration.tasks.scan_approval_execution_instances_task',
+                'schedule': 60.0, 'options': {'queue': 'hr-approval-execution'},
+            },
+            'recover-hr-execution-jobs-only': {
+                'task': 'modules.integration.tasks.recover_approval_execution_jobs_task',
+                'schedule': 30.0, 'options': {'queue': 'hr-approval-execution'},
+            },
+        })
+        assert set(app.conf.beat_schedule) == {'scan-new-hr-approvals-only', 'recover-hr-execution-jobs-only'}
+        app.Beat(loglevel='WARNING', schedule='/tmp/hr-approval-execution-schedule').run()
 
 networks:
   erp:

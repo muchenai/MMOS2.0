@@ -252,3 +252,12 @@ it.each([
     ).not.toBeInTheDocument();
   },
 );
+
+it('shows independently verified probation and conversion date in the people master', async () => {
+  get.mockResolvedValue({ data: { count: 2, items: [{ person_id: 8, employee_no: 'E8', name: '已核实员工', status: 'ACTIVE', probation_status: 'REGULAR', conversion_date: '2026-10-19' }, { person_id: 9, employee_no: 'E9', name: '历史员工', status: 'ACTIVE' }] }, response: new Response() });
+  render(<AppProviders><MasterDataPage kind="people" capabilities={{ ...legacyCapabilities, manage_people: true }} /></AppProviders>);
+  expect(await screen.findByText('已转正')).toBeInTheDocument();
+  expect(screen.getByText('2026-10-19')).toBeInTheDocument();
+  expect(screen.getByRole('columnheader', { name: '试用阶段' })).toBeInTheDocument();
+  expect(screen.queryByText('试用期')).not.toBeInTheDocument();
+});

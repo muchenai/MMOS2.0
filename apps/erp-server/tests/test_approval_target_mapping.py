@@ -79,3 +79,36 @@ def test_out_of_scope_target_is_neither_visible_nor_bindable(request):
     )
     assert response.status_code == 404
     assert not ApprovalTargetMapping.objects.exists()
+
+
+def test_hr_app_mapping_is_explicit_and_requires_execution_configuration_permission(
+    request, settings
+):
+    from modules.integration.models import FeishuSyncConfig
+
+    r = request.getfixturevalue("sync_roster")
+    allow(r)
+    settings.FEISHU_HR_APP_ID = "hr-mapping-app"
+    config = FeishuSyncConfig.objects.create(
+        app_id=settings.FEISHU_HR_APP_ID,
+        company=r.config.company,
+        tenant=r.config.tenant,
+        read_enabled=True,
+    )
+    url = f"/api/v1/integrations/feishu/configs/{config.pk}/approval-mappings/departments"
+    payload = dict(
+        config_version=config.version,
+        external_value="HR部门选项",
+        target_id=r.other.pk,
+        target_version=r.other.version,
+        expected_version=None,
+    )
+    assert r.client.put(url, payload, content_type="application/json").status_code == 403
+    grant_operation(r.person, "integration.configure_hr_approvals", "all")
+    saved = r.client.put(url, payload, content_type="application/json")
+    assert saved.status_code == 200, saved.content
+    assert r.client.get(url).json()["total"] == 1
+    # Adding the HR mapping must not expose this config to directory imports.
+    from modules.integration.use_cases.sync_access import current_configs
+
+    assert not current_configs().filter(pk=config.pk).exists()

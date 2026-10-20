@@ -1,14 +1,36 @@
 import { useCallback } from 'react';
 import { ObjectDetailPage } from '@mmos/ui';
 import { Alert, Button, Descriptions, Space, Table, Typography } from 'antd';
-import type { Capabilities } from '../projects/api';
+import type { Capabilities, Schema } from '../projects/api';
 import { ResourceState } from '../projects/ResourceState';
-import { useResource } from '../projects/useResource';
+import { useMutation, useResource } from '../projects/useResource';
+import { canOperate } from '../projects/permissions';
 import { EnumTag } from '../../shared/presentation/EnumTag';
 import { formatDateTime } from '../../shared/presentation/dateTime';
+import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
 import { hrApi } from './api';
 import { canReadChanges } from './permissions';
 import { approvalSectionForType } from './approvalSections';
+
+function RetryExecution({ instanceCode, reload, deny }: { instanceCode: string; reload: () => void; deny: (error: Error) => void }) {
+  const mutation = useMutation(deny);
+  return <Space vertical>
+    <Button loading={mutation.pending} onClick={() => void mutation.run(() => hrApi.retryExecution(instanceCode, createIdempotencyKey()), reload)}>重新核验</Button>
+    {mutation.error && <Alert type="error" showIcon title={mutation.error.message} />}
+  </Space>;
+}
+
+function ExecutionDifference({ row }: { row: Schema['ApprovalDisplayDetail'] }) {
+  const fields = [
+    { key: 'department_name', label: '部门' }, { key: 'position_name', label: '职位' },
+    { key: 'employment_status', label: '在职状态' }, { key: 'probation_status', label: '试用阶段' },
+  ] as const;
+  if (!row.execution_before && !row.execution_after) return null;
+  const display = (value: string | null | undefined, key: typeof fields[number]['key']) => value == null ? '未提供' : key === 'employment_status' ? <EnumTag domain="employment" value={value} /> : key === 'probation_status' ? <EnumTag domain="probation" value={value} /> : value;
+  return <><Typography.Title level={2}>执行前后内容</Typography.Title><Table rowKey="key" pagination={false} dataSource={fields.map(field => ({ ...field, before: row.execution_before?.[field.key], after: row.execution_after?.[field.key] }))} columns={[
+    { title: '字段', dataIndex: 'label' }, { title: '执行前', render: (_, item) => display(item.before, item.key) }, { title: '执行后', render: (_, item) => display(item.after, item.key) },
+  ]} /></>;
+}
 
 export function ApprovalDetailPage({ instanceCode, capabilities, navigate }: { instanceCode: string; capabilities: Capabilities; navigate: (path: string) => void }) {
   const state = useResource(useCallback((signal: AbortSignal) => hrApi.approval(instanceCode, signal), [instanceCode]), { refreshOnPermissionsChanged: true });
@@ -24,9 +46,13 @@ export function ApprovalDetailPage({ instanceCode, capabilities, navigate }: { i
         { key: 'feishu', label: '飞书审批状态', children: <EnumTag domain="feishuApproval" value={row.feishu_status} /> }, { key: 'erp', label: 'ERP同步状态', children: <EnumTag domain="hrExecution" value={row.erp_status} /> },
         { key: 'metadata', label: '展示资料', children: <EnumTag domain="approvalMetadata" value={row.metadata_status} /> },
         { key: 'received', label: '接收时间', children: formatDateTime(row.received_at) }, { key: 'effective', label: '生效时间', children: formatDateTime(row.effective_at) },
+        { key: 'execution_start', label: '启用起点', children: formatDateTime(row.execution_started_at) }, { key: 'applied', label: '实际生效时间', children: formatDateTime(row.applied_at) },
         { key: 'department', label: '目标部门', children: row.target.department_name ?? '未匹配' }, { key: 'position', label: '目标职位', children: row.target.position_name ?? '未匹配' },
       ]} />
       {row.unprocessed_reason && <Alert type="warning" showIcon title="未处理原因" description={row.unprocessed_reason} />}
+      {row.execution_error && row.execution_error !== row.unprocessed_reason && <Alert type="warning" showIcon title="执行说明" description={row.execution_error} />}
+      {row.can_retry_execution && canOperate(capabilities, 'integration.configure_hr_approvals') && <RetryExecution key={row.instance_code} instanceCode={row.instance_code} reload={state.reload} deny={state.deny} />}
+      <ExecutionDifference row={row} />
       {canReadChanges(capabilities) && <><Typography.Title level={2}>关联人事异动</Typography.Title><Space wrap>{row.personnel_change_ids.length ? row.personnel_change_ids.map(id => <Button key={id} type="link" onClick={() => navigate(`/personnel-changes/${id}`)}>异动 #{id}</Button>) : '暂无可见人事异动'}</Space></>}
       <Typography.Title level={2}>事件时间线</Typography.Title>
       <Table bordered rowKey="id" dataSource={row.timeline} pagination={false} scroll={{ x: 760 }} columns={[

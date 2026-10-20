@@ -2,6 +2,11 @@
 
 from .approval_display import ApprovalDisplayMetadata
 from .approval_evidence import ApprovalEvidence
+from .approval_execution import (
+    ApprovalExecutionCommand,
+    ApprovalExecutionJob,
+    ApprovalExecutionPolicy,
+)
 from .approval_mapping import ApprovalTargetMapping
 from .directory_accounts import DirectoryAccountConfirmation, DirectoryAccountEntry
 from .directory_execution import DirectoryImportConfirmation, DirectoryImportEntry
@@ -47,3 +52,5 @@ from .project_groups import (
 )
 
 __all__ += ["ProjectGroupConfiguration", "ProjectGroupConfigurationCommand", "ProjectGroupRequest"]
+
+__all__ += ["ApprovalExecutionPolicy", "ApprovalExecutionJob", "ApprovalExecutionCommand"]

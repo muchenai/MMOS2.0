@@ -4,16 +4,39 @@ from datetime import datetime, time
 from zoneinfo import ZoneInfo
 
 from django.core.exceptions import PermissionDenied
-from django.db.models import Count, F, OuterRef, Q, Subquery
+from django.db.models import Case, CharField, Count, F, OuterRef, Q, Subquery, Value, When
 from django.db.models.functions import Coalesce
 from django.http import Http404
 
 from modules.hr.models import Person
 
 from ..feishu.approval_field_mapping import MAPPINGS
-from ..models import ApprovalDisplayMetadata
+from ..models import ApprovalDisplayMetadata, ApprovalEvidence, ApprovalExecutionJob
 from .approval_display_access import bound_metadata, display_events, display_metadata, full_scope
 from .approval_display_metadata import SAFE_ERRORS
+
+EXECUTION_ERRORS = {
+    "approval_before_activation": "审批发起早于启用起点，仅保留观察记录",
+    "approval_creation_time_required": "缺少审批发起时间，需要人工核实",
+    "approval_creation_time_changed": "审批发起时间发生变化，需要人工核实",
+    "approval_creation_time_invalid": "审批发起时间异常，需要人工核实",
+    "past_effective_date": "首次核验时生效日期已过，需要人工核实",
+    "assignment_version_changed": "人员任职已变更，需要人工核实",
+    "approval_authority_denied": "执行授权已失效，请检查权限后重新核验",
+    "approval_processing_blocked": "核验重试已停止，请检查配置后重新核验",
+    "approval_retry_exhausted": "核验重试次数已用尽，请检查配置后重新核验",
+    "approval_read_unavailable": "飞书读取暂不可用，请稍后重新核验",
+    "approval_revoked_after_effect": "生效后审批已撤销，需要人工补偿",
+    "approval_no_longer_approved": "审批已取消或撤销，计划已停止",
+}
+
+
+def _execution_error(code):
+    return (
+        EXECUTION_ERRORS.get(code, "核验未完成，请检查读取权限、身份映射与执行授权")
+        if code
+        else None
+    )
 
 
 def _scope(actor):
@@ -40,13 +63,30 @@ def _visible(actor):
         source_event_id=OuterRef("instance_latest_id"),
     )
     bound = bound_metadata().filter(pk=OuterRef("metadata_id"))
+    evidence = ApprovalEvidence.objects.filter(
+        event_id=OuterRef("instance_latest_id"),
+        event__transport="API_CONFIRMED",
+        event__config_version=F("event__config__version"),
+        person_id=F("person_mapping__person_id"),
+        person_mapping__version=F("mapping_version"),
+        person_mapping__app_id=F("event__app_id"),
+        person_mapping__tenant_id=F("event__tenant_id"),
+        person__company_id=F("event__config__company_id"),
+        person__person_type="INTERNAL",
+        person_mapping__employee_no_snapshot=F("person__employee_no"),
+    ).order_by("-pk")
     rows = (
         display_events()
         .annotate(instance_latest_id=Subquery(latest.values("pk")[:1]))
         .annotate(
             metadata_id=Subquery(metadata.values("pk")[:1]),
         )
-        .annotate(person_id=Subquery(bound.values("person_mapping__person_id")[:1]))
+        .annotate(
+            person_id=Coalesce(
+                Subquery(evidence.values("person_id")[:1]),
+                Subquery(bound.values("person_mapping__person_id")[:1]),
+            )
+        )
     )
     visible = Q(person_id__in=people)
     if full:
@@ -58,6 +98,21 @@ def _entries(actor, rows):
     from modules.hr.services import personnel_change_references
 
     rows = list(rows)
+    jobs = {
+        job.pk: job
+        for job in ApprovalExecutionJob.objects.filter(
+            pk__in=[getattr(row, "display_job_id", None) for row in rows]
+        ).select_related("policy")
+    }
+    can_configure = False
+    if jobs:
+        from modules.iam.services import require_sync_operation
+
+        try:
+            require_sync_operation(actor, "integration.configure_hr_approvals")
+            can_configure = True
+        except PermissionDenied:
+            pass
     metadata = {
         m.pk: m
         for m in ApprovalDisplayMetadata.objects.filter(
@@ -83,6 +138,9 @@ def _entries(actor, rows):
         projection = metadata.get(row.metadata_id)
         person = persons.get(row.person_id)
         linked = grouped.get(row.instance_code, [])
+        job = jobs.get(getattr(row, "display_job_id", None))
+        from .approval_execution_policy import _retryable
+
         kind = next(
             m.approval_type for m in MAPPINGS.values() if m.approval_code == row.approval_code
         )
@@ -105,9 +163,16 @@ def _entries(actor, rows):
                 else "",
                 received_at=row.created_at,
                 occurred_at=row.occurred_at,
-                effective_at=projection.effective_at if projection else None,
+                effective_at=job.effective_at
+                if job and job.effective_at
+                else (projection.effective_at if projection else None),
                 personnel_change_ids=[c["id"] for c in linked],
                 read_only=True,
+                execution_job_id=job.pk if job else None,
+                execution_error=_execution_error(job.error_code) if job else None,
+                can_retry_execution=bool(job and can_configure and _retryable(job)),
+                execution_started_at=job.policy.started_at if job else None,
+                applied_at=getattr(row, "change_applied_at", None),
             )
         )
     return result
@@ -116,6 +181,23 @@ def _entries(actor, rows):
 def _with_erp_status(actor, rows):
     from modules.hr.services import personnel_change_status_projection
 
+    jobs = ApprovalExecutionJob.objects.filter(
+        config_id=OuterRef("config_id"),
+        instance_code=OuterRef("instance_code"),
+        approval_code=OuterRef("approval_code"),
+        policy__config_id=F("config_id"),
+    ).order_by("-pk")
+    rows = rows.annotate(
+        display_job_id=Subquery(jobs.values("pk")[:1]),
+        job_state=Subquery(jobs.values("state")[:1]),
+    ).annotate(
+        job_erp_status=Case(
+            When(job_state="PENDING", then=Value("RECEIVED")),
+            When(job_state="RUNNING", then=Value("PROCESSING")),
+            default=F("job_state"),
+            output_field=CharField(),
+        )
+    )
     try:
         changes = (
             personnel_change_status_projection(actor)
@@ -127,10 +209,13 @@ def _with_erp_status(actor, rows):
             .order_by("-pk")
         )
         return rows.annotate(
-            erp_status=Coalesce(Subquery(changes.values("status")[:1]), F("status"))
+            erp_status=Coalesce(
+                F("job_erp_status"), Subquery(changes.values("status")[:1]), F("status")
+            ),
+            change_applied_at=Subquery(changes.values("applied_at")[:1]),
         )
     except PermissionDenied:
-        return rows.annotate(erp_status=F("status"))
+        return rows.annotate(erp_status=Coalesce(F("job_erp_status"), F("status")))
 
 
 def approval_display_page(
@@ -202,7 +287,9 @@ def approval_display_page(
 
 
 def approval_display_detail(actor, instance_code):
-    rows = _visible(actor).filter(instance_code=instance_code).order_by("event_version", "pk")
+    rows = _with_erp_status(actor, _visible(actor).filter(instance_code=instance_code)).order_by(
+        "event_version", "pk"
+    )
     timeline = list(rows)
     if not timeline:
         raise Http404
@@ -220,13 +307,29 @@ def approval_display_detail(actor, instance_code):
             obj = getattr(projection, "target_" + key)
             if obj and obj.company_id == row.config.company_id:
                 target[key + "_id"], target[key + "_name"] = obj.pk, getattr(obj, label)
-    reason = "仅观察留存，尚未执行 ERP 人事变更" if row.status == "OBSERVED" else None
+    reason = result["execution_error"]
+    if not reason and not result["execution_job_id"] and row.status == "OBSERVED":
+        reason = "仅观察留存，尚未执行 ERP 人事变更"
     if result["metadata_status"] == "NOT_READ":
         reason = (reason + "；" if reason else "") + "详情未读取"
+    before, after = None, None
+    if result["personnel_change_ids"]:
+        from modules.hr.services import personnel_change_detail
+
+        try:
+            detail = personnel_change_detail(actor, result["personnel_change_ids"][-1])
+            if detail["result_available"]:
+                keys = ("department_name", "position_name", "employment_status", "probation_status")
+                before = {key: detail["before"][key] for key in keys}
+                after = {key: detail["after"][key] for key in keys}
+        except (PermissionDenied, Http404):
+            pass
     return dict(
         **result,
         target=target,
         unprocessed_reason=reason,
+        execution_before=before,
+        execution_after=after,
         timeline=[
             dict(
                 id=e.pk,

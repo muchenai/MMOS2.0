@@ -195,6 +195,7 @@ MANUAL_ONLY_OPERATIONS = (
             "annotation.assign_application_pm",
             "annotation.create_subproject",
             "integration.configure_project_groups",
+            "integration.configure_hr_approvals",
             "annotation.view_monthly_attendance",
             "annotation.submit_monthly_attendance",
             "annotation.review_monthly_attendance",

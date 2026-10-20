@@ -29,6 +29,7 @@ class PersonOut(PersonInput):
     employee_no: str | None
     status: str
     employment_status: Literal["EMPLOYED", "LEAVING", "LEFT"] | None = None
+    probation_status: Literal["UNKNOWN", "PROBATION", "REGULAR"] = "UNKNOWN"
     organization_id: int | None
     position_id: int | None
     position_name: str | None = None
@@ -40,6 +41,7 @@ class CurrentAssignmentResource(MinimalOption):
 
 
 class PersonnelDirectoryEntry(PersonOut):
+    conversion_date: date | None
     current_company: CurrentAssignmentResource | None
     current_department: CurrentAssignmentResource | None
     current_position: CurrentAssignmentResource | None
@@ -120,6 +122,7 @@ class PersonnelChangeSummary(StrictSchema):
     manager_id: int | None
     manager_name: str | None
     employment_status: str | None
+    probation_status: Literal["UNKNOWN", "PROBATION", "REGULAR"] | None
     conversion_date: date | None
 
 

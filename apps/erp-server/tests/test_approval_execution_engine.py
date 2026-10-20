@@ -1,0 +1,706 @@
+import json
+from dataclasses import replace
+from datetime import timedelta
+from importlib.util import find_spec
+
+import httpx
+import pytest
+from django.utils import timezone
+
+from modules.hr.models import PersonnelChange
+from modules.integration.feishu.approval_client import FeishuApprovalClient
+from modules.integration.models import IntegrationInboxEvent
+from test_approval_inbox import approval_config, ingest  # noqa: F401
+from test_approval_inbox import request as signed_request
+from test_approval_lifecycle_pipeline import pipeline  # noqa: F401
+
+OFFICIAL_FETCH = FeishuApprovalClient.fetch_instance
+
+
+def test_execution_engine_exists():
+    assert find_spec("modules.integration.use_cases.approval_execution"), (
+        "missing trusted execution engine"
+    )
+
+
+@pytest.mark.parametrize("limit", [0, 101, True, "1", None])
+def test_scan_and_recovery_reject_unbounded_or_coerced_limits(limit):
+    from modules.integration.use_cases.approval_execution import (
+        recover_approval_execution_jobs,
+        scan_approval_execution_instances,
+    )
+
+    for operation in (recover_approval_execution_jobs, scan_approval_execution_instances):
+        with pytest.raises(ValueError):
+            operation(limit)
+
+
+def test_disabled_runtime_never_reads_jobs_or_official_api(settings):
+    from modules.integration.use_cases.approval_execution import (
+        execute_approval_execution_job,
+        queue_approval_execution_observation,
+        recover_approval_execution_jobs,
+        scan_approval_execution_instances,
+    )
+
+    settings.FEISHU_APPROVAL_EXECUTION_ENABLED = False
+    assert execute_approval_execution_job(1) is None
+    assert queue_approval_execution_observation(1) is None
+    assert recover_approval_execution_jobs() == 0
+    assert scan_approval_execution_instances() == 0
+
+
+@pytest.fixture
+def execution(request, settings, db):
+    from modules.integration.models import ApprovalExecutionPolicy
+
+    context = request.getfixturevalue("pipeline")
+    config = context["config"]
+    config.read_enabled = True
+    config.save(update_fields=["read_enabled"])
+    settings.FEISHU_APPROVAL_EXECUTION_ENABLED = True
+    settings.FEISHU_APPROVAL_APP_PROFILE = "hr"
+    settings.FEISHU_HR_APP_ID = config.app_id
+    settings.FEISHU_HR_APP_SECRET = "synthetic-secret"
+    settings.FEISHU_HR_EVENT_ENCRYPT_KEY = settings.FEISHU_EVENT_ENCRYPT_KEY
+    settings.FEISHU_HR_EVENT_VERIFICATION_TOKEN = settings.FEISHU_EVENT_VERIFICATION_TOKEN
+    policy = ApprovalExecutionPolicy.objects.create(
+        config=config,
+        enabled=True,
+        enabled_types=["RESIGNATION"],
+        started_at=timezone.now() - timedelta(minutes=10),
+        valid_until=timezone.now() + timedelta(days=20),
+        principal=context["authority"].principal,
+    )
+    context["remote"]["detail"] = replace(
+        context["remote"]["detail"], start_time=timezone.now() - timedelta(minutes=5)
+    )
+    return {**context, "policy": policy}
+
+
+def job_for(execution):
+    from modules.integration.models import ApprovalExecutionJob
+
+    return ApprovalExecutionJob.objects.create(
+        policy=execution["policy"],
+        config=execution["config"],
+        instance_code="instance-1",
+        approval_code=execution["remote"]["detail"].approval_code,
+    )
+
+
+def run(job):
+    from modules.integration.use_cases.approval_execution import execute_approval_execution_job
+
+    execute_approval_execution_job(job.pk)
+    job.refresh_from_db()
+    return job
+
+
+@pytest.mark.parametrize(
+    "state", ["RUNNING", "BEFORE_CUTOFF", "REVIEW_REQUIRED", "CANCELED", "COMPENSATION_REQUIRED"]
+)
+def test_public_enqueue_rejects_unsafe_states(execution, monkeypatch, state):
+    from modules.integration.use_cases import approval_execution
+
+    job = job_for(execution)
+    job.state = state
+    job.save()
+
+    def forbidden(*args):
+        raise AssertionError("unsafe job must not enter queue")
+
+    monkeypatch.setattr(
+        "modules.integration.tasks.execute_approval_execution_job_task.delay", forbidden
+    )
+    assert callable(getattr(approval_execution, "enqueue_approval_execution_job", None))
+    approval_execution.enqueue_approval_execution_job(job.pk)
+    job.refresh_from_db()
+    assert job.enqueue_attempts == 0
+
+
+def test_broker_exhaustion_becomes_failed_and_explicit_reset_can_publish_again(
+    execution, monkeypatch
+):
+    from modules.integration.use_cases.approval_execution import enqueue_approval_execution_job
+
+    job = job_for(execution)
+
+    def unavailable(*args):
+        raise ConnectionError("private broker connection")
+
+    monkeypatch.setattr(
+        "modules.integration.tasks.execute_approval_execution_job_task.delay", unavailable
+    )
+    for _ in range(4):
+        enqueue_approval_execution_job(job.pk)
+    job.refresh_from_db()
+    assert job.state == "FAILED"
+    assert job.enqueue_attempts == 4 and job.next_attempt_at is None
+    assert job.error_code == "approval_execution_queue_unavailable"
+    enqueue_approval_execution_job(job.pk)
+    job.refresh_from_db()
+    assert job.enqueue_attempts == 4
+    job.state, job.enqueue_attempts = "PENDING", 0
+    job.next_attempt_at = timezone.now()
+    job.save()
+    monkeypatch.setattr(
+        "modules.integration.tasks.execute_approval_execution_job_task.delay", lambda *a: None
+    )
+    enqueue_approval_execution_job(job.pk)
+    job.refresh_from_db()
+    assert job.state == "PENDING" and job.enqueue_attempts == 1
+
+
+def test_ambiguous_publish_failure_does_not_overwrite_completed_worker(execution, monkeypatch):
+    from modules.integration.models import ApprovalExecutionJob
+    from modules.integration.use_cases.approval_execution import enqueue_approval_execution_job
+
+    job = job_for(execution)
+    job.enqueue_attempts = 3
+    job.save()
+
+    def delivered_then_timeout(*args):
+        ApprovalExecutionJob.objects.filter(pk=job.pk).update(state="APPLIED", attempt_count=1)
+        raise ConnectionError("private broker timeout")
+
+    monkeypatch.setattr(
+        "modules.integration.tasks.execute_approval_execution_job_task.delay",
+        delivered_then_timeout,
+    )
+    enqueue_approval_execution_job(job.pk)
+    job.refresh_from_db()
+    assert job.state == "APPLIED" and job.error_code == ""
+
+
+def test_explicit_retry_command_marker_is_not_reused_by_later_automatic_poll(
+    execution, monkeypatch
+):
+    from modules.integration.models import ApprovalExecutionCommand
+    from modules.integration.use_cases.approval_execution_policy import _digest
+
+    execution["remote"]["detail"] = replace(execution["remote"]["detail"], status="PENDING")
+    job = job_for(execution)
+    command = ApprovalExecutionCommand.objects.create(
+        policy=job.policy,
+        actor=execution["user"],
+        idempotency_key="explicit-retry",
+        request_digest=_digest({"retry": job.instance_code}),
+        result={"job_id": job.pk, "state": "PENDING"},
+    )
+    job = run(job)
+    assert job.state == "PENDING_APPROVAL", job.error_code
+    assert job.confirmed_event.details == {"execution_retry_command_id": command.pk}
+    next_poll = job.next_attempt_at
+    monkeypatch.setattr(timezone, "now", lambda: next_poll)
+    job = run(job)
+    assert job.state == "PENDING_APPROVAL", job.error_code
+    assert job.confirmed_event.details == {}
+
+
+def test_manual_retry_marker_survives_transient_failures_within_same_round(execution, monkeypatch):
+    from modules.integration.feishu.approval_client import ApprovalReadError
+    from modules.integration.models import ApprovalExecutionCommand
+    from modules.integration.use_cases.approval_execution_policy import _digest
+
+    detail = replace(execution["remote"]["detail"], status="PENDING")
+    job = job_for(execution)
+    command = ApprovalExecutionCommand.objects.create(
+        policy=job.policy,
+        actor=execution["user"],
+        idempotency_key="retry-with-transient-read",
+        request_digest=_digest({"retry": job.instance_code}),
+        result={"job_id": job.pk, "state": "PENDING"},
+    )
+    reads = []
+
+    def transient_second_read(*args):
+        reads.append(True)
+        if len(reads) == 2:
+            raise ApprovalReadError("approval_read_unavailable", retryable=True)
+        return detail
+
+    monkeypatch.setattr(FeishuApprovalClient, "fetch_instance", transient_second_read)
+    job = run(job)
+    assert job.state == "FAILED" and job.next_attempt_at
+    next_attempt = job.next_attempt_at
+    monkeypatch.setattr(timezone, "now", lambda: next_attempt)
+    job = run(job)
+    assert job.state == "PENDING_APPROVAL", job.error_code
+    assert job.confirmed_event.details == {"execution_retry_command_id": command.pk}
+
+
+def test_explicit_retry_resumes_transiently_held_future_plan_after_fresh_reads(
+    execution, monkeypatch
+):
+    from django.contrib.auth.models import Permission
+    from django.contrib.contenttypes.models import ContentType
+
+    from granular_helpers import grant_operation
+    from modules.integration import services
+    from modules.integration.feishu.approval_client import ApprovalReadError
+    from modules.integration.models import IntegrationSyncBatch
+
+    job = run(job_for(execution))
+    assert job.state == "WAITING", job.error_code
+    change = PersonnelChange.objects.get()
+    clock = [job.next_attempt_at]
+    monkeypatch.setattr(timezone, "now", lambda: clock[0])
+    reads = []
+    detail = execution["remote"]["detail"]
+
+    def failed_second_read(*args):
+        reads.append(True)
+        if len(reads) % 2 == 0:
+            raise ApprovalReadError("approval_read_unavailable", retryable=True)
+        return detail
+
+    monkeypatch.setattr(FeishuApprovalClient, "fetch_instance", failed_second_read)
+    for _ in range(4):
+        job = run(job)
+        if job.next_attempt_at:
+            clock[0] = job.next_attempt_at
+    change.refresh_from_db()
+    assert job.state == "FAILED" and job.next_attempt_at is None
+    assert change.status == "REVIEW_REQUIRED" and change.error_code == "approval_processing_blocked"
+    Permission.objects.get_or_create(
+        content_type=ContentType.objects.get_for_model(IntegrationSyncBatch),
+        codename="view_approval_events",
+        defaults={"name": "查看人事审批事件"},
+    )
+    for permission in (
+        "integration.configure_hr_approvals",
+        "integration.view_approval_events",
+        "hr.view_people",
+    ):
+        grant_operation(execution["person"], permission)
+    clock[0] += timedelta(seconds=1)
+    services.retry_approval_execution(
+        execution["user"], job.instance_code, {"idempotency_key": "recover-transient-hold"}
+    )
+    monkeypatch.setattr(FeishuApprovalClient, "fetch_instance", lambda *a: detail)
+    job = run(job)
+    change.refresh_from_db()
+    assert job.state == "WAITING", job.error_code
+    assert change.status == "WAITING" and change.error_code == ""
+    assert change.effective_at == job.effective_at
+    assert change.access_cutoff_at == job.effective_at
+
+
+@pytest.mark.parametrize("creation", [None, "old"])
+def test_unknown_or_before_activation_creation_never_creates_hr(execution, creation):
+    start = None if creation is None else execution["policy"].started_at - timedelta(milliseconds=1)
+    execution["remote"]["detail"] = replace(execution["remote"]["detail"], start_time=start)
+    job = run(job_for(execution))
+    assert job.state == ("REVIEW_REQUIRED" if creation is None else "BEFORE_CUTOFF")
+    assert not PersonnelChange.objects.exists()
+    assert not IntegrationInboxEvent.objects.filter(transport="API_CONFIRMED").exists()
+
+
+def test_confirmed_approval_stages_future_plan_without_directory_authority(execution):
+    config = execution["config"]
+    config.approval_enabled, config.authority_mode = False, "INITIALIZING"
+    config.save()
+    job = run(job_for(execution))
+    assert job.state == "WAITING", job.error_code
+    assert job.source_created_at == execution["remote"]["detail"].start_time
+    assert job.confirmed_event.transport == "API_CONFIRMED"
+    assert job.confirmed_event.status == "PROCESSED"
+    assert PersonnelChange.objects.get().status == "WAITING"
+
+
+def test_revoked_hr_read_gate_prevents_official_reads_and_execution_claim(execution, monkeypatch):
+    execution["config"].read_enabled = False
+    execution["config"].save(update_fields=["read_enabled"])
+
+    def forbidden(*args):
+        raise AssertionError("HR read permission was revoked")
+
+    monkeypatch.setattr(FeishuApprovalClient, "fetch_instance", forbidden)
+    job = run(job_for(execution))
+    assert job.state == "PENDING" and job.attempt_count == 0
+    assert not IntegrationInboxEvent.objects.filter(transport="API_CONFIRMED").exists()
+
+
+def test_manual_retry_metadata_does_not_change_legacy_http_processing(execution):
+    from modules.integration import services
+
+    event = ingest(*signed_request())
+    event.details = []
+    event.save(update_fields=["details"])
+    services.process_approval_inbox_event(event.pk)
+    event.refresh_from_db()
+    assert event.status == "PROCESSED"
+    assert PersonnelChange.objects.get().status == "WAITING"
+
+
+def test_old_observation_stays_immutable_and_is_never_enqueued(execution, monkeypatch):
+    from modules.integration.use_cases.approval_execution import (
+        queue_approval_execution_observation,
+    )
+
+    event = ingest(*signed_request())
+    IntegrationInboxEvent.objects.filter(pk=event.pk).update(
+        transport="SDK_WEBSOCKET",
+        status="OBSERVED",
+        created_at=execution["policy"].started_at - timedelta(seconds=1),
+    )
+    assert queue_approval_execution_observation(event.pk) is None
+    event.refresh_from_db()
+    assert (event.status, event.transport) == ("OBSERVED", "SDK_WEBSOCKET")
+    assert not execution["policy"].jobs.exists()
+
+
+def test_new_observation_queues_independent_confirmed_receipt_after_commit(
+    execution, django_capture_on_commit_callbacks
+):
+    from modules.integration.use_cases.approval_execution import (
+        queue_approval_execution_observation,
+    )
+
+    event = ingest(*signed_request())
+    IntegrationInboxEvent.objects.filter(pk=event.pk).update(
+        transport="SDK_WEBSOCKET", status="OBSERVED"
+    )
+    with django_capture_on_commit_callbacks(execute=True):
+        job = queue_approval_execution_observation(event.pk)
+    job.refresh_from_db()
+    event.refresh_from_db()
+    assert job.state == "WAITING", job.error_code
+    assert (event.transport, event.status, event.attempt_count) == ("SDK_WEBSOCKET", "OBSERVED", 0)
+    assert job.confirmed_event_id != event.pk
+    assert PersonnelChange.objects.get().source_event_id == job.confirmed_event_id
+
+
+def test_creation_cutoff_is_rechecked_after_second_official_read(execution, monkeypatch):
+    good = execution["remote"]["detail"]
+    reads = iter(
+        [good, replace(good, start_time=execution["policy"].started_at - timedelta(days=1))]
+    )
+    monkeypatch.setattr(
+        "modules.integration.feishu.approval_client.FeishuApprovalClient.fetch_instance",
+        lambda *args: next(reads),
+    )
+    job = run(job_for(execution))
+    assert job.state == "REVIEW_REQUIRED"
+    assert not PersonnelChange.objects.exists()
+
+
+def test_upstream_failure_is_bounded_and_stale_worker_does_not_create_event(execution, monkeypatch):
+    from modules.integration.feishu.approval_client import ApprovalReadError
+
+    def failed(*args):
+        raise ApprovalReadError("approval_read_unavailable", retryable=True)
+
+    monkeypatch.setattr(
+        "modules.integration.feishu.approval_client.FeishuApprovalClient.fetch_instance", failed
+    )
+    job = run(job_for(execution))
+    assert job.state == "FAILED" and job.next_attempt_at and job.round_attempt_count == 1
+    for _ in range(3):
+        job.next_attempt_at = timezone.now() - timedelta(seconds=1)
+        job.save()
+        run(job)
+    assert job.round_attempt_count == 4 and job.next_attempt_at is None
+    assert not PersonnelChange.objects.exists()
+
+
+@pytest.mark.parametrize("state", ["RUNNING", "PENDING_APPROVAL"])
+def test_recovery_reclaims_expired_lease_or_due_pending_job(execution, state):
+    from uuid import uuid4
+
+    from modules.integration.use_cases.approval_execution import recover_approval_execution_jobs
+
+    job = job_for(execution)
+    job.state, job.fence = state, uuid4() if state == "RUNNING" else None
+    job.lease_until = timezone.now() - timedelta(seconds=1) if state == "RUNNING" else None
+    job.next_attempt_at = timezone.now() - timedelta(seconds=1)
+    job.attempt_count = job.round_attempt_count = 1
+    job.save()
+    assert recover_approval_execution_jobs() == 1
+    job.refresh_from_db()
+    assert job.state == "WAITING", job.error_code
+    assert job.attempt_count == 2 and job.fence is None and job.lease_until is None
+    assert PersonnelChange.objects.count() == 1
+
+
+def test_recovery_exhaustion_is_persistent_and_does_not_reenqueue(execution):
+    from uuid import uuid4
+
+    from modules.integration.use_cases.approval_execution import recover_approval_execution_jobs
+
+    job = job_for(execution)
+    job.state, job.fence = "RUNNING", uuid4()
+    job.lease_until = timezone.now() - timedelta(seconds=1)
+    job.round_attempt_count = 4
+    job.save()
+    assert recover_approval_execution_jobs() == 0
+    job.refresh_from_db()
+    assert job.state == "FAILED" and job.error_code == "approval_retry_exhausted"
+    assert job.fence is None and job.next_attempt_at is None
+    assert not PersonnelChange.objects.exists()
+
+
+def test_persisted_source_creation_time_cannot_change_between_rechecks(execution):
+    job = job_for(execution)
+    job.source_created_at = execution["remote"]["detail"].start_time - timedelta(seconds=1)
+    job.save()
+    job = run(job)
+    assert job.state == "REVIEW_REQUIRED"
+    assert job.error_code == "approval_creation_time_changed"
+    assert not IntegrationInboxEvent.objects.filter(transport="API_CONFIRMED").exists()
+
+
+def test_failed_scan_keeps_watermark_and_retries_same_page(execution, monkeypatch):
+    from modules.integration.feishu.approval_client import ApprovalInstancePage, ApprovalReadError
+    from modules.integration.use_cases.approval_execution import scan_approval_execution_instances
+
+    calls = []
+
+    def first_page(*args, **kwargs):
+        calls.append(kwargs)
+        assert kwargs["page_size"] == 1
+        return ApprovalInstancePage(("instance-1",), True, "second-page")
+
+    monkeypatch.setattr(
+        "modules.integration.feishu.approval_client.FeishuApprovalClient.list_instances", first_page
+    )
+    assert scan_approval_execution_instances(limit=1) == 1
+    policy = execution["policy"]
+    policy.refresh_from_db()
+    assert policy.scan_cursor_at is None
+    assert policy.scan_state["page_token"] == "second-page"
+
+    def unavailable(*args, **kwargs):
+        calls.append(kwargs)
+        raise ApprovalReadError("approval_read_unavailable", retryable=True)
+
+    monkeypatch.setattr(
+        "modules.integration.feishu.approval_client.FeishuApprovalClient.list_instances",
+        unavailable,
+    )
+    assert scan_approval_execution_instances(limit=1) == 0
+    policy.refresh_from_db()
+    assert policy.scan_cursor_at is None
+    assert policy.scan_state["page_token"] == "second-page"
+    assert calls[1]["page_token"] == "second-page"
+    assert policy.last_scan_error == "approval_read_unavailable"
+    monkeypatch.setattr(
+        "modules.integration.feishu.approval_client.FeishuApprovalClient.list_instances",
+        lambda *a, **k: ApprovalInstancePage((), False, None),
+    )
+    scan_approval_execution_instances(limit=1)
+    policy.refresh_from_db()
+    assert policy.scan_cursor_at and policy.scan_state == {}
+
+
+def test_policy_change_during_official_read_cannot_publish_confirmed_event(execution, monkeypatch):
+    from modules.integration.models import ApprovalExecutionPolicy
+
+    def paused(*args):
+        ApprovalExecutionPolicy.objects.filter(pk=execution["policy"].pk).update(enabled=False)
+        return execution["remote"]["detail"]
+
+    monkeypatch.setattr(
+        "modules.integration.feishu.approval_client.FeishuApprovalClient.fetch_instance", paused
+    )
+    run(job_for(execution))
+    assert not IntegrationInboxEvent.objects.filter(transport="API_CONFIRMED").exists()
+    assert not PersonnelChange.objects.exists()
+
+
+def test_current_scan_window_overlaps_to_catch_delayed_index_visibility(execution, monkeypatch):
+    from modules.integration.feishu.approval_client import ApprovalInstancePage
+    from modules.integration.use_cases.approval_execution import scan_approval_execution_instances
+
+    now = timezone.now()
+    monkeypatch.setattr(timezone, "now", lambda: now)
+    monkeypatch.setattr(
+        "modules.integration.feishu.approval_client.FeishuApprovalClient.list_instances",
+        lambda *a, **k: ApprovalInstancePage((), False, None),
+    )
+    scan_approval_execution_instances()
+    execution["policy"].refresh_from_db()
+    assert execution["policy"].scan_cursor_at == now - timedelta(minutes=5)
+
+
+def test_expired_job_fence_cannot_publish_after_network_return(execution, monkeypatch):
+    from uuid import uuid4
+
+    from modules.integration.models import ApprovalExecutionJob
+
+    job = job_for(execution)
+
+    def superseded(*args):
+        ApprovalExecutionJob.objects.filter(pk=job.pk).update(fence=uuid4())
+        return execution["remote"]["detail"]
+
+    monkeypatch.setattr(
+        "modules.integration.feishu.approval_client.FeishuApprovalClient.fetch_instance", superseded
+    )
+    run(job)
+    assert not IntegrationInboxEvent.objects.filter(transport="API_CONFIRMED").exists()
+    assert not PersonnelChange.objects.exists()
+
+
+def test_old_confirmation_cannot_execute_under_renewed_job_fence(execution, monkeypatch):
+    from uuid import uuid4
+
+    from modules.integration.models import ApprovalExecutionJob
+
+    job = job_for(execution)
+    reads = []
+
+    def renewed(*args):
+        reads.append(True)
+        if len(reads) == 2:
+            ApprovalExecutionJob.objects.filter(pk=job.pk).update(fence=uuid4())
+        return execution["remote"]["detail"]
+
+    monkeypatch.setattr(
+        "modules.integration.feishu.approval_client.FeishuApprovalClient.fetch_instance", renewed
+    )
+    run(job)
+    assert len(reads) == 2
+    assert not PersonnelChange.objects.exists()
+
+
+def test_due_job_applies_once_after_fresh_read_and_revocation_requires_compensation(
+    execution, monkeypatch
+):
+    job = run(job_for(execution))
+    assert job.state == "WAITING", job.error_code
+    change = PersonnelChange.objects.get()
+    monkeypatch.setattr(timezone, "now", lambda: change.effective_at)
+    job = run(job)
+    assert job.state == "APPLIED", job.error_code
+    execution["person"].refresh_from_db()
+    assert execution["person"].employment_status == "LEFT"
+    count = IntegrationInboxEvent.objects.filter(transport="API_CONFIRMED").count()
+    run(job)
+    assert IntegrationInboxEvent.objects.filter(transport="API_CONFIRMED").count() == count
+    execution["remote"]["detail"] = replace(execution["remote"]["detail"], status="CANCELED")
+    monkeypatch.setattr(timezone, "now", lambda: change.effective_at + timedelta(minutes=10))
+    job = run(job)
+    assert job.state == "COMPENSATION_REQUIRED", job.error_code
+    execution["user"].refresh_from_db()
+    assert not execution["user"].is_active
+
+
+def test_authority_revoked_on_future_recheck_holds_plan_for_review(execution, monkeypatch):
+    job = run(job_for(execution))
+    assert job.state == "WAITING", job.error_code
+    execution["authority"].is_active = False
+    execution["authority"].save()
+    check_at = job.next_attempt_at
+    monkeypatch.setattr(timezone, "now", lambda: check_at)
+    job = run(job)
+    assert job.state == "REVIEW_REQUIRED"
+    assert PersonnelChange.objects.get().status == "REVIEW_REQUIRED"
+
+
+def test_confirmed_probation_conversion_applies_independent_trial_stage(execution):
+    from modules.integration.feishu.approval_field_mapping import MAPPINGS
+
+    mapping = MAPPINGS["PROBATION_CONVERSION"]
+    execution["authority"].operation = "PROBATION_CONVERSION"
+    execution["authority"].save()
+    execution["policy"].enabled_types = ["PROBATION_CONVERSION"]
+    execution["policy"].save()
+    execution["remote"]["detail"] = replace(
+        execution["remote"]["detail"],
+        approval_code=mapping.approval_code,
+        controls=(
+            {
+                "id": mapping.subject_widget_id,
+                "type": "contact",
+                "open_ids": ["ou_employee"],
+                "value": ["employee-user"],
+            },
+            {
+                "id": mapping.fields["conversion_date"],
+                "type": "date",
+                "value": f"{timezone.localdate()}T00:00:00+08:00",
+            },
+        ),
+    )
+    job = run(job_for(execution))
+    assert job.state == "APPLIED", job.error_code
+    execution["person"].refresh_from_db()
+    assert execution["person"].probation_status == "REGULAR"
+    assert execution["person"].employment_status == "EMPLOYED"
+
+
+def test_confirmed_transfer_uses_explicit_targets_and_preserves_assignment_history(execution):
+    from test_approval_transfer_pipeline import configure
+
+    _, department, position = configure(execution)
+    execution["policy"].enabled_types = ["POSITION_TRANSFER"]
+    execution["policy"].save()
+    job = run(job_for(execution))
+    assert job.state == "APPLIED", job.error_code
+    execution["person"].refresh_from_db()
+    execution["assignment"].refresh_from_db()
+    assert execution["person"].organization_id == department.pk
+    assert execution["person"].position_id == position.pk
+    assert execution["assignment"].status == "CLOSED"
+
+
+def test_first_past_effective_date_goes_to_review_without_retroactive_resignation(execution):
+    from modules.integration.feishu.approval_field_mapping import MAPPINGS
+
+    old_date = timezone.localdate() - timedelta(days=3)
+    execution["remote"]["detail"] = replace(
+        execution["remote"]["detail"],
+        controls=(
+            {
+                "id": MAPPINGS["RESIGNATION"].fields["last_workday"],
+                "type": "date",
+                "value": f"{old_date}T00:00:00+08:00",
+            },
+        ),
+    )
+    job = run(job_for(execution))
+    assert job.state == "REVIEW_REQUIRED", job.error_code
+    assert PersonnelChange.objects.get().access_cutoff_at is None
+    execution["person"].refresh_from_db()
+    assert execution["person"].employment_status == "EMPLOYED"
+
+
+def test_job_uses_two_authenticated_official_reads_with_real_orm(execution, monkeypatch):
+    requests = []
+    detail = execution["remote"]["detail"]
+
+    def handle(request):
+        requests.append(request)
+        if request.url.path.endswith("tenant_access_token/internal"):
+            return httpx.Response(200, json={"code": 0, "tenant_access_token": "synthetic-token"})
+        assert request.url.host == "open.feishu.cn"
+        assert request.headers["authorization"] == "Bearer synthetic-token"
+        return httpx.Response(
+            200,
+            json={
+                "code": 0,
+                "data": dict(
+                    instance_code=detail.instance_code,
+                    approval_code=detail.approval_code,
+                    open_id=detail.initiator_open_id,
+                    status=detail.status,
+                    reverted=False,
+                    start_time=str(int(detail.start_time.timestamp() * 1000)),
+                    form=json.dumps(detail.controls),
+                ),
+            },
+        )
+
+    original_init = FeishuApprovalClient.__init__
+
+    def init(client, *args, **kwargs):
+        original_init(client, httpx.MockTransport(handle), **kwargs)
+
+    monkeypatch.setattr(FeishuApprovalClient, "__init__", init)
+    monkeypatch.setattr(FeishuApprovalClient, "fetch_instance", OFFICIAL_FETCH)
+    job = run(job_for(execution))
+    assert job.state == "WAITING", job.error_code
+    assert len(requests) == 4
+    assert job.confirmed_event.details == {}

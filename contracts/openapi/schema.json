@@ -1813,6 +1813,18 @@
       "ApprovalDisplayDetail": {
         "additionalProperties": false,
         "properties": {
+          "applied_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applied At"
+          },
           "approval_type": {
             "enum": [
               "RESIGNATION",
@@ -1821,6 +1833,11 @@
             ],
             "title": "Approval Type",
             "type": "string"
+          },
+          "can_retry_execution": {
+            "default": false,
+            "title": "Can Retry Execution",
+            "type": "boolean"
           },
           "effective_at": {
             "anyOf": [
@@ -1859,10 +1876,66 @@
               "REVIEW_REQUIRED",
               "CANCELED",
               "COMPENSATION_REQUIRED",
-              "UNCHANGED"
+              "UNCHANGED",
+              "BEFORE_CUTOFF",
+              "PENDING_APPROVAL"
             ],
             "title": "Erp Status",
             "type": "string"
+          },
+          "execution_after": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApprovalExecutionSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "execution_before": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApprovalExecutionSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "execution_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Execution Error"
+          },
+          "execution_job_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Execution Job Id"
+          },
+          "execution_started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Execution Started At"
           },
           "feishu_status": {
             "title": "Feishu Status",
@@ -1999,6 +2072,18 @@
       "ApprovalDisplayEntry": {
         "additionalProperties": false,
         "properties": {
+          "applied_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applied At"
+          },
           "approval_type": {
             "enum": [
               "RESIGNATION",
@@ -2007,6 +2092,11 @@
             ],
             "title": "Approval Type",
             "type": "string"
+          },
+          "can_retry_execution": {
+            "default": false,
+            "title": "Can Retry Execution",
+            "type": "boolean"
           },
           "effective_at": {
             "anyOf": [
@@ -2045,10 +2135,46 @@
               "REVIEW_REQUIRED",
               "CANCELED",
               "COMPENSATION_REQUIRED",
-              "UNCHANGED"
+              "UNCHANGED",
+              "BEFORE_CUTOFF",
+              "PENDING_APPROVAL"
             ],
             "title": "Erp Status",
             "type": "string"
+          },
+          "execution_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Execution Error"
+          },
+          "execution_job_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Execution Job Id"
+          },
+          "execution_started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Execution Started At"
           },
           "feishu_status": {
             "title": "Feishu Status",
@@ -2280,7 +2406,9 @@
                   "REVIEW_REQUIRED",
                   "CANCELED",
                   "COMPENSATION_REQUIRED",
-                  "UNCHANGED"
+                  "UNCHANGED",
+                  "BEFORE_CUTOFF",
+                  "PENDING_APPROVAL"
                 ],
                 "type": "string"
               },
@@ -2400,6 +2528,495 @@
           "observed"
         ],
         "title": "ApprovalDisplayStatistics",
+        "type": "object"
+      },
+      "ApprovalExecutionCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "blocking": {
+            "title": "Blocking",
+            "type": "boolean"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "ok",
+          "blocking",
+          "detail"
+        ],
+        "title": "ApprovalExecutionCheck",
+        "type": "object"
+      },
+      "ApprovalExecutionConfiguration": {
+        "additionalProperties": false,
+        "properties": {
+          "can_manage": {
+            "title": "Can Manage",
+            "type": "boolean"
+          },
+          "company_name": {
+            "title": "Company Name",
+            "type": "string"
+          },
+          "config_id": {
+            "title": "Config Id",
+            "type": "integer"
+          },
+          "config_version": {
+            "title": "Config Version",
+            "type": "integer"
+          },
+          "department_mapping_count": {
+            "title": "Department Mapping Count",
+            "type": "integer"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "enabled_types": {
+            "items": {
+              "enum": [
+                "PROBATION_CONVERSION",
+                "POSITION_TRANSFER",
+                "RESIGNATION"
+              ],
+              "type": "string"
+            },
+            "title": "Enabled Types",
+            "type": "array"
+          },
+          "last_scan_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Scan At"
+          },
+          "last_scan_error": {
+            "title": "Last Scan Error",
+            "type": "string"
+          },
+          "position_mapping_count": {
+            "title": "Position Mapping Count",
+            "type": "integer"
+          },
+          "runtime_enabled": {
+            "title": "Runtime Enabled",
+            "type": "boolean"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "valid_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid Until"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "config_id",
+          "config_version",
+          "company_name",
+          "version",
+          "enabled",
+          "enabled_types",
+          "started_at",
+          "valid_until",
+          "runtime_enabled",
+          "can_manage",
+          "last_scan_at",
+          "last_scan_error",
+          "department_mapping_count",
+          "position_mapping_count"
+        ],
+        "title": "ApprovalExecutionConfiguration",
+        "type": "object"
+      },
+      "ApprovalExecutionConfigurationPage": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalExecutionConfiguration"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "ApprovalExecutionConfigurationPage",
+        "type": "object"
+      },
+      "ApprovalExecutionInput": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "enabled_types": {
+            "items": {
+              "enum": [
+                "PROBATION_CONVERSION",
+                "POSITION_TRANSFER",
+                "RESIGNATION"
+              ],
+              "type": "string"
+            },
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Enabled Types",
+            "type": "array"
+          },
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^\\S+$",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "valid_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid Until"
+          },
+          "version": {
+            "minimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "enabled",
+          "enabled_types",
+          "idempotency_key"
+        ],
+        "title": "ApprovalExecutionInput",
+        "type": "object"
+      },
+      "ApprovalExecutionJobEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "approval_type": {
+            "enum": [
+              "PROBATION_CONVERSION",
+              "POSITION_TRANSFER",
+              "RESIGNATION"
+            ],
+            "title": "Approval Type",
+            "type": "string"
+          },
+          "can_retry": {
+            "title": "Can Retry",
+            "type": "boolean"
+          },
+          "effective_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective At"
+          },
+          "execution_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Execution Error"
+          },
+          "instance_code": {
+            "title": "Instance Code",
+            "type": "string"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "integer"
+          },
+          "last_checked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Checked At"
+          },
+          "source_created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Created At"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "instance_code",
+          "approval_type",
+          "state",
+          "execution_error",
+          "source_created_at",
+          "effective_at",
+          "last_checked_at",
+          "can_retry"
+        ],
+        "title": "ApprovalExecutionJobEntry",
+        "type": "object"
+      },
+      "ApprovalExecutionJobPage": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalExecutionJobEntry"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "ApprovalExecutionJobPage",
+        "type": "object"
+      },
+      "ApprovalExecutionPreflight": {
+        "additionalProperties": false,
+        "properties": {
+          "can_enable": {
+            "title": "Can Enable",
+            "type": "boolean"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalExecutionCheck"
+            },
+            "title": "Checks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "can_enable",
+          "checks"
+        ],
+        "title": "ApprovalExecutionPreflight",
+        "type": "object"
+      },
+      "ApprovalExecutionRetryInput": {
+        "additionalProperties": false,
+        "properties": {
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^\\S+$",
+            "title": "Idempotency Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "idempotency_key"
+        ],
+        "title": "ApprovalExecutionRetryInput",
+        "type": "object"
+      },
+      "ApprovalExecutionRetryResult": {
+        "additionalProperties": false,
+        "properties": {
+          "job_id": {
+            "title": "Job Id",
+            "type": "integer"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "state"
+        ],
+        "title": "ApprovalExecutionRetryResult",
+        "type": "object"
+      },
+      "ApprovalExecutionSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "department_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department Name"
+          },
+          "employment_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employment Status"
+          },
+          "position_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Name"
+          },
+          "probation_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "UNKNOWN",
+                  "PROBATION",
+                  "REGULAR"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Probation Status"
+          }
+        },
+        "title": "ApprovalExecutionSummary",
+        "type": "object"
+      },
+      "ApprovalExecutionTarget": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "version"
+        ],
+        "title": "ApprovalExecutionTarget",
+        "type": "object"
+      },
+      "ApprovalExecutionTargetPage": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalExecutionTarget"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "ApprovalExecutionTargetPage",
         "type": "object"
       },
       "ApprovalSafeTarget": {
@@ -10483,6 +11100,18 @@
             "title": "Assignment Version",
             "type": "integer"
           },
+          "conversion_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversion Date"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -10623,6 +11252,16 @@
             ],
             "title": "Position Name"
           },
+          "probation_status": {
+            "default": "UNKNOWN",
+            "enum": [
+              "UNKNOWN",
+              "PROBATION",
+              "REGULAR"
+            ],
+            "title": "Probation Status",
+            "type": "string"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -10637,6 +11276,7 @@
           "organization_id",
           "position_id",
           "manager_id",
+          "conversion_date",
           "current_company",
           "current_department",
           "current_position",
@@ -10907,6 +11547,16 @@
               }
             ],
             "title": "Position Name"
+          },
+          "probation_status": {
+            "default": "UNKNOWN",
+            "enum": [
+              "UNKNOWN",
+              "PROBATION",
+              "REGULAR"
+            ],
+            "title": "Probation Status",
+            "type": "string"
           },
           "status": {
             "title": "Status",
@@ -11370,6 +12020,22 @@
               }
             ],
             "title": "Position Name"
+          },
+          "probation_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "UNKNOWN",
+                  "PROBATION",
+                  "REGULAR"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Probation Status"
           }
         },
         "required": [
@@ -11382,6 +12048,7 @@
           "manager_id",
           "manager_name",
           "employment_status",
+          "probation_status",
           "conversion_date"
         ],
         "title": "PersonnelChangeSummary",
@@ -11440,6 +12107,18 @@
           "assignment_version": {
             "title": "Assignment Version",
             "type": "integer"
+          },
+          "conversion_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversion Date"
           },
           "current_company": {
             "anyOf": [
@@ -11556,6 +12235,16 @@
             ],
             "title": "Position Name"
           },
+          "probation_status": {
+            "default": "UNKNOWN",
+            "enum": [
+              "UNKNOWN",
+              "PROBATION",
+              "REGULAR"
+            ],
+            "title": "Probation Status",
+            "type": "string"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -11570,6 +12259,7 @@
           "organization_id",
           "position_id",
           "manager_id",
+          "conversion_date",
           "current_company",
           "current_department",
           "current_position",
@@ -37476,6 +38166,637 @@
         ]
       }
     },
+    "/api/v1/integrations/feishu/approval-execution/configurations": {
+      "get": {
+        "operationId": "modules_integration_approval_execution_api_configurations",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalExecutionConfigurationPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Configurations",
+        "tags": [
+          "integration",
+          "hr-approval-execution"
+        ]
+      }
+    },
+    "/api/v1/integrations/feishu/approval-execution/configurations/{config_id}": {
+      "put": {
+        "operationId": "modules_integration_approval_execution_api_save_configuration",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "config_id",
+            "required": true,
+            "schema": {
+              "title": "Config Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalExecutionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalExecutionConfiguration"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Save Configuration",
+        "tags": [
+          "integration",
+          "hr-approval-execution"
+        ]
+      }
+    },
+    "/api/v1/integrations/feishu/approval-execution/configurations/{config_id}/jobs": {
+      "get": {
+        "operationId": "modules_integration_approval_execution_api_jobs",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "config_id",
+            "required": true,
+            "schema": {
+              "title": "Config Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 128,
+              "title": "Q",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalExecutionJobPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Jobs",
+        "tags": [
+          "integration",
+          "hr-approval-execution"
+        ]
+      }
+    },
+    "/api/v1/integrations/feishu/approval-execution/configurations/{config_id}/preflight": {
+      "get": {
+        "operationId": "modules_integration_approval_execution_api_preflight",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "config_id",
+            "required": true,
+            "schema": {
+              "title": "Config Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "enabled_types",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Enabled Types"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalExecutionPreflight"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Preflight",
+        "tags": [
+          "integration",
+          "hr-approval-execution"
+        ]
+      }
+    },
+    "/api/v1/integrations/feishu/approval-execution/configurations/{config_id}/targets/{kind}": {
+      "get": {
+        "operationId": "modules_integration_approval_execution_api_targets",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "config_id",
+            "required": true,
+            "schema": {
+              "title": "Config Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 128,
+              "title": "Q",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalExecutionTargetPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Targets",
+        "tags": [
+          "integration",
+          "hr-approval-execution"
+        ]
+      }
+    },
+    "/api/v1/integrations/feishu/approval-execution/instances/{instance_code}/retry": {
+      "post": {
+        "operationId": "modules_integration_approval_execution_api_retry",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "instance_code",
+            "required": true,
+            "schema": {
+              "title": "Instance Code",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalExecutionRetryInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalExecutionRetryResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Retry",
+        "tags": [
+          "integration",
+          "hr-approval-execution"
+        ]
+      }
+    },
     "/api/v1/integrations/feishu/approval/events": {
       "post": {
         "operationId": "modules_integration_api_feishu_approval_event",
@@ -37618,7 +38939,9 @@
                     "REVIEW_REQUIRED",
                     "CANCELED",
                     "COMPENSATION_REQUIRED",
-                    "UNCHANGED"
+                    "UNCHANGED",
+                    "BEFORE_CUTOFF",
+                    "PENDING_APPROVAL"
                   ],
                   "type": "string"
                 },

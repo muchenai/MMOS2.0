@@ -20,6 +20,8 @@ ERPStatus = Literal[
     "CANCELED",
     "COMPENSATION_REQUIRED",
     "UNCHANGED",
+    "BEFORE_CUTOFF",
+    "PENDING_APPROVAL",
 ]
 
 
@@ -60,6 +62,11 @@ class ApprovalDisplayEntry(StrictSchema):
     effective_at: datetime | None
     personnel_change_ids: list[int]
     read_only: bool = True
+    execution_job_id: int | None = None
+    execution_error: str | None = None
+    can_retry_execution: bool = False
+    execution_started_at: datetime | None = None
+    applied_at: datetime | None = None
 
 
 class ApprovalDisplayStatistics(StrictSchema):
@@ -94,7 +101,16 @@ class ApprovalSafeTarget(StrictSchema):
     position_name: str | None = None
 
 
+class ApprovalExecutionSummary(StrictSchema):
+    department_name: str | None = None
+    position_name: str | None = None
+    employment_status: str | None = None
+    probation_status: Literal["UNKNOWN", "PROBATION", "REGULAR"] | None = None
+
+
 class ApprovalDisplayDetail(ApprovalDisplayEntry):
     timeline: list[ApprovalDisplayEvent]
     target: ApprovalSafeTarget
     unprocessed_reason: str | None
+    execution_before: ApprovalExecutionSummary | None = None
+    execution_after: ApprovalExecutionSummary | None = None

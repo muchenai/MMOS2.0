@@ -31,6 +31,7 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
       <Descriptions bordered column={{ xs: 1, md: 2 }} items={[
         { key: 'no', label: '工号', children: row.employee_no ?? '未匹配' }, { key: 'name', label: '姓名', children: row.name },
         { key: 'status', label: '档案状态', children: <EnumTag domain="person" value={row.status} /> }, { key: 'employment', label: '在职状态', children: <EnumTag domain="employment" value={row.employment_status} /> },
+        { key: 'probation', label: '试用阶段', children: <EnumTag domain="probation" value={row.probation_status ?? 'UNKNOWN'} /> }, { key: 'conversion', label: '转正日期', children: row.conversion_date ?? '—' },
         { key: 'hire', label: '入职日期', children: row.hire_date ?? '—' }, { key: 'type', label: '用工类型', children: row.employment_type || '—' }, { key: 'level', label: '职级', children: row.job_level || '—' }, { key: 'created', label: '建档时间', children: formatDateTime(row.created_at) },
       ]} />
       <Typography.Title level={2}>当前任职</Typography.Title>

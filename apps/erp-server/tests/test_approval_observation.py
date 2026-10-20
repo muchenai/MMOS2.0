@@ -87,6 +87,28 @@ def test_observe_in_initializing_is_idempotent_without_authority_or_hr_writes(ob
     assert not observation_config.approval_enabled
 
 
+def test_execution_dispatch_is_post_commit_and_does_not_promote_receipt(
+    observation_config,
+    settings,
+    monkeypatch,
+    django_capture_on_commit_callbacks,
+):
+    from modules.integration.use_cases import approval_observation
+
+    settings.FEISHU_APPROVAL_EXECUTION_ENABLED = True
+    settings.FEISHU_APPROVAL_PROCESSING_ENABLED = False
+    queued = []
+    monkeypatch.setattr(approval_observation, "_dispatch_execution_observation", queued.append)
+    with django_capture_on_commit_callbacks(execute=True):
+        row = observe(event_body(event_id="execution-callback"))
+        observe(event_body(event_id="execution-callback"))
+        assert queued == []
+    assert queued == [row.pk]
+    row.refresh_from_db()
+    assert row.status == "OBSERVED" and row.attempt_count == 0 and row.details == {}
+    assert not PersonnelChange.objects.exists()
+
+
 @pytest.mark.parametrize(
     "fields",
     [

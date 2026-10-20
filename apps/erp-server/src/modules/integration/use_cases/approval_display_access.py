@@ -34,7 +34,7 @@ def display_events():
         event_version__isnull=False,
         instance_code__isnull=False,
         approval_code__in=[m.approval_code for m in MAPPINGS.values()],
-        transport__in=["HTTP_SIGNED", "SDK_WEBSOCKET"],
+        transport__in=["HTTP_SIGNED", "SDK_WEBSOCKET", "API_CONFIRMED"],
     ).exclude(instance_code="")
 
 

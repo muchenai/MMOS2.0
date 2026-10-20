@@ -1,8 +1,8 @@
 """人员目录的只读投影；任职资格经 IAM 公开服务统一计算。"""
 
-from django.db.models import Q
+from django.db.models import F, Q
 
-from ..models import Person
+from ..models import Person, ProbationConversion
 from .people import require_people_admin
 
 ASSIGNMENT_ISSUES = {
@@ -55,6 +55,22 @@ def directory_entries(page):
         (person.pk for person in page),
         expected_versions={person.pk: person.assignment_version for person in page},
     )
+    # Legacy JSON and unapplied plans do not establish a conversion date.
+    conversions = {}
+    for person_id, conversion_date in (
+        ProbationConversion.objects.filter(
+            person_id__in=[person.pk for person in page],
+            person_id=F("change__person_id"),
+            change__change_type="PROBATION_CONVERSION",
+            change__status__in=["APPLIED", "COMPENSATION_REQUIRED"],
+            change__applied_at__isnull=False,
+            status="APPLIED",
+            conversion_date__isnull=False,
+        )
+        .order_by("person_id", "-change__applied_at", "-pk")
+        .values_list("person_id", "conversion_date")
+    ):
+        conversions.setdefault(person_id, conversion_date)
     return [
         {
             "person_id": person.pk,
@@ -63,6 +79,8 @@ def directory_entries(page):
             "person_type": person.person_type,
             "status": person.status,
             "employment_status": person.employment_status,
+            "probation_status": person.probation_status,
+            "conversion_date": conversions.get(person.pk),
             "organization_id": person.organization_id,
             "position_id": person.position_id,
             "position_name": person.position.position_name if person.position else None,

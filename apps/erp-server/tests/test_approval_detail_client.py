@@ -1,4 +1,5 @@
 import json
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
@@ -6,6 +7,53 @@ import pytest
 from modules.integration.feishu.approval_client import ApprovalReadError, FeishuApprovalClient
 
 CODE = "852C591F-D3AB-44A3-B5ED-411136B5E9C7"
+
+
+def test_creation_time_is_official_milliseconds_and_missing_stays_unknown(settings):
+    payload = detail(start_time="1792368000123")
+    client = adapter(settings, httpx.Response(200, json={"code": 0, "data": payload}), [])
+    value = client.fetch_instance("synthetic-instance", CODE)
+    assert value.start_time == datetime.fromtimestamp(1792368000.123, UTC)
+    client = adapter(settings, httpx.Response(200, json={"code": 0, "data": detail()}), [])
+    assert client.fetch_instance("synthetic-instance", CODE).start_time is None
+
+
+def test_list_instances_is_paged_read_with_bounded_creation_window(settings):
+    requests = []
+    client = adapter(
+        settings,
+        httpx.Response(
+            200,
+            json={
+                "code": 0,
+                "data": {
+                    "instance_code_list": ["synthetic-instance"],
+                    "has_more": True,
+                    "page_token": "next-page",
+                },
+            },
+        ),
+        requests,
+    )
+    start = datetime(2026, 10, 19, tzinfo=UTC)
+    page = client.list_instances(
+        CODE,
+        start_time=start,
+        end_time=start + timedelta(hours=10),
+        page_token="first-page",
+        page_size=20,
+    )
+    assert page.instance_codes == ("synthetic-instance",)
+    assert page.has_more and page.page_token == "next-page"
+    request = requests[1]
+    assert request.method == "GET" and request.url.path == "/open-apis/approval/v4/instances"
+    assert request.url.params["start_time"] == str(int(start.timestamp() * 1000))
+    assert request.url.params["page_token"] == "first-page"
+    with pytest.raises(ApprovalReadError):
+        client.list_instances(
+            CODE, start_time=start, end_time=start + timedelta(hours=10, seconds=1)
+        )
+    assert len(requests) == 2
 
 
 def detail(**override):

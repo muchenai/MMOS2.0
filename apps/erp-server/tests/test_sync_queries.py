@@ -39,8 +39,15 @@ def sync_roster(settings):
     content_type = ContentType.objects.get_for_model(IntegrationSyncBatch)
     for code, definition in BUSINESS_CATALOG.items():
         if code.startswith("integration."):
+            from modules.integration.models import ApprovalExecutionPolicy
+
+            permission_type = (
+                ContentType.objects.get_for_model(ApprovalExecutionPolicy)
+                if code == "integration.configure_hr_approvals"
+                else content_type
+            )
             Permission.objects.get_or_create(
-                content_type=content_type,
+                content_type=permission_type,
                 codename=code.split(".", 1)[1],
                 defaults={"name": definition.name},
             )

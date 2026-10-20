@@ -29,8 +29,6 @@ def verified_evidence(evidence_id):
         or not event.lease_until
         or event.lease_until <= timezone.now()
         or not config
-        or not config.approval_enabled
-        or config.authority_mode != "ERP"
         or config.version != event.config_version
         or config.tenant.status != "ACTIVE"
         or (event.app_id, event.tenant_id) != (config.app_id, config.tenant_id)
@@ -43,6 +41,16 @@ def verified_evidence(evidence_id):
         or authority.operation != evidence.change_type
         or (authority.app_id, authority.tenant_key, authority.company_id)
         != (event.app_id, config.tenant.tenant_key, config.company_id)
+    ):
+        raise PermissionDenied
+    if event.transport == "API_CONFIRMED":
+        from modules.integration.services import verify_approval_execution_event
+
+        verify_approval_execution_event(event.pk)
+    elif (
+        event.transport == "SDK_WEBSOCKET"
+        or not config.approval_enabled
+        or config.authority_mode != "ERP"
     ):
         raise PermissionDenied
     actor = require_integration_operation(
