@@ -1,0 +1,6 @@
+.mmos-identity-rows { margin: 12px 0; }
+.mmos-identity-row { display: grid; grid-template-columns: 144px 112px minmax(0, 1fr); gap: 12px; border-bottom: 1px solid var(--mmos-divider); padding: 10px 0; align-items: start; }
+.mmos-identity-row dt { font-weight: 600; }
+.mmos-identity-row dd { margin: 0; overflow-wrap: anywhere; }
+.mmos-identity-row dd:last-child { color: var(--mmos-muted); }
+@media (max-width: 600px) { .mmos-identity-row { grid-template-columns: minmax(0, 1fr) 112px; gap: 8px; } .mmos-identity-row dd:last-child { grid-column: 1 / -1; } }

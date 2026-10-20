@@ -49,6 +49,7 @@ from .use_cases.directory_snapshot import (
 )
 from .use_cases.events import ingest_feishu_approval_event, mark_approval_event_processing
 from .use_cases.hr_app_migration import prepare_hr_application
+from .use_cases.person_link_access import person_link_people, person_link_status
 from .use_cases.sync_configuration import directory_configs
 from .use_cases.sync_initialization import initialize_directory_config
 from .use_cases.trial_resource_dispatch import (
@@ -65,6 +66,8 @@ from .use_cases.trial_resource_processing import (
 )
 
 __all__ = [
+    "person_link_people",
+    "person_link_status",
     "prepare_hr_application",
     "approval_display_detail",
     "approval_display_page",
@@ -346,3 +349,76 @@ __all__ += [
     "recover_approval_execution_jobs",
     "scan_approval_execution_instances",
 ]
+
+
+def create_person_link_preview(actor, *, person_ids, profiles, idempotency_key):
+    from .use_cases.person_link_preview import create_person_link_preview as execute
+
+    return execute(actor, person_ids=person_ids, profiles=profiles, idempotency_key=idempotency_key)
+
+
+def read_person_link_preview(batch_id):
+    from .use_cases.person_link_preview import read_person_link_preview as execute
+
+    return execute(batch_id)
+
+
+def person_link_preview_detail(actor, batch_id):
+    from .use_cases.person_link_preview import person_link_preview_detail as execute
+
+    return execute(actor, batch_id)
+
+
+def person_link_preview_items(actor, batch_id, *, offset=0, limit=20):
+    from .use_cases.person_link_preview import person_link_preview_items as execute
+
+    return execute(actor, batch_id, offset=offset, limit=limit)
+
+
+__all__ += [
+    "create_person_link_preview",
+    "read_person_link_preview",
+    "person_link_preview_detail",
+    "person_link_preview_items",
+]
+
+
+def confirm_person_link_preview(actor, batch_id, *, version, item_ids, idempotency_key):
+    from .use_cases.person_link_execution import confirm_person_link_preview as execute
+
+    return execute(
+        actor, batch_id, version=version, item_ids=item_ids, idempotency_key=idempotency_key
+    )
+
+
+def execute_person_link_batch(batch_id):
+    from .use_cases.person_link_execution import execute_person_link_batch as execute
+
+    return execute(batch_id)
+
+
+def person_link_history(actor, person_id, *, offset=0, limit=20):
+    from .use_cases.person_link_execution import person_link_history as execute
+
+    return execute(actor, person_id, offset=offset, limit=limit)
+
+
+__all__ += ["confirm_person_link_preview", "execute_person_link_batch", "person_link_history"]
+
+
+def refresh_person_link_approvals(item_id: int) -> None:
+    from .use_cases.person_link_refresh import refresh_person_link_approvals as execute
+
+    execute(item_id)
+
+
+__all__ += ["refresh_person_link_approvals"]
+
+
+def apply_confirmed_directory_person(actor, item_id):
+    from .use_cases.directory_mappings import apply_confirmed_directory_person as execute
+
+    return execute(actor, item_id)
+
+
+__all__ += ["apply_confirmed_directory_person"]

@@ -63,7 +63,17 @@ def put(r, kind, target, data):
     )
 
 
-def test_person_mapping_uses_explicit_id_without_opening_login(sync_roster):
+def test_legacy_person_put_without_verified_receipt_is_rejected(sync_roster):
+    r = sync_roster
+    grants(r, "persons")
+    response = put(r, "persons", r.target.pk, payload(r))
+    assert response.status_code in {409, 422}
+    assert not FeishuPersonMapping.objects.exists()
+    r.config.refresh_from_db()
+    assert r.config.version == 1
+
+
+def test_unverified_person_mapping_cannot_open_mapping_or_login(sync_roster):
     r = sync_roster
     grants(r, "persons")
     before = (
@@ -72,28 +82,28 @@ def test_person_mapping_uses_explicit_id_without_opening_login(sync_roster):
         UserPersonLink.objects.count(),
     )
     response = put(r, "persons", r.target.pk, payload(r))
-    assert response.status_code == 200
-    assert response.json()["target_id"] == r.target.pk
-    assert response.json()["config_version"] == 2
-    mapping = FeishuPersonMapping.objects.get()
-    assert mapping.open_id == "ou-explicit" and mapping.employee_no_snapshot == r.target.employee_no
+    assert response.status_code == 409
+    assert not FeishuPersonMapping.objects.exists()
     assert (
         LoginGrant.objects.count(),
         FeishuIdentity.objects.count(),
         UserPersonLink.objects.count(),
     ) == before
-    audit = BusinessOperation.objects.get(action="feishu_mapping.saved")
-    assert audit.after["target_id"] == r.target.pk
-    assert "ou-explicit" not in json.dumps(audit.after)
+    assert not BusinessOperation.objects.filter(action="feishu_mapping.saved").exists()
 
 
 def test_mapping_editor_receives_existing_stable_ids_to_avoid_clearing_them(sync_roster):
     r = sync_roster
     grants(r, "persons")
-    response = put(
-        r, "persons", r.target.pk, payload(r, user_id="u-explicit", union_id="on-explicit")
+    FeishuPersonMapping.objects.create(
+        person=r.target,
+        app_id=r.config.app_id,
+        tenant=r.tenant,
+        open_id="ou-explicit",
+        user_id="u-explicit",
+        union_id="on-explicit",
+        employee_no_snapshot=r.target.employee_no,
     )
-    assert response.status_code == 200
     result = r.client.get(url(r, "persons")).json()["items"][0]
     assert result["user_id"] == "u-explicit"
     assert result["union_id"] == "on-explicit"
@@ -158,26 +168,27 @@ def test_mapping_replacement_requires_latest_versions(sync_roster):
     r = sync_roster
     grants(r, "persons")
     data = payload(r)
-    assert put(r, "persons", r.target.pk, data).status_code == 200
+    FeishuPersonMapping.objects.create(
+        person=r.target,
+        app_id=r.config.app_id,
+        tenant=r.tenant,
+        open_id="ou-explicit",
+        employee_no_snapshot=r.target.employee_no,
+    )
     assert put(r, "persons", r.target.pk, data).status_code == 409
-    data.update(config_version=2, expected_version=1, open_id="ou-updated")
-    assert put(r, "persons", r.target.pk, data).status_code == 200
+    data.update(expected_version=1, open_id="ou-updated")
+    assert put(r, "persons", r.target.pk, data).status_code == 409
     mapping = FeishuPersonMapping.objects.get()
-    assert mapping.version == 2 and mapping.open_id == "ou-updated"
+    assert mapping.version == 1 and mapping.open_id == "ou-explicit"
 
 
-def test_audit_fingerprint_tracks_optional_identity_changes(sync_roster):
+def test_legacy_put_cannot_fill_optional_identity_without_verified_evidence(sync_roster):
     r = sync_roster
     grants(r, "persons")
     data = payload(r)
-    assert put(r, "persons", r.target.pk, data).status_code == 200
-    first = BusinessOperation.objects.get(action="feishu_mapping.saved")
-    data.update(config_version=2, expected_version=1, user_id="user-now-confirmed")
-    assert put(r, "persons", r.target.pk, data).status_code == 200
-    latest = BusinessOperation.objects.filter(action="feishu_mapping.saved").latest("pk")
-    assert latest.before["external_fingerprint"] == first.after["external_fingerprint"]
-    assert latest.after["external_fingerprint"] != first.after["external_fingerprint"]
-    assert "user-now-confirmed" not in json.dumps(latest.after)
+    data.update(user_id="user-now-confirmed")
+    assert put(r, "persons", r.target.pk, data).status_code == 409
+    assert not BusinessOperation.objects.filter(action="feishu_mapping.saved").exists()
 
 
 def test_external_identity_cannot_be_stolen(sync_roster):
@@ -246,7 +257,7 @@ def test_organization_mapping_is_owned_by_organization_services(sync_roster, kin
     assert r.client.get(url(r, kind), {"q": "explict-no-match"}).json()["total"] == 0
 
 
-def test_audit_failure_rolls_back_mapping_and_config(sync_roster, monkeypatch):
+def test_rejected_legacy_put_never_calls_mapping_audit(sync_roster, monkeypatch):
     r = sync_roster
     grants(r, "persons")
 
@@ -257,8 +268,7 @@ def test_audit_failure_rolls_back_mapping_and_config(sync_roster, monkeypatch):
         "modules.integration.use_cases.directory_mappings.audit.record_business_operation",
         failed_audit,
     )
-    with pytest.raises(RuntimeError):
-        put(r, "persons", r.target.pk, payload(r))
+    assert put(r, "persons", r.target.pk, payload(r)).status_code == 409
     assert not FeishuPersonMapping.objects.exists()
     r.config.refresh_from_db()
     assert r.config.version == 1

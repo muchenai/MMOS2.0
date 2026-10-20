@@ -1,0 +1,12 @@
+.person-identity, .person-link-preview, .person-link-batch { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.person-identity { margin-top: 24px; }
+.person-identity h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 24px; }
+.person-identity details, .person-link-item details { color: var(--mmos-muted); overflow-wrap: anywhere; }
+.person-identity summary, .person-link-item summary { cursor: pointer; }
+.person-link-items { max-height: 55vh; overflow: auto; }
+.person-link-item { padding: 12px 0; border-bottom: 1px solid var(--mmos-border); }
+.person-link-item-heading { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.person-link-comparison { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding-top: 12px; overflow-wrap: anywhere; }
+.person-link-comparison > div { min-width: 0; padding: 12px; background: var(--mmos-subtle); }
+.person-link-comparison p { margin: 4px 0; }
+@media (max-width: 600px) { .person-link-comparison { grid-template-columns: minmax(0, 1fr); } .person-link-preview .ant-btn, .person-identity .ant-btn { min-height: 44px; } }

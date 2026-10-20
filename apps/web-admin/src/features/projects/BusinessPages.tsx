@@ -56,7 +56,7 @@ function BusinessRoute({
 }: BusinessPagesProps) {
   const can = (code: string) => hasBusinessAccess(capabilities, code);
   if (path === "/people" && can("hr.view_people"))
-    return <MasterDataPage key="people" kind="people" capabilities={capabilities} navigate={navigate} manageAssignments={capabilities.manage_assignments} manageDirectorySync={can('integration.view_sync')} />;
+    return <MasterDataPage key={`people:${new URLSearchParams(window.location.search).get('identity_links') === '1'}`} kind="people" capabilities={capabilities} navigate={navigate} manageAssignments={capabilities.manage_assignments} manageDirectorySync={can('integration.view_sync')} />;
   const person = /^\/people\/(\d+)$/.exec(path);
   if (person && canReadPersonDetail(capabilities)) return <PersonDetailPage key={path} id={Number(person[1])} capabilities={capabilities} navigate={navigate} />;
   if (canReadApprovals(capabilities)) {

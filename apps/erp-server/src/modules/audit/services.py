@@ -306,6 +306,10 @@ BUSINESS_ACTIONS = {
     "hr_approval.authority_updated",
     "hr_approval.policy_updated",
     "hr_approval.execution_retried",
+    "person_identity_link.previewed",
+    "person_identity_link.confirmed",
+    "person_identity_link.applied",
+    "person_identity_link.failed",
     "project_group.execution_resumed",
     "project_group.members_filtered",
     "project_group.configuration_updated",
@@ -429,6 +433,16 @@ BUSINESS_FIELDS["project_output_sync_job"] = {
     "authority_mode",
     "status",
     "version",
+}
+BUSINESS_FIELDS["person_identity_link"] = {
+    "batch",
+    "item",
+    "person",
+    "profile",
+    "config",
+    "version",
+    "result",
+    "error_code",
 }
 
 

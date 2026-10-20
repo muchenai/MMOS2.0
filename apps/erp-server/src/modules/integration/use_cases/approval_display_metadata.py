@@ -94,11 +94,40 @@ def _target(event, detail, mapping, key, kind):
     return target if target and target.company_id == event.config.company_id else None
 
 
+def _expected_subject(event, payload, receipt):
+    mapping = next(m for m in MAPPINGS.values() if m.approval_code == event.approval_code)
+    open_id, user_id = _subject(payload.instance, mapping)
+    return (
+        open_id == receipt["open_id"]
+        and (user_id is None or user_id == receipt["user_id"])
+        and event.app_id == receipt["app_id"]
+        and event.tenant_id == receipt["tenant_id"]
+        and FeishuPersonMapping.objects.filter(
+            pk=receipt["mapping_id"],
+            version=receipt["mapping_version"],
+            app_id=event.app_id,
+            tenant_id=event.tenant_id,
+            open_id=receipt["open_id"],
+            user_id=receipt["user_id"],
+            union_id=receipt["union_id"],
+            employee_no_snapshot=receipt["employee_no"],
+            person__employee_no=receipt["employee_no"],
+            person__name=receipt["name"],
+            person__company_id=receipt["company_id"],
+            person__person_type=receipt["person_type"],
+        ).exists()
+    )
+
+
 @sensitive_variables()
-def enrich_approval_display(event_id, *, client=None):
+def enrich_approval_display(event_id, *, client=None, _payload=None, _expected_receipt=None):
     with transaction.atomic():
         event = current_event(event_id, lock=True)
         if event is None:
+            return None
+        if _expected_receipt is not None and not _expected_subject(
+            event, _payload, _expected_receipt
+        ):
             return None
         config_version = event.config.version
         projection, _ = ApprovalDisplayMetadata.objects.select_for_update().get_or_create(
@@ -118,15 +147,19 @@ def enrich_approval_display(event_id, *, client=None):
             projection.target_department = projection.target_position = None
         projection.source_event = event
         projection.source_event_version = event.event_version
-        if projection.attempt_count >= 4:
+        if projection.attempt_count >= 4 and _payload is None:
             return None
+        if _payload is not None:
+            # A fresh verified link owns a separate bounded read budget. Its
+            # already fetched subject can repair an exhausted older projection.
+            projection.attempt_count = 0
         lease = timezone.now() + timedelta(seconds=120)
         projection.lease_until = lease
         projection.save()
     try:
-        payload = (client or FeishuApprovalClient(app_id=event.app_id)).fetch_display_metadata(
-            event.instance_code, event.approval_code
-        )
+        payload = _payload or (
+            client or FeishuApprovalClient(app_id=event.app_id)
+        ).fetch_display_metadata(event.instance_code, event.approval_code)
         detail = payload.instance
         mapping = next(m for m in MAPPINGS.values() if m.approval_code == event.approval_code)
         effective_at = _effective(detail, mapping)
@@ -137,6 +170,12 @@ def enrich_approval_display(event_id, *, client=None):
                 if projection.lease_until == lease:
                     projection.lease_until = None
                     projection.save(update_fields=["lease_until", "updated_at"])
+                return None
+            if _expected_receipt is not None and not _expected_subject(
+                current, payload, _expected_receipt
+            ):
+                projection.lease_until = None
+                projection.save(update_fields=["lease_until", "updated_at"])
                 return None
             if (
                 projection.lease_until != lease

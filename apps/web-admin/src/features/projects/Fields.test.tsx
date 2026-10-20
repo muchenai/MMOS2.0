@@ -141,6 +141,8 @@ it("allows an empty pricing method and offers exactly four options", async () =>
   expect(screen.queryByRole("textbox", { name: "计价方式" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "保存计价" }));
   await waitFor(() => expect(submit).toHaveBeenCalledWith({ pricing_method: undefined }));
+  expect(submit).toHaveBeenCalledTimes(1);
+  submit.mockClear();
   fireEvent.mouseDown(pricing);
   expect(Array.from(document.querySelectorAll(".ant-select-item-option-content"), (item) => item.textContent))
     .toEqual(["包时", "包天", "包月", "计件"]);

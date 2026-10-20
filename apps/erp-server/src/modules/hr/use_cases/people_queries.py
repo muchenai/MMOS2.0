@@ -48,6 +48,29 @@ def people_page(actor, *, search="", offset=0, limit=50):
     return {"count": count, "items": directory_entries(page)}
 
 
+def people_projection(actor, person_ids):
+    """Bounded directory projection for scoped cross-module read consumers."""
+    from ninja.errors import HttpError
+
+    from modules.iam.services import business_permissions_enabled, business_read_scope
+
+    if (
+        not isinstance(person_ids, (list, tuple))
+        or len(person_ids) > 100
+        or any(type(value) is not int or value <= 0 for value in person_ids)
+        or len(set(person_ids)) != len(person_ids)
+    ):
+        raise HttpError(422, "人员投影范围不合法")
+    rows = Person.objects.filter(pk__in=person_ids)
+    if business_permissions_enabled():
+        rows = rows.filter(business_read_scope(actor, "hr.view_people").people_filter())
+    else:
+        require_people_admin(actor)
+    return directory_entries(
+        list(rows.select_related("company", "organization", "position").order_by("person_id"))
+    )
+
+
 def directory_entries(page):
     from modules.iam.services import company_assignment_qualifications
 

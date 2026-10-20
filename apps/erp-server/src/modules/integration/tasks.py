@@ -70,6 +70,24 @@ def read_directory_preview_task(batch_id: int):
     services.read_directory_preview(batch_id)
 
 
+@shared_task(max_retries=0, acks_late=True, reject_on_worker_lost=True)
+def read_person_link_preview_task(batch_id: int):
+    # Durable attempt count owns retries (initial + 3), including restarted Workers.
+    services.read_person_link_preview(batch_id)
+
+
+@shared_task(max_retries=0, acks_late=True, reject_on_worker_lost=True)
+def execute_person_link_batch_task(batch_id: int):
+    # Per-item durable attempts and leases own initial + three transient retries.
+    services.execute_person_link_batch(batch_id)
+
+
+@shared_task(max_retries=0, acks_late=True, reject_on_worker_lost=True)
+def refresh_person_link_approvals_task(item_id: int):
+    # Durable page lease/attempts own the initial read plus three retries.
+    services.refresh_person_link_approvals(item_id)
+
+
 @shared_task(max_retries=0)
 def recover_directory_previews_task():
     return services.recover_directory_previews()

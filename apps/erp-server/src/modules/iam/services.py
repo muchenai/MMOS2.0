@@ -101,12 +101,14 @@ from .use_cases.permission_conversion import (  # noqa: F401
     apply_permission_conversion,
     preview_permission_conversion,
 )
+from .use_cases.person_identity_anchor import person_identity_anchor as person_identity_anchor
 from .use_cases.person_links import (  # noqa: F401
     active_person_id,
     link_person,
     person_link_options,
     user_options,
 )
+from .use_cases.person_login_status import person_login_states as person_login_states
 from .use_cases.project_authorization import (  # noqa: F401
     initialize_pmo_policy,
     project_authorization_summary,

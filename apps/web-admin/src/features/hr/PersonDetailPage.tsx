@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { ObjectDetailPage } from '@mmos/ui';
 import { Alert, Button, Descriptions, Table, Typography } from 'antd';
 import { api, type Capabilities } from '../projects/api';
@@ -12,6 +12,7 @@ import { hrApi } from './api';
 import { ApprovalListPage } from './ApprovalListPage';
 import { PersonnelChangesPage } from './PersonnelChangesPage';
 import { canReadApprovals, canReadChanges } from './permissions';
+import { PersonIdentityPanel } from '../person-links/PersonIdentityPanel';
 
 function AssignmentHistory({ personId }: { personId: number }) {
   const state = useResource(useCallback((signal: AbortSignal) => api.assignmentHistory(personId, signal), [personId]), { refreshOnPermissionsChanged: true });
@@ -21,7 +22,8 @@ function AssignmentHistory({ personId }: { personId: number }) {
   ]} />;
 }
 export function PersonDetailPage({ id, capabilities, navigate }: { id: number; capabilities: Capabilities; navigate: (path: string) => void }) {
-  const state = useResource(useCallback((signal: AbortSignal) => hrApi.person(id, signal), [id]), { refreshOnPermissionsChanged: true });
+  const state = useResource(useCallback((signal: AbortSignal) => hrApi.person(id, signal), [id]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
+  const [identityRevision, setIdentityRevision] = useState(0);
   const row = state.data;
   const history = hasBusinessAccess(capabilities, 'hr.view_assignment_history');
   const change = hasBusinessAccess(capabilities, 'hr.change_primary_assignment');
@@ -40,8 +42,9 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
       ]} />
       {row.assignment_issue && <Alert type="warning" showIcon title="当前任职需核实" description={row.assignment_issue} />}
       {(history || change) && <AssignmentButton person={{ id: row.person_id, name: row.name }} canHistory={history} canChange={change} onChanged={state.reload} onDenied={state.deny} />}
+      <PersonIdentityPanel personId={id} capabilities={capabilities} onApplied={() => { state.reload(); setIdentityRevision(value => value + 1); }} />
       {history && <><Typography.Title level={2}>任职历史</Typography.Title><AssignmentHistory personId={id} /></>}
-      {canReadApprovals(capabilities) && <><Typography.Title level={2}>关联审批</Typography.Title><ApprovalListPage embedded personId={id} navigate={navigate} /></>}
+      {canReadApprovals(capabilities) && <><Typography.Title level={2}>关联审批</Typography.Title><ApprovalListPage key={identityRevision} embedded personId={id} navigate={navigate} /></>}
       {canReadChanges(capabilities) && <><Typography.Title level={2}>人事异动</Typography.Title><PersonnelChangesPage embedded personId={id} navigate={navigate} capabilities={capabilities} /></>}
     </>}
   </ObjectDetailPage></div>;

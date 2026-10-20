@@ -34,6 +34,7 @@ from .dto.directory_review import (
 )
 from .dto.sync_configuration import SyncConfigurationOut
 from .file_api import router as file_router
+from .person_link_api import router as person_link_router
 from .project_group_api import router as project_group_router
 
 router = Router(tags=["integration"])
@@ -42,6 +43,7 @@ router.add_router("feishu/approvals", approval_display_router)
 router.add_router("feishu/approval-execution", approval_execution_router)
 router.add_router("files", file_router)
 router.add_router("feishu/configs", approval_mapping_router)
+router.add_router("feishu/person-links", person_link_router)
 
 
 @router.get("feishu/configs", response={200: list[SyncConfigurationOut], **ERRORS})
@@ -72,6 +74,11 @@ def directory_mappings(request, config_id: int, kind: str, query: Query[SyncPage
     "feishu/configs/{config_id}/mappings/persons/{person_id}", response={200: MappingOut, **ERRORS}
 )
 def save_person_mapping(request, config_id: int, person_id: int, payload: PersonMappingInput):
+    """Compatibility no-op for an exact successful owner-bound link receipt.
+
+    preview_version is the confirmed batch's stored version, not a mapping version.
+    New or changed identities must use person-link preview and confirmation.
+    """
     return services.save_directory_mapping(
         request.auth, config_id, "persons", person_id, payload.model_dump()
     )
