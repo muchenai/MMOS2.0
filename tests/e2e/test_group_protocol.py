@@ -48,9 +48,7 @@ class GroupProtocolTests(unittest.TestCase):
                 ):
                     protocol.fixture_path()
                 with (
-                    patch.dict(
-                        os.environ, PROJECT_E2E_FIXTURES=str(folder / "other.json")
-                    ),
+                    patch.dict(os.environ, PROJECT_E2E_FIXTURES=str(folder / "other.json")),
                     self.assertRaises(RuntimeError),
                 ):
                     protocol.fixture_path()

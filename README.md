@@ -199,3 +199,10 @@ docker compose --env-file .env -f deploy/compose/compose.yaml -f deploy/compose/
 人事审批自动生效提供独立的默认关闭策略、首次启用起点、官方 API 核验、到期复核及受限执行授权；只处理启用后新发起的转正、调岗和离职。旧观察记录不自动执行。代码能力与运行环境启用状态分别验收，配置、专用进程及回退见[人事审批自动生效手册](docs/runbooks/hr-approval-execution.md)。
 
 组织和主任职维护完成后，权限管理第一阶段提供角色、组织/职位/人员绑定、人员例外、影响预览与查询解释。新配置与当前业务鉴权分开，业务模块接入状态明确展示；本阶段不切换旧权限或自动开通登录。详见[权限管理操作说明](docs/runbooks/permission-management-v1.md)。
+
+
+### 提交前静态检查
+
+运行 `pnpm verify:static`，统一检查前端 ESLint、后端及工具/E2E Python 脚本的 Ruff
+lint 和格式；本地与 CI 使用同一检查入口。检查工具改动另运行 `pnpm verify:test-tools`。
+范围及结果报告要求见 [测试门禁说明](docs/runbooks/test-gate.md#提交前静态检查与-ci-一致性)。

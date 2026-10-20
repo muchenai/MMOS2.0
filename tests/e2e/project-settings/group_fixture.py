@@ -20,9 +20,7 @@ def seed(fixtures, write_private_json):
     validate_fixture(settings.DATABASES["default"]["NAME"], fixtures)
     output = json.loads(fixtures.read_text(encoding="utf-8"))
     pm = Person.objects.get(pk=output["pm1"]["person_id"])
-    tenant = FeishuTenant.objects.create(
-        tenant_key="synthetic-project-tenant", name="合成验收租户"
-    )
+    tenant = FeishuTenant.objects.create(tenant_key="synthetic-project-tenant", name="合成验收租户")
     sync = FeishuSyncConfig.objects.create(
         app_id=settings.FEISHU_CLIENT_ID, tenant=tenant, company=pm.company
     )

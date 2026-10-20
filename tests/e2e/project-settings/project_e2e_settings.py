@@ -3,9 +3,8 @@
 import os
 import re
 
-from output_protocol import install as install_output_protocol
-
 from erp_server.settings.test import *  # noqa: F403
+from output_protocol import install as install_output_protocol
 
 if not re.fullmatch(r"erp_e2e_[0-9a-f]{32}", os.environ.get("POSTGRES_DB", "")):
     raise RuntimeError("Project E2E requires an isolated runner-owned database")
@@ -40,4 +39,8 @@ CELERY_TASK_EAGER_PROPAGATES = True
 install_output_protocol()
 
 FEISHU_PROJECT_GROUPS_ENABLED = True  # Fake external protocol, owned runner only.
-INSTALLED_APPS = [*INSTALLED_APPS, "attendance_fixture.AttendanceE2EConfig", "group_protocol.GroupProtocolConfig"]  # noqa: F405
+INSTALLED_APPS = [
+    *INSTALLED_APPS,  # noqa: F405
+    "attendance_fixture.AttendanceE2EConfig",
+    "group_protocol.GroupProtocolConfig",
+]

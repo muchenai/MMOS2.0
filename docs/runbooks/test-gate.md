@@ -71,3 +71,38 @@ uv run --project apps/erp-server python -m unittest discover -s scripts/tests -v
 uv run --project apps/erp-server ruff check --config apps/erp-server/pyproject.toml scripts/test-gate.py scripts/test_gate scripts/tests
 uv run --project apps/erp-server ruff format --check --config apps/erp-server/pyproject.toml scripts/test-gate.py scripts/test_gate scripts/tests
 ```
+
+
+## 提交前静态检查与 CI 一致性
+
+本地与 GitHub Actions 统一执行 `pnpm verify:static`，包含前端 ESLint 和 Python
+Ruff lint/format 检查。Python 入口 `pnpm verify:python-static` 使用 `uv run --locked`，
+读取 `apps/erp-server/uv.lock` 中的工具版本和同一份 `pyproject.toml` 配置，检查范围为：
+
+- `apps/erp-server`：后端源码、测试、管理脚本；保留既有历史迁移格式豁免。
+- `scripts/static_checks.py`、`scripts/test-gate.py`、`scripts/test_gate`、`scripts/tests`。
+- `tests/e2e`：递归包含 Python 测试入口和 `project-settings` 等子目录。
+
+使用参数数组和目录发现，不依赖 Bash 通配符展开；Windows 和 Linux 调用同一个脚本。
+检查命令只读、不自动修复、不跳过失败；任何 lint 或 format 失败都会返回非零退出码。
+新增 Python 工具目录时，须同步扩展共享入口及覆盖测试，不能只改 workflow。
+
+提交前执行：
+
+```powershell
+pnpm verify:static
+pnpm verify:test-tools
+```
+
+`pnpm verify:backend` 也先运行完整 Python 静态检查。`pnpm verify` 会先运行统一静态检查
+和工具单测，再运行原有验证流程。CI 在依赖安装后立即执行相同的静态入口，避免在耗时的
+数据库测试、镜像构建和 Playwright 之后才发现格式问题；原有后续检查均保留。
+
+修复格式时使用锁定版本的 Ruff，仅针对自己修改的文件执行 `check --fix` 和 `format`，
+随后重新执行只读检查。不要关闭规则、扩大历史迁移豁免，或格式化他人未提交的工作。
+
+交付记录必须说明提交 SHA（未提交时明确标注工作区修改）、命令、范围和结果。
+“相关测试通过”“本地 verify 通过”和“对应提交远端 CI 全部通过”是不同结论；
+CI 还包含镜像构建等额外门禁，本地通过不能替代远端结果。尚在运行时不得报已通过。
+
+GitHub 分支保护属于仓库设置，应单独评审后启用；本地 hook 可作为辅助，不能取代 CI。

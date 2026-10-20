@@ -79,9 +79,7 @@ class OutputProtocolTests(unittest.TestCase):
                 httpx.Client(transport=httpx.MockTransport(protocol.respond)) as client,
             ):
                 self.assertEqual(
-                    client.get(endpoint, params={"view_id": protocol.VIEW}).json()[
-                        "data"
-                    ]["items"],
+                    client.get(endpoint, params={"view_id": protocol.VIEW}).json()["data"]["items"],
                     [],
                 )
                 self.assertEqual(len(client.get(endpoint).json()["data"]["items"]), 2)
@@ -96,9 +94,7 @@ class OutputProtocolTests(unittest.TestCase):
                     },
                 ).json()["data"]
                 self.assertEqual(evidence["records"][0]["record_id"], "syntheticHidden")
-                self.assertEqual(
-                    evidence["forbidden_record_ids"], ["syntheticForbidden"]
-                )
+                self.assertEqual(evidence["forbidden_record_ids"], ["syntheticForbidden"])
                 self.assertEqual(evidence["absent_record_ids"], ["syntheticAbsent"])
                 with self.assertRaises(RuntimeError):
                     client.get(

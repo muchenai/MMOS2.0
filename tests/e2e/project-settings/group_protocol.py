@@ -36,29 +36,32 @@ def fixture_path(*, require_sessions=True):
 def respond(request):
     path = fixture_path()
     payload = json.loads(path.read_text(encoding="utf-8"))
-    if (
-        payload.get("app_id") != "synthetic-project-e2e"
-        or request.url.host != "open.feishu.cn"
-    ):
+    if payload.get("app_id") != "synthetic-project-e2e" or request.url.host != "open.feishu.cn":
         raise RuntimeError("Non-whitelisted group app or host")
     endpoint = request.url.path
-    if (
-        endpoint == "/open-apis/auth/v3/tenant_access_token/internal"
-        and request.method == "POST"
-    ):
+    if endpoint == "/open-apis/auth/v3/tenant_access_token/internal" and request.method == "POST":
         if json.loads(request.content) != {
             "app_id": "synthetic-project-e2e",
             "app_secret": "synthetic-not-a-real-secret",
         }:
             raise RuntimeError("Non-synthetic group credentials")
-        return httpx.Response(
-            200, json={"code": 0, "tenant_access_token": "synthetic-group-token"}
-        )
+        return httpx.Response(200, json={"code": 0, "tenant_access_token": "synthetic-group-token"})
     if endpoint == "/open-apis/contact/v3/users/batch" and request.method == "GET":
         ids = request.url.params.get_list("user_ids")
         if not ids or not set(ids) <= set(payload["allowed_members"]):
             raise RuntimeError("Non-whitelisted member status read")
-        return httpx.Response(200, json={"code": 0, "data": {"items": [{"open_id": oid, "status": {"is_frozen": False, "is_resigned": False}} for oid in ids]}})
+        return httpx.Response(
+            200,
+            json={
+                "code": 0,
+                "data": {
+                    "items": [
+                        {"open_id": oid, "status": {"is_frozen": False, "is_resigned": False}}
+                        for oid in ids
+                    ]
+                },
+            },
+        )
     prefix = "/open-apis/im/v1/chats"
     if endpoint == prefix and request.method == "POST":
         body = json.loads(request.content)
@@ -66,8 +69,7 @@ def respond(request):
         if (
             dict(request.url.params)
             != {"uuid": request.url.params["uuid"], "user_id_type": "open_id"}
-            or set(body)
-            != {"name", "user_id_list", "chat_mode", "chat_type", "group_message_type"}
+            or set(body) != {"name", "user_id_list", "chat_mode", "chat_type", "group_message_type"}
             or body["chat_mode"] != "group"
             or body["chat_type"] != "private"
             or body["group_message_type"] != "chat"
@@ -76,9 +78,7 @@ def respond(request):
         ):
             raise RuntimeError("Non-whitelisted group creation payload")
         chat_id = f"oc_synthetic_{len(payload['creates']) + 1}"
-        payload["creates"].append(
-            {"uuid": request.url.params["uuid"], "chat_id": chat_id, **body}
-        )
+        payload["creates"].append({"uuid": request.url.params["uuid"], "chat_id": chat_id, **body})
         failure = payload.pop("fail_next", "")
         path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
         if failure == "unknown":
@@ -140,6 +140,4 @@ class GroupProtocolConfig(AppConfig):
         )
         from modules.integration.use_cases import project_groups
 
-        project_groups.group_client = lambda: FeishuProjectGroupClient(
-            httpx.MockTransport(respond)
-        )
+        project_groups.group_client = lambda: FeishuProjectGroupClient(httpx.MockTransport(respond))

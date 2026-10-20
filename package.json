@@ -22,10 +22,13 @@
     "api-client:generate": "pnpm openapi:export && pnpm --filter @mmos/api-client generate",
     "contracts:check": "node scripts/check-contracts.mjs",
     "verify:frontend": "pnpm lint && pnpm typecheck && pnpm test:web && pnpm build:web",
-    "verify:backend": "cd apps/erp-server && uv run ruff check . && uv run ruff format --check . && uv run python manage.py check && uv run python manage.py makemigrations --check --dry-run && uv run pytest",
-    "verify": "pnpm verify:frontend && pnpm verify:backend && pnpm contracts:check && docker compose -f deploy/compose/compose.yaml config --quiet && pnpm test:e2e && pnpm test:e2e:project",
+    "verify:backend": "pnpm verify:python-static && cd apps/erp-server && uv run python manage.py check && uv run python manage.py makemigrations --check --dry-run && uv run pytest",
+    "verify": "pnpm verify:static && pnpm verify:test-tools && pnpm verify:frontend && pnpm verify:backend && pnpm contracts:check && docker compose -f deploy/compose/compose.yaml config --quiet && pnpm test:e2e && pnpm test:e2e:project",
     "typecheck": "pnpm -r --if-present typecheck",
     "build": "pnpm -r --if-present build",
-    "test": "pnpm -r --if-present test"
+    "test": "pnpm -r --if-present test",
+    "verify:python-static": "uv run --locked --project apps/erp-server python scripts/static_checks.py",
+    "verify:static": "pnpm verify:python-static && pnpm lint",
+    "verify:test-tools": "uv run --locked --project apps/erp-server python -m unittest discover -s scripts/tests -v"
   }
 }
