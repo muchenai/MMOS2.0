@@ -1,10 +1,9 @@
 .commercial-page { --commercial-line: var(--mmos-border); --commercial-muted: var(--mmos-muted); }
-.commercial-stats { display: flex; flex-wrap: wrap; gap: 0; margin-bottom: 16px; padding-block: 12px; border-block: 1px solid var(--mmos-border); }
-.commercial-stat { flex: 1 1 150px; min-width: 0; background: transparent; border: 0; border-right: 1px solid var(--commercial-line); border-radius: 0; padding: 8px 18px; }
-.commercial-stat:last-child { border-right: 0; }
+.commercial-stats { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; }
+.commercial-stat { flex: 1 1 150px; min-width: 0; background: var(--mmos-surface); border: 1px solid var(--commercial-line); border-radius: var(--mmos-radius-card); padding: 16px 18px; box-shadow: var(--mmos-shadow-card); }
 .commercial-stat-content > span { display: block; color: var(--mmos-muted); font-size: 12px; }
 .commercial-stat strong { display: block; font-size: 24px; color: var(--mmos-text); font-weight: 600; font-variant-numeric: tabular-nums; }
-.commercial-work-card { background: var(--mmos-surface); border: 1px solid var(--commercial-line); border-radius: var(--mmos-radius); overflow: hidden; }
+.commercial-work-card { background: var(--mmos-surface); border: 1px solid var(--commercial-line); border-radius: var(--mmos-radius-card); overflow: hidden; box-shadow: var(--mmos-shadow-card); }
 .commercial-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 16px; border-bottom: 1px solid var(--commercial-line); }
 .commercial-toolbar .ant-input-search { width: 340px; max-width: 100%; }
 .commercial-tabs { padding: 0 18px; }
@@ -25,11 +24,11 @@
 .commercial-project-text { min-width: 0; }
 .commercial-project-link small { display: block; color: var(--mmos-muted); margin-top: 4px; }
 .commercial-project-link:focus-visible { outline: 2px solid var(--mmos-accent); outline-offset: 4px; }
-.commercial-project-icon { color: var(--mmos-muted); background: transparent; padding: 4px; border-radius: var(--mmos-radius); flex-shrink: 0; display: inline-flex; }
+.commercial-project-icon { color: var(--mmos-accent); background: var(--mmos-hover); padding: 8px; border-radius: var(--mmos-radius-control); flex-shrink: 0; display: inline-flex; }
 .commercial-page .ant-table-thead > tr > th { white-space: nowrap; }
 .commercial-detail-header { display: flex; gap: 18px; align-items: center; margin-bottom: 20px; }
 .commercial-detail-header h1 { font-size: 24px; margin: 0; }
-.commercial-detail-body { padding: 24px; background: var(--mmos-surface); border: 1px solid var(--commercial-line); border-radius: var(--mmos-radius); min-width: 0; }
+.commercial-detail-body { padding: 24px; background: var(--mmos-surface); border: 1px solid var(--commercial-line); border-radius: var(--mmos-radius-card); min-width: 0; box-shadow: var(--mmos-shadow-card); }
 @media (max-width: 600px) { .commercial-detail-body { padding: 12px; } .commercial-toolbar { padding: 12px; } .commercial-stat { flex-basis: 100px; } }
 .commercial-stat-with-icon {
   display: flex;
@@ -47,11 +46,11 @@
   border-radius: var(--mmos-radius);
   font-size: 17px;
 }
-.commercial-stat-icon-purple { background: transparent; color: var(--mmos-muted); }
-.commercial-stat-icon-blue { background: transparent; color: var(--mmos-muted); }
-.commercial-stat-icon-amber { background: transparent; color: var(--mmos-muted); }
-.commercial-stat-icon-green { background: transparent; color: var(--mmos-muted); }
-.commercial-stat-icon-red { background: transparent; color: var(--mmos-muted); }
+.commercial-stat-icon-purple { background: var(--status-purple-bg); color: var(--status-purple-text); }
+.commercial-stat-icon-blue { background: var(--status-blue-bg); color: var(--status-blue-text); }
+.commercial-stat-icon-amber { background: var(--status-amber-bg); color: var(--status-amber-text); }
+.commercial-stat-icon-green { background: var(--status-green-bg); color: var(--status-green-text); }
+.commercial-stat-icon-red { background: var(--status-red-bg); color: var(--status-red-text); }
 .commercial-summary-error { margin-bottom: 16px; }
 .workflow-summary .commercial-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .workflow-summary-3 .commercial-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }

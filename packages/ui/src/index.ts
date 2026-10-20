@@ -11,6 +11,8 @@ export {
   ObjectDetailPage,
 } from "./pages/PageTemplates";
 export { enterpriseTheme } from "./theme/tokens";
+export { pearlBlueTokens } from "./theme/palette";
+export { ThemeVariables } from "./theme/ThemeVariables";
 export { ReviewWorkspace } from "./pages/ReviewWorkspace";
 export { ValueTag } from "./data/ValueTag";
 export { ProjectNameCell } from "./data/ProjectNameCell";

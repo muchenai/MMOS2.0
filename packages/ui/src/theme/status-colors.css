@@ -1,31 +1,5 @@
-/* Ant Design filled variants have higher specificity; pin the approved palette. */
-/* Shared business status palette: background, text and border. */
-:root {
-  --status-neutral-bg: #F3F4F6;
-  --status-neutral-text: #4B5563;
-  --status-neutral-border: #E5E7EB;
-  --status-blue-bg: #EFF6FF;
-  --status-blue-text: #1D4ED8;
-  --status-blue-border: #BFDBFE;
-  --status-green-bg: #ECFDF5;
-  --status-green-text: #047857;
-  --status-green-border: #A7F3D0;
-  --status-amber-bg: #FFFBEB;
-  --status-amber-text: #B45309;
-  --status-amber-border: #FDE68A;
-  --status-red-bg: #FEF2F2;
-  --status-red-text: #B91C1C;
-  --status-red-border: #FECACA;
-  --status-purple-bg: #F5F3FF;
-  --status-purple-text: #6D28D9;
-  --status-purple-border: #DDD6FE;
-  --status-cyan-bg: #ECFEFF;
-  --status-cyan-text: #0E7490;
-  --status-cyan-border: #A5F3FC;
-  --status-orange-bg: #FFF7ED;
-  --status-orange-text: #C2410C;
-  --status-orange-border: #FFEDD5;
-}
+/* Ant Design filled variants have higher specificity; pin the shared palette.
+   Colors are emitted globally by ThemeVariables; keep existing tone mappings. */
 
 .ant-tag.ant-tag {
   background: var(--status-neutral-bg) !important;

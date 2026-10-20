@@ -28,10 +28,15 @@ for (const [path, title, imageName] of [
   await page.goto(path);
   await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
   await expect(page.locator(".erp-sidebar")).toHaveCSS("background-image", "none");
+  await expect(page.locator(".erp-sidebar")).toHaveCSS("background-color", "rgb(247, 250, 255)");
   await expect(page.locator("#page-title")).toHaveCSS("font-size", "24px");
   if (path === "/projects") {
     await expect(page.getByText("驾驶场景目标识别与数据复核", { exact: true })).toBeVisible();
-    await expect(page.locator(".erp-table-region")).toHaveCSS("box-shadow", "none");
+    const shadowPattern = /^rgba\(34, 91, 170, ([\d.]+)\) 0px 6px 24px 0px$/;
+    await expect(page.locator(".erp-table-region")).toHaveCSS("box-shadow", shadowPattern);
+    const shadow = await page.locator(".erp-table-region").evaluate(element => getComputedStyle(element).boxShadow);
+    // Chromium quantizes alpha to 8 bits when serializing a computed shadow.
+    expect(Math.abs(Number(shadow.match(shadowPattern)![1]) - 0.045)).toBeLessThanOrEqual(1 / 255);
     await page.getByRole("button", { name: /列配置/ }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
     await page.getByRole("button", { name: /取消/ }).click();

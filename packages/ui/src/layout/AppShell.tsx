@@ -10,6 +10,7 @@ import {
   type MenuProps,
 } from "antd";
 import { AppBreadcrumbs, type AppBreadcrumbItem } from "./AppBreadcrumbs";
+import { pearlBlueTokens } from "../theme/palette";
 
 export interface NavigationItem {
   key: string;
@@ -68,7 +69,7 @@ export function AppShell({
 
   const renderNavigation = () => (
     <Menu
-      theme="dark"
+      theme="light"
       mode="inline"
       selectedKeys={[activeKey]}
       openKeys={openKeys}
@@ -88,8 +89,8 @@ export function AppShell({
       <Layout className="erp-shell">
         <Layout.Sider
           className="erp-sidebar"
-          width={248}
-          collapsedWidth={72}
+          width={pearlBlueTokens.layout.sidebar}
+          collapsedWidth={pearlBlueTokens.layout.sidebarCollapsed}
           collapsed={collapsed}
           trigger={null}
         >
@@ -122,7 +123,7 @@ export function AppShell({
           placement="left"
           open={mobileOpen}
           onClose={() => setMobileOpen(false)}
-          styles={{ body: { padding: 0, background: "linear-gradient(180deg, #171b2b, #202042)" } }}
+          styles={{ body: { padding: 0, background: "var(--mmos-sidebar)" } }}
         >
           <nav aria-label="移动端导航">{renderNavigation()}</nav>
         </Drawer>
