@@ -86,3 +86,26 @@ it("keeps selected person labels across remote option changes and sends departme
  fireEvent.change(screen.getByLabelText("变更原因"), { target: { value: "来源选择" } }); fireEvent.click(screen.getByRole("button", { name: "预览候选" }));
  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ body: expect.objectContaining({ person_ids: [7], departments: [{ id: 5, include_descendants: false }] }) })));
 });
+
+it("ignores a pending save after authorization refresh without clearing the newly loaded draft", async () => {
+ let resolve!: (value: unknown) => void; put.mockImplementation(() => new Promise(r => { resolve = r; }));
+ render(<ProjectGroupSettings capabilities={caps} />); await screen.findByLabelText("变更原因");
+ fireEvent.change(screen.getByLabelText("变更原因"), { target: { value: "旧授权保存" } }); fireEvent.click(screen.getByRole("button", { name: "预览候选" }));
+ await waitFor(() => expect(screen.getByRole("button", { name: "发布配置" })).not.toHaveClass("ant-btn-loading"));
+ await waitFor(() => expect(screen.getByRole("button", { name: "发布配置" })).toBeEnabled()); fireEvent.click(screen.getByRole("button", { name: "发布配置" }));
+ await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+ act(() => window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT))); await screen.findByLabelText("变更原因");
+ fireEvent.change(screen.getByLabelText("变更原因"), { target: { value: "重新授权后的新草稿" } });
+ await act(async () => resolve(ok({ ...policy, version: 1 })));
+ expect(screen.getByLabelText("变更原因")).toHaveValue("重新授权后的新草稿"); expect(screen.getByRole("button", { name: "发布配置" })).toBeDisabled();
+});
+it("reassignment previews use assignment version and omit policy-only input", async () => {
+ get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("project-routing-tasks") ? { count: 1, items: [{ id: 3, title: "改派任务", application_id: 9, initiator_id: 1, routing_mode: "CONFIGURED", assignment_version: 2, candidates: [candidate], can_reassign: true }] } : { count: 1, items: [{ id: 7, name: "候选甲" }] })));
+ render(<ProjectGroupSettings capabilities={{ ...legacyCapabilities, operations: { "approval.reassign_project_approval": true } }} />);
+ fireEvent.click(await screen.findByRole("button", { name: "改派" })); const dialog = screen.getByRole("dialog", { name: "改派审批任务" });
+ fireEvent.change(within(dialog).getByLabelText("变更原因"), { target: { value: "轮换" } }); fireEvent.click(within(dialog).getByRole("button", { name: "预览候选" }));
+ await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/approvals/todos/{task_id}/reassignment/preview", { params: { path: { task_id: 3 } }, body: { version: 2, person_ids: [7], departments: [], reason: "轮换" } }));
+ await waitFor(() => expect(within(dialog).getByRole("button", { name: "确认改派" })).not.toHaveClass("ant-btn-loading"));
+ await waitFor(() => expect(within(dialog).getByRole("button", { name: "确认改派" })).toBeEnabled()); fireEvent.click(within(dialog).getByRole("button", { name: "确认改派" }));
+ await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/approvals/todos/{task_id}/reassignment", { params: { path: { task_id: 3 } }, body: { version: 2, person_ids: [7], departments: [], reason: "轮换", preview_token: "preview" } }));
+});
