@@ -61,9 +61,15 @@ it("refreshes a cached parent option label when live inheritance reports a new n
 });
 it("prefills editable fields once and saves a cleared role without restoring parent values", async () => {
   const data = { ...preview, snapshot: { ...preview.snapshot, customer_id: 2, terminal: "主项目终端", pa_ids: [11], start_date: "2026-10-01" } };
-  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/capabilities") ? { ...legacyCapabilities, operations: { "annotation.create_subproject": true } } : path.includes("/inheritance") ? data : { count: 0, items: [] })));
-  render(<SubprojectCreate parentId={20} navigate={vi.fn()} />);
-  await waitFor(() => expect(screen.getByRole("textbox", { name: "终端" })).toHaveValue("主项目终端"));
+  let finishInheritance!: (value: unknown) => void;
+  get.mockImplementation((path: string) => path.includes("/inheritance")
+    ? new Promise(resolve => { finishInheritance = resolve; })
+    : Promise.resolve(ok(path.endsWith("/capabilities") ? { ...legacyCapabilities, operations: { "annotation.create_subproject": true } } : { count: 0, items: [] })));
+  await act(async () => { render(<SubprojectCreate parentId={20} navigate={vi.fn()} />); });
+  expect(screen.getByRole("textbox", { name: "固定主项目" })).toHaveValue("加载中…");
+  // Resolve the actual HTTP boundary and flush its Form hydration explicitly.
+  await act(async () => finishInheritance(ok(data)));
+  expect(screen.getByRole("textbox", { name: "终端" })).toHaveValue("主项目终端");
   expect(screen.getByRole("combobox", { name: "PA" })).toBeEnabled();
   fireEvent.change(screen.getByRole("textbox", { name: "终端" }), { target: { value: "子项目终端" } });
   await fillNewChild();

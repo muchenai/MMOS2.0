@@ -153,9 +153,11 @@ it("places independent attendance read/submit under combined entry and keeps rev
     },
     canReadAudit: false,
   });
-  expect(
-    navigation.find((item) => item.key === "project-center")?.children?.find(item => item.key === "project-management")?.children || [],
-  ).toContainEqual({ key: "/output-attendance", label: "产出出勤" });
+  const management = navigation.find((item) => item.key === "project-center")?.children?.find(item => item.key === "project-management")?.children || [];
+  // Decoration does not change which business destinations this permission grants.
+  expect(management.map(({ key, label }) => ({ key, label }))).toEqual([
+    { key: "/output-attendance", label: "产出出勤" },
+  ]);
   expect(findNavigationLabel(navigation, "/attendance/submissions/5")).toBe(
     "产出出勤",
   );
