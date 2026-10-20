@@ -44,6 +44,10 @@ class ApprovalInstance(models.Model):
 
 
 class ApprovalTask(models.Model):
+    routing_version = models.ForeignKey(
+        "ProjectApprovalPolicyVersion", null=True, blank=True, on_delete=models.PROTECT
+    )
+    assignment_version = models.PositiveIntegerField(default=0)
     id = models.BigAutoField(primary_key=True)
     status = models.CharField(max_length=32, default="ACTIVE")
     details = models.JSONField(default=dict, blank=True)
@@ -117,3 +121,65 @@ class ApprovalAction(models.Model):
 
     def __str__(self):
         return f"ApprovalAction:{self.pk}"
+
+
+class ProjectApprovalPolicy(models.Model):
+    project_type = models.CharField(max_length=16, unique=True)
+    version = models.PositiveIntegerField(default=0)
+    enabled = models.BooleanField(default=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(project_type__in=["ORDINARY", "SUBPROJECT"]),
+                name="approval_policy_fixed_type",
+            )
+        ]
+        permissions = [
+            ("configure_project_approval", "配置项目审批"),
+            ("reassign_project_approval", "转派项目审批"),
+        ]
+
+    def __str__(self):
+        return self.project_type
+
+
+class ProjectApprovalPolicyVersion(models.Model):
+    policy = models.ForeignKey(
+        ProjectApprovalPolicy, on_delete=models.PROTECT, related_name="versions"
+    )
+    version = models.PositiveIntegerField()
+    enabled = models.BooleanField()
+    sources = models.JSONField(default=dict)
+    preview = models.JSONField(default=list)
+    reason = models.CharField(max_length=1000)
+    actor = models.ForeignKey("iam.User", on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["policy", "version"], name="approval_policy_version_uq")
+        ]
+
+    def __str__(self):
+        return f"{self.policy_id}:{self.version}"
+
+
+class ProjectTaskAssignment(models.Model):
+    task = models.ForeignKey(ApprovalTask, on_delete=models.PROTECT, related_name="assignments")
+    version = models.PositiveIntegerField()
+    candidates = models.JSONField(default=list)
+    sources = models.JSONField(default=dict)
+    actor = models.ForeignKey("iam.User", on_delete=models.PROTECT)
+    reason = models.CharField(max_length=1000)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["task", "version"], name="approval_task_assignment_version_uq"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.task_id}:{self.version}"

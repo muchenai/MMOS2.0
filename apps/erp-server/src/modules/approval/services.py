@@ -113,6 +113,9 @@ def record_project_review(
 
 @transaction.atomic
 def open_project_task(*, application_id, initiator_id, round, snapshot):
+    from modules.organization.services import lock_structure_mutation
+
+    lock_structure_mutation()
     instance, _ = ApprovalInstance.objects.update_or_create(
         approval_type="PROJECT_INITIATION",
         object_type="project_initiation_request",
@@ -144,13 +147,16 @@ def open_project_task(*, application_id, initiator_id, round, snapshot):
         "initiator_name": person.name if person else user.get_username(),
         "initiator_department": assignment.organization.organization_name if assignment else "",
     }
-    return ApprovalTask.objects.create(
+    task = ApprovalTask.objects.create(
         instance=instance,
         initiator_id=initiator_id,
         round=round,
         status="PENDING",
         details={"snapshot": snapshot},
     )
+    from modules.annotation.models import ProjectInitiationRequest
+
+    return freeze_project_routing(task, ProjectInitiationRequest.objects.get(pk=application_id))
 
 
 def current_project_task(application_id):
@@ -203,3 +209,40 @@ from .use_cases.business_tasks import business_task_ids  # noqa: E402
 from .use_cases.todos import review_todo, todo_count, todo_detail, todos  # noqa: E402
 
 __all__ += ["business_task_ids"]
+
+from .use_cases.routing import (  # noqa: E402
+    assigned_project_application_ids,
+    configured_project_routing_types,
+    freeze_project_routing,
+    preview_project_reassignment,
+    preview_project_routing,
+    project_routing_detail,
+    project_routing_list,
+    project_routing_options,
+    project_task_candidate,
+    project_task_review_allowed,
+    reassignable_project_tasks,
+    routing_for_submission,
+    save_project_reassignment,
+    save_project_routing,
+    task_assignment_metadata,
+)
+
+__all__ += [
+    "preview_project_routing",
+    "save_project_routing",
+    "project_routing_detail",
+    "project_routing_list",
+    "routing_for_submission",
+    "project_task_candidate",
+    "task_assignment_metadata",
+    "project_routing_options",
+    "preview_project_reassignment",
+    "save_project_reassignment",
+]
+
+__all__ += ["reassignable_project_tasks"]
+
+__all__ += ["project_task_review_allowed"]
+
+__all__ += ["configured_project_routing_types", "assigned_project_application_ids"]

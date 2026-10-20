@@ -254,6 +254,12 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
         operations["integration.configure_project_groups"] = (
             source_scopes.get("integration.configure_project_groups") == "all"
         )
+        for code in (
+            "approval.configure_project_approval",
+            "approval.reassign_project_approval",
+            "annotation.bypass_quotation_review",
+        ):
+            operations[code] = scopes.get(code, "none") != "none"
         return operations
     authorization = authorization or project_authorization_summary(actor, granular=True)
     scopes = authorization["scopes"]

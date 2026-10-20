@@ -13,10 +13,8 @@ from erp_server.business import validated
 from modules.audit.services import record_business_operation
 from modules.hr.models import Person
 from modules.iam.services import (
-    business_has_permission,
     business_permissions_enabled,
     project_direct_eligibility,
-    project_reviewer_eligible,
 )
 from modules.organization.services import lock_structure_mutation
 
@@ -64,17 +62,16 @@ def create_project_from_application(actor, application, *, trial_started_at, dir
     """Create the project represented by a locked, approved application."""
     if application.project_type != "ORDINARY":
         raise HttpError(409, "子项目须使用专用立项流程")
-    if business_permissions_enabled() and not all(
-        business_has_permission(
-            actor, "annotation." + op, owner_person_id=application.responsible_pm_id
-        )
-        for op in ("view_application", "direct_create_project" if direct else "approve_application")
-    ):
-        raise PermissionDenied
+    from .applications import application_operation, application_review_allowed
+
     if direct:
-        if application.actor_id != actor.pk or not project_direct_eligibility(actor):
+        if (
+            not application_operation(actor, application, "direct_create_project")
+            or application.actor_id != actor.pk
+            or not project_direct_eligibility(actor)
+        ):
             raise PermissionDenied
-    elif not project_reviewer_eligible(actor) or application.actor_id == actor.pk:
+    elif not application_review_allowed(actor, application, "approve_application"):
         raise PermissionDenied
     if application.project_id:
         raise HttpError(409, "申请已经创建项目")

@@ -541,3 +541,8 @@ BUSINESS_ACTIONS.update(
         "monthly_attendance.review",
     }
 )
+
+BUSINESS_FIELDS["project_approval_policy"] = {"project_type", "version", "enabled"}
+BUSINESS_FIELDS["approval_task"] = {"candidates", "version"}
+BUSINESS_ACTIONS.update({"approval.policy_published", "approval.task_reassigned"})
+BUSINESS_ACTIONS.add("authorization.quotation_bypass_converted")

@@ -22,7 +22,7 @@ def effective_scope(allows, denies) -> str:
         return "none"
     if "all" in allows:
         return "all_except_self" if "self" in denies else "all"
-    return "none" if "self" in denies else "self"
+    return "self" if "self" in allows and "self" not in denies else "none"
 
 
 def business_explanation(person, now=None, context=None):

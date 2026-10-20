@@ -19,7 +19,10 @@ from .schemas import ApprovalApplicationOut, Limit, Offset, TodoReview
 router = Router(tags=["approval"])
 
 
-class TodoOut(Schema):
+from .routing_schemas import RoutingAssignmentOut  # noqa: E402
+
+
+class TodoOut(RoutingAssignmentOut):
     amendment_id: int | None = None
     type: str
     customer_name: str
@@ -51,7 +54,7 @@ class TodoCount(Schema):
 
 
 class TodoDetail(TodoOut):
-    application: ApprovalApplicationOut
+    application: ApprovalApplicationOut | None
     submitted_snapshot: dict
 
 
@@ -125,3 +128,69 @@ def todo_detail(request, task_id: int):
 )
 def review_todo(request, task_id: int, payload: TodoReview):
     return services.review_todo(request.auth, task_id, payload.model_dump())
+
+
+from .routing_schemas import (  # noqa: E402
+    RoutingAssignmentOut,
+    RoutingOptionPage,
+    RoutingPolicyInput,
+    RoutingPolicyOut,
+    RoutingPolicyPage,
+    RoutingPolicySave,
+    RoutingPreview,
+    RoutingReassignmentSave,
+    RoutingSources,
+    RoutingTaskPage,
+)
+
+
+@router.get("project-routing", response={200: RoutingPolicyPage, **ERRORS})
+def project_routing_list(request):
+    return services.project_routing_list(request.auth)
+
+
+@router.get("project-routing/options", response={200: RoutingOptionPage, **ERRORS})
+def project_routing_options(
+    request,
+    kind: Literal["person", "department"] = "person",
+    search: str = "",
+    offset: Offset = 0,
+    limit: Limit = 50,
+):
+    return services.project_routing_options(
+        request.auth, kind=kind, search=search, offset=offset, limit=limit
+    )
+
+
+@router.get("project-routing-tasks", response={200: RoutingTaskPage, **ERRORS})
+def reassignable_project_tasks(request, offset: Offset = 0, limit: Limit = 50):
+    return services.reassignable_project_tasks(request.auth, offset=offset, limit=limit)
+
+
+@router.get("project-routing/{project_type}", response={200: RoutingPolicyOut, **ERRORS})
+def project_routing_detail(request, project_type: Literal["ORDINARY", "SUBPROJECT"]):
+    return services.project_routing_detail(request.auth, project_type)
+
+
+@router.post("project-routing/{project_type}/preview", response={200: RoutingPreview, **ERRORS})
+def preview_project_routing(
+    request, project_type: Literal["ORDINARY", "SUBPROJECT"], payload: RoutingPolicyInput
+):
+    return services.preview_project_routing(request.auth, project_type, payload.model_dump())
+
+
+@router.put("project-routing/{project_type}", response={200: RoutingPolicyOut, **ERRORS})
+def save_project_routing(
+    request, project_type: Literal["ORDINARY", "SUBPROJECT"], payload: RoutingPolicySave
+):
+    return services.save_project_routing(request.auth, project_type, payload.model_dump())
+
+
+@router.post("todos/{task_id}/reassignment/preview", response={200: RoutingPreview, **ERRORS})
+def preview_project_reassignment(request, task_id: int, payload: RoutingSources):
+    return services.preview_project_reassignment(request.auth, task_id, payload.model_dump())
+
+
+@router.post("todos/{task_id}/reassignment", response={200: RoutingAssignmentOut, **ERRORS})
+def save_project_reassignment(request, task_id: int, payload: RoutingReassignmentSave):
+    return services.save_project_reassignment(request.auth, task_id, payload.model_dump())

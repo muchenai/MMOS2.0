@@ -14,6 +14,9 @@ class PermissionDefinition:
 
 
 LEGACY_CATALOG = {
+    "approval.configure_project_approval": ("配置项目审批", ["all"]),
+    "approval.reassign_project_approval": ("转派项目审批", ["all"]),
+    "annotation.bypass_quotation_review": ("报价免审提交", ["self", "all"]),
     "annotation.assign_application_pm": ("PMO发起立项并指定PM", ["all"]),
     "annotation.request_quotation_amendment": ("申请修改报价", ["self", "all"]),
     "annotation.review_quotation_amendment": ("审核报价修改", ["all"]),
@@ -42,6 +45,15 @@ LEGACY_CATALOG = {
 
 # Granular integration remains pending until owning business callers are migrated.
 BUSINESS_CATALOG = {
+    "approval.configure_project_approval": PermissionDefinition(
+        "配置项目审批", "project_approval", "configure", ("all",), "integrated"
+    ),
+    "approval.reassign_project_approval": PermissionDefinition(
+        "转派项目审批", "project_approval", "reassign", ("all",), "integrated"
+    ),
+    "annotation.bypass_quotation_review": PermissionDefinition(
+        "报价免审提交", "quotation", "bypass", ("self", "all"), "integrated"
+    ),
     "annotation.assign_application_pm": PermissionDefinition(
         "PMO发起立项并指定PM", "application", "assign_pm", ("all",), "integrated"
     ),
@@ -67,7 +79,7 @@ BUSINESS_CATALOG = {
         "承接需求", "requirement", "claim", ("self",)
     ),
     "annotation.view_application": PermissionDefinition(
-        "查看申请", "application", "view", ("self", "all")
+        "查看申请", "application", "view", ("self", "all", "assigned")
     ),
     "annotation.edit_application": PermissionDefinition(
         "编辑申请", "application", "edit", ("self", "all")
@@ -82,10 +94,10 @@ BUSINESS_CATALOG = {
         "强制撤回申请", "application", "force_withdraw", ("self", "all")
     ),
     "annotation.approve_application": PermissionDefinition(
-        "审核通过", "application", "approve", ("self", "all")
+        "审核通过", "application", "approve", ("self", "all", "assigned")
     ),
     "annotation.return_application": PermissionDefinition(
-        "审核退回", "application", "return", ("self", "all")
+        "审核退回", "application", "return", ("self", "all", "assigned")
     ),
     "annotation.direct_create_project": PermissionDefinition(
         "直接立项", "application", "direct_create_project", ("all",)

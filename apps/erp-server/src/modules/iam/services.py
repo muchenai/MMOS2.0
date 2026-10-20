@@ -414,3 +414,16 @@ def disable_access(*, user_id, actor):
     LoginGrant.objects.filter(pk=grant.pk).update(is_active=False, updated_at=timezone.now())
     User.objects.filter(pk=user.pk).update(is_active=False, auth_version=F("auth_version") + 1)
     record_security_event("access_disabled", actor=actor, target_user=user)
+
+
+from .use_cases.application_authorization import (  # noqa: E402, F401
+    application_authorization,
+    application_has_permission,
+    application_scope_allows,
+    application_scope_filter,
+    routing_identity_ready,
+)
+from .use_cases.quotation_bypass_conversion import (  # noqa: E402, F401
+    apply_quotation_bypass_conversion,
+    preview_quotation_bypass_conversion,
+)

@@ -737,6 +737,11 @@
             "title": "Application Id",
             "type": "integer"
           },
+          "assignment_version": {
+            "default": 0,
+            "title": "Assignment Version",
+            "type": "integer"
+          },
           "attendance_submission_id": {
             "anyOf": [
               {
@@ -748,9 +753,21 @@
             ],
             "title": "Attendance Submission Id"
           },
+          "can_reassign": {
+            "default": false,
+            "title": "Can Reassign",
+            "type": "boolean"
+          },
           "can_review": {
             "title": "Can Review",
             "type": "boolean"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/RoutingCandidate"
+            },
+            "title": "Candidates",
+            "type": "array"
           },
           "created_at": {
             "format": "date-time",
@@ -825,6 +842,15 @@
           "round": {
             "title": "Round",
             "type": "integer"
+          },
+          "routing_mode": {
+            "default": "LEGACY",
+            "enum": [
+              "LEGACY",
+              "CONFIGURED"
+            ],
+            "title": "Routing Mode",
+            "type": "string"
           },
           "status": {
             "title": "Status",
@@ -1245,6 +1271,33 @@
             "title": "Actor Name",
             "type": "string"
           },
+          "assignment_version": {
+            "default": 0,
+            "title": "Assignment Version",
+            "type": "integer"
+          },
+          "can_reassign": {
+            "default": false,
+            "title": "Can Reassign",
+            "type": "boolean"
+          },
+          "can_view_parent_project": {
+            "default": false,
+            "title": "Can View Parent Project",
+            "type": "boolean"
+          },
+          "can_view_project": {
+            "default": false,
+            "title": "Can View Project",
+            "type": "boolean"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/RoutingCandidate"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -1261,6 +1314,15 @@
             },
             "title": "Reviews",
             "type": "array"
+          },
+          "routing_mode": {
+            "default": "LEGACY",
+            "enum": [
+              "LEGACY",
+              "CONFIGURED"
+            ],
+            "title": "Routing Mode",
+            "type": "string"
           },
           "snapshot": {
             "additionalProperties": true,
@@ -1552,6 +1614,11 @@
             ],
             "title": "Approval Event Id"
           },
+          "assignment_version": {
+            "default": 0,
+            "title": "Assignment Version",
+            "type": "integer"
+          },
           "can_approve": {
             "title": "Can Approve",
             "type": "boolean"
@@ -1568,6 +1635,11 @@
             "title": "Can Edit",
             "type": "boolean"
           },
+          "can_reassign": {
+            "default": false,
+            "title": "Can Reassign",
+            "type": "boolean"
+          },
           "can_return": {
             "title": "Can Return",
             "type": "boolean"
@@ -1580,9 +1652,26 @@
             "title": "Can Submit",
             "type": "boolean"
           },
+          "can_view_parent_project": {
+            "default": false,
+            "title": "Can View Parent Project",
+            "type": "boolean"
+          },
+          "can_view_project": {
+            "default": false,
+            "title": "Can View Project",
+            "type": "boolean"
+          },
           "can_withdraw": {
             "title": "Can Withdraw",
             "type": "boolean"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/RoutingCandidate"
+            },
+            "title": "Candidates",
+            "type": "array"
           },
           "confirmed_quote_id": {
             "anyOf": [
@@ -1725,6 +1814,15 @@
             },
             "title": "Review History",
             "type": "array"
+          },
+          "routing_mode": {
+            "default": "LEGACY",
+            "enum": [
+              "LEGACY",
+              "CONFIGURED"
+            ],
+            "title": "Routing Mode",
+            "type": "string"
           },
           "snapshot": {
             "additionalProperties": true,
@@ -4286,6 +4384,11 @@
             "title": "Application Id",
             "type": "integer"
           },
+          "assignment_version": {
+            "default": 0,
+            "title": "Assignment Version",
+            "type": "integer"
+          },
           "attendance_request": {
             "anyOf": [
               {
@@ -4307,9 +4410,21 @@
             ],
             "title": "Attendance Submission Id"
           },
+          "can_reassign": {
+            "default": false,
+            "title": "Can Reassign",
+            "type": "boolean"
+          },
           "can_review": {
             "title": "Can Review",
             "type": "boolean"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/RoutingCandidate"
+            },
+            "title": "Candidates",
+            "type": "array"
           },
           "created_at": {
             "format": "date-time",
@@ -4384,6 +4499,15 @@
           "round": {
             "title": "Round",
             "type": "integer"
+          },
+          "routing_mode": {
+            "default": "LEGACY",
+            "enum": [
+              "LEGACY",
+              "CONFIGURED"
+            ],
+            "title": "Routing Mode",
+            "type": "string"
           },
           "status": {
             "title": "Status",
@@ -5731,6 +5855,7 @@
           },
           "scope": {
             "enum": [
+              "assigned",
               "self",
               "department",
               "department_tree",
@@ -9486,6 +9611,11 @@
             "title": "Application Id",
             "type": "integer"
           },
+          "assignment_version": {
+            "default": 0,
+            "title": "Assignment Version",
+            "type": "integer"
+          },
           "attendance_submission_id": {
             "anyOf": [
               {
@@ -9497,9 +9627,21 @@
             ],
             "title": "Attendance Submission Id"
           },
+          "can_reassign": {
+            "default": false,
+            "title": "Can Reassign",
+            "type": "boolean"
+          },
           "can_review": {
             "title": "Can Review",
             "type": "boolean"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/RoutingCandidate"
+            },
+            "title": "Candidates",
+            "type": "array"
           },
           "created_at": {
             "format": "date-time",
@@ -9577,6 +9719,15 @@
           "round": {
             "title": "Round",
             "type": "integer"
+          },
+          "routing_mode": {
+            "default": "LEGACY",
+            "enum": [
+              "LEGACY",
+              "CONFIGURED"
+            ],
+            "title": "Routing Mode",
+            "type": "string"
           },
           "status": {
             "title": "Status",
@@ -15804,6 +15955,11 @@
             "title": "Application Id",
             "type": "integer"
           },
+          "assignment_version": {
+            "default": 0,
+            "title": "Assignment Version",
+            "type": "integer"
+          },
           "attendance_submission_id": {
             "anyOf": [
               {
@@ -15815,9 +15971,21 @@
             ],
             "title": "Attendance Submission Id"
           },
+          "can_reassign": {
+            "default": false,
+            "title": "Can Reassign",
+            "type": "boolean"
+          },
           "can_review": {
             "title": "Can Review",
             "type": "boolean"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/RoutingCandidate"
+            },
+            "title": "Candidates",
+            "type": "array"
           },
           "created_at": {
             "format": "date-time",
@@ -15892,6 +16060,15 @@
           "round": {
             "title": "Round",
             "type": "integer"
+          },
+          "routing_mode": {
+            "default": "LEGACY",
+            "enum": [
+              "LEGACY",
+              "CONFIGURED"
+            ],
+            "title": "Routing Mode",
+            "type": "string"
           },
           "status": {
             "title": "Status",
@@ -17354,6 +17531,11 @@
             "title": "Application Id",
             "type": "integer"
           },
+          "assignment_version": {
+            "default": 0,
+            "title": "Assignment Version",
+            "type": "integer"
+          },
           "attendance_submission_id": {
             "anyOf": [
               {
@@ -17365,9 +17547,21 @@
             ],
             "title": "Attendance Submission Id"
           },
+          "can_reassign": {
+            "default": false,
+            "title": "Can Reassign",
+            "type": "boolean"
+          },
           "can_review": {
             "title": "Can Review",
             "type": "boolean"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/RoutingCandidate"
+            },
+            "title": "Candidates",
+            "type": "array"
           },
           "created_at": {
             "format": "date-time",
@@ -17445,6 +17639,15 @@
           "round": {
             "title": "Round",
             "type": "integer"
+          },
+          "routing_mode": {
+            "default": "LEGACY",
+            "enum": [
+              "LEGACY",
+              "CONFIGURED"
+            ],
+            "title": "Routing Mode",
+            "type": "string"
           },
           "status": {
             "title": "Status",
@@ -18680,6 +18883,575 @@
           "version"
         ],
         "title": "RequirementUpdate",
+        "type": "object"
+      },
+      "RoutingAssignmentOut": {
+        "properties": {
+          "assignment_version": {
+            "default": 0,
+            "title": "Assignment Version",
+            "type": "integer"
+          },
+          "can_reassign": {
+            "default": false,
+            "title": "Can Reassign",
+            "type": "boolean"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/RoutingCandidate"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "routing_mode": {
+            "default": "LEGACY",
+            "enum": [
+              "LEGACY",
+              "CONFIGURED"
+            ],
+            "title": "Routing Mode",
+            "type": "string"
+          }
+        },
+        "title": "RoutingAssignmentOut",
+        "type": "object"
+      },
+      "RoutingCandidate": {
+        "properties": {
+          "can_approve": {
+            "title": "Can Approve",
+            "type": "boolean"
+          },
+          "can_return": {
+            "title": "Can Return",
+            "type": "boolean"
+          },
+          "eligible": {
+            "title": "Eligible",
+            "type": "boolean"
+          },
+          "exclusion_reason": {
+            "title": "Exclusion Reason",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/RoutingSourceOut"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
+          }
+        },
+        "required": [
+          "person_id",
+          "user_id",
+          "name",
+          "sources",
+          "eligible",
+          "exclusion_reason",
+          "can_approve",
+          "can_return"
+        ],
+        "title": "RoutingCandidate",
+        "type": "object"
+      },
+      "RoutingDepartment": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "exclusiveMinimum": 0,
+            "title": "Id",
+            "type": "integer"
+          },
+          "include_descendants": {
+            "default": false,
+            "title": "Include Descendants",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "RoutingDepartment",
+        "type": "object"
+      },
+      "RoutingHistory": {
+        "properties": {
+          "actor_id": {
+            "title": "Actor Id",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "enabled",
+          "reason",
+          "actor_id",
+          "created_at"
+        ],
+        "title": "RoutingHistory",
+        "type": "object"
+      },
+      "RoutingOption": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "RoutingOption",
+        "type": "object"
+      },
+      "RoutingOptionPage": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RoutingOption"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "items"
+        ],
+        "title": "RoutingOptionPage",
+        "type": "object"
+      },
+      "RoutingPolicyInput": {
+        "additionalProperties": false,
+        "properties": {
+          "departments": {
+            "items": {
+              "$ref": "#/components/schemas/RoutingDepartment"
+            },
+            "maxItems": 100,
+            "title": "Departments",
+            "type": "array"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "person_ids": {
+            "items": {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 200,
+            "title": "Person Ids",
+            "type": "array"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "reason",
+          "enabled"
+        ],
+        "title": "RoutingPolicyInput",
+        "type": "object"
+      },
+      "RoutingPolicyOut": {
+        "properties": {
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/RoutingCandidate"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "configured": {
+            "title": "Configured",
+            "type": "boolean"
+          },
+          "departments": {
+            "items": {
+              "$ref": "#/components/schemas/RoutingDepartment"
+            },
+            "title": "Departments",
+            "type": "array"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/RoutingHistory"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "person_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Person Ids",
+            "type": "array"
+          },
+          "project_type": {
+            "enum": [
+              "ORDINARY",
+              "SUBPROJECT"
+            ],
+            "title": "Project Type",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "project_type",
+          "configured",
+          "enabled",
+          "version",
+          "person_ids",
+          "departments",
+          "candidates",
+          "history"
+        ],
+        "title": "RoutingPolicyOut",
+        "type": "object"
+      },
+      "RoutingPolicyPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RoutingPolicyOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "RoutingPolicyPage",
+        "type": "object"
+      },
+      "RoutingPolicySave": {
+        "additionalProperties": false,
+        "properties": {
+          "departments": {
+            "items": {
+              "$ref": "#/components/schemas/RoutingDepartment"
+            },
+            "maxItems": 100,
+            "title": "Departments",
+            "type": "array"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "person_ids": {
+            "items": {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 200,
+            "title": "Person Ids",
+            "type": "array"
+          },
+          "preview_token": {
+            "minLength": 1,
+            "title": "Preview Token",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "reason",
+          "enabled",
+          "preview_token"
+        ],
+        "title": "RoutingPolicySave",
+        "type": "object"
+      },
+      "RoutingPreview": {
+        "properties": {
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/RoutingCandidate"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "preview_token": {
+            "title": "Preview Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "candidates",
+          "preview_token"
+        ],
+        "title": "RoutingPreview",
+        "type": "object"
+      },
+      "RoutingReassignmentSave": {
+        "additionalProperties": false,
+        "properties": {
+          "departments": {
+            "items": {
+              "$ref": "#/components/schemas/RoutingDepartment"
+            },
+            "maxItems": 100,
+            "title": "Departments",
+            "type": "array"
+          },
+          "person_ids": {
+            "items": {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 200,
+            "title": "Person Ids",
+            "type": "array"
+          },
+          "preview_token": {
+            "minLength": 1,
+            "title": "Preview Token",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "reason",
+          "preview_token"
+        ],
+        "title": "RoutingReassignmentSave",
+        "type": "object"
+      },
+      "RoutingSourceOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "include_descendants": {
+            "default": false,
+            "title": "Include Descendants",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "person",
+              "department"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "id"
+        ],
+        "title": "RoutingSourceOut",
+        "type": "object"
+      },
+      "RoutingSources": {
+        "additionalProperties": false,
+        "properties": {
+          "departments": {
+            "items": {
+              "$ref": "#/components/schemas/RoutingDepartment"
+            },
+            "maxItems": 100,
+            "title": "Departments",
+            "type": "array"
+          },
+          "person_ids": {
+            "items": {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 200,
+            "title": "Person Ids",
+            "type": "array"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "reason"
+        ],
+        "title": "RoutingSources",
+        "type": "object"
+      },
+      "RoutingTaskOut": {
+        "properties": {
+          "application_id": {
+            "title": "Application Id",
+            "type": "integer"
+          },
+          "assignment_version": {
+            "default": 0,
+            "title": "Assignment Version",
+            "type": "integer"
+          },
+          "can_reassign": {
+            "default": false,
+            "title": "Can Reassign",
+            "type": "boolean"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/RoutingCandidate"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "initiator_id": {
+            "title": "Initiator Id",
+            "type": "integer"
+          },
+          "routing_mode": {
+            "default": "LEGACY",
+            "enum": [
+              "LEGACY",
+              "CONFIGURED"
+            ],
+            "title": "Routing Mode",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "application_id",
+          "initiator_id"
+        ],
+        "title": "RoutingTaskOut",
+        "type": "object"
+      },
+      "RoutingTaskPage": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RoutingTaskOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "items"
+        ],
+        "title": "RoutingTaskPage",
         "type": "object"
       },
       "SecondmentRequestInput": {
@@ -20714,10 +21486,22 @@
             "title": "Amendment Id"
           },
           "application": {
-            "$ref": "#/components/schemas/ApprovalApplicationOut"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApprovalApplicationOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "application_id": {
             "title": "Application Id",
+            "type": "integer"
+          },
+          "assignment_version": {
+            "default": 0,
+            "title": "Assignment Version",
             "type": "integer"
           },
           "attendance_submission_id": {
@@ -20731,9 +21515,21 @@
             ],
             "title": "Attendance Submission Id"
           },
+          "can_reassign": {
+            "default": false,
+            "title": "Can Reassign",
+            "type": "boolean"
+          },
           "can_review": {
             "title": "Can Review",
             "type": "boolean"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/RoutingCandidate"
+            },
+            "title": "Candidates",
+            "type": "array"
           },
           "created_at": {
             "format": "date-time",
@@ -20808,6 +21604,15 @@
           "round": {
             "title": "Round",
             "type": "integer"
+          },
+          "routing_mode": {
+            "default": "LEGACY",
+            "enum": [
+              "LEGACY",
+              "CONFIGURED"
+            ],
+            "title": "Routing Mode",
+            "type": "string"
           },
           "status": {
             "title": "Status",
@@ -20875,6 +21680,11 @@
             "title": "Application Id",
             "type": "integer"
           },
+          "assignment_version": {
+            "default": 0,
+            "title": "Assignment Version",
+            "type": "integer"
+          },
           "attendance_submission_id": {
             "anyOf": [
               {
@@ -20886,9 +21696,21 @@
             ],
             "title": "Attendance Submission Id"
           },
+          "can_reassign": {
+            "default": false,
+            "title": "Can Reassign",
+            "type": "boolean"
+          },
           "can_review": {
             "title": "Can Review",
             "type": "boolean"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/RoutingCandidate"
+            },
+            "title": "Candidates",
+            "type": "array"
           },
           "created_at": {
             "format": "date-time",
@@ -20963,6 +21785,15 @@
           "round": {
             "title": "Round",
             "type": "integer"
+          },
+          "routing_mode": {
+            "default": "LEGACY",
+            "enum": [
+              "LEGACY",
+              "CONFIGURED"
+            ],
+            "title": "Routing Mode",
+            "type": "string"
           },
           "status": {
             "title": "Status",
@@ -36646,6 +37477,600 @@
         ]
       }
     },
+    "/api/v1/approvals/project-routing": {
+      "get": {
+        "operationId": "modules_approval_api_project_routing_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutingPolicyPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Project Routing List",
+        "tags": [
+          "approval"
+        ]
+      }
+    },
+    "/api/v1/approvals/project-routing-tasks": {
+      "get": {
+        "operationId": "modules_approval_api_reassignable_project_tasks",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutingTaskPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Reassignable Project Tasks",
+        "tags": [
+          "approval"
+        ]
+      }
+    },
+    "/api/v1/approvals/project-routing/options": {
+      "get": {
+        "operationId": "modules_approval_api_project_routing_options",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "default": "person",
+              "enum": [
+                "person",
+                "department"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutingOptionPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Project Routing Options",
+        "tags": [
+          "approval"
+        ]
+      }
+    },
+    "/api/v1/approvals/project-routing/{project_type}": {
+      "get": {
+        "operationId": "modules_approval_api_project_routing_detail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_type",
+            "required": true,
+            "schema": {
+              "enum": [
+                "ORDINARY",
+                "SUBPROJECT"
+              ],
+              "title": "Project Type",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutingPolicyOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Project Routing Detail",
+        "tags": [
+          "approval"
+        ]
+      },
+      "put": {
+        "operationId": "modules_approval_api_save_project_routing",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_type",
+            "required": true,
+            "schema": {
+              "enum": [
+                "ORDINARY",
+                "SUBPROJECT"
+              ],
+              "title": "Project Type",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoutingPolicySave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutingPolicyOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Save Project Routing",
+        "tags": [
+          "approval"
+        ]
+      }
+    },
+    "/api/v1/approvals/project-routing/{project_type}/preview": {
+      "post": {
+        "operationId": "modules_approval_api_preview_project_routing",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_type",
+            "required": true,
+            "schema": {
+              "enum": [
+                "ORDINARY",
+                "SUBPROJECT"
+              ],
+              "title": "Project Type",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoutingPolicyInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutingPreview"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Preview Project Routing",
+        "tags": [
+          "approval"
+        ]
+      }
+    },
     "/api/v1/approvals/todos": {
       "get": {
         "operationId": "modules_approval_api_todos",
@@ -36941,6 +38366,200 @@
           }
         ],
         "summary": "Todo Detail",
+        "tags": [
+          "approval"
+        ]
+      }
+    },
+    "/api/v1/approvals/todos/{task_id}/reassignment": {
+      "post": {
+        "operationId": "modules_approval_api_save_project_reassignment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoutingReassignmentSave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutingAssignmentOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Save Project Reassignment",
+        "tags": [
+          "approval"
+        ]
+      }
+    },
+    "/api/v1/approvals/todos/{task_id}/reassignment/preview": {
+      "post": {
+        "operationId": "modules_approval_api_preview_project_reassignment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoutingSources"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutingPreview"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Preview Project Reassignment",
         "tags": [
           "approval"
         ]

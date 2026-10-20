@@ -147,6 +147,7 @@ class PermissionScope(models.Model):
             models.CheckConstraint(
                 condition=Q(
                     scope__in=[
+                        "assigned",
                         "self",
                         "department",
                         "department_tree",

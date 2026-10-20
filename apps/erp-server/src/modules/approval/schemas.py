@@ -2,7 +2,6 @@ from datetime import date, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from ninja import Schema
 from pydantic import Field
 
 from erp_server.business import PositiveId
@@ -21,7 +20,12 @@ class TodoReview(QuotationSigningInput):
     idempotency_key: UUID | None = None
 
 
-class ApprovalApplicationOut(Schema):
+from modules.approval.routing_schemas import RoutingAssignmentOut  # noqa: E402
+
+
+class ApprovalApplicationOut(RoutingAssignmentOut):
+    can_view_parent_project: bool = False
+    can_view_project: bool = False
     withdrawal_history: list[dict] = Field(default_factory=list)
     can_edit: bool
     can_withdraw: bool

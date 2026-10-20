@@ -32,6 +32,12 @@ class ProjectReadAuthorization:
                 ),
             )
         )
+        self.application_context = summary.get(
+            "application_context", {"person_id": None, "operations": {}}
+        )
+        self.application_tasks = {}
+        self.application_candidates = {}
+        self.routing_types = None
         self.scopes = summary["scopes"]
         self.reviewer_eligible = summary["reviewer_eligible"]
         self.direct_eligibility = summary["direct_eligibility"]

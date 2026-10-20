@@ -50,14 +50,65 @@ from .subproject_fields import fields_complete as subproject_fields_complete
 from .subproject_fields import quote_confirmed
 
 
+def _read_task(application, authorization=None):
+    if authorization is None:
+        return approval_services.current_project_task(application.pk)
+    if application.pk not in authorization.application_tasks:
+        authorization.application_tasks[application.pk] = approval_services.current_project_task(
+            application.pk
+        )
+    return authorization.application_tasks[application.pk]
+
+
+def _read_candidate(actor, task, authorization=None):
+    if not task or not task.routing_version_id:
+        return False
+    if authorization is None:
+        return approval_services.project_task_candidate(actor, task)
+    if task.pk not in authorization.application_candidates:
+        authorization.application_candidates[task.pk] = approval_services.project_task_candidate(
+            actor, task
+        )
+    return authorization.application_candidates[task.pk]
+
+
 def application_operation(actor, application, operation, *, authorization=None):
     granular = authorization.granular if authorization else business_permissions_enabled()
     if not granular:
         return True
+    from modules.iam.services import application_authorization, application_scope_allows
+
+    context = (
+        authorization.application_context if authorization else application_authorization(actor)
+    )
+    uses_assigned = any(
+        item["scope"] == "assigned"
+        for row in context["operations"].values()
+        for effect in ("allows", "denies")
+        for item in row.get(effect, [])
+    )
+    task = _read_task(application, authorization) if uses_assigned else None
+    assigned = bool(
+        task and task.status == "PENDING" and _read_candidate(actor, task, authorization)
+    )
+    if not application_scope_allows(
+        context,
+        "annotation.view_application",
+        owner_person_id=application.responsible_pm_id,
+        assigned=assigned,
+    ):
+        return False
+    if operation in {"view_application", "approve_application", "return_application"}:
+        return application_scope_allows(
+            context,
+            "annotation." + operation,
+            owner_person_id=application.responsible_pm_id,
+            assigned=assigned,
+        )
     permitted = authorization.has_permission if authorization else business_has_permission
     return permitted(
-        actor, "annotation.view_application", owner_person_id=application.responsible_pm_id
-    ) and permitted(actor, "annotation." + operation, owner_person_id=application.responsible_pm_id)
+        actor, "annotation." + operation, owner_person_id=application.responsible_pm_id
+    )
 
 
 def require_application_operation(actor, application, operation):
@@ -66,9 +117,21 @@ def require_application_operation(actor, application, operation):
 
 
 def application_review_allowed(actor, application, operation, *, authorization=None):
+    task = _read_task(application, authorization)
+    qualification = (
+        (
+            _read_candidate(actor, task, authorization)
+            if authorization and authorization.granular
+            else approval_services.project_task_review_allowed(actor, task, operation)
+        )
+        if task and task.routing_version_id
+        else authorization.reviewer_eligible
+        if authorization
+        else project_reviewer_eligible(actor)
+    )
     return (
         application.actor_id != actor.pk
-        and (authorization.reviewer_eligible if authorization else project_reviewer_eligible(actor))
+        and qualification
         and application_operation(actor, application, operation, authorization=authorization)
     )
 
@@ -101,7 +164,17 @@ def eligible_approvers():
     return project_reviewer_candidates()
 
 
-def has_approver(application, *, candidates=None):
+def has_approver(application, *, candidates=None, routing_configured=True):
+    try:
+        version, rows = (
+            approval_services.routing_for_submission(application)
+            if routing_configured
+            else (None, [])
+        )
+    except HttpError:
+        return False
+    if version:
+        return bool(rows)
     if candidates is None:
         candidates = eligible_approvers()
 
@@ -149,6 +222,8 @@ def _application_result(
     # Write callers acquire their locks and authorize independently before this
     # response. Only the post-mutation read shares this fresh snapshot.
     authorization = authorization or ProjectReadAuthorization(actor)
+    if tasks is not None:
+        authorization.application_tasks.update({application.pk: tasks.get(application.pk)})
     operation = partial(application_operation, authorization=authorization)
     review_allowed = partial(application_review_allowed, authorization=authorization)
     granular = authorization.granular
@@ -184,9 +259,7 @@ def _application_result(
             actor, "annotation.create_subproject", owner_person_id=application.responsible_pm_id
         )
     task = (
-        tasks.get(application.pk)
-        if tasks is not None
-        else approval_services.current_project_task(application.pk)
+        tasks.get(application.pk) if tasks is not None else _read_task(application, authorization)
     )
     reviewable = (
         application.status == "SUBMITTED"
@@ -204,8 +277,27 @@ def _application_result(
         and complete
     )
     if (granular or child) and can_submit:
-        can_submit = has_approver(application, candidates=approvers)
+        if authorization.routing_types is None:
+            authorization.routing_types = approval_services.configured_project_routing_types()
+        can_submit = has_approver(
+            application,
+            candidates=approvers,
+            routing_configured=application.project_type in authorization.routing_types,
+        )
     return {
+        **approval_services.task_assignment_metadata(actor, task),
+        "can_view_parent_project": bool(
+            application.parent_id
+            and authorization.has_permission(
+                actor, "annotation.view_project", owner_person_id=application.parent.pm_id
+            )
+        ),
+        "can_view_project": bool(
+            application.project_id
+            and authorization.has_permission(
+                actor, "annotation.view_project", owner_person_id=application.project.pm_id
+            )
+        ),
         "requires_business_fields": bool(
             child and application.details.get("ordinary_fields_required")
         ),
@@ -260,7 +352,7 @@ def _application_result(
         "parent_id": application.parent_id,
         "parent_name": application.parent.project_name if child and application.parent_id else None,
         "parent_version": application.parent_version,
-        "inheritance_snapshot": application.inheritance_snapshot,
+        "inheritance_snapshot": application.inheritance_snapshot if own else {},
         "quotation": application.quotation,
         "withdrawal_history": application.details.get("withdrawal_history", []),
         "approval_event_id": application.details.get("approval_event_id"),
@@ -405,19 +497,18 @@ def _requirement_application(actor, requirement_id, payload, person, *, pmo=Fals
 @transaction.atomic
 def review_application(actor, application_id, data, *, task_id=None):
     lock_structure_mutation()
-    if not project_reviewer_eligible(actor):
-        raise PermissionDenied
     application = get_object_or_404(
         ProjectInitiationRequest.objects.select_for_update(), pk=application_id
     )
     if application.project_type == "SUBPROJECT":
         raise HttpError(409, "子项目须使用专用审核入口")
     payload = validated(ApplicationReview, data)
-    require_application_operation(
+    if not application_review_allowed(
         actor,
         application,
         "approve_application" if payload["decision"] == "APPROVE" else "return_application",
-    )
+    ):
+        raise PermissionDenied
     if business_permissions_enabled():
         current_task = approval_services.current_project_task(application.pk)
         if not current_task or current_task.status != "PENDING":
@@ -456,9 +547,6 @@ def review_application(actor, application_id, data, *, task_id=None):
         round=round_number,
         decided_at=decided_at,
     )
-    approval_services.finish_project_task(
-        application_id=application.pk, actor_id=actor.pk, status=decision, at=decided_at
-    )
     application.details = {
         **application.details,
         "last_review": review,
@@ -476,6 +564,9 @@ def review_application(actor, application_id, data, *, task_id=None):
             after=review,
             reason=review["reason"],
         )
+        approval_services.finish_project_task(
+            application_id=application.pk, actor_id=actor.pk, status=decision, at=decided_at
+        )
         return _application_result(application, actor)
     application.save(update_fields=["details", "updated_at"])
     application.details["initiation"] = {
@@ -485,6 +576,9 @@ def review_application(actor, application_id, data, *, task_id=None):
         "snapshot": application.snapshot.copy(),
     }
     project = create_project_from_application(actor, application, trial_started_at=decided_at)
+    approval_services.finish_project_task(
+        application_id=application.pk, actor_id=actor.pk, status=decision, at=decided_at
+    )
     review["project_id"] = project.pk
     application.details["last_review"] = review
     application.save(update_fields=["details", "updated_at"])
@@ -519,11 +613,14 @@ def _application_for_actor(actor, application_id, *, lock=False, authorization=N
         if granular
         else project_has_permission
     )
-    if not permitted(
-        actor,
-        "annotation.view_application" if granular else "annotation.view_project",
-        owner_person_id=application.responsible_pm_id,
-    ):
+    allowed = (
+        application_operation(actor, application, "view_application", authorization=authorization)
+        if granular
+        else permitted(
+            actor, "annotation.view_project", owner_person_id=application.responsible_pm_id
+        )
+    )
+    if not allowed:
         raise PermissionDenied
     return application
 
@@ -557,11 +654,31 @@ def visible_applications(actor, *, search="", stage=None, pm_id=None, authorizat
         )(actor, code)
     )
     person_id = authorization.person_id if authorization else active_person_id(actor)
-    if scope == "none":
+    if granular:
+        from modules.iam.services import application_authorization, application_scope_filter
+
+        context = (
+            authorization.application_context if authorization else application_authorization(actor)
+        )
+        row = context["operations"].get(code, {})
+        if not row.get("allows"):
+            raise PermissionDenied
+        uses_assigned = any(
+            item["scope"] == "assigned"
+            for effect in ("allows", "denies")
+            for item in row.get(effect, [])
+        )
+        ids = approval_services.assigned_project_application_ids(actor) if uses_assigned else []
+        query = query.filter(
+            application_scope_filter(
+                context, code, owner_field="responsible_pm_id", assigned_ids=ids
+            )
+        )
+    elif scope == "none":
         raise PermissionDenied
-    if scope == "self":
+    if not granular and scope == "self":
         query = query.filter(responsible_pm_id=person_id) if person_id else query.none()
-    elif scope == "all_except_self" and person_id:
+    elif not granular and scope == "all_except_self" and person_id:
         query = query.exclude(responsible_pm_id=person_id)
     if pm_id is not None:
         query = query.filter(responsible_pm_id=pm_id)
@@ -754,7 +871,8 @@ def submit_application(actor, application_id, data):
             + "、".join([*missing, *(["PM"] if not application.responsible_pm_id else [])]),
         )
     validate_project_name(application.snapshot["project_name"])
-    if not has_approver(application):
+    routing_version, _ = approval_services.routing_for_submission(application)
+    if not routing_version and not has_approver(application):
         raise HttpError(409, "没有可用的 PMO 审核人")
     submissions = application.details.get("submissions", [])
     round_number = len(submissions) + 1

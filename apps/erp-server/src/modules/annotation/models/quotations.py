@@ -88,6 +88,7 @@ class ProjectQuote(models.Model):
             ("view_quotation", "查看报价"),
             ("change_quotation", "编辑提交报价"),
             ("review_quotation", "审核报价"),
+            ("bypass_quotation_review", "报价免审提交"),
         ]
         constraints = [
             models.CheckConstraint(

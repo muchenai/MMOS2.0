@@ -141,12 +141,12 @@ def test_existing_unsigned_idempotency_receipts_replay_after_contract_extension(
     "scope, expected",
     [
         ("all", "SUCCEEDED"),
-        ("self", "SUBMITTED"),
+        ("self", "SUCCEEDED"),
         ("deny", "SUBMITTED"),
         ("none", "SUBMITTED"),
     ],
 )
-def test_granular_direct_submission_uses_current_scoped_review_authority(settings, scope, expected):
+def test_granular_direct_submission_uses_current_scoped_bypass_authority(settings, scope, expected):
     from django.utils import timezone
 
     from granular_helpers import grant_operation
@@ -164,11 +164,11 @@ def test_granular_direct_submission_uses_current_scoped_review_authority(setting
     )
     for code in ("view_quotation", "change_quotation"):
         grant_operation(ctx.person, "annotation." + code)
-    review_grant = grant_operation(ctx.person, "annotation.review_quotation", "all")
+    review_grant = grant_operation(ctx.person, "annotation.bypass_quotation_review", "all")
     context = services.quotation_context(ctx.actor, ctx.project.pk)
     assert context["capabilities"]["can_submit_directly"] is True
     if scope == "deny":
-        grant_operation(ctx.person, "annotation.review_quotation", effect="deny")
+        grant_operation(ctx.person, "annotation.bypass_quotation_review", effect="deny")
     elif scope == "none":
         review_grant.delete()
     else:

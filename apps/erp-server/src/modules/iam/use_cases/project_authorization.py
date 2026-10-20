@@ -36,6 +36,9 @@ LEGACY_PMO_PERMISSIONS = (
     "annotation.direct_create_project",
 )
 PROJECT_PERMISSIONS = LEGACY_PMO_PERMISSIONS + (
+    "approval.configure_project_approval",
+    "approval.reassign_project_approval",
+    "annotation.bypass_quotation_review",
     "annotation.view_settlement",
     "annotation.manage_settlement",
     "annotation.record_receipt",
@@ -148,6 +151,7 @@ def project_authorization_summary(actor, *, granular=False, permission_codes=())
     """Evaluate one call's project capabilities; never retain a cross-request cache."""
     user, person, assignment, info, context, now = runtime_context(actor)
     audit_scope = "none"
+    application_context = {"person_id": person.pk if person else None, "operations": {}}
     if granular:
         from ..permission_catalog import BUSINESS_CATALOG
         from .business_authorization import business_explanation, effective_scope
@@ -161,6 +165,13 @@ def project_authorization_summary(actor, *, granular=False, permission_codes=())
                 else []
             )
         }
+        from .application_authorization import APPLICATION_OPERATIONS
+
+        application_context["operations"] = (
+            {code: {"allows": [{"scope": "all"}], "denies": []} for code in APPLICATION_OPERATIONS}
+            if user and user.is_superuser
+            else operations
+        )
         scopes = {
             code: "all"
             if user and user.is_superuser
@@ -189,6 +200,7 @@ def project_authorization_summary(actor, *, granular=False, permission_codes=())
     policy = ProjectAuthorizationPolicy.objects.filter(pk=1).first()
     return {
         "scopes": scopes,
+        "application_context": application_context,
         "audit_scope": audit_scope,
         "reviewer_eligible": reviewer_from_context(
             user, person, assignment, info, context, now, policy, granular, scopes
@@ -386,6 +398,7 @@ def initialize_pmo_policy(*, department_id, role_id, actor):
             "annotation.view_quotation",
             "annotation.change_quotation",
             "annotation.review_quotation",
+            "annotation.bypass_quotation_review",
         )
         if k != "annotation.manage_customers"
     ]

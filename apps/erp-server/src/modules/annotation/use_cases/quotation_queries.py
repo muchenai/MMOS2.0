@@ -201,7 +201,11 @@ def can_submit_directly(actor, project, *, authorization=None):
     def allowed(scope):
         return scope == "all" or scope == "self" and own or scope == "all_except_self" and not own
 
-    return bool(authority["pmo"] and allowed(authority["write"]) and allowed(authority["review"]))
+    return bool(
+        allowed(authority["write"])
+        and allowed(authority["scopes"].get("annotation.view_quotation", "none"))
+        and allowed(authority["scopes"].get("annotation.bypass_quotation_review", "none"))
+    )
 
 
 def quote_capabilities(actor, project, quote=None, *, authorization=None, source=None):
