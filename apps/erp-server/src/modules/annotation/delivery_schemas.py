@@ -22,7 +22,7 @@ class DeliveryAction(StrictSchema):
         "RESUME",
         "UPDATE_PLAN",
     ]
-    reason: str = Field(default="", max_length=2000)
+    reason: str = Field(default="", max_length=1000)
     internal_approval_url: str = Field(default="", max_length=2000)
     customer_confirmation_url: str = Field(default="", max_length=2000)
     archive_url: str = Field(default="", max_length=2000)

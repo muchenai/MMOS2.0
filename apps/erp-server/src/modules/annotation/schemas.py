@@ -302,7 +302,7 @@ class ApplicationReview(StrictSchema):
 class TrialResultInput(StrictSchema):
     version: PositiveId
     result: Literal["SUCCESS", "FAILURE"]
-    failure_reason: str = Field(default="", max_length=4000)
+    failure_reason: str = Field(default="", max_length=1000)
     retrospective_content: str = Field(default="", max_length=9000)
     lessons_learned: str = Field(default="", max_length=4000)
     improvement_actions: str = Field(default="", max_length=4000)
@@ -320,7 +320,7 @@ class TrialResultInput(StrictSchema):
 
 class TrialRetrospectiveComplete(StrictSchema):
     version: PositiveId
-    failure_reason: NonEmpty = Field(max_length=4000)
+    failure_reason: NonEmpty = Field(max_length=1000)
     retrospective_content: NonEmpty = Field(max_length=9000)
     material_url: str = Field(default="", max_length=2000)
 

@@ -168,7 +168,15 @@ test("quotation drafts, immutable returns, independent review and planned start 
     expect((await other.request.get(`${base}projects/${id}/quotation-context`)).status()).toBe(404);
     await pmoPage.goto(`/quotations/${id}`); const review = pmoPage.getByRole("region", { name: "项目报价", exact: true });
     await review.getByRole("button", { name: "退回报价", exact: true }).click(); await expect(review.getByText("请填写退回原因", { exact: true })).toBeVisible();
+    const reasonInput = pmoPage.getByLabel("处理原因", { exact: true });
+    await expect(reasonInput).toHaveAttribute("maxlength", "1000");
+    await expect(review.getByText("0 / 1000", { exact: true })).toBeVisible();
+    await reasonInput.fill("退".repeat(1001));
+    await expect(reasonInput).toHaveValue("退".repeat(1000));
+    await expect(review.getByText("1000 / 1000", { exact: true })).toBeVisible();
+    await write(pmo, `${base}quotations/${first.quote_id}/review`, { version: first.version, decision: "RETURN", reason: "退".repeat(1001) }, 422);
     await pmoPage.getByLabel("处理原因", { exact: true }).fill("补充执行计划");
+    await expect(review.getByText("6 / 1000", { exact: true })).toBeVisible();
     const returned = pmoPage.waitForResponse(response => response.url().endsWith(`/quotations/${first.quote_id}/review`));
     await review.getByRole("button", { name: "退回报价", exact: true }).click(); expect((await returned).status()).toBe(200);
     await pmPage.reload();

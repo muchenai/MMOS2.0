@@ -63,7 +63,7 @@ export function ReverseButton({ kind, id, version, allowed = true, onChanged, on
   if (!allowed) return null;
   return <><Button danger onClick={() => { form.resetFields(); setOpen(true); }}>冲销</Button><Modal title="冲销记录" open={open} destroyOnHidden confirmLoading={mutation.pending} okText="确认冲销" cancelText="取消" onCancel={() => setOpen(false)} onOk={() => form.submit()}>
     {mutation.error && <Alert type="error" title={mutation.error.message} />}<Form form={form} layout="vertical" onFinish={(values) => { if (saveAuthority.current) void mutation.run<unknown>(() => (kind === "invoice" ? settlementApi.reverseInvoice : kind === "receipt" ? settlementApi.reverseReceipt : settlementApi.reverseAllocation)(id, { version, ...values }), () => { setOpen(false); onChanged(); }); }}>
-      <Form.Item name="reason" label="冲销原因" rules={[{ required: true, whitespace: true, message: "请填写冲销原因" }]}><Input.TextArea maxLength={2000} /></Form.Item>
+      <Form.Item name="reason" label="冲销原因" rules={[{ required: true, whitespace: true, message: "请填写冲销原因" }]}><Input.TextArea showCount maxLength={1000} /></Form.Item>
       <Form.Item name="evidence_url" label="冲销凭证链接" rules={[{ required: true }, { type: "url" }]}><Input /></Form.Item>
     </Form></Modal></>;
 }

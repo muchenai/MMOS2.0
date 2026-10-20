@@ -79,7 +79,10 @@ it("offers only internal return when approve is denied despite union can_review"
   expect(screen.queryByRole("button", { name: "内部审核通过" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "内部审核退回" }));
   expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+  expect(screen.getByLabelText("说明 / 退回原因")).toHaveAttribute("maxlength", "1000");
+  expect(screen.getByText("0 / 1000")).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("说明 / 退回原因"), { target: { value: "补充交付" } });
+  expect(screen.getByText("4 / 1000")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: /^确\s*认$/ }));
   await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/review"), expect.objectContaining({ body: { version: 2, approve: false, reason: "补充交付" } })));
 });

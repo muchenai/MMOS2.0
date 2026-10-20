@@ -70,7 +70,7 @@ function AcceptanceTodo({ task, navigate, reload, deny }: { task: Schema["Accept
         <h2>验收审核</h2>
         <Form form={form} layout="vertical" initialValues={{ period_start: task.acceptance.period_start || "", period_end: task.acceptance.period_end || "" }} disabled={mutation.pending}>
           <div className="review-period"><Form.Item name="period_start" label="审核调整开始日期"><DateInput /></Form.Item><Form.Item name="period_end" label="审核调整结束日期"><DateInput /></Form.Item></div>
-          <Form.Item name="reason" label="处理原因" extra="退回时必填；修改周期时请说明原因。"><Input.TextArea rows={4} maxLength={1000} /></Form.Item>
+          <Form.Item name="reason" label="处理原因" extra="退回时必填；修改周期时请说明原因。"><Input.TextArea showCount rows={4} maxLength={1000} /></Form.Item>
           <Space wrap>{task.acceptance.can_approve && <Button type="primary" loading={mutation.pending} disabled={mutation.pending} onClick={() => review("APPROVE")}>通过验收</Button>}{task.acceptance.can_return && <Button danger loading={mutation.pending} disabled={mutation.pending} onClick={() => review("RETURN")}>退回验收</Button>}</Space>
         </Form>
       </> : <ReadonlyDecision />}
@@ -150,7 +150,7 @@ function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => 
         : task.can_review && (canApprove || canReturn) ? <>
           <h2>立项审核</h2>
           <Form form={form} layout="vertical" disabled={mutation.pending}>
-            <Form.Item name="reason" label="处理原因" extra="退回时必填；通过时可填写审核意见。"><Input.TextArea rows={4} maxLength={1000} /></Form.Item>
+            <Form.Item name="reason" label="处理原因" extra="退回时必填；通过时可填写审核意见。"><Input.TextArea showCount rows={4} maxLength={1000} /></Form.Item>
             <Space wrap>{canApprove && <Button type="primary" loading={mutation.pending} disabled={mutation.pending} onClick={() => review("APPROVE")}>通过并立项</Button>}{canReturn && <Button danger loading={mutation.pending} disabled={mutation.pending} onClick={() => review("RETURN")}>退回申请</Button>}</Space>
           </Form>
         </> : <ReadonlyDecision />}

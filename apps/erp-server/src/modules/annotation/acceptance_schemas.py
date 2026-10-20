@@ -77,24 +77,24 @@ class AcceptanceAction(StrictSchema):
 
 class AcceptanceReview(AcceptanceAction):
     approve: bool
-    reason: str = ""
+    reason: str = Field(default="", max_length=1000)
     period_start: date | None = None
     period_end: date | None = None
 
 
 class AcceptanceZeroComplete(StrictSchema):
-    reason: NonEmpty
+    reason: NonEmpty = Field(max_length=1000)
 
 
 class AcceptanceConfirm(AcceptanceAction):
     accepted: bool
     evidence_url: str = Field(default="", max_length=2000)
     confirmed_on: date | None = None
-    reason: str = ""
+    reason: str = Field(default="", max_length=1000)
 
 
 class AcceptanceVoid(AcceptanceAction):
-    reason: NonEmpty
+    reason: NonEmpty = Field(max_length=1000)
 
 
 class AcceptanceEventOut(Schema):

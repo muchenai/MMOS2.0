@@ -20,6 +20,6 @@ export function OutputBackfillTodo({ task, navigate, reload, deny }: { task: Sch
       { key: 'status', label: '任务状态', children: jobStatuses[job.status] }, { key: 'reason', label: '申请说明', children: String(task.submitted_snapshot.reason || '—') },
     ]} />
     {mutation.error && <Alert type="error" showIcon title="审核未完成，请刷新状态后重试。" />}
-    {task.can_review && <Form form={form} layout="vertical" disabled={mutation.pending} style={{ marginTop: 16 }}><Form.Item name="reason" label="处理原因" extra="退回时必填；通过时可填写审核意见。"><Input.TextArea maxLength={1000} rows={3} /></Form.Item><Space><Button type="primary" disabled={mutation.pending} loading={mutation.pending} onClick={() => review('APPROVE')}>通过补采</Button><Button danger disabled={mutation.pending} loading={mutation.pending} onClick={() => review('RETURN')}>退回补采</Button></Space></Form>}
+    {task.can_review && <Form form={form} layout="vertical" disabled={mutation.pending} style={{ marginTop: 16 }}><Form.Item name="reason" label="处理原因" extra="退回时必填；通过时可填写审核意见。"><Input.TextArea showCount maxLength={1000} rows={3} /></Form.Item><Space><Button type="primary" disabled={mutation.pending} loading={mutation.pending} onClick={() => review('APPROVE')}>通过补采</Button><Button danger disabled={mutation.pending} loading={mutation.pending} onClick={() => review('RETURN')}>退回补采</Button></Space></Form>}
   </ObjectDetailPage>;
 }

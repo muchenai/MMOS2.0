@@ -57,7 +57,7 @@ export function BillingRequests({ projectId, onDenied, canManage = false }: { pr
     toolbar={<><Input.Search aria-label="搜索开票事项" placeholder="搜索项目、验收编号、客户、PM" allowClear onSearch={value => { setSearch(value.trim()); setPage(1); }} /></>}>{table}</CommercialWorkbench>;
   return <>{content}<Modal title={selected ? `确认 ${selected.acceptance_no} 无需开票` : "确认无需开票"} open={selected != null && !!state.data} destroyOnHidden confirmLoading={mutation.pending} onCancel={() => !mutation.pending && setSelected(null)} onOk={() => form.submit()}>
       {mutation.error && <Alert showIcon type="error" title={mutation.error.message} />}
-      <Form form={form} layout="vertical" onFinish={complete}><Form.Item name="reason" label="处理原因" rules={[{ required: true, whitespace: true, message: "请填写处理原因" }]}><Input.TextArea maxLength={1000} rows={3} /></Form.Item></Form>
+      <Form form={form} layout="vertical" onFinish={complete}><Form.Item name="reason" label="处理原因" rules={[{ required: true, whitespace: true, message: "请填写处理原因" }]}><Input.TextArea showCount maxLength={1000} rows={3} /></Form.Item></Form>
     </Modal>
   </>;
 }

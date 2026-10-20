@@ -65,7 +65,7 @@ class SettlementAllocate(StrictSchema):
 
 class SettlementReverse(StrictSchema):
     version: PositiveId
-    reason: Annotated[str, Field(min_length=1, max_length=2000)]
+    reason: Annotated[str, Field(min_length=1, max_length=1000)]
     evidence_url: SettlementEvidence
 
 
