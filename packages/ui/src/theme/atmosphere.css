@@ -1,0 +1,21 @@
+/* Decorative layers stay beneath real controls; no blur or continuous motion. */
+.erp-shell.ant-layout { position: relative; isolation: isolate; background: var(--mmos-bg); }
+.erp-atmosphere { position: absolute; inset: 0; z-index: 0; pointer-events: none; background: var(--mmos-atmosphere-canvas); }
+.erp-shell > .erp-sidebar, .erp-shell > .erp-main { z-index: 1; }
+.erp-main.ant-layout { position: relative; background: transparent; }
+.erp-main > .erp-content { background: transparent; }
+.erp-shell .erp-sidebar { background-image: var(--mmos-atmosphere-sidebar) !important; border-right-color: var(--mmos-atmosphere-line); }
+.erp-sidebar .ant-menu, .erp-mobile-navigation .ant-menu { background: transparent; }
+.erp-sidebar .ant-menu-sub.ant-menu-inline, .erp-mobile-navigation .ant-menu-sub.ant-menu-inline { background: transparent; }
+.erp-main > .erp-topbar { position: relative; isolation: isolate; background: var(--mmos-atmosphere-topbar); border-bottom-color: var(--mmos-atmosphere-line); }
+.erp-topbar-ribbons { position: absolute; inset: 0; z-index: -1; pointer-events: none; background-image: var(--mmos-atmosphere-ribbons); animation: erp-ribbon-reveal 900ms ease-out both; }
+@keyframes erp-ribbon-reveal { from { opacity: 0.35; } to { opacity: 1; } }
+.erp-sidebar .ant-menu .ant-menu-item-selected, .erp-mobile-navigation .ant-menu .ant-menu-item-selected { background: var(--mmos-atmosphere-selected); color: var(--mmos-atmosphere-selectedText); box-shadow: var(--mmos-atmosphere-selectedShadow); }
+.erp-sidebar .ant-menu .ant-menu-item-selected:hover, .erp-mobile-navigation .ant-menu .ant-menu-item-selected:hover { color: var(--mmos-atmosphere-selectedText); }
+.erp-navigation-icon { font-size: 17px; }
+.erp-sidebar .ant-menu-item, .erp-sidebar .ant-menu-submenu-title, .erp-mobile-navigation .ant-menu-item, .erp-mobile-navigation .ant-menu-submenu-title { transition: background-color 180ms ease, color 180ms ease, box-shadow 180ms ease; }
+.erp-sidebar .ant-menu-item-selected:focus-visible, .erp-mobile-navigation .ant-menu-item-selected:focus-visible { outline-color: var(--mmos-accent); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) {
+  .erp-topbar-ribbons { animation: none; }
+  .erp-sidebar .ant-menu-item, .erp-sidebar .ant-menu-submenu-title, .erp-mobile-navigation .ant-menu-item, .erp-mobile-navigation .ant-menu-submenu-title { transition: none; }
+}

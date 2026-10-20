@@ -18,9 +18,9 @@ const base: Capabilities = {
 it.each(["LEGACY", "GRANULAR"] as const)("gates group settings by the explicit operation in %s", mode => {
   const caps = { ...base, permissions_mode: mode, operations: { "integration.configure_project_groups": true } };
   const items = buildNavigation({ capabilities: caps, canReadAudit: false });
-  expect(items.find(item => item.key === "project-center")?.children).toContainEqual({
+  expect(items.find(item => item.key === "project-center")?.children).toContainEqual(expect.objectContaining({
     key: "/project-group-settings", label: "项目配置",
-  });
+  }));
   expect(items.filter(item => item.key !== "project-center").some(item =>
     item.children?.some(child => child.key === "/project-group-settings"),
   )).toBe(false);
@@ -146,14 +146,14 @@ describe("buildNavigation", () => {
     });
     const center = items.find((item) => item.key === "project-center");
 
-    expect(center?.children?.find((item) => item.key === "project-management")?.children).toEqual([{ key: "/output-attendance", label: "产出出勤" }]);
+    expect(center?.children?.find((item) => item.key === "project-management")?.children?.map(({ key, label }) => ({ key, label }))).toEqual([{ key: "/output-attendance", label: "产出出勤" }]);
     expect(items.some((item) => item.key === "finance-management")).toBe(false);
   });
 });
 it("keeps a single sidebar requirement entry for managers", () => {
   const items = buildNavigation({ capabilities: { ...base, manage_all_projects: true }, canReadAudit: false });
   const entry = items.find(item => item.key === "project-center")?.children?.find(item => item.key === "/requirements");
-  expect(entry).toEqual({ key: "/requirements", label: "需求列表" });
+  expect(entry && { key: entry.key, label: entry.label }).toEqual({ key: "/requirements", label: "需求列表" });
   expect(findNavigationLabel(items, "/requirements/applying")).toBe("需求列表");
 });
 it("requires finance viewing permission in addition to project viewing permission", () => {
@@ -183,6 +183,6 @@ it("places a single output-attendance entry between quotation and acceptance", (
 
 it("offers the combined entry to attendance-only accounts", () => {
   const items = buildNavigation({ capabilities: { ...base, permissions_mode: "GRANULAR", operations: { "annotation.submit_monthly_attendance": true } }, canReadAudit: false });
-  expect(items.find(item => item.key === "project-center")?.children?.[0].children).toEqual([{ key: "/output-attendance", label: "产出出勤" }]);
+  expect(items.find(item => item.key === "project-center")?.children?.[0].children?.map(({ key, label }) => ({ key, label }))).toEqual([{ key: "/output-attendance", label: "产出出勤" }]);
   expect(items.some(item => item.key === "hr-management")).toBe(false);
 });

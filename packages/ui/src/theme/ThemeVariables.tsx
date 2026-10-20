@@ -29,6 +29,7 @@ const variables: Record<string, string> = {
   "mmos-font": tokens.font,
 };
 for (const [name, value] of Object.entries(tokens.spacing)) variables[`mmos-space-${name}`] = px(value);
+for (const [name, value] of Object.entries(tokens.atmosphere)) variables[`mmos-atmosphere-${name}`] = value;
 for (const [tone, colors] of Object.entries(tokens.status)) {
   for (const [part, value] of Object.entries(colors)) variables[`status-${tone}-${part}`] = value;
 }

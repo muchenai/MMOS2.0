@@ -131,7 +131,7 @@ function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => 
       () => { refreshTodos(); if (revision === authorityRevision.current) state.reload(); },
     );
   };
-  return <ReviewWorkspace title={task.title} description={`${child ? "子项目立项审核（含报价）" : quotationTask ? "报价审核" : "立项审核"} · 第 ${task.round} 次提交`}
+  return <ReviewWorkspace className={quotationTask ? "quotation-todo-workspace" : ""} title={task.title} description={`${child ? "子项目立项审核（含报价）" : quotationTask ? "报价审核" : "立项审核"} · 第 ${task.round} 次提交`}
     actions={<Space wrap><Button onClick={() => navigate("/todos")}>返回待办中心</Button>{quotationTask && task.project_id && <Button onClick={() => navigate(`/quotations/${task.project_id}`)}>查看项目报价</Button>}{child?.project_id && <Button onClick={() => navigate(`/projects/${child.project_id}`)}>查看项目</Button>}</Space>}
     status={<EnumTag domain="todo" value={task.status} />} metadata={todoMetadata(task)}
     stickyDecision={!quotationTask || !task.quotation.requires_signing_confirmation}

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { PageHeader } from "./PageTemplates";
 
 /** Presentation only: callers retain all permission, validation and request logic. */
-export function ReviewWorkspace({ title, description, actions, status, metadata, children, decision, history, stickyDecision = false }: {
+export function ReviewWorkspace({ title, description, actions, status, metadata, children, decision, history, stickyDecision = false, className = "" }: {
   title: string;
   description: string;
   actions: ReactNode;
@@ -12,8 +12,9 @@ export function ReviewWorkspace({ title, description, actions, status, metadata,
   decision: ReactNode;
   history: ReactNode;
   stickyDecision?: boolean;
+  className?: string;
 }) {
-  return <section className="erp-workspace review-workspace">
+  return <section className={`erp-workspace review-workspace${className ? ` ${className}` : ""}`}>
     <PageHeader title={title} description={description} actions={actions} />
     <div className="review-context">
       <div className="review-context-status"><span>待办状态</span>{status}</div>

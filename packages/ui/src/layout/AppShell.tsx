@@ -87,6 +87,7 @@ export function AppShell({
         跳至主要内容
       </a>
       <Layout className="erp-shell">
+        <div className="erp-atmosphere" aria-hidden="true" />
         <Layout.Sider
           className="erp-sidebar"
           width={pearlBlueTokens.layout.sidebar}
@@ -129,6 +130,7 @@ export function AppShell({
         </Drawer>
         <Layout className="erp-main">
           <Layout.Header className="erp-topbar">
+            <span className="erp-topbar-ribbons" aria-hidden="true" />
             <Space>
               <Button
                 className="erp-mobile-menu"

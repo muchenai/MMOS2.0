@@ -1,4 +1,5 @@
 import type { NavigationItem } from "@mmos/ui";
+import { ApartmentOutlined, AuditOutlined, BankOutlined, CalendarOutlined, CheckSquareOutlined, FileDoneOutlined, FileTextOutlined, FolderOpenOutlined, HomeOutlined, SafetyOutlined, SettingOutlined, SyncOutlined, TeamOutlined, UserOutlined, WalletOutlined } from "@ant-design/icons";
 import type { Capabilities } from "../features/projects/api";
 import { canViewRequirements, hasBusinessAccess } from "../features/projects/permissions";
 import { activeNavigationKey } from "./router";
@@ -83,7 +84,37 @@ export function buildNavigation({
       ? [{ key: "organization-management", label: "组织管理", children: organizationItems }]
       : []),
     { key: "system-management", label: "账号与系统", children: systemItems },
-  ];
+  ].map(withNavigationIcon);
+}
+
+const navigationIcons = {
+  "/": HomeOutlined,
+  "project-center": FolderOpenOutlined,
+  "project-management": FolderOpenOutlined,
+  "finance-management": WalletOutlined,
+  "hr-management": TeamOutlined,
+  "organization-management": ApartmentOutlined,
+  "system-management": SettingOutlined,
+  "/projects": FolderOpenOutlined,
+  "/applications": FileDoneOutlined,
+  "/trials": CheckSquareOutlined,
+  "/quotations": FileTextOutlined,
+  "/output-attendance": CalendarOutlined,
+  "/acceptances": CheckSquareOutlined,
+  "/project-group-settings": SettingOutlined,
+  "/finance/customers": BankOutlined,
+  "/people": TeamOutlined,
+  "/organization": ApartmentOutlined,
+  "/directory-sync": SyncOutlined,
+  "/audit": AuditOutlined,
+  "/permissions": SafetyOutlined,
+  "/account": UserOutlined,
+  "/system": SettingOutlined,
+};
+
+function withNavigationIcon(item: NavigationItem): NavigationItem {
+  const Icon = navigationIcons[item.key as keyof typeof navigationIcons] ?? FileTextOutlined;
+  return { ...item, icon: <Icon className="erp-navigation-icon" aria-hidden="true" />, ...(item.children ? { children: item.children.map(withNavigationIcon) } : {}) };
 }
 
 export function findNavigationLabel(
