@@ -36,8 +36,8 @@
 
 **Interfaces:** 保持原 AppShell/菜单/项目列表/审核属性及事件；若需 ReviewWorkspace 样式区分，只添加可选 `className?: string` 默认空串，现有使用方不变。测试夹具导出 `nexerpPreviewResponses: Record<string, unknown>`，使用精确 pathname 键；Task 2 预览配置仅消费它，夹具不导入浏览器工具。
 
-- [ ] 读取真实组件、参考图片、既有对应测试。测试至少覆盖装饰不可点击／不占布局、减少动态效果、键盘导航和按钮原行为。
-- [ ] 写 RED 浏览器用例：项目页顶栏／背景有可见但不遮挡的独立装饰层，选中菜单有受控渐变；报价审核独立浅色处理面板。真实组件仍由合成 HTTP 驱动。计算样式不交由 JSDOM 冒充验证。
+- [x] 读取真实组件、参考图片、既有对应测试。测试至少覆盖装饰不可点击／不占布局、减少动态效果、键盘导航和按钮原行为。
+- [x] 写 RED 浏览器用例：项目页顶栏／背景有可见但不遮挡的独立装饰层，选中菜单有受控渐变；报价审核独立浅色处理面板。真实组件仍由合成 HTTP 驱动。计算样式不交由 JSDOM 冒充验证。
 
 ```ts
 await page.goto("/projects");
@@ -48,11 +48,11 @@ await page.getByRole("button", { name: "筛选", exact: true }).click();
 await expect(page.getByRole("combobox", { name: "项目状态", exact: true })).toBeVisible();
 ```
 
-- [ ] 实现集中 `atmosphere` 视觉变量与公共装饰层；保留原状态语义色、文字对比与 focus ring。导航仅添加装饰图标，不修改条件、key、层级。
-- [ ] 项目 CSS 改进标题、滤镜表面、表头、行分隔、分页；不隐藏字段、不增加统计。
-- [ ] 报价待办限定样式区分资料与审核处理区域；无签单时 1366×768 的通过按钮仍可见；长签单面板自然滚动。
-- [ ] 运行定向 Vitest、lint、typecheck、浏览器样板和原 interface-foundation/approval-reading 用例。旧纯色视觉断言按批准设计调整，所有操作断言保留。
-- [ ] 保存桌面、390px、320px、减少动态效果截图；自审后提交本批并独立代码复核。
+- [x] 实现集中 `atmosphere` 视觉变量与公共装饰层；保留原状态语义色、文字对比与 focus ring。导航仅添加装饰图标，不修改条件、key、层级。
+- [x] 项目 CSS 改进标题、滤镜表面、表头、行分隔、分页；不隐藏字段、不增加统计。
+- [x] 报价待办限定样式区分资料与审核处理区域；无签单时 1366×768 的通过按钮仍可见；长签单面板自然滚动。
+- [x] 运行定向 Vitest、lint、typecheck、浏览器样板和原 interface-foundation/approval-reading 用例。旧纯色视觉断言按批准设计调整，所有操作断言保留。
+- [x] 保存桌面、390px、320px、减少动态效果截图；自审后提交本批并独立代码复核。
 
 ### Task 2: 安全可交互预览与交付
 
@@ -60,8 +60,8 @@ await expect(page.getByRole("combobox", { name: "项目状态", exact: true })).
 
 **Interfaces:** 预览数据导出精确 pathname → JSON 响应表，测试与开发预览复用；生产 AppProviders/router/API 不导入它。
 
-- [ ] 预览配置以 Vite `configureServer` 在真实代理前拒绝全部非 GET API 请求，未知 API 返回 404；仅返回固定合成会话、权限、项目列表、项目详情、报价待办及筛选候选数据。
-- [ ] `transformIndexHtml` 插入明确“视觉样板 · 合成数据 · 写入禁用”提示及项目列表／报价审核链接，独立配置端口 4186，host 127.0.0.1，strictPort=true，移除后端代理。不增加生产环境开关。
+- [x] 预览配置以 Vite `configureServer` 在真实代理前拒绝全部非 GET API 请求，未知 API 返回 404；仅返回固定合成会话、权限、项目列表、项目详情、报价待办及筛选候选数据。
+- [x] `transformIndexHtml` 插入明确“视觉样板 · 合成数据 · 写入禁用”提示及项目列表／报价审核链接，独立配置端口 4186，host 127.0.0.1，strictPort=true，移除后端代理。不增加生产环境开关。
 
 ```ts
 if (req.url?.startsWith("/api/")) {
@@ -74,7 +74,7 @@ if (req.url?.startsWith("/api/")) {
 }
 ```
 
-- [ ] 验证 POST 返回405、未知GET返回404；真实页面筛选、列配置、日期、签单验证与导航可用，预览不宣称提交成功。
-- [ ] 运行 `pnpm lint`、`pnpm typecheck`、定向 Vitest、`pnpm build:web` 和相关 Playwright；范围仅展示变更时不重复后端全量。
-- [ ] 用浏览器截图人工对照参考，必要时调节视觉样式再复测；预览链接在内置浏览器打开，保留预览供用户确认。
-- [ ] 记录文件、实际覆盖、截图与未覆盖项；不虚报全部业务验收。
+- [x] 验证 POST 返回405、未知GET返回404；真实页面筛选、列配置、日期、签单验证与导航可用，预览不宣称提交成功。
+- [x] 运行 `pnpm lint`、`pnpm typecheck`、定向 Vitest、`pnpm build:web` 和相关 Playwright；范围仅展示变更时不重复后端全量。
+- [x] 用浏览器截图人工对照参考，必要时调节视觉样式再复测；预览链接在内置浏览器打开，保留预览供用户确认。
+- [x] 记录文件、实际覆盖、截图与未覆盖项；不虚报全部业务验收。
