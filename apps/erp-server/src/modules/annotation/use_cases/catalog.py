@@ -1,6 +1,7 @@
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.db.models import OuterRef, Q, Subquery
+from django.db.models.deletion import ProtectedError
 from django.shortcuts import get_object_or_404
 from ninja.errors import HttpError
 
@@ -111,6 +112,54 @@ def save_customer(actor, data, *, customer_id=None):
         after=data,
     )
     return row
+
+
+@transaction.atomic
+def delete_customer(actor, customer_id):
+    lock_structure_mutation()
+    require_customer_admin(actor)
+    row = get_object_or_404(Customer.objects.select_for_update(), pk=customer_id)
+    conflict = "客户已被需求、项目、立项申请或财务记录引用，不能删除；请改为停用客户"
+    # Include historical/withdrawn applications: these snapshots remain business evidence.
+    references = Q()
+    for path in (
+        "snapshot__customer_id",
+        "details__customer_id",
+        "details__quotation_customer_id",
+        "inheritance_snapshot__customer_id",
+        "inheritance_snapshot__snapshot__customer_id",
+    ):
+        references |= Q(**{f"{path}__in": [row.pk, str(row.pk)]})
+    if ProjectInitiationRequest.objects.filter(references).exists():
+        raise HttpError(409, conflict)
+    # Check every reverse FK, including financial records, without cascading any data.
+    for relation in Customer._meta.related_objects:
+        if relation.related_model._base_manager.filter(**{relation.field.attname: row.pk}).exists():
+            raise HttpError(409, conflict)
+    before = {
+        key: getattr(row, key)
+        for key in (
+            "customer_code",
+            "customer_name",
+            "project_prefix",
+            "status",
+            "requires_quotation_signing",
+        )
+    }
+    try:
+        with transaction.atomic():
+            row.delete()
+    except ProtectedError:
+        raise HttpError(409, conflict) from None
+    record_business_operation(
+        actor=actor,
+        action="customer.deleted",
+        object_type="customer",
+        object_id=customer_id,
+        before=before,
+        after={},
+    )
+    return {"customer_id": customer_id, "deleted": True}
 
 
 def _visible_requirements(actor, *, authorization):

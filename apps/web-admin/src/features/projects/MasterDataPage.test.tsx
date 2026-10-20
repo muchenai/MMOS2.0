@@ -1,17 +1,20 @@
 import { legacyCapabilities } from "../../test/fixtures";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
 import { MasterDataPage } from "./MasterDataPage";
 
-const { get, post, patch } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn() }));
-vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PATCH: patch } }));
+const { get, post, patch, remove } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn(), remove: vi.fn() }));
+vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PATCH: patch, DELETE: remove } }));
+
+beforeEach(() => { remove.mockReset(); });
 
 it("opens personnel creation in a dialog", async () => {
   get.mockResolvedValue({ data: { count: 0, items: [] }, response: new Response() });
   render(<AppProviders><MasterDataPage kind="people" capabilities={{ ...legacyCapabilities, manage_people: true }} /></AppProviders>);
   fireEvent.click(await screen.findByRole("button", { name: "新建人员" }));
   expect(screen.getByRole("dialog", { name: "新建人员" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "删除客户" })).not.toBeInTheDocument();
 });
 
 it("shows the current position in the personnel master", async () => {
@@ -109,6 +112,7 @@ it("creates a customer in a dialog without asking for generated identifiers", as
   fireEvent.click(await screen.findByRole("button", { name: "新建客户" }));
   const dialog = screen.getByRole("dialog", { name: "新建客户" });
   expect(dialog).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "删除客户" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("checkbox", { name: "报价通过前必须完成签单确认" }));
   expect(screen.queryByRole("textbox", { name: "客户编码" })).not.toBeInTheDocument();
   expect(screen.queryByRole("textbox", { name: "项目编号前缀" })).not.toBeInTheDocument();
@@ -260,4 +264,69 @@ it('shows independently verified probation and conversion date in the people mas
   expect(screen.getByText('2026-10-19')).toBeInTheDocument();
   expect(screen.getByRole('columnheader', { name: '试用阶段' })).toBeInTheDocument();
   expect(screen.queryByText('试用期')).not.toBeInTheDocument();
+});
+
+const customer = { customer_id: 1, customer_code: "KH000001", customer_name: "待删除客户", project_prefix: "C0001", status: "ACTIVE" };
+async function openCustomerDelete() {
+  get.mockResolvedValue({ data: { count: 1, items: [customer] }, response: new Response() });
+  render(<AppProviders><MasterDataPage kind="customers" /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "管理客户" }));
+  fireEvent.click(screen.getByRole("button", { name: "删除客户" }));
+  return screen.getByText("确认删除客户").closest<HTMLElement>('[role="dialog"]')!;
+}
+it("confirms customer identity and allows cancelling without DELETE", async () => {
+  const dialog = await openCustomerDelete();
+  expect(within(dialog).getByText(/待删除客户.*KH000001/)).toBeInTheDocument();
+  expect(within(dialog).getByText(/不可恢复/)).toBeInTheDocument();
+  fireEvent.click(within(dialog).getByRole("button", { name: "取消删除" }));
+  expect(remove).not.toHaveBeenCalled();
+  expect(screen.getByRole("dialog", { name: "管理客户" })).toBeInTheDocument();
+});
+it("deletes once, locks save and close while pending, then refreshes the list", async () => {
+  let complete!: (value: unknown) => void;
+  remove.mockImplementation(() => new Promise(resolve => { complete = resolve; }));
+  const dialog = await openCustomerDelete();
+  const confirm = within(dialog).getByRole("button", { name: "确认删除" });
+  fireEvent.click(confirm); fireEvent.click(confirm);
+  expect(remove).toHaveBeenCalledExactlyOnceWith("/api/v1/annotation-projects/customers/{customer_id}", { params: { path: { customer_id: 1 } } });
+  expect(screen.getByText("保存客户").closest("button")).toBeDisabled();
+  expect(within(dialog).getByRole("button", { name: "取消删除" })).toBeDisabled();
+  get.mockResolvedValue({ data: { count: 0, items: [] }, response: new Response() });
+  await act(async () => complete({ data: { customer_id: 1, deleted: true }, response: new Response() }));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(await screen.findByText("暂无客户")).toBeInTheDocument();
+});
+it("keeps the editor and suggests deactivation when a referenced customer cannot be deleted", async () => {
+  remove.mockResolvedValue({ error: { detail: "客户已有业务引用，请改为停用" }, response: new Response(null, { status: 409 }) });
+  const dialog = await openCustomerDelete();
+  fireEvent.click(within(dialog).getByRole("button", { name: "确认删除" }));
+  expect(await screen.findByText(/客户已有业务引用，请改为停用/)).toBeInTheDocument();
+  expect(screen.getByText("保存客户")).toBeInTheDocument();
+});
+it("discards the delete confirmation immediately when permissions change", async () => {
+  await openCustomerDelete();
+  get.mockImplementation(() => new Promise(() => {}));
+  act(() => window.dispatchEvent(new Event("erp:permissions-changed")));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(remove).not.toHaveBeenCalled();
+});
+
+it("returns to the previous page after deleting its last customer", async () => {
+  let deleted = false;
+  get.mockImplementation(async (_path, options) => ({ data: {
+    count: deleted ? 20 : 21,
+    items: options.params.query.offset === 20 ? (deleted ? [] : [customer]) : [{ ...customer, customer_id: 2, customer_name: "前页客户" }],
+  }, response: new Response() }));
+  remove.mockImplementation(async () => { deleted = true; return { data: { customer_id: 1, deleted: true }, response: new Response() }; });
+  render(<AppProviders><MasterDataPage kind="customers" /></AppProviders>);
+  await screen.findByText("前页客户");
+  fireEvent.click(screen.getByTitle("2"));
+  await screen.findByText("待删除客户");
+  fireEvent.click(screen.getByRole("button", { name: "管理客户" }));
+  fireEvent.click(screen.getByRole("button", { name: "删除客户" }));
+  const dialog = screen.getByText("确认删除客户").closest<HTMLElement>('[role="dialog"]')!;
+  fireEvent.click(within(dialog).getByRole("button", { name: "确认删除" }));
+  expect(await screen.findByText("前页客户")).toBeInTheDocument();
+  expect(get).toHaveBeenLastCalledWith("/api/v1/annotation-projects/customers", expect.objectContaining({ params: { query: { search: "", offset: 0, limit: 20 } } }));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });

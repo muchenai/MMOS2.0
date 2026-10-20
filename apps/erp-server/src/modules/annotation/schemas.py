@@ -57,6 +57,11 @@ class CustomerOut(Schema):
     requires_quotation_signing: bool = False
 
 
+class CustomerDeleteOut(Schema):
+    customer_id: int
+    deleted: bool
+
+
 class CustomerPage(Schema):
     count: int
     items: list[CustomerOut]

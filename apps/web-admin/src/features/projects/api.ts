@@ -316,6 +316,8 @@ export const api = {
         signal,
       }),
     ),
+  deleteCustomer: (customer_id: number) =>
+    result(erpApi.DELETE("/api/v1/annotation-projects/customers/{customer_id}", { params: { path: { customer_id } } })),
   createCustomer: (body: Schema["CustomerCreate"]) =>
     result(erpApi.POST("/api/v1/annotation-projects/customers", { body })),
   updateCustomer: (customer_id: number, body: Schema["CustomerInput"]) =>

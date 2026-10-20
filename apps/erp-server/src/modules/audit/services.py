@@ -393,6 +393,7 @@ BUSINESS_ACTIONS = {
     "person_link.created",
     "customer.created",
     "customer.updated",
+    "customer.deleted",
     "requirement.created",
     "requirement.updated",
     "requirement.submitted",

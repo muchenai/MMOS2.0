@@ -57,6 +57,7 @@ from .use_cases.attendance_reviews import (
 from .use_cases.catalog import (
     available_requirements,
     customers,
+    delete_customer,
     options,
     requirement_detail,
     requirements,
@@ -202,6 +203,7 @@ __all__ = [
     "pmo_requirement_options",
     "direct_initiate_subproject_application",
     "customers",
+    "delete_customer",
     "options",
     "requirement_detail",
     "requirements",
