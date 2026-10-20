@@ -50,7 +50,7 @@ expect(screen.getByRole("button", { name: "保存" })).toBeEnabled();
 - [x] ThemeVariables 用 React `<style>{cssText}</style>`（固定内部 token，无 HTML 注入），保持 root 全局变量可达；foundation 不再重复声明 HEX 值。
 - [x] AppShell 浅色 Menu、224px侧栏/72px折叠、64px顶部；移动抽屉浅色，保持所有原回调/状态和键盘逻辑；品牌不改。
 - [x] 统一 Button/Input/Select/DatePicker/Table/Tabs/Tag/Card/Modal/Drawer/Alert/Descriptions token 与公共列表、统计卡、审核布局；不变更公共 props/业务组件。
-- [ ] 针对测试、lint/typecheck、已有界面 smoke；截图项目列表/立项/报价审核/移动菜单；代码复核后提交本批。
+- [x] 针对测试、lint/typecheck、已有界面 smoke；截图项目列表/立项/报价审核/移动菜单；代码复核后提交本批。
 
 Task 1 evidence: focused theme/shell/navigation/date Vitest 37/37; `pnpm typecheck` and `pnpm verify:static` passed. Control border `#8194B0` has 3.09:1 contrast on white; ordinary text/status combinations are tested at ≥4.5:1. JSDOM reads the real ConfigProvider context and root variables, while browser CSS/layout validation remains separate. Controller ran 7 representative browser layout cases; screenshots are in `scratch/pearl-blue/foundation`. Final shared smoke, independent review and whole-site regression are tracked by the controller.
 
@@ -58,20 +58,22 @@ Task 1 evidence: focused theme/shell/navigation/date Vitest 37/37; `pnpm typeche
 
 Consumes：Task1 的语义 CSS 变量与原组件API。Produces：全部模块使用一致主题，不新增业务接口。
 
-- [ ] 读取 spec 页面矩阵，逐项记录主要容器、嵌套组件和独立样式。未渲染页面不能记为浏览器验收通过。
-- [ ] 项目：app/styles.css、projects/application-detail.css、detail/project-detail.css、project-list.css、project-groups/project-groups.css、output-attendance/workspace.css、attendance/attendance.css。清理旧紫色/灰底、统一边距/圆角/控件边框，长文本可换行，详情不增加套框。紧凑状态节点最低12px，必要时本区域横向滚动。
-- [ ] 商业：quotations/quotations.css、公共commercial/review样式、FinanceEditor/AcceptanceFormFields 的内联硬编码改为变量；原报表/附件/签单/核销/验证均不改。
-- [ ] 人事/组织/权限/审计/工作台：依赖公共主题的页面不强行重写；identity-rows/person-links样式统一；原状态和内容保持。不更改“待业务开发”说明，作为原有内容待确认项。
-- [ ] 对独立样式使用真实组件和有长文本/人员/日期/状态的代表页面测试；只允许展示断言更新。必要className变更不得改 handlers、props语义或字段顺序。
-- [ ] 针对性 Vitest/Playwright、lint/typecheck；复核后提交本批。
+- [x] 读取 spec 页面矩阵，逐项记录主要容器、嵌套组件和独立样式。未渲染页面不能记为浏览器验收通过。
+- [x] 项目：app/styles.css、projects/application-detail.css、detail/project-detail.css、project-list.css、project-groups/project-groups.css、output-attendance/workspace.css、attendance/attendance.css。清理旧紫色/灰底、统一边距/圆角/控件边框，长文本可换行，详情不增加套框。紧凑状态节点最低12px，必要时本区域横向滚动。既有 project-list.css 已消费共享变量，无须重写。
+- [x] 商业：quotations/quotations.css、公共commercial/review样式、FinanceEditor/AcceptanceFormFields 的内联硬编码改为变量；原报表/附件/签单/核销/验证均不改。既有 quotations.css 已消费共享变量。
+- [x] 人事/组织/权限/审计/工作台：依赖公共主题的页面不强行重写；identity-rows/person-links 已消费共享变量；原状态和内容保持。不更改“待业务开发”说明，作为原有内容待确认项。
+- [x] 对独立样式使用真实组件和有长文本/人员/日期/状态的代表页面测试；只允许展示断言更新。必要className变更不得改 handlers、props语义或字段顺序。
+- [x] 针对性 Vitest/Playwright、lint/typecheck；复核后提交本批。57/57 针对 Vitest、15/15 视觉浏览器用例；完整覆盖边界见 runbook。
 
 ### Task 3: 全站验收与交付
 
 Consumes：全部合并在当前功能分支的UI改动。Produces：可审核的验收矩阵与截图，完整测试结果。
 
-- [ ] 修改旧 interface-foundation 视觉断言，保留规则识别、列配置、无意外写请求和无溢出断言。
-- [ ] 扩展 pearl-blue.spec.ts，覆盖登录、项目/需求/申请/试标/报价/验收/财务/HR/同步/组织/权限/审计/账号；使用合成API，按实际路由/组件请求构造，不模拟整个业务组件。
-- [ ] 桌面1440/1280/1024、手机390/375；200%等效缩放和reduced-motion；表格仅自身横滚，菜单/日期/下拉/弹窗交互可用。
+- [x] 修改旧 interface-foundation 视觉断言，保留规则识别、列配置、无意外写请求和无溢出断言。
+- [x] 使用真实组件与合成 API 验证代表页面：pearl-blue.spec.ts 覆盖人员、调岗、同步未配置空态、客户、权限空态、审计、产出；项目详情另有专项回归。既有 smoke 补充登录、工作台、账号、需求、申请汇总、试标、报价、验收、组织等实际访问，逐项记录边界。
+- [x] 七个代表页面执行1440/1280/1024/390/375及720px等效200%重排；五档验证客户Modal/产出Select/调岗单日期；375px移动菜单验证reduced-motion及键盘。客户Modal完整焦点陷阱/自动返回未认证，保留既有问题。
+
+验收范围明确收窄：共享主题覆盖所有使用该组件／变量的路由，截图与浏览器断言只覆盖代表页面和指定状态。原 spec／计划所列全部路由不具备全宽度截图证据；没有认证所有路由、所有状态、320px、浏览器界面缩放或全部动画。完整页面矩阵与已知焦点限制见 `docs/runbooks/pearl-blue-ui.md`。
 
 ```ts
 await page.setViewportSize({ width: 390, height: 844 });
@@ -80,7 +82,7 @@ await page.getByRole("button", { name: "打开导航" }).click();
 await expect(page.getByRole("navigation", { name: "移动端导航" })).toBeVisible();
 ```
 
-- [ ] 固定最终代码运行 `pnpm lint`、`pnpm typecheck`、`pnpm test:web`、`pnpm build:web` 和现有完整 smoke；无服务/数据条件时明确阻塞，不伪造通过。
-- [ ] 用现有独立 runner 执行项目创建、人员多选、报价签单、验收附件等关键真实HTTP流程；业务库不得用于写测试。只读核验diff无后端/契约变更。
-- [ ] 独立代码复核；修复后只补跑覆盖改动的测试，最终记录准确版本。
-- [ ] 写交付runbook：文件清单、token、公共组件、每个页面适配及证据、截图、未覆盖项、bundle警告；保持分支待用户决定合并/部署。
+- [x] 固定应用 `7ba4ed1` 运行 `pnpm lint`、`pnpm typecheck`、`pnpm test:web`、`pnpm build:web`：93 文件／1007 项、构建均通过。完整 smoke 首次64通过1失败；测试定位修正 `bda2072` 后控制流程完整重跑65/65通过，应用代码相同，原始失败证据保留。
+- [x] 用现有独立 runner 执行项目详情、子项目创建／角色多选、报价签单／受控凭证上传、V2验收与财务零额确认等关键真实HTTP流程；LEGACY 9/9、GRANULAR 10/10。两个本任务随机隔离库均移除并确认不存在；只读核验diff无后端/契约变更，业务库未用于测试。
+- [x] 独立代码复核及测试修正复核通过；最终应用版本 `7ba4ed1`、测试版本 `bda2072`，运行时代码相同。修正隐藏加载图标干扰按钮可访问名称的测试定位，原有业务断言保留。
+- [x] 中文交付runbook已包含完整文件清单、token、公共组件、页面证据矩阵、截图、未覆盖项、构建体积警告与执行裁定；分支待用户决定集成，不推送／合并／部署。
