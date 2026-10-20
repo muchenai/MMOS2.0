@@ -19,7 +19,7 @@ if (
 
 const frontendPort = Number(process.env.PROJECT_E2E_FRONTEND_PORT);
 const backendPort = Number(process.env.PROJECT_E2E_BACKEND_PORT);
-if (![frontendPort, backendPort].every((port) => Number.isInteger(port) && port > 1024 && port < 65536) || frontendPort === backendPort || [frontendPort, backendPort].includes(4175)) {
+if (![frontendPort, backendPort].every((port) => Number.isInteger(port) && port > 1024 && port < 65536) || frontendPort === backendPort || [frontendPort, backendPort].some(port => [4175, 8080].includes(port))) {
   throw new Error("The isolated runner must supply distinct safe local ports.");
 }
 const frontendUrl = `http://127.0.0.1:${frontendPort}`;
@@ -41,7 +41,7 @@ export default defineConfig({
   testDir: "./project-specs",
   testMatch: partition === "workflow" ? ["project-workflow.spec.ts"] : process.env.PROJECT_E2E_MODE === "LEGACY"
     ? ["customer-delete.spec.ts", "pmo-initiation.spec.ts", "project-groups.spec.ts", "subproject-initiation.spec.ts", "monthly-attendance.spec.ts", "output-source.spec.ts", "output-collection.spec.ts", "output-attendance-workspace.spec.ts", "project-workflow.spec.ts", "project-detail-layout.spec.ts", "application-entry.spec.ts", "application-withdrawal.spec.ts", "requirement-unpublish.spec.ts", "requirement-sections.spec.ts", "trial-failure-review.spec.ts", "staged-settlement.spec.ts", "quotation-workflow.spec.ts"]
-    : ["customer-delete.spec.ts", "pmo-initiation.spec.ts", "project-groups.spec.ts", "subproject-initiation.spec.ts", "monthly-attendance.spec.ts", "output-source.spec.ts", "output-collection.spec.ts", "output-attendance-workspace.spec.ts", "project-detail-layout.spec.ts", "application-entry.spec.ts", "application-withdrawal.spec.ts", "requirement-unpublish.spec.ts", "requirement-sections.spec.ts", "trial-failure-review.spec.ts", "pmo-todos.spec.ts", "permission-management.spec.ts", "granular-permissions.spec.ts", "retained-permissions.spec.ts", "quotation-workflow.spec.ts", "quotation-amendments.spec.ts", "acceptance-v2.spec.ts", "staged-settlement.spec.ts", "granular-settlement.spec.ts"],
+    : ["approval-routing.spec.ts", "customer-delete.spec.ts", "pmo-initiation.spec.ts", "project-groups.spec.ts", "subproject-initiation.spec.ts", "monthly-attendance.spec.ts", "output-source.spec.ts", "output-collection.spec.ts", "output-attendance-workspace.spec.ts", "project-detail-layout.spec.ts", "application-entry.spec.ts", "application-withdrawal.spec.ts", "requirement-unpublish.spec.ts", "requirement-sections.spec.ts", "trial-failure-review.spec.ts", "pmo-todos.spec.ts", "permission-management.spec.ts", "granular-permissions.spec.ts", "retained-permissions.spec.ts", "quotation-workflow.spec.ts", "quotation-amendments.spec.ts", "acceptance-v2.spec.ts", "staged-settlement.spec.ts", "granular-settlement.spec.ts"],
   testIgnore: partition === "remaining" ? ["**/project-workflow.spec.ts"] : [],
   fullyParallel: false,
   workers: 1,

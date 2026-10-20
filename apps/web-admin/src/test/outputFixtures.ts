@@ -8,7 +8,7 @@ export const outputJobFixture: Schema['OutputJobOut'] = {
   requested_at: '2026-10-14T10:00:00+08:00', started_at: '2026-10-14T10:00:01+08:00', finished_at: '2026-10-14T10:00:02+08:00',
   authority_mode: 'RECENT', dispatch_status: 'SENT', dispatch_attempt: 1, notification_status: 'SENT',
 };
-export const outputBackfillFixture: Schema['OutputBackfillTodoDetail'] = {
+export const outputBackfillFixture: Schema['OutputBackfillTodoDetail'] = { routing_mode: 'LEGACY', assignment_version: 0, can_reassign: false,
   id: 5, application_id: 3, project_id: 12, quote_id: null, acceptance_id: null, output_request_id: 3,
   type: 'PROJECT_OUTPUT_BACKFILL', customer_name: '客户', initiator_name: 'PM', initiator_department_name: '部门',
   title: '历史补采审核', status: 'PENDING', round: 1, initiator_id: 2,

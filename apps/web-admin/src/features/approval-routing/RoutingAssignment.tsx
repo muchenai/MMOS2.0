@@ -1,0 +1,24 @@
+import { useCallback, useState } from "react";
+import { Button, Modal, Table } from "antd";
+import type { Schema } from "../projects/api";
+import { useResource } from "../projects/useResource";
+import { ResourceState } from "../projects/ResourceState";
+import { CandidateTable } from "./CandidateTable";
+import { RoutingEditor } from "./RoutingEditor";
+import { routingApi, sources } from "./api";
+export function RoutingAssignment({ assignment, taskId, onSaved, onDenied }: { assignment: Schema["RoutingAssignmentOut"]; taskId: number; onSaved: () => void; onDenied: (error: Error) => void }) {
+ const [open, setOpen] = useState(false);
+ const entries = assignment.candidates?.flatMap(row => row.sources) ?? [];
+ const people = [...new Set(entries.filter(row => row.kind === "person").map(row => row.id))];
+ const departments = [...new Map(entries.filter(row => row.kind === "department").map(row => [row.id, { id: row.id, include_descendants: row.include_descendants }])).values()];
+ return <section aria-label="审批分派"><h3>{assignment.routing_mode === "CONFIGURED" ? `按审批配置分派 · 冻结候选 · 分派版本 ${assignment.assignment_version}` : "旧规则 · 沿用原审批权限"}</h3>
+ {assignment.routing_mode === "CONFIGURED" && <><p>以下为分派时冻结名单；当前可处理操作以本页审核按钮为准。</p><CandidateTable candidates={assignment.candidates ?? []} /></>}
+ {assignment.can_reassign && <Button aria-label="改派" onClick={() => setOpen(true)}>改派</Button>}
+ {open && <Modal open title="改派审批任务" footer={null} onCancel={() => setOpen(false)} destroyOnHidden width={800}><RoutingEditor reassignment initial={{ version: assignment.assignment_version, enabled: true, person_ids: people, departments, reason: "" }} candidates={assignment.candidates} previewRequest={body => routingApi.previewReassignment(taskId, sources(body))} saveRequest={(body, preview_token) => routingApi.reassign(taskId, { ...sources(body), preview_token })} onSaved={() => { setOpen(false); onSaved(); }} onDenied={onDenied} /></Modal>}
+ </section>;
+}
+export function RoutingTaskQueue() {
+ const [page, setPage] = useState(1); const state = useResource(useCallback((signal: AbortSignal) => routingApi.tasks((page - 1) * 20, signal), [page]), { refreshOnPermissionsChanged: true });
+ if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
+ return <section aria-label="待办改派"><h2>待办改派</h2><Table scroll={{ x: 700 }} rowKey="id" dataSource={state.data.items} pagination={{ current: page, pageSize: 20, total: state.data.count, showSizeChanger: false, onChange: setPage }} columns={[{ title: "任务", dataIndex: "title" },{ title: "分派", render: (_, row) => <RoutingAssignment assignment={row} taskId={row.id} onSaved={state.reload} onDenied={state.deny} /> }]} /></section>;
+}

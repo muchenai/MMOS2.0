@@ -119,6 +119,7 @@ const task = {
   round: 1,
   status: "PENDING",
   submitted_snapshot: { month: "2026-09", project_code: "SYNTH" },
+  routing_mode: "LEGACY", assignment_version: 0, can_reassign: false,
   attendance_request: null,
 } satisfies Schema["AttendanceTodoDetail"];
 beforeEach(() => {
