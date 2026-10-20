@@ -43,6 +43,64 @@ async function revisionGrant(admin: BrowserContext, role: string, codes: string[
   }
 }
 
+test("editable child fields survive reload and cross-customer approval uses final roles and customer", async ({ browser }, info) => {
+  test.setTimeout(180_000);
+  const actor = await session(browser, "subproject_pm");
+  const reviewer = await session(browser, "pmo");
+  try {
+    const parent = identities.subproject_parents.own;
+    const page = await actor.newPage();
+    await page.goto(`/applications/subprojects/new/parent/${parent.id}`);
+    await expect(page.getByRole("textbox", { name: "终端", exact: true })).toHaveValue("合成继承终端");
+    await page.getByLabel("子项目名称", { exact: true }).fill("合成可编辑跨客户子项目");
+    await page.getByLabel("终端", { exact: true }).fill("子项目独立终端");
+    await page.getByRole("combobox", { name: /^(?:\*\s*)?客户$/ }).click();
+    await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").getByText("SYNTH-CHILD · 合成子项目独立客户", { exact: true }).click();
+    const paField = page.locator(".ant-form-item").filter({ has: page.getByRole("combobox", { name: "PA", exact: true }) });
+    await paField.hover();
+    await paField.locator(".ant-select-clear").click();
+    const qa = page.getByRole("combobox", { name: "QA 负责人", exact: true });
+    await qa.click(); await qa.fill("合成产出PA");
+    await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: "合成产出PA" }).click();
+    await choose(page, "计件");
+    await page.getByLabel("单价（CNY）", { exact: true }).fill("0.456789");
+    let saved = await clickPost(page, `${base}subprojects/applications`, "保存草稿");
+    expect(saved.can_submit).toBe(false);
+    expect(saved.quotation_customer_id).toBeNull();
+    expect(saved.snapshot.customer_id).toBe(identities.subproject_customer.id);
+    expect(saved.snapshot.pa_id).toBeNull();
+    expect(saved.snapshot.qa_lead_id).toBe(identities.output_pa.person_id);
+    await expect(page).toHaveURL(new RegExp(`/applications/${saved.id}$`));
+    await page.reload();
+    await expect(page.getByLabel("终端", { exact: true })).toHaveValue("子项目独立终端");
+    await expect(page.getByRole("combobox", { name: "PA", exact: true })).toHaveValue("");
+    await expect(page.getByRole("checkbox", { name: "已确认此报价适用于当前选择的客户" })).not.toBeChecked();
+    await page.getByRole("checkbox", { name: "已确认此报价适用于当前选择的客户" }).check();
+    saved = await clickPost(page, `${base}subprojects/applications`, "保存并继续");
+    expect(saved.quotation_customer_id).toBe(identities.subproject_customer.id);
+    await expect(page.getByLabel("终端", { exact: true })).toHaveValue("子项目独立终端");
+    await expect(page.getByRole("button", { name: "提交审核", exact: true })).toBeEnabled();
+    await expect(page.getByRole("checkbox", { name: "已确认此报价适用于当前选择的客户" })).toBeChecked();
+    await page.screenshot({ path: info.outputPath("editable-child-desktop.png"), fullPage: true, animations: "disabled" });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.getByLabel("终端", { exact: true })).toHaveValue("子项目独立终端");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({ path: info.outputPath("editable-child-mobile.png"), fullPage: true, animations: "disabled" });
+    const submitted = await clickPost(page, `${base}subprojects/applications/${saved.id}/submit`, "提交审核");
+    const reviewPage = await reviewer.newPage();
+    await reviewPage.goto(`/todos/${submitted.todo_id}`);
+    await expect(reviewPage.getByText("合成子项目独立客户", { exact: true })).toBeVisible();
+    await expect(reviewPage.getByText("子项目独立终端", { exact: true })).toBeVisible();
+    const result = await clickPost(reviewPage, `/api/v1/approvals/todos/${submitted.todo_id}/review`, "通过并立项");
+    expect(result.project_id).toBeTruthy();
+    const detail = await (await actor.request.get(`${base}projects/${result.project_id}`)).json();
+    expect(detail.customer_id).toBe(identities.subproject_customer.id);
+    expect(detail.project_code).toMatch(/^CHD/);
+    expect(detail.pa_id).toBeNull();
+    expect(detail.qa_lead_id).toBe(identities.output_pa.person_id);
+  } finally { await actor.close(); await reviewer.close(); }
+});
+
 test("child draft, one PMO return/resubmit/withdraw/approve and accepted quote use real scoped HTTP", async ({ browser }, info) => {
   test.setTimeout(240_000);
   const actor = await session(browser, "subproject_pm");
@@ -71,9 +129,9 @@ test("child draft, one PMO return/resubmit/withdraw/approve and accepted quote u
     await parentSelector.fill(parent.code);
     expect((await searchedParents).status()).toBe(200);
     await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: parent.code }).click();
-    await expect(page.getByText("合成继承终端", { exact: true })).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "终端", exact: true })).toHaveValue("合成继承终端");
     await expect(page.getByRole("textbox", { name: "单价（CNY）", exact: true })).toHaveValue("");
-    await expect(page.getByRole("combobox", { name: "PA", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("combobox", { name: "PA", exact: true })).toBeEnabled();
     await page.getByLabel("子项目名称", { exact: true }).fill("合成跨PM子项目");
     let application = await clickPost(page, `${base}subprojects/applications`, "保存草稿");
     expect(application.requirement_id).toBeNull();

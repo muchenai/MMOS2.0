@@ -9,7 +9,11 @@ from .attendance_queries import (
     monthly_attendance_rows,
 )
 from .attendance_roster import monthly_attendance_roster
-from .subproject_queries import subproject_inheritance, subproject_parent_options
+from .subproject_queries import (
+    subproject_field_options,
+    subproject_inheritance,
+    subproject_parent_options,
+)
 from .use_cases.acceptance_billing import billing_requests, complete_zero_request
 from .use_cases.acceptance_eligibility import acceptance_project_options
 from .use_cases.acceptance_v2 import (
@@ -150,6 +154,7 @@ from .use_cases.workflow_summaries import application_summary, trial_summary
 __all__ = [
     "subproject_parent_options",
     "subproject_inheritance",
+    "subproject_field_options",
     "save_subproject_application",
     "application_summary",
     "trial_summary",

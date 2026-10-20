@@ -1890,6 +1890,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/subprojects/field-options/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Field Options */
+        get: operations["modules_annotation_subproject_api_field_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/subprojects/parent-options": {
         parameters: {
             query?: never;
@@ -6510,8 +6527,20 @@ export interface components {
             quotation: {
                 [key: string]: unknown;
             } | null;
+            /** Quotation Customer Id */
+            quotation_customer_id?: number | null;
             /** Requirement Id */
             requirement_id: number | null;
+            /**
+             * Requires Business Fields
+             * @default false
+             */
+            requires_business_fields: boolean;
+            /**
+             * Requires Quotation Confirmation
+             * @default false
+             */
+            requires_quotation_confirmation: boolean;
             /** Responsible Pm Id */
             responsible_pm_id: number;
             /** Review */
@@ -10308,9 +10337,12 @@ export interface components {
             parent_version: number;
             /** Pm Id */
             pm_id?: number | null;
+            project_fields?: components["schemas"]["SubprojectProjectFields"] | null;
             /** Project Name */
             project_name?: string | null;
             quotation?: components["schemas"]["SubprojectQuotation"] | null;
+            /** Quotation Customer Id */
+            quotation_customer_id?: number | null;
             /**
              * Version
              * @default 0
@@ -10319,12 +10351,15 @@ export interface components {
         };
         /** SubprojectInheritanceOut */
         SubprojectInheritanceOut: {
+            /** Default Pm Id */
+            default_pm_id?: number | null;
             /** Inheritance Token */
             inheritance_token: string;
             /** Parent Id */
             parent_id: number;
             /** Parent Version */
             parent_version: number;
+            quotation?: components["schemas"]["SubprojectQuotation"] | null;
             /** Snapshot */
             snapshot: {
                 [key: string]: unknown;
@@ -10353,6 +10388,31 @@ export interface components {
             count: number;
             /** Items */
             items: components["schemas"]["SubprojectParentOut"][];
+        };
+        /** SubprojectProjectFields */
+        SubprojectProjectFields: {
+            /** Customer Id */
+            customer_id?: number | null;
+            /** Customer Manager */
+            customer_manager?: string | null;
+            /** Deputy Pm Id */
+            deputy_pm_id?: number | null;
+            /** Mentor Pm Id */
+            mentor_pm_id?: number | null;
+            /** Pa Id */
+            pa_id?: number | null;
+            /** Project Tag */
+            project_tag?: string | null;
+            /** Qa Lead Id */
+            qa_lead_id?: number | null;
+            /** Security Level */
+            security_level?: string | null;
+            /** Start Date */
+            start_date?: string | null;
+            /** Task Type */
+            task_type?: string | null;
+            /** Terminal */
+            terminal?: string | null;
         };
         /** SubprojectQuotation */
         SubprojectQuotation: {
@@ -19743,6 +19803,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InitiationApplicationOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_subproject_api_field_options: {
+        parameters: {
+            query?: {
+                search?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                kind: "people" | "customers";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Options"];
                 };
             };
             /** @description Unauthorized */

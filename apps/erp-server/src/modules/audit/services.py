@@ -246,6 +246,7 @@ BUSINESS_FIELDS = {
         "version",
     },
     "project_initiation_request": {
+        "project_fields",
         "pm_id",
         "parent_id",
         "method",

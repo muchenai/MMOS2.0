@@ -1,9 +1,11 @@
+from typing import Literal
+
 from ninja import Router
 
 from erp_server.business import ERRORS
 
 from . import services
-from .schemas import InitiationApplicationOut, Limit, Offset
+from .schemas import InitiationApplicationOut, Limit, Offset, Options
 from .subproject_schemas import (
     SubprojectAction,
     SubprojectDraftInput,
@@ -14,6 +16,19 @@ from .subproject_schemas import (
 )
 
 router = Router(tags=["subprojects"])
+
+
+@router.get("subprojects/field-options/{kind}", response={200: Options, **ERRORS})
+def field_options(
+    request,
+    kind: Literal["people", "customers"],
+    search: str = "",
+    offset: Offset = 0,
+    limit: Limit = 50,
+):
+    return services.subproject_field_options(
+        request.auth, kind, search=search, offset=offset, limit=limit
+    )
 
 
 @router.get("subprojects/parent-options", response={200: SubprojectParentPage, **ERRORS})

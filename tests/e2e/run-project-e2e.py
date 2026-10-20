@@ -628,7 +628,7 @@ def main(mode, arguments, *, partition=None):
         from modules.iam.use_cases.permission_conversion import converter_coverage
 
         assert BusinessPermissionCutover.objects.get(pk=1).mode == "LEGACY"
-        assert len(BUSINESS_CATALOG) == 114
+        assert len(BUSINESS_CATALOG) == 115
         coverage = converter_coverage()
         assert not coverage["missing_operations"]
         assert len(coverage["implemented_operations"]) == 91
@@ -644,6 +644,7 @@ def main(mode, arguments, *, partition=None):
         assert set(coverage["manual_only_operations"]) == {
             "annotation.assign_application_pm",
             "integration.configure_project_groups",
+            "integration.configure_hr_approvals",
             "annotation.create_subproject",
             "annotation.view_monthly_attendance",
             "annotation.submit_monthly_attendance",

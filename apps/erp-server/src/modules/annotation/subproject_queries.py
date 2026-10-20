@@ -5,7 +5,9 @@ import json
 
 from django.core.exceptions import PermissionDenied
 from django.core.serializers.json import DjangoJSONEncoder
+from django.db import transaction
 from django.db.models import Q
+from django.http import Http404
 from django.shortcuts import get_object_or_404
 from ninja.errors import HttpError
 
@@ -17,7 +19,7 @@ from modules.iam.services import (
     project_authorization_summary,
 )
 
-from .models import Project
+from .models import Customer, Project
 from .subproject_schemas import SubprojectParentQuery
 
 CREATE = "annotation.create_subproject"
@@ -141,6 +143,68 @@ def subproject_parent_options(actor, query):
     }
 
 
+@transaction.atomic
 def subproject_inheritance(actor, parent_id):
     subproject_creator(actor)
-    return inheritance(parent_for_inheritance(parent_id))
+    parent = parent_for_inheritance(parent_id)
+    result = {**inheritance(parent), "quotation": None, "default_pm_id": None}
+    from .use_cases.pmo_initiation import (
+        pmo_initiation_allowed,
+        require_subproject_assignment_scope,
+        selected_pm,
+    )
+    from .use_cases.quotation_amendment_queries import current_quote
+    from .use_cases.quotation_queries import quotation_project
+
+    if pmo_initiation_allowed(actor) and parent.pm_id:
+        try:
+            selected_pm(parent.pm_id)
+            require_subproject_assignment_scope(actor, parent.pm_id)
+        except (Http404, HttpError, PermissionDenied):
+            pass
+        else:
+            result["default_pm_id"] = parent.pm_id
+    try:
+        quotation_project(actor, parent.pk)
+    except (Http404, PermissionDenied):
+        pass
+    else:
+        quote = current_quote(parent)
+        if quote and quote.status == "SUCCEEDED":
+            result["quotation"] = {
+                "pricing_method": quote.pricing_method,
+                "unit_price": str(quote.unit_price),
+                "currency": quote.currency,
+            }
+    return result
+
+
+def subproject_field_options(actor, kind, *, search="", offset=0, limit=20):
+    subproject_creator(actor)
+    data = validated(SubprojectParentQuery, dict(search=search, offset=offset, limit=limit))
+    if kind == "people":
+        from .use_cases.application_people import eligible_people
+
+        rows = (
+            eligible_people()
+            .filter(Q(name__icontains=data["search"]) | Q(employee_no__icontains=data["search"]))
+            .order_by("person_id")
+        )
+        label = lambda row: f"{row.name} · {row.employee_no}"  # noqa: E731
+    elif kind == "customers":
+        rows = (
+            Customer.objects.filter(status="ACTIVE")
+            .exclude(project_prefix="")
+            .filter(customer_name__icontains=data["search"])
+            .order_by("customer_id")
+        )
+        label = lambda row: f"{row.customer_code} · {row.customer_name}"  # noqa: E731
+    else:
+        raise HttpError(422, "不支持的子项目选项类型")
+    return {
+        "count": rows.count(),
+        "items": [
+            {"id": row.pk, "label": label(row)}
+            for row in rows[data["offset"] : data["offset"] + data["limit"]]
+        ],
+    }

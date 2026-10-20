@@ -10,8 +10,8 @@ import { AppProviders } from "../../app/AppProviders";
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }));
-const preview = { parent_id: 20, parent_version: 3, inheritance_token: "saved-token", snapshot: { main_project_name: "其他 PM 的主项目", customer_name: "继承客户", task_type: "标注", pa: "合成 PA", pm_name: "父项目 PM", unit_price: "999" } };
-const child = { ...applicationFixture, id: 9, requirement_id: null, project_type: "SUBPROJECT" as const, parent_id: 20, parent_version: 3, entry_source: "CREATE" as const, entry_parent_id: null, inheritance_snapshot: { snapshot: preview.snapshot, inheritance_token: "saved-token" }, quotation: null, can_edit: true, can_submit: true, snapshot: { project_name: "已填子项目", pm_name: "本人 PM" } };
+const preview = { parent_id: 20, parent_version: 3, inheritance_token: "saved-token", snapshot: { main_project_name: "其他 PM 的主项目", customer_id: 2, customer_name: "继承客户", task_type: "标注", start_date: "2026-10-01", pa_id: 11, pa: "合成 PA", pm_name: "父项目 PM", unit_price: "999" } };
+const child = { ...applicationFixture, id: 9, requirement_id: null, project_type: "SUBPROJECT" as const, parent_id: 20, parent_version: 3, entry_source: "CREATE" as const, entry_parent_id: null, inheritance_snapshot: { snapshot: preview.snapshot, inheritance_token: "saved-token" }, quotation: null, can_edit: true, can_submit: true, snapshot: { ...preview.snapshot, project_name: "已填子项目", pm_name: "本人 PM" } };
 const ok = (data: unknown) => ({ data, response: new Response() });
 it("uses direct confirmation for a PMO child and retries with the saved version and key", async () => {
   const pmoChild = { ...child, initiation_entry: "PMO" as const, initiator_id: 5, initiator_name: "发起PMO", can_assign_pm: true, can_submit: false, can_direct_initiate: true, quotation: { currency: "CNY" as const, pricing_method: "计件" as const, unit_price: "0.25" } };
@@ -20,8 +20,7 @@ it("uses direct confirmation for a PMO child and retries with the saved version 
   render(<SubprojectApplication application={pmoChild} navigate={vi.fn()} deny={vi.fn()} />);
   expect(screen.queryByRole("button", { name: "提交审核" })).not.toBeInTheDocument();
   expect(screen.getByRole("textbox", { name: "发起人" })).toHaveValue("发起PMO");
-  expect(screen.getByText("以下业务资料和角色随本次申请保存；子项目 PM 由 PMO 指定，发起人保留为实际发起的 PMO。")).toBeInTheDocument();
-  expect(screen.queryByText("以下业务资料和角色随本次申请保存；子项目 PM 为发起人。")).not.toBeInTheDocument();
+  expect(screen.getByRole("combobox", { name: "QA 负责人" })).toBeInTheDocument();
   await waitFor(() => expect(screen.getByRole("button", { name: "确认立项及报价" })).toBeEnabled());
   fireEvent.click(screen.getByRole("button", { name: "确认立项及报价" }));
   await screen.findByText("确认响应丢失");
@@ -34,24 +33,60 @@ it("uses direct confirmation for a PMO child and retries with the saved version 
 });
 beforeEach(() => {
   vi.resetAllMocks();
-  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/capabilities") ? { ...legacyCapabilities, person_id: 1, operations: { "annotation.create_subproject": true } } : path.includes("/inheritance") ? preview : path.includes("parent-options") ? { count: 1, items: [{ id: 20, project_code: "MAIN", project_name: "其他 PM 的主项目", pm_name: "父项目 PM", customer_name: "继承客户" }] } : path.endsWith("/applications/summary") ? { visible: 0, pending: 0, my_drafts: 0, my_returned: 0 } : path.endsWith("/candidates") ? { count: 0, items: [], can_claim: true } : child)));
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/capabilities") ? { ...legacyCapabilities, person_id: 1, operations: { "annotation.create_subproject": true } } : path.includes("/inheritance") ? preview : path.includes("/field-options/") ? { count: 0, items: [] } : path.includes("parent-options") ? { count: 1, items: [{ id: 20, project_code: "MAIN", project_name: "其他 PM 的主项目", pm_name: "父项目 PM", customer_name: "继承客户" }] } : path.endsWith("/applications/summary") ? { visible: 0, pending: 0, my_drafts: 0, my_returned: 0 } : path.endsWith("/candidates") ? { count: 0, items: [], can_claim: true } : child)));
   post.mockResolvedValue(ok({ ...child, version: 2 }));
 });
-it("shows readonly saved inheritance without inheriting the parent quote or ordinary mandatory fields", async () => {
+it("prefills editable fields once and saves a cleared role without restoring parent values", async () => {
+  const data = { ...preview, snapshot: { ...preview.snapshot, customer_id: 2, terminal: "主项目终端", pa_id: 11, start_date: "2026-10-01" } };
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/capabilities") ? { ...legacyCapabilities, operations: { "annotation.create_subproject": true } } : path.includes("/inheritance") ? data : { count: 0, items: [] })));
+  render(<SubprojectCreate parentId={20} navigate={vi.fn()} />);
+  await waitFor(() => expect(screen.getByRole("textbox", { name: "终端" })).toHaveValue("主项目终端"));
+  expect(screen.getByRole("combobox", { name: "PA" })).toBeEnabled();
+  fireEvent.change(screen.getByRole("textbox", { name: "终端" }), { target: { value: "子项目终端" } });
+  const role = screen.getByRole("combobox", { name: "PA" }).closest(".ant-select")!;
+  fireEvent.click(role.querySelector(".ant-select-clear")!);
+  fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ body: expect.objectContaining({ project_fields: expect.objectContaining({ customer_id: 2, terminal: "子项目终端", pa_id: null }) }) })));
+});
+
+it("shows the saved child business values instead of overwriting them from the parent", async () => {
+  const saved = { ...child, snapshot: { ...preview.snapshot, customer_id: 2, project_name: "已填子项目", terminal: "已保存终端", pa_id: null } };
+  render(<SubprojectApplication application={saved} navigate={vi.fn()} deny={vi.fn()} />);
+  expect(await screen.findByRole("textbox", { name: "终端" })).toHaveValue("已保存终端");
+  expect(screen.getByRole("combobox", { name: "PA" })).toHaveValue("");
+});
+
+it("does not erase unbound historical role text when saving an unrelated field", async () => {
+  render(<SubprojectApplication application={{ ...child, snapshot: { ...child.snapshot, pa_id: null, pa: "历史PA文本" } }} navigate={vi.fn()} deny={vi.fn()} />);
+  await waitFor(() => expect(screen.getByRole("button", { name: "保存草稿" })).toBeEnabled());
+  fireEvent.change(screen.getByRole("textbox", { name: "终端" }), { target: { value: "仅修改终端" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+  await waitFor(() => expect(post).toHaveBeenCalled());
+  expect(post.mock.calls[0][1].body.project_fields).not.toHaveProperty("pa_id");
+});
+
+it("keeps persisted quote confirmation required after returning to the original customer and reopening", async () => {
+  render(<SubprojectApplication application={{ ...child, requires_quotation_confirmation: true, quotation_customer_id: null, quotation: { pricing_method: "计件", currency: "CNY", unit_price: "2" } }} navigate={vi.fn()} deny={vi.fn()} />);
+  const confirmation = await screen.findByRole("checkbox", { name: "已确认此报价适用于当前选择的客户" });
+  expect(confirmation).not.toBeChecked();
+  await waitFor(() => expect(screen.getByRole("button", { name: "保存草稿" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+  await waitFor(() => expect(post).toHaveBeenCalled());
+  expect(post.mock.calls[0][1].body.quotation_customer_id).toBeNull();
+});
+it("edits saved business fields without implicitly inheriting the parent quote", async () => {
   render(<ApplicationDetail id={9} navigate={vi.fn()} />);
   expect(await screen.findByRole("textbox", { name: "子项目名称" })).toHaveValue("已填子项目");
   expect(screen.getByText("继承客户")).toBeInTheDocument();
-  expect(screen.getByText("以下业务资料和角色随本次申请保存；子项目 PM 为发起人。")).toBeInTheDocument();
-  expect(screen.getByText("合成 PA")).toBeInTheDocument();
-  expect(screen.queryByRole("combobox", { name: "PA" })).not.toBeInTheDocument();
-  expect(screen.queryByLabelText("起始日期")).not.toBeInTheDocument();
+  expect(screen.getByRole("combobox", { name: "PA" })).toBeInTheDocument();
+  expect(screen.getByLabelText("起始日期")).toHaveValue("2026-10-01");
   expect(screen.getByRole("textbox", { name: "单价（CNY）" })).toHaveValue("");
   await waitFor(() => expect(screen.getByRole("button", { name: "保存草稿" })).toBeEnabled());
   fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
   await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/annotation-projects/subprojects/applications", expect.objectContaining({ body: expect.objectContaining({ application_id: 9, parent_id: 20, inheritance_token: "saved-token", project_name: "已填子项目", quotation: { currency: "CNY", pricing_method: null, unit_price: null } }) })));
 });
 it("retains input on conflict and refreshes saved inheritance only by explicit action", async () => {
-  get.mockImplementation((path: string) => Promise.resolve(ok(path.includes("/inheritance") ? { ...preview, inheritance_token: "new-token", snapshot: { ...preview.snapshot, customer_name: "更新客户" } } : path.includes("parent-options") ? { count: 0, items: [] } : child)));
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.includes("/inheritance") ? { ...preview, inheritance_token: "new-token", snapshot: { ...preview.snapshot, customer_name: "更新客户" } } : path.includes("parent-options") || path.includes("/field-options/") ? { count: 0, items: [] } : child)));
   post.mockResolvedValue({ error: { detail: "主项目已变更" }, response: new Response(null, { status: 409 }) });
   render(<ApplicationDetail id={9} navigate={vi.fn()} />);
   const name = await screen.findByRole("textbox", { name: "子项目名称" });
@@ -59,7 +94,7 @@ it("retains input on conflict and refreshes saved inheritance only by explicit a
   expect(await screen.findByText(/主项目资料已变更/)).toBeInTheDocument();
   expect(screen.queryByText("更新客户")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "刷新继承资料" }));
-  expect(await screen.findByText("更新客户")).toBeInTheDocument();
+  expect(screen.getByText("继承客户")).toBeInTheDocument();
   expect(name).toHaveValue("保留输入");
   fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
   expect(await screen.findByText(/主项目已变更/)).toBeInTheDocument();
@@ -102,7 +137,7 @@ it("offers child creation independently of ordinary requirement claiming", async
 
 it("fixes the project-detail parent while collecting an independent child name and price", async () => {
   render(<SubprojectCreate parentId={20} navigate={vi.fn()} />);
-  expect(await screen.findByRole("textbox", { name: "固定主项目" })).toHaveValue("其他 PM 的主项目");
+  await waitFor(() => expect(screen.getByRole("textbox", { name: "固定主项目" })).toHaveValue("其他 PM 的主项目"));
   expect(screen.getByRole("textbox", { name: "固定主项目" })).toBeDisabled();
   fireEvent.change(screen.getByRole("textbox", { name: "子项目名称" }), { target: { value: "固定父项目子项目" } });
   fireEvent.change(screen.getByRole("textbox", { name: "单价（CNY）" }), { target: { value: "0.123456" } });
@@ -203,6 +238,7 @@ it("changes authorized parents without losing explicitly entered child name or q
   fireEvent.change(screen.getByRole("textbox", { name: "单价（CNY）" }), { target: { value: "0.223456" } });
   fireEvent.mouseDown(screen.getAllByRole("combobox")[0]);
   fireEvent.click(await screen.findByText("OTHER · 另一个主项目 · 另一PM"));
+  fireEvent.click(await screen.findByRole("button", { name: "确认更换" }));
   expect(await screen.findByText("另一个客户")).toBeInTheDocument();
   expect(screen.getByRole("textbox", { name: "子项目名称" })).toHaveValue("保留子名称");
   expect(screen.getByRole("textbox", { name: "单价（CNY）" })).toHaveValue("0.223456");

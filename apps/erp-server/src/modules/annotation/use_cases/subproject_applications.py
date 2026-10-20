@@ -21,6 +21,7 @@ from .pmo_initiation import (
     require_subproject_assignment_scope,
     selected_pm,
 )
+from .subproject_fields import editable_snapshot
 
 
 @transaction.atomic
@@ -36,9 +37,7 @@ def save_subproject_application(actor, data):
         raise PermissionDenied
     # exclude_unset preserves explicitly entered name/quote when parent changes.
     provided = set(data)
-    canonical = json.loads(
-        json.dumps({key: payload[key] for key in provided}, cls=DjangoJSONEncoder)
-    )
+    canonical = json.loads(json.dumps(data, cls=DjangoJSONEncoder))
     fingerprint = hashlib.sha256(
         json.dumps(canonical, sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest()
@@ -129,9 +128,20 @@ def save_subproject_application(actor, data):
         else application.snapshot.get("project_name", "")
     )
     previous_pm_id = application.responsible_pm_id
+    previous_customer = application.snapshot.get("customer_id")
+    previous_quote_customer = application.details.get("quotation_customer_id")
+    was_editable_contract = bool(application.details.get("editable_fields_version"))
+    base = (
+        application.snapshot
+        if application.pk and application.parent_id == parent.pk
+        else preview["snapshot"]
+    )
+    edits = {key: payload["project_fields"][key] for key in (data.get("project_fields") or {})}
+    snapshot = editable_snapshot(base, edits)
     application.responsible_pm = assigned
     application.snapshot = {
-        **preview["snapshot"],
+        **snapshot,
+        "main_project_name": preview["snapshot"]["main_project_name"],
         "project_name": name,
         "pm_id": assigned.pk,
         "pm_name": assigned.name,
@@ -144,7 +154,29 @@ def save_subproject_application(actor, data):
         "parent_id": parent.pk,
     }
     if "quotation" in provided:
-        application.quotation = canonical.get("quotation")
+        application.quotation = json.loads(json.dumps(payload["quotation"], cls=DjangoJSONEncoder))
+    if "project_fields" in provided:
+        application.details["editable_fields_version"] = 1
+        if application.pk is None:
+            application.details["ordinary_fields_required"] = True
+    customer_id = application.snapshot.get("customer_id")
+    if previous_customer != customer_id:
+        application.details["quotation_customer_id"] = None
+    if "quotation" in provided:
+        confirmed_customer = payload.get("quotation_customer_id")
+        if confirmed_customer is not None and confirmed_customer != customer_id:
+            raise HttpError(422, "报价确认客户与当前客户不一致")
+        initial_or_unchanged_legacy = application.pk is None or (
+            previous_customer == customer_id
+            and (not was_editable_contract or previous_quote_customer == customer_id)
+        )
+        if (
+            "quotation_customer_id" not in provided
+            and customer_id == parent.customer_id
+            and initial_or_unchanged_legacy
+        ):
+            confirmed_customer = customer_id
+        application.details["quotation_customer_id"] = confirmed_customer
     application.parent = parent
     application.parent_version = parent.version
     application.inheritance_snapshot = preview
@@ -172,6 +204,10 @@ def save_subproject_application(actor, data):
         action="subproject.draft_saved",
         object_type="project_initiation_request",
         object_id=application.pk,
-        after={"parent_id": parent.pk, "version": application.version},
+        after={
+            "parent_id": parent.pk,
+            "version": application.version,
+            "project_fields": json.loads(json.dumps(edits, cls=DjangoJSONEncoder)),
+        },
     )
     return _application_result(application, actor)

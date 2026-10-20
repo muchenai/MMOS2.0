@@ -8851,6 +8851,17 @@
             ],
             "title": "Quotation"
           },
+          "quotation_customer_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quotation Customer Id"
+          },
           "requirement_id": {
             "anyOf": [
               {
@@ -8861,6 +8872,16 @@
               }
             ],
             "title": "Requirement Id"
+          },
+          "requires_business_fields": {
+            "default": false,
+            "title": "Requires Business Fields",
+            "type": "boolean"
+          },
+          "requires_quotation_confirmation": {
+            "default": false,
+            "title": "Requires Quotation Confirmation",
+            "type": "boolean"
           },
           "responsible_pm_id": {
             "title": "Responsible Pm Id",
@@ -19687,6 +19708,16 @@
             ],
             "title": "Pm Id"
           },
+          "project_fields": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SubprojectProjectFields"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "project_name": {
             "anyOf": [
               {
@@ -19709,6 +19740,18 @@
               }
             ]
           },
+          "quotation_customer_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quotation Customer Id"
+          },
           "version": {
             "default": 0,
             "minimum": 0,
@@ -19727,6 +19770,17 @@
       },
       "SubprojectInheritanceOut": {
         "properties": {
+          "default_pm_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Pm Id"
+          },
           "inheritance_token": {
             "title": "Inheritance Token",
             "type": "string"
@@ -19738,6 +19792,16 @@
           "parent_version": {
             "title": "Parent Version",
             "type": "integer"
+          },
+          "quotation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SubprojectQuotation"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "snapshot": {
             "additionalProperties": true,
@@ -19816,6 +19880,145 @@
           "items"
         ],
         "title": "SubprojectParentPage",
+        "type": "object"
+      },
+      "SubprojectProjectFields": {
+        "additionalProperties": false,
+        "properties": {
+          "customer_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Id"
+          },
+          "customer_manager": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Manager"
+          },
+          "deputy_pm_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deputy Pm Id"
+          },
+          "mentor_pm_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mentor Pm Id"
+          },
+          "pa_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pa Id"
+          },
+          "project_tag": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Tag"
+          },
+          "qa_lead_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qa Lead Id"
+          },
+          "security_level": {
+            "anyOf": [
+              {
+                "pattern": "^(L[1-4])?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Security Level"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date"
+          },
+          "task_type": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Type"
+          },
+          "terminal": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terminal"
+          }
+        },
+        "title": "SubprojectProjectFields",
         "type": "object"
       },
       "SubprojectQuotation": {
@@ -34962,6 +35165,131 @@
           }
         ],
         "summary": "Withdraw Child",
+        "tags": [
+          "annotation-projects",
+          "subprojects"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/subprojects/field-options/{kind}": {
+      "get": {
+        "operationId": "modules_annotation_subproject_api_field_options",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "people",
+                "customers"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Options"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Field Options",
         "tags": [
           "annotation-projects",
           "subprojects"

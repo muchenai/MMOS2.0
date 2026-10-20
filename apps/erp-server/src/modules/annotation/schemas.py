@@ -189,6 +189,9 @@ class PmoRequirementPage(Schema):
 
 
 class InitiationApplicationOut(Schema):
+    requires_business_fields: bool = False
+    requires_quotation_confirmation: bool = False
+    quotation_customer_id: int | None = None
     initiation_entry: Literal["PM", "PMO"] = "PM"
     initiator_id: int | None = None
     initiator_name: str = ""

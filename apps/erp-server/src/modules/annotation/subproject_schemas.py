@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Literal
 from uuid import UUID
 
@@ -23,6 +24,20 @@ class SubprojectParentQuery(StrictSchema):
     limit: Limit = 50
 
 
+class SubprojectProjectFields(StrictSchema):
+    customer_id: PositiveId | None = None
+    customer_manager: str | None = Field(default=None, max_length=200)
+    task_type: str | None = Field(default=None, max_length=100)
+    start_date: date | None = None
+    terminal: str | None = Field(default=None, max_length=200)
+    security_level: str | None = Field(default=None, pattern=r"^(L[1-4])?$")
+    pa_id: PositiveId | None = None
+    qa_lead_id: PositiveId | None = None
+    deputy_pm_id: PositiveId | None = None
+    mentor_pm_id: PositiveId | None = None
+    project_tag: str | None = Field(default=None, max_length=1000)
+
+
 class SubprojectDraftInput(StrictSchema):
     initiation_entry: Literal["PM", "PMO"] = "PM"
     pm_id: PositiveId | None = None
@@ -33,6 +48,8 @@ class SubprojectDraftInput(StrictSchema):
     inheritance_token: NonEmpty = Field(max_length=64)
     project_name: str | None = Field(default=None, max_length=200)
     quotation: SubprojectQuotation | None = None
+    project_fields: SubprojectProjectFields | None = None
+    quotation_customer_id: PositiveId | None = None
     entry_source: Literal["CREATE", "PROJECT_DETAIL"] = "CREATE"
     entry_parent_id: PositiveId | None = None
     idempotency_key: NonEmpty = Field(max_length=128)
@@ -68,6 +85,8 @@ class SubprojectInheritanceOut(Schema):
     parent_version: int
     inheritance_token: str
     snapshot: dict
+    quotation: SubprojectQuotation | None = None
+    default_pm_id: int | None = None
 
 
 class SubprojectAction(StrictSchema):

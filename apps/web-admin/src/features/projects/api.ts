@@ -76,6 +76,7 @@ export async function result<T>(
   return data;
 }
 export const api = {
+  subprojectFieldOptions: (kind: "people" | "customers", query: Query, signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/subprojects/field-options/{kind}", { params: { path: { kind }, query }, signal })),
   pmoRequirements: (query: Query, signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/applications/pmo/requirements", { params: { query }, signal })),
   pmoPmOptions: (query: Query, signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/applications/pmo/pm-options", { params: { query }, signal })),
   createPmoApplication: (body: Schema["PmoApplicationCreate"]) => result(erpApi.POST("/api/v1/annotation-projects/applications/pmo", { body })),

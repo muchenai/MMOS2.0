@@ -19,6 +19,7 @@ def validate_fixture(database, fixtures):
 
 def seed(fixtures):
     from django.conf import settings
+    from django.utils import timezone
 
     validate_fixture(settings.DATABASES["default"]["NAME"], fixtures)
     from django.contrib.auth.models import Permission
@@ -63,6 +64,7 @@ def seed(fixtures):
             pa_id=output["output_pa"]["person_id"],
             status="OPERATING",
             business_type="标注",
+            started_on=timezone.localdate(),
             confidentiality_level="L2",
             terminal="合成继承终端",
             remarks="合成继承备注",
@@ -83,4 +85,8 @@ def seed(fixtures):
             "code": parent.project_code,
         }
     output["subproject_parents"] = roots
+    child_customer = Customer.objects.create(
+        customer_code="SYNTH-CHILD", customer_name="合成子项目独立客户", project_prefix="CHD"
+    )
+    output["subproject_customer"] = {"id": child_customer.pk, "prefix": "CHD"}
     fixtures.write_text(json.dumps(output), encoding="utf-8")

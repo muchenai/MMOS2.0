@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Button, Descriptions, Form, Input, Modal, Popconfirm, Select, Space, Typography } from "antd";
-import { securityOptions } from "./fieldDefinitions";
-import { DateInput, ObjectDetailPage } from "@mmos/ui";
+import { Alert, Button, Descriptions, Form, Input, Modal, Popconfirm, Space, Typography } from "antd";
+import { ObjectDetailPage } from "@mmos/ui";
 import { api, type Schema, type OptionKind, type Query } from "./api";
 import { refreshTodos } from "../todos/api";
-import { RemoteSelect } from "./RemoteSelect";
+import { ApplicationBusinessFields } from "./ApplicationBusinessFields";
+import { applicationRoleFields as personRoles } from "./applicationFieldDefinitions";
 import { useMutation, useResource } from "./useResource";
 import { ResourceState } from "./ResourceState";
 import { EnumTag } from "../../shared/presentation/EnumTag";
@@ -24,13 +24,6 @@ const textFields: { name: keyof ApplicationFields; label: string; required?: boo
   { name: "security_level", label: "密级" },
   { name: "project_tag", label: "项目标记" },
 ];
-
-const personRoles = [
-  { name: "pa_id", snapshot: "pa", label: "PA" },
-  { name: "qa_lead_id", snapshot: "qa_lead", label: "QA 负责人" },
-  { name: "deputy_pm_id", snapshot: "deputy_pm", label: "代理 PM" },
-  { name: "mentor_pm_id", snapshot: "mentor_pm", label: "带教 PM" },
-] as const;
 
 export function ApplicationDetail({ id, navigate }: { id: number; navigate: (path: string) => void }) {
   const state = useResource(useCallback((signal: AbortSignal) => api.application(id, signal), [id]), { refreshOnPermissionsChanged: true });
@@ -147,26 +140,7 @@ function OrdinaryApplicationDetail({ application, navigate, reload, deny }: { ap
           {textFields.slice(0, 2).map(({ name, label, required }) => (
             <Form.Item key={name} name={name} label={label} rules={required ? [{ required: true, whitespace: true, message: `请填写${label}` }] : undefined}><Input /></Form.Item>
           ))}
-          {editable ? <Form.Item name="customer_id" label="客户" rules={[{ required: true, message: "请选择客户" }]}>
-            <RemoteSelect kind="customers" initialLabel={String(snapshot.customer_name ?? "")} disabled={mutation.pending} />
-          </Form.Item> : <Form.Item label="客户"><Input value={String(snapshot.customer_name ?? (snapshot.customer_id ? `客户 #${snapshot.customer_id}` : "—"))} disabled /></Form.Item>}
-          {textFields.slice(2, 4).map(({ name, label, required }) => (
-            <Form.Item key={name} name={name} label={label} rules={required ? [{ required: true, whitespace: true, message: `请填写${label}` }] : undefined}><Input /></Form.Item>
-          ))}
-          <Form.Item name="start_date" label="起始日期"
-            rules={[{ required: true, message: "请选择起始日期" }]}
-          >
-            <DateInput className="application-start-date" placeholder="请选择起始日期" allowClear showNow />
-          </Form.Item>
-          {textFields.slice(4, 6).map(({ name, label, required }) => (
-            <Form.Item key={name} name={name} label={label} rules={name === "security_level" ? [{ validator: (_, value) => !value || securityOptions.some((option) => option.value === value) ? Promise.resolve() : Promise.reject(new Error("请选择 L1、L2、L3 或 L4")) }] : required ? [{ required: true, whitespace: true }] : undefined}>{name === "security_level" ? <Select allowClear options={securityOptions} placeholder="请选择密级" /> : <Input />}</Form.Item>
-          ))}
-          {personRoles.map(({ name, snapshot: field, label }) => (
-            <Form.Item key={name} name={editable ? name : undefined} label={label} extra={editable && !snapshot[name] && snapshot[field] ? `历史记录：${String(snapshot[field])}（尚未关联人员，请重新选择）` : undefined}>
-              {editable ? <RemoteSelect kind="people" loadOptions={loadPeople} initialLabel={snapshot[name] ? `${String(snapshot[field] ?? "姓名未维护")} · ${String(snapshot[`${field}_employee_no`] ?? "")}` : undefined} /> : <Input readOnly value={String(snapshot[field] ?? "—")} />}
-            </Form.Item>
-          ))}
-          <Form.Item name="project_tag" label="项目标记"><Input /></Form.Item>
+          <ApplicationBusinessFields snapshot={snapshot} editable={editable} loadPeople={loadPeople} pending={mutation.pending} />
         </div>
         {editable && <Space wrap>
           {!application.can_submit && !application.can_direct_initiate && <Button type="primary" loading={mutation.pending}

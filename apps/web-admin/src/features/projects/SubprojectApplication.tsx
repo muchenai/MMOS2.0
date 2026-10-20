@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Button, Descriptions, Form, Input, Modal, Popconfirm, Select, Space, Table, Typography } from "antd";
+import { Alert, Button, Checkbox, Collapse, Descriptions, Form, Input, Modal, Popconfirm, Select, Space, Table, Typography } from "antd";
 import { ObjectDetailPage } from "@mmos/ui";
 import { ApiError, api, type Schema, type OptionKind, type Query } from "./api";
 import { useMutation, useResource } from "./useResource";
@@ -7,6 +7,8 @@ import { ResourceState } from "./ResourceState";
 import { RemoteSelect } from "./RemoteSelect";
 import { PmoPmSelect } from "./PmoPmSelect";
 import { SubprojectInheritance } from "./SubprojectInheritance";
+import { ApplicationBusinessFields } from "./ApplicationBusinessFields";
+import { applicationBusinessNames, applicationBusinessValues, applicationRoleFields } from "./applicationFieldDefinitions";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
 import { refreshTodos } from "../todos/api";
@@ -15,7 +17,7 @@ import "./application-detail.css";
 
 type Application = Schema["InitiationApplicationOut"];
 type Preview = Schema["SubprojectInheritanceOut"];
-type Fields = { project_name?: string; pricing_method?: Schema["PricingMethod"]; unit_price?: string; pm_id?: number };
+type Fields = Schema["SubprojectProjectFields"] & { project_name?: string; pricing_method?: Schema["PricingMethod"]; unit_price?: string; pm_id?: number; quote_confirmed?: boolean };
 const pricing = ["包时", "包天", "包月", "计件"] as const;
 const projectNameMaxLength = 200;
 function savedPreview(application?: Application): Preview | undefined {
@@ -37,7 +39,12 @@ export function SubprojectApplication({ application, parentId, navigate, reload,
   const [preview, setPreview] = useState<Preview | undefined>(() => savedPreview(application));
   const [withdrawOpen, setWithdrawOpen] = useState(false);
   const [reason, setReason] = useState("");
+  const [pendingParent, setPendingParent] = useState<number | null>();
+  const [customerChanged, setCustomerChanged] = useState(false);
+  const [fieldSnapshot, setFieldSnapshot] = useState<Record<string, unknown>>(application?.snapshot ?? {});
   const [form] = Form.useForm<Fields>();
+  const customerId = Form.useWatch("customer_id", form) as number | undefined;
+  const hydratedParent = useRef(application?.parent_id ?? undefined);
   const attempt = useRef(new Map<string, { content: string; key: string }>());
   const lastSaved = useRef<{ content: string; application: Application } | undefined>(undefined);
   const mutation = useMutation(deny);
@@ -54,6 +61,27 @@ export function SubprojectApplication({ application, parentId, navigate, reload,
   }, []);
   const displayed = preview?.parent_id === parent ? preview : parentState.data?.parent_id === parent ? parentState.data : undefined;
   const stale = displayed && parentState.data && displayed.inheritance_token !== parentState.data.inheritance_token;
+  const needsQuoteConfirmation = Boolean(customerId && (customerChanged || current?.requires_quotation_confirmation || customerId !== displayed?.snapshot.customer_id));
+  const loadPeople = useCallback((_kind: OptionKind, query: Query, signal: AbortSignal) => api.subprojectFieldOptions("people", query, signal), []);
+  const loadCustomers = useCallback((_kind: OptionKind, query: Query, signal: AbortSignal) => api.subprojectFieldOptions("customers", query, signal), []);
+  useEffect(() => {
+    if (!displayed || displayed.parent_id === hydratedParent.current) return;
+    const existing = form.getFieldsValue();
+    const hasQuote = Boolean(existing.pricing_method || existing.unit_price);
+    form.setFieldsValue({
+      ...applicationBusinessValues(displayed.snapshot),
+      ...(canAssignPm ? { pm_id: displayed.default_pm_id ?? undefined } : {}),
+      ...(!hasQuote && displayed.quotation ? { pricing_method: displayed.quotation.pricing_method ?? undefined, unit_price: displayed.quotation.unit_price == null ? "" : String(displayed.quotation.unit_price) } : {}),
+      quote_confirmed: false,
+    });
+    setCustomerChanged(hasQuote && existing.customer_id !== displayed.snapshot.customer_id);
+    setFieldSnapshot(displayed.snapshot);
+    hydratedParent.current = displayed.parent_id;
+  }, [displayed, form, canAssignPm]);
+  const changeParent = (value: number | undefined) => {
+    setParent(value); setPreview(undefined); hydratedParent.current = undefined;
+    if (!value) form.setFieldsValue(applicationBusinessValues({}));
+  };
   const keyFor = (action: string, payload: unknown) => {
     const content = JSON.stringify(payload);
     if (attempt.current.get(action)?.content !== content) attempt.current.set(action, { content, key: createIdempotencyKey() });
@@ -64,7 +92,11 @@ export function SubprojectApplication({ application, parentId, navigate, reload,
     if (!displayed || !parent) throw new Error("请先选择主项目并加载继承资料");
     const fields = form.getFieldsValue();
     if (canAssignPm && !fields.pm_id) throw new Error("请选择项目 PM");
-    const payload = { initiation_entry: pmoEntry ? "PMO" as const : "PM" as const, ...(canAssignPm ? { pm_id: fields.pm_id } : {}), application_id: current?.id, version: current?.version ?? 0, parent_id: parent, parent_version: displayed.parent_version, inheritance_token: displayed.inheritance_token, entry_source: current?.entry_source ?? (fixed ? "PROJECT_DETAIL" : "CREATE"), entry_parent_id: current?.entry_parent_id ?? (fixed ? parentId : null), project_name: fields.project_name?.trim() || null, quotation: { currency: "CNY" as const, pricing_method: fields.pricing_method ?? null, unit_price: fields.unit_price?.trim() || null } };
+    const roleNames: readonly string[] = applicationRoleFields.map(role => role.name);
+    const projectFields = Object.fromEntries(applicationBusinessNames
+      .filter(name => !roleNames.includes(name) || fields[name] !== undefined || fieldSnapshot[name] != null || form.isFieldTouched(name))
+      .map(name => [name, fields[name] ?? null])) as Schema["SubprojectProjectFields"];
+    const payload = { initiation_entry: pmoEntry ? "PMO" as const : "PM" as const, ...(canAssignPm ? { pm_id: fields.pm_id } : {}), application_id: current?.id, version: current?.version ?? 0, parent_id: parent, parent_version: displayed.parent_version, inheritance_token: displayed.inheritance_token, entry_source: current?.entry_source ?? (fixed ? "PROJECT_DETAIL" : "CREATE"), entry_parent_id: current?.entry_parent_id ?? (fixed ? parentId : null), project_name: fields.project_name?.trim() || null, project_fields: projectFields, quotation_customer_id: !needsQuoteConfirmation || fields.quote_confirmed ? fields.customer_id ?? null : null, quotation: { currency: "CNY" as const, pricing_method: fields.pricing_method ?? null, unit_price: fields.unit_price?.trim() || null } };
     const content = JSON.stringify({ ...payload, application_id: undefined, version: undefined });
     if (lastSaved.current?.content === content) return lastSaved.current.application;
     const saved = await api.saveSubproject({ ...payload, idempotency_key: keyFor("save", payload) }).catch(error => { if (error instanceof ApiError && error.status === 409) parentState.reload(); throw error; });
@@ -102,21 +134,31 @@ export function SubprojectApplication({ application, parentId, navigate, reload,
     {parentState.error && <Alert type="error" showIcon title={parentState.error.message} action={<Button onClick={parentState.reload}>重试加载主项目</Button>} />}
     {stale && <Alert type="warning" showIcon title="主项目资料已变更，请确认后刷新继承资料，再保存或提交。" action={<Button disabled={mutation.pending || !editable} onClick={() => setPreview(parentState.data)}>刷新继承资料</Button>} />}
     {Boolean(current?.review?.reason) && <Alert type="info" title={`审核意见：${String(current?.review?.reason)}`} />}
-    <Form form={form} className="application-detail-form subproject-form" layout="vertical" disabled={!editable || mutation.pending} initialValues={{ pm_id: current?.responsible_pm_id, project_name: current?.snapshot.project_name ?? "", pricing_method: current?.quotation?.pricing_method ?? undefined, unit_price: current?.quotation?.unit_price == null ? "" : String(current.quotation.unit_price) }}>
-      <Typography.Title level={4}>子项目资料与报价</Typography.Title>
+    <Form form={form} className="application-detail-form subproject-form" layout="vertical" disabled={!editable || mutation.pending || Boolean(parent && !displayed)} initialValues={{ ...applicationBusinessValues(current?.snapshot ?? {}), pm_id: current?.responsible_pm_id, project_name: current?.snapshot.project_name ?? "", pricing_method: current?.quotation?.pricing_method ?? undefined, unit_price: current?.quotation?.unit_price == null ? "" : String(current.quotation.unit_price), quote_confirmed: Boolean(current?.quotation_customer_id && current.quotation_customer_id === current.snapshot.customer_id) }} onValuesChange={changed => {
+      if (Object.hasOwn(changed, "customer_id")) { setCustomerChanged(true); form.setFieldValue("quote_confirmed", false); }
+    }}>
+      <Typography.Title level={4}>基础信息</Typography.Title>
       <Form.Item label="主项目" required>
-        {fixed || !editable ? <Input aria-label="固定主项目" readOnly disabled value={String(displayed?.snapshot.main_project_name ?? "加载中…")} /> : <RemoteSelect kind="parents" value={parent ?? undefined} onChange={value => { setParent(value); setPreview(undefined); }} initialLabel={String(displayed?.snapshot.main_project_name ?? "")} loadOptions={loadParents} disabled={mutation.pending} />}
+        {fixed || !editable ? <Input aria-label="固定主项目" readOnly disabled value={String(displayed?.snapshot.main_project_name ?? "加载中…")} /> : <RemoteSelect kind="parents" value={parent ?? undefined} onChange={value => { if (parent && value !== parent) setPendingParent(value ?? null); else changeParent(value); }} initialLabel={String(displayed?.snapshot.main_project_name ?? "")} loadOptions={loadParents} disabled={mutation.pending} />}
       </Form.Item>
-      <div className="subproject-fields-grid">
+      <Typography.Paragraph type="secondary">选择主项目后自动预填，可按子项目实际情况修改。修改不影响主项目，保存后不会被主项目资料覆盖。</Typography.Paragraph>
+      <div className="application-fields-grid">
         <Form.Item name="project_name" label="子项目名称" rules={[{ required: true, whitespace: true, message: "请填写子项目名称" }, { max: projectNameMaxLength, message: "子项目名称最多 200 字" }]}><Input maxLength={projectNameMaxLength} /></Form.Item>
         <Form.Item label="发起人"><Input aria-label="发起人" readOnly disabled value={current?.initiator_name || (pmoEntry ? "当前 PMO（本人）" : String(current?.snapshot.pm_name ?? "当前发起人（本人）"))} /></Form.Item>
-        {canAssignPm ? <Form.Item name="pm_id" label="项目 PM" rules={[{ required: true, message: "请选择项目 PM" }]}><PmoPmSelect initialLabel={String(current?.snapshot.pm_name ?? "")} disabled={mutation.pending} /></Form.Item> : <Form.Item label="子项目 PM"><Input aria-label="子项目 PM" readOnly disabled value={String(current?.snapshot.pm_name ?? "当前发起人（本人）")} /></Form.Item>}
+        {canAssignPm ? <Form.Item name="pm_id" label="项目 PM" rules={[{ required: true, message: "请选择项目 PM" }]}><PmoPmSelect initialLabel={String(current?.snapshot.pm_name ?? fieldSnapshot.pm_name ?? "")} disabled={mutation.pending} /></Form.Item> : <Form.Item label="子项目 PM"><Input aria-label="子项目 PM" readOnly disabled value={String(current?.snapshot.pm_name ?? "当前发起人（本人）")} /></Form.Item>}
+        <ApplicationBusinessFields snapshot={fieldSnapshot} editable={editable} pending={mutation.pending} loadPeople={loadPeople} loadCustomers={loadCustomers} required={!current || current.requires_business_fields} tagMaxLength={1000} />
+      </div>
+      <Typography.Title level={4}>子项目报价</Typography.Title>
+      <Typography.Paragraph type="secondary">仅在有权读取主项目有效报价时预填；此处确认的是子项目独立报价，不复制主项目票款记录。</Typography.Paragraph>
+      <div className="subproject-fields-grid">
         <Form.Item name="pricing_method" label="计价方式" rules={[{ required: true, message: "请选择计价方式" }]}><Select allowClear options={pricing.map(value => ({ value, label: value }))} /></Form.Item>
         <Form.Item name="unit_price" label="单价（CNY）" rules={[{ validator: (_, value: string | undefined) => value && /^(?:0|[1-9]\d{0,11})(?:\.\d{1,6})?$/.test(value.trim()) && Number(value) > 0 ? Promise.resolve() : Promise.reject(new Error("请填写正数单价，最多 12 位整数、6 位小数")) }]}><Input inputMode="decimal" placeholder="填写新的子项目报价" /></Form.Item>
       </div>
+      {needsQuoteConfirmation && editable && <Form.Item name="quote_confirmed" valuePropName="checked" rules={[{ validator: (_, value) => value ? Promise.resolve() : Promise.reject(new Error("请确认子项目报价适用于当前客户")) }]}><Checkbox>已确认此报价适用于当前选择的客户</Checkbox></Form.Item>}
       <Typography.Paragraph type="secondary">草稿可暂缺名称与报价。新申请先保存草稿，补齐后保存并继续，系统按当前资料与权限显示操作。{pmoEntry ? "PMO 确认后直接立项并确认初始报价。" : "提交后资料锁定，由 PMO 一次审核立项及报价。"}</Typography.Paragraph>
     </Form>
-    {displayed && <SubprojectInheritance snapshot={displayed.snapshot} pmo={pmoEntry} />}
+    {displayed && <Collapse ghost items={[{ key: "parent-reference", label: "主项目原始资料（仅供对照）", children: <SubprojectInheritance snapshot={displayed.snapshot} pmo={pmoEntry} /> }]} />}
+    <Modal title="更换主项目？" open={pendingParent !== undefined} okText="确认更换" cancelText="保留当前主项目" onCancel={() => setPendingParent(undefined)} onOk={() => { changeParent(pendingParent ?? undefined); setPendingParent(undefined); }}><Typography.Paragraph>基础信息和人员分工将按新主项目重新预填；子项目名称和已填写报价保留。客户变化后需要重新确认报价。</Typography.Paragraph></Modal>
     {current && <section className="subproject-records"><Typography.Title level={4}>审批和撤回记录</Typography.Title><Table size="small" rowKey={row => `${String(row.time)}-${row.action}`} scroll={{ x: 620 }} dataSource={records} pagination={false} columns={[{ title: "时间", dataIndex: "time", render: value => formatDateTime(typeof value === "string" ? value : null) }, { title: "操作", dataIndex: "action" }, { title: "操作人", dataIndex: "actor", render: value => String(value || "—") }, { title: "原因", dataIndex: "reason", render: value => String(value || "—") }]} /></section>}
     <Modal title="撤回子项目立项申请" open={withdrawOpen} onCancel={() => setWithdrawOpen(false)} closable={!mutation.pending} mask={{ closable: !mutation.pending }} cancelButtonProps={{ disabled: mutation.pending }} okText="确认撤回" cancelText="取消" okButtonProps={{ danger: true, disabled: !reason.trim() || !current?.can_withdraw, loading: mutation.pending }} onOk={() => {
       if (!current?.can_withdraw || !reason.trim()) return;

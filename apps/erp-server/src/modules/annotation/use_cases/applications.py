@@ -45,6 +45,8 @@ from .project_group_events import capture_group_submission, emit_ordinary_group_
 from .project_names import validate_project_name
 from .project_read_authorization import ProjectReadAuthorization
 from .requirement_lifecycle import deadline_reached, expire_locked
+from .subproject_fields import fields_complete as subproject_fields_complete
+from .subproject_fields import quote_confirmed
 
 
 def application_operation(actor, application, operation, *, authorization=None):
@@ -84,6 +86,8 @@ def application_fields_complete(application):
             and str(application.snapshot.get("project_name") or "").strip()
             and quote.get("pricing_method")
             and positive
+            and subproject_fields_complete(application)
+            and quote_confirmed(application)
         )
     return bool(application.responsible_pm_id) and all(
         application.snapshot.get(field) and str(application.snapshot[field]).strip()
@@ -194,6 +198,13 @@ def _application_result(
     if (granular or child) and can_submit:
         can_submit = has_approver(application, candidates=approvers)
     return {
+        "requires_business_fields": bool(
+            child and application.details.get("ordinary_fields_required")
+        ),
+        "requires_quotation_confirmation": bool(child and not quote_confirmed(application)),
+        "quotation_customer_id": application.details.get("quotation_customer_id")
+        if child
+        else None,
         "initiation_entry": "PMO" if pmo_entry else "PM",
         "initiator_id": application.actor_id,
         "initiator_name": application.snapshot.get("initiator_name")

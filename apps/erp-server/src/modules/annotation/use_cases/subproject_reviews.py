@@ -56,6 +56,7 @@ from .pmo_initiation import (
 )
 from .project_group_events import capture_group_submission, event_snapshot, queue_group_event
 from .project_names import project_name_write, validate_project_name
+from .subproject_fields import fields_complete, quote_confirmed
 
 subproject_approved = Signal()
 
@@ -109,6 +110,8 @@ def _version(row, payload, states):
 
 
 def _quote(row):
+    if not quote_confirmed(row):
+        raise HttpError(422, "客户已变更，请重新确认子项目报价适用于当前客户")
     quote = validated(SubprojectQuotation, row.quotation or {})
     if not quote["pricing_method"] or quote["unit_price"] is None or quote["unit_price"] <= 0:
         raise HttpError(422, "子项目提交须填写计价方式和正单价")
@@ -116,6 +119,8 @@ def _quote(row):
 
 
 def _business_valid(row):
+    if not fields_complete(row):
+        raise HttpError(422, "请补充客户、任务类型及起始日期")
     # Frozen labels remain unchanged; current validity is independently checked.
     parent = parent_for_inheritance(row.parent_id, lock=True)
     if row.details.get("initiation_entry") == "PMO" or pmo_initiation_allowed(row.actor):
