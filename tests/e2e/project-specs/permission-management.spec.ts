@@ -22,6 +22,14 @@ test("project role configuration grants access and an explicit deny revokes it",
   const admin = await session(browser, "permission_admin");
   const outsider = await session(browser, "outsider");
   try {
+    // Exercise pagination even when this test runs alone.
+    for (let index = 0; index < 12; index++) {
+      const draft = { kind: "role", name: `合成权限分页角色-${index}`, permission_codes: [], reason: "合成分页回归" };
+      const preview = await write(admin, "preview", draft);
+      expect(preview.status()).toBe(200);
+      const token = (await preview.json()).preview_token;
+      expect((await write(admin, "save", { ...draft, preview_token: token })).status()).toBe(200);
+    }
     const page = await admin.newPage();
     await page.goto("/permissions");
     await expect(page.getByRole("heading", { name: "权限管理", exact: true })).toBeVisible();
@@ -35,8 +43,19 @@ test("project role configuration grants access and an explicit deny revokes it",
     await page.getByRole("button", { name: "预览影响", exact: true }).click();
     await expect(page.getByRole("button", { name: "确认保存配置", exact: true })).toBeEnabled();
     await page.getByRole("button", { name: "确认保存配置", exact: true }).click();
-    await expect(page.getByRole("cell", { name: "合成权限验收角色", exact: true })).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("table")).toBeVisible();
     const state = await (await admin.request.get(`${base}/state`)).json();
+    const roleCell = page.getByRole("cell", { name: "合成权限验收角色", exact: true });
+    // Earlier scenarios create real roles; the new role need not be on page one.
+    for (let index = 0; index < state.roles.length && !(await roleCell.isVisible()); index++) {
+      const next = page.locator(".ant-pagination-next").first();
+      await expect(next).not.toHaveClass(/ant-pagination-disabled/);
+      const current = await page.locator(".ant-pagination-item-active").first().innerText();
+      await next.click();
+      await expect(page.locator(".ant-pagination-item-active").first()).not.toHaveText(current);
+    }
+    await expect(roleCell).toBeVisible();
     const role = state.roles.find((row: { name: string }) => row.name === "合成权限验收角色");
     const binding = { kind: "binding", role_id: role.id, target_type: "person", person_id: identities.outsider.person_id, scopes: [{ permission_code: permission.code, scope: "self" }], reason: "合成授权验证" };
     const previewResponse = await write(admin, "preview", binding);

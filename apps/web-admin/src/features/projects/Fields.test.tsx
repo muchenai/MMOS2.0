@@ -129,7 +129,7 @@ it("only renders HTTP(S) document links with isolated opener", () => {
   );
 });
 
-it("allows omitting pricing and restricts a chosen method to exactly four options", async () => {
+it("allows an empty pricing method and offers exactly four options", async () => {
   const submit = vi.fn();
   render(
     <Form onFinish={submit}>

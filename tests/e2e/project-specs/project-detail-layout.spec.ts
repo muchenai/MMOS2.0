@@ -127,7 +127,7 @@ test("project detail reference layout uses real records, scoped navigation and r
     await expect(fields.getByText("内部产量", { exact: true })).toBeVisible();
     await expect(fields.getByText("暂未接入")).toHaveCount(6);
     await expect(fields.getByText("项目名称", { exact: true })).toHaveCount(0);
-    for (const category of ["基本信息", "项目人员", "生命周期与风险", "验收与回款", "客户侧标识", "规则与经营", "文档与附件"]) {
+    for (const category of ["基本信息", "项目人员", "生命周期与风险", "验收与回款", "客户标识与签单", "规则与经营", "文档与附件"]) {
       await page.getByRole("tab", { name: category, exact: true }).click();
       await expect(fields.getByRole("region")).toHaveCount(1);
       await expect(fields.getByRole("region")).toHaveCSS("border-top-width", "0px");

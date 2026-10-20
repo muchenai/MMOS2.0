@@ -63,7 +63,8 @@ it.each(["/requirements/available", "/requirements/2"])("routes PMO initiation t
   render(<BusinessPages path={path} navigate={navigate} userId={8} capabilities={{ ...legacyCapabilities,
     permissions_mode: "GRANULAR", operations: { "annotation.view_all_requirements": true, "annotation.assign_application_pm": true },
   }} />);
-  fireEvent.click(await screen.findByRole("button", { name: "发起立项申请" }));
+  // BusinessPages loads the list lazily on the first navigation in a CI worker.
+  fireEvent.click(await screen.findByRole("button", { name: "发起立项申请" }, { timeout: 5000 }));
   const dialog = await screen.findByRole("dialog", { name: "发起立项申请" });
   expect(within(dialog).getByText("可承接需求")).toBeInTheDocument();
   expect(within(dialog).queryByRole("searchbox")).not.toBeInTheDocument();
@@ -443,6 +444,23 @@ it("creates a requirement without optional pricing and preserves recognized sour
   });
   expect(navigate).toHaveBeenCalledWith("/requirements/19");
 }, 60000);
+
+it("shows an identified customer's label even when it is outside the first option page", async () => {
+  get.mockImplementation((_path: string, request?: { params?: { query?: { search?: string } } }) => Promise.resolve({
+    data: request?.params?.query?.search === "后页客户"
+      ? { count: 1, items: [{ id: 27, label: "KH000027 · 后页客户" }] }
+      : { count: 30, items: [{ id: 1, label: "KH000001 · 首页客户" }] },
+    response: new Response(),
+  }));
+  render(<RequirementCreate navigate={vi.fn()} canViewList canViewCreatedRecord />);
+  fireEvent.change(screen.getByRole("textbox", { name: "原始需求文字" }), { target: { value: "客户：后页客户" } });
+  fireEvent.click(screen.getByRole("button", { name: "识别并填充" }));
+  expect(await screen.findByText("KH000027 · 后页客户")).toBeInTheDocument();
+  const select = screen.getByRole("combobox", { name: "客户" }).closest(".ant-select")!;
+  fireEvent.mouseDown(select.querySelector(".ant-select-clear")!);
+  fireEvent.click(select.querySelector(".ant-select-clear")!);
+  expect(screen.queryByText("KH000027 · 后页客户")).not.toBeInTheDocument();
+});
 
 it("keeps hand-entered fields and does not choose an ambiguous customer", async () => {
   get.mockResolvedValue({
