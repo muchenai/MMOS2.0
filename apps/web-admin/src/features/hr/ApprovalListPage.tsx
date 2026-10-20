@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { DateInput, EntityListPage, FilterPanel, SummaryCards, clickableRow } from '@mmos/ui';
-import { Alert, Input, Select, Table } from 'antd';
+import { Input, Select, Table } from 'antd';
 import type { Schema } from '../projects/api';
 import { ResourceState } from '../projects/ResourceState';
 import { useResource } from '../projects/useResource';
@@ -58,9 +58,6 @@ export function ApprovalListPage({ navigate, personId, embedded = false, approva
     { label: '需关注', value: stats?.needs_attention },
     { label: '仅观察', value: stats?.observed },
   ]} />;
-  const notice = <Alert type="info" showIcon
-    title="仅观察未产生人事业务变更；事件处理完成也不代表人员异动已生效。"
-    description="启用前的观察记录保留查询；自动生效仅核验启用起点后新发起的审批。" />;
   return (
     <EntityListPage
       title={title}
@@ -68,7 +65,6 @@ export function ApprovalListPage({ navigate, personId, embedded = false, approva
       filters={filters}
       summary={summary}
     >
-      {notice}
       {content}
     </EntityListPage>
   );
