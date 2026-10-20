@@ -601,3 +601,285 @@ def test_old_round_candidate_cannot_access_new_round_task(routing_case, settings
     with pytest.raises(PermissionDenied):
         services.todo_detail(c.reviewer, current.pk)
     assert services.todo_detail(replacement, current.pk)["can_review"]
+
+
+@pytest.mark.parametrize("days,expected", [(-1, False), (0, False), (1, True)])
+def test_department_membership_end_date_matches_iam(routing_case, days, expected):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from modules.approval import services
+    from modules.hr.models import EmploymentAssignment
+
+    c = routing_case
+    publish(
+        c,
+        person_ids=[],
+        departments=[{"id": c.person.organization_id, "include_descendants": False}],
+    )
+    task = services.open_project_task(
+        application_id=c.application.pk, initiator_id=c.initiator.pk, round=1, snapshot={}
+    )
+    EmploymentAssignment.objects.filter(person=c.person).update(
+        effective_to=timezone.localdate() + timedelta(days=days)
+    )
+    assert services.project_task_candidate(c.reviewer, task) is expected
+
+
+def test_assigned_return_replay_is_frozen_and_rechecks_permissions(routing_case, settings):
+    from uuid import uuid4
+
+    from django.core.exceptions import PermissionDenied
+    from ninja.errors import HttpError
+
+    from modules.annotation import services as annotation
+    from modules.approval import services
+    from modules.iam.models import PermissionScope
+
+    c = routing_case
+    c.application.details = {"submissions": [{"round": 1, "snapshot": c.application.snapshot}]}
+    c.application.save()
+    publish(c)
+    task = services.open_project_task(
+        application_id=c.application.pk,
+        initiator_id=c.initiator.pk,
+        round=1,
+        snapshot=c.application.snapshot,
+    )
+    payload = {
+        "version": 1,
+        "decision": "RETURN",
+        "reason": "补充",
+        "idempotency_key": str(uuid4()),
+    }
+    first = annotation.review_subproject_application(
+        c.reviewer, c.application.pk, payload, task_id=task.pk
+    )
+    assert (
+        annotation.review_subproject_application(
+            c.reviewer, c.application.pk, payload, task_id=task.pk
+        )
+        == first
+    )
+    with pytest.raises(HttpError):
+        annotation.review_subproject_application(
+            c.reviewer, c.application.pk, payload | {"reason": "different"}, task_id=task.pk
+        )
+    c.application.refresh_from_db()
+    c.application.snapshot["project_name"] = "new private draft"
+    c.application.save()
+    assert (
+        annotation.review_subproject_application(
+            c.reviewer, c.application.pk, payload, task_id=task.pk
+        )
+        == first
+    )
+    next_user, next_person = create_ready_actor(settings, suffix="next-replay-round")
+    for op in ("view_application", "approve_application"):
+        grant_operation(next_person, "annotation." + op, "assigned")
+    publish(c, version=1, person_ids=[next_person.pk])
+    c.application.status = "SUBMITTED"
+    c.application.save()
+    newer = services.open_project_task(
+        application_id=c.application.pk,
+        initiator_id=c.initiator.pk,
+        round=2,
+        snapshot=c.application.snapshot,
+    )
+    assert (
+        annotation.review_subproject_application(
+            c.reviewer, c.application.pk, payload, task_id=task.pk
+        )
+        == first
+    )
+    with pytest.raises(HttpError):
+        annotation.review_subproject_application(
+            c.reviewer, c.application.pk, payload, task_id=newer.pk
+        )
+    with pytest.raises(PermissionDenied):
+        annotation.review_subproject_application(
+            c.reviewer,
+            c.application.pk,
+            payload | {"idempotency_key": str(uuid4())},
+            task_id=newer.pk,
+        )
+    PermissionScope.objects.filter(
+        person=c.person, permission__codename="return_application"
+    ).delete()
+    with pytest.raises(PermissionDenied):
+        annotation.review_subproject_application(
+            c.reviewer, c.application.pk, payload, task_id=task.pk
+        )
+    from modules.iam.models import FeishuIdentity, LoginGrant, UserPersonLink
+
+    substitute, subperson = create_ready_actor(settings, suffix="replay-rebind")
+    UserPersonLink.objects.filter(user=substitute).delete()
+    LoginGrant.objects.filter(user=substitute).delete()
+    FeishuIdentity.objects.filter(user=substitute).delete()
+    UserPersonLink.objects.filter(user=c.reviewer).update(person=subperson)
+    LoginGrant.objects.filter(user=c.reviewer).update(employee_no=subperson.employee_no)
+    FeishuIdentity.objects.filter(user=c.reviewer).update(employee_no=subperson.employee_no)
+    for op in ("view_application", "return_application"):
+        grant_operation(subperson, "annotation." + op, "assigned")
+    with pytest.raises(PermissionDenied):
+        annotation.review_subproject_application(
+            c.reviewer, c.application.pk, payload, task_id=task.pk
+        )
+
+
+def test_unrelated_routed_history_does_not_grow_todo_queries(routing_case):
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    from modules.approval import services
+    from modules.approval.models import ApprovalInstance, ApprovalTask
+
+    c = routing_case
+    publish(c)
+    task = services.open_project_task(
+        application_id=c.application.pk,
+        initiator_id=c.initiator.pk,
+        round=1,
+        snapshot=c.application.snapshot,
+    )
+    with CaptureQueriesContext(connection) as queries:
+        assert services.todo_count(c.reviewer)["count"] == 1
+    baseline = len(queries)
+    for number in range(15):
+        from modules.annotation.models import ProjectInitiationRequest
+
+        app = ProjectInitiationRequest.objects.create(
+            actor=c.initiator,
+            responsible_pm=c.owner,
+            parent=c.application.parent,
+            parent_version=1,
+            project_type="SUBPROJECT",
+            status="RETURNED",
+            idempotency_key=f"history-{number}",
+        )
+        instance = ApprovalInstance.objects.create(
+            approval_type="PROJECT_INITIATION",
+            object_type="project_initiation_request",
+            object_id=app.pk,
+            current_round=1,
+        )
+        ApprovalTask.objects.create(
+            instance=instance,
+            initiator=c.initiator,
+            routing_version=task.routing_version,
+            assignment_version=1,
+            round=1,
+            status="RETURNED",
+        )
+    with CaptureQueriesContext(connection) as queries:
+        assert services.todo_count(c.reviewer)["count"] == 1
+    assert len(queries) <= baseline + 2, (baseline, len(queries))
+    with CaptureQueriesContext(connection) as queries:
+        assert services.todo_detail(c.reviewer, task.pk)["can_review"]
+    assert len(queries) <= 70, len(queries)
+
+
+def test_unrelated_configured_task_does_not_change_legacy_handled_visibility(routing_case):
+    from django.contrib.auth.models import Permission
+    from django.utils import timezone
+
+    from modules.approval import services
+    from modules.approval.models import ApprovalTask, ProjectApprovalPolicyVersion
+    from modules.approval.use_cases.todos import _initiation_query, _read_authorization
+    from modules.iam.models import BusinessPermissionCutover
+
+    c = routing_case
+    old = services.open_project_task(
+        application_id=c.application.pk, initiator_id=c.initiator.pk, round=1, snapshot={}
+    )
+    services.finish_project_task(
+        application_id=c.application.pk,
+        actor_id=c.reviewer.pk,
+        status="RETURNED",
+        at=timezone.now(),
+    )
+    publish(c)
+    c.reviewer.user_permissions.add(
+        Permission.objects.get(content_type__app_label="annotation", codename="view_project")
+    )
+    BusinessPermissionCutover.objects.filter(pk=1).update(mode="LEGACY")
+    assert not _initiation_query(c.reviewer, "HANDLED", _read_authorization(c.reviewer)).exists()
+    ApprovalTask.objects.create(
+        instance=old.instance,
+        initiator=c.initiator,
+        round=2,
+        status="PENDING",
+        routing_version=ProjectApprovalPolicyVersion.objects.get(version=1),
+        assignment_version=1,
+    )
+    assert not _initiation_query(c.reviewer, "HANDLED", _read_authorization(c.reviewer)).exists()
+
+
+def test_same_day_department_move_invalidates_old_source(routing_case, settings):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from modules.approval import services
+    from modules.hr.models import EmploymentAssignment
+
+    c = routing_case
+    _, other = create_ready_actor(settings, suffix="moved-department")
+    publish(
+        c,
+        person_ids=[],
+        departments=[{"id": c.person.organization_id, "include_descendants": False}],
+    )
+    task = services.open_project_task(
+        application_id=c.application.pk, initiator_id=c.initiator.pk, round=1, snapshot={}
+    )
+    old = EmploymentAssignment.objects.get(person=c.person)
+    old.effective_from = timezone.localdate() - timedelta(days=1)
+    old.effective_to = timezone.localdate()
+    old.save()
+    # Ending primary assignment is no longer effective today; new primary starts today.
+    old.is_primary = False
+    old.save()
+    EmploymentAssignment.objects.create(
+        person=c.person,
+        organization=other.organization,
+        position=other.position,
+        effective_from=timezone.localdate(),
+    )
+    assert not services.project_task_candidate(c.reviewer, task)
+
+
+def test_mixed_legacy_initiated_scope_stays_restricted(routing_case):
+    from django.contrib.auth.models import Permission
+
+    from modules.approval import services
+    from modules.approval.models import ApprovalTask, ProjectApprovalPolicyVersion
+    from modules.approval.use_cases.todos import _initiation_query, _read_authorization
+    from modules.iam.models import BusinessPermissionCutover
+
+    c = routing_case
+    old = services.open_project_task(
+        application_id=c.application.pk, initiator_id=c.initiator.pk, round=1, snapshot={}
+    )
+    c.application.responsible_pm = c.person
+    c.application.save()
+    publish(c)
+    c.initiator.user_permissions.add(
+        Permission.objects.get(content_type__app_label="annotation", codename="view_project")
+    )
+    BusinessPermissionCutover.objects.filter(pk=1).update(mode="LEGACY")
+    assert not _initiation_query(
+        c.initiator, "INITIATED", _read_authorization(c.initiator)
+    ).exists()
+    ApprovalTask.objects.create(
+        instance=old.instance,
+        initiator=c.reviewer,
+        round=2,
+        status="PENDING",
+        routing_version=ProjectApprovalPolicyVersion.objects.get(version=1),
+        assignment_version=1,
+    )
+    assert not _initiation_query(
+        c.initiator, "INITIATED", _read_authorization(c.initiator)
+    ).exists()

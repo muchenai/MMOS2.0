@@ -82,7 +82,7 @@ def _members(source):
             status="ACTIVE",
             effective_from__lte=today,
         )
-        .filter(Q(effective_to__isnull=True) | Q(effective_to__gte=today))
+        .filter(Q(effective_to__isnull=True) | Q(effective_to__gt=today))
         .values_list("person_id", flat=True)
     )
 
@@ -284,9 +284,16 @@ def freeze_project_routing(task, application):
     return task
 
 
-def project_task_candidate(actor, task):
+def project_task_candidate(actor, task, *, subject=None, candidates=None):
     if not task or not task.routing_version_id or task.initiator_id == actor.pk:
         return False
+    if subject is not None:
+        if subject["user_id"] != actor.pk:
+            return False
+        if candidates is None:
+            assignment = task.assignments.filter(version=task.assignment_version).first()
+            candidates = assignment.candidates if assignment else []
+        return routing_subject_matches(subject, task, candidates)
     assignment = task.assignments.filter(version=task.assignment_version).first()
     row = (
         next((row for row in assignment.candidates if row["user_id"] == actor.pk), None)
@@ -308,7 +315,7 @@ def project_task_candidate(actor, task):
     )
 
 
-def task_assignment_metadata(actor, task):
+def task_assignment_metadata(actor, task, *, authorization=None):
     if not task or not task.routing_version_id:
         return {
             "routing_mode": "LEGACY",
@@ -316,16 +323,26 @@ def task_assignment_metadata(actor, task):
             "candidates": [],
             "can_reassign": False,
         }
-    assignment = task.assignments.get(version=task.assignment_version)
-    try:
-        require_admin(actor, "reassign_project_approval")
-        can_reassign = task.status == "PENDING"
-    except PermissionDenied:
-        can_reassign = False
+    candidates = (
+        authorization.get("routing_assignments", {}).get(task.pk) if authorization else None
+    )
+    if candidates is None:
+        candidates = task.assignments.get(version=task.assignment_version).candidates
+    if authorization is not None:
+        can_reassign = (
+            task.status == "PENDING"
+            and authorization["scopes"].get("approval.reassign_project_approval") == "all"
+        )
+    else:
+        try:
+            require_admin(actor, "reassign_project_approval")
+            can_reassign = task.status == "PENDING"
+        except PermissionDenied:
+            can_reassign = False
     return {
         "routing_mode": "CONFIGURED",
         "assignment_version": task.assignment_version,
-        "candidates": assignment.candidates,
+        "candidates": candidates,
         "can_reassign": can_reassign,
     }
 
@@ -484,3 +501,73 @@ def project_task_handler(actor, task):
         .first()
     )
     return bool(link and routing_identity_ready(link.person))
+
+
+def routing_subject_matches(subject, task, candidates, *, handled=False):
+    if not subject["ready"]:
+        return False
+    row = next(
+        (
+            row
+            for row in candidates
+            if row["user_id"] == subject["user_id"] and row["person_id"] == subject["person_id"]
+        ),
+        None,
+    )
+    if not row:
+        return False
+    if handled:
+        return task.handled_by_id == subject["user_id"] and task.status != "PENDING"
+    if task.initiator_id == subject["user_id"]:
+        return False
+    return any(
+        source["kind"] == "person"
+        or source["id"]
+        in (
+            subject["ancestor_ids"]
+            if source.get("include_descendants")
+            else subject["department_ids"]
+        )
+        for source in row["sources"]
+    )
+
+
+def project_review_replay_allowed(actor, task_id, application_id, operation):
+    from modules.iam.services import application_scope_allows, project_authorization_summary
+
+    task = (
+        ApprovalTask.objects.select_related("instance")
+        .filter(
+            pk=task_id,
+            instance__approval_type="PROJECT_INITIATION",
+            instance__object_id=application_id,
+            routing_version__isnull=False,
+        )
+        .first()
+    )
+    if not task:
+        return False
+    from modules.iam.services import business_permissions_enabled
+
+    granular = business_permissions_enabled()
+    auth = project_authorization_summary(actor, granular=granular)
+    assignment = task.assignments.get(version=task.assignment_version)
+    if not routing_subject_matches(
+        auth["routing_subject"], task, assignment.candidates, handled=True
+    ):
+        return False
+    if not granular:
+        return auth["reviewer_eligible"]
+    from modules.annotation.models import ProjectInitiationRequest
+
+    owner = task.details.get("snapshot", {}).get(
+        "pm_id"
+    ) or ProjectInitiationRequest.objects.values_list("responsible_pm_id", flat=True).get(
+        pk=application_id
+    )
+    return all(
+        application_scope_allows(
+            auth["application_context"], "annotation." + code, owner_person_id=owner, assigned=True
+        )
+        for code in ("view_application", operation)
+    )

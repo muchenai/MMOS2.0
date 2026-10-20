@@ -67,7 +67,10 @@ def _read_candidate(actor, task, authorization=None):
         return approval_services.project_task_candidate(actor, task)
     if task.pk not in authorization.application_candidates:
         authorization.application_candidates[task.pk] = approval_services.project_task_candidate(
-            actor, task
+            actor,
+            task,
+            subject=authorization.routing_subject,
+            candidates=authorization.routing_assignments.get(task.pk),
         )
     return authorization.application_candidates[task.pk]
 
@@ -285,7 +288,14 @@ def _application_result(
             routing_configured=application.project_type in authorization.routing_types,
         )
     return {
-        **approval_services.task_assignment_metadata(actor, task),
+        **approval_services.task_assignment_metadata(
+            actor,
+            task,
+            authorization={
+                "routing_assignments": authorization.routing_assignments,
+                "scopes": authorization.scopes,
+            },
+        ),
         "can_view_parent_project": bool(
             application.parent_id
             and authorization.has_permission(
@@ -625,8 +635,8 @@ def _application_for_actor(actor, application_id, *, lock=False, authorization=N
     return application
 
 
-def application_detail(actor, application_id):
-    authorization = ProjectReadAuthorization(actor)
+def application_detail(actor, application_id, *, authorization=None):
+    authorization = ProjectReadAuthorization(actor, snapshot=authorization)
     return _application_result(
         _application_for_actor(actor, application_id, authorization=authorization),
         actor,

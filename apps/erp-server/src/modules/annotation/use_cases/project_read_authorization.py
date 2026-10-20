@@ -35,6 +35,8 @@ class ProjectReadAuthorization:
         self.application_context = summary.get(
             "application_context", {"person_id": None, "operations": {}}
         )
+        self.routing_subject = summary["routing_subject"]
+        self.routing_assignments = summary.get("routing_assignments", {})
         self.application_tasks = {}
         self.application_candidates = {}
         self.routing_types = None

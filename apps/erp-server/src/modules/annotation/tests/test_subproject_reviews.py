@@ -618,3 +618,54 @@ def test_child_approval_normalizes_project_name(review_fixture):
     )
     result = f.approve(f.submit(draft))
     assert Project.objects.get(pk=result["project_id"]).project_name == "新运行子项目"
+
+
+def test_assigned_only_configured_approve_replays_frozen_response(review_fixture, settings):
+    from modules.iam.models import BusinessPermissionCutover, PermissionScope
+
+    f = review_fixture
+    if not BusinessPermissionCutover.objects.filter(pk=1, mode="GRANULAR").exists():
+        pytest.skip("assigned scope belongs to granular authorization")
+    reviewer, person = create_ready_actor(settings, suffix="routed-approve-retry")
+    for op in ("view_application", "approve_application"):
+        grant_operation(person, "annotation." + op, "assigned")
+    data = {
+        "version": 0,
+        "enabled": True,
+        "person_ids": [person.pk],
+        "departments": [],
+        "reason": "配置重放验证",
+    }
+    preview = approval_services.preview_project_routing(f.reviewer, "SUBPROJECT", data)
+    approval_services.save_project_routing(
+        f.reviewer, "SUBPROJECT", data | {"preview_token": preview["preview_token"]}
+    )
+    submitted = f.submit()
+    key = str(uuid4())
+    payload = {"version": submitted["version"], "decision": "APPROVE", "idempotency_key": key}
+    first = services.review_subproject_application(
+        reviewer, submitted["id"], payload, task_id=submitted["todo_id"]
+    )
+    assert (
+        services.review_subproject_application(
+            reviewer, submitted["id"], payload, task_id=submitted["todo_id"]
+        )
+        == first
+    )
+    assert Project.objects.filter(project_type="SUBPROJECT").count() == 1
+    assert ApprovalAction.objects.count() == 1
+    with pytest.raises(HttpError):
+        services.review_subproject_application(
+            reviewer, submitted["id"], payload | {"reason": "changed"}, task_id=submitted["todo_id"]
+        )
+    with pytest.raises(HttpError):
+        services.review_subproject_application(
+            reviewer, submitted["id"], payload, task_id=submitted["todo_id"] + 999
+        )
+    PermissionScope.objects.filter(
+        person=person, permission__codename="approve_application"
+    ).delete()
+    with pytest.raises(PermissionDenied):
+        services.review_subproject_application(
+            reviewer, submitted["id"], payload, task_id=submitted["todo_id"]
+        )

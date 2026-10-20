@@ -216,6 +216,7 @@ from .use_cases.routing import (  # noqa: E402
     freeze_project_routing,
     preview_project_reassignment,
     preview_project_routing,
+    project_review_replay_allowed,
     project_routing_detail,
     project_routing_list,
     project_routing_options,
@@ -246,3 +247,5 @@ __all__ += ["reassignable_project_tasks"]
 __all__ += ["project_task_review_allowed"]
 
 __all__ += ["configured_project_routing_types", "assigned_project_application_ids"]
+
+__all__ += ["project_review_replay_allowed"]

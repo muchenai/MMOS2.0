@@ -147,6 +147,28 @@ def permission_scope_from_context(user, person, info, legacy, permission_code):
     return "none" if "self" in denies else "self"
 
 
+def _routing_subject(user, person, info, context):
+    departments = set()
+    ancestor_ids = set()
+    if person:
+        for assignment in context["assignments"].get(person.pk, []):
+            node = context["departments"].get(assignment.organization_id)
+            if node and node.status == "ACTIVE":
+                departments.add(node.pk)
+            visited = set()
+            while node and node.status == "ACTIVE" and node.pk not in visited:
+                visited.add(node.pk)
+                ancestor_ids.add(node.pk)
+                node = context["departments"].get(node.parent_id)
+    return {
+        "user_id": user.pk if user else None,
+        "person_id": person.pk if person else None,
+        "ready": bool(user and info and info["login_ready"]),
+        "department_ids": departments,
+        "ancestor_ids": ancestor_ids,
+    }
+
+
 def project_authorization_summary(actor, *, granular=False, permission_codes=()):
     """Evaluate one call's project capabilities; never retain a cross-request cache."""
     user, person, assignment, info, context, now = runtime_context(actor)
@@ -201,6 +223,7 @@ def project_authorization_summary(actor, *, granular=False, permission_codes=())
     return {
         "scopes": scopes,
         "application_context": application_context,
+        "routing_subject": _routing_subject(user, person, info, context),
         "audit_scope": audit_scope,
         "reviewer_eligible": reviewer_from_context(
             user, person, assignment, info, context, now, policy, granular, scopes

@@ -63,7 +63,7 @@ from .subproject_fields import fields_complete, quote_confirmed
 subproject_approved = Signal()
 
 
-def _locked(actor, application_id):
+def _locked(actor, application_id, *, authorize=True):
     lock_structure_mutation()
     row = get_object_or_404(
         ProjectInitiationRequest.objects.select_for_update(),
@@ -71,7 +71,8 @@ def _locked(actor, application_id):
         project_type="SUBPROJECT",
     )
     # Existing read scope is required for both direct and Todo mutation entry points.
-    _application_for_actor(actor, application_id)
+    if authorize:
+        _application_for_actor(actor, application_id)
     return row
 
 
@@ -243,20 +244,24 @@ def withdraw_subproject_application(actor, application_id, data):
 
 @transaction.atomic
 def review_subproject_application(actor, application_id, data, *, task_id=None):
-    row = _locked(actor, application_id)
+    row = _locked(actor, application_id, authorize=False)
     payload = validated(SubprojectReview, data)
-    if not application_review_allowed(
-        actor,
-        row,
-        "approve_application" if payload["decision"] == "APPROVE" else "return_application",
-    ):
-        raise PermissionDenied
     replay, fingerprint = _command(actor, row, payload, "REVIEW")
+    operation = "approve_application" if payload["decision"] == "APPROVE" else "return_application"
     if replay:
-        # A replay tied to a different Todo must not authorize a stale task.
         prior = row.details.get("review_commands", {}).get(str(payload["idempotency_key"]), {})
         if task_id is not None and prior.get("task_id") != task_id:
             raise HttpError(409, "待办已更新，请刷新后重试")
+        if "result" in prior:
+            if not approvals.project_review_replay_allowed(
+                actor, prior["task_id"], row.pk, operation
+            ):
+                raise PermissionDenied
+            return prior["result"]
+    _application_for_actor(actor, application_id)
+    if not application_review_allowed(actor, row, operation):
+        raise PermissionDenied
+    if replay:
         return _application_result(row, actor)
     _version(row, payload, {"SUBMITTED"})
     task = approvals.current_project_task(row.pk)
@@ -335,7 +340,12 @@ def review_subproject_application(actor, application_id, data, *, task_id=None):
             ),
             robust=True,
         )
-    return _application_result(row, actor)
+    result = _application_result(row, actor)
+    if task.routing_version_id:
+        result = json.loads(json.dumps(result, cls=DjangoJSONEncoder))
+        row.details["review_commands"][str(payload["idempotency_key"])]["result"] = result
+        row.save(update_fields=["details", "updated_at"])
+    return result
 
 
 @transaction.atomic
