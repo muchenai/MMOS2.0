@@ -71,6 +71,8 @@ class AuthorizationRole(Schema):
 
 
 class AuthorizationRecord(AuthorizationChange):
+    # Historical/imported records may lack a reason. New writes remain required.
+    reason: str = Field(max_length=1000)
     is_legacy_source: bool
 
 

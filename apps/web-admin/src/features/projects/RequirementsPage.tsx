@@ -32,6 +32,8 @@ function RequirementForm({
 }) {
   const mutation = useMutation(onDenied);
   const [form] = Form.useForm();
+  const customerId = Form.useWatch("customer_id", form);
+  const [recognizedCustomer, setRecognizedCustomer] = useState<{ id: number; label: string }>();
   const [recognizing, setRecognizing] = useState(false);
   const [recognitionWarnings, setRecognitionWarnings] = useState<string[]>([]);
   const [recognitionNotice, setRecognitionNotice] = useState<{
@@ -93,6 +95,7 @@ function RequirementForm({
         exact.length === 1 &&
         !form.getFieldValue("customer_id")
       ) {
+        setRecognizedCustomer(exact[0]);
         form.setFieldValue("customer_id", exact[0].id);
       }
       setRecognitionNotice({
@@ -208,7 +211,7 @@ function RequirementForm({
             label="客户"
             rules={[{ required: true, message: "请选择客户" }]}
           >
-            <RemoteSelect kind="customers" />
+            <RemoteSelect kind="customers" initialLabel={recognizedCustomer?.id === customerId ? recognizedCustomer?.label : undefined} />
           </Form.Item>
         )}
         {!current && <FieldInputs fields={requirementGroups[0].fields.filter((field) => field.name === "name")} compact />}

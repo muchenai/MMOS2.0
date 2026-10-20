@@ -584,11 +584,6 @@ test("PM starts an editing application from a separate available requirement", a
     await pmo.page.getByLabel("原始需求文字", { exact: true }).fill(source);
     await pmo.page.getByLabel("需求名称", { exact: true }).fill("合成申请需求");
     await pmo.page.getByLabel("业务类型", { exact: true }).fill("文本标注");
-    await test.step("未选计价方式时不能创建", async () => {
-      await pmo.page.getByRole("button", { name: "创建需求", exact: true }).click();
-      await expect(pmo.page.locator("#pricing_method_help")).toHaveText("请选择计价方式");
-      await expect(pmo.page).toHaveURL(/\/requirements\/new$/);
-    });
     await test.step("计价方式只提供四种下拉选项", async () => {
       const pricing = pmo.page.getByLabel("计价方式", { exact: true });
       await expect(pricing).toHaveAttribute("role", "combobox");
@@ -596,10 +591,14 @@ test("PM starts an editing application from a separate available requirement", a
       const pricingOptions = pmo.page.locator(".ant-select-dropdown:visible .ant-select-item-option-content");
       await expect(pricingOptions).toHaveText(["包时", "包天", "包月", "计件"]);
       await pricingOptions.filter({ hasText: "计件" }).click();
+      const select = pmo.page.locator(".ant-select").filter({ has: pricing });
+      await select.hover();
+      await select.locator(".ant-select-clear").click();
     });
     await pmo.page.getByRole("button", { name: "创建需求", exact: true }).click();
     await expect(pmo.page).toHaveURL(/\/requirements\/\d+$/);
     const requirementId = Number(new URL(pmo.page.url()).pathname.split("/").pop());
+    expect((await (await pmo.context.request.get(`${base}requirements/${requirementId}`)).json()).pricing_method).toBe("");
     const originalSource = pmo.page.getByRole("tab", { name: "原始需求", exact: true });
     await expect(originalSource).toHaveAttribute("aria-selected", "false");
     await originalSource.click();

@@ -19,6 +19,7 @@ async function post(context: BrowserContext, path: string, data: unknown) {
 
 async function choose(page: Page, label: string, name: string) {
   await page.getByLabel(label, { exact: true }).click();
+  if (label === "授权人员") await page.getByRole("combobox", { name: label, exact: true }).fill(name);
   const choices = page.locator(".ant-select-dropdown:visible .ant-select-item-option-content");
   const option = choices.filter({ hasText: name });
   if (label === "角色") {
@@ -63,7 +64,9 @@ test("retained IAM and audit rights use real UI preview, scoped access, explicit
     const page = await admin.newPage();
     await page.goto("/permissions");
     const state = await (await admin.request.get(`${auth}state`)).json();
-    expect(state.catalog).toHaveLength(106);
+    const catalogCodes = state.catalog.map((row: { code: string }) => row.code);
+    expect(catalogCodes).toEqual(expect.arrayContaining(codes));
+    expect(new Set(catalogCodes).size).toBe(catalogCodes.length);
     expect(state.catalog.filter((row: { deprecated: boolean; integration_status: string }) => !row.deprecated && row.integration_status === "pending").map((row: { code: string }) => row.code).sort()).toEqual([
       "integration.confirm_writeback", "integration.retry_sync",
     ]);

@@ -10,7 +10,10 @@ from modules.iam.models import AuthorizationBinding, FeishuIdentity, PermissionS
 pytestmark = pytest.mark.django_db
 
 
-def test_state_exposes_historical_source_flags_and_keeps_live_rows_distinct(client, settings):
+@pytest.mark.parametrize("reason", ["来源", ""])
+def test_state_exposes_historical_source_flags_and_keeps_live_rows_distinct(
+    client, settings, reason
+):
     actor, _ = create_ready_actor(settings)
     actor.is_superuser = True
     actor.save(update_fields=["is_superuser"])
@@ -24,14 +27,14 @@ def test_state_exposes_historical_source_flags_and_keeps_live_rows_distinct(clie
             role=role,
             target_type="person",
             person=person,
-            reason="来源",
+            reason=reason,
             is_legacy_source=historical,
         )
         PermissionScope.objects.create(
             person=person,
             permission=permission,
             scope="all",
-            reason="来源",
+            reason=reason,
             is_legacy_source=historical,
         )
     client.force_login(actor)
@@ -46,5 +49,18 @@ def test_state_exposes_historical_source_flags_and_keeps_live_rows_distinct(clie
     data = response.json()
     assert [row["is_legacy_source"] for row in data["bindings"]] == [False, True]
     assert [row["is_legacy_source"] for row in data["exceptions"]] == [False, True]
+    assert [row["reason"] for row in data["bindings"]] == [reason, reason]
+    assert [row["reason"] for row in data["exceptions"]] == [reason, reason]
     output = AuthorizationState.model_validate(services.authorization_state(actor))
     assert output.bindings[1].is_legacy_source is True
+    # Reading legacy blank reasons must not relax current write validation.
+    for endpoint in ["preview", "save"]:
+        payload = {"kind": "role", "name": "禁止空原因", "reason": ""}
+        if endpoint == "save":
+            payload["preview_token"] = "not-issued"
+        rejected = client.post(
+            f"/api/v1/iam/authorization/{endpoint}", payload, content_type="application/json"
+        )
+        assert rejected.status_code == 422
+        assert any(error["loc"][-1] == "reason" for error in rejected.json()["detail"])
+    assert not Group.objects.filter(name="禁止空原因").exists()

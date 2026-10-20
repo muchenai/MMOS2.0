@@ -171,7 +171,8 @@ test("staged acceptance keeps delivery independent from invoices and receipts un
     if (process.env.PROJECT_E2E_MODE === "GRANULAR") {
       expect(Object.keys(closed).sort()).toEqual(["lifecycle_actions", "project_id", "project_status", "project_version"]);
     } else {
-      expect(Object.keys(closed).sort()).toEqual(["acceptance_source", "acceptance_summary", "accepted_amount", "batches", "can_create_acceptance", "can_view_finance", "currency", "execution_plan", "invoice_status", "invoiced_amount", "lifecycle_actions", "outstanding_amount", "overdue_amount", "project_id", "project_status", "project_version", "receipt_status", "received_amount", "unallocated_amount"]);
+      expect(Object.keys(closed).sort()).toEqual(["acceptance_source", "acceptance_summary", "accepted_amount", "batches", "can_create_acceptance", "can_view_finance", "currency", "execution_plan", "invoice_status", "invoiced_amount", "lifecycle_actions", "outstanding_amount", "overdue_amount", "project_id", "project_status", "project_version", "quotation_adjustment_pending", "receipt_status", "received_amount", "unallocated_amount"]);
+      expect(closed.quotation_adjustment_pending).toBe(false);
     }
     const finished = { ...closed, ...(await summary()) };
     expect(finished.project_status).toBe("CLOSED");
