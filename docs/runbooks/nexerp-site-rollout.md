@@ -92,7 +92,7 @@
 
 全部 18 个 CSS 已扫描。公共：`packages/ui/src/styles.css`、`theme/foundation.css`、`theme/atmosphere.css`、`theme/status-colors.css`、`forms/date-inputs.css`、`data/StageProgress.css`、`data/identity-rows.css`、`pages/commercial.css`、`pages/review-workspace.css`。模块：`app/styles.css`、`features/projects/project-list.css`、`projects/application-detail.css`、`projects/detail/project-detail.css`、`quotations/quotations.css`、`output-attendance/workspace.css`、`attendance/attendance.css`、`person-links/person-links.css`、`project-groups/project-groups.css`。
 
-`palette.ts` 是颜色/光带/表面/边界/阴影唯一事实源，`ThemeVariables.tsx` 发到 `:root`，`tokens.ts` 提供 Ant Design token。语义色、阶段、身份行及日期浮层保留原规则，继承新公共表面；模块只保留结构、密度和必要差异。项目试点标题与表格、报价试点阅读区将合并到公共层。
+`palette.ts` 是颜色/光带/表面/边界/阴影唯一事实源，`ThemeVariables.tsx` 发到 `:root`，`tokens.ts` 提供 Ant Design token。语义色、阶段、身份行及日期浮层保留原规则，继承新公共表面；模块只保留结构、密度和必要差异。项目试点标题与表格、报价试点阅读区已合并到公共层。
 
 扫描所有非测试 TSX 的 `style=`：目前以控件宽度、间距、文本换行、隐藏原生文件输入和弹窗最大宽度为主，无独立硬编码装饰色；验收必填证据使用已有 `--status-red-text`。保留这些布局/可访问性/状态值，避免风格推广改变逻辑。文件清单：
 
@@ -115,14 +115,14 @@ Task 1 以真实 React 页面 + 明确合成 HTTP 做视觉/布局/表单交互�
 
 人工查看了试标1440、需求1440/390、人员320、普通待办1366/320、财务320、权限1440、同步320、登录390。财务截图初查发现项目候选翻页控件超出390/320可见区域，已新增坐标回归先失败再修复；最终 `finance-320.png` 显示项目选择及上一页/下一页均在卡片内换行，表格仍独立横向滚动。
 
-## 本批验证结果
+## Task 1 定向验证结果
 
 - RED：新增8项真实页面用例，主表面 `background-image: none` 全部预期失败（最初3项定位器问题已修正，再完整观察8项预期失败）。
 - GREEN：新增8项 + 原样板/pearl-blue/阅读布局7份规格合计39项通过；最终运行命令见本批报告。
 - 定向 Vitest：11文件251项通过，覆盖主题/外壳/需求/立项/试标/报价/财务/HR/权限/同步/待办；追加原 ProjectSelect 2项通过，共12文件253项。
 - `pnpm verify:static`：通过（共享Ruff检查范围 + ESLint）；`pnpm typecheck`：通过。未改静态检查工具，未运行工具自测。
 - 既有非阻断输出：Node FORCE_COLOR/NO_COLOR 提示；AppShell单元测试的 JSDOM `Not implemented: navigation to another Document`。
-- 未执行全量前端、生产构建、完整smoke或后端验证；最终门禁待预览夹具扩展完成后由主任务统一运行。本批结果是本地定向验证，不是远端CI或真实业务闭环验收。
+- Task 1 当时未执行全量前端、生产构建、完整smoke或后端验证；最终门禁另行记录。本节是本地定向验证，不是远端CI或真实业务闭环验收。
 
 ## 独立预览覆盖（2026-10-21）
 
@@ -147,3 +147,33 @@ Task 1 以真实 React 页面 + 明确合成 HTTP 做视觉/布局/表单交互�
 Task 2 本地定向验证：真实 HTTP 18 项、专用浏览器 35 项通过；新增规格最终以 1440×900 重跑 31 项。严格类型检查覆盖独立预览配置、HTTP 测试及新增浏览器规格，定向 ESLint 通过。截图 `scratch/nexerp-rollout/task2/{试标管理,组织与职位维护,收款台账}-1440.png` 来自真实预览 HTTP，已人工查看试标桌面图；不是全站逐页视觉截图验收。旧浏览器规格另外覆盖 320/390px 的提示条及原样板。
 
 首次实际 HTTP 和无拦截浏览器均复现 `/trials` 404 后补齐为 GREEN。测试期间发现的缺失立项候选接口已明确补齐，页面文案断言按真实组件空态校正；未为测试改动业务组件。完整前端、构建隔离扫描、真实后端 smoke 由主任务统一执行，本节不替代最终门禁或远端 CI 结果。启动/复验命令及服务边界见 [样板运行手册](nexerp-visual-samples.md)。
+
+## 最终验收与交付（2026-10-21）
+
+运行时代码与测试验收版本：`bc7e397`；其后只补本文档和计划完成标记。代码已分批提交到 `codex/pearl-blue-ui`，未推送、合并或部署到原4175服务。
+
+| 检查 | 最终结果 |
+| --- | --- |
+| `pnpm verify:frontend` | 退出0；ESLint、TypeScript、94文件1025项Vitest及普通生产构建通过 |
+| 完整默认 Playwright smoke | 78/78通过，1.6分钟；需要真实HTTP的匿名/CSRF/回调用例连接本任务隔离后端，其余按原测试夹具 |
+| 专用预览 Playwright | 最终后台服务上35/35通过，31.4秒；无API请求拦截 |
+| 构建产物隔离扫描 | `dist`未包含视觉样板提示、SYNTH样本标识或预览响应表标识 |
+| 独立代码复核 | Task1、Task2及全分支通过；两份测试修正另做限定复核通过 |
+| 业务边界检查 | 后端、契约、API客户端、依赖配置均无差异；未运行后端全量Pytest、真实飞书/TOS或所有业务闭环 |
+
+首次完整验证暴露的失败及处理均保留证据：
+
+- Smoke旧断言要求内容区纯色；新设计为透明内容区叠加装饰渐变。`ef39b46`改为验证透明层、外壳纯色回退和不可交互装饰层，全部导航/退出断言保留，完整78项复测通过。
+- Attendance测试按完整对象比较菜单，新增装饰图标导致失败；`bc7e397`精确比较业务`key/label`列表，原权限和面包屑断言保留。
+- Subproject预填测试在完整运行时仍处于加载态，孤立运行通过；同一提交通过受控继承响应和异步`act`显式验证加载到预填，不增加超时/重试，不修改生产逻辑。两文件52项及随后完整1025项通过。
+
+最终完整Vitest耗时364.40秒。现有JSDOM修饰键导航提示和835.10kB主chunk警告保留，不是远端CI通过声明。日志在本地`scratch/nexerp-rollout/{frontend-confirmed,smoke-confirmed,preview-confirmed}.log`。
+
+主任务在内置浏览器确认人员主库与试标列表实际加载，并保留试标预览页。当前预览由独立隐藏后台进程运行，PID36956，日志为`scratch/nexerp-rollout/preview.{stdout,stderr}.log`；仍只监听127.0.0.1:4186。此前子任务会话进程随会话结束退出，因此已替换为独立进程并重跑全部35项预览检查。原4175/8080进程未重启；两个带本任务标签的临时PostgreSQL/Redis容器及其测试数据已清理，业务数据库未动。
+
+### 本次执行取舍
+
+1. 沿用用户已确认方向直接推广，不再重复设计审批；后续视觉意见可能需要局部返工。
+2. 继续隔离分支，不吸收主目录同期改动；以后合并时仍需检查集成差异。
+3. 预览覆盖所有主导航和代表性详情，不模拟完整后端；未支持的深层状态仍需真实环境验收。
+4. 首轮全量失败后追加一次完整前端复测，确保最终有全绿证据；代价是增加一轮测试耗时。
