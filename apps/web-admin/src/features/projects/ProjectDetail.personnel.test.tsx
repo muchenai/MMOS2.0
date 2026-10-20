@@ -24,7 +24,7 @@ beforeEach(() => {
     return ok(current);
   });
 });
-const detail = (capabilities = caps) => <ConfigProvider theme={{ token: { motion: false } }}><AppProviders><ProjectDetail id={25} manageAll={false} navigate={vi.fn()} capabilities={capabilities} /></AppProviders></ConfigProvider>;
+const detail = (capabilities = caps, section: "overview" | "signing" = "overview") => <ConfigProvider theme={{ token: { motion: false } }}><AppProviders><ProjectDetail id={25} manageAll={false} navigate={vi.fn()} capabilities={capabilities} section={section} /></AppProviders></ConfigProvider>;
 async function peopleTab() { fireEvent.click(await screen.findByRole("tab", { name: "项目人员" })); }
 async function choose(label: string, option: string) {
   fireEvent.mouseDown(screen.getByRole("combobox", { name: label }));
@@ -91,6 +91,19 @@ it("closes an open personnel form when the current operation is revoked", async 
   view.rerender(detail({ ...caps, operations: { "annotation.view_project": true } }));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(patch).not.toHaveBeenCalled();
+});
+
+it.each(["save", "conflict"])("keeps the selected personnel tab after %s from the signing deep link", async action => {
+  if (action === "conflict") patch.mockResolvedValue({ error: { detail: "项目版本冲突" }, response: new Response(null, { status: 409 }) });
+  render(detail(caps, "signing"));
+  expect(await screen.findByRole("tab", { name: "客户标识与签单" })).toHaveAttribute("aria-selected", "true");
+  await peopleTab();
+  fireEvent.click(await screen.findByRole("button", { name: "配置项目人员" }));
+  await choose("PA", "人员甲 · E077");
+  fireEvent.click(screen.getByRole("button", { name: "保存人员配置" }));
+  if (action === "conflict") fireEvent.click(await screen.findByRole("button", { name: "重新加载项目" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(await screen.findByRole("tab", { name: "项目人员" })).toHaveAttribute("aria-selected", "true");
 });
 
 it("locks repeated saves while a personnel update is pending", async () => {

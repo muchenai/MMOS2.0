@@ -18,7 +18,8 @@ function ConfigurationPage() {
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   const config = state.data.find(row => row.sync_config_id === selected) ?? state.data[0];
   return <div className="project-group-settings">
-    <h1 id="page-title" tabIndex={-1}>项目建群配置</h1>
+    <h1 id="page-title" tabIndex={-1}>项目配置</h1>
+    <h2>自动建群设置</h2>
     <p className="group-note">审核立项通过后，按提交时冻结的项目人员、CEO 与 PMO 部门成员创建飞书项目群。</p>
     {config ? <>
       <Form layout="vertical"><Form.Item label="已验证的公司与租户"><Select aria-label="已验证的公司与租户" value={config.sync_config_id} onChange={setSelected} options={state.data.map(row => ({ value: row.sync_config_id, label: `${row.company_name} / ${row.tenant_name}` }))} /></Form.Item></Form>
