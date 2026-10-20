@@ -40,6 +40,7 @@ class GroupConfigurationOptions(Schema):
 
 
 class ProjectGroupResult(Schema):
+    excluded_member_count: int = 0
     request_id: str | None
     state: Literal["PENDING", "RUNNING", "SUCCEEDED", "FAILED", "UNKNOWN"] | None
     group_name: str

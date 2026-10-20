@@ -10,6 +10,7 @@ import { enumLabel } from "../../shared/presentation/enumPresentation";
 import { CodeValue, DateTimeValue } from "../../shared/presentation/DataValue";
 import { RequirementTableLoading } from "./RequirementListLoading";
 import { requirementSections } from "./requirementSections";
+import { PmoApplicationPicker } from "./PmoApplicationPicker";
 
 export function RequirementsList({
   navigate,
@@ -19,6 +20,7 @@ export function RequirementsList({
   canClaim = readOnly,
   fixedStatus,
   canViewApplications = true,
+  canPmoInitiate = false,
 }: {
   navigate: (path: string) => void;
   readOnly?: boolean;
@@ -27,8 +29,10 @@ export function RequirementsList({
   canClaim?: boolean;
   fixedStatus?: RequirementQuery["status"];
   canViewApplications?: boolean;
+  canPmoInitiate?: boolean;
 }) {
   const [search, setSearch] = useState("");
+  const [pmoRequirement, setPmoRequirement] = useState<Schema["PmoRequirementPage"]["items"][number]>();
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState<"ALL" | NonNullable<RequirementQuery["status"]>>("ALL");
   const claimMutation = useMutation();
@@ -144,13 +148,15 @@ export function RequirementsList({
               width: 190,
               render: (value: string | null | undefined) => <DateTimeValue value={value} />,
             },
-            ...(canClaim
+            ...(canClaim || canPmoInitiate
               ? [
                   {
                     title: "操作",
                     key: "actions",
                     render: (_: unknown, row: Schema["RequirementListItem"]) =>
-                      row.can_claim ? (
+                      canPmoInitiate && row.status === "AVAILABLE" ? (
+                        <Button onClick={() => setPmoRequirement({ id: row.id, version: row.version, label: row.name })}>发起立项申请</Button>
+                      ) : row.can_claim && !canPmoInitiate ? (
                         <Button
                           loading={claimMutation.pending}
                           onClick={() =>
@@ -165,7 +171,7 @@ export function RequirementsList({
                             )
                           }
                         >
-                          承接需求
+                          发起立项申请
                         </Button>
                       ) : null,
                   },
@@ -177,6 +183,7 @@ export function RequirementsList({
       {claimMutation.error && (
         <Alert type="error" title={claimMutation.error.message} />
       )}
+      {canPmoInitiate && pmoRequirement && <PmoApplicationPicker requirement={pmoRequirement} navigate={navigate} onClose={() => { setPmoRequirement(undefined); state.reload(); }} />}
     </CommercialWorkbench>
   );
 }

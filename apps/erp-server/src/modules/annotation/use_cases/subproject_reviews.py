@@ -48,7 +48,12 @@ from .applications import (
     require_application_operation,
 )
 from .creation import next_code, valid_pm
-from .pmo_initiation import require_pmo_initiator, require_subproject_assignment_scope, selected_pm
+from .pmo_initiation import (
+    pmo_initiation_allowed,
+    require_pmo_initiator,
+    require_subproject_assignment_scope,
+    selected_pm,
+)
 from .project_group_events import capture_group_submission, event_snapshot, queue_group_event
 from .project_names import project_name_write, validate_project_name
 
@@ -113,7 +118,7 @@ def _quote(row):
 def _business_valid(row):
     # Frozen labels remain unchanged; current validity is independently checked.
     parent = parent_for_inheritance(row.parent_id, lock=True)
-    if row.details.get("initiation_entry") == "PMO":
+    if row.details.get("initiation_entry") == "PMO" or pmo_initiation_allowed(row.actor):
         require_pmo_initiator(row.actor)
         selected_pm(row.responsible_pm_id)
     elif active_person_id(row.actor) != row.responsible_pm_id:
@@ -131,7 +136,7 @@ def _business_valid(row):
 @transaction.atomic
 def submit_subproject_application(actor, application_id, data):
     row = _locked(actor, application_id)
-    if row.details.get("initiation_entry") == "PMO":
+    if row.details.get("initiation_entry") == "PMO" or pmo_initiation_allowed(actor):
         raise HttpError(409, "PMO 发起的申请请使用确认立项")
     creator = subproject_creator(actor)
     if row.actor_id != actor.pk or row.responsible_pm_id != creator.pk:
@@ -331,7 +336,7 @@ def direct_initiate_subproject_application(actor, application_id, data):
     row = _locked(actor, application_id)
     require_pmo_initiator(actor)
     subproject_creator(actor)
-    if row.actor_id != actor.pk or row.details.get("initiation_entry") != "PMO":
+    if row.actor_id != actor.pk:
         raise PermissionDenied
     require_subproject_assignment_scope(actor, row.responsible_pm_id)
     require_application_operation(actor, row, "direct_create_project")
@@ -339,7 +344,7 @@ def direct_initiate_subproject_application(actor, application_id, data):
     replay, fingerprint = _command(actor, row, payload, "DIRECT")
     if replay:
         return _application_result(row, actor)
-    _version(row, payload, {"EDITING", "RETURNED", "WITHDRAWN"})
+    _version(row, payload, {"EDITING", "RETURNED", "WITHDRAWN", "SUBMITTED"})
     parent, customer = _business_valid(row)
     preview = inheritance(parent)
     if parent.version != row.parent_version or preview[
@@ -348,6 +353,9 @@ def direct_initiate_subproject_application(actor, application_id, data):
         raise HttpError(409, "主项目资料已更新，请重新保存继承预览")
     row.quotation = _quote(row)
     at = timezone.now()
+    approvals.finish_project_task(
+        application_id=row.pk, actor_id=actor.pk, status="CANCELLED", at=at
+    )
     project, quote, event = _create(actor, row, customer, at, direct=True)
     row.status = "APPROVED"
     row.version += 1

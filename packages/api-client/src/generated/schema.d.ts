@@ -7788,6 +7788,11 @@ export interface components {
         ProjectGroupResult: {
             /** Chat Id */
             chat_id: string;
+            /**
+             * Excluded Member Count
+             * @default 0
+             */
+            excluded_member_count: number;
             /** Group Name */
             group_name: string;
             /** Member Count */
@@ -7973,6 +7978,13 @@ export interface components {
             pm_name: string;
             /** Project Code */
             project_code: string;
+            /**
+             * Project Group Chat Id
+             * @default
+             */
+            project_group_chat_id: string;
+            /** Project Group State */
+            project_group_state?: string | null;
             /** Project Id */
             project_id: number;
             /** Project Name */
@@ -8003,6 +8015,8 @@ export interface components {
             receipt_status: string;
             /** Remarks */
             remarks: string;
+            /** Requirement Code */
+            requirement_code?: string | null;
             /** Requirement Id */
             requirement_id: number | null;
             /** Requirement Name */

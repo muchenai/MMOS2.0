@@ -624,7 +624,7 @@ def test_direct_conversion_creates_once_without_fake_review():
     assert Project.objects.count() == 1
 
 
-def test_other_department_pmo_can_review_but_cannot_direct():
+def test_reviewer_without_current_assignment_cannot_direct():
     from modules.iam.services import project_reviewer_eligible
 
     pmo, pm, application_id, submitted = _submitted_application()

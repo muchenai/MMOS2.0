@@ -1,3 +1,5 @@
+import { approvalSection } from '../features/hr/approvalSections';
+
 export function normalizePath(path: string): string {
   if (path === "/login") return "/";
   const normalized = path.replace(/\/$/, "") || "/";
@@ -5,6 +7,8 @@ export function normalizePath(path: string): string {
 }
 
 export function activeNavigationKey(path: string): string {
+  const section = approvalSection(path);
+  if (section) return section.path;
   if (/^\/(outputs|attendance|output-attendance)(?:\/|$)/.test(path)) return "/output-attendance";
   for (const prefix of ['/people', '/hr-approvals', '/personnel-changes']) if (path.startsWith(`${prefix}/`)) return prefix;
   if (/^\/projects(?:\/|$)/.test(path)) return "/projects";

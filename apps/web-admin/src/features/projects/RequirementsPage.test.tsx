@@ -53,6 +53,30 @@ beforeEach(() => {
   });
 });
 
+it.each(["/requirements/available", "/requirements/2"])("routes PMO initiation through the assigned-PM flow from %s", async path => {
+  const navigate = vi.fn();
+  const available = { ...requirementFixture, ...rows[1], can_claim: false };
+  get.mockImplementation((url: string) => Promise.resolve({ data: url.endsWith("/pm-options")
+    ? { count: 1, items: [{ id: 42, label: "负责PM · E42" }] }
+    : url.endsWith("/requirements") ? { count: 1, items: [available] } : available, response: new Response() }));
+  post.mockResolvedValue({ data: { id: 91 }, response: new Response() });
+  render(<BusinessPages path={path} navigate={navigate} userId={8} capabilities={{ ...legacyCapabilities,
+    permissions_mode: "GRANULAR", operations: { "annotation.view_all_requirements": true, "annotation.assign_application_pm": true },
+  }} />);
+  fireEvent.click(await screen.findByRole("button", { name: "发起立项申请" }));
+  const dialog = await screen.findByRole("dialog", { name: "发起立项申请" });
+  expect(within(dialog).getByText("可承接需求")).toBeInTheDocument();
+  expect(within(dialog).queryByRole("searchbox")).not.toBeInTheDocument();
+  expect(within(dialog).getByRole("button", { name: "创建草稿并填写" })).toBeDisabled();
+  fireEvent.mouseDown(within(dialog).getByRole("combobox", { name: "项目 PM" }));
+  fireEvent.click(await screen.findByText("负责PM · E42"));
+  fireEvent.click(within(dialog).getByRole("button", { name: "创建草稿并填写" }));
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith("/applications/91"));
+  expect(post).toHaveBeenCalledExactlyOnceWith("/api/v1/annotation-projects/applications/pmo", expect.objectContaining({
+    body: { requirement_id: 2, version: 1, pm_id: 42, idempotency_key: expect.any(String) },
+  }));
+});
+
 it.each([
   ["available", "可承接", "AVAILABLE"],
   ["applying", "承接中", "CLAIMING"],

@@ -27,6 +27,7 @@ def test_child_project_quote_history_and_overview_are_readable(review_fixture):
     detail = services.project_detail(actor, project_id)
     assert detail["project_type"] == "SUBPROJECT"
     assert detail["requirement_id"] is None and detail["requirement_name"] == ""
+    assert detail["requirement_code"] is None
     assert detail["can_view_trial"] is False
     assert detail["non_applicable_stages"] == ["REQUIREMENT", "TRIAL", "QUOTATION_REVIEW"]
     assert services.project_history(actor, project_id)["application"]["id"] == result["id"]

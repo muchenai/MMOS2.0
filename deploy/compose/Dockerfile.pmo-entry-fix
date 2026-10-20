@@ -1,0 +1,4 @@
+# Build context: apps/erp-server/src/modules/annotation/use_cases
+FROM mmos-public-backend:20261019-requirement-pricing
+
+COPY applications.py /app/src/modules/annotation/use_cases/applications.py

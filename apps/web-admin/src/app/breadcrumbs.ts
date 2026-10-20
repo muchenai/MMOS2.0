@@ -2,6 +2,7 @@ import type { AppBreadcrumbItem, NavigationItem } from "@mmos/ui";
 import { projectStages } from "../features/projects/projectStages";
 import { normalizePath } from "./router";
 import { requirementSection } from "../features/projects/requirementSections";
+import { approvalSection } from '../features/hr/approvalSections';
 
 const detailLabels: Record<string, string> = {
   projects: "项目详情", requirements: "需求详情", applications: "立项申请详情",
@@ -17,13 +18,17 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
   ]);
   const collect = (items: NavigationItem[]) => {
     for (const item of items) {
-      if (item.key.startsWith("/") && !item.children) labels.set(item.key, item.label);
+      if (item.key.startsWith("/") && (!item.children || item.key === '/hr-approvals')) labels.set(item.key, item.label);
       if (item.children) collect(item.children);
     }
   };
   collect(navigation);
   const currentPath = normalizePath(path);
   const currentLabel = labels.get(currentPath);
+  const approvalPage = approvalSection(currentPath);
+  if (currentPath !== '/hr-approvals' && approvalPage && labels.has('/hr-approvals')) {
+    return [root, { label: '人事审批', href: '/hr-approvals' }, { label: approvalPage.label }];
+  }
   if (labels.has("/output-attendance")) {
     const parent: AppBreadcrumbItem = { label: "产出出勤", href: "/output-attendance" };
     if (currentPath === "/outputs") return [root, parent, { label: "产出收集" }];

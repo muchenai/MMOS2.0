@@ -6,6 +6,7 @@ import { canViewRequirements, hasBusinessAccess } from "./permissions";
 import { projectStages } from "./projectStages";
 import { RequirementsListLoading } from "./RequirementListLoading";
 import { requirementSection } from "./requirementSections";
+import { approvalSection } from '../hr/approvalSections';
 import { canReadApprovals, canReadChanges, canReadPersonDetail } from '../hr/permissions';
 
 const ProjectList = lazy(() => import("./ProjectList").then((module) => ({ default: module.ProjectList })));
@@ -13,7 +14,7 @@ const ProjectDetail = lazy(() => import("./ProjectDetail").then((module) => ({ d
 const ProjectCreate = lazy(() => import("./ProjectForms").then((module) => ({ default: module.ProjectCreate })));
 const MasterDataPage = lazy(() => import("./MasterDataPage").then((module) => ({ default: module.MasterDataPage })));
 const PersonDetailPage = lazy(() => import('../hr/PersonDetailPage').then(module => ({ default: module.PersonDetailPage })));
-const ApprovalListPage = lazy(() => import('../hr/ApprovalListPage').then(module => ({ default: module.ApprovalListPage })));
+const ApprovalSectionPage = lazy(() => import('../hr/ApprovalSectionPage').then(module => ({ default: module.ApprovalSectionPage })));
 const ApprovalDetailPage = lazy(() => import('../hr/ApprovalDetailPage').then(module => ({ default: module.ApprovalDetailPage })));
 const PersonnelChangesPage = lazy(() => import('../hr/PersonnelChangesPage').then(module => ({ default: module.PersonnelChangesPage })));
 const PersonnelChangeDetailPage = lazy(() => import('../hr/PersonnelChangeDetailPage').then(module => ({ default: module.PersonnelChangeDetailPage })));
@@ -59,7 +60,8 @@ function BusinessRoute({
   const person = /^\/people\/(\d+)$/.exec(path);
   if (person && canReadPersonDetail(capabilities)) return <PersonDetailPage key={path} id={Number(person[1])} capabilities={capabilities} navigate={navigate} />;
   if (canReadApprovals(capabilities)) {
-    if (path === '/hr-approvals') return <ApprovalListPage navigate={navigate} />;
+    const section = approvalSection(path);
+    if (section) return <ApprovalSectionPage key={section.path} section={section} navigate={navigate} />;
     const approval = /^\/hr-approvals\/([^/]+)$/.exec(path);
     if (approval) {
       let instanceCode: string;
@@ -87,6 +89,7 @@ function BusinessRoute({
         readOnly={!can("annotation.view_all_requirements")}
         canCreate={can("annotation.create_requirement")}
         canClaim={can("annotation.claim_requirement")}
+        canPmoInitiate={capabilities.operations?.["annotation.assign_application_pm"] === true}
         title="需求列表"
         fixedStatus={section.status}
         canViewApplications={can("annotation.view_application")}
@@ -122,6 +125,7 @@ function BusinessRoute({
         navigate={navigate}
         readOnly={!can("annotation.view_all_requirements")}
         canClaim={can("annotation.claim_requirement")}
+        canPmoInitiate={capabilities.operations?.["annotation.assign_application_pm"] === true}
       />
     );
   if (path === "/projects" && can("annotation.view_project"))

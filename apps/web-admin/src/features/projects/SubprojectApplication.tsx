@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Button, Descriptions, Form, Input, Modal, Select, Space, Table, Typography } from "antd";
+import { Alert, Button, Descriptions, Form, Input, Modal, Popconfirm, Select, Space, Table, Typography } from "antd";
 import { ObjectDetailPage } from "@mmos/ui";
 import { ApiError, api, type Schema, type OptionKind, type Query } from "./api";
 import { useMutation, useResource } from "./useResource";
@@ -28,7 +28,7 @@ export function SubprojectCreate({ parentId, navigate, pmo = false }: { parentId
   const authority = useResource(useCallback((signal: AbortSignal) => api.capabilities(signal), []), { refreshOnPermissionsChanged: true });
   if (!authority.data) return <ResourceState error={authority.error} reload={authority.reload} />;
   if (!authority.data.operations?.["annotation.create_subproject"] || (pmo && !authority.data.operations?.["annotation.assign_application_pm"])) return <Alert type="error" title="当前无权发起子项目立项" />;
-  return <SubprojectApplication parentId={parentId} navigate={navigate} deny={authority.deny} pmo={pmo} />;
+  return <SubprojectApplication parentId={parentId} navigate={navigate} deny={authority.deny} pmo={authority.data.operations?.["annotation.assign_application_pm"] === true} />;
 }
 
 export function SubprojectApplication({ application, parentId, navigate, reload, deny, pmo = false }: { application?: Application; parentId?: number; navigate: (path: string) => void; reload?: () => void; deny: (error: Error) => void; pmo?: boolean }) {
@@ -45,7 +45,7 @@ export function SubprojectApplication({ application, parentId, navigate, reload,
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   const fixed = application?.entry_source === "PROJECT_DETAIL" || parentId !== undefined;
   const editable = current ? current.can_edit : true;
-  const pmoEntry = current ? current.initiation_entry === "PMO" : pmo;
+  const pmoEntry = current ? current.initiation_entry === "PMO" || current.can_assign_pm || current.can_direct_initiate || current.can_convert_to_direct : pmo;
   const canAssignPm = editable && (current ? current.can_assign_pm : pmo);
   const parentState = useResource(useCallback((signal: AbortSignal) => parent && editable ? api.subprojectInheritance(parent, signal) : Promise.resolve(undefined), [parent, editable]), { refreshOnPermissionsChanged: true });
   const loadParents = useCallback(async (_kind: OptionKind, query: Query, signal: AbortSignal) => {
@@ -92,6 +92,7 @@ export function SubprojectApplication({ application, parentId, navigate, reload,
     {editable && <Button disabled={mutation.pending || !displayed || Boolean(stale) || parentState.loading} loading={mutation.pending} onClick={() => void mutation.run(save, changed)}>保存草稿</Button>}
     {current && editable && !current.can_submit && !current.can_direct_initiate && <Button type="primary" disabled={mutation.pending || !displayed || Boolean(stale) || parentState.loading} loading={mutation.pending} onClick={() => void form.validateFields().then(() => mutation.run(save, changed)).catch(() => undefined)}>保存并继续</Button>}
     {((pmoEntry && current?.can_direct_initiate) || (!pmoEntry && current?.can_submit)) && <Button type="primary" disabled={mutation.pending || !displayed || Boolean(stale) || parentState.loading} loading={mutation.pending} onClick={submit}>{pmoEntry ? "确认立项及报价" : "提交审核"}</Button>}
+    {current?.can_convert_to_direct && <Popconfirm title="转为直接立项？" description="将取消原审核待办，按当前负责 PM、资料与报价直接创建子项目。" okText="确认转换" cancelText="取消" onConfirm={() => { const payload = { version: current.version }; return mutation.run(() => api.directInitiateSubproject(current.id, { ...payload, idempotency_key: keyFor("direct", { id: current.id, ...payload }) }), changed); }}><Button type="primary" loading={mutation.pending}>转为直接立项</Button></Popconfirm>}
     {current?.can_withdraw && <Button danger disabled={mutation.pending} onClick={() => { setReason(""); setWithdrawOpen(true); }}>撤回申请</Button>}
     {current?.todo_id && <Button onClick={() => navigate(`/todos/${current.todo_id}`)}>查看审核待办</Button>}
     {current?.project_id && <Button type="primary" onClick={() => navigate(`/projects/${current.project_id}`)}>查看项目</Button>}

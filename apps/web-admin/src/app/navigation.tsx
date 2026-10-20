@@ -4,6 +4,7 @@ import { canViewRequirements, hasBusinessAccess } from "../features/projects/per
 import { activeNavigationKey } from "./router";
 import { canReadApprovals, canReadChanges } from '../features/hr/permissions';
 import { outputAttendanceAccess } from "../features/output-attendance/access";
+import { approvalSections } from '../features/hr/approvalSections';
 
 export interface NavigationContext {
   capabilities: Capabilities;
@@ -52,7 +53,7 @@ export function buildNavigation({
   if (can("hr.view_people")) {
     hrItems.push({ key: "/people", label: "人员主库" });
   }
-  if (canReadApprovals(capabilities)) hrItems.push({ key: '/hr-approvals', label: '人事审批' });
+  if (canReadApprovals(capabilities)) hrItems.push({ key: '/hr-approvals', label: '人事审批', children: approvalSections.map(section => ({ key: section.path, label: section.label })) });
   if (canReadChanges(capabilities)) hrItems.push({ key: '/personnel-changes', label: '人事异动' });
   if (can("organization.view_departments") || can("organization.view_positions")) organizationItems.push({ key: "/organization", label: "组织与职位维护" });
   if (can('integration.view_sync')) hrItems.push({ key: "/directory-sync", label: "飞书同步中心" });

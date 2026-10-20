@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, App, Button, Empty, Form, Select, Space, Switch } from 'antd';
 import { PageState } from '@mmos/ui';
+import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
 import { ApiError, type Capabilities, type Schema } from '../projects/api';
 import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
 import { ResourceState } from '../projects/ResourceState';
@@ -51,7 +52,7 @@ function ConfigurationEditor({ config, onSaved, onDenied }: { config: GroupConfi
       if (!active.current) return;
       const body = { version: config.version, enabled: values.enabled, ceo_person_id: values.ceo_person_id ?? null, pmo_department_id: values.pmo_department_id ?? null };
       const payload = JSON.stringify(body);
-      if (replay.current?.payload !== payload) replay.current = { payload, key: crypto.randomUUID() };
+      if (replay.current?.payload !== payload) replay.current = { payload, key: createIdempotencyKey() };
       await groupApi.save(config.sync_config_id, { ...body, idempotency_key: replay.current.key });
       if (active.current) { void message.success('配置已保存'); onSaved(); }
     } catch (cause) {

@@ -1,0 +1,5 @@
+# Build context: scratch/project-source-requirement-20261019/backend
+FROM mmos-public-backend:20261019-project-group-status
+COPY schemas.py /app/src/modules/annotation/schemas.py
+COPY access.py /app/src/modules/annotation/use_cases/access.py
+RUN python -m compileall -q /app/src/modules/annotation/schemas.py /app/src/modules/annotation/use_cases/access.py

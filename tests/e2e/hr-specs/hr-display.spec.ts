@@ -45,7 +45,26 @@ test('HR pages read real scoped HTTP, preserve observed facts and reject direct 
   await expect(page.getByRole('heading', { name: '人员详情', exact: true })).toBeVisible();
 
   await page.goto('/hr-approvals');
-  await expect(page.getByRole('heading', { name: '人事审批', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '入职审批', exact: true })).toBeVisible();
+  for (const name of ['入职', '转正', '调岗', '离职']) await expect(page.getByRole('menuitem', { name, exact: true })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: '入职', exact: true })).toHaveClass(/ant-menu-item-selected/);
+  await expect(page.getByRole('tab')).toHaveCount(0);
+  await expect(page.getByText('暂无入职审批', { exact: true })).toBeVisible();
+  await page.getByRole('menuitem', { name: '转正', exact: true }).click();
+  await expect(page).toHaveURL(/\/hr-approvals\/probation$/);
+  await expect(page.getByLabel('仅观察数量')).toContainText('0');
+  await page.getByRole('menuitem', { name: '调岗', exact: true }).click();
+  await expect(page).toHaveURL(/\/hr-approvals\/transfer$/);
+  await expect(page.getByLabel('仅观察数量')).toContainText('0');
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: '转正审批', exact: true })).toBeVisible();
+  await page.goForward();
+  await expect(page.getByRole('heading', { name: '调岗审批', exact: true })).toBeVisible();
+  await page.getByRole('menuitem', { name: '离职', exact: true }).click();
+  await expect(page).toHaveURL(/\/hr-approvals\/resignation$/);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: '离职审批', exact: true })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: '离职', exact: true })).toHaveClass(/ant-menu-item-selected/);
   await expect(page.getByLabel('仅观察数量')).toContainText('3');
   await expect(page.getByLabel('待审批数量')).toContainText('2');
   await expect(page.getByRole('cell', { name: 'HR-SAME-DEPT-APPROVAL', exact: true })).toBeVisible();
@@ -78,6 +97,9 @@ test('HR pages read real scoped HTTP, preserve observed facts and reject direct 
   await expect(page.getByText('仅观察未产生人事业务变更。', { exact: true })).toBeVisible();
   await page.screenshot({ path: '../../scratch/hr-display/approval-mobile.png', fullPage: true });
   await expect.poll(async () => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.getByRole('button', { name: '返回审批列表', exact: true }).click();
+  await expect(page).toHaveURL(/\/hr-approvals\/resignation$/);
+  await expect(page.getByRole('heading', { name: '离职审批', exact: true })).toBeVisible();
   await page.goto('/personnel-changes');
   await expect(page.getByRole('heading', { name: '人事异动', exact: true })).toBeVisible();
   await expect(page.getByText('同部门关联隔离人员', { exact: true })).toBeVisible();

@@ -20,6 +20,39 @@ def explicit_apps(settings):
     )
 
 
+@pytest.mark.parametrize("kind", ["complete", "missing", "duplicate", "unknown", "missing_status"])
+def test_member_status_batch_requires_complete_typed_response(kind):
+    def transport(request):
+        if request.url.path.endswith("/internal"):
+            return httpx.Response(200, json={"code": 0, "tenant_access_token": "fake"})
+        assert request.method == "GET"
+        assert request.url.path == "/open-apis/contact/v3/users/batch"
+        assert request.url.params.get_list("user_ids") == ["ou_a", "ou_b"]
+        items = [
+            {"open_id": "ou_a", "status": {"is_frozen": False, "is_resigned": False}},
+            {"open_id": "ou_b", "status": {"is_frozen": True, "is_resigned": True}},
+        ]
+        if kind == "missing":
+            items.pop()
+        elif kind == "duplicate":
+            items[1] = items[0]
+        elif kind == "unknown":
+            items[1]["open_id"] = "ou_other"
+        elif kind == "missing_status":
+            items[1]["status"] = {}
+        return httpx.Response(200, json={"code": 0, "data": {"items": items}})
+
+    client = FeishuProjectGroupClient(httpx.MockTransport(transport))
+    if kind == "complete":
+        assert client.member_statuses(["ou_a", "ou_b"])["ou_b"] == {
+            "is_frozen": True,
+            "is_resigned": True,
+        }
+    else:
+        with pytest.raises(GroupClientError):
+            client.member_statuses(["ou_a", "ou_b"])
+
+
 def test_wire_protocol_uses_stable_uuid_bot_owner_complete_untruncated_name(settings):
     request_id, name = str(uuid4()), "完整客户" * 25 + " · 主项目 · CODE"
     calls = []

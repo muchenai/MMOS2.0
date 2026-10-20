@@ -74,6 +74,43 @@ class FeishuProjectGroupClient:
         }
 
     @sensitive_variables()
+    def member_statuses(self, open_ids):
+        """Read one complete batch; never infer active status from missing users/fields."""
+        if not 1 <= len(open_ids) <= 50 or len(set(open_ids)) != len(open_ids):
+            raise GroupClientError("member_status_unavailable")
+        if not all(_identifier(value) for value in open_ids):
+            raise GroupClientError("member_status_unavailable")
+        try:
+            with httpx.Client(
+                timeout=10, follow_redirects=False, transport=self.transport
+            ) as client:
+                body = self._json(
+                    client,
+                    "GET",
+                    "https://open.feishu.cn/open-apis/contact/v3/users/batch",
+                    headers=self._headers(client),
+                    params=[("user_id_type", "open_id"), *[("user_ids", oid) for oid in open_ids]],
+                )
+        except GroupClientError:
+            raise GroupClientError("member_status_unavailable") from None
+        data = body.get("data")
+        items = data.get("items") if isinstance(data, dict) else None
+        if not isinstance(items, list):
+            raise GroupClientError("member_status_unavailable")
+        result = {}
+        for item in items:
+            oid = item.get("open_id") if isinstance(item, dict) else None
+            status = item.get("status") if isinstance(item, dict) else None
+            if oid not in open_ids or oid in result or not isinstance(status, dict):
+                raise GroupClientError("member_status_unavailable")
+            if any(type(status.get(key)) is not bool for key in ("is_frozen", "is_resigned")):
+                raise GroupClientError("member_status_unavailable")
+            result[oid] = {key: status[key] for key in ("is_frozen", "is_resigned")}
+        if set(result) != set(open_ids):
+            raise GroupClientError("member_status_unavailable")
+        return result
+
+    @sensitive_variables()
     def create(self, *, request_id, name, open_ids):
         if (
             not isinstance(name, str)

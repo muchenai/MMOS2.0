@@ -98,6 +98,16 @@ it("PMO can open the current source requirement rather than a historical snapsho
   expect(navigate).toHaveBeenLastCalledWith("/requirements/9");
 });
 
+it.each(["REQ-2026-001", "7687542852665999370", null])("shows the source requirement business ID %s in basic information without another request", async requirementCode => {
+  get.mockImplementation(async (path: string) => ({ data: path.endsWith("/personnel") ? [] : path.endsWith("/history") ? { application: null, operations: [], statuses: [] } : { ...project, requirement_code: requirementCode }, response: new Response() }));
+  render(<ProjectDetail id={42} manageAll={false} navigate={vi.fn()} />);
+  await screen.findByRole("heading", { name: "真实语音项目" });
+  const basic = screen.getByRole("region", { name: "基本信息" });
+  const requirement = within(basic).getByText("需求 ID").closest("div")!;
+  expect(within(requirement).getByText(requirementCode ?? "—")).toBeVisible();
+  expect(get.mock.calls.some(([path]) => path.includes("/requirements/"))).toBe(false);
+});
+
 it("places project identity and compact state nodes inside the summary before categories", async () => {
   render(<ProjectDetail id={42} manageAll={false} navigate={vi.fn()} />);
   const stages = await screen.findByRole("navigation", { name: "项目状态节点" });

@@ -12868,6 +12868,11 @@
             "title": "Chat Id",
             "type": "string"
           },
+          "excluded_member_count": {
+            "default": 0,
+            "title": "Excluded Member Count",
+            "type": "integer"
+          },
           "group_name": {
             "title": "Group Name",
             "type": "string"
@@ -13270,6 +13275,22 @@
             "title": "Project Code",
             "type": "string"
           },
+          "project_group_chat_id": {
+            "default": "",
+            "title": "Project Group Chat Id",
+            "type": "string"
+          },
+          "project_group_state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Group State"
+          },
           "project_id": {
             "title": "Project Id",
             "type": "integer"
@@ -13319,6 +13340,17 @@
           "remarks": {
             "title": "Remarks",
             "type": "string"
+          },
+          "requirement_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requirement Code"
           },
           "requirement_id": {
             "anyOf": [

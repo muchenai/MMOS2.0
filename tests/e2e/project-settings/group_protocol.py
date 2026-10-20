@@ -54,6 +54,11 @@ def respond(request):
         return httpx.Response(
             200, json={"code": 0, "tenant_access_token": "synthetic-group-token"}
         )
+    if endpoint == "/open-apis/contact/v3/users/batch" and request.method == "GET":
+        ids = request.url.params.get_list("user_ids")
+        if not ids or not set(ids) <= set(payload["allowed_members"]):
+            raise RuntimeError("Non-whitelisted member status read")
+        return httpx.Response(200, json={"code": 0, "data": {"items": [{"open_id": oid, "status": {"is_frozen": False, "is_resigned": False}} for oid in ids]}})
     prefix = "/open-apis/im/v1/chats"
     if endpoint == prefix and request.method == "POST":
         body = json.loads(request.content)

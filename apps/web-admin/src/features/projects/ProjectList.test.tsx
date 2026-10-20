@@ -8,6 +8,17 @@ vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get } }));
 
 beforeEach(() => { get.mockReset(); localStorage.clear(); });
 
+it("opens only verified project groups from the master list", async () => {
+  get.mockResolvedValue({ data: { count: 2, items: [
+    { ...projectFixture, project_id: 1, project_code: "GROUP-1", project_name: "已建群项目", project_group_state: "SUCCEEDED", project_group_chat_id: "oc_verified" },
+    { ...projectFixture, project_id: 2, project_code: "GROUP-2", project_name: "待核实项目", project_group_state: "UNKNOWN", project_group_chat_id: "oc_unverified" },
+  ] }, response: new Response() });
+  render(<ProjectList manageAll navigate={vi.fn()} userId={7} />);
+  const row = await screen.findByRole("row", { name: /GROUP-1/ });
+  expect(within(row).getByRole("link", { name: "打开项目群" })).toHaveAttribute("href", "https://applink.feishu.cn/client/chat/open?openChatId=oc_verified");
+  expect(within(screen.getByRole("row", { name: /GROUP-2/ })).queryByRole("link", { name: "打开项目群" })).not.toBeInTheDocument();
+});
+
 it("keeps completed trial and quotation green after a project starts operating", async () => {
   get.mockResolvedValue({ data: { count: 1, items: [{
     project_id: 8, project_code: "PRJ-008", project_name: "进行中的项目", status: "OPERATING",
@@ -70,7 +81,7 @@ it("shows the requested project master columns, current phase and sticky identif
 
   expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
     "项目编号", "项目名称", "客户", "PM", "任务类型", "项目状态", "签单情况", "密级",
-    "风险等级", "起始日期", "结束日期", "项目阶段", "验收进度", "开票进度", "回款进度", "逾期未收（元）",
+    "风险等级", "起始日期", "结束日期", "项目阶段", "验收进度", "开票进度", "回款进度", "逾期未收（元）", "项目群",
   ]);
   expect(screen.getByRole("columnheader", { name: "项目编号" })).toHaveClass("ant-table-cell-fix-start");
   expect(screen.getByRole("columnheader", { name: "项目名称" })).toHaveClass("ant-table-cell-fix-start");

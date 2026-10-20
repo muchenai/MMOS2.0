@@ -143,7 +143,7 @@ def _application_result(
     own = application.actor_id == actor.pk
     child = application.project_type == "SUBPROJECT"
     pmo_entry = application.details.get("initiation_entry") == "PMO"
-    pmo_allowed = pmo_initiation_allowed(actor, authorization=authorization) if pmo_entry else False
+    pmo_allowed = pmo_initiation_allowed(actor, authorization=authorization)
     editable = own and (
         application.status in {"EDITING", "RETURNED"} or child and application.status == "WITHDRAWN"
     )
@@ -152,8 +152,8 @@ def _application_result(
             editable
             and (
                 pmo_allowed
-                if pmo_entry
-                else authorization.person_id == application.responsible_pm_id
+                or not pmo_entry
+                and authorization.person_id == application.responsible_pm_id
             )
             and authorization.has_permission(
                 actor, "annotation.create_subproject", owner_person_id=application.responsible_pm_id
@@ -163,11 +163,14 @@ def _application_result(
         editable = editable and pmo_allowed
     direct = own and (
         pmo_allowed
-        if pmo_entry
-        else not child
+        or not child
         and "initiation_entry" not in application.details
         and bool(authorization.direct_eligibility)
     )
+    if child:
+        direct = direct and authorization.has_permission(
+            actor, "annotation.create_subproject", owner_person_id=application.responsible_pm_id
+        )
     task = (
         tasks.get(application.pk)
         if tasks is not None
@@ -183,6 +186,7 @@ def _application_result(
     complete = application_fields_complete(application) if child or granular or pmo_entry else True
     can_submit = (
         not pmo_entry
+        and not pmo_allowed
         and editable
         and operation(actor, application, "submit_application")
         and complete
@@ -196,7 +200,7 @@ def _application_result(
         or (names if names is not None else user_display_names([application.actor_id])).get(
             application.actor_id, ""
         ),
-        "can_assign_pm": bool(pmo_entry and editable and pmo_allowed),
+        "can_assign_pm": bool((pmo_entry or child) and editable and pmo_allowed),
         "can_edit": editable and operation(actor, application, "edit_application"),
         "can_withdraw": own
         and application.status in {"EDITING", "RETURNED", "SUBMITTED"}
@@ -684,7 +688,11 @@ def save_application(actor, application_id, data):
 def submit_application(actor, application_id, data):
     lock_structure_mutation()
     application = _application_for_actor(actor, application_id, lock=True)
-    if application.details.get("initiation_entry") == "PMO":
+    if application.details.get("initiation_entry") == "PMO" or (
+        application.project_type != "SUBPROJECT"
+        and application.actor_id == actor.pk
+        and pmo_initiation_allowed(actor)
+    ):
         raise HttpError(409, "PMO发起的项目请使用确认立项")
     if (
         "initiation_entry" not in application.details
@@ -819,7 +827,7 @@ def _withdraw_locked(actor, application, data):
 def direct_initiate_application(actor, application_id, data):
     lock_structure_mutation()
     application = _application_for_actor(actor, application_id, lock=True)
-    if application.details.get("initiation_entry") == "PM":
+    if application.details.get("initiation_entry") == "PM" and not pmo_initiation_allowed(actor):
         raise PermissionDenied
     if application.details.get("initiation_entry") == "PMO":
         require_pmo_initiator(actor)

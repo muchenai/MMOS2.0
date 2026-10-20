@@ -13,7 +13,7 @@ beforeEach(() => {
   post.mockResolvedValue(ok({ ...applicationFixture, id: 91, responsible_pm_id: 42, initiation_entry: "PMO", initiator_id: 8, initiator_name: "发起PMO", can_assign_pm: true }));
 });
 async function choose() {
-  fireEvent.click(screen.getByRole("button", { name: "PMO发起立项" }));
+  fireEvent.click(screen.getByRole("button", { name: "发起项目立项申请" }));
   fireEvent.click(await screen.findByRole("radio", { name: "选择需求 可用需求 · 客户" }));
   expect(screen.getByRole("button", { name: "创建草稿并填写" })).toBeDisabled();
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "项目 PM" }));

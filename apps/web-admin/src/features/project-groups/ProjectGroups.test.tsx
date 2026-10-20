@@ -21,6 +21,35 @@ it('loads minimal contexts, keeps current labels and submits versioned choices o
   expect(put.mock.calls[0][1].body).toMatchObject({ version: 3, enabled: true, ceo_person_id: 7, pmo_department_id: 9, idempotency_key: expect.any(String) });
   expect(get.mock.calls.every(([path]) => path.includes('/project-groups/'))).toBe(true);
 });
+it('saves on LAN HTTP without randomUUID and reuses a retry key only for unchanged choices', async () => {
+  const webCrypto = globalThis.crypto;
+  vi.stubGlobal('crypto', { getRandomValues: webCrypto.getRandomValues.bind(webCrypto) });
+  put.mockResolvedValue({ error: { detail: '网络中断' }, response: new Response('', { status: 500 }) });
+  try {
+    render(<App><ProjectGroupSettings capabilities={caps} /></App>);
+    await screen.findByText('合成CEO');
+    const save = screen.getByRole('button', { name: '保存配置' });
+    fireEvent.click(save); fireEvent.click(save);
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+    await screen.findByText('网络中断');
+    const first = put.mock.calls[0][1].body;
+    expect(first.idempotency_key).toMatch(/^[0-9a-f]{32}$/);
+    expect(screen.queryByText(/randomUUID/)).not.toBeInTheDocument();
+    await waitFor(() => expect(save).not.toHaveClass('ant-btn-loading'));
+    fireEvent.click(save);
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(2));
+    expect(put.mock.calls[1][1].body).toEqual(first);
+    await screen.findByText('网络中断');
+    await waitFor(() => expect(save).not.toHaveClass('ant-btn-loading'));
+    fireEvent.click(screen.getByRole('switch', { name: '启用自动建群' }));
+    fireEvent.click(save);
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(3));
+    expect(put.mock.calls[2][1].body.enabled).toBe(false);
+    expect(put.mock.calls[2][1].body.idempotency_key).not.toBe(first.idempotency_key);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 it.each([409, 422, 500])('retains choices on %s and gives conflict guidance', async status => {
   put.mockResolvedValue({ error: { detail: '合成校验提示' }, response: new Response('', { status }) });
   render(<App><ProjectGroupSettings capabilities={caps} /></App>);
@@ -79,11 +108,13 @@ it('deduplicates an ambiguous save retry with the same idempotency key and prese
   expect(put.mock.calls[1][1].body.idempotency_key).toBe(put.mock.calls[0][1].body.idempotency_key);
 });
 it.each([[null, '未触发自动建群'], ['PENDING', '等待建群'], ['RUNNING', '正在建群'], ['SUCCEEDED', '建群成功'], ['FAILED', '建群失败'], ['UNKNOWN', '结果待核实']])('shows %s from state even with a null request ID and offers read-only refresh', async (state, label) => {
-  get.mockResolvedValue(ok({ request_id: null, state, group_name: '完整客户 · 完整项目名称 · SYNTH-001', chat_id: state === 'UNKNOWN' ? 'oc_observed' : '', reason: state === 'FAILED' ? '自动建群配置未启用' : '', member_count: 4, verified_member_count: 0 }));
+  get.mockResolvedValue(ok({ request_id: null, state, group_name: '完整客户 · 完整项目名称 · SYNTH-001', chat_id: state === 'UNKNOWN' ? 'oc_observed' : state === 'SUCCEEDED' ? 'oc_verified' : '', reason: state === 'FAILED' ? '自动建群配置未启用' : '', member_count: 4, verified_member_count: 0, excluded_member_count: state === 'SUCCEEDED' ? 1 : 0 }));
   render(<ProjectGroupResult projectId={5} onDenied={vi.fn()} />);
   await screen.findByText(label!);
   if (state) expect(screen.getByText('完整客户 · 完整项目名称 · SYNTH-001')).toBeVisible();
   if (state === 'UNKNOWN') { expect(screen.getByText(/可能已创建/)).toBeVisible(); expect(screen.getByText('oc_observed')).toBeVisible(); }
+  if (state === 'SUCCEEDED') expect(screen.getByRole('link', { name: '打开项目群' })).toHaveAttribute('href', 'https://applink.feishu.cn/client/chat/open?openChatId=oc_verified');
+  if (state === 'SUCCEEDED') expect(screen.getByText(/已按飞书状态排除 1 名/)).toBeVisible();
   if (state === 'FAILED') expect(screen.getByText('自动建群配置未启用')).toBeVisible();
   expect(screen.queryByRole('button', { name: /重试|创建/ })).not.toBeInTheDocument();
   await waitFor(() => expect(screen.getByRole('button', { name: '刷新建群结果' })).not.toHaveClass('ant-btn-loading'));
