@@ -2,5 +2,42 @@
 :root { color-scheme: light; }
 
 .ant-table, .ant-statistic, .ant-descriptions { font-variant-numeric: tabular-nums; }
-.ant-card { box-shadow: var(--mmos-shadow-card); }
+.ant-card {
+  background-image: var(--mmos-atmosphere-surface);
+  border-color: var(--mmos-atmosphere-line);
+  box-shadow: none;
+}
 .ant-tag { border-radius: var(--mmos-radius-control); }
+
+/* Data surfaces keep their existing density; only the page-level regions lift. */
+.erp-workspace > .ant-card { box-shadow: var(--mmos-atmosphere-surfaceShadow); }
+.ant-card .ant-card { box-shadow: none; }
+.erp-content .ant-table-wrapper .ant-table-thead > tr > th,
+.ant-modal .ant-table-wrapper .ant-table-thead > tr > th,
+.ant-drawer .ant-table-wrapper .ant-table-thead > tr > th {
+  background-image: var(--mmos-atmosphere-tableHead);
+  color: var(--mmos-text);
+  border-bottom-color: var(--mmos-atmosphere-line);
+}
+.ant-table-wrapper .ant-table-tbody > tr > td { border-bottom-color: var(--mmos-border); }
+.ant-descriptions.ant-descriptions-bordered > .ant-descriptions-view {
+  border-color: var(--mmos-atmosphere-line);
+  background-image: var(--mmos-atmosphere-surface);
+}
+.ant-descriptions.ant-descriptions-bordered .ant-descriptions-item-label {
+  background-image: var(--mmos-atmosphere-filter);
+}
+.ant-descriptions.ant-descriptions-bordered .ant-descriptions-item-content { background: transparent; }
+
+/* Body-mounted overlays use the same root variables as the application shell. */
+.ant-modal .ant-modal-container {
+  background-image: var(--mmos-atmosphere-surface);
+  border: 1px solid var(--mmos-atmosphere-line);
+  box-shadow: var(--mmos-shadow-overlay);
+}
+.ant-modal .ant-modal-header { background: transparent; }
+.ant-drawer:not(.erp-mobile-navigation) .ant-drawer-header {
+  background-image: var(--mmos-atmosphere-filter);
+  border-bottom-color: var(--mmos-atmosphere-line);
+}
+.ant-drawer:not(.erp-mobile-navigation) .ant-drawer-body { background-image: var(--mmos-atmosphere-surface); }

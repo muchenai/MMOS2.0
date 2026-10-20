@@ -1,7 +1,7 @@
 :root { font-family: var(--mmos-font); color: var(--mmos-text); font-synthesis: none; text-rendering: optimizeLegibility; }
 .erp-code-value { font-variant-numeric: tabular-nums; font-weight: 400; font-size: 13px; color: var(--mmos-muted); }
-.login-page { display: grid; place-items: center; min-height: 100vh; padding: 24px; background: var(--mmos-bg); }
-.login-card { width: min(100%, 440px); box-shadow: var(--mmos-shadow-overlay); }
+.login-page { display: grid; place-items: center; min-height: 100vh; padding: 24px; background: var(--mmos-atmosphere-canvas); }
+.login-card { width: min(100%, 440px); background-image: var(--mmos-atmosphere-surface); border-color: var(--mmos-atmosphere-line); box-shadow: var(--mmos-shadow-overlay); }
 .login-brand { display: block; width: 56px; height: 56px; }
 .login-card h1.ant-typography { font-size: 30px; margin-bottom: 8px; }
 .erp-workspace .ant-form { max-width: 880px; margin-block: 20px; }
@@ -23,9 +23,10 @@
 .requirement-fields-panel {
   min-width: 0;
   padding: 20px;
-  border: 1px solid var(--mmos-border);
+  border: 1px solid var(--mmos-atmosphere-line);
   border-radius: var(--mmos-radius);
-  background: var(--mmos-surface);
+  background: var(--mmos-atmosphere-surface);
+  box-shadow: var(--mmos-atmosphere-surfaceShadow);
 }
 .requirement-source-panel h2,
 .requirement-fields-section h2 {
@@ -68,6 +69,12 @@
 .application-stage-description { margin: 4px 0 16px; color: var(--mmos-muted); line-height: 1.5; }
 .project-filter-choice { display: inline-flex; align-items: center; min-width: 150px; }
 .project-filter-choice .ant-select { width: 100%; }
+.finance-project-filter { max-width: 100%; }
+@media (max-width: 767px) {
+  .erp-table-region > .ant-space, .erp-table-region > .ant-space > .ant-space-item { max-width: 100%; min-width: 0; }
+  .finance-project-filter { flex-wrap: wrap; gap: 8px; }
+  .finance-project-filter > .ant-select { flex: 1 1 100%; min-width: 0 !important; }
+}
 .project-list-count { display: block; margin: 0 0 12px; }
 .project-list-summary { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
 .project-stage-navigation { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; margin-bottom: 20px; color: var(--mmos-muted); }
@@ -94,7 +101,7 @@
 
 .stage-detail-page > .erp-workspace { grid-template-columns: minmax(0, 1fr); }
 .stage-detail-page .erp-page-header h1 { font-size: 24px; }
-.stage-detail-summary, .stage-detail-tabs { min-width: 0; border: 1px solid var(--mmos-border); border-radius: var(--mmos-radius); background: var(--mmos-surface); }
+.stage-detail-summary, .stage-detail-tabs { min-width: 0; border: 1px solid var(--mmos-atmosphere-line); border-radius: var(--mmos-radius); background: var(--mmos-atmosphere-surface); box-shadow: var(--mmos-atmosphere-surfaceShadow); }
 .stage-detail-summary { padding: 20px 24px; }
 .stage-detail-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin: 22px 0 0; }
 .stage-detail-facts > div { min-width: 0; }
@@ -120,7 +127,7 @@
 .requirement-detail-page .erp-page-header { align-items: flex-start; gap: 20px; }
 .requirement-detail-page .erp-page-header h1 { overflow-wrap: anywhere; font-size: 24px; line-height: 1.45; }
 .requirement-detail-page .erp-page-header .ant-typography-secondary { font-size: 13px; }
-.requirement-focus, .requirement-detail-content { background: var(--mmos-surface); border: 1px solid var(--mmos-border); border-radius: var(--mmos-radius); min-width: 0; }
+.requirement-focus, .requirement-detail-content { background: var(--mmos-atmosphere-surface); border: 1px solid var(--mmos-atmosphere-line); border-radius: var(--mmos-radius); min-width: 0; box-shadow: var(--mmos-atmosphere-surfaceShadow); }
 .requirement-focus { padding: 20px 24px; }
 .requirement-focus-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .requirement-focus-heading .ant-tag { margin-inline-end: 0; }
@@ -159,12 +166,12 @@
 .requirement-create-page > .erp-workspace { grid-template-columns: minmax(0, 1fr); }
 .requirement-create-page .requirement-create-form { max-width: none; margin: 0; gap: 20px; grid-template-columns: minmax(360px, 36fr) minmax(0, 64fr); }
 .requirement-create-page .requirement-source-panel { position: sticky; top: 20px; padding: 20px; }
-.requirement-create-page .requirement-fields-panel { padding: 0; border: 1px solid var(--mmos-border); border-radius: var(--mmos-radius); background: var(--mmos-surface); }
+.requirement-create-page .requirement-fields-panel { padding: 0; }
 .requirement-create-page .requirement-fields-section { margin: 0; padding: 18px 20px; border: 0; border-bottom: 1px solid var(--mmos-divider); border-radius: 0; background: transparent; }
 .requirement-create-page .requirement-fields-section h2 { padding-bottom: 10px; margin-bottom: 12px; }
 .requirement-create-page .requirement-fields-grid { gap: 0 16px; }
 .requirement-create-page .requirement-identity-section .ant-form-item:last-child { grid-column: 1 / -1; }
-.requirement-create-page .requirement-form-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 24px; border: 1px solid var(--mmos-border); border-radius: var(--mmos-radius); background: var(--mmos-surface); }
+.requirement-create-page .requirement-form-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 24px; border: 1px solid var(--mmos-atmosphere-line); border-radius: var(--mmos-radius); background: var(--mmos-atmosphere-filter); }
 .requirement-create-page .requirement-form-actions > span { color: var(--mmos-muted); font-size: 13px; }
 .requirement-create-page .requirement-form-actions .ant-btn { min-width: 120px; }
 @media (max-width: 1100px) {

@@ -1,16 +1,5 @@
 .quotation-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 20px; }
-/* Only quotation todos receive the sample's luminous reading/decision surfaces. */
-.quotation-todo-workspace .review-context { padding: 14px 18px; background: var(--mmos-atmosphere-surface); border: 1px solid var(--mmos-atmosphere-line); border-radius: var(--mmos-radius); }
-.quotation-todo-workspace .review-reading { background: var(--mmos-atmosphere-surface); border-color: var(--mmos-atmosphere-line); box-shadow: var(--mmos-atmosphere-surfaceShadow); }
-.quotation-todo-workspace .review-decision { padding: 20px; background: var(--mmos-atmosphere-decision); border: 1px solid var(--mmos-atmosphere-line); border-radius: var(--mmos-radius-card); box-shadow: var(--mmos-atmosphere-surfaceShadow); }
-.quotation-todo-workspace .review-section-heading { padding-bottom: 16px; border-bottom: 1px solid var(--mmos-border); }
-.quotation-todo-workspace .review-number { color: var(--mmos-heading); }
-.quotation-todo-workspace .review-decision .quotation-review-title { padding-bottom: 14px; border-bottom: 1px solid var(--mmos-atmosphere-line); }
-@media (max-width: 600px) {
-  .quotation-todo-workspace .review-context { padding: 14px 16px; }
-  .quotation-todo-workspace .review-decision { padding: 18px 16px; }
-}
-.quotation-stat { background: var(--mmos-surface); border: 1px solid var(--mmos-border); border-radius: var(--mmos-radius); padding: 16px 20px; display: flex; justify-content: space-between; align-items: center; color: var(--mmos-muted); }
+.quotation-stat { background: var(--mmos-atmosphere-surface); border: 1px solid var(--mmos-atmosphere-line); border-radius: var(--mmos-radius); padding: 16px 20px; display: flex; justify-content: space-between; align-items: center; color: var(--mmos-muted); }
 .quotation-stat strong { color: var(--mmos-text); font-size: 26px; font-weight: 600; }
 .quotation-source-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
 .quotation-source-grid > div { border: 1px solid var(--mmos-border); border-radius: 6px; background: var(--mmos-bg); padding: 10px 12px; min-width: 0; }

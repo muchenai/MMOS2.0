@@ -6,10 +6,14 @@ async function contrast(locator: Locator) {
     const rgb = (color: string) => color.match(/[\d.]+/g)!.slice(0, 3).map(Number);
     const luminance = (color: string) => rgb(color).map(value => { const s = value / 255; return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }).reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0);
     let surface: Element | null = element;
-    while (surface && ["rgba(0, 0, 0, 0)", "transparent"].includes(getComputedStyle(surface).backgroundColor)) surface = surface.parentElement;
+    while (surface && ["rgba(0, 0, 0, 0)", "transparent"].includes(getComputedStyle(surface).backgroundColor) && getComputedStyle(surface).backgroundImage === "none") surface = surface.parentElement;
     const foreground = luminance(getComputedStyle(element).color);
-    const background = luminance(surface ? getComputedStyle(surface).backgroundColor : "rgb(255, 255, 255)");
-    return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
+    const style = surface ? getComputedStyle(surface) : null;
+    const stops = style?.backgroundImage.match(/rgb\([^)]+\)/g) ?? [style?.backgroundColor ?? "rgb(255, 255, 255)"];
+    return Math.min(...stops.map(stop => {
+      const background = luminance(stop);
+      return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
+    }));
   });
 }
 

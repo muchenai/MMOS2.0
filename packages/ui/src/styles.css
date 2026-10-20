@@ -113,6 +113,7 @@ body {
 .erp-topbar > .ant-space:last-child { flex: 0 0 auto; }
 .erp-workspace {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 20px;
 }
 .erp-page-header {
@@ -129,25 +130,57 @@ body {
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
+.erp-page-header h1.ant-typography,
+.commercial-detail-header h1,
+.oa-workspace > h1,
+.project-group-settings > h1,
+.pd-title-row > h1 {
+  position: relative;
+  padding-left: 16px;
+}
+.erp-page-header h1.ant-typography::before,
+.commercial-detail-header h1::before,
+.oa-workspace > h1::before,
+.project-group-settings > h1::before,
+.pd-title-row > h1::before {
+  content: "";
+  position: absolute;
+  inset: 5px auto 5px 0;
+  width: 5px;
+  border-radius: 4px;
+  background: var(--mmos-atmosphere-titleMarker);
+  pointer-events: none;
+}
+.erp-workspace > h2.ant-typography { margin: 0; font-size: 18px; font-weight: 600; }
 .erp-page-header .ant-typography {
   margin-bottom: 0;
 }
 .erp-filter-panel,
 .erp-table-region {
   padding: 16px;
-  background: var(--mmos-surface);
-  border: 1px solid var(--mmos-border);
+  background: var(--mmos-atmosphere-surface);
+  border: 1px solid var(--mmos-atmosphere-line);
   border-radius: var(--mmos-radius-card);
   min-width: 0;
 }
 .erp-table-region {
   overflow-x: auto;
-  box-shadow: var(--mmos-shadow-card);
+  box-shadow: var(--mmos-atmosphere-surfaceShadow);
 }
-.erp-filter-panel { border-radius: var(--mmos-radius); box-shadow: var(--mmos-shadow-card); }
+.erp-filter-panel { background: var(--mmos-atmosphere-filter); border-radius: var(--mmos-radius); box-shadow: inset 0 1px 0 var(--mmos-atmosphere-edge); }
+/* Filters embedded in a list belong to that one work surface. */
+.erp-table-region .erp-filter-panel {
+  border: 0;
+  border-bottom: 1px solid var(--mmos-atmosphere-line);
+  border-radius: 0;
+  box-shadow: none;
+}
+.erp-table-region .erp-table-region { border: 0; padding: 0; box-shadow: none; background: transparent; }
 .erp-table-region .ant-table-cell { vertical-align: top; }
 .erp-page-header > * { min-width: 0; }
 .erp-page-header > .ant-space { flex-wrap: wrap; }
+.erp-page-header .ant-space { max-width: 100%; flex-wrap: wrap; }
+.erp-page-header .ant-space-item { min-width: 0; max-width: 100%; }
 .erp-mobile-menu.ant-btn {
   display: none;
 }

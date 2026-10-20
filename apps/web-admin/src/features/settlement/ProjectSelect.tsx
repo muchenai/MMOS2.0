@@ -32,5 +32,5 @@ export function ProjectSelect({ value, onChange, purpose = "filter" }: { value?:
     {selector}
     {selectedLabel && <Typography.Paragraph aria-label="已选项目完整信息" style={{ margin: "12px 0", whiteSpace: "normal", overflowWrap: "anywhere" }}>已选项目：{selectedLabel}</Typography.Paragraph>}
     <div style={{ marginTop: 12 }}>{pagination}</div>
-  </div> : <Space.Compact>{selector}{pagination}</Space.Compact>;
+  </div> : <Space.Compact className="finance-project-filter">{selector}{pagination}</Space.Compact>;
 }

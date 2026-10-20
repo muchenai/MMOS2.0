@@ -1,5 +1,5 @@
 .application-summary {
-  background: var(--mmos-surface);
+  background: var(--mmos-atmosphere-surface);
   border-radius: var(--mmos-radius);
   overflow: hidden;
 }
@@ -10,10 +10,10 @@
   width: 100%;
   margin-block: 0;
   padding: 24px;
-  background: var(--mmos-surface);
-  border: 1px solid var(--mmos-border);
+  background: var(--mmos-atmosphere-surface);
+  border: 1px solid var(--mmos-atmosphere-line);
   border-radius: var(--mmos-radius);
-  box-shadow: none;
+  box-shadow: var(--mmos-atmosphere-surfaceShadow);
   min-width: 0;
 }
 .application-fields-grid {
