@@ -15946,6 +15946,11 @@
           "can_submit": {
             "title": "Can Submit",
             "type": "boolean"
+          },
+          "can_submit_directly": {
+            "default": false,
+            "title": "Can Submit Directly",
+            "type": "boolean"
           }
         },
         "required": [
@@ -16003,6 +16008,11 @@
             "title": "Project Id",
             "type": "integer"
           },
+          "requires_signing_confirmation": {
+            "default": false,
+            "title": "Requires Signing Confirmation",
+            "type": "boolean"
+          },
           "source": {
             "$ref": "#/components/schemas/QuotationSource"
           }
@@ -16024,6 +16034,30 @@
       "QuotationCreate": {
         "additionalProperties": false,
         "properties": {
+          "aidp_project_id": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aidp Project Id"
+          },
+          "aidp_subproject_id": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aidp Subproject Id"
+          },
           "idempotency_key": {
             "maxLength": 128,
             "minLength": 1,
@@ -16068,6 +16102,45 @@
             "maxLength": 20000,
             "title": "Project Plan",
             "type": "string"
+          },
+          "signing_confirmation_result": {
+            "anyOf": [
+              {
+                "enum": [
+                  "CONFIRMED",
+                  "NOT_CONFIRMED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing Confirmation Result"
+          },
+          "signing_confirmed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing Confirmed At"
+          },
+          "signing_file_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing File Id"
           },
           "submit": {
             "default": false,
@@ -17128,11 +17201,74 @@
       "QuotationSubmit": {
         "additionalProperties": false,
         "properties": {
+          "aidp_project_id": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aidp Project Id"
+          },
+          "aidp_subproject_id": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aidp Subproject Id"
+          },
           "idempotency_key": {
             "maxLength": 128,
             "minLength": 1,
             "title": "Idempotency Key",
             "type": "string"
+          },
+          "signing_confirmation_result": {
+            "anyOf": [
+              {
+                "enum": [
+                  "CONFIRMED",
+                  "NOT_CONFIRMED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing Confirmation Result"
+          },
+          "signing_confirmed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing Confirmed At"
+          },
+          "signing_file_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing File Id"
           },
           "version": {
             "exclusiveMinimum": 0,

@@ -62,6 +62,48 @@ async function submit(page: Page) {
   const result = await response; expect(result.status()).toBe(200); return result.json();
 }
 
+for (const signing of [false, true]) {
+  test(`PMO submits quotation directly with signing=${signing}`, async ({ browser }) => {
+    test.setTimeout(120_000);
+    const admin = await session(browser, "permission_admin");
+    const pmo = await session(browser, "pmo");
+    const pm = await session(browser, "pm1");
+    try {
+      const id = await candidate(admin, pmo, pm, `PMO直接报价-${signing}-${Date.now()}`, signing);
+      const page = await pmo.newPage();
+      await page.goto(`/quotations/${id}/edit`);
+      await price(page, "2.500000");
+      if (signing) {
+        await page.getByRole("button", { name: "提交项目报价", exact: true }).click();
+        await expect(page.getByText("请上传签单凭证", { exact: true })).toBeVisible();
+        await expect(page).toHaveURL(new RegExp(`/quotations/${id}/edit$`));
+        await page.getByLabel("确认结果", { exact: true }).click();
+        await page.locator(".ant-select-dropdown:visible").getByText("已确认", { exact: true }).click();
+        const at = page.getByLabel("确认时间（北京时间）", { exact: true });
+        await at.fill("2026-10-20 10:30");
+        await at.press("Enter");
+        await at.press("Tab");
+        const uploaded = page.waitForResponse(response => new URL(response.url()).pathname === "/api/v1/integrations/files" && response.request().method() === "POST");
+        await page.getByRole("group", { name: "签单状态" }).getByLabel("上传受控文件").setInputFiles({
+          name: "direct-signing.png", mimeType: "image/png",
+          buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGP8//8/AwMDEwMYAAAkBgMBXaJOiAAAAABJRU5ErkJggg==", "base64"),
+        });
+        expect((await uploaded).status()).toBe(200);
+        await expect(page.getByRole("link", { name: "direct-signing.png" })).toBeVisible();
+      }
+      const quote = await submit(page);
+      expect(quote.status).toBe("SUCCEEDED");
+      expect(quote.project_status).toBe("OPERATING");
+      expect(quote.signing_required_at_review).toBe(signing);
+      if (signing) expect(quote.signing_confirmation_result).toBe("CONFIRMED");
+      await expect(page).toHaveURL(new RegExp(`/projects/${id}$`));
+      const detail = await (await pmo.request.get(`${base}quotations/${quote.quote_id}`)).json();
+      expect(detail.capabilities.can_review).toBe(false);
+      expect(detail.events.filter((event: { action: string }) => event.action === "APPROVE")).toHaveLength(1);
+    } finally { await Promise.all([admin, pmo, pm].map(context => context.close())); }
+  });
+}
+
 test("quotation drafts, immutable returns, independent review and planned start use real isolated HTTP", async ({ browser }) => {
   test.setTimeout(150_000);
   const admin = await session(browser, "permission_admin"); const pmo = await session(browser, "pmo"); const pm = await session(browser, "pm1"); const other = await session(browser, "pm2");

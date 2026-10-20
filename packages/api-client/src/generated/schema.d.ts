@@ -8960,6 +8960,11 @@ export interface components {
             can_review: boolean;
             /** Can Submit */
             can_submit: boolean;
+            /**
+             * Can Submit Directly
+             * @default false
+             */
+            can_submit_directly: boolean;
         };
         /** QuotationContext */
         QuotationContext: {
@@ -8977,10 +8982,19 @@ export interface components {
             pricing_methods: string[];
             /** Project Id */
             project_id: number;
+            /**
+             * Requires Signing Confirmation
+             * @default false
+             */
+            requires_signing_confirmation: boolean;
             source: components["schemas"]["QuotationSource"];
         };
         /** QuotationCreate */
         QuotationCreate: {
+            /** Aidp Project Id */
+            aidp_project_id?: string | null;
+            /** Aidp Subproject Id */
+            aidp_subproject_id?: string | null;
             /** Idempotency Key */
             idempotency_key: string;
             pricing_method?: components["schemas"]["PricingMethod"] | null;
@@ -8998,6 +9012,12 @@ export interface components {
              * @default
              */
             project_plan: string;
+            /** Signing Confirmation Result */
+            signing_confirmation_result?: ("CONFIRMED" | "NOT_CONFIRMED") | null;
+            /** Signing Confirmed At */
+            signing_confirmed_at?: string | null;
+            /** Signing File Id */
+            signing_file_id?: number | null;
             /**
              * Submit
              * @default false
@@ -9355,8 +9375,18 @@ export interface components {
         };
         /** QuotationSubmit */
         QuotationSubmit: {
+            /** Aidp Project Id */
+            aidp_project_id?: string | null;
+            /** Aidp Subproject Id */
+            aidp_subproject_id?: string | null;
             /** Idempotency Key */
             idempotency_key: string;
+            /** Signing Confirmation Result */
+            signing_confirmation_result?: ("CONFIRMED" | "NOT_CONFIRMED") | null;
+            /** Signing Confirmed At */
+            signing_confirmed_at?: string | null;
+            /** Signing File Id */
+            signing_file_id?: number | null;
             /** Version */
             version: number;
         };
