@@ -194,6 +194,16 @@ def amendment_source_valid(project, quote):
     )
 
 
+def can_submit_directly(actor, project, *, authorization=None):
+    authority = authorization or quotation_authorization(actor)
+    own = authority["person_id"] == project.pm_id
+
+    def allowed(scope):
+        return scope == "all" or scope == "self" and own or scope == "all_except_self" and not own
+
+    return bool(authority["pmo"] and allowed(authority["write"]) and allowed(authority["review"]))
+
+
 def quote_capabilities(actor, project, quote=None, *, authorization=None, source=None):
     source = source if source is not None else source_for_project(project)
     eligible, _ = eligibility(project, source)
@@ -214,6 +224,8 @@ def quote_capabilities(actor, project, quote=None, *, authorization=None, source
     amendable_source = amendment_source_valid(project, quote)
 
     return dict(
+        can_submit_directly=eligible
+        and can_submit_directly(actor, project, authorization=authorization),
         can_create=bool(write and eligible and quote is None),
         can_request_amendment=bool(
             amendable_source
@@ -521,6 +533,7 @@ def quotation_context(actor, project_id):
     return dict(
         project_id=project.pk,
         commercial_workflow_version=project.commercial_workflow_version,
+        requires_signing_confirmation=project.customer.requires_quotation_signing,
         source=source,
         eligible=eligible,
         blocked_reason=reason,

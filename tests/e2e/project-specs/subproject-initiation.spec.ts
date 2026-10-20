@@ -70,32 +70,40 @@ test("editable child fields survive reload and cross-customer approval uses fina
     await qa.press("Escape");
     await choose(page, "计件");
     await page.getByLabel("单价（CNY）", { exact: true }).fill("0.456789");
-    let saved = await clickPost(page, `${base}subprojects/applications`, "保存草稿");
-    expect(saved.can_submit).toBe(false);
-    expect(saved.quotation_customer_id).toBeNull();
-    expect(saved.snapshot.customer_id).toBe(identities.subproject_customer.id);
-    expect(saved.snapshot.pa_ids).toEqual([]);
-    expect(saved.snapshot.qa_lead_ids).toEqual(expect.arrayContaining([identities.output_pa.person_id, identities.pm1.person_id]));
-    expect(saved.snapshot.qa_lead_ids).toHaveLength(2);
-    await expect(page).toHaveURL(new RegExp(`/applications/${saved.id}$`));
-    await page.reload();
-    await expect(page.getByLabel("终端", { exact: true })).toHaveValue("子项目独立终端");
-    await expect(page.getByRole("combobox", { name: "PA", exact: true })).toHaveValue("");
     const qaField = page.locator(".ant-select").filter({ has: page.getByRole("combobox", { name: "QA 负责人", exact: true }) });
     await expect(qaField.locator(".ant-select-selection-item-content")).toHaveCount(2);
+    await expect(page.getByRole("button", { name: "保存草稿", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "保存并继续", exact: true })).toHaveCount(0);
     await expect(page.getByRole("checkbox", { name: "已确认此报价适用于当前选择的客户" })).not.toBeChecked();
+    await page.getByRole("button", { name: "发起立项申请", exact: true }).click();
+    await expect(page.getByText("请确认子项目报价适用于当前客户", { exact: true })).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/applications/subprojects/new/parent/${parent.id}$`));
     await page.getByRole("checkbox", { name: "已确认此报价适用于当前选择的客户" }).check();
-    saved = await clickPost(page, `${base}subprojects/applications`, "保存并继续");
-    expect(saved.quotation_customer_id).toBe(identities.subproject_customer.id);
-    await expect(page.getByLabel("终端", { exact: true })).toHaveValue("子项目独立终端");
-    await expect(page.getByRole("button", { name: "提交审核", exact: true })).toBeEnabled();
-    await expect(page.getByRole("checkbox", { name: "已确认此报价适用于当前选择的客户" })).toBeChecked();
+    await expect(page.getByRole("button", { name: "发起立项申请", exact: true })).toBeEnabled();
     await page.screenshot({ path: info.outputPath("editable-child-desktop.png"), fullPage: true, animations: "disabled" });
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.getByLabel("终端", { exact: true })).toHaveValue("子项目独立终端");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: info.outputPath("editable-child-mobile.png"), fullPage: true, animations: "disabled" });
-    const submitted = await clickPost(page, `${base}subprojects/applications/${saved.id}/submit`, "提交审核");
+    const submission = page.waitForResponse(response => response.request().method() === "POST"
+      && new RegExp(`^${base}subprojects/applications/\\d+/submit$`).test(new URL(response.url()).pathname));
+    await page.getByRole("button", { name: "发起立项申请", exact: true }).click();
+    const completed = await submission;
+    expect(completed.status()).toBe(200);
+    const submitted = await completed.json() as Application;
+    expect(submitted.status).toBe("SUBMITTED");
+    expect(submitted.quotation_customer_id).toBe(identities.subproject_customer.id);
+    expect(submitted.snapshot.customer_id).toBe(identities.subproject_customer.id);
+    expect(submitted.snapshot.pa_ids).toEqual([]);
+    expect(submitted.snapshot.qa_lead_ids).toEqual(expect.arrayContaining([identities.output_pa.person_id, identities.pm1.person_id]));
+    expect(submitted.snapshot.qa_lead_ids).toHaveLength(2);
+    await expect(page).toHaveURL(new RegExp(`/applications/${submitted.id}$`));
+    await page.reload();
+    await expect(page.getByLabel("终端", { exact: true })).toHaveValue("子项目独立终端");
+    await expect(page.getByLabel("终端", { exact: true })).toBeDisabled();
+    const readonlyPa = page.locator(".ant-form-item").filter({ has: page.locator("label").filter({ hasText: /^PA$/ }) }).getByRole("textbox");
+    await expect(readonlyPa).toHaveValue("—");
+    await expect(readonlyPa).toBeDisabled();
     const qaReadOnly = page.locator(".ant-form-item").filter({ has: page.getByText("QA 负责人", { exact: true }) }).locator("input");
     await expect(qaReadOnly).toHaveValue("合成产出PA · SYNTH-OUTPUT_PA、合成PM一 · SYNTH-PM1");
     const reviewPage = await reviewer.newPage();
@@ -146,11 +154,20 @@ test("child draft, one PMO return/resubmit/withdraw/approve and accepted quote u
     await expect(page.getByRole("textbox", { name: "单价（CNY）", exact: true })).toHaveValue("");
     await expect(page.getByRole("combobox", { name: "PA", exact: true })).toBeEnabled();
     await page.getByLabel("子项目名称", { exact: true }).fill("合成跨PM子项目");
-    let application = await clickPost(page, `${base}subprojects/applications`, "保存草稿");
+    // Historical incomplete drafts remain editable after the draft button is removed.
+    const inheritanceResponse = await actor.request.get(`${base}subprojects/parents/${parent.id}/inheritance`);
+    expect(inheritanceResponse.status()).toBe(200);
+    const inherited = await inheritanceResponse.json();
+    let application = await write(actor, `${base}subprojects/applications`, {
+      parent_id: parent.id, parent_version: inherited.parent_version,
+      inheritance_token: inherited.inheritance_token, version: 0,
+      project_name: "合成跨PM子项目", idempotency_key: randomUUID(),
+    }) as Application;
+    expect(application.can_submit).toBe(false);
     expect(application.requirement_id).toBeNull();
     expect(application.project_type).toBe("SUBPROJECT");
+    expect(application.parent_name).toBe(application.snapshot.main_project_name);
     const applicationId = application.id;
-    await expect(page).toHaveURL(new RegExp(`/applications/${applicationId}$`));
     await page.goto("/applications");
     const search = page.getByRole("searchbox", { name: "搜索立项申请" });
     await search.fill("合成跨PM子项目"); await search.press("Enter");
@@ -158,15 +175,14 @@ test("child draft, one PMO return/resubmit/withdraw/approve and accepted quote u
     await expect(page).toHaveURL(new RegExp(`/applications/${applicationId}$`));
     await choose(page, "计件");
     await page.getByRole("textbox", { name: "单价（CNY）", exact: true }).fill("0.125678");
-    await clickPost(page, `${base}subprojects/applications`, "保存并继续");
-    await expect(page.getByRole("button", { name: "提交审核", exact: true })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "发起立项申请", exact: true })).toBeEnabled();
     await page.screenshot({ path: info.outputPath("subproject-desktop.png"), fullPage: true, animations: "disabled" });
     await page.setViewportSize({ width: 390, height: 844 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await expect(page.getByRole("button", { name: "保存草稿", exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "提交审核", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "保存草稿", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "发起立项申请", exact: true })).toBeVisible();
     await page.screenshot({ path: info.outputPath("subproject-mobile.png"), fullPage: true, animations: "disabled" });
-    application = await clickPost(page, `${base}subprojects/applications/${applicationId}/submit`, "提交审核");
+    application = await clickPost(page, `${base}subprojects/applications/${applicationId}/submit`, "发起立项申请");
     expect(application.status).toBe("SUBMITTED");
     await expect(page.getByLabel("子项目名称", { exact: true })).toBeDisabled();
     await expect(page.locator(".ant-form-item").filter({ has: page.getByText("PA", { exact: true }) }).locator("input")).toHaveValue("合成产出PA · SYNTH-OUTPUT_PA");
@@ -184,7 +200,7 @@ test("child draft, one PMO return/resubmit/withdraw/approve and accepted quote u
     await page.reload();
     await expect(page.getByText("已退回", { exact: true }).first()).toBeVisible();
     await page.getByRole("textbox", { name: "单价（CNY）", exact: true }).fill("0.225678");
-    application = await clickPost(page, `${base}subprojects/applications/${applicationId}/submit`, "提交审核");
+    application = await clickPost(page, `${base}subprojects/applications/${applicationId}/submit`, "发起立项申请");
     const cancelledTaskId = application.todo_id;
     await page.getByRole("button", { name: "撤回申请", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "撤回子项目立项申请" });
@@ -214,7 +230,7 @@ test("child draft, one PMO return/resubmit/withdraw/approve and accepted quote u
     await expect(page).toHaveURL(new RegExp(`/applications/${applicationId}$`));
     await expect(page.getByText("已撤回", { exact: true }).first()).toBeVisible();
     await expect(page.getByRole("textbox", { name: "单价（CNY）", exact: true })).toHaveValue("0.225678");
-    application = await clickPost(page, `${base}subprojects/applications/${applicationId}/submit`, "提交审核");
+    application = await clickPost(page, `${base}subprojects/applications/${applicationId}/submit`, "发起立项申请");
     expect(application.todo_id).not.toBe(cancelledTaskId);
     await reviewPage.goto(`/todos/${application.todo_id}`);
     const approved = await clickPost(reviewPage, `/api/v1/approvals/todos/${application.todo_id}/review`, "通过并立项");
@@ -297,7 +313,17 @@ test("own project fixes its parent and revoked create access clears browser and 
     await page.getByRole("button", { name: "发起子项目立项", exact: true }).click();
     await expect(page.getByRole("textbox", { name: "固定主项目", exact: true })).toHaveValue(own.name);
     await expect(page.getByRole("textbox", { name: "固定主项目", exact: true })).toBeDisabled();
-    const saved = await clickPost(page, `${base}subprojects/applications`, "保存草稿");
+    await page.getByLabel("子项目名称", { exact: true }).fill("合成固定主项目一次提交");
+    await choose(page, "计件");
+    await page.getByLabel("单价（CNY）", { exact: true }).fill("0.5");
+    const submission = page.waitForResponse(response => response.request().method() === "POST"
+      && new RegExp(`^${base}subprojects/applications/\\d+/submit$`).test(new URL(response.url()).pathname));
+    await page.getByRole("button", { name: "发起立项申请", exact: true }).click();
+    const completed = await submission;
+    expect(completed.status()).toBe(200);
+    const saved = await completed.json() as Application;
+    expect(saved.status).toBe("SUBMITTED");
+    await expect(page).toHaveURL(new RegExp(`/applications/${saved.id}$`));
     expect(saved.entry_source).toBe("PROJECT_DETAIL"); expect(saved.parent_id).toBe(own.id);
     const deniedPage = await revoked.newPage();
     await deniedPage.goto("/applications/subprojects/new");

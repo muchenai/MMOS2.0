@@ -77,7 +77,8 @@ test('real sessions, configuration, ordinary/child approvals and frozen group pr
     expect(Object.entries(configurationCapabilities.operations).filter(([, granted]) => granted).map(([code]) => code)).toEqual(['integration.configure_project_groups']);
     expect((await reviewer.request.get(`${groups}/configurations`)).status()).toBe(403);
     await page.goto('/project-group-settings');
-    await expect(page.getByRole('heading', { name: '项目建群配置', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '项目配置', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '自动建群设置', exact: true })).toBeVisible();
     await page.getByRole('combobox', { name: 'CEO', exact: true }).click();
     await page.locator('.ant-select-dropdown:visible .ant-select-item-option-content').filter({ hasText: '合成管理员' }).click();
     await page.getByRole('combobox', { name: 'PMO 部门', exact: true }).click();

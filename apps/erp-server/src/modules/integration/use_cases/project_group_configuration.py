@@ -200,7 +200,7 @@ def capture_project_group_audience(
         "schema": 1,
         "customer_name": customer_name,
         "project_name": project_name,
-        "main_project_name": main_project_name,
+        **({"main_project_name": main_project_name} if main_project_name else {}),
         "members": [],
         "error": "",
     }

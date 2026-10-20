@@ -14,6 +14,14 @@ QuotationStage = Literal["WAITING_QUOTE", "DRAFT", "SUBMITTED", "RETURNED", "SUC
 QuotationStageFilter = QuotationStage | Literal["ACTIONABLE"]
 
 
+class QuotationSigningInput(StrictSchema):
+    aidp_project_id: str | None = Field(default=None, max_length=200)
+    aidp_subproject_id: str | None = Field(default=None, max_length=200)
+    signing_confirmation_result: Literal["CONFIRMED", "NOT_CONFIRMED"] | None = None
+    signing_confirmed_at: AwareDatetime | None = None
+    signing_file_id: PositiveId | None = None
+
+
 class QuotationInput(StrictSchema):
     pricing_method: PricingMethod | None = None
     unit_price: Price | None = None
@@ -23,7 +31,7 @@ class QuotationInput(StrictSchema):
     profit_url: str = Field(default="", max_length=2000)
 
 
-class QuotationCreate(QuotationInput):
+class QuotationCreate(QuotationInput, QuotationSigningInput):
     project_id: PositiveId
     submit: bool = False
     idempotency_key: NonEmpty = Field(max_length=128)
@@ -45,17 +53,9 @@ class QuotationUpdate(StrictSchema):
     profit_url: str | None = Field(default=None, max_length=2000)
 
 
-class QuotationSubmit(StrictSchema):
+class QuotationSubmit(QuotationSigningInput):
     version: PositiveId
     idempotency_key: NonEmpty = Field(max_length=128)
-
-
-class QuotationSigningInput(StrictSchema):
-    aidp_project_id: str | None = Field(default=None, max_length=200)
-    aidp_subproject_id: str | None = Field(default=None, max_length=200)
-    signing_confirmation_result: Literal["CONFIRMED", "NOT_CONFIRMED"] | None = None
-    signing_confirmed_at: AwareDatetime | None = None
-    signing_file_id: PositiveId | None = None
 
 
 class QuotationReview(QuotationSigningInput):
@@ -65,6 +65,7 @@ class QuotationReview(QuotationSigningInput):
 
 
 class QuotationCapabilities(Schema):
+    can_submit_directly: bool = False
     can_request_amendment: bool = False
     can_apply_amendment: bool = False
     can_adjust_history: bool = False
@@ -175,6 +176,7 @@ class QuotationOut(QuotationListItem):
 
 
 class QuotationContext(Schema):
+    requires_signing_confirmation: bool = False
     project_id: int
     commercial_workflow_version: int
     eligible: bool

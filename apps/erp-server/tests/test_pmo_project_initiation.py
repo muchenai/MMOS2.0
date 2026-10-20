@@ -145,6 +145,16 @@ def case(settings, request):
     return SimpleNamespace(**actors, requirement=requirement, parent=parent, payload=payload)
 
 
+def test_ordinary_update_rejects_removed_parent_name_without_writing(case):
+    f = case
+    application = ok(post(f.pmo.client, "applications/pmo", f.payload))
+    response = patch(f.pmo.client, application, {"main_project_name": "伪造主项目"})
+    assert response.status_code == 422
+    persisted = ProjectInitiationRequest.objects.get(pk=application["id"])
+    assert persisted.version == application["version"]
+    assert "main_project_name" not in persisted.snapshot
+
+
 def test_assignment_operation_is_registered_without_implicit_grants():
     permission = Permission.objects.filter(
         content_type__app_label="annotation", codename="assign_application_pm"

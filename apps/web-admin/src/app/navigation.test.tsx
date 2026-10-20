@@ -17,8 +17,15 @@ const base: Capabilities = {
 
 it.each(["LEGACY", "GRANULAR"] as const)("gates group settings by the explicit operation in %s", mode => {
   const caps = { ...base, permissions_mode: mode, operations: { "integration.configure_project_groups": true } };
-  expect(JSON.stringify(buildNavigation({ capabilities: caps, canReadAudit: false }))).toContain("项目建群配置");
-  expect(JSON.stringify(buildNavigation({ capabilities: { ...caps, operations: {} }, canReadAudit: false }))).not.toContain("项目建群配置");
+  const items = buildNavigation({ capabilities: caps, canReadAudit: false });
+  expect(items.find(item => item.key === "project-center")?.children).toContainEqual({
+    key: "/project-group-settings", label: "项目配置",
+  });
+  expect(items.filter(item => item.key !== "project-center").some(item =>
+    item.children?.some(child => child.key === "/project-group-settings"),
+  )).toBe(false);
+  expect(findNavigationLabel(items, "/project-group-settings")).toBe("项目配置");
+  expect(JSON.stringify(buildNavigation({ capabilities: { ...caps, operations: {} }, canReadAudit: false }))).not.toContain("项目配置");
 });
 
 describe("buildNavigation", () => {

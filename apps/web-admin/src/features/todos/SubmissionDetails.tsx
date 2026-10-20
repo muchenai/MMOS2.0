@@ -4,7 +4,7 @@ import { ValueTag } from "@mmos/ui";
 import { safeLink } from "../projects/fieldDefinitions";
 import { roleDisplay } from "../projects/applicationFieldDefinitions";
 
-const labels: Record<string, string> = { project_name: "项目名称", name: "需求名称", main_project_name: "主项目名称", customer_name: "客户", customer_id: "客户编号", customer_manager: "客户经理", task_type: "任务类型", start_date: "起始日期", terminal: "终端", security_level: "密级", pa: "PA", qa_lead: "QA 负责人", deputy_pm: "代理 PM", mentor_pm: "带教 PM", risk_level: "风险等级", project_tag: "项目标记", purpose: "创建用途", pm_name: "PM" };
+const labels: Record<string, string> = { project_name: "项目名称", name: "需求名称", customer_name: "客户", customer_id: "客户编号", customer_manager: "客户经理", task_type: "任务类型", start_date: "起始日期", terminal: "终端", security_level: "密级", pa: "PA", qa_lead: "QA 负责人", deputy_pm: "代理 PM", mentor_pm: "带教 PM", risk_level: "风险等级", project_tag: "项目标记", purpose: "创建用途", pm_name: "PM" };
 const quotationLabels = { pricing_method: "计价方式", unit_price: "单价（CNY）", project_plan: "项目计划", theoretical_output: "理论产值", profit_url: "理论利润测算表", profit_file_id: "理论利润测算表附件" };
 const quoteKeys = ["pricing_method", "unit_price"];
 const proseKeys = ["project_plan", "theoretical_output", "purpose"];
@@ -31,7 +31,7 @@ export function SubmissionDetails({ snapshot, quotation }: { snapshot: Record<st
   const displayed = { ...snapshot, ...Object.fromEntries((["pa", "qa_lead"] as const)
     .filter(role => [role, `${role}_ids`, `${role}_people`, `${role}_name`].some(key => Object.hasOwn(snapshot, key)))
     .map(role => [role, roleDisplay(snapshot, role)])) };
-  const fields = Object.entries(displayed).filter(([key]) => key in fieldLabels).map(([key, item]) => ({ key, label: fieldLabels[key], value: value(key, item), wide: ["project_name", "name", "main_project_name", ...proseKeys, ...attachmentKeys].includes(key) }));
+  const fields = Object.entries(displayed).filter(([key]) => key in fieldLabels).map(([key, item]) => ({ key, label: fieldLabels[key], value: value(key, item), wide: ["project_name", "name", ...proseKeys, ...attachmentKeys].includes(key) }));
   const take = (keys: string[]) => fields.filter(field => keys.includes(field.key));
   return <>
     <ReviewFacts title="报价与计价" fields={take(quoteKeys)} />

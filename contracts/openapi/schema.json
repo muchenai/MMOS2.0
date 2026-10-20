@@ -1387,18 +1387,6 @@
             ],
             "title": "Deputy Pm Id"
           },
-          "main_project_name": {
-            "anyOf": [
-              {
-                "maxLength": 200,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Main Project Name"
-          },
           "mentor_pm_id": {
             "anyOf": [
               {
@@ -7267,6 +7255,24 @@
         "title": "CustomerCreate",
         "type": "object"
       },
+      "CustomerDeleteOut": {
+        "properties": {
+          "customer_id": {
+            "title": "Customer Id",
+            "type": "integer"
+          },
+          "deleted": {
+            "title": "Deleted",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "customer_id",
+          "deleted"
+        ],
+        "title": "CustomerDeleteOut",
+        "type": "object"
+      },
       "CustomerInput": {
         "additionalProperties": false,
         "properties": {
@@ -8780,6 +8786,17 @@
               }
             ],
             "title": "Parent Id"
+          },
+          "parent_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Name"
           },
           "parent_version": {
             "anyOf": [
@@ -15968,6 +15985,11 @@
           "can_submit": {
             "title": "Can Submit",
             "type": "boolean"
+          },
+          "can_submit_directly": {
+            "default": false,
+            "title": "Can Submit Directly",
+            "type": "boolean"
           }
         },
         "required": [
@@ -16025,6 +16047,11 @@
             "title": "Project Id",
             "type": "integer"
           },
+          "requires_signing_confirmation": {
+            "default": false,
+            "title": "Requires Signing Confirmation",
+            "type": "boolean"
+          },
           "source": {
             "$ref": "#/components/schemas/QuotationSource"
           }
@@ -16046,6 +16073,30 @@
       "QuotationCreate": {
         "additionalProperties": false,
         "properties": {
+          "aidp_project_id": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aidp Project Id"
+          },
+          "aidp_subproject_id": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aidp Subproject Id"
+          },
           "idempotency_key": {
             "maxLength": 128,
             "minLength": 1,
@@ -16090,6 +16141,45 @@
             "maxLength": 20000,
             "title": "Project Plan",
             "type": "string"
+          },
+          "signing_confirmation_result": {
+            "anyOf": [
+              {
+                "enum": [
+                  "CONFIRMED",
+                  "NOT_CONFIRMED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing Confirmation Result"
+          },
+          "signing_confirmed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing Confirmed At"
+          },
+          "signing_file_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing File Id"
           },
           "submit": {
             "default": false,
@@ -17150,11 +17240,74 @@
       "QuotationSubmit": {
         "additionalProperties": false,
         "properties": {
+          "aidp_project_id": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aidp Project Id"
+          },
+          "aidp_subproject_id": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aidp Subproject Id"
+          },
           "idempotency_key": {
             "maxLength": 128,
             "minLength": 1,
             "title": "Idempotency Key",
             "type": "string"
+          },
+          "signing_confirmation_result": {
+            "anyOf": [
+              {
+                "enum": [
+                  "CONFIRMED",
+                  "NOT_CONFIRMED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing Confirmation Result"
+          },
+          "signing_confirmed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing Confirmed At"
+          },
+          "signing_file_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing File Id"
           },
           "version": {
             "exclusiveMinimum": 0,
@@ -26267,6 +26420,91 @@
       }
     },
     "/api/v1/annotation-projects/customers/{customer_id}": {
+      "delete": {
+        "operationId": "modules_annotation_api_delete_customer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "customer_id",
+            "required": true,
+            "schema": {
+              "title": "Customer Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerDeleteOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Delete Customer",
+        "tags": [
+          "annotation-projects"
+        ]
+      },
       "patch": {
         "operationId": "modules_annotation_api_update_customer",
         "parameters": [

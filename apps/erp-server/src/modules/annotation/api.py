@@ -25,6 +25,7 @@ from .schemas import (
     ApplicationWithdraw,
     Capabilities,
     CustomerCreate,
+    CustomerDeleteOut,
     CustomerInput,
     CustomerOut,
     CustomerPage,
@@ -91,6 +92,11 @@ def customers(request, search: str = "", offset: Offset = 0, limit: Limit = 50):
 @router.post("customers", response={200: CustomerOut, **ERRORS})
 def create_customer(request, payload: CustomerCreate):
     return services.save_customer(request.auth, payload.model_dump())
+
+
+@router.delete("customers/{customer_id}", response={200: CustomerDeleteOut, **ERRORS})
+def delete_customer(request, customer_id: int):
+    return services.delete_customer(request.auth, customer_id)
 
 
 @router.patch("customers/{customer_id}", response={200: CustomerOut, **ERRORS})

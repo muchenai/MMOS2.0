@@ -269,7 +269,7 @@ def test_granular_reviewer_uploads_without_quote_edit_permission_and_cannot_self
     ProjectTrialResultRevision.objects.create(
         trial=trial, revision=1, result="SUCCESS", recorded_by=ctx.actor, recorded_at=timezone.now()
     )
-    for code in ("view_quotation", "change_quotation", "review_quotation"):
+    for code in ("view_quotation", "change_quotation"):
         grant_operation(ctx.person, "annotation." + code)
     row = annotation.quotation_create(
         ctx.actor,
@@ -283,6 +283,7 @@ def test_granular_reviewer_uploads_without_quote_edit_permission_and_cannot_self
     )
     from django.core.exceptions import PermissionDenied
 
+    grant_operation(ctx.person, "annotation.review_quotation")
     with pytest.raises(PermissionDenied):
         integration.upload_file(
             ctx.actor, ctx.project.pk, "SIGNING", SimpleUploadedFile("self.png", PNG)

@@ -258,6 +258,7 @@ def _application_result(
         "entry_parent_id": application.details.get("entry_parent_id") if child else None,
         "project_type": application.project_type,
         "parent_id": application.parent_id,
+        "parent_name": application.parent.project_name if child and application.parent_id else None,
         "parent_version": application.parent_version,
         "inheritance_snapshot": application.inheritance_snapshot,
         "quotation": application.quotation,
@@ -508,7 +509,7 @@ def _application_for_actor(actor, application_id, *, lock=False, authorization=N
         authorization = None
         query = query.select_for_update()
     elif authorization:
-        query = query.select_related("project", "responsible_pm")
+        query = query.select_related("project", "responsible_pm", "parent")
     application = get_object_or_404(query, pk=application_id)
     granular = authorization.granular if authorization else business_permissions_enabled()
     permitted = (
@@ -542,7 +543,7 @@ def visible_applications(actor, *, search="", stage=None, pm_id=None, authorizat
         .filter(
             Q(project_type="ORDINARY", requirement__isnull=False) | Q(project_type="SUBPROJECT")
         )
-        .select_related("project", "responsible_pm")
+        .select_related("project", "responsible_pm", "parent")
     )
     granular = authorization.granular if authorization else business_permissions_enabled()
     code = "annotation.view_application" if granular else "annotation.view_project"

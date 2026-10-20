@@ -19,15 +19,38 @@ from ..models import (
     ProjectStatusHistory,
     ProjectTrialResultRevision,
 )
-from ..quotation_schemas import QuotationCreate, QuotationSubmit, QuotationUpdate
+from ..quotation_schemas import (
+    QuotationCreate,
+    QuotationSigningInput,
+    QuotationSubmit,
+    QuotationUpdate,
+)
 from .access import check_url
-from .quotation_queries import eligibility, quotation_project, quotation_result, source_for_project
+from .quotation_completion import apply_signing, establish_quoted_project
+from .quotation_queries import (
+    can_submit_directly,
+    eligibility,
+    quotation_project,
+    quotation_result,
+    source_for_project,
+)
 
 
 def fingerprint(data):
     return hashlib.sha256(
         json.dumps(data, cls=DjangoJSONEncoder, sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest()
+
+
+def quotation_fingerprint(payload):
+    # New optional signing defaults must not invalidate pre-upgrade receipts.
+    return fingerprint(
+        {
+            key: value
+            for key, value in payload.items()
+            if key not in QuotationSigningInput.model_fields or value is not None
+        }
+    )
 
 
 def serializable(data):
@@ -137,7 +160,7 @@ def check_quote_version(quote, version):
         raise HttpError(409, "报价已更新，请刷新后重试")
 
 
-def submit_locked(actor, project, quote, *, key=None, request_hash=""):
+def submit_locked(actor, project, quote, *, signing=None, key=None, request_hash=""):
     if quote.status != "DRAFT":
         raise HttpError(409, "只有草稿可以提交")
     source = require_eligible(project)
@@ -149,7 +172,10 @@ def submit_locked(actor, project, quote, *, key=None, request_hash=""):
         actor, project, {"profit_file_id": quote.profit_file_id, "profit_url": quote.profit_url}
     )
     before = quote_snapshot(quote)
-    quote.status = "SUBMITTED"
+    direct = can_submit_directly(actor, project)
+    if direct:
+        apply_signing(actor, project, quote, signing or {})
+    quote.status = "SUCCEEDED" if direct else "SUBMITTED"
     quote.submitted_by = actor
     quote.submitted_at = timezone.now()
     quote.submit_idempotency_key = key
@@ -157,19 +183,27 @@ def submit_locked(actor, project, quote, *, key=None, request_hash=""):
     quote.updated_by = actor
     quote.version += 1
     quote.save()
-    open_business_task(
-        approval_type="PROJECT_QUOTATION",
-        object_type="project_quote",
-        object_id=quote.pk,
-        initiator_id=actor.pk,
-        round=quote.round,
-        snapshot=quote_snapshot(quote)
-        | {"project_name": project.project_name, "customer_name": project.customer.customer_name},
-    )
     record_quote_event(actor, quote, "SUBMIT", before=before)
-    from .delivery import _transition
+    if direct:
+        reason = "PMO提交报价自动通过"
+        record_quote_event(actor, quote, "APPROVE", before=before, reason=reason)
+        establish_quoted_project(actor, project, quote, reason)
+    else:
+        open_business_task(
+            approval_type="PROJECT_QUOTATION",
+            object_type="project_quote",
+            object_id=quote.pk,
+            initiator_id=actor.pk,
+            round=quote.round,
+            snapshot=quote_snapshot(quote)
+            | {
+                "project_name": project.project_name,
+                "customer_name": project.customer.customer_name,
+            },
+        )
+        from .delivery import _transition
 
-    _transition(actor, project, "QUOTING", "报价提交，等待PMO审核", {"quote_id": quote.pk})
+        _transition(actor, project, "QUOTING", "报价提交，等待PMO审核", {"quote_id": quote.pk})
 
 
 @transaction.atomic
@@ -180,7 +214,7 @@ def quotation_create(actor, data):
     if project.project_type == "SUBPROJECT":
         raise HttpError(409, "子项目报价只能通过子项目立项审核确认")
     lock_idempotency(actor, payload["idempotency_key"], "create")
-    request_hash = fingerprint(payload)
+    request_hash = quotation_fingerprint(payload)
     previous_request = ProjectQuote.objects.filter(
         created_by=actor, is_legacy=False, idempotency_key=payload["idempotency_key"]
     ).first()
@@ -255,7 +289,7 @@ def quotation_create(actor, data):
     )
     record_quote_event(actor, quote, "CREATE")
     if payload["submit"]:
-        submit_locked(actor, project, quote)
+        submit_locked(actor, project, quote, signing=payload)
     result = serializable(quotation_result(actor, quote, project))
     quote.details["create_response"] = result
     quote.save(update_fields=["details"])
@@ -295,7 +329,7 @@ def quotation_submit(actor, quote_id, data):
     payload = validated(QuotationSubmit, data)
     project, quote = locked_quote(actor, quote_id)
     lock_idempotency(actor, payload["idempotency_key"], "submit")
-    request_hash = fingerprint({"quote_id": quote_id, **payload})
+    request_hash = quotation_fingerprint({"quote_id": quote_id, **payload})
     previous = ProjectQuote.objects.filter(
         submitted_by=actor, is_legacy=False, submit_idempotency_key=payload["idempotency_key"]
     ).first()
@@ -304,7 +338,14 @@ def quotation_submit(actor, quote_id, data):
             raise HttpError(409, "幂等键已用于不同提交")
         return replay_response(previous, "submit_response")
     check_quote_version(quote, payload["version"])
-    submit_locked(actor, project, quote, key=payload["idempotency_key"], request_hash=request_hash)
+    submit_locked(
+        actor,
+        project,
+        quote,
+        signing=payload,
+        key=payload["idempotency_key"],
+        request_hash=request_hash,
+    )
     result = serializable(quotation_result(actor, quote, project))
     quote.details["submit_response"] = result
     quote.save(update_fields=["details"])

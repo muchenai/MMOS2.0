@@ -15,16 +15,6 @@ import { PmoPmSelect } from "./PmoPmSelect";
 
 type ApplicationFields = Omit<Schema["ApplicationUpdate"], "version">;
 
-const textFields: { name: keyof ApplicationFields; label: string; required?: boolean }[] = [
-  { name: "project_name", label: "项目名称", required: true },
-  { name: "main_project_name", label: "主项目名称" },
-  { name: "customer_manager", label: "客户经理" },
-  { name: "task_type", label: "任务类型", required: true },
-  { name: "terminal", label: "终端" },
-  { name: "security_level", label: "密级" },
-  { name: "project_tag", label: "项目标记" },
-];
-
 export function ApplicationDetail({ id, navigate }: { id: number; navigate: (path: string) => void }) {
   const state = useResource(useCallback((signal: AbortSignal) => api.application(id, signal), [id]), { refreshOnPermissionsChanged: true });
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
@@ -49,7 +39,7 @@ function OrdinaryApplicationDetail({ application, navigate, reload, deny }: { ap
   const openWithdrawal = (mode: "ordinary" | "force") => { setWithdrawReason(""); setWithdrawMode(mode); };
   const changed = () => { refreshTodos(); state.reload(); };
   const initialValues = { ...Object.fromEntries(
-    ["project_name", "main_project_name", "customer_id", "customer_manager", "task_type",
+    ["project_name", "customer_id", "customer_manager", "task_type",
       "start_date", "terminal", "security_level", "deputy_pm_id", "mentor_pm_id",
       "project_tag"].map((field) => [
       field, snapshot[field] ?? (field === "project_name" ? snapshot.name : undefined),
@@ -135,9 +125,7 @@ function OrdinaryApplicationDetail({ application, navigate, reload, deny }: { ap
       >
         <div className="application-fields-grid">
           {editable && application.can_assign_pm && <Form.Item name="pm_id" label="项目 PM" rules={[{ required: true, message: "请选择项目 PM" }]}><PmoPmSelect initialLabel={String(snapshot.pm_name ?? "")} disabled={mutation.pending} /></Form.Item>}
-          {textFields.slice(0, 2).map(({ name, label, required }) => (
-            <Form.Item key={name} name={name} label={label} rules={required ? [{ required: true, whitespace: true, message: `请填写${label}` }] : undefined}><Input /></Form.Item>
-          ))}
+          <Form.Item name="project_name" label="项目名称" rules={[{ required: true, whitespace: true, message: "请填写项目名称" }]}><Input /></Form.Item>
           <ApplicationBusinessFields snapshot={snapshot} editable={editable} loadPeople={loadPeople} pending={mutation.pending} />
         </div>
         {editable && <Space wrap>

@@ -1,26 +1,28 @@
 import { useCallback, useRef } from "react";
-import { Alert, Button, Form, Input, Space } from "antd";
+import { Alert, App, Button, Form, Input, Space } from "antd";
 import { api, type Project, type Schema, type OptionKind, type Query } from "./api";
 import { FieldInputs } from "./Fields";
 import { pickFields, progressFields, projectFields, type Field } from "./fieldDefinitions";
 import { RemoteSelect } from "./RemoteSelect";
 import { RemoteMultiSelect } from "./RemoteMultiSelect";
-import { applicationRoleChanges, applicationRoleFields } from "./applicationFieldDefinitions";
+import { applicationBusinessValues, applicationRoleChanges, applicationRoleFields } from "./applicationFieldDefinitions";
 import { useMutation } from "./useResource";
 
 export function ProjectEdit({
   project,
+  allowProgress = true,
   onSaved,
   onDenied,
   onCancel,
 }: {
   project: Project;
-  manageAll?: boolean;
+  allowProgress?: boolean;
   onSaved: () => void;
   onDenied: (error: Error) => void;
   onCancel: () => void;
 }) {
   const mutation = useMutation(onDenied);
+  const { message } = App.useApp();
   const basics: Field[] = [
     ...projectFields.filter((field) => field.name !== "purpose"),
     { name: "terminal", label: "终端", max: 200 },
@@ -30,24 +32,20 @@ export function ProjectEdit({
       { value: "LOW", label: "低" }, { value: "MEDIUM", label: "中" }, { value: "HIGH", label: "高" },
     ] },
   ];
-  const fields = [...basics, ...progressFields];
+  const fields = [...basics, ...(allowProgress ? progressFields : [])];
   const loadPeople = useCallback((_kind: OptionKind, query: Query, signal: AbortSignal) =>
     api.projectPeople(project.project_id, query, signal), [project.project_id]);
   return (
     <Form
       layout="vertical"
-      initialValues={project}
-      onFinish={(values: Record<string, unknown>) =>
-        void mutation.run(
-          () =>
-            api.update(project.project_id, {
-              ...pickFields(fields, values),
-              ...applicationRoleChanges(values, project),
-              version: project.version,
-            }),
-          onSaved,
-        )
-      }
+      initialValues={{ ...project, ...applicationBusinessValues(project) }}
+      onFinish={(values: Record<string, unknown>) => {
+        const submitted = pickFields(fields, values);
+        const original = pickFields(fields, project);
+        const changed = { ...Object.fromEntries(Object.entries(submitted).filter(([key, value]) => value !== original[key])), ...applicationRoleChanges(values, project) };
+        if (!Object.keys(changed).length) { void message?.info("没有修改内容"); return; }
+        void mutation.run(() => api.update(project.project_id, { ...changed, version: project.version }), onSaved);
+      }}
     >
       <div className="requirement-fields-grid">
       <FieldInputs fields={fields} compact />

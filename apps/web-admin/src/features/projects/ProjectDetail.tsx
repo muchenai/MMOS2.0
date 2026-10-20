@@ -9,6 +9,7 @@ import { ProjectAction, ProjectEdit } from "./ProjectForms";
 import { ResourceState } from "./ResourceState";
 import { useResource } from "./useResource";
 import { type ProjectStageKey } from "./projectStages";
+import { amendmentApi } from "../quotations/amendmentApi";
 import { ProjectLifecycle } from "./ProjectLifecycle";
 import { ProjectHistoryPanel } from "./ProjectHistoryPanel";
 import { ProjectAcceptances } from "../settlement/ProjectAcceptances";
@@ -22,7 +23,7 @@ import { projectRisk } from "./detail/projectDetailGroups";
 import "./detail/project-detail.css";
 
 export type ProjectSection = "overview" | "stages" | "acceptances" | "finance" | "history" | "signing";
-import { hasBusinessAccess } from "./permissions";
+import { canUseObjectAction, hasBusinessAccess } from "./permissions";
 
 export function ProjectDetail({ id, manageAll, navigate, section = "overview", stageKey, capabilities }: {
   id: number; manageAll: boolean; navigate: (path: string) => void; section?: ProjectSection; stageKey?: ProjectStageKey; capabilities?: Capabilities;
@@ -40,7 +41,9 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
   const can = (code: string) => Boolean(capabilities && hasBusinessAccess(capabilities, code));
   const currentRead = (granted: boolean, code: string) => granted && (!capabilities || can(code));
   const legacy = capabilities?.permissions_mode !== "GRANULAR";
-  const modeAllowed = mode === "edit" ? legacy && project.can_edit
+  const canEditBasics = canUseObjectAction(capabilities, "annotation.edit_project_basics", legacy ? project.can_edit : project.can_edit_basics);
+  const canEditProgress = canUseObjectAction(capabilities, "annotation.update_project_progress", legacy ? project.can_edit : project.can_update_progress);
+  const modeAllowed = mode === "edit" ? canEditBasics
     : mode === "reassign" ? project.can_reassign : mode === "void" ? project.can_void : true;
   if (mode && !modeAllowed) setMode(null);
   const canViewAcceptance = currentRead(project.can_view_acceptance, "annotation.view_acceptance");
@@ -65,7 +68,7 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
     ...(project.can_reassign ? [{ key: "reassign", label: "改派 PM" }] : []),
     ...(project.can_void ? [{ key: "void", label: "作废项目", danger: true }] : []),
   ];
-  const content = activeSection === "overview" ? <ProjectDetailOverview project={project} initialCategory={section === "signing" ? "客户标识与签单" : category?.projectId === id ? category.title : undefined} onCategoryChange={title => setCategory({ projectId: id, title })} capabilities={capabilities} navigate={navigate} onDenied={state.deny} onChanged={refresh} manageAll={manageAll} />
+  const content = activeSection === "overview" ? <ProjectDetailOverview project={project} initialCategory={category?.projectId === id ? category.title : section === "signing" ? "客户标识与签单" : undefined} onCategoryChange={title => setCategory({ projectId: id, title })} capabilities={capabilities} navigate={navigate} onDenied={state.deny} onChanged={refresh} manageAll={manageAll} />
     : activeSection === "acceptances" ? canViewAcceptance || canCreateAcceptance ? <ProjectAcceptances capabilities={capabilities} canView={canViewAcceptance} canCreate={canCreateAcceptance} projectId={id} workflowVersion={project.commercial_workflow_version} projectSource={project} navigate={navigate} onChanged={refresh} onDenied={state.deny} /> : <PageState state="forbidden" />
     : activeSection === "finance" ? canViewFinance ? <ProjectFinance projectId={id} projectType={project.project_type} capabilities={capabilities} permissions={financePermissions} canViewQuotation={Boolean(project.signing_summary) && (!capabilities || legacy || can("annotation.view_quotation"))} canManage={can("annotation.create_settlement_invoice")} canRecord={can("annotation.create_settlement_receipt")} canAllocate={can("annotation.allocate_settlement_receipt")} onDenied={state.deny} /> : <PageState state="forbidden" />
     : project.can_view_history ? <ProjectHistoryPanel projectId={id} onDenied={state.deny} /> : <PageState state="forbidden" />;
@@ -80,9 +83,10 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
           ? <AcceptanceV2Editor key={`acceptance:${id}`} allowed={canCreateAcceptance} canSubmit={!capabilities || legacy || can("annotation.submit_acceptance")} triggerLabel="发起验收" triggerType="primary" projectId={id} projectSource={project} onChanged={acceptanceSaved} onDenied={state.deny} />
           : <AcceptanceEditor key={`acceptance:${id}`} allowed={canCreateAcceptance} triggerLabel="发起验收" triggerType="primary" projectId={id} projectSource={project} onChanged={acceptanceSaved} onDenied={state.deny} />)}
         {canUseLifecycle && ["OPERATING", "PAUSED"].includes(project.status) && <ProjectLifecycle key={project.version} projectId={id} projectVersion={project.version} actions={lifecycleActions.filter(action => action === "PAUSE" || action === "RESUME")} onChanged={refresh} onDenied={state.deny} />}
-        {["WAITING_QUOTE", "QUOTING"].includes(project.status) && <Button onClick={() => navigate(`/quotations/${id}`)}>{project.can_edit ? "提交项目报价" : "查看项目报价"}</Button>}
+        {["WAITING_QUOTE", "QUOTING"].includes(project.status) && <Button onClick={() => navigate(`/quotations/${id}`)}>{can("annotation.change_quotation") ? "提交项目报价" : "查看项目报价"}</Button>}
+        {project.signing_summary?.quote_id && !project.signing_summary.has_newer_quote && !["CLOSED", "VOIDED", "CANCELLED", "ENDED"].includes(project.status) && can("annotation.view_quotation") && can("annotation.apply_quotation_amendment") && <ProjectQuotationAmendmentEntry id={id} navigate={navigate} />}
         {project.can_view_history && <Button icon={<HistoryOutlined aria-hidden />} onClick={() => navigate(paths.history)}>状态记录</Button>}
-        {legacy && project.can_edit && <Button type="primary" icon={<EditOutlined aria-hidden />} onClick={() => setMode("edit")}>编辑资料</Button>}
+        {canEditBasics && <Button type="primary" icon={<EditOutlined aria-hidden />} onClick={() => setMode("edit")}>{legacy ? "编辑资料" : "编辑基础信息"}</Button>}
         {actions.length > 0 && <Dropdown menu={{ items: actions, onClick: ({ key }) => setMode(key as "reassign" | "void") }} trigger={["click"]}><Button aria-label="更多操作" icon={<MoreOutlined aria-hidden />}>更多操作</Button></Dropdown>}
       </Space>
     </header>
@@ -91,7 +95,7 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
         <div className="pd-kicker">项目编号：<CodeValue value={project.project_code} /></div>
         <div className="pd-title-row"><h1 id="page-title" tabIndex={-1}>{project.project_name}</h1><EnumTag domain="project" value={project.status} />{activeSection === "overview" && <ProjectCompactStages project={project} navigate={navigate} onDenied={state.deny} />}</div>
       </div>
-      <div className="pd-hero-head"><div><div className="pd-customer"><strong>{project.customer_name}</strong><EnumTag domain="businessType" value={project.business_type} /><EnumTag domain="security" value={project.confidentiality_level} /></div><p>主项目：{project.parent ? `${project.parent.project_code} · ${project.parent.project_name}` : "无主项目"}</p></div></div>
+      <div className="pd-hero-head"><div><div className="pd-customer"><strong>{project.customer_name}</strong><EnumTag domain="businessType" value={project.business_type} /><EnumTag domain="security" value={project.confidentiality_level} /></div>{project.parent && <p>主项目：{`${project.parent.project_code} · ${project.parent.project_name}`}</p>}</div></div>
       <dl className="pd-stats"><div><dt>PM</dt><dd>{project.pm_name || "未填写"}</dd></div><div><dt>开始日期</dt><dd>{project.started_on || "未填写"}</dd></div><div><dt>风险等级</dt><dd>{projectRisk(project.risk_level)}</dd></div><div><dt>人效</dt><dd className="pd-unavailable">暂未接入</dd></div></dl>
     </section>
     {canUseLifecycle && (project.commercial_workflow_version === 1 || !legacy || !["OPERATING", "PAUSED"].includes(project.status)) && <div className="pd-lifecycle"><ProjectLifecycle key={project.version} projectId={id} projectVersion={project.version} executionPlan={project.execution_plan} actions={lifecycleActions.filter(action => action !== "PAUSE" && action !== "RESUME")} onChanged={refresh} onDenied={state.deny} /></div>}
@@ -100,7 +104,13 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
       {content}
     </div>
     <Modal title={mode === "edit" ? "编辑项目资料" : mode === "reassign" ? "改派 PM" : "作废项目"} open={Boolean(mode)} footer={null} onCancel={() => setMode(null)} destroyOnHidden width={mode === "edit" ? 880 : 640}>
-      {mode === "edit" ? <ProjectEdit project={project} manageAll={manageAll} onSaved={refresh} onDenied={state.deny} onCancel={() => setMode(null)} /> : mode && <ProjectAction project={project} action={mode} onSaved={refresh} onDenied={state.deny} onCancel={() => setMode(null)} />}
+      {mode === "edit" ? <ProjectEdit project={project} allowProgress={canEditProgress} onSaved={refresh} onDenied={state.deny} onCancel={() => setMode(null)} /> : mode && <ProjectAction project={project} action={mode} onSaved={refresh} onDenied={state.deny} onCancel={() => setMode(null)} />}
     </Modal>
   </div>;
+}
+
+
+function ProjectQuotationAmendmentEntry({ id, navigate }: { id: number; navigate: (path: string) => void }) {
+  const state = useResource(useCallback((signal: AbortSignal) => amendmentApi.context(id, signal), [id]), { refreshOnPermissionsChanged: true });
+  return state.data?.capabilities.can_apply ? <Button onClick={() => navigate(`/quotations/${id}/amend`)}>修改报价</Button> : null;
 }

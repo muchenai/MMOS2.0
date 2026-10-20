@@ -24,7 +24,6 @@ export function buildNavigation({
   ];
 
   const can = (code: string) => hasBusinessAccess(capabilities, code);
-  if (capabilities.operations?.['integration.configure_project_groups'] === true) systemItems.push({ key: '/project-group-settings', label: '项目建群配置' });
   if (canViewRequirements(capabilities)) {
     projectItems.push({ key: "/requirements", label: "需求列表" });
   }
@@ -46,6 +45,9 @@ export function buildNavigation({
       label: "项目管理",
       children: management,
     });
+  if (capabilities.operations?.['integration.configure_project_groups'] === true) {
+    projectItems.push({ key: '/project-group-settings', label: '项目配置' });
+  }
 
   if (capabilities.manage_customers) {
     financeItems.unshift({ key: "/finance/customers", label: "客户管理" });

@@ -20,13 +20,19 @@ def project_file_access(actor, project_id, *, purpose=None, write=False, lock=Fa
 
         project = quotation_project(actor, project_id, lock=lock)
         if write:
-            quote = ProjectQuote.objects.filter(
-                project=project, is_legacy=False, status="SUBMITTED"
-            ).first()
+            quote = (
+                ProjectQuote.objects.filter(project=project, is_legacy=False)
+                .order_by("-round")
+                .first()
+            )
+            capabilities = quote_capabilities(actor, project, quote)
             if not (
                 project.customer.requires_quotation_signing
-                and quote
-                and quote_capabilities(actor, project, quote)["can_review"]
+                and (
+                    capabilities["can_review"]
+                    or capabilities["can_submit_directly"]
+                    and any(capabilities[key] for key in ("can_create", "can_edit", "can_requote"))
+                )
             ):
                 raise PermissionDenied
         return {"project_id": project.pk}

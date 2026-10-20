@@ -1,0 +1,129 @@
+import pytest
+from django.contrib.auth.models import Permission
+from django.core.exceptions import PermissionDenied
+from django.http import Http404
+from ninja.errors import HttpError
+
+from granular_helpers import activate_granular_permissions, create_ready_actor, grant_operation
+from modules.annotation import services
+from modules.annotation.models import (
+    Customer,
+    Project,
+    ProjectInitiationRequest,
+    ProjectRequirement,
+)
+from modules.audit.models import BusinessOperation
+
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture
+def actor(settings):
+    actor, person = create_ready_actor(settings)
+    actor.user_permissions.add(Permission.objects.get(codename="manage_customers"))
+    return actor, person
+
+
+@pytest.mark.parametrize("granular", [False, True])
+def test_delete_unused_customer_audits_and_does_not_reuse_numbers(actor, granular):
+    user, person = actor
+    if granular:
+        activate_granular_permissions()
+        grant_operation(person, "annotation.manage_customers")
+    customer = services.save_customer(user, {"customer_name": "删除测试"})
+    pk, code, prefix = customer.pk, customer.customer_code, customer.project_prefix
+    assert services.delete_customer(user, pk) == {"customer_id": pk, "deleted": True}
+    assert not Customer.objects.filter(pk=pk).exists()
+    audit = BusinessOperation.objects.get(action="customer.deleted")
+    assert audit.before == {
+        "customer_code": code,
+        "customer_name": "删除测试",
+        "project_prefix": prefix,
+        "status": "ACTIVE",
+        "requires_quotation_signing": False,
+    }
+    assert audit.after == {}
+    with pytest.raises(Http404):
+        services.delete_customer(user, pk)
+    following = services.save_customer(user, {"customer_name": "后续客户"})
+    assert following.customer_code != code
+    assert following.project_prefix != prefix
+
+
+@pytest.mark.parametrize("granular", [False, True])
+def test_delete_requires_customer_permission(actor, granular):
+    user, _ = actor
+    user.user_permissions.clear()
+    if granular:
+        activate_granular_permissions()
+    customer = Customer.objects.create(customer_code="deny", customer_name="无权限")
+    with pytest.raises(PermissionDenied):
+        services.delete_customer(user, customer.pk)
+    assert Customer.objects.filter(pk=customer.pk).exists()
+
+
+@pytest.mark.parametrize(
+    "field,key",
+    [
+        ("snapshot", "customer_id"),
+        ("details", "customer_id"),
+        ("details", "quotation_customer_id"),
+        ("inheritance_snapshot", "customer_id"),
+        ("inheritance_snapshot", "snapshot"),
+    ],
+)
+@pytest.mark.parametrize("as_string", [False, True])
+@pytest.mark.parametrize("status", ["EDITING", "WITHDRAWN"])
+def test_historical_application_reference_blocks_delete(actor, field, key, as_string, status):
+    user, _ = actor
+    customer = services.save_customer(user, {"customer_name": "历史引用"})
+    value = str(customer.pk) if as_string else customer.pk
+    payload = {key: {"customer_id": value} if key == "snapshot" else value}
+    application = ProjectInitiationRequest.objects.create(status=status, **{field: payload})
+    with pytest.raises(HttpError) as error:
+        services.delete_customer(user, customer.pk)
+    assert error.value.status_code == 409
+    assert "停用" in str(error.value)
+    assert Customer.objects.filter(pk=customer.pk).exists()
+    assert ProjectInitiationRequest.objects.filter(pk=application.pk).exists()
+    assert not BusinessOperation.objects.filter(action="customer.deleted").exists()
+
+
+@pytest.mark.parametrize("kind", ["requirement", "project", "collection"])
+def test_direct_references_block_delete(actor, kind):
+    from modules.annotation.models import CollectionRecord
+
+    user, _ = actor
+    customer = services.save_customer(user, {"customer_name": "业务引用"})
+    if kind == "requirement":
+        row = ProjectRequirement.objects.create(customer=customer, name="需求")
+    elif kind == "project":
+        row = Project.objects.create(customer=customer, project_code="P1", project_name="项目")
+    else:
+        row = CollectionRecord.objects.create(customer=customer, received_on="2026-10-20", amount=1)
+    with pytest.raises(HttpError) as error:
+        services.delete_customer(user, customer.pk)
+    assert error.value.status_code == 409
+    assert type(row).objects.filter(pk=row.pk).exists()
+
+
+def test_audit_failure_rolls_back_deletion(actor, monkeypatch):
+    from modules.annotation.use_cases import catalog
+
+    user, _ = actor
+    customer = services.save_customer(user, {"customer_name": "事务回滚"})
+
+    def failed_audit(**kwargs):
+        raise RuntimeError("audit unavailable")
+
+    monkeypatch.setattr(catalog, "record_business_operation", failed_audit)
+    with pytest.raises(RuntimeError, match="audit unavailable"):
+        services.delete_customer(user, customer.pk)
+    assert Customer.objects.filter(pk=customer.pk).exists()
+
+
+def test_unrelated_snapshot_does_not_block_delete(actor):
+    user, _ = actor
+    customer = services.save_customer(user, {"customer_name": "未使用客户"})
+    ProjectInitiationRequest.objects.create(snapshot={"customer_id": customer.pk + 1})
+    assert services.delete_customer(user, customer.pk)["deleted"] is True

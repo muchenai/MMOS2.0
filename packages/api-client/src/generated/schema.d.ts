@@ -665,7 +665,8 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /** Delete Customer */
+        delete: operations["modules_annotation_api_delete_customer"];
         options?: never;
         head?: never;
         /** Update Customer */
@@ -3962,8 +3963,6 @@ export interface components {
             customer_manager?: string | null;
             /** Deputy Pm Id */
             deputy_pm_id?: number | null;
-            /** Main Project Name */
-            main_project_name?: string | null;
             /** Mentor Pm Id */
             mentor_pm_id?: number | null;
             /** Pa Ids */
@@ -5945,6 +5944,13 @@ export interface components {
              */
             status: "ACTIVE" | "INACTIVE";
         };
+        /** CustomerDeleteOut */
+        CustomerDeleteOut: {
+            /** Customer Id */
+            customer_id: number;
+            /** Deleted */
+            deleted: boolean;
+        };
         /** CustomerInput */
         CustomerInput: {
             /** Customer Name */
@@ -6510,6 +6516,8 @@ export interface components {
             initiator_name: string;
             /** Parent Id */
             parent_id: number | null;
+            /** Parent Name */
+            parent_name?: string | null;
             /** Parent Version */
             parent_version: number | null;
             /** Project Code */
@@ -8969,6 +8977,11 @@ export interface components {
             can_review: boolean;
             /** Can Submit */
             can_submit: boolean;
+            /**
+             * Can Submit Directly
+             * @default false
+             */
+            can_submit_directly: boolean;
         };
         /** QuotationContext */
         QuotationContext: {
@@ -8986,10 +8999,19 @@ export interface components {
             pricing_methods: string[];
             /** Project Id */
             project_id: number;
+            /**
+             * Requires Signing Confirmation
+             * @default false
+             */
+            requires_signing_confirmation: boolean;
             source: components["schemas"]["QuotationSource"];
         };
         /** QuotationCreate */
         QuotationCreate: {
+            /** Aidp Project Id */
+            aidp_project_id?: string | null;
+            /** Aidp Subproject Id */
+            aidp_subproject_id?: string | null;
             /** Idempotency Key */
             idempotency_key: string;
             pricing_method?: components["schemas"]["PricingMethod"] | null;
@@ -9007,6 +9029,12 @@ export interface components {
              * @default
              */
             project_plan: string;
+            /** Signing Confirmation Result */
+            signing_confirmation_result?: ("CONFIRMED" | "NOT_CONFIRMED") | null;
+            /** Signing Confirmed At */
+            signing_confirmed_at?: string | null;
+            /** Signing File Id */
+            signing_file_id?: number | null;
             /**
              * Submit
              * @default false
@@ -9364,8 +9392,18 @@ export interface components {
         };
         /** QuotationSubmit */
         QuotationSubmit: {
+            /** Aidp Project Id */
+            aidp_project_id?: string | null;
+            /** Aidp Subproject Id */
+            aidp_subproject_id?: string | null;
             /** Idempotency Key */
             idempotency_key: string;
+            /** Signing Confirmation Result */
+            signing_confirmation_result?: ("CONFIRMED" | "NOT_CONFIRMED") | null;
+            /** Signing Confirmed At */
+            signing_confirmed_at?: string | null;
+            /** Signing File Id */
+            signing_file_id?: number | null;
             /** Version */
             version: number;
         };
@@ -14013,6 +14051,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CustomerOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_api_delete_customer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customer_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerDeleteOut"];
                 };
             };
             /** @description Unauthorized */

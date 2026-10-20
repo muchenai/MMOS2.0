@@ -51,6 +51,7 @@ function MasterForm({
   kind,
   row,
   onSaved,
+  onDeleted,
   onDenied,
   onCancel,
   category,
@@ -59,12 +60,14 @@ function MasterForm({
   kind: "people" | "customers";
   row: Row | null;
   onSaved: () => void;
+  onDeleted: () => void;
   onDenied: (error: Error) => void;
   onCancel: () => void;
   category: "data" | "status";
   canSetStatus: boolean;
 }) {
   const mutation = useMutation(onDenied);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const people = kind === "people";
   const form = (
     <Form
@@ -72,7 +75,7 @@ function MasterForm({
       preserve={false}
       initialValues={row?.values ?? { status: "ACTIVE", requires_quotation_signing: false }}
       onFinish={(values: MasterValues) =>
-        void mutation.run(async () => {
+        !confirmDelete && void mutation.run(async () => {
           if (people) {
             if (row) return api.updatePerson(row.id, category === "status" ? { status: values.status } : { employee_no: values.employee_no, name: values.name });
             return api.savePerson({ employee_no: values.employee_no, name: values.name, status: canSetStatus ? values.status : "ACTIVE" });
@@ -115,9 +118,10 @@ function MasterForm({
       {people && row && <Form.Item label="在职状态"><Input aria-label="在职状态" value={employmentStatusLabel(row.employmentStatus)} disabled /></Form.Item>}
       <FieldInputs fields={people ? row ? category === "status" ? personFields.slice(2) : personFields.slice(0, 2) : canSetStatus ? personFields : personFields.slice(0, 2) : customerFields} />
       {!people && <Form.Item name="requires_quotation_signing" valuePropName="checked" extra="启用后，待审核报价通过前须填写确认结果、北京时间及真实签单附件；不修改历史已通过报价。"><Checkbox>报价通过前必须完成签单确认</Checkbox></Form.Item>}
-      {mutation.error && <Alert type="error" title={mutation.error.message} />}
+      {mutation.error && !confirmDelete && <Alert type="error" title={mutation.error.message} />}
       <Space>
-        <Button type="primary" htmlType="submit" loading={mutation.pending}>
+        {!people && row && <Button danger disabled={mutation.pending || confirmDelete} onClick={() => setConfirmDelete(true)}>删除客户</Button>}
+        <Button type="primary" htmlType="submit" disabled={mutation.pending || confirmDelete} loading={mutation.pending}>
           {people ? "保存人员" : "保存客户"}
         </Button>
         <Button disabled={mutation.pending} onClick={onCancel}>
@@ -127,6 +131,7 @@ function MasterForm({
     </Form>
   );
   return (
+    <>
     <Modal
       title={row ? (people ? category === "status" ? "启停人员" : "编辑人员" : "管理客户") : (people ? "新建人员" : "新建客户")}
       open
@@ -141,6 +146,25 @@ function MasterForm({
     >
       {form}
     </Modal>
+    {confirmDelete && !people && row && <Modal
+      title="确认删除客户"
+      open
+      okText="确认删除"
+      cancelText="取消删除"
+      okButtonProps={{ danger: true, disabled: mutation.pending }}
+      cancelButtonProps={{ disabled: mutation.pending }}
+      confirmLoading={mutation.pending}
+      closable={!mutation.pending}
+      keyboard={!mutation.pending}
+      mask={{ closable: false }}
+      onCancel={() => { if (!mutation.pending) setConfirmDelete(false); }}
+      onOk={() => void mutation.run(() => api.deleteCustomer(row.id), onDeleted)}
+    >
+      <p>即将删除客户“{row.name}”（{row.code}）。</p>
+      <p>删除后不可恢复。已有业务引用的客户无法删除，请改为停用。</p>
+      {mutation.error && <Alert type="error" title={mutation.error.message} />}
+    </Modal>}
+    </>
   );
 }
 export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manageAssignments = false, manageDirectorySync = false, navigate }: { kind: "people" | "customers"; capabilities?: Capabilities; manageAssignments?: boolean; manageDirectorySync?: boolean; navigate?: (path: string) => void }) {
@@ -311,6 +335,11 @@ function LoadedMasterDataPage({
           onSaved={() => {
             setEdit(undefined);
             state.reload();
+          }}
+          onDeleted={() => {
+            setEdit(undefined);
+            if (page > 1 && state.data.items.length === 1) onPageChange(page - 1);
+            else state.reload();
           }}
           onDenied={(error) => {
             setEdit(undefined);

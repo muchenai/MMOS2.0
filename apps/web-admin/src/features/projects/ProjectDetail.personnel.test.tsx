@@ -16,7 +16,7 @@ let current: Project;
 beforeEach(() => {
   vi.resetAllMocks();
   current = { ...initial };
-  get.mockImplementation(async (path: string) => ok(path.endsWith("/people-options")
+  get.mockImplementation(async (path: string) => ok(path.endsWith("/quotation-amendment-context") ? { capabilities: { can_apply: true } } : path.endsWith("/people-options")
     ? { count: 2, items: [{ id: 77, label: "人员甲 · E077" }, { id: 78, label: "人员乙 · E078" }] }
     : path.endsWith("/personnel") ? [{ key: "pm", employee_no: "E001", name: current.pm_name, position: "经理", roles: ["PM"] }, ...(current.pa_people ?? []).map(person => ({ key: String(person.id), employee_no: person.employee_no, name: person.name, position: "助理", roles: ["PA", ...((current.qa_lead_ids ?? []).includes(person.id) ? ["QA"] : [])] }))] : current));
   patch.mockImplementation(async (_path: string, options: { body: Record<string, unknown> }) => {
@@ -25,7 +25,7 @@ beforeEach(() => {
     return ok(current);
   });
 });
-const detail = (capabilities = caps) => <ConfigProvider theme={{ token: { motion: false } }}><AppProviders><ProjectDetail id={25} manageAll={false} navigate={vi.fn()} capabilities={capabilities} /></AppProviders></ConfigProvider>;
+const detail = (capabilities = caps, section: "overview" | "signing" = "overview") => <ConfigProvider theme={{ token: { motion: false } }}><AppProviders><ProjectDetail id={25} manageAll={false} navigate={vi.fn()} capabilities={capabilities} section={section} /></AppProviders></ConfigProvider>;
 async function peopleTab() { fireEvent.click(await screen.findByRole("tab", { name: "项目人员" })); }
 async function choose(label: string, option: string) {
   fireEvent.mouseDown(screen.getByRole("combobox", { name: label }));
@@ -110,6 +110,19 @@ it("closes an open personnel form when the current operation is revoked", async 
   expect(patch).not.toHaveBeenCalled();
 });
 
+it.each(["save", "conflict"])("keeps the selected personnel tab after %s from the signing deep link", async action => {
+  if (action === "conflict") patch.mockResolvedValue({ error: { detail: "项目版本冲突" }, response: new Response(null, { status: 409 }) });
+  render(detail(caps, "signing"));
+  expect(await screen.findByRole("tab", { name: "客户标识与签单" })).toHaveAttribute("aria-selected", "true");
+  await peopleTab();
+  fireEvent.click(await screen.findByRole("button", { name: "配置项目人员" }));
+  await choose("PA", "人员甲 · E077");
+  fireEvent.click(screen.getByRole("button", { name: "保存人员配置" }));
+  if (action === "conflict") fireEvent.click(await screen.findByRole("button", { name: "重新加载项目" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(await screen.findByRole("tab", { name: "项目人员" })).toHaveAttribute("aria-selected", "true");
+});
+
 it("locks repeated saves while a personnel update is pending", async () => {
   let finish!: (value: unknown) => void;
   patch.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
@@ -123,4 +136,43 @@ it("locks repeated saves while a personnel update is pending", async () => {
   await waitFor(() => expect(patch).toHaveBeenCalledTimes(1));
   expect(screen.getByRole("button", { name: /^取\s*消$/ })).toBeDisabled();
   await act(async () => finish(ok({ ...current, pa_ids: [77], version: 4 })));
+});
+
+
+it.each(["TRIAL", "QUOTING", "OPERATING"] as const)("edits basics in %s without submitting progress or quotation fields", async status => {
+  current.status = status;
+  current.confidentiality_level = "L2";
+  current.pa_ids = [77, 78];
+  current.pa_people = [{ id: 77, name: "人员甲", employee_no: "E077" }, { id: 78, name: "人员乙", employee_no: "E078" }];
+  current.qa_lead_ids = [78];
+  current.qa_lead_people = [{ id: 78, name: "人员乙", employee_no: "E078" }];
+  render(detail());
+  fireEvent.click(await screen.findByRole("button", { name: "编辑基础信息" }));
+  const dialog = screen.getByRole("dialog");
+  expect(within(dialog).queryByLabelText("关键进展")).not.toBeInTheDocument();
+  expect(within(dialog).queryByLabelText("单价")).not.toBeInTheDocument();
+  fireEvent.change(within(dialog).getByLabelText("终端"), { target: { value: "平台甲" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "保存项目" }));
+  await waitFor(() => expect(patch).toHaveBeenCalledTimes(1));
+  expect(patch.mock.calls[0][1].body).toEqual({ version: 3, terminal: "平台甲" });
+});
+
+it("does not expose the basics editor to progress-only permissions", async () => {
+  current.can_edit_basics = false;
+  current.can_update_progress = true;
+  render(detail({ ...caps, operations: { "annotation.view_project": true, "annotation.update_project_progress": true } }));
+  await screen.findByRole("heading", { name: current.project_name });
+  expect(screen.queryByRole("button", { name: "编辑基础信息" })).not.toBeInTheDocument();
+});
+
+
+it.each([true, false])("offers approved quotation maintenance only with PMO amendment authority (%s)", async permitted => {
+  current.signing_summary = { quote_id: 9, quote_round: 1, signing_confirmation_result: "CONFIRMED", state: "CONFIRMED", has_newer_quote: false, latest_quote_status: "SUCCEEDED", aidp_project_id: "", aidp_subproject_id: "", signing_file_id: null, signing_file_name: "", signing_file_content_type: "", signing_confirmed_at: null };
+  const navigate = vi.fn();
+  render(<ConfigProvider theme={{ token: { motion: false } }}><AppProviders><ProjectDetail id={25} manageAll={permitted} navigate={navigate} capabilities={{ ...caps, operations: { ...caps.operations, "annotation.view_quotation": true, "annotation.apply_quotation_amendment": permitted } }} /></AppProviders></ConfigProvider>);
+  await screen.findByRole("heading", { name: current.project_name });
+  if (permitted) {
+    fireEvent.click(await screen.findByRole("button", { name: "修改报价" }));
+    expect(navigate).toHaveBeenCalledWith("/quotations/25/amend");
+  } else expect(screen.queryByRole("button", { name: "修改报价" })).not.toBeInTheDocument();
 });
