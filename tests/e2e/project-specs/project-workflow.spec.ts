@@ -175,7 +175,8 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
     const submittedApplication = await (await pm1.context.request.get(`${base}applications/${applicationId}`)).json();
     expect(submittedApplication.status).toBe("SUBMITTED");
     for (const role of ["pa", "qa_lead", "deputy_pm", "mentor_pm"]) {
-      expect(submittedApplication.snapshot[`${role}_id`]).toBe(rolePerson.id);
+      if (role === "pa" || role === "qa_lead") expect(submittedApplication.snapshot[`${role}_ids`]).toEqual([rolePerson.id]);
+      else expect(submittedApplication.snapshot[`${role}_id`]).toBe(rolePerson.id);
       expect(submittedApplication.snapshot[role]).toBe("合成角色人员");
     }
     expect(submittedApplication.snapshot.project_name).toBe("合成申请调整项目");

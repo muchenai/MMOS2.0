@@ -11,9 +11,10 @@ import { parseRequirementSnapshot } from "./model/snapshot";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { personName } from "../../shared/presentation/personName";
+import { rolePeople } from "./applicationFieldDefinitions";
 
 const labels: Record<string, string> = {
-  pa_id: "PA", qa_lead_id: "QA 负责人", deputy_pm_id: "代理 PM", mentor_pm_id: "带教 PM",
+  pa_ids: "PA", qa_lead_ids: "QA 负责人", deputy_pm_id: "代理 PM", mentor_pm_id: "带教 PM",
   terminal: "终端", customer_manager: "客户经理", project_tag: "项目标签", risk_level: "风险等级",
   project_name: "项目名称",
   purpose: "用途",
@@ -45,20 +46,30 @@ const actions: Record<string, string> = {
   "settlement.record_reversed": "冲销单据",
   "settlement.allocation_reversed": "冲销回款分配",
 };
-const roleKeys = new Set(["pa_id", "qa_lead_id", "deputy_pm_id", "mentor_pm_id"]);
+const roleKeys = new Set(["pa_ids", "qa_lead_ids", "deputy_pm_id", "mentor_pm_id"]);
 function roleChange(values: Record<string, unknown>, key: string) {
-  return values[key] == null ? "—" : `${personName(values[key.replace(/_id$/, "_name")])}（人员 #${display(values[key])}）`;
+  if (key === "pa_ids" || key === "qa_lead_ids") {
+    const people = rolePeople(values, key === "pa_ids" ? "pa" : "qa_lead");
+    return people.map(person => `${personName(person.name)}${person.employee_no ? ` · ${person.employee_no}` : ""}`).join("、") || "—";
+  }
+  return values[key] == null ? "—" : personName(values[key.replace(/_id$/, "_name")]);
 }
 function Changes({
-  before,
-  after,
+  before: previous,
+  after: next,
 }: {
   before: Record<string, unknown>;
   after: Record<string, unknown>;
 }) {
+  const normalize = (values: Record<string, unknown>) => ({ ...values,
+    ...("pa_id" in values && !("pa_ids" in values) ? { pa_ids: values.pa_id == null ? [] : [values.pa_id] } : {}),
+    ...("qa_lead_id" in values && !("qa_lead_ids" in values) ? { qa_lead_ids: values.qa_lead_id == null ? [] : [values.qa_lead_id] } : {}),
+  });
+  const before: Record<string, unknown> = normalize(previous);
+  const after: Record<string, unknown> = normalize(next);
   const keys = Array.from(
     new Set([...Object.keys(before), ...Object.keys(after)]),
-  ).filter((key) => before[key] !== after[key] && key in labels);
+  ).filter((key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]) && key in labels);
   return (
     <>
       {keys.map((key) => (

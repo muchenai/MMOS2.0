@@ -181,7 +181,7 @@ def test_submit_only_initiated_todo_never_exposes_salary_candidates(attendance_f
     f = attendance_fixture
     actor, person = create_ready_actor(settings, suffix="attendance-submit-todo")
     grant_operation(person, "annotation.submit_monthly_attendance", "self")
-    f.project.pa = person
+    f.project.role_assignments.create(role="PA", person=person)
     f.project.save()
     f.clock[0] = datetime(2026, 10, 4, tzinfo=ZoneInfo("Asia/Shanghai"))
     s = services.submit_monthly_attendance(
@@ -228,7 +228,7 @@ def test_initiated_todo_unions_mixed_view_submit_without_wage_access(
         grant_operation(person, "annotation.view_monthly_attendance", view_scope)
     grant_operation(person, "annotation.submit_monthly_attendance", submit_scope)
     if owns_project:
-        f.project.pa = person
+        f.project.role_assignments.create(role="PA", person=person)
         f.project.save()
     f.clock[0] = datetime(2026, 10, 4, tzinfo=ZoneInfo("Asia/Shanghai"))
     submission = services.submit_monthly_attendance(
@@ -298,7 +298,7 @@ def test_real_session_http_edit_and_hr_review_scope(attendance_fixture, settings
     pa, pa_person = create_ready_actor(settings, suffix="attendance-http-pa")
     grant_operation(pa_person, "annotation.submit_monthly_attendance", "self")
     grant_operation(pa_person, "annotation.view_monthly_attendance", "self")
-    f.project.pa = pa_person
+    f.project.role_assignments.create(role="PA", person=pa_person)
     f.project.save()
     hr, hr_person = create_ready_actor(settings, suffix="attendance-http-hr")
     grant_operation(hr_person, "annotation.review_monthly_attendance", "all")

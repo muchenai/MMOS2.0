@@ -3,6 +3,7 @@
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404
 
+from modules.annotation.project_roles import is_project_operator
 from modules.iam.models import User
 from modules.iam.services import (
     active_person_id,
@@ -37,7 +38,7 @@ def authorization(actor):
 
 def allowed(project, scopes, person, code):
     scope = scopes.get(code, "none")
-    own = bool(person and person in {project.pm_id, project.pa_id})
+    own = is_project_operator(project, person)
     return scope == "all" or scope == "self" and own or scope == "all_except_self" and not own
 
 

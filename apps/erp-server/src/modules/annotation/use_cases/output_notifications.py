@@ -6,6 +6,7 @@ from django.db import transaction
 from django.utils import timezone
 from ninja.errors import HttpError
 
+from modules.annotation.project_roles import is_project_operator, operator_filter
 from modules.iam.services import output_notification_candidates
 
 from ..models import Project, ProjectOutputNotice, ProjectOutputSyncJob
@@ -25,7 +26,7 @@ def recipient_allowed(actor, project, *, authorization=None):
     snapshot = authorization if authorization is not None else output_authorization(actor)
     person = snapshot["person_id"]
     return (
-        bool(person and person in {project.pm_id, project.pa_id})
+        is_project_operator(project, person)
         or dedicated_output_allowed(actor, project, REVIEW, authorization=snapshot)
         or dedicated_output_allowed(actor, project, BYPASS, authorization=snapshot)
         or output_review_allowed(actor, project, authorization=snapshot)
@@ -68,6 +69,7 @@ def notify_output_sync(job_id):
             job = (
                 ProjectOutputSyncJob.objects.select_for_update()
                 .select_related("project")
+                .prefetch_related("project__role_assignments")
                 .get(pk=job_id)
             )
             if job.status not in {"FAILED", "PARTIAL"} or job.notification_status in {
@@ -115,7 +117,7 @@ def output_notices(actor, query):
 
     snapshot = output_authorization(actor)
     person = snapshot["person_id"]
-    own = Q(pm_id=person) | Q(pa_id=person) if person else Q(pk__in=[])
+    own = operator_filter(person)
     permitted = own
     for code in (REVIEW, BYPASS):
         scope = snapshot["scopes"].get(code, "none")
@@ -136,6 +138,7 @@ def output_notices(actor, query):
     rows = (
         ProjectOutputNotice.objects.filter(recipient=actor, job__project__in=projects)
         .select_related("job__project")
+        .prefetch_related("job__project__role_assignments")
         .order_by("-pk")
     )
     return {

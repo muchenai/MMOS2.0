@@ -56,6 +56,7 @@ from .projects import (
     ProjectInitiationRequest,
     ProjectRequirement,
     ProjectRiskReview,
+    ProjectRoleAssignment,
     ProjectStatusHistory,
     ProjectType,
 )
@@ -116,6 +117,7 @@ __all__ = [
     "ProjectAcceptance",
     "ProjectDailyOperation",
     "ProjectRiskReview",
+    "ProjectRoleAssignment",
     "ProjectDailyOutputSummary",
     "ProjectCost",
     "ProjectCodeSequence",

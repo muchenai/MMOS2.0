@@ -478,8 +478,6 @@ def project_snapshot(project):
         "terminal",
         "customer_manager",
         "project_tag",
-        "pa_id",
-        "qa_lead_id",
         "deputy_pm_id",
         "mentor_pm_id",
         "project_code",
@@ -500,7 +498,10 @@ def project_snapshot(project):
         "version",
     )
     result = {field: getattr(project, field) for field in fields}
-    for role in ("pa", "qa_lead", "deputy_pm", "mentor_pm"):
+    from ..project_roles import assignment_people
+
+    result.update(assignment_people(project))
+    for role in ("deputy_pm", "mentor_pm"):
         person = getattr(project, role)
         result[f"{role}_name"] = person.name if person else ""
     return result

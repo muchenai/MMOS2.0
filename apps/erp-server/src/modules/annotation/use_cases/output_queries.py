@@ -7,6 +7,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from ninja.errors import HttpError
 
+from modules.annotation.project_roles import is_project_operator, operator_filter
 from modules.iam.services import user_display_names
 
 from ..models import Project, ProjectOutputConfiguration, ProjectOutputFact, ProjectOutputSyncJob
@@ -166,8 +167,8 @@ def output_projects(actor, query):
     sync_scope, _ = output_scope(actor, sync=True, authorization=authorization)
     if scope == "none":
         raise PermissionDenied
-    rows = Project.objects.all()
-    own = Q(pm_id=person) | Q(pa_id=person) if person else Q(pk__in=[])
+    rows = Project.objects.prefetch_related("role_assignments")
+    own = operator_filter(person)
     if scope == "self":
         rows = rows.filter(own)
     elif scope == "all_except_self":
@@ -183,7 +184,7 @@ def output_projects(actor, query):
     }
     items = []
     for row in selected:
-        own_row = bool(person and person in {row.pm_id, row.pa_id})
+        own_row = is_project_operator(row, person)
         config = configs.get(row.pk)
         items.append(
             dict(

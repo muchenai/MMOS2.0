@@ -10,6 +10,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from ninja.errors import HttpError
 
+from modules.annotation.project_roles import assignment_people, is_project_operator, operator_filter
 from modules.iam.services import (
     active_person_id,
     business_authorization_summary,
@@ -68,7 +69,7 @@ def _scope(actor, write=False, authorization=None, granular=None):
 def output_allowed(actor, project, *, write=False, authorization=None, person_id=None):
     scope = _scope(actor, write, authorization)
     person = person_id if person_id is not None else active_person_id(actor)
-    own = bool(person and person in {project.pm_id, project.pa_id})
+    own = is_project_operator(project, person)
     return scope == "all" or scope == "self" and own or scope == "all_except_self" and not own
 
 
@@ -84,9 +85,13 @@ def _projects(actor, *, authorization=None, person_id=None):
     scope = _scope(actor, authorization=authorization)
     if scope == "none":
         raise PermissionDenied
-    rows = Project.objects.select_related("pm", "pa").order_by("project_id")
+    rows = (
+        Project.objects.select_related("pm")
+        .prefetch_related("role_assignments__person")
+        .order_by("project_id")
+    )
     person = person_id if person_id is not None else active_person_id(actor)
-    own = Q(pm_id=person) | Q(pa_id=person) if person else Q(pk__in=[])
+    own = operator_filter(person)
     if scope == "self":
         rows = rows.filter(own)
     elif scope == "all_except_self":
@@ -196,7 +201,7 @@ def output_sources(actor, *, search="", state="", offset=0, limit=20):
             project_code=p.project_code,
             project_name=p.project_name,
             pm_name=p.pm.name if p.pm else "",
-            pa_name=p.pa.name if p.pa else "",
+            pa_name=assignment_people(p)["pa_name"],
         )
         items.append(result)
     return dict(count=count, items=items)

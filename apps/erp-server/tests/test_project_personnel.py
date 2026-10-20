@@ -27,7 +27,7 @@ def test_personnel_uses_current_identity_deduplicates_roles_and_excludes_exited(
     )
     person.position = position
     person.save()
-    Project.objects.filter(pk=project_id).update(pa=person)
+    Project.objects.get(pk=project_id).role_assignments.create(role="PA", person=person)
     now = timezone.now()
     for number, state, joined, exited in [
         ("ACTIVE", "ACTIVE", now - timedelta(days=1), None),

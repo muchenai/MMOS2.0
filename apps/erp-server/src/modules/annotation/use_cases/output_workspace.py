@@ -9,6 +9,7 @@ from django.db.models import F, OuterRef, Q, Subquery
 from django.utils import timezone
 from ninja.errors import HttpError
 
+from modules.annotation.project_roles import is_project_operator, operator_filter
 from modules.iam.services import user_display_names
 
 from ..models import Project, ProjectOutputConfiguration, ProjectOutputFact, ProjectOutputSyncJob
@@ -19,12 +20,12 @@ from .output_sources import VIEW as SOURCE_VIEW
 
 
 def scoped(scope, person):
-    own = Q(pm_id=person) | Q(pa_id=person) if person else Q(pk__in=[])
+    own = operator_filter(person)
     return {"all": Q(), "self": own, "all_except_self": ~own}.get(scope, Q(pk__in=[]))
 
 
 def permits(scope, person, project):
-    own = bool(person and person in {project.pm_id, project.pa_id})
+    own = is_project_operator(project, person)
     return scope == "all" or scope == "self" and own or scope == "all_except_self" and not own
 
 
@@ -100,7 +101,9 @@ def output_workspace(actor, query):
         )
     count = rows.count()
     selected = list(
-        rows.select_related("pm", "customer").order_by("project_id")[offset : offset + limit]
+        rows.select_related("pm", "customer")
+        .prefetch_related("role_assignments")
+        .order_by("project_id")[offset : offset + limit]
     )
     configs = {
         r.project_id: r for r in ProjectOutputConfiguration.objects.filter(project__in=selected)

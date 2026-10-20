@@ -64,12 +64,6 @@ class Project(models.Model):
     terminal = models.CharField(max_length=200, blank=True)
     customer_manager = models.CharField(max_length=200, blank=True)
     project_tag = models.CharField(max_length=1000, blank=True)
-    pa = models.ForeignKey(
-        "hr.Person", null=True, blank=True, on_delete=models.PROTECT, related_name="pa_projects"
-    )
-    qa_lead = models.ForeignKey(
-        "hr.Person", null=True, blank=True, on_delete=models.PROTECT, related_name="qa_projects"
-    )
     deputy_pm = models.ForeignKey(
         "hr.Person", null=True, blank=True, on_delete=models.PROTECT, related_name="deputy_projects"
     )
@@ -148,6 +142,29 @@ class ProjectStatusHistory(models.Model):
 
     def __str__(self):
         return f"ProjectStatusHistory:{self.pk}"
+
+
+class ProjectRoleAssignment(models.Model):
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="role_assignments")
+    person = models.ForeignKey(
+        "hr.Person", on_delete=models.PROTECT, related_name="project_role_assignments"
+    )
+    role = models.CharField(max_length=2, choices=[("PA", "PA"), ("QA", "QA")])
+    created_at = models.DateTimeField(auto_now_add=True)
+    created_by = models.ForeignKey("iam.User", null=True, blank=True, on_delete=models.PROTECT)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["project", "person", "role"], name="project_person_role_uq"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(role__in=["PA", "QA"]), name="project_assignment_role_valid"
+            ),
+        ]
+
+    def __str__(self):
+        return f"ProjectRoleAssignment:{self.pk}"
 
 
 class ProjectRequirement(models.Model):

@@ -2,7 +2,7 @@ from datetime import date, datetime
 from typing import Annotated, Literal
 
 from ninja import Schema
-from pydantic import Field, field_validator, model_validator
+from pydantic import AfterValidator, Field, field_validator, model_validator
 
 from erp_server.business import NonEmpty, PositiveId, StrictSchema
 
@@ -11,6 +11,17 @@ from .project_status import ProjectStatus
 
 Offset = Annotated[int, Field(ge=0)]
 Limit = Annotated[int, Field(ge=1, le=100)]
+
+
+def unique_role_ids(values):
+    if len(values) != len(set(values)):
+        raise ValueError("角色人员不可重复")
+    return values
+
+
+RoleIds = Annotated[
+    list[Annotated[int, Field(strict=True, gt=0, lt=2**63)]], AfterValidator(unique_role_ids)
+]
 
 
 class Capabilities(Schema):
@@ -272,8 +283,8 @@ class ApplicationUpdate(StrictSchema):
     start_date: date | None = None
     terminal: str | None = Field(default=None, max_length=200)
     security_level: str | None = Field(default=None, pattern=r"^(L[1-4])?$")
-    pa_id: PositiveId | None = None
-    qa_lead_id: PositiveId | None = None
+    pa_ids: RoleIds = Field(default_factory=list)
+    qa_lead_ids: RoleIds = Field(default_factory=list)
     deputy_pm_id: PositiveId | None = None
     mentor_pm_id: PositiveId | None = None
     project_tag: str | None = Field(default=None, max_length=200)
@@ -414,8 +425,8 @@ class ProjectUpdate(StrictSchema):
     customer_manager: str | None = Field(default=None, max_length=200)
     project_tag: str | None = Field(default=None, max_length=1000)
     risk_level: Literal["LOW", "MEDIUM", "HIGH", ""] | None = None
-    pa_id: PositiveId | None = None
-    qa_lead_id: PositiveId | None = None
+    pa_ids: RoleIds = Field(default_factory=list)
+    qa_lead_ids: RoleIds = Field(default_factory=list)
     deputy_pm_id: PositiveId | None = None
     mentor_pm_id: PositiveId | None = None
     remarks: str | None = Field(default=None, max_length=4000)
@@ -431,8 +442,6 @@ class ProjectUpdate(StrictSchema):
         for field in self.model_fields_set - {
             "started_on",
             "ended_on",
-            "pa_id",
-            "qa_lead_id",
             "deputy_pm_id",
             "mentor_pm_id",
             "risk_level",
@@ -479,6 +488,14 @@ class ProjectSigningSummary(Schema):
     signing_file_content_type: str
 
 
+class ProjectRolePerson(Schema):
+    id: int
+    name: str
+    employee_no: str
+    status: str | None = None
+    employment_status: str | None = None
+
+
 class ProjectOut(Schema):
     project_group_state: str | None = None
     project_group_chat_id: str = ""
@@ -489,8 +506,10 @@ class ProjectOut(Schema):
     terminal: str = ""
     customer_manager: str = ""
     project_tag: str = ""
-    pa_id: int | None = None
-    qa_lead_id: int | None = None
+    pa_ids: list[int] = Field(default_factory=list)
+    qa_lead_ids: list[int] = Field(default_factory=list)
+    pa_people: list[ProjectRolePerson] = Field(default_factory=list)
+    qa_lead_people: list[ProjectRolePerson] = Field(default_factory=list)
     deputy_pm_id: int | None = None
     mentor_pm_id: int | None = None
     pa_name: str = ""

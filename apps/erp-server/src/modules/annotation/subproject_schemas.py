@@ -9,7 +9,7 @@ from erp_server.business import NonEmpty, PositiveId, StrictSchema
 
 from .pricing import PricingMethod
 from .quotation_schemas import Price
-from .schemas import ApplicationReview, Limit, Offset
+from .schemas import ApplicationReview, Limit, Offset, RoleIds
 
 
 class SubprojectQuotation(StrictSchema):
@@ -31,8 +31,8 @@ class SubprojectProjectFields(StrictSchema):
     start_date: date | None = None
     terminal: str | None = Field(default=None, max_length=200)
     security_level: str | None = Field(default=None, pattern=r"^(L[1-4])?$")
-    pa_id: PositiveId | None = None
-    qa_lead_id: PositiveId | None = None
+    pa_ids: RoleIds = Field(default_factory=list)
+    qa_lead_ids: RoleIds = Field(default_factory=list)
     deputy_pm_id: PositiveId | None = None
     mentor_pm_id: PositiveId | None = None
     project_tag: str | None = Field(default=None, max_length=1000)

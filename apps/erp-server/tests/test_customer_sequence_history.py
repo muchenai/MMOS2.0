@@ -57,6 +57,13 @@ def test_each_sequence_branch_preserves_counters_business_rows_and_permissions(o
         before_project = (
             state.get_model("annotation", "Project").objects.values().get(pk=project.pk)
         )
+        # Approved PA/QA normalization removes these scalar columns while
+        # preserving their identities in ProjectRoleAssignment. All other
+        # historical storage facts must still compare exactly.
+        old_roles = {
+            role: before_project.pop(field, None)
+            for field, role in (("pa_id", "PA"), ("qa_lead_id", "QA"))
+        }
         before_permissions = list(
             state.get_model("auth", "Permission").objects.order_by("pk").values()
         )
@@ -93,6 +100,14 @@ def test_each_sequence_branch_preserves_counters_business_rows_and_permissions(o
             .objects.values(*before_project)
             .get(pk=project.pk)
             == before_project
+        )
+        assert list(
+            final.get_model("annotation", "ProjectRoleAssignment")
+            .objects.filter(project_id=project.pk)
+            .order_by("role", "person_id")
+            .values_list("role", "person_id")
+        ) == sorted(
+            (role, person_id) for role, person_id in old_roles.items() if person_id is not None
         )
         # 完整历史图会合法注册后续权限；要求旧行不变，不禁止新增权限行。
         for model, rows in [("Permission", before_permissions), ("ContentType", before_types)]:

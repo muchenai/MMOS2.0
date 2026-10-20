@@ -20,10 +20,11 @@ from modules.iam.services import (
 )
 
 from .models import Customer, Project
+from .project_roles import assignment_people
 from .subproject_schemas import SubprojectParentQuery
 
 CREATE = "annotation.create_subproject"
-ROLE_FIELDS = ("pa", "qa_lead", "deputy_pm", "mentor_pm")
+ROLE_FIELDS = ("deputy_pm", "mentor_pm")
 # Source-of-truth Project business fields only. No IDs/codes/state/end dates,
 # workflow versions, requirement/trial/quote/finance facts or file/source bindings.
 INHERITED_FIELDS = {
@@ -76,6 +77,7 @@ def parent_queryset():
         Project.objects.filter(parent__isnull=True)
         .exclude(status="VOIDED")
         .select_related("customer", "pm", *ROLE_FIELDS)
+        .prefetch_related("role_assignments__person")
     )
 
 
@@ -111,6 +113,7 @@ def inheritance(parent):
                 f"{role}_employee_no": person.employee_no if person else "",
             }
         )
+    snapshot.update(assignment_people(parent))
     snapshot = json.loads(json.dumps(snapshot, cls=DjangoJSONEncoder))
     frozen = {"parent_id": parent.pk, "parent_version": parent.version, "snapshot": snapshot}
     token = hashlib.sha256(

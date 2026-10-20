@@ -28,6 +28,7 @@ from ..models import (
     SubprojectApprovalEvent,
     SubprojectCommand,
 )
+from ..project_roles import MULTI_ROLES, role_ids, write_assignments
 from ..subproject_queries import (
     INHERITED_FIELDS,
     inheritance,
@@ -129,7 +130,7 @@ def _business_valid(row):
     elif active_person_id(row.actor) != row.responsible_pm_id:
         raise HttpError(409, "创建人ERP身份已失效，请退回修正")
     valid_pm(row.responsible_pm_id)
-    role_snapshots(row.snapshot)
+    role_snapshots(row.snapshot, existing=row.snapshot)
     customer = get_object_or_404(
         Customer.objects.select_for_update(), pk=row.snapshot.get("customer_id")
     )
@@ -414,11 +415,14 @@ def _create(actor, row, customer, at, *, direct=False):
             status="OPERATING",
             is_legacy=False,
             commercial_workflow_version=2,
-            **{
-                role + "_id": snapshot.get(role + "_id")
-                for role in ("pa", "qa_lead", "deputy_pm", "mentor_pm")
-            },
+            **{role + "_id": snapshot.get(role + "_id") for role in ("deputy_pm", "mentor_pm")},
         )
+    write_assignments(
+        project,
+        {f"{role}_ids": role_ids(snapshot, role) for role in MULTI_ROLES},
+        actor,
+        retained=snapshot,
+    )
     row.project = project
     ProjectStatusHistory.objects.create(
         project=project,

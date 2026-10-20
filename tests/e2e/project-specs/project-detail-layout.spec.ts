@@ -1,6 +1,9 @@
 import { readFileSync, mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test, type Browser, type BrowserContext } from "@playwright/test";
+import type { components } from "../../../packages/api-client/src/generated/schema";
+
+type Project = components["schemas"]["ProjectOut"];
 
 const identities = JSON.parse(readFileSync(process.env.PROJECT_E2E_FIXTURES!, "utf8"));
 const base = "/api/v1/annotation-projects/";
@@ -88,13 +91,14 @@ test("project detail reference layout uses real records, scoped navigation and r
     await page.getByRole("tab", { name: "基本信息", exact: true }).click();
     await expect(page.getByRole("tab", { name: "成本与利润", exact: true })).toHaveCount(project.can_view_finance ? 1 : 0);
     await expect(page.getByText("最近动态", { exact: true })).toHaveCount(0);
-    const people = await (await pm.request.get(`${base}projects/${id}/people-options`)).json();
-    expect(people.items.length).toBeGreaterThan(0);
+    const people = await (await pm.request.get(`${base}projects/${id}/people-options`)).json() as components["schemas"]["Options"];
+    const chosenPeople = people.items.filter(person => person.id !== project.pm_id).slice(0, 2);
+    expect(chosenPeople).toHaveLength(2);
     await expect(page.getByRole("button", { name: "维护基础资料", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "更新项目进展", exact: true })).toHaveCount(0);
     if (granular) {
       // The API retains its object permission checks; the dedicated UI was removed.
-      await write(pm, `projects/${id}`, { version: project.version, terminal: "真实接口测试终端", pa_id: people.items[0].id }, "PATCH");
+      await write(pm, `projects/${id}`, { version: project.version, terminal: "真实接口测试终端", pa_ids: chosenPeople.map(person => person.id) }, "PATCH");
       await page.reload();
     } else {
       await page.getByRole("button", { name: "编辑资料", exact: true }).click();
@@ -102,13 +106,14 @@ test("project detail reference layout uses real records, scoped navigation and r
       await expect(editor.getByLabel("用途", { exact: true })).toHaveCount(0);
       await editor.getByLabel("终端", { exact: true }).fill("真实接口测试终端");
       await editor.getByRole("combobox", { name: "PA", exact: true }).click();
-      await page.locator(".ant-select-dropdown:visible").getByText(people.items[0].label, { exact: true }).click();
+      for (const person of chosenPeople) await page.locator(".ant-select-dropdown:visible").getByText(person.label, { exact: true }).click();
+      await editor.getByRole("combobox", { name: "PA", exact: true }).press("Escape");
       await editor.getByRole("button", { name: "保存项目", exact: true }).click();
       await expect(editor).toHaveCount(0);
     }
     await expect(fields.getByText("真实接口测试终端", { exact: true })).toBeVisible();
-    const edited = await (await pm.request.get(`${base}projects/${id}`)).json();
-    expect(edited.pa_id).toBe(people.items[0].id);
+    const edited = await (await pm.request.get(`${base}projects/${id}`)).json() as Project;
+    expect(edited.pa_ids).toEqual(chosenPeople.map(person => person.id).sort((a, b) => a - b));
     expect(edited.project_code).toBe(project.project_code);
     const applicationAfter = await (await pm.request.get(`${base}applications/${draft.id}`)).json();
     expect(applicationAfter.snapshot.terminal).not.toBe("真实接口测试终端");
@@ -144,8 +149,52 @@ test("project detail reference layout uses real records, scoped navigation and r
     for (const column of ["员工编号", "姓名", "职位", "岗位"])
       await expect(personnel.getByRole("columnheader", { name: column, exact: true })).toBeVisible();
     await expect(personnel.getByText(edited.pm_name, { exact: true })).toBeVisible();
-    await expect(personnel.getByText(edited.pa_name, { exact: true })).toBeVisible();
+    for (const person of edited.pa_people ?? []) await expect(personnel.getByText(person.name, { exact: true })).toBeVisible();
+    await personnel.getByRole("button", { name: "配置项目人员", exact: true }).click();
+    const roleEditor = page.getByRole("dialog", { name: "配置项目人员", exact: true });
+    await expect(roleEditor).toContainText(project.project_code);
+    await expect(roleEditor.getByRole("combobox", { name: "PA", exact: true })).toBeVisible();
+    await roleEditor.getByRole("combobox", { name: "QA 负责人", exact: true }).click();
+    for (const person of chosenPeople) await page.locator(".ant-select-dropdown:visible").getByText(person.label, { exact: true }).click();
+    await roleEditor.getByRole("combobox", { name: "QA 负责人", exact: true }).press("Escape");
+    await expect(page.locator(".ant-select-dropdown:visible")).toHaveCount(0);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.screenshot({ path: resolve(captures, "detail-roles-mobile.png"), fullPage: true });
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    const savedRoles = page.waitForResponse(response => response.request().method() === "PATCH" && new URL(response.url()).pathname === `${base}projects/${id}`);
+    await roleEditor.getByRole("button", { name: "保存人员配置", exact: true }).click();
+    const rolesResponse = await savedRoles;
+    expect(rolesResponse.status()).toBe(200);
+    expect(rolesResponse.request().postDataJSON()).toEqual({ version: edited.version, qa_lead_ids: chosenPeople.map(person => person.id) });
+    await expect(roleEditor).toHaveCount(0);
+    await expect(page.getByRole("tab", { name: "项目人员", exact: true })).toHaveAttribute("aria-selected", "true");
+    const configured = await (await pm.request.get(`${base}projects/${id}`)).json() as Project;
+    expect(configured.qa_lead_ids).toEqual(edited.pa_ids);
+    expect(configured.pa_ids).toEqual(edited.pa_ids);
+    const roster = await (await pm.request.get(`${base}projects/${id}/personnel`)).json() as components["schemas"]["ProjectPersonnelOut"][];
+    for (const person of chosenPeople) {
+      const matching = roster.filter(row => (configured.pa_people ?? []).find(item => item.id === person.id)?.employee_no === row.employee_no);
+      expect(matching).toHaveLength(1);
+      expect(matching[0].roles).toEqual(expect.arrayContaining(["PA", "QA"]));
+    }
     await page.screenshot({ path: resolve(captures, "detail-people.png"), fullPage: true });
+    await personnel.getByRole("button", { name: "配置项目人员", exact: true }).click();
+    for (const role of ["PA", "QA 负责人"]) {
+      const select = roleEditor.locator(".ant-select").filter({ has: page.getByRole("combobox", { name: role, exact: true }) });
+      await expect(select.locator(".ant-select-selection-item-content")).toHaveCount(2);
+      await select.hover();
+      await select.locator(".ant-select-clear").click();
+    }
+    const clearedResponse = page.waitForResponse(response => response.request().method() === "PATCH" && new URL(response.url()).pathname === `${base}projects/${id}`);
+    await roleEditor.getByRole("button", { name: "保存人员配置", exact: true }).click();
+    const cleared = await clearedResponse;
+    expect(cleared.status()).toBe(200);
+    expect(cleared.request().postDataJSON()).toEqual({ version: configured.version, pa_ids: [], qa_lead_ids: [] });
+    await expect(roleEditor).toHaveCount(0);
+    await page.reload();
+    const empty = await (await pm.request.get(`${base}projects/${id}`)).json() as Project;
+    expect(empty.pa_ids).toEqual([]); expect(empty.qa_lead_ids).toEqual([]);
     await page.getByRole("tab", { name: "验收与回款", exact: true }).click();
     await page.screenshot({ path: resolve(captures, "detail-category.png"), fullPage: true });
     await page.getByRole("tab", { name: "基本信息", exact: true }).click();

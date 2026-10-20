@@ -9,6 +9,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from ninja.errors import HttpError
 
+from modules.annotation.project_roles import operator_filter
 from modules.iam.services import user_display_names
 
 from .attendance_access import REVIEW, SUBMIT, VIEW, allowed, attendance_project, authorization
@@ -226,8 +227,8 @@ def monthly_attendance_history(actor, project_id, month, query):
 def monthly_attendance_projects(actor, query):
     _, scopes, person = authorization(actor)
     offset, limit = pagination(query)
-    projects = Project.objects.all()
-    own = Q(pm_id=person) | Q(pa_id=person) if person else Q(pk__in=[])
+    projects = Project.objects.prefetch_related("role_assignments")
+    own = operator_filter(person)
     visible = Q(pk__in=[])
     for code in (VIEW, SUBMIT):
         scope = scopes.get(code, "none")
@@ -276,7 +277,7 @@ def monthly_attendance_submissions(actor, query):
     if scope == "none":
         raise PermissionDenied
     offset, limit = pagination(query)
-    own = Q(project__pm_id=person) | Q(project__pa_id=person) if person else Q(pk__in=[])
+    own = operator_filter(person, "project__")
     rows = MonthlyAttendanceSubmission.objects.all()
     if scope == "self":
         rows = rows.filter(own)

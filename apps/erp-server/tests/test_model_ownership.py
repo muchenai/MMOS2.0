@@ -104,8 +104,6 @@ V1_ADDITIONS = {
         "terminal",
         "customer_manager",
         "project_tag",
-        "pa",
-        "qa_lead",
         "deputy_pm",
         "mentor_pm",
         "execution_plan",

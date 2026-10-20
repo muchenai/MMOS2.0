@@ -3,6 +3,7 @@
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404
 
+from modules.annotation.project_roles import is_project_operator
 from modules.iam.models import User
 from modules.iam.services import (
     active_person_id,
@@ -64,7 +65,7 @@ def output_sync_allowed(actor, project, *, authorization=None):
 
 def output_project_allowed(actor, project, *, sync=False, authorization=None):
     scope, person = output_scope(actor, sync=sync, authorization=authorization)
-    own = bool(person and person in {project.pm_id, project.pa_id})
+    own = is_project_operator(project, person)
     return scope == "all" or scope == "self" and own or scope == "all_except_self" and not own
 
 
@@ -80,7 +81,7 @@ def output_fact_project(actor, project_id, *, sync=False, lock=False, authorizat
 def dedicated_output_allowed(actor, project, code, *, authorization=None):
     snapshot = authorization if authorization is not None else output_authorization(actor)
     scope = snapshot["scopes"].get(code, "none")
-    own = bool(snapshot["person_id"] and snapshot["person_id"] in {project.pm_id, project.pa_id})
+    own = is_project_operator(project, snapshot["person_id"])
     return scope == "all" or scope == "self" and own or scope == "all_except_self" and not own
 
 

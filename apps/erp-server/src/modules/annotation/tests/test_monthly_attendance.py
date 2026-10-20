@@ -157,7 +157,7 @@ def test_roster_requires_every_eligible_person_and_explicit_multi_role(attendanc
     with pytest.raises(HttpError) as error:
         f.submit(rows=[f.row()])
     assert error.value.status_code == 422
-    f.project.pa = f.people[0]
+    f.project.role_assignments.create(role="PA", person=f.people[0])
     f.project.save()
     rows = [f.row("PM1", role="PM"), f.row("E1", role=""), f.row("E2")]
     result = f.submit(month="2026-10", rows=rows)
@@ -215,7 +215,7 @@ def test_online_click_time_roster_and_source_frozen_before_read(attendance_fixtu
     f.clock[0] = datetime(2026, 10, 3, 23, 59, 59, tzinfo=ZoneInfo("Asia/Shanghai"))
     result = f.submit(rows=None, source_url="https://tenant.feishu.cn/sheets/doc?sheet=tab")
     assert result["late"] is False
-    f.project.pa = f.people[0]
+    f.project.role_assignments.create(role="PA", person=f.people[0])
     f.project.project_name = "Changed"
     f.project.save()
     models.ProjectMember.objects.filter(person=f.people[0]).update(status="EXITED")
@@ -338,11 +338,11 @@ def test_independent_permissions_self_pm_pa_and_no_pmo_fallback(attendance_fixtu
     with pytest.raises(PermissionDenied):
         services.effective_project_attendance(actor, f.project.pk, "2026-09", {})
     grant_operation(person, "annotation.view_monthly_attendance", "self")
-    f.project.pa = person
+    f.project.role_assignments.create(role="PA", person=person)
     f.project.save()
     assert services.monthly_attendance_projects(actor, {})["count"] == 1
     assert services.monthly_attendance_roster(actor, f.project.pk)["can_submit"] is False
-    f.project.pa = None
+    f.project.role_assignments.filter(role="PA").delete()
     f.project.save()
     with pytest.raises(PermissionDenied):
         services.effective_project_attendance(actor, f.project.pk, "2026-09", {})
@@ -405,7 +405,7 @@ def test_submit_only_permission_can_open_roster_and_project_list(attendance_fixt
             content_type__app_label="annotation", codename="submit_monthly_attendance"
         )
     )
-    f.project.pa = person
+    f.project.role_assignments.create(role="PA", person=person)
     f.project.save()
     assert services.monthly_attendance_projects(actor, {})["count"] == 1
     assert services.monthly_attendance_roster(actor, f.project.pk)["can_submit"] is True
@@ -477,7 +477,7 @@ def test_month_outside_current_previous_rejected_without_side_effect(attendance_
 def test_same_person_different_project_roles_have_separate_effective_keys(attendance_fixture):
     f = attendance_fixture
     f.submit(month="2026-10")
-    f.project.pa = f.people[0]
+    f.project.role_assignments.create(role="PA", person=f.people[0])
     f.project.save()
     f.submit(
         month="2026-10",
@@ -653,7 +653,7 @@ def test_granular_attendance_scope_deny_is_fresh_and_independent(attendance_fixt
     f = attendance_fixture
     actor, person = create_ready_actor(settings, suffix="attendance-granular")
     attach_company_fixture(person)
-    f.project.pa = person
+    f.project.role_assignments.create(role="PA", person=person)
     f.project.save()
     grant_operation(person, "annotation.view_monthly_attendance", "self")
     BusinessPermissionCutover.objects.update_or_create(pk=1, defaults={"mode": "GRANULAR"})
@@ -693,8 +693,9 @@ def test_project_list_row_read_capability_handles_mixed_scopes(attendance_fixtur
     grant_operation(person, "annotation.view_monthly_attendance", "self")
     grant_operation(person, "annotation.submit_monthly_attendance", "all")
     own = models.Project.objects.create(
-        project_code="OWN-ATT", project_name="Own", customer=f.project.customer, pa=person
+        project_code="OWN-ATT", project_name="Own", customer=f.project.customer
     )
+    own.role_assignments.create(role="PA", person=person)
     rows = {
         row["project_id"]: row for row in services.monthly_attendance_projects(actor, {})["items"]
     }

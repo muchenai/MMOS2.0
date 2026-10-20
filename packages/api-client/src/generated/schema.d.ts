@@ -3966,16 +3966,16 @@ export interface components {
             main_project_name?: string | null;
             /** Mentor Pm Id */
             mentor_pm_id?: number | null;
-            /** Pa Id */
-            pa_id?: number | null;
+            /** Pa Ids */
+            pa_ids?: number[];
             /** Pm Id */
             pm_id?: number | null;
             /** Project Name */
             project_name?: string | null;
             /** Project Tag */
             project_tag?: string | null;
-            /** Qa Lead Id */
-            qa_lead_id?: number | null;
+            /** Qa Lead Ids */
+            qa_lead_ids?: number[];
             /** Security Level */
             security_level?: string | null;
             /** Start Date */
@@ -8286,13 +8286,15 @@ export interface components {
             non_applicable_stages: string[];
             /** Overdue Amount */
             overdue_amount?: string | null;
-            /** Pa Id */
-            pa_id?: number | null;
+            /** Pa Ids */
+            pa_ids?: number[];
             /**
              * Pa Name
              * @default
              */
             pa_name: string;
+            /** Pa People */
+            pa_people?: components["schemas"]["ProjectRolePerson"][];
             parent: components["schemas"]["ParentSummary"] | null;
             /** Pm Id */
             pm_id: number;
@@ -8323,13 +8325,15 @@ export interface components {
             project_type: "ORDINARY" | "SUBPROJECT";
             /** Purpose */
             purpose: string;
-            /** Qa Lead Id */
-            qa_lead_id?: number | null;
+            /** Qa Lead Ids */
+            qa_lead_ids?: number[];
             /**
              * Qa Lead Name
              * @default
              */
             qa_lead_name: string;
+            /** Qa Lead People */
+            qa_lead_people?: components["schemas"]["ProjectRolePerson"][];
             /**
              * Receipt Status
              * @default HIDDEN
@@ -8437,6 +8441,19 @@ export interface components {
             position: string;
             /** Roles */
             roles: string[];
+        };
+        /** ProjectRolePerson */
+        ProjectRolePerson: {
+            /** Employee No */
+            employee_no: string;
+            /** Employment Status */
+            employment_status?: string | null;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Status */
+            status?: string | null;
         };
         /** ProjectSettlementSummary */
         ProjectSettlementSummary: {
@@ -8554,14 +8571,14 @@ export interface components {
             management_document_url?: string | null;
             /** Mentor Pm Id */
             mentor_pm_id?: number | null;
-            /** Pa Id */
-            pa_id?: number | null;
+            /** Pa Ids */
+            pa_ids?: number[];
             /** Project Name */
             project_name?: string | null;
             /** Project Tag */
             project_tag?: string | null;
-            /** Qa Lead Id */
-            qa_lead_id?: number | null;
+            /** Qa Lead Ids */
+            qa_lead_ids?: number[];
             /** Remarks */
             remarks?: string | null;
             /** Risk Level */
@@ -10399,12 +10416,12 @@ export interface components {
             deputy_pm_id?: number | null;
             /** Mentor Pm Id */
             mentor_pm_id?: number | null;
-            /** Pa Id */
-            pa_id?: number | null;
+            /** Pa Ids */
+            pa_ids?: number[];
             /** Project Tag */
             project_tag?: string | null;
-            /** Qa Lead Id */
-            qa_lead_id?: number | null;
+            /** Qa Lead Ids */
+            qa_lead_ids?: number[];
             /** Security Level */
             security_level?: string | null;
             /** Start Date */

@@ -202,7 +202,7 @@ def test_todo_dispatches_child_and_return_requires_reason(review_fixture):
     assert not ProjectQuote.objects.exists()
 
 
-@pytest.mark.parametrize("invalid", ["parent", "creator", "role", "customer", "link"])
+@pytest.mark.parametrize("invalid", ["parent", "creator", "customer", "link"])
 def test_invalidated_identity_preserves_pending_and_return_remains_available(
     review_fixture, invalid
 ):
@@ -215,9 +215,6 @@ def test_invalidated_identity_preserves_pending_and_return_remains_available(
     elif invalid == "creator":
         f.creator.is_active = False
         f.creator.save()
-    elif invalid == "role":
-        f.pa_person.employment_status = "LEFT"
-        f.pa_person.save()
     elif invalid == "link":
         UserPersonLink.objects.filter(user=f.creator).delete()
     else:
@@ -241,19 +238,36 @@ def test_invalidated_identity_preserves_pending_and_return_remains_available(
     assert result["status"] == "RETURNED"
 
 
+def test_saved_subproject_retains_pa_who_left_after_submission(review_fixture):
+    f = review_fixture
+    submitted = f.submit()
+    f.pa_person.employment_status = "LEFT"
+    f.pa_person.save()
+    result = f.approve(submitted)
+    project = Project.objects.get(pk=result["project_id"])
+    assert list(project.role_assignments.filter(role="PA").values_list("person_id", flat=True)) == [
+        f.pa_person.pk
+    ]
+
+
 def test_submission_survives_parent_changes_missing_feishu_and_revoked_create_grant(review_fixture):
     from modules.iam.models import FeishuIdentity
 
     f = review_fixture
     submitted = f.submit()
-    Project.objects.filter(pk=f.parent.pk).update(remarks="后改备注", pa=None, pm=f.person)
+    Project.objects.filter(pk=f.parent.pk).update(remarks="后改备注", pm=f.person)
+    f.parent.role_assignments.filter(role="PA").delete()
     FeishuIdentity.objects.filter(user=f.creator).delete()
     f.grant.delete()
     result = f.approve(submitted)
     project = Project.objects.get(pk=result["project_id"])
-    assert (project.remarks, project.pa_id, project.pm_id) == (
+    assert (
+        project.remarks,
+        list(project.role_assignments.filter(role="PA").values_list("person_id", flat=True)),
+        project.pm_id,
+    ) == (
         "继承备注",
-        f.pa_person.pk,
+        [f.pa_person.pk],
         f.person.pk,
     )
 

@@ -29,13 +29,14 @@ def subproject_fixture(settings, request):
     creator, person = create_ready_actor(settings, suffix="child-pm")
     other, other_person = create_ready_actor(settings, suffix="parent-pm")
     pa, pa_person = create_ready_actor(settings, suffix="child-pa")
+    pa_person.employment_status = "EMPLOYED"
+    pa_person.save(update_fields=["employment_status"])
     customer = Customer.objects.create(customer_name="主项目客户", project_prefix="SUB")
     parent = Project.objects.create(
         project_code="MAIN-1",
         project_name="主项目",
         customer=customer,
         pm=other_person,
-        pa=pa_person,
         status="OPERATING",
         started_on=date(2026, 10, 1),
         business_type="标注",
@@ -45,6 +46,7 @@ def subproject_fixture(settings, request):
         remarks="继承备注",
         project_tag="图像",
     )
+    parent.role_assignments.create(role="PA", person=pa_person)
     for actor, owner in ((creator, person), (pa, pa_person)):
         actor.user_permissions.add(
             Permission.objects.get(content_type__app_label="annotation", codename="view_project")
@@ -93,8 +95,8 @@ def test_child_pm_is_creator_and_quote_is_not_inherited(subproject_fixture):
     assert application.parent_id == f.parent.pk
     assert application.quotation is None
     assert application.snapshot["customer_id"] == f.customer.pk
-    assert application.snapshot["pa_id"] == f.pa_person.pk
-    assert application.snapshot["pa"] == f.pa_person.name
+    assert application.snapshot["pa_ids"] == [f.pa_person.pk]
+    assert application.snapshot["pa_people"][0]["name"] == f.pa_person.name
     assert application.snapshot["terminal"] == "平台A"
     assert application.snapshot["remarks"] == "继承备注"
     assert application.requirement_id is None

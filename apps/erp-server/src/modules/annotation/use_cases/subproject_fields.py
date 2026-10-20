@@ -9,7 +9,7 @@ from .application_people import role_snapshots
 
 def editable_snapshot(base, values):
     changes = dict(values)
-    changes.update(role_snapshots(changes))
+    changes.update(role_snapshots(changes, existing=base))
     if "customer_id" in changes:
         if changes["customer_id"] is None:
             changes.update(customer_name="", customer_code="")

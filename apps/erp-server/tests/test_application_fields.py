@@ -10,5 +10,5 @@ def test_application_uses_person_ids_not_free_text_or_purpose():
     fields = ApplicationUpdate.model_json_schema()["properties"]
     for field in ("pa", "qa_lead", "deputy_pm", "mentor_pm"):
         assert field not in fields
-        assert f"{field}_id" in fields
+        assert f"{field}_ids" in fields if field in {"pa", "qa_lead"} else f"{field}_id" in fields
     assert "purpose" not in fields

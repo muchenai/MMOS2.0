@@ -110,7 +110,7 @@ def test_self_scope_handles_pm_and_pa_without_project_read(output_fixture, monke
     user = User.objects.create_user(username=role)
     monkeypatch.setattr(domain, "active_person_id", lambda actor: f.person.pk)
     if role == "PA":
-        f.project.pa = f.person
+        f.project.role_assignments.create(role="PA", person=f.person)
         f.project.pm = None
         f.project.save()
     monkeypatch.setattr(domain, "business_permissions_enabled", lambda: True)

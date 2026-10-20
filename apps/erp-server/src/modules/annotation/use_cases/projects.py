@@ -14,6 +14,7 @@ from modules.integration.services import project_group_summaries
 from modules.organization.services import lock_structure_mutation
 
 from ..models import AcceptanceBatch, AcceptanceBillingRequest, ProjectQuote, ProjectStatusHistory
+from ..project_roles import assignment_people, snapshot_projection, write_assignments
 from ..project_status import ProjectStatus
 from ..schemas import ProjectUpdate, ReassignInput, VoidInput
 from .access import (
@@ -123,8 +124,8 @@ def projects(
         if date_from:
             rows = rows.filter(Q(ended_on__gte=date_from) | Q(ended_on__isnull=True))
     rows = rows.select_related(
-        "customer", "requirement", "pm", "parent", "pa", "qa_lead", "deputy_pm", "mentor_pm"
-    )
+        "customer", "requirement", "pm", "parent", "deputy_pm", "mentor_pm"
+    ).prefetch_related("role_assignments__person")
     count = rows.count()
     billing = AcceptanceBillingRequest.objects.filter(project_id=OuterRef("pk"))
     rows = rows.annotate(
@@ -309,7 +310,7 @@ def project_history(actor, project_id):
     if not project_operation(actor, project, "view_project_history", authorization=authorization):
         raise PermissionDenied
     application = project.initiation
-    snapshot = dict(application.snapshot)
+    snapshot = snapshot_projection(application.snapshot)
     operations = list(
         business_operations_for_object(actor=actor, object_type="project", object_id=project.pk)
     )
@@ -389,7 +390,8 @@ def update_project(actor, project_id, data):
     if not data:
         raise HttpError(422, "至少修改一个字段")
     if business_permissions_enabled():
-        changed = {key for key, value in data.items() if getattr(project, key) != value}
+        current = {**project.__dict__, **assignment_people(project)}
+        changed = {key for key, value in data.items() if current.get(key) != value}
         progress = {"remarks", "management_document_url", "key_progress"}
         if changed & progress:
             require_project_operation(actor, project, "update_project_progress")
@@ -401,13 +403,19 @@ def update_project(actor, project_id, data):
         ):
             raise PermissionDenied
     check_version(project, version)
-    role_snapshots({key: value for key, value in data.items() if getattr(project, key) != value})
+    current = {**project.__dict__, **assignment_people(project)}
+    role_snapshots(
+        {key: value for key, value in data.items() if current.get(key) != value}, existing=current
+    )
     check_dates(data.get("started_on", project.started_on), data.get("ended_on", project.ended_on))
     check_url(data.get("management_document_url", ""))
     if "project_name" in data:
         data["project_name"] = validate_project_name(data["project_name"], exclude_id=project.pk)
     before = project_snapshot(project)
+    write_assignments(project, data, actor)
     for key, value in data.items():
+        if key in {"pa_ids", "qa_lead_ids"}:
+            continue
         setattr(project, key, value)
     project.version += 1
     with project_name_write():

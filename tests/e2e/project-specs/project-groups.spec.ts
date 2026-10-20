@@ -47,7 +47,9 @@ async function showResult(page: Page, projectId: number, state: string) {
 }
 async function ordinary(actor: BrowserContext, kind: string): Promise<Application> {
   let app = await write(actor, `${base}requirements/${fixture.requirements[kind]}/claim`, { version: 1, idempotency_key: randomUUID() }) as Application;
-  app = await write(actor, `${base}applications/${app.id}`, { version: app.version, project_name: `合成建群验收项目-${kind}`, start_date: '2026-10-01', pa_id: identities.output_pa.person_id, qa_lead_id: identities.subproject_pm.person_id, deputy_pm_id: identities.output_pa.person_id, mentor_pm_id: identities.pm1.person_id }, 'PATCH');
+  app = await write(actor, `${base}applications/${app.id}`, { version: app.version, project_name: `合成建群验收项目-${kind}`, start_date: '2026-10-01', pa_ids: [identities.output_pa.person_id, identities.subproject_pm.person_id], qa_lead_ids: [identities.subproject_pm.person_id, identities.output_pa.person_id], deputy_pm_id: identities.output_pa.person_id, mentor_pm_id: identities.pm1.person_id }, 'PATCH');
+  expect(app.snapshot.pa_ids).toEqual([identities.output_pa.person_id, identities.subproject_pm.person_id]);
+  expect(app.snapshot.qa_lead_ids).toEqual([identities.subproject_pm.person_id, identities.output_pa.person_id]);
   return write(actor, `${base}applications/${app.id}/submit`, { version: app.version });
 }
 async function approve(page: Page, app: Application) {
@@ -65,6 +67,7 @@ test('real sessions, configuration, ordinary/child approvals and frozen group pr
   const actor = await session(browser, 'pm1');
   const child = await session(browser, 'subproject_pm');
   const reviewer = await session(browser, 'pmo');
+  const admin = await session(browser, 'permission_admin');
   const outsider = await session(browser, 'outsider');
   try {
     const page = await settings.newPage(), resultPage = await actor.newPage(), reviewPage = await reviewer.newPage();
@@ -106,7 +109,10 @@ test('real sessions, configuration, ordinary/child approvals and frozen group pr
     expect(created.name).toBe(`合成旧流程客户 · 合成建群验收项目-success · ${approved.project_code}`);
     expect(created.uuid).toBe(result.request_id);
     expect(protocol().reads.some(path => path.endsWith('/is_in_chat'))).toBe(true);
-    expect((await (await actor.request.get(`${base}projects/${projectId}`)).json()).status).toBe('TRIAL');
+    const approvedProject = await (await actor.request.get(`${base}projects/${projectId}`)).json() as components['schemas']['ProjectOut'];
+    expect(approvedProject.status).toBe('TRIAL');
+    expect(approvedProject.pa_ids).toEqual([identities.output_pa.person_id, identities.subproject_pm.person_id].sort((a, b) => a - b));
+    expect(approvedProject.qa_lead_ids).toEqual(approvedProject.pa_ids);
     expect([403, 404]).toContain((await outsider.request.get(`${groups}/projects/${projectId}`)).status());
     await showResult(resultPage, projectId, '建群成功');
     await expect(resultPage.getByText(created.name, { exact: true })).toBeVisible();
@@ -144,12 +150,19 @@ test('real sessions, configuration, ordinary/child approvals and frozen group pr
       expect(protocol().creates).toHaveLength(count);
     }
     const count = protocol().creates.length;
+    // Direct initiation now requires this independent manual operation even
+    // for a historical PMO. Authorize only this disposable fixture scenario.
+    for (const code of ['assign_application_pm', 'view_application', 'edit_application']) {
+      const directGrant = { kind: 'exception', person_id: identities.pmo.person_id, effect: 'allow', reason: '合成建群直接立项现有操作授权', scopes: [{ permission_code: `annotation.${code}`, scope: 'all' }] };
+      const directPreview = await write(admin, '/api/v1/iam/authorization/preview', directGrant);
+      await write(admin, '/api/v1/iam/authorization/save', { ...directGrant, preview_token: directPreview.preview_token });
+    }
     let direct = await write(reviewer, `${base}requirements/${fixture.requirements.direct}/claim`, { version: 1, idempotency_key: randomUUID() }) as Application;
     direct = await write(reviewer, `${base}applications/${direct.id}`, { version: direct.version, start_date: '2026-10-01' }, 'PATCH');
     direct = await write(reviewer, `${base}applications/${direct.id}/direct-initiate`, { version: direct.version });
     expect((await (await reviewer.request.get(`${groups}/projects/${direct.project_id}`)).json()).state).toBeNull();
     expect(protocol().creates).toHaveLength(count);
-  } finally { await Promise.all([settings, actor, child, reviewer, outsider].map(context => context.close())); }
+  } finally { await Promise.all([settings, actor, child, reviewer, outsider, admin].map(context => context.close())); }
 });
 
 test('real revoked configuration permission clears a mounted page and rejects late options', async ({ browser }) => {

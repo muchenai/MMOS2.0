@@ -56,7 +56,7 @@ it("lets the responsible PM edit basic fields and select named project roles wit
   fireEvent.click(screen.getByRole("button", { name: "保存项目" }));
   await waitFor(() => expect(patch).toHaveBeenCalled());
   const body = patch.mock.calls[0][1].body;
-  expect(body).toMatchObject({ project_name: "修改项目名称", terminal: "平台A", pa_id: 77, version: 3 });
+  expect(body).toMatchObject({ project_name: "修改项目名称", terminal: "平台A", pa_ids: [77], version: 3 });
   expect(body).not.toHaveProperty("purpose");
 });
 

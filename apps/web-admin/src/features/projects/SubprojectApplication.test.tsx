@@ -10,7 +10,7 @@ import { AppProviders } from "../../app/AppProviders";
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }));
-const preview = { parent_id: 20, parent_version: 3, inheritance_token: "saved-token", snapshot: { main_project_name: "其他 PM 的主项目", customer_id: 2, customer_name: "继承客户", task_type: "标注", start_date: "2026-10-01", pa_id: 11, pa: "合成 PA", pm_name: "父项目 PM", unit_price: "999" } };
+const preview = { parent_id: 20, parent_version: 3, inheritance_token: "saved-token", snapshot: { main_project_name: "其他 PM 的主项目", customer_id: 2, customer_name: "继承客户", task_type: "标注", start_date: "2026-10-01", pa_ids: [11], pa_people: [{ id: 11, name: "合成 PA", employee_no: "E011" }], pa: "合成 PA", pm_name: "父项目 PM", unit_price: "999" } };
 const child = { ...applicationFixture, id: 9, requirement_id: null, project_type: "SUBPROJECT" as const, parent_id: 20, parent_version: 3, entry_source: "CREATE" as const, entry_parent_id: null, inheritance_snapshot: { snapshot: preview.snapshot, inheritance_token: "saved-token" }, quotation: null, can_edit: true, can_submit: true, snapshot: { ...preview.snapshot, project_name: "已填子项目", pm_name: "本人 PM" } };
 const ok = (data: unknown) => ({ data, response: new Response() });
 it("uses direct confirmation for a PMO child and retries with the saved version and key", async () => {
@@ -37,7 +37,7 @@ beforeEach(() => {
   post.mockResolvedValue(ok({ ...child, version: 2 }));
 });
 it("prefills editable fields once and saves a cleared role without restoring parent values", async () => {
-  const data = { ...preview, snapshot: { ...preview.snapshot, customer_id: 2, terminal: "主项目终端", pa_id: 11, start_date: "2026-10-01" } };
+  const data = { ...preview, snapshot: { ...preview.snapshot, customer_id: 2, terminal: "主项目终端", pa_ids: [11], start_date: "2026-10-01" } };
   get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/capabilities") ? { ...legacyCapabilities, operations: { "annotation.create_subproject": true } } : path.includes("/inheritance") ? data : { count: 0, items: [] })));
   render(<SubprojectCreate parentId={20} navigate={vi.fn()} />);
   await waitFor(() => expect(screen.getByRole("textbox", { name: "终端" })).toHaveValue("主项目终端"));
@@ -46,23 +46,23 @@ it("prefills editable fields once and saves a cleared role without restoring par
   const role = screen.getByRole("combobox", { name: "PA" }).closest(".ant-select")!;
   fireEvent.click(role.querySelector(".ant-select-clear")!);
   fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
-  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ body: expect.objectContaining({ project_fields: expect.objectContaining({ customer_id: 2, terminal: "子项目终端", pa_id: null }) }) })));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ body: expect.objectContaining({ project_fields: expect.objectContaining({ customer_id: 2, terminal: "子项目终端", pa_ids: [] }) }) })));
 });
 
 it("shows the saved child business values instead of overwriting them from the parent", async () => {
-  const saved = { ...child, snapshot: { ...preview.snapshot, customer_id: 2, project_name: "已填子项目", terminal: "已保存终端", pa_id: null } };
+  const saved = { ...child, snapshot: { ...preview.snapshot, customer_id: 2, project_name: "已填子项目", terminal: "已保存终端", pa_ids: [] } };
   render(<SubprojectApplication application={saved} navigate={vi.fn()} deny={vi.fn()} />);
   expect(await screen.findByRole("textbox", { name: "终端" })).toHaveValue("已保存终端");
   expect(screen.getByRole("combobox", { name: "PA" })).toHaveValue("");
 });
 
 it("does not erase unbound historical role text when saving an unrelated field", async () => {
-  render(<SubprojectApplication application={{ ...child, snapshot: { ...child.snapshot, pa_id: null, pa: "历史PA文本" } }} navigate={vi.fn()} deny={vi.fn()} />);
+  render(<SubprojectApplication application={{ ...child, snapshot: { ...child.snapshot, pa_ids: [], pa: "历史PA文本" } }} navigate={vi.fn()} deny={vi.fn()} />);
   await waitFor(() => expect(screen.getByRole("button", { name: "保存草稿" })).toBeEnabled());
   fireEvent.change(screen.getByRole("textbox", { name: "终端" }), { target: { value: "仅修改终端" } });
   fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
   await waitFor(() => expect(post).toHaveBeenCalled());
-  expect(post.mock.calls[0][1].body.project_fields).not.toHaveProperty("pa_id");
+  expect(post.mock.calls[0][1].body.project_fields).not.toHaveProperty("pa_ids");
 });
 
 it("keeps persisted quote confirmation required after returning to the original customer and reopening", async () => {
@@ -265,6 +265,44 @@ it("retries a lost submit response with the saved version and same UUID without 
   expect(commands[0][1].body).toEqual(commands[1][1].body);
   expect(commands[0][1].body).toMatchObject({ version: 2, idempotency_key: expect.stringMatching(/^[0-9a-f]{32}$/) });
   expect(post.mock.calls.filter(([path]) => path.endsWith("/subprojects/applications"))).toHaveLength(1);
+});
+
+it.each([false, true])("retries from the persisted role baseline after save succeeds but submit fails (restore original=%s)", async restore => {
+  const editable = { ...child, quotation: { currency: "CNY" as const, pricing_method: "计件" as const, unit_price: "0.125678" } };
+  let stored = editable;
+  let submits = 0;
+  const original = get.getMockImplementation()!;
+  get.mockImplementation((path: string, ...args: unknown[]) => path.includes("/field-options/")
+    ? Promise.resolve(ok({ count: 2, items: [{ id: 11, label: "合成 PA · E011" }, { id: 12, label: "替代PA · E012" }] })) : original(path, ...args));
+  post.mockImplementation((path: string, options: { body: { project_fields?: { pa_ids?: number[] } } }) => {
+    if (path.endsWith("/submit")) {
+      if (++submits === 1) return Promise.reject(new Error("提交暂不可用"));
+      return Promise.resolve(ok({ ...stored, can_edit: false, can_submit: false, status: "SUBMITTED", version: stored.version + 1 }));
+    }
+    const ids = options.body.project_fields?.pa_ids;
+    stored = { ...stored, version: stored.version + 1, snapshot: { ...stored.snapshot, ...(ids ? { pa_ids: ids, pa: ids.includes(12) ? "替代PA" : "合成 PA", pa_people: ids.map(id => ({ id, name: id === 12 ? "替代PA" : "合成 PA", employee_no: id === 12 ? "E012" : "E011" })) } : {}) } };
+    return Promise.resolve(ok(stored));
+  });
+  render(<SubprojectApplication application={editable} navigate={vi.fn()} deny={vi.fn()} />);
+  const replacePa = async (label: string) => {
+    const input = screen.getByRole("combobox", { name: "PA" });
+    fireEvent.click(input.closest(".ant-select")!.querySelector(".ant-select-clear")!);
+    fireEvent.mouseDown(input);
+    fireEvent.click(await screen.findByText(label, { selector: ".ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option-content" }));
+    fireEvent.keyDown(input, { key: "Escape", keyCode: 27 });
+  };
+  await waitFor(() => expect(screen.getByRole("button", { name: "提交审核" })).toBeEnabled());
+  await replacePa("替代PA · E012");
+  fireEvent.click(screen.getByRole("button", { name: "提交审核" }));
+  await screen.findByText("提交暂不可用");
+  if (restore) await replacePa("合成 PA · E011");
+  fireEvent.click(screen.getByRole("button", { name: "提交审核" }));
+  await waitFor(() => expect(submits).toBe(2));
+  const saves = post.mock.calls.filter(([path]) => path.endsWith("/subprojects/applications"));
+  expect(saves).toHaveLength(restore ? 2 : 1);
+  expect(saves[0][1].body.project_fields.pa_ids).toEqual([12]);
+  if (restore) expect(saves[1][1].body.project_fields.pa_ids).toEqual([11]);
+  expect(await screen.findByDisplayValue(restore ? "合成 PA · E011" : "替代PA · E012")).toBeInTheDocument();
 });
 
 it("retains an editable saved draft when save removes its submit capability", async () => {

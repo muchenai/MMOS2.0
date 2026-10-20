@@ -30,6 +30,7 @@ from modules.iam.services import (
 from modules.organization.services import lock_structure_mutation
 
 from ..models import Customer, ProjectInitiationRequest, ProjectRequirement
+from ..project_roles import MULTI_ROLES, role_ids, snapshot_projection
 from ..schemas import (
     ApplicationAction,
     ApplicationReview,
@@ -136,7 +137,14 @@ def _pm_person(actor):
 
 
 def _application_result(
-    application, actor, *, names=None, approvers=None, authorization=None, tasks=None
+    application,
+    actor,
+    *,
+    names=None,
+    approvers=None,
+    authorization=None,
+    tasks=None,
+    role_people=None,
 ):
     # Write callers acquire their locks and authorize independently before this
     # response. Only the post-mutation read shares this fresh snapshot.
@@ -261,7 +269,7 @@ def _application_result(
         "status": application.status,
         "version": application.version,
         "snapshot": {
-            **application.snapshot,
+            **snapshot_projection(application.snapshot, people=role_people),
             "pm_name": application.snapshot.get("pm_name") or application.responsible_pm.name,
         },
         "project_id": application.project_id,
@@ -365,6 +373,7 @@ def _requirement_application(actor, requirement_id, payload, person, *, pmo=Fals
         pm_employee_no=person.employee_no,
     )
     initiator = get_object_or_404(Person, pk=active_person_id(actor)) if pmo else person
+    snapshot.update(role_snapshots({"pa_ids": [], "qa_lead_ids": []}))
     snapshot.update(initiator_name=initiator.name, initiator_employee_no=initiator.employee_no)
     try:
         application = ProjectInitiationRequest.objects.create(
@@ -608,6 +617,8 @@ def applications(actor, *, offset=0, limit=50, search="", stage=None, pm_id=None
         ]
     )
     tasks = approval_services.current_project_tasks(row.pk for row in page)
+    person_ids = {pk for row in page for role in MULTI_ROLES for pk in role_ids(row.snapshot, role)}
+    role_people = {person.pk: person for person in Person.objects.filter(pk__in=person_ids)}
     return {
         "count": count,
         "items": [
@@ -618,6 +629,7 @@ def applications(actor, *, offset=0, limit=50, search="", stage=None, pm_id=None
                 approvers=approvers,
                 authorization=authorization,
                 tasks=tasks,
+                role_people=role_people,
             )
             for row in page
         ],
@@ -670,7 +682,7 @@ def save_application(actor, application_id, data):
         person = selected_pm(changes["pm_id"])
         application.responsible_pm = person
         changes.update(pm_name=person.name, pm_employee_no=person.employee_no)
-    changes.update(role_snapshots(changes))
+    changes.update(role_snapshots(changes, existing=application.snapshot))
     if "customer_id" in changes and changes["customer_id"] is not None:
         customer = get_object_or_404(Customer, pk=changes["customer_id"])
         if customer.status != "ACTIVE" or not customer.project_prefix:
@@ -725,7 +737,7 @@ def submit_application(actor, application_id, data):
         "task_type": "任务类型",
         "start_date": "起始日期",
     }
-    role_snapshots(application.snapshot)
+    role_snapshots(application.snapshot, existing=application.snapshot)
     missing = [
         label
         for field, label in required.items()
@@ -854,7 +866,7 @@ def direct_initiate_application(actor, application_id, data):
         "SUBMITTED",
     }:
         raise HttpError(409, "申请已更新或当前不可直接立项")
-    role_snapshots(application.snapshot)
+    role_snapshots(application.snapshot, existing=application.snapshot)
     if any(
         (not application.snapshot.get(field) or not str(application.snapshot.get(field)).strip())
         for field in ("project_name", "customer_id", "task_type", "start_date")

@@ -7,6 +7,7 @@ from django.utils import timezone
 from ninja.errors import HttpError
 
 from ..models import ProjectGroupApprovalEvent, SubprojectApprovalEvent
+from ..project_roles import MULTI_ROLES, role_ids
 
 
 def capture_group_submission(application, actor):
@@ -18,8 +19,15 @@ def capture_group_submission(application, actor):
                 actor=actor,
                 pm_id=application.responsible_pm_id,
                 roles={
-                    role: application.snapshot.get(role + "_id")
-                    for role in ("pa", "qa_lead", "deputy_pm", "mentor_pm")
+                    **{
+                        f"{role}:{pk}": pk
+                        for role in MULTI_ROLES
+                        for pk in role_ids(application.snapshot, role)
+                    },
+                    **{
+                        role: application.snapshot.get(role + "_id")
+                        for role in ("deputy_pm", "mentor_pm")
+                    },
                 },
                 customer_name=application.snapshot.get("customer_name", ""),
                 project_name=application.snapshot.get("project_name", ""),

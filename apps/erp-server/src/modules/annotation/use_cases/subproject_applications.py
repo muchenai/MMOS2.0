@@ -14,6 +14,7 @@ from modules.organization.services import lock_structure_mutation
 from ..models import ProjectInitiationRequest
 from ..subproject_queries import inheritance, parent_for_inheritance, subproject_creator
 from ..subproject_schemas import SubprojectDraftInput
+from .application_people import role_snapshots
 from .applications import _application_result
 from .pmo_initiation import (
     pmo_initiation_allowed,
@@ -138,6 +139,9 @@ def save_subproject_application(actor, data):
     )
     edits = {key: payload["project_fields"][key] for key in (data.get("project_fields") or {})}
     snapshot = editable_snapshot(base, edits)
+    # A parent's frozen assignments are new selections for a new child. Only the
+    # child's already saved assignments qualify for historical retention.
+    role_snapshots(snapshot, existing=application.snapshot if application.pk else {})
     application.responsible_pm = assigned
     application.snapshot = {
         **snapshot,

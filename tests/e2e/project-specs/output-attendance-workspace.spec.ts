@@ -388,6 +388,19 @@ test("workspace binds explicit aliases, syncs once and retains legacy detail lin
   }
 });
 
+async function chooseSubmissionMonth(page: Page, modal: Locator, month: string) {
+  const rosterResponse = page.waitForResponse(response => response.request().method() === "GET"
+    && new URL(response.url()).pathname.endsWith("/roster")
+    && new URL(response.url()).searchParams.get("month") === month);
+  const input = modal.getByLabel("提报月份", { exact: true });
+  await input.click();
+  await page.locator(".ant-picker-dropdown:visible").getByTitle(month, { exact: true }).click();
+  await expect(input).toHaveValue(month);
+  const loaded = await rosterResponse;
+  expect(loaded.status()).toBe(200);
+  expect((await loaded.json()).month).toBe(month);
+}
+
 test("attendance workspace submits online and roster entries with separate effective history", async ({
   browser,
 }) => {
@@ -438,8 +451,7 @@ test("attendance workspace submits online and roster entries with separate effec
       .locator(".ant-select-dropdown:visible .ant-select-item-option")
       .filter({ hasText: project.name })
       .click();
-    await modal.getByLabel("提报月份", { exact: true }).fill("2026-09");
-    await modal.getByLabel("提报月份", { exact: true }).press("Enter");
+    await chooseSubmissionMonth(page, modal, "2026-09");
     await modal
       .getByLabel("飞书出勤表格链接", { exact: true })
       .fill(project.table_url);
@@ -478,8 +490,7 @@ test("attendance workspace submits online and roster entries with separate effec
       .locator(".ant-select-dropdown:visible .ant-select-item-option")
       .filter({ hasText: project.name })
       .click();
-    await modal.getByLabel("提报月份", { exact: true }).fill("2026-09");
-    await modal.getByLabel("提报月份", { exact: true }).press("Enter");
+    await chooseSubmissionMonth(page, modal, "2026-09");
     await modal.getByText("全员填补", { exact: true }).click();
     for (const name of [project.pm_name, project.pa_name]) {
       await modal

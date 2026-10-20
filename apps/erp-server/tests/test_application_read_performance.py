@@ -30,6 +30,14 @@ def configure(ctx, mode):
 @pytest.mark.parametrize("mode", ["LEGACY", "GRANULAR"])
 def test_application_pages_do_not_repeat_permissions_or_current_task_per_row(ctx, mode):
     configure(ctx, mode)
+    roles = {
+        "pa_ids": [ctx.person.pk],
+        "qa_lead_ids": [ctx.person.pk],
+        "pa_people": [{"id": ctx.person.pk, "name": "冻结姓名", "employee_no": "FROZEN-PA"}],
+        "qa_lead_people": [{"id": ctx.person.pk, "name": "冻结QA", "employee_no": "FROZEN-QA"}],
+    }
+    ctx.application.snapshot.update(roles)
+    ctx.application.save(update_fields=["snapshot"])
     with CaptureQueriesContext(connection) as captured:
         first = applications(ctx.actor)
     assert first["count"] == 1
@@ -40,7 +48,7 @@ def test_application_pages_do_not_repeat_permissions_or_current_task_per_row(ctx
             responsible_pm=ctx.person,
             requirement=ctx.requirement,
             idempotency_key=f"read-{number}",
-            snapshot={"project_name": f"草稿-{number}"},
+            snapshot={"project_name": f"草稿-{number}", **roles},
             status="RETURNED",
         )
     with CaptureQueriesContext(connection) as captured:
@@ -63,6 +71,11 @@ def test_application_pages_do_not_repeat_permissions_or_current_task_per_row(ctx
         (True, True, False, False, False, None),
     ] * 5
     assert {row["snapshot"]["pm_name"] for row in result["items"]} == {"测试人员"}
+    assert all(
+        row["snapshot"]["pa_people"][0]["name"] == "冻结姓名"
+        and row["snapshot"]["qa_lead_people"][0]["employee_no"] == "FROZEN-QA"
+        for row in result["items"]
+    )
     for row in result["items"]:
         assert row == _application_result(
             ProjectInitiationRequest.objects.get(pk=row["id"]), ctx.actor

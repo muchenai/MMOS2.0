@@ -29,6 +29,7 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
 }) {
   const { message } = App.useApp();
   const state = useResource(useCallback((signal: AbortSignal) => api.project(id, signal), [id]), { refreshOnPermissionsChanged: true });
+  const [category, setCategory] = useState<{ projectId: number; title: string }>();
   const [mode, setMode] = useState<"edit" | "reassign" | "void" | null>(null);
   const [authority, setAuthority] = useState(capabilities);
   const refresh = () => { setMode(null); state.reload(); };
@@ -64,7 +65,7 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
     ...(project.can_reassign ? [{ key: "reassign", label: "改派 PM" }] : []),
     ...(project.can_void ? [{ key: "void", label: "作废项目", danger: true }] : []),
   ];
-  const content = activeSection === "overview" ? <ProjectDetailOverview project={project} initialCategory={section === "signing" ? "客户标识与签单" : undefined} capabilities={capabilities} navigate={navigate} onDenied={state.deny} manageAll={manageAll} />
+  const content = activeSection === "overview" ? <ProjectDetailOverview project={project} initialCategory={section === "signing" ? "客户标识与签单" : category?.projectId === id ? category.title : undefined} onCategoryChange={title => setCategory({ projectId: id, title })} capabilities={capabilities} navigate={navigate} onDenied={state.deny} onChanged={refresh} manageAll={manageAll} />
     : activeSection === "acceptances" ? canViewAcceptance || canCreateAcceptance ? <ProjectAcceptances capabilities={capabilities} canView={canViewAcceptance} canCreate={canCreateAcceptance} projectId={id} workflowVersion={project.commercial_workflow_version} projectSource={project} navigate={navigate} onChanged={refresh} onDenied={state.deny} /> : <PageState state="forbidden" />
     : activeSection === "finance" ? canViewFinance ? <ProjectFinance projectId={id} projectType={project.project_type} capabilities={capabilities} permissions={financePermissions} canViewQuotation={Boolean(project.signing_summary) && (!capabilities || legacy || can("annotation.view_quotation"))} canManage={can("annotation.create_settlement_invoice")} canRecord={can("annotation.create_settlement_receipt")} canAllocate={can("annotation.allocate_settlement_receipt")} onDenied={state.deny} /> : <PageState state="forbidden" />
     : project.can_view_history ? <ProjectHistoryPanel projectId={id} onDenied={state.deny} /> : <PageState state="forbidden" />;

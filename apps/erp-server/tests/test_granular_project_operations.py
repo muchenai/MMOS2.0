@@ -232,14 +232,19 @@ def test_current_basics_and_personnel_mixed_progress_patch_remains_atomic(ctx):
                 "version": 1,
                 "remarks": "progress",
                 "terminal": "new",
-                "pa_id": ctx.other_person.pk,
+                "pa_ids": [ctx.other_person.pk],
             },
         )
     ctx.project.refresh_from_db()
-    assert (ctx.project.remarks, ctx.project.terminal, ctx.project.pa_id, ctx.project.version) == (
+    assert (
+        ctx.project.remarks,
+        ctx.project.terminal,
+        list(ctx.project.role_assignments.all()),
+        ctx.project.version,
+    ) == (
         "",
         "",
-        None,
+        [],
         1,
     )
     assert BusinessOperation.objects.count() == before
@@ -251,12 +256,12 @@ def test_current_basics_and_personnel_mixed_progress_patch_remains_atomic(ctx):
             "version": 1,
             "remarks": "progress",
             "terminal": "new",
-            "pa_id": ctx.other_person.pk,
+            "pa_ids": [ctx.other_person.pk],
         },
     )
-    assert (result["terminal"], result["pa_id"], result["remarks"]) == (
+    assert (result["terminal"], result["pa_ids"], result["remarks"]) == (
         "new",
-        ctx.other_person.pk,
+        [ctx.other_person.pk],
         "progress",
     )
 

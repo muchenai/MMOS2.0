@@ -1,9 +1,10 @@
 import { Form, Input, Select, Typography } from "antd";
 import { DateInput } from "@mmos/ui";
 import { RemoteSelect } from "./RemoteSelect";
+import { RemoteMultiSelect } from "./RemoteMultiSelect";
 import { securityOptions } from "./fieldDefinitions";
 import { options } from "./api";
-import { applicationRoleFields } from "./applicationFieldDefinitions";
+import { applicationRoleFields, roleDisplay, rolePeople } from "./applicationFieldDefinitions";
 
 export function ApplicationBusinessFields({ snapshot, editable = true, loadPeople, loadCustomers, pending = false, required = true, tagMaxLength = 200 }: {
   snapshot: Record<string, unknown>; editable?: boolean; pending?: boolean;
@@ -20,8 +21,8 @@ export function ApplicationBusinessFields({ snapshot, editable = true, loadPeopl
     <Form.Item name="terminal" label="终端"><Input maxLength={200} /></Form.Item>
     <Form.Item name="security_level" label="密级" rules={[{ validator: (_, value) => !value || securityOptions.some(option => option.value === value) ? Promise.resolve() : Promise.reject(new Error("请选择 L1、L2、L3 或 L4")) }]}><Select allowClear options={securityOptions} placeholder="请选择密级" /></Form.Item>
     <Typography.Title level={5} className="application-role-heading">人员分工</Typography.Title>
-    {applicationRoleFields.map(({ name, snapshot: field, label }) => <Form.Item key={name} name={editable ? name : undefined} label={label} extra={editable && !snapshot[name] && snapshot[field] ? `历史记录：${String(snapshot[field])}（尚未关联人员，请重新选择）` : undefined}>
-      {editable ? <RemoteSelect kind="people" loadOptions={loadPeople} initialLabel={snapshot[name] ? `${String(snapshot[field] ?? "姓名未维护")} · ${String(snapshot[`${field}_employee_no`] ?? "")}` : undefined} /> : <Input readOnly value={String(snapshot[field] ?? "—")} />}
+    {applicationRoleFields.map(({ name, snapshot: field, label, multiple }) => <Form.Item key={name} name={editable ? name : undefined} label={label} extra={editable && !(multiple ? rolePeople(snapshot, field).length : snapshot[name]) && snapshot[field] ? `历史记录：${String(snapshot[field])}（尚未关联人员，请重新选择）` : undefined}>
+      {editable ? multiple ? <RemoteMultiSelect loadOptions={loadPeople} initialPeople={rolePeople(snapshot, field)} disabled={pending} /> : <RemoteSelect kind="people" loadOptions={loadPeople} initialLabel={snapshot[name] ? `${String(snapshot[field] ?? "姓名未维护")} · ${String(snapshot[`${field}_employee_no`] ?? "")}` : undefined} disabled={pending} /> : <Input readOnly value={multiple ? roleDisplay(snapshot, field) : String(snapshot[field] ?? "—")} />}
     </Form.Item>)}
     <Form.Item name="project_tag" label="项目标记"><Input maxLength={tagMaxLength} /></Form.Item>
   </>;

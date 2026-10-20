@@ -8,6 +8,7 @@ from django.utils import timezone
 from ninja.errors import HttpError
 
 from erp_server.business import validated
+from modules.annotation.project_roles import operator_filter
 from modules.approval import services as approvals
 from modules.audit.services import record_business_operation
 
@@ -39,7 +40,7 @@ def open_attendance_review(s):
 
 def monthly_attendance_task_scope(actor, *, review=False, authorization_snapshot=None):
     actor, scopes, person = authorization_snapshot or authorization(actor)
-    own = Q(project__pm_id=person) | Q(project__pa_id=person) if person else Q(pk__in=[])
+    own = operator_filter(person, "project__")
 
     def scope_filter(code):
         scope = scopes.get(code, "none")

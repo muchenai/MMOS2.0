@@ -8,7 +8,7 @@ import { RemoteSelect } from "./RemoteSelect";
 import { PmoPmSelect } from "./PmoPmSelect";
 import { SubprojectInheritance } from "./SubprojectInheritance";
 import { ApplicationBusinessFields } from "./ApplicationBusinessFields";
-import { applicationBusinessNames, applicationBusinessValues, applicationRoleFields } from "./applicationFieldDefinitions";
+import { applicationBusinessNames, applicationBusinessValues, applicationRoleChanges, applicationRoleFields } from "./applicationFieldDefinitions";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
 import { refreshTodos } from "../todos/api";
@@ -93,15 +93,15 @@ export function SubprojectApplication({ application, parentId, navigate, reload,
     const fields = form.getFieldsValue();
     if (canAssignPm && !fields.pm_id) throw new Error("请选择项目 PM");
     const roleNames: readonly string[] = applicationRoleFields.map(role => role.name);
-    const projectFields = Object.fromEntries(applicationBusinessNames
-      .filter(name => !roleNames.includes(name) || fields[name] !== undefined || fieldSnapshot[name] != null || form.isFieldTouched(name))
-      .map(name => [name, fields[name] ?? null])) as Schema["SubprojectProjectFields"];
+    const projectFields: Schema["SubprojectProjectFields"] = { ...Object.fromEntries(applicationBusinessNames
+      .filter(name => !roleNames.includes(name))
+      .map(name => [name, fields[name] ?? null])), ...applicationRoleChanges(fields, fieldSnapshot, name => form.isFieldTouched(name)) };
     const payload = { initiation_entry: pmoEntry ? "PMO" as const : "PM" as const, ...(canAssignPm ? { pm_id: fields.pm_id } : {}), application_id: current?.id, version: current?.version ?? 0, parent_id: parent, parent_version: displayed.parent_version, inheritance_token: displayed.inheritance_token, entry_source: current?.entry_source ?? (fixed ? "PROJECT_DETAIL" : "CREATE"), entry_parent_id: current?.entry_parent_id ?? (fixed ? parentId : null), project_name: fields.project_name?.trim() || null, project_fields: projectFields, quotation_customer_id: !needsQuoteConfirmation || fields.quote_confirmed ? fields.customer_id ?? null : null, quotation: { currency: "CNY" as const, pricing_method: fields.pricing_method ?? null, unit_price: fields.unit_price?.trim() || null } };
     const content = JSON.stringify({ ...payload, application_id: undefined, version: undefined });
     if (lastSaved.current?.content === content) return lastSaved.current.application;
     const saved = await api.saveSubproject({ ...payload, idempotency_key: keyFor("save", payload) }).catch(error => { if (error instanceof ApiError && error.status === 409) parentState.reload(); throw error; });
     lastSaved.current = { content, application: saved };
-    setCurrent(saved); setPreview(savedPreview(saved));
+    setCurrent(saved); setPreview(savedPreview(saved)); setFieldSnapshot(saved.snapshot);
     return saved;
   };
   const changed = (saved: Application) => { refreshTodos(); if (!application) navigate(`/applications/${saved.id}`); else { setCurrent(saved); reload?.(); } };

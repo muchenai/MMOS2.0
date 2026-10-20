@@ -763,11 +763,11 @@ def test_fifty_unique_humans_allowed_with_duplicate_roles_and_customer_text_excl
 
     # PA/QA/deputy/mentor may legitimately refer to the same person.
     Project.objects.filter(pk=f.parent.pk).update(
-        qa_lead=f.pa_person,
         deputy_pm=f.pa_person,
         mentor_pm=f.pa_person,
         customer_manager="not a person identity",
     )
+    f.parent.role_assignments.create(role="QA", person=f.pa_person)
     for i in range(46):
         person = Person.objects.create(
             employee_no=f"limit-{i}", name="Staff", company=f.company, organization=f.department

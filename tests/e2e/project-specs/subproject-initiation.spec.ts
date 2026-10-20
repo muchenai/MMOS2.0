@@ -52,6 +52,9 @@ test("editable child fields survive reload and cross-customer approval uses fina
     const page = await actor.newPage();
     await page.goto(`/applications/subprojects/new/parent/${parent.id}`);
     await expect(page.getByRole("textbox", { name: "终端", exact: true })).toHaveValue("合成继承终端");
+    await page.getByRole("button", { name: "主项目原始资料（仅供对照）", exact: true }).click();
+    await expect(page.getByRole("region", { name: "继承自主项目" }).getByText("合成产出PA · SYNTH-OUTPUT_PA", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "主项目原始资料（仅供对照）", exact: true }).click();
     await page.getByLabel("子项目名称", { exact: true }).fill("合成可编辑跨客户子项目");
     await page.getByLabel("终端", { exact: true }).fill("子项目独立终端");
     await page.getByRole("combobox", { name: /^(?:\*\s*)?客户$/ }).click();
@@ -60,20 +63,26 @@ test("editable child fields survive reload and cross-customer approval uses fina
     await paField.hover();
     await paField.locator(".ant-select-clear").click();
     const qa = page.getByRole("combobox", { name: "QA 负责人", exact: true });
-    await qa.click(); await qa.fill("合成产出PA");
-    await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: "合成产出PA" }).click();
+    for (const name of ["合成产出PA", "合成PM一"]) {
+      await qa.click(); await qa.fill(name);
+      await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: name }).click();
+    }
+    await qa.press("Escape");
     await choose(page, "计件");
     await page.getByLabel("单价（CNY）", { exact: true }).fill("0.456789");
     let saved = await clickPost(page, `${base}subprojects/applications`, "保存草稿");
     expect(saved.can_submit).toBe(false);
     expect(saved.quotation_customer_id).toBeNull();
     expect(saved.snapshot.customer_id).toBe(identities.subproject_customer.id);
-    expect(saved.snapshot.pa_id).toBeNull();
-    expect(saved.snapshot.qa_lead_id).toBe(identities.output_pa.person_id);
+    expect(saved.snapshot.pa_ids).toEqual([]);
+    expect(saved.snapshot.qa_lead_ids).toEqual(expect.arrayContaining([identities.output_pa.person_id, identities.pm1.person_id]));
+    expect(saved.snapshot.qa_lead_ids).toHaveLength(2);
     await expect(page).toHaveURL(new RegExp(`/applications/${saved.id}$`));
     await page.reload();
     await expect(page.getByLabel("终端", { exact: true })).toHaveValue("子项目独立终端");
     await expect(page.getByRole("combobox", { name: "PA", exact: true })).toHaveValue("");
+    const qaField = page.locator(".ant-select").filter({ has: page.getByRole("combobox", { name: "QA 负责人", exact: true }) });
+    await expect(qaField.locator(".ant-select-selection-item-content")).toHaveCount(2);
     await expect(page.getByRole("checkbox", { name: "已确认此报价适用于当前选择的客户" })).not.toBeChecked();
     await page.getByRole("checkbox", { name: "已确认此报价适用于当前选择的客户" }).check();
     saved = await clickPost(page, `${base}subprojects/applications`, "保存并继续");
@@ -87,17 +96,21 @@ test("editable child fields survive reload and cross-customer approval uses fina
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: info.outputPath("editable-child-mobile.png"), fullPage: true, animations: "disabled" });
     const submitted = await clickPost(page, `${base}subprojects/applications/${saved.id}/submit`, "提交审核");
+    const qaReadOnly = page.locator(".ant-form-item").filter({ has: page.getByText("QA 负责人", { exact: true }) }).locator("input");
+    await expect(qaReadOnly).toHaveValue("合成产出PA · SYNTH-OUTPUT_PA、合成PM一 · SYNTH-PM1");
     const reviewPage = await reviewer.newPage();
     await reviewPage.goto(`/todos/${submitted.todo_id}`);
     await expect(reviewPage.getByText("合成子项目独立客户", { exact: true })).toBeVisible();
     await expect(reviewPage.getByText("子项目独立终端", { exact: true })).toBeVisible();
+    await expect(reviewPage.getByText("合成产出PA · SYNTH-OUTPUT_PA、合成PM一 · SYNTH-PM1", { exact: true })).toBeVisible();
     const result = await clickPost(reviewPage, `/api/v1/approvals/todos/${submitted.todo_id}/review`, "通过并立项");
     expect(result.project_id).toBeTruthy();
     const detail = await (await actor.request.get(`${base}projects/${result.project_id}`)).json();
     expect(detail.customer_id).toBe(identities.subproject_customer.id);
     expect(detail.project_code).toMatch(/^CHD/);
-    expect(detail.pa_id).toBeNull();
-    expect(detail.qa_lead_id).toBe(identities.output_pa.person_id);
+    expect(detail.pa_ids).toEqual([]);
+    expect(detail.qa_lead_ids).toEqual(expect.arrayContaining([identities.output_pa.person_id, identities.pm1.person_id]));
+    expect(detail.qa_lead_ids).toHaveLength(2);
   } finally { await actor.close(); await reviewer.close(); }
 });
 
@@ -156,12 +169,14 @@ test("child draft, one PMO return/resubmit/withdraw/approve and accepted quote u
     application = await clickPost(page, `${base}subprojects/applications/${applicationId}/submit`, "提交审核");
     expect(application.status).toBe("SUBMITTED");
     await expect(page.getByLabel("子项目名称", { exact: true })).toBeDisabled();
+    await expect(page.locator(".ant-form-item").filter({ has: page.getByText("PA", { exact: true }) }).locator("input")).toHaveValue("合成产出PA · SYNTH-OUTPUT_PA");
     const selfReview = await request(actor, `/api/v1/approvals/todos/${application.todo_id}/review`, { version: application.version, decision: "APPROVE", idempotency_key: randomUUID() });
     expect(selfReview.status()).toBe(403);
     const reviewPage = await reviewer.newPage();
     await reviewPage.goto(`/todos/${application.todo_id}`);
     await expect(reviewPage.getByText("子项目立项审核（含报价）", { exact: false })).toBeVisible();
     await expect(reviewPage.getByText("0.125678", { exact: true })).toBeVisible();
+    await expect(reviewPage.getByText("合成产出PA · SYNTH-OUTPUT_PA", { exact: true })).toBeVisible();
     await reviewPage.getByRole("button", { name: "退回申请", exact: true }).click();
     await expect(reviewPage.getByText("请填写退回原因", { exact: true })).toBeVisible();
     await reviewPage.getByLabel("处理原因", { exact: true }).fill("合成退回修订报价");

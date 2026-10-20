@@ -38,20 +38,22 @@ def edit(f, row, **extra):
 def test_independent_fields_and_role_clear_survive_repreview(review_fixture):
     f = review_fixture
     row = f.draft(
-        project_fields={"terminal": "子项目终端", "pa_id": None, "qa_lead_id": f.pa_person.pk}
+        project_fields={"terminal": "子项目终端", "pa_ids": [], "qa_lead_ids": [f.pa_person.pk]}
     )
     assert row["snapshot"]["terminal"] == "子项目终端"
-    assert row["snapshot"]["pa_id"] is None and row["snapshot"]["pa"] == ""
+    assert row["snapshot"]["pa_ids"] == [] and row["snapshot"]["pa"] == ""
     assert row["snapshot"]["qa_lead"] == f.pa_person.name
-    assert row["inheritance_snapshot"]["snapshot"]["pa_id"] == f.pa_person.pk
+    assert row["inheritance_snapshot"]["snapshot"]["pa_ids"] == [f.pa_person.pk]
     f.parent.terminal = "更新的主项目终端"
     f.parent.save(update_fields=["terminal"])
     row = edit(f, row, project_fields={"customer_manager": "子项目客户经理"})
     assert row["snapshot"]["terminal"] == "子项目终端"
-    assert row["snapshot"]["pa_id"] is None
-    assert row["snapshot"]["qa_lead_id"] == f.pa_person.pk
+    assert row["snapshot"]["pa_ids"] == []
+    assert row["snapshot"]["qa_lead_ids"] == [f.pa_person.pk]
     f.parent.refresh_from_db()
-    assert f.parent.pa_id == f.pa_person.pk
+    assert list(
+        f.parent.role_assignments.filter(role="PA").values_list("person_id", flat=True)
+    ) == [f.pa_person.pk]
     assert f.parent.terminal == "更新的主项目终端"
 
 
@@ -60,7 +62,7 @@ def test_customer_change_requires_quote_confirmation_and_uses_final_prefix(revie
     customer = Customer.objects.create(
         customer_code="NEW", customer_name="子项目独立客户", project_prefix="NEW"
     )
-    row = f.draft(project_fields={"customer_id": customer.pk, "pa_id": None})
+    row = f.draft(project_fields={"customer_id": customer.pk, "pa_ids": []})
     assert not row["can_submit"]
     with pytest.raises(HttpError, match="报价"):
         f.submit(row)
@@ -76,7 +78,7 @@ def test_customer_change_requires_quote_confirmation_and_uses_final_prefix(revie
     project = Project.objects.get(pk=result["project_id"])
     assert project.customer_id == customer.pk
     assert project.project_code.startswith("NEW")
-    assert project.pa_id is None
+    assert not project.role_assignments.filter(role="PA").exists()
     f.parent.refresh_from_db()
     assert f.parent.customer_id == f.customer.pk
 
@@ -131,7 +133,7 @@ def test_legacy_draft_keeps_previous_completeness_rules_when_adding_roles(review
     saved = ProjectInitiationRequest.objects.get(pk=row["id"])
     saved.snapshot.update(task_type="", start_date=None)
     saved.save(update_fields=["snapshot"])
-    row = edit(f, row, project_fields={"qa_lead_id": f.pa_person.pk})
+    row = edit(f, row, project_fields={"qa_lead_ids": [f.pa_person.pk]})
     assert row["requires_business_fields"] is False
     assert f.submit(row)["status"] == "SUBMITTED"
 
@@ -194,13 +196,35 @@ def test_extra_fields_cannot_override_identity_or_system_values(review_fixture, 
 def test_rejects_ineligible_selected_role_and_inactive_customer(review_fixture):
     f = review_fixture
     with pytest.raises(HttpError) as error:
-        f.draft(project_fields={"qa_lead_id": f.person.pk})
+        f.draft(project_fields={"qa_lead_ids": [f.person.pk]})
     assert error.value.status_code == 422
     customer = Customer.objects.create(
         customer_code="OFF", customer_name="停用客户", project_prefix="OFF", status="INACTIVE"
     )
     with pytest.raises(HttpError) as error:
         f.draft(project_fields={"customer_id": customer.pk})
+    assert error.value.status_code == 422
+
+
+def test_new_child_cannot_copy_departed_parent_but_saved_child_can_keep_and_remove_pa(
+    review_fixture,
+):
+    f = review_fixture
+    row = f.draft()
+    f.pa_person.employment_status = "LEFT"
+    f.pa_person.save()
+    kept = edit(f, row, project_fields={"customer_manager": "keep historic PA"})
+    assert kept["snapshot"]["pa_ids"] == [f.pa_person.pk]
+    with pytest.raises(HttpError) as error:
+        edit(f, kept, project_fields={"qa_lead_ids": [f.pa_person.pk]})
+    assert error.value.status_code == 422
+    cleared = edit(f, kept, project_fields={"pa_ids": []})
+    assert cleared["snapshot"]["pa_ids"] == []
+    with pytest.raises(HttpError) as error:
+        edit(f, cleared, project_fields={"pa_ids": [f.pa_person.pk]})
+    assert error.value.status_code == 422
+    with pytest.raises(HttpError) as error:
+        f.draft(idempotency_key=str(uuid4()))
     assert error.value.status_code == 422
 
 

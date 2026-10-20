@@ -9,6 +9,7 @@ from modules.hr.models import Person
 from .attendance_access import SUBMIT, VIEW, allowed, attendance_project, authorization
 from .attendance_queries import SHANGHAI, month_date
 from .models import ProjectMember
+from .project_roles import assignment_people, role_owners
 
 
 def roster_snapshot(project, submitted_at, month=None):
@@ -41,11 +42,10 @@ def roster_snapshot(project, submitted_at, month=None):
 
     owners = [
         (project.pm_id, "PM"),
-        (project.pa_id, "PA"),
-        (project.qa_lead_id, "QA"),
         (project.deputy_pm_id, "DEPUTY_PM"),
         (project.mentor_pm_id, "MENTOR_PM"),
     ]
+    owners.extend(role_owners(project))
     if month != submitted_at.astimezone(SHANGHAI).date().replace(day=1):
         owners = []
     people = {p.pk: p for p in Person.objects.filter(pk__in=[p for p, r in owners if p])}
@@ -119,8 +119,8 @@ def roster_snapshot(project, submitted_at, month=None):
 
 def current_owner_names(project):
     """Current ownership metadata is not proof of a historical wage role."""
-    names = {p.pk: p.name for p in Person.objects.filter(pk__in=[project.pm_id, project.pa_id])}
-    return dict(pm_name=names.get(project.pm_id, ""), pa_name=names.get(project.pa_id, ""))
+    names = {p.pk: p.name for p in Person.objects.filter(pk=project.pm_id)}
+    return dict(pm_name=names.get(project.pm_id, ""), pa_name=assignment_people(project)["pa_name"])
 
 
 def monthly_attendance_roster(actor, project_id, month=None):

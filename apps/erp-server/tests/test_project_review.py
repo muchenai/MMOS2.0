@@ -61,29 +61,32 @@ def test_application_role_ids_validate_save_clear_and_preserve_history(role):
     assert unchanged.status_code == 200
     assert unchanged.json()["snapshot"][role] == "历史同名人员"
     assert f"{role}_id" not in unchanged.json()["snapshot"]
+    key = f"{role}_ids" if role in {"pa", "qa_lead"} else f"{role}_id"
+    value = [person.pk] if role in {"pa", "qa_lead"} else person.pk
     saved = pm.patch(
         url,
-        {"version": unchanged.json()["version"], f"{role}_id": person.pk},
+        {"version": unchanged.json()["version"], key: value},
         content_type="application/json",
     )
     assert saved.status_code == 200, saved.content
-    assert saved.json()["snapshot"][f"{role}_id"] == person.pk
+    assert saved.json()["snapshot"][key] == value
     assert saved.json()["snapshot"][f"{role}_employee_no"] == "ROLE-OK"
     assert saved.json()["snapshot"]["purpose"] == "历史用途"
     person.employment_status = "LEFT"
     person.save()
-    denied = pm.post(
-        url + "/submit", {"version": saved.json()["version"]}, content_type="application/json"
-    )
-    assert denied.status_code == 422
+    if role not in {"pa", "qa_lead"}:
+        denied = pm.post(
+            url + "/submit", {"version": saved.json()["version"]}, content_type="application/json"
+        )
+        assert denied.status_code == 422
     cleared = pm.patch(
         url,
-        {"version": saved.json()["version"], f"{role}_id": None},
+        {"version": saved.json()["version"], key: [] if role in {"pa", "qa_lead"} else None},
         content_type="application/json",
     )
     assert cleared.status_code == 200
     assert cleared.json()["snapshot"][role] == ""
-    assert cleared.json()["snapshot"][f"{role}_id"] is None
+    assert cleared.json()["snapshot"][key] == ([] if role in {"pa", "qa_lead"} else None)
 
 
 @pytest.mark.parametrize(
@@ -102,12 +105,62 @@ def test_application_rejects_ineligible_person_without_changing_snapshot(changes
     person = Person.objects.create(employee_no="INVALID-ROLE", name="不可选人员", **changes)
     url = f"/api/v1/annotation-projects/applications/{application_id}"
     response = pm.patch(
-        url, {"version": submitted["version"], "pa_id": person.pk}, content_type="application/json"
+        url,
+        {"version": submitted["version"], "pa_ids": [person.pk]},
+        content_type="application/json",
     )
     assert response.status_code == 422
     row = ProjectInitiationRequest.objects.get(pk=application_id)
     assert row.version == submitted["version"]
-    assert "pa_id" not in row.snapshot
+    assert row.snapshot["pa_ids"] == []
+
+
+def test_multiple_application_roles_keep_frozen_identity_and_departed_person_on_approval():
+    pmo, pm, application_id, submitted = _submitted_application()
+    ProjectInitiationRequest.objects.filter(pk=application_id).update(status="RETURNED")
+    people = [
+        Person.objects.create(
+            employee_no=f"MULTI-APP-{number}", name=f"负责人{number}", employment_status="EMPLOYED"
+        )
+        for number in range(2)
+    ]
+    ids = [person.pk for person in people]
+    url = f"/api/v1/annotation-projects/applications/{application_id}"
+    saved = pm.patch(
+        url,
+        {"version": submitted["version"], "pa_ids": ids, "qa_lead_ids": [ids[1]]},
+        content_type="application/json",
+    )
+    assert saved.status_code == 200, saved.content
+    frozen = ProjectInitiationRequest.objects.get(pk=application_id).snapshot.copy()
+    assert frozen["pa_ids"] == ids
+    assert frozen["pa_people"][0] == {"id": ids[0], "name": "负责人0", "employee_no": "MULTI-APP-0"}
+    people[0].employment_status = "LEFT"
+    people[0].name = "当前更名"
+    people[0].save()
+    resubmitted = pm.post(
+        url + "/submit", {"version": saved.json()["version"]}, content_type="application/json"
+    )
+    assert resubmitted.status_code == 200, resubmitted.content
+    approved = pmo.post(
+        url + "/review",
+        {"version": resubmitted.json()["version"], "decision": "APPROVE"},
+        content_type="application/json",
+    )
+    assert approved.status_code == 200, approved.content
+    project = Project.objects.get(pk=approved.json()["project_id"])
+    assert (
+        list(
+            project.role_assignments.filter(role="PA")
+            .order_by("person_id")
+            .values_list("person_id", flat=True)
+        )
+        == ids
+    )
+    assert list(project.role_assignments.filter(role="QA").values_list("person_id", flat=True)) == [
+        ids[1]
+    ]
+    assert ProjectInitiationRequest.objects.get(pk=application_id).snapshot == frozen
 
 
 def _actor(employee_no, *, admin=False, permissions=()):

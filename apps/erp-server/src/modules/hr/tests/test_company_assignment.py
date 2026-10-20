@@ -445,12 +445,12 @@ def test_assignment_does_not_reassign_project_roles_or_change_pm_data_scope(rost
         project_name="项目",
         customer=customer,
         pm=person,
-        pa=person,
-        qa_lead=person,
         deputy_pm=r.manager,
         requirement=requirement,
         is_legacy=False,
     )
+    owned.role_assignments.create(role="PA", person=person)
+    owned.role_assignments.create(role="QA", person=person)
     Project.objects.create(
         project_code="assignment-other",
         project_name="他人项目",
@@ -467,9 +467,12 @@ def test_assignment_does_not_reassign_project_roles_or_change_pm_data_scope(rost
     after = [row["project_id"] for row in projects.projects(actor)["items"]]
     assert before == after == [owned.pk]
     owned.refresh_from_db()
-    assert (owned.pm_id, owned.pa_id, owned.qa_lead_id, owned.deputy_pm_id) == (
+    assert (
+        owned.pm_id,
+        list(owned.role_assignments.values_list("person_id", flat=True)),
+        owned.deputy_pm_id,
+    ) == (
         person.pk,
-        person.pk,
-        person.pk,
+        [person.pk, person.pk],
         r.manager.pk,
     )

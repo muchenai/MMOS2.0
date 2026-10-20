@@ -84,7 +84,6 @@ def seed(fixtures):
     from django.contrib.auth.models import Group, Permission
     from django.test import Client
     from django.utils import timezone
-
     from modules.hr.models import EmploymentAssignment, Person
     from modules.iam.models import (
         AuthorizationBinding,
@@ -334,12 +333,12 @@ def seed(fixtures):
         customer=legacy_customer,
         requirement=output_requirement,
         pm_id=output["pm1"]["person_id"],
-        pa_id=output["output_pa"]["person_id"],
         status="OPERATING",
         is_legacy=False,
         commercial_workflow_version=2,
         started_on=timezone.localdate(),
     )
+    output_project.role_assignments.create(role="PA", person_id=output["output_pa"]["person_id"])
     ProjectInitiationRequest.objects.create(
         project=output_project,
         requirement=output_requirement,
@@ -427,11 +426,13 @@ def seed(fixtures):
         customer=legacy_customer,
         requirement=collection_requirement,
         pm_id=output["pm1"]["person_id"],
-        pa_id=output["output_pa"]["person_id"],
         status="OPERATING",
         is_legacy=False,
         commercial_workflow_version=2,
         started_on=timezone.localdate(),
+    )
+    collection_project.role_assignments.create(
+        role="PA", person_id=output["output_pa"]["person_id"]
     )
     ProjectInitiationRequest.objects.create(
         project=collection_project,
@@ -507,12 +508,12 @@ def seed(fixtures):
         customer=legacy_customer,
         requirement=workspace_requirement,
         pm_id=output["pm1"]["person_id"],
-        pa_id=output["output_pa"]["person_id"],
         status="OPERATING",
         is_legacy=False,
         commercial_workflow_version=2,
         started_on=timezone.localdate(),
     )
+    workspace_project.role_assignments.create(role="PA", person_id=output["output_pa"]["person_id"])
     output["output_workspace_project"] = {
         **output["output_collection_project"],
         "id": workspace_project.pk,
@@ -617,7 +618,6 @@ def main(mode, arguments, *, partition=None):
 
         call_command("migrate", interactive=False, verbosity=0)
         from django.contrib.auth.models import Group, Permission
-
         from modules.iam.models import (
             AuthorizationBinding,
             BusinessPermissionCutover,

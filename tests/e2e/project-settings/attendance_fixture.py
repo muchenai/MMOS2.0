@@ -101,6 +101,7 @@ def seed(fixtures, write_private_json):
         },
     }
     customer = Customer.objects.get(customer_code="SYNTH-V1")
+
     def attendance_project(code, name):
         requirement = ProjectRequirement.objects.create(
             name=name + "需求", customer=customer, status="AVAILABLE", is_legacy=False
@@ -111,12 +112,12 @@ def seed(fixtures, write_private_json):
             customer=customer,
             requirement=requirement,
             pm=pm,
-            pa=pa,
             status="OPERATING",
             is_legacy=False,
             commercial_workflow_version=2,
             started_on=date(2026, 1, 1),
         )
+        result.role_assignments.create(role="PA", person=pa)
         for member, role in ((pm, "PM"), (pa, "PA")):
             ProjectMember.objects.create(
                 project=result,

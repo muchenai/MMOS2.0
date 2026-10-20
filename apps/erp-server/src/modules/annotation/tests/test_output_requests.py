@@ -553,12 +553,14 @@ def test_granular_sync_all_does_not_imply_bypass_and_review_only_works(request_f
 
 def test_pa_self_scope_request_and_cross_project_key_reuse_rejected(request_fixture):
     f = request_fixture
-    models.Project.objects.filter(pk=f.project.pk).update(pm=None, pa=f.person)
+    models.Project.objects.filter(pk=f.project.pk).update(pm=None)
+    f.project.role_assignments.create(role="PA", person=f.person)
     data = f.payload()
     job = services.request_output_sync(f.actor, f.project.pk, data)
     other = models.Project.objects.create(
-        project_code="other-own", project_name="Other", customer=f.project.customer, pa=f.person
+        project_code="other-own", project_name="Other", customer=f.project.customer
     )
+    other.role_assignments.create(role="PA", person=f.person)
     with pytest.raises(HttpError) as error:
         services.request_output_sync(f.actor, other.pk, data)
     assert error.value.status_code == 409
@@ -714,8 +716,8 @@ def test_notice_list_reuses_authorization_across_projects(request_fixture):
             project_code=f"NOTICE-{n}",
             project_name=f"Notice{n}",
             customer=f.project.customer,
-            pa=f.person,
         )
+        project.role_assignments.create(role="PA", person=f.person)
         job = models.ProjectOutputSyncJob.objects.create(
             project=project,
             actor=f.actor,
@@ -733,6 +735,39 @@ def test_notice_list_reuses_authorization_across_projects(request_fixture):
     assert result["count"] == 20 and len(result["items"]) == 20
     assert all(row["can_view_task"] for row in result["items"])
     assert len(captured) <= 35
+
+
+def test_notification_fanout_prefetches_roles_once_and_deduplicates_dual_roles(
+    request_fixture, settings
+):
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+    from tests.granular_helpers import create_ready_actor
+
+    f = request_fixture
+    f.project.pm = None
+    f.project.save(update_fields=["pm"])
+    recipients = [f.actor.pk]
+    people = [f.person]
+    for number in range(3):
+        actor, person = create_ready_actor(settings, suffix=f"notice-pa-{number}")
+        recipients.append(actor.pk)
+        people.append(person)
+    create_ready_actor(settings, suffix="notice-outsider")
+    for person in people:
+        f.project.role_assignments.create(role="PA", person=person)
+        f.project.role_assignments.create(role="QA", person=person)
+    job = f.job()
+    job.status = "FAILED"
+    job.save(update_fields=["status"])
+    with CaptureQueriesContext(connection) as captured:
+        result = services.notify_output_sync(job.pk)
+    assert result == {"delivered": 4}
+    assert sorted(
+        models.ProjectOutputNotice.objects.filter(job=job).values_list("recipient_id", flat=True)
+    ) == sorted(recipients)
+    role_queries = [q for q in captured if '"annotation_projectroleassignment"' in q["sql"]]
+    assert len(role_queries) == 1
 
 
 @pytest.mark.parametrize("view_scope", ["self", "all_except_self"])

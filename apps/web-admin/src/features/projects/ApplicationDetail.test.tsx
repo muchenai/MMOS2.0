@@ -41,6 +41,44 @@ beforeEach(() => {
   patch.mockResolvedValue({ data: { ...application, version: 2 }, response: new Response() });
 });
 
+it("saves two PA and QA selections by identity and does not resend untouched role fields", async () => {
+  get.mockImplementation((path: string) => Promise.resolve({ data: path.endsWith("/people-options")
+    ? { count: 2, items: [{ id: 77, label: "同名人员 · E077" }, { id: 78, label: "同名人员 · E078" }] }
+    : path.includes("/options/") ? { count: 1, items: [{ id: 5, label: "来源客户" }] }
+      : { ...application, snapshot: { ...application.snapshot, pa_ids: [], qa_lead_ids: [], deputy_pm_id: 9, deputy_pm: "既有代理" } }, response: new Response() }));
+  render(<ApplicationDetail id={9} navigate={vi.fn()} />);
+  await screen.findByRole("button", { name: "保存草稿" });
+  for (const label of ["PA", "QA 负责人"]) {
+    const input = screen.getByRole("combobox", { name: label });
+    fireEvent.mouseDown(input);
+    const dropdown = await waitFor(() => {
+      const popup = document.getElementById(input.getAttribute("aria-controls") ?? "")?.closest(".ant-select-dropdown");
+      expect(popup).toBeInTheDocument();
+      return popup as HTMLElement;
+    });
+    for (const option of ["同名人员 · E077", "同名人员 · E078"])
+      fireEvent.click(await within(dropdown).findByText(option, { selector: ".ant-select-item-option-content" }));
+    fireEvent.keyDown(input, { key: "Escape", keyCode: 27 });
+  }
+  fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+  await waitFor(() => expect(patch).toHaveBeenCalled());
+  expect(patch.mock.calls[0][1].body).toMatchObject({ pa_ids: [77, 78], qa_lead_ids: [77, 78], version: 1 });
+  expect(patch.mock.calls[0][1].body).not.toHaveProperty("deputy_pm_id");
+  expect(patch.mock.calls[0][1].body).not.toHaveProperty("pa_id");
+});
+
+it("keeps unbound historical PA text on unrelated saves even when the read projection supplies empty arrays", async () => {
+  get.mockImplementation((path: string) => Promise.resolve({ data: path.includes("options") ? { count: 0, items: [] }
+    : { ...application, snapshot: { ...application.snapshot, pa_ids: [], pa_people: [], pa: "历史PA文本", qa_lead_ids: [], qa_lead_people: [] } }, response: new Response() }));
+  render(<ApplicationDetail id={9} navigate={vi.fn()} />);
+  fireEvent.change(await screen.findByRole("textbox", { name: "终端" }), { target: { value: "新终端" } });
+  expect(screen.getByText(/历史记录：历史PA文本/)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+  await waitFor(() => expect(patch).toHaveBeenCalled());
+  expect(patch.mock.calls[0][1].body).not.toHaveProperty("pa_ids");
+  expect(patch.mock.calls[0][1].body).not.toHaveProperty("qa_lead_ids");
+});
+
 it("offers only direct confirmation when the shared-entry draft has current PMO authority", async () => {
   get.mockImplementation((path: string) => Promise.resolve({ data: path.includes("/options/") ? { count: 0, items: [] } : { ...application, can_submit: false, can_direct_initiate: true }, response: new Response() }));
   render(<ApplicationDetail id={9} navigate={vi.fn()} />);

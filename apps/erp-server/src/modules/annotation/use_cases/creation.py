@@ -29,6 +29,7 @@ from ..models import (
     ProjectStatusHistory,
     ProjectTrial,
 )
+from ..project_roles import MULTI_ROLES, role_ids, write_assignments
 from ..project_status import ProjectStatus
 from ..schemas import ProjectCreate, RequirementInput
 from .access import check_dates, check_url, project_result, project_snapshot, require_pmo
@@ -83,7 +84,7 @@ def create_project_from_application(actor, application, *, trial_started_at, dir
     if requirement.is_legacy or requirement.status != "CLAIMING":
         raise HttpError(409, "需求已不在可审核状态")
     snapshot = application.snapshot
-    role_snapshots(snapshot)
+    role_snapshots(snapshot, existing=snapshot)
     customer = get_object_or_404(
         Customer.objects.select_for_update(),
         pk=snapshot.get("customer_id", requirement.customer_id),
@@ -110,11 +111,15 @@ def create_project_from_application(actor, application, *, trial_started_at, dir
             terminal=snapshot.get("terminal") or "",
             customer_manager=snapshot.get("customer_manager") or "",
             project_tag=snapshot.get("project_tag") or "",
-            pa_id=snapshot.get("pa_id"),
-            qa_lead_id=snapshot.get("qa_lead_id"),
             deputy_pm_id=snapshot.get("deputy_pm_id"),
             mentor_pm_id=snapshot.get("mentor_pm_id"),
         )
+    write_assignments(
+        project,
+        {f"{role}_ids": role_ids(snapshot, role) for role in MULTI_ROLES},
+        actor,
+        retained=snapshot,
+    )
     application.project = project
     application.status = "APPROVED"
     application.version += 1

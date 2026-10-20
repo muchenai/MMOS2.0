@@ -161,23 +161,40 @@ def test_attendance_list_current_effective_projection(output_fixture):
 
 
 def test_workspace_query_count_does_not_grow_per_project(sync_fixture):
+    from tests.granular_helpers import grant_operation
+
+    from modules.iam.models import BusinessPermissionCutover
+
     f = sync_fixture
-    admin = User.objects.create_superuser(username="workspace-query-admin")
+    BusinessPermissionCutover.objects.update_or_create(pk=1, defaults={"mode": "GRANULAR"})
+    for code in (
+        "view_project_output",
+        "sync_project_output",
+        "bypass_project_output_backfill",
+        "view_project_output_configuration",
+        "manage_project_output_configuration",
+    ):
+        grant_operation(f.person, "annotation." + code, "self")
+    f.project.pm = None
+    f.project.save(update_fields=["pm"])
+    f.project.role_assignments.create(role="PA", person=f.person)
     f.sync([f.row()])
     with CaptureQueriesContext(connection) as initial:
         one = services.output_workspace(
-            admin, {"date_from": date(2026, 10, 10), "date_to": date(2026, 10, 10)}
+            f.actor, {"date_from": date(2026, 10, 10), "date_to": date(2026, 10, 10)}
         )
     for i in range(8):
-        Project.objects.create(
+        project = Project.objects.create(
             project_code=f"BATCH-{i}", project_name=f"Batch {i}", customer=f.project.customer
         )
+        project.role_assignments.create(role="PA", person=f.person)
     with CaptureQueriesContext(connection) as expanded:
         many = services.output_workspace(
-            admin, {"date_from": date(2026, 10, 10), "date_to": date(2026, 10, 10)}
+            f.actor, {"date_from": date(2026, 10, 10), "date_to": date(2026, 10, 10)}
         )
     assert many["count"] == one["count"] + 8
     assert len(expanded) <= len(initial) + 1
+    assert all(row["can_view_output"] and row["can_sync_permission"] for row in many["items"])
 
 
 def test_workspace_date_search_pagination_and_latest_success(sync_fixture, monkeypatch):

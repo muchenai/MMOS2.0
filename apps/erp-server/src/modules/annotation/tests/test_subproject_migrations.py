@@ -104,8 +104,10 @@ def test_upgrade_preserves_historical_type_parent_and_permission_ids():
             content_type__app_label="annotation", codename="create_subproject"
         ).delete()
         MigrationExecutor(connection).migrate(leaves)
-        child.refresh_from_db()
+        # The historical class still selects the approved removed scalar role
+        # columns. Read the upgraded row through the current model instead.
         upgraded = Project.objects.get(pk=child.pk)
+        assert not upgraded.role_assignments.exists()
         assert upgraded.project_type == "ORDINARY"
         assert upgraded.parent_id == parent.pk
         assert upgraded.requirement_id is None and upgraded.is_legacy

@@ -10,6 +10,7 @@ from django.utils import timezone
 from ninja.errors import HttpError
 
 from erp_server.business import validated
+from modules.annotation.project_roles import operator_filter
 from modules.approval import services as approvals
 from modules.audit.services import record_business_operation
 from modules.iam.models import User
@@ -272,7 +273,6 @@ def authorize_execution(job):
 
 
 def output_backfill_task_scope(actor, *, review=False, authorization=None):
-    from django.db.models import Q
 
     from .output_access import REVIEW, output_authorization, output_scope
 
@@ -293,7 +293,7 @@ def output_backfill_task_scope(actor, *, review=False, authorization=None):
     else:
         scope, person = output_scope(actor, authorization=snapshot)
         jobs = jobs.filter(actor=actor)
-    own = Q(project__pm_id=person) | Q(project__pa_id=person) if person else Q(pk__in=[])
+    own = operator_filter(person, "project__")
     if scope == "self":
         jobs = jobs.filter(own)
     elif scope == "all_except_self":

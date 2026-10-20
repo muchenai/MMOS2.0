@@ -50,7 +50,7 @@ const project = {
   business_type: "语音",
   confidentiality_level: "L2",
   terminal: "", customer_manager: "", project_tag: "", risk_level: null,
-  pa_id: null, qa_lead_id: null, deputy_pm_id: null, mentor_pm_id: null,
+  pa_ids: [], qa_lead_ids: [], pa_people: [], qa_lead_people: [], deputy_pm_id: null, mentor_pm_id: null,
   pa_name: "", qa_lead_name: "", deputy_pm_name: "", mentor_pm_name: "",
   started_on: null,
   ended_on: null,
@@ -166,7 +166,6 @@ it("409 preserves current edits and requires explicit refresh without automatic 
   expect(patch.mock.calls[0][1].body).toEqual({
     project_name: "语音项目", business_type: "语音", confidentiality_level: "L2",
     terminal: "", customer_manager: "", project_tag: "", risk_level: "",
-    pa_id: null, qa_lead_id: null, deputy_pm_id: null, mentor_pm_id: null,
     started_on: null, ended_on: null,
     version: 1,
     remarks: "我的新备注",
@@ -329,8 +328,8 @@ it("history renders server action names and before/after values as Chinese label
                 id: 1,
                 actor_id: 1,
                 action: "project.updated",
-                before: { key_progress: "未开始", pa_id: 1, pa_name: "同名人员" },
-                after: { key_progress: "已交付", pa_id: 2, pa_name: "同名人员" },
+                before: { key_progress: "未开始", pa_ids: [1], pa_people: [{ id: 1, name: "同名人员", employee_no: "E001" }] },
+                after: { key_progress: "已交付", pa_ids: [2], pa_people: [{ id: 2, name: "同名人员", employee_no: "E002" }] },
                 reason: "日常更新",
                 created_at: "2026-09-17T00:00:00Z",
               },
@@ -342,7 +341,7 @@ it("history renders server action names and before/after values as Chinese label
   mount();
   expect(await screen.findByText("修改项目", {}, { timeout: 10_000 })).toBeInTheDocument();
   expect(screen.getByText("关键进展：未开始 → 已交付")).toBeInTheDocument();
-  expect(screen.getByText("PA：同名人员（人员 #1） → 同名人员（人员 #2）")).toBeInTheDocument();
+  expect(screen.getByText("PA：同名人员 · E001 → 同名人员 · E002")).toBeInTheDocument();
 }, PROJECT_PAGE_TEST_TIMEOUT);
 
 it("reassign reloads the detail and clears access if the refreshed request is denied", async () => {

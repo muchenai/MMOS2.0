@@ -6,6 +6,7 @@ from django.utils import timezone
 from modules.hr.models import Person
 
 from ..models import ProjectMember
+from ..project_roles import role_owners
 from .access import project_for_actor
 
 ROLE_LABELS = {
@@ -22,10 +23,9 @@ def project_personnel(actor, project_id):
     owners = [
         (project.pm_id, "PM"),
         (project.deputy_pm_id, "代理 PM"),
-        (project.pa_id, "PA"),
-        (project.qa_lead_id, "QA"),
         (project.mentor_pm_id, "带教 PM"),
     ]
+    owners.extend(role_owners(project))
     people = {
         person.pk: person
         for person in Person.objects.filter(pk__in=[pk for pk, _ in owners if pk]).select_related(

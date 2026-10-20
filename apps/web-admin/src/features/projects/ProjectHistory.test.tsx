@@ -3,6 +3,16 @@ import { expect, it } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
 import { ProjectHistory } from "./ProjectHistory";
 
+it("shows every PA and QA identity in array audit changes while keeping old scalar history readable", () => {
+  render(<ProjectHistory history={{ application: null, statuses: [], operations: [{ id: 1, actor_id: 1, actor_name: "配置人员", action: "project.updated", created_at: "2026-10-20T00:00:00Z", reason: "人员调整",
+    before: { pa_id: 1, pa_name: "原PA", qa_lead_ids: [] },
+    after: { pa_ids: [2, 3], pa_people: [{ id: 2, name: "同名人员", employee_no: "E002" }, { id: 3, name: "同名人员", employee_no: "E003" }], qa_lead_ids: [3], qa_lead_people: [{ id: 3, name: "同名人员", employee_no: "E003" }] },
+  }] }} />);
+  expect(screen.getByText(/PA：.*原PA.*同名人员.*E002.*同名人员.*E003/)).toBeVisible();
+  expect(screen.getByText(/QA 负责人：.*同名人员.*E003/)).toBeVisible();
+  expect(screen.queryByText(/人员 #/)).not.toBeInTheDocument();
+});
+
 it("reads a typed child creation snapshot without inventing a missing requirement warning", () => {
   render(<ProjectHistory snapshotOnly history={{ application: { id: 2, actor_id: 1, actor_name: "合成发起人", created_at: "2026-10-01T00:00:00Z", source: "ERP_WEB", status: "APPROVED", version: 1, reviews: [], snapshot: { project_type: "SUBPROJECT", project_name: "合成子项目", main_project_name: "合成父项目", pm_name: "合成创建PM" } }, statuses: [], operations: [] }} />);
   expect(screen.queryByText("原始需求快照格式不完整")).not.toBeInTheDocument();

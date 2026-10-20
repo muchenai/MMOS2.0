@@ -61,7 +61,6 @@ def seed(fixtures):
             customer=customer,
             requirement=requirement,
             pm_id=output[role]["person_id"],
-            pa_id=output["output_pa"]["person_id"],
             status="OPERATING",
             business_type="标注",
             started_on=timezone.localdate(),
@@ -71,6 +70,7 @@ def seed(fixtures):
             commercial_workflow_version=2,
             is_legacy=False,
         )
+        parent.role_assignments.create(role="PA", person_id=output["output_pa"]["person_id"])
         ProjectInitiationRequest.objects.create(
             project=parent,
             requirement=requirement,

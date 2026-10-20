@@ -4,7 +4,7 @@ import { ObjectDetailPage } from "@mmos/ui";
 import { api, type Schema, type OptionKind, type Query } from "./api";
 import { refreshTodos } from "../todos/api";
 import { ApplicationBusinessFields } from "./ApplicationBusinessFields";
-import { applicationRoleFields as personRoles } from "./applicationFieldDefinitions";
+import { applicationBusinessValues, applicationRoleChanges, applicationRoleFields as personRoles } from "./applicationFieldDefinitions";
 import { useMutation, useResource } from "./useResource";
 import { ResourceState } from "./ResourceState";
 import { EnumTag } from "../../shared/presentation/EnumTag";
@@ -48,25 +48,23 @@ function OrdinaryApplicationDetail({ application, navigate, reload, deny }: { ap
     : withdrawMode === "force" && !application.can_withdraw && application.can_force_withdraw;
   const openWithdrawal = (mode: "ordinary" | "force") => { setWithdrawReason(""); setWithdrawMode(mode); };
   const changed = () => { refreshTodos(); state.reload(); };
-  const initialValues = Object.fromEntries(
+  const initialValues = { ...Object.fromEntries(
     ["project_name", "main_project_name", "customer_id", "customer_manager", "task_type",
-      "start_date", "terminal", "security_level", "pa_id", "qa_lead_id", "deputy_pm_id", "mentor_pm_id",
+      "start_date", "terminal", "security_level", "deputy_pm_id", "mentor_pm_id",
       "project_tag"].map((field) => [
       field, snapshot[field] ?? (field === "project_name" ? snapshot.name : undefined),
     ]),
-  ) as ApplicationFields;
+  ), ...applicationBusinessValues(snapshot) } as ApplicationFields;
   if (application.can_assign_pm) initialValues.pm_id = application.responsible_pm_id;
   const save = ({ pm_id, ...values }: ApplicationFields) => {
     if (!active.current) return Promise.reject(new Error("权限已变更，请重新加载申请"));
     return api.updateApplication(id, {
-      ...values,
+      ...Object.fromEntries(Object.entries(values).filter(([key]) => !personRoles.some(role => role.name === key))),
       ...(application.can_assign_pm ? { pm_id } : {}),
       security_level: values.security_level || "",
       customer_id: values.customer_id ?? null,
       start_date: values.start_date || null,
-      ...Object.fromEntries(personRoles
-        .filter(({ name }) => values[name] !== undefined || snapshot[name] != null || form.isFieldTouched(name))
-        .map(({ name }) => [name, values[name] ?? null])),
+      ...applicationRoleChanges(values, snapshot, name => form.isFieldTouched(name)),
       version: application.version,
     });
   };

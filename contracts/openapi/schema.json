@@ -1411,17 +1411,14 @@
             ],
             "title": "Mentor Pm Id"
           },
-          "pa_id": {
-            "anyOf": [
-              {
-                "exclusiveMinimum": 0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pa Id"
+          "pa_ids": {
+            "items": {
+              "exclusiveMaximum": 9223372036854775808,
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "title": "Pa Ids",
+            "type": "array"
           },
           "pm_id": {
             "anyOf": [
@@ -1459,17 +1456,14 @@
             ],
             "title": "Project Tag"
           },
-          "qa_lead_id": {
-            "anyOf": [
-              {
-                "exclusiveMinimum": 0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Qa Lead Id"
+          "qa_lead_ids": {
+            "items": {
+              "exclusiveMaximum": 9223372036854775808,
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "title": "Qa Lead Ids",
+            "type": "array"
           },
           "security_level": {
             "anyOf": [
@@ -13947,21 +13941,24 @@
             ],
             "title": "Overdue Amount"
           },
-          "pa_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pa Id"
+          "pa_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Pa Ids",
+            "type": "array"
           },
           "pa_name": {
             "default": "",
             "title": "Pa Name",
             "type": "string"
+          },
+          "pa_people": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectRolePerson"
+            },
+            "title": "Pa People",
+            "type": "array"
           },
           "parent": {
             "anyOf": [
@@ -14026,21 +14023,24 @@
             "title": "Purpose",
             "type": "string"
           },
-          "qa_lead_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Qa Lead Id"
+          "qa_lead_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Qa Lead Ids",
+            "type": "array"
           },
           "qa_lead_name": {
             "default": "",
             "title": "Qa Lead Name",
             "type": "string"
+          },
+          "qa_lead_people": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectRolePerson"
+            },
+            "title": "Qa Lead People",
+            "type": "array"
           },
           "receipt_status": {
             "default": "HIDDEN",
@@ -14385,6 +14385,51 @@
           "roles"
         ],
         "title": "ProjectPersonnelOut",
+        "type": "object"
+      },
+      "ProjectRolePerson": {
+        "properties": {
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "employment_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employment Status"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "employee_no"
+        ],
+        "title": "ProjectRolePerson",
         "type": "object"
       },
       "ProjectSettlementSummary": {
@@ -14799,17 +14844,14 @@
             ],
             "title": "Mentor Pm Id"
           },
-          "pa_id": {
-            "anyOf": [
-              {
-                "exclusiveMinimum": 0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pa Id"
+          "pa_ids": {
+            "items": {
+              "exclusiveMaximum": 9223372036854775808,
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "title": "Pa Ids",
+            "type": "array"
           },
           "project_name": {
             "anyOf": [
@@ -14836,17 +14878,14 @@
             ],
             "title": "Project Tag"
           },
-          "qa_lead_id": {
-            "anyOf": [
-              {
-                "exclusiveMinimum": 0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Qa Lead Id"
+          "qa_lead_ids": {
+            "items": {
+              "exclusiveMaximum": 9223372036854775808,
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "title": "Qa Lead Ids",
+            "type": "array"
           },
           "remarks": {
             "anyOf": [
@@ -19933,17 +19972,14 @@
             ],
             "title": "Mentor Pm Id"
           },
-          "pa_id": {
-            "anyOf": [
-              {
-                "exclusiveMinimum": 0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pa Id"
+          "pa_ids": {
+            "items": {
+              "exclusiveMaximum": 9223372036854775808,
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "title": "Pa Ids",
+            "type": "array"
           },
           "project_tag": {
             "anyOf": [
@@ -19957,17 +19993,14 @@
             ],
             "title": "Project Tag"
           },
-          "qa_lead_id": {
-            "anyOf": [
-              {
-                "exclusiveMinimum": 0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Qa Lead Id"
+          "qa_lead_ids": {
+            "items": {
+              "exclusiveMaximum": 9223372036854775808,
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "title": "Qa Lead Ids",
+            "type": "array"
           },
           "security_level": {
             "anyOf": [
