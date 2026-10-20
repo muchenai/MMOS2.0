@@ -1,19 +1,19 @@
 .attendance-select {
   width: 100%;
   min-height: 34px;
-  border: 1px solid var(--ant-color-border, #e2e5ec);
-  border-radius: 8px;
+  border: 1px solid var(--mmos-control-border);
+  border-radius: var(--mmos-radius-control);
   padding: 4px 8px;
-  background: white;
+  background: var(--mmos-surface);
   color: inherit;
 }
 .attendance-select:focus-visible {
-  outline: 2px solid var(--ant-color-primary, #6250d7);
+  outline: 2px solid var(--mmos-accent);
   outline-offset: 2px;
 }
 .attendance-select:disabled {
-  color: rgba(0, 0, 0, 0.45);
-  background: #f5f5f5;
+  color: var(--mmos-muted);
+  background: var(--status-neutral-bg);
 }
 .attendance-toolbar {
   display: flex;

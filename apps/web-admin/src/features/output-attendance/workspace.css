@@ -5,8 +5,9 @@
   margin: 0 0 16px;
 }
 .oa-work-card {
-  border: 1px solid #e4e7ee;
-  border-radius: 10px;
+  border: 1px solid var(--mmos-border);
+  border-radius: var(--mmos-radius-card);
+  box-shadow: var(--mmos-shadow-card);
   overflow: hidden;
 }
 .oa-work-card > .ant-card-body {
@@ -18,7 +19,7 @@
   align-items: center;
   gap: 10px;
   padding: 14px 18px;
-  border-bottom: 1px solid #edf0f5;
+  border-bottom: 1px solid var(--mmos-divider);
 }
 .oa-project-name .ant-btn {
   padding: 0;
@@ -27,21 +28,21 @@
 }
 .oa-project-name small {
   display: block;
-  color: #737c8b;
+  color: var(--mmos-muted);
   margin-top: 4px;
 }
 .oa-work-card .ant-table-thead > tr > th {
-  background: #fafbfe;
+  background: var(--mmos-subtle);
   white-space: nowrap;
 }
 .oa-work-card .ant-table-tbody > tr > td {
-  border-bottom-color: #edf0f5;
+  border-bottom-color: var(--mmos-divider);
 }
 .oa-work-card .ant-pagination {
   padding: 0 16px;
 }
 .oa-workspace > .ant-tabs > .ant-tabs-nav .ant-tabs-ink-bar {
-  background: #6655d5;
+  background: var(--mmos-accent);
 }
 .oa-detail-toolbar {
   display: flex;

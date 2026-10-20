@@ -26,7 +26,7 @@
 .application-detail-form > .ant-btn { margin-top: 6px; }
 .subproject-fields-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }
 .subproject-form h4.ant-typography, .subproject-inheritance h4, .subproject-records h4 { font-size: 16px; }
-.subproject-inheritance { padding: 20px; background: #f7f8fc; border: 1px solid #e2e5ec; border-radius: 8px; min-width: 0; }
+.subproject-inheritance { padding: 20px; background: var(--mmos-subtle); border: 1px solid var(--mmos-border); border-radius: var(--mmos-radius); min-width: 0; }
 .subproject-inheritance .ant-typography-secondary, .subproject-form .ant-typography-secondary { font-size: 12px; }
 .subproject-inheritance .ant-descriptions-item-content { overflow-wrap: anywhere; }
 .subproject-records { min-width: 0; max-width: 100%; overflow: hidden; }

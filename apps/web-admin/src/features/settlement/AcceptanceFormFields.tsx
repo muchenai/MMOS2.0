@@ -45,7 +45,7 @@ export function AcceptanceFormFields(props: Props) {
     </Form.Item></Col>
     <Col span={24}><Form.Item label="验收依据截图" required extra="支持 PNG、JPG、WEBP，不超过 2MB">
       <ControlledFileUpload projectId={props.projectId} purpose="EVIDENCE" value={props.evidenceId} originalName={props.evidenceName} disabled={props.pending} onChange={props.onEvidenceChange} onPendingChange={props.onEvidencePending} />
-      {props.missingEvidence && props.evidenceId == null && <span role="alert" style={{ color: "#cf1322" }}>请上传验收截图</span>}
+      {props.missingEvidence && props.evidenceId == null && <span role="alert" style={{ color: "var(--status-red-text)" }}>请上传验收截图</span>}
     </Form.Item></Col>
     <Col xs={24} md={12}><Form.Item label="验收单文件（选填）">
       <ControlledFileUpload projectId={props.projectId} purpose="ACCEPTANCE" value={props.attachmentId} originalName={props.attachmentName} disabled={props.pending} onChange={props.onAttachmentChange} onPendingChange={props.onAttachmentPending} />
