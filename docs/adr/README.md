@@ -8,3 +8,4 @@
 - [ADR-0004：固定工程与运行基线](0004-engineering-baseline.md)
 - [ADR-0005：MMOS 复用边界与飞书 SSO 首期接入](0005-mmos-reuse-and-feishu-sso.md)
 - [ADR-0007：前端测试 DOM 性能与 Node 补丁基线](0007-frontend-test-performance.md)
+- [ADR-0008：固定步骤审批的候选人配置与任务范围授权](0008-configurable-project-approval.md)
