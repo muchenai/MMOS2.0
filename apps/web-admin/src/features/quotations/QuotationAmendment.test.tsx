@@ -23,6 +23,18 @@ beforeEach(() => {
   post.mockImplementation(async (path: string) => ok(path.endsWith("preview") ? preview : { id: 8, status: "SUBMITTED" }));
 });
 const mount = () => render(<AppProviders><QuotationPage path="/quotations/12/amend" navigate={navigate} /></AppProviders>);
+it("limits the reason to 1000 characters and updates its count while typing and clearing", async () => {
+  mount();
+  const input = await screen.findByLabelText("修改原因");
+  expect(input).toHaveAttribute("maxlength", "1000");
+  expect(screen.getByText("0 / 1000")).toBeInTheDocument();
+  fireEvent.change(input, { target: { value: "客户要求调整" } });
+  expect(screen.getByText("6 / 1000")).toBeInTheDocument();
+  fireEvent.change(input, { target: { value: "因".repeat(1000) } });
+  expect(screen.getByText("1000 / 1000")).toBeInTheDocument();
+  fireEvent.change(input, { target: { value: "" } });
+  expect(screen.getByText("0 / 1000")).toBeInTheDocument();
+});
 async function edit() {
   fireEvent.change(await screen.findByLabelText("拟修改单价"), { target: { value: "3.123456" } });
   fireEvent.change(screen.getByLabelText("修改原因"), { target: { value: "客户确认新单价" } });

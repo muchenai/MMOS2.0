@@ -52,6 +52,13 @@ test("claimed requirements link to current applications; withdrawals require con
       await page.getByRole("button", { name: label, exact: true }).click();
       const dialog = page.getByRole("dialog", { name: label, exact: true });
       await expect(dialog.getByText(/审核待办取消/)).toBeVisible();
+      const reasonInput = dialog.getByRole("textbox", { name: reasonLabel, exact: true });
+      await expect(reasonInput).toHaveAttribute("maxlength", "1000");
+      await expect(dialog.getByText("0 / 1000", { exact: true })).toBeVisible();
+      await reasonInput.fill("撤".repeat(1001));
+      await expect(reasonInput).toHaveValue("撤".repeat(1000));
+      await expect(dialog.getByText("1000 / 1000", { exact: true })).toBeVisible();
+      await reasonInput.fill("");
       await expect(dialog.getByRole("button", { name: "确认撤回", exact: true })).toBeDisabled();
       await dialog.getByRole("textbox", { name: reasonLabel, exact: true }).fill("   ");
       await expect(dialog.getByRole("button", { name: "确认撤回", exact: true })).toBeDisabled();

@@ -42,7 +42,7 @@ export function QuotationActions({ quote, onChanged, onDenied, submitReview }: {
       <Alert showIcon type="info" title="该客户须完成签单确认后才能通过报价" description="AIDP 信息选填；确认结果、确认时间和签单凭证仅在通过时必填。" />
       <QuotationSigningFields projectId={quote.project_id} disabled={mutation.pending} onPendingChange={setUploading} />
     </>}
-    <Form.Item label="处理原因" name="reason" extra="退回时必填；通过时可填写审核意见。"><Input.TextArea rows={3} maxLength={1000} /></Form.Item>
+    <Form.Item label="处理原因" name="reason" extra="退回时必填；通过时可填写审核意见。"><Input.TextArea showCount rows={3} maxLength={1000} /></Form.Item>
     <Space wrap><Button type="primary" disabled={mutation.pending || uploading} loading={mutation.pending} onClick={() => void review("APPROVE")}>通过报价</Button><Button danger disabled={mutation.pending || uploading} onClick={() => void review("RETURN")}>退回报价</Button></Space>
     </Form>
   </section>;

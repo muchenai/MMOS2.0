@@ -60,7 +60,7 @@ function Review({
         <Space orientation="vertical" style={{ width: "100%" }}>
           <label>
             处理原因
-            <Input.TextArea
+            <Input.TextArea showCount
               aria-label="出勤处理原因"
               rows={3}
               maxLength={1000}

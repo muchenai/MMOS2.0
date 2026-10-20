@@ -18,7 +18,7 @@ export function AcceptanceReview({ batch, onChanged, onDenied }: { batch: Accept
     <Modal title="审核验收" open={open} footer={null} destroyOnHidden onCancel={() => !mutation.pending && setOpen(false)}>
       <p>{batch.title} · {batch.amount} CNY</p>
       {mutation.error && <Alert showIcon type="error" title={mutation.error.message} />}
-      <Form form={form} layout="vertical" disabled={mutation.pending}><Form.Item name="reason" label="审核意见"><Input.TextArea autoSize={{ minRows: 3, maxRows: 8 }} maxLength={2000} /></Form.Item></Form>
+      <Form form={form} layout="vertical" disabled={mutation.pending}><Form.Item name="reason" label="审核意见"><Input.TextArea showCount autoSize={{ minRows: 3, maxRows: 8 }} maxLength={1000} /></Form.Item></Form>
       <Space>{batch.can_approve && <Button type="primary" loading={mutation.pending} disabled={mutation.pending} onClick={() => review(true)}>通过验收</Button>}{batch.can_return && <Button danger loading={mutation.pending} disabled={mutation.pending} onClick={() => review(false)}>退回验收</Button>}</Space>
     </Modal></>;
 }

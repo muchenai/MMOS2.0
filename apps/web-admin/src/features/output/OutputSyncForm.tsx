@@ -116,7 +116,7 @@ export function OutputSyncForm({
         />
       )}
       <Form.Item label="同步说明">
-        <Input.TextArea
+        <Input.TextArea showCount
           aria-label="同步说明"
           maxLength={1000}
           rows={3}

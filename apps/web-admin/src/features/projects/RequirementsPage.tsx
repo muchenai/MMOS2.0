@@ -382,7 +382,7 @@ export function RequirementDetail({
           <Form.Item name="reason" label="下架原因" rules={[
             { required: true, whitespace: true, message: "请填写下架原因" },
             { max: 1000, message: "下架原因最多 1000 字" },
-          ]}><Input.TextArea rows={3} maxLength={1000} disabled={unpublish.pending} /></Form.Item>
+          ]}><Input.TextArea rows={3} maxLength={1000} showCount disabled={unpublish.pending} /></Form.Item>
         </Form>
         {unpublish.error && <Alert type="error" title={unpublish.error.message} />}
       </Modal>

@@ -180,6 +180,6 @@ export function SubprojectApplication({ application, parentId, navigate, reload,
       if (!current?.can_withdraw || !reason.trim()) return;
       const payload = { version: current.version, reason: reason.trim() };
       void mutation.run(() => api.withdrawSubproject(current.id, { ...payload, idempotency_key: keyFor("withdraw", { id: current.id, ...payload }) }), saved => { setWithdrawOpen(false); changed(saved); });
-    }}><Typography.Paragraph>撤回后当前审核待办将取消，提交和审核历史保留。原发起人可继续编辑并重新提交子项目申请。</Typography.Paragraph><Form.Item label="撤回原因" required><Input.TextArea aria-label="撤回原因" value={reason} onChange={event => setReason(event.target.value)} maxLength={1000} /></Form.Item></Modal>
+    }}><Typography.Paragraph>撤回后当前审核待办将取消，提交和审核历史保留。原发起人可继续编辑并重新提交子项目申请。</Typography.Paragraph><Form.Item label="撤回原因" required><Input.TextArea showCount aria-label="撤回原因" value={reason} onChange={event => setReason(event.target.value)} maxLength={1000} /></Form.Item></Modal>
   </ObjectDetailPage>;
 }

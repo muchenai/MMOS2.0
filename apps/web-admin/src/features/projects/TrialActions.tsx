@@ -97,7 +97,7 @@ export function TrialActions({ trial, onChanged, mutation }: {
         <Form<ReviewFields> form={form} layout="vertical" disabled={mutation.pending}>
           <Form.Item name="failure_reason" label="试标失败原因"
             rules={[{ required: true, whitespace: true, message: "请填写试标失败原因" }]}>
-            <Input.TextArea rows={3} maxLength={4000} />
+            <Input.TextArea rows={3} maxLength={1000} showCount />
           </Form.Item>
           <Form.Item name="retrospective_content" label="失败复盘内容"
             rules={[{ required: true, whitespace: true, message: "请填写失败复盘内容" }]}>

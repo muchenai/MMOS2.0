@@ -51,7 +51,7 @@ export function ProjectLifecycle({ projectId, projectVersion, executionPlan = ""
           <Alert type="info" title="结项前将核对全部验收、开票、应收余额和未分配回款。" />
           <Form.Item name="archive_url" label="项目归档资料" rules={urlRules}><Input /></Form.Item>
         </>}
-        <Form.Item name="reason" label="操作说明" rules={[{ required: true, whitespace: true, message: "请填写操作说明" }]}><Input.TextArea maxLength={2000} rows={3} /></Form.Item>
+        <Form.Item name="reason" label="操作说明" rules={[{ required: true, whitespace: true, message: "请填写操作说明" }]}><Input.TextArea showCount maxLength={1000} rows={3} /></Form.Item>
       </Form>
     </Modal>
   </>;

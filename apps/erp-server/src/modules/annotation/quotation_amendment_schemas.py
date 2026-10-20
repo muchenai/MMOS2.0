@@ -26,7 +26,7 @@ class QuotationAmendmentPreviewInput(StrictSchema):
     theoretical_output: str = Field(default="", max_length=20000)
     profit_file_id: PositiveId | None = None
     profit_url: str = Field(default="", max_length=2000)
-    reason: NonEmpty = Field(max_length=2000)
+    reason: NonEmpty = Field(max_length=1000)
     history: list[QuotationHistoryTarget] = Field(default_factory=list, max_length=100)
 
 
@@ -39,12 +39,12 @@ class QuotationAmendmentSubmit(QuotationAmendmentPreviewInput):
 class QuotationAmendmentReview(StrictSchema):
     version: PositiveId
     decision: Literal["APPROVE", "RETURN"]
-    reason: str = Field(default="", max_length=2000)
+    reason: str = Field(default="", max_length=1000)
 
 
 class QuotationAmendmentWithdraw(StrictSchema):
     version: PositiveId
-    reason: NonEmpty = Field(max_length=2000)
+    reason: NonEmpty = Field(max_length=1000)
 
 
 class QuotationAmendmentCapabilities(Schema):
@@ -130,7 +130,7 @@ class QuotationAdjustmentResolve(StrictSchema):
     target_project_id: PositiveId | None = None
     evidence_url: NonEmpty = Field(max_length=2000)
     reference: NonEmpty = Field(max_length=128)
-    reason: NonEmpty = Field(max_length=2000)
+    reason: NonEmpty = Field(max_length=1000)
     idempotency_key: NonEmpty = Field(max_length=128)
 
 

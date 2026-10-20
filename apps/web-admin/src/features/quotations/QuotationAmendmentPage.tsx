@@ -89,7 +89,7 @@ function AmendmentForm({ context, onDenied, refreshBase, refreshing, navigate }:
           <Form.Item name="theoretical_output" label="理论产值"><Input.TextArea autoSize={{ minRows: 2, maxRows: 8 }} maxLength={20000} /></Form.Item>
           <Form.Item name="profit_url" label="利润测算链接" rules={[{ validator: (_, v: string) => !v?.trim() || safeLink(v.trim()) ? Promise.resolve() : Promise.reject(new Error("请填写有效的 HTTP(S) 链接")) }]}><Input maxLength={2000} onChange={e => { if (e.target.value.trim()) setFile(null); }} /></Form.Item>
           <Form.Item label="利润测算附件" extra="附件与链接二选一"><ControlledFileUpload projectId={quote.project_id} purpose="PROFIT" value={file} onPendingChange={setUploading} onDenied={onDenied} disabled={mutation.pending} onChange={id => { setFile(id); if (id != null) form.setFieldValue("profit_url", ""); invalidate(); }} /></Form.Item>
-          <Form.Item name="reason" label="修改原因" className="quotation-form-wide" rules={[{ required: true, whitespace: true, message: "请填写修改原因" }]}><Input.TextArea rows={3} maxLength={2000} /></Form.Item>
+          <Form.Item name="reason" label="修改原因" className="quotation-form-wide" rules={[{ required: true, whitespace: true, message: "请填写修改原因" }]}><Input.TextArea showCount rows={3} maxLength={1000} /></Form.Item>
         </div></section>
       </Form>
       {caps.can_adjust_history && <HistoricalTargets projectId={quote.project_id} selected={selected} disabled={mutation.pending || refreshing} onChange={rows => { setSelected(rows); invalidate(); }} onDenied={onDenied} />}

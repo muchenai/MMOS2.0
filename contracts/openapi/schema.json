@@ -43,6 +43,7 @@
           },
           "reason": {
             "default": "",
+            "maxLength": 1000,
             "title": "Reason",
             "type": "string"
           },
@@ -674,6 +675,7 @@
           },
           "reason": {
             "default": "",
+            "maxLength": 1000,
             "title": "Reason",
             "type": "string"
           },
@@ -1001,6 +1003,7 @@
         "additionalProperties": false,
         "properties": {
           "reason": {
+            "maxLength": 1000,
             "minLength": 1,
             "title": "Reason",
             "type": "string"
@@ -1022,6 +1025,7 @@
         "additionalProperties": false,
         "properties": {
           "reason": {
+            "maxLength": 1000,
             "minLength": 1,
             "title": "Reason",
             "type": "string"
@@ -7419,7 +7423,7 @@
           },
           "reason": {
             "default": "",
-            "maxLength": 2000,
+            "maxLength": 1000,
             "title": "Reason",
             "type": "string"
           },
@@ -15285,7 +15289,7 @@
             "type": "string"
           },
           "reason": {
-            "maxLength": 2000,
+            "maxLength": 1000,
             "minLength": 1,
             "title": "Reason",
             "type": "string"
@@ -15603,7 +15607,7 @@
             "type": "string"
           },
           "reason": {
-            "maxLength": 2000,
+            "maxLength": 1000,
             "minLength": 1,
             "title": "Reason",
             "type": "string"
@@ -15655,7 +15659,7 @@
           },
           "reason": {
             "default": "",
-            "maxLength": 2000,
+            "maxLength": 1000,
             "title": "Reason",
             "type": "string"
           },
@@ -15728,7 +15732,7 @@
             "type": "string"
           },
           "reason": {
-            "maxLength": 2000,
+            "maxLength": 1000,
             "minLength": 1,
             "title": "Reason",
             "type": "string"
@@ -15931,7 +15935,7 @@
         "additionalProperties": false,
         "properties": {
           "reason": {
-            "maxLength": 2000,
+            "maxLength": 1000,
             "minLength": 1,
             "title": "Reason",
             "type": "string"
@@ -19723,7 +19727,7 @@
             "type": "string"
           },
           "reason": {
-            "maxLength": 2000,
+            "maxLength": 1000,
             "minLength": 1,
             "title": "Reason",
             "type": "string"
@@ -21146,7 +21150,7 @@
         "properties": {
           "failure_reason": {
             "default": "",
-            "maxLength": 4000,
+            "maxLength": 1000,
             "title": "Failure Reason",
             "type": "string"
           },
@@ -21590,7 +21594,7 @@
         "properties": {
           "failure_reason": {
             "default": "",
-            "maxLength": 4000,
+            "maxLength": 1000,
             "title": "Failure Reason",
             "type": "string"
           },
@@ -21707,7 +21711,7 @@
         "additionalProperties": false,
         "properties": {
           "failure_reason": {
-            "maxLength": 4000,
+            "maxLength": 1000,
             "minLength": 1,
             "title": "Failure Reason",
             "type": "string"
