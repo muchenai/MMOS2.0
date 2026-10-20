@@ -814,6 +814,14 @@ def main(mode, arguments, *, partition=None):
 
 def browser_partitions(mode, arguments):
     """Exact selectors avoid extra work; broader selectors split conservatively."""
+    if mode == "GRANULAR":
+        # Published singleton routing policies must not reach compatibility specs.
+        if not arguments or partition_needs_collection(arguments):
+            return ("routing", "remaining")
+        files = {Path(argument.replace("\\", "/")).name for argument in arguments}
+        if "approval-routing.spec.ts" not in files:
+            return (None,)
+        return ("routing",) if files == {"approval-routing.spec.ts"} else ("routing", "remaining")
     if mode != "LEGACY":
         return (None,)
     if partition_needs_collection(arguments):
@@ -857,7 +865,8 @@ def run_mode(mode, arguments):
     require_local_environment()
     partition = os.environ.get("PROJECT_E2E_BROWSER_PARTITION")
     if partition:
-        if mode != "LEGACY" or partition not in {"workflow", "remaining"}:
+        permitted = {"LEGACY": {"workflow", "remaining"}, "GRANULAR": {"routing", "remaining"}}
+        if partition not in permitted.get(mode, set()):
             raise SystemExit("Invalid private browser partition")
         # main still performs every ownership/database/fixture/runtime guard.
         return main(mode, arguments, partition=partition)
@@ -868,7 +877,7 @@ def run_mode(mode, arguments):
     for partition in partitions:
         environment = os.environ.copy()
         environment["PROJECT_E2E_BROWSER_PARTITION"] = partition
-        print(f"Running LEGACY {partition} partition in its own database", flush=True)
+        print(f"Running {mode} {partition} partition in its own database", flush=True)
         results.append(wait_runner(mode, arguments, environment=environment))
     nonempty = [result for result in results if result != 5]
     if not nonempty:
