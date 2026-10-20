@@ -66,3 +66,22 @@ it("does not display an unresolved user primary key as a name", async () => {
   expect(await screen.findByText("姓名未维护")).toBeInTheDocument();
   expect(screen.queryByText(/10001/)).not.toBeInTheDocument();
 });
+
+it.each([undefined, 7])("clears a controlled customer and allows reselection with excludeId=%s", async excludeId => {
+  function CustomerPicker() {
+    const [value, setValue] = useState<number | undefined>(1);
+    return <>
+      <RemoteSelect kind="customers" value={value} onChange={setValue} excludeId={excludeId} />
+      <output data-testid="selected-customer">{value ?? "未选择"}</output>
+    </>;
+  }
+  get.mockResolvedValue({ data: { count: 2, items: [{ id: 1, label: "客户甲" }, { id: 2, label: "客户乙" }] }, response: new Response() });
+  const { container } = render(<CustomerPicker />);
+  expect(await screen.findByText("客户甲")).toBeInTheDocument();
+  fireEvent.click(container.querySelector(".ant-select-clear")!);
+  expect(screen.getByTestId("selected-customer")).toHaveTextContent("未选择");
+  expect(screen.queryByText("客户甲")).not.toBeInTheDocument();
+  fireEvent.mouseDown(screen.getByRole("combobox"));
+  fireEvent.click(await screen.findByText("客户乙"));
+  expect(screen.getByTestId("selected-customer")).toHaveTextContent("2");
+});
