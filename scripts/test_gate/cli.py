@@ -49,11 +49,12 @@ def _collect(repo, interpreter):
     env = {
         key: value
         for key, value in os.environ.items()
-        if not key.startswith(("FEISHU_", "POSTGRES_", "PYTEST_"))
+        if not key.startswith(("FEISHU_", "POSTGRES_", "PYTEST_", "TOS_"))
     }
     env.update(
         {
             "DJANGO_SETTINGS_MODULE": "erp_server.settings.test",
+            "TOS_ENABLED": "false",
             "POSTGRES_DB": "test_gate_collection_only",
             "POSTGRES_USER": "collection_only",
             "POSTGRES_PASSWORD": "unused",

@@ -365,6 +365,8 @@ class CliTests(unittest.TestCase):
                 "import os, sys\n"
                 "assert '--collect-only' in sys.argv\n"
                 "assert not any(k.startswith('FEISHU_') for k in os.environ)\n"
+                "assert os.environ['TOS_ENABLED'] == 'false'\n"
+                "assert {k for k in os.environ if k.startswith('TOS_')} == {'TOS_ENABLED'}\n"
                 "assert os.environ['DJANGO_SETTINGS_MODULE'] == 'erp_server.settings.test'\n"
                 "assert os.environ['POSTGRES_PORT'] == '9'\n"
                 "assert os.environ['PYTEST_ADDOPTS'] == ''\n"
@@ -391,6 +393,12 @@ class CliTests(unittest.TestCase):
                 **os.environ,
                 "FEISHU_APP_SECRET": "do-not-inherit",
                 "PYTEST_ADDOPTS": "--reuse-db",
+                "TOS_ENABLED": "true",
+                "TOS_SECRET_KEY": "synthetic-do-not-inherit",
+                "TOS_SECURITY_TOKEN": "synthetic-do-not-inherit",
+                "TOS_BUCKET_NAME": "synthetic-remote-bucket",
+                "TOS_ENDPOINT": "https://synthetic-storage.invalid",
+                "TOS_SIGNED_URL_EXPIRE_SECONDS": "invalid-inherited-setting",
             }
             result = self.run_cli(
                 "collect", "--repo", root, "--python", sys.executable, "--output", output, env=env

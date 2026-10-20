@@ -14,7 +14,7 @@ pnpm test:gate collect --output scratch/test-gate/collection.txt
 
 工具记录完整 HEAD，并拒绝 `apps/erp-server` 内已修改、已暂存或未跟踪的文件；仅 HEAD 相同不足以把未提交业务代码当成原版本。忽略文件、解释器及环境依赖不属于源码身份保证，执行验证时仍应记录锁文件、命令、Python/PostgreSQL 版本及隔离环境。不要在收集或检查期间切换提交或编辑后端文件。
 
-收集使用虚拟环境 Python，固定 `erp_server.settings.test`、清空继承的 `FEISHU_*` 和 Pytest 参数、关闭插件自动加载并显式加载 pytest-django。PostgreSQL、Redis 和 Celery 地址覆盖为本机端口 9 的无效服务地址，避免继承业务连接。收集会导入测试模块，不执行 fixture；本工具不是针对恶意导入代码的沙箱。它不会读取根 `.env`。
+收集使用虚拟环境 Python，固定 `erp_server.settings.test`、清空继承的 `FEISHU_*`、`TOS_*` 和 Pytest 参数、固定 `TOS_ENABLED=false`，关闭插件自动加载并显式加载 pytest-django。PostgreSQL、Redis 和 Celery 地址覆盖为本机端口 9 的无效服务地址，避免继承业务连接。收集会导入测试模块，不执行 fixture；本工具不是针对恶意导入代码的沙箱。它不会读取根 `.env`。
 
 输出必须是逐个 node ID 加最终数量的完整收集结果。解析错误、零用例、重复 node ID、同一文件的重复路径拼写和数量不符都会失败。`--collection` 可回放这个文本；不支持把 `file.py: N` 计数摘要冒充完整用例集合。
 
