@@ -657,7 +657,7 @@ class ApplicationProjectSnapshot(Schema):
     requirement: RequirementOut
 
 
-from modules.approval.routing_schemas import RoutingAssignmentOut  # noqa: E402
+from modules.approval.types import RoutingAssignmentOut  # noqa: E402
 
 
 class ApplicationOut(RoutingAssignmentOut):

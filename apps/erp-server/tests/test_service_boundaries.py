@@ -62,6 +62,18 @@ def test_runtime_modules_respect_service_boundaries():
     assert not found, "\n".join(found)
 
 
+def test_public_approval_routing_type_preserves_shared_schema_identity():
+    from modules.annotation.schemas import ApplicationOut
+    from modules.approval.routing_schemas import (
+        RoutingAssignmentOut as InternalRoutingAssignmentOut,
+    )
+    from modules.approval.types import RoutingAssignmentOut
+
+    assert RoutingAssignmentOut is InternalRoutingAssignmentOut
+    assert issubclass(ApplicationOut, RoutingAssignmentOut)
+    assert RoutingAssignmentOut.model_fields.keys() <= ApplicationOut.model_fields.keys()
+
+
 @pytest.mark.django_db
 def test_public_approval_failure_rolls_back_hr_transaction():
     from modules.approval import services
