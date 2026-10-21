@@ -19,7 +19,7 @@ if (
 
 const frontendPort = Number(process.env.PROJECT_E2E_FRONTEND_PORT);
 const backendPort = Number(process.env.PROJECT_E2E_BACKEND_PORT);
-if (![frontendPort, backendPort].every((port) => Number.isInteger(port) && port > 1024 && port < 65536) || frontendPort === backendPort || [frontendPort, backendPort].includes(4175)) {
+if (![frontendPort, backendPort].every((port) => Number.isInteger(port) && port > 1024 && port < 65536) || frontendPort === backendPort || [frontendPort, backendPort].some(port => [4175, 8080].includes(port))) {
   throw new Error("The isolated runner must supply distinct safe local ports.");
 }
 const frontendUrl = `http://127.0.0.1:${frontendPort}`;
@@ -28,7 +28,8 @@ const partition = process.env.PROJECT_E2E_BROWSER_PARTITION;
 if (partition) {
   const directory = dirname(resolve(process.env.PROJECT_E2E_FIXTURES!));
   const owner = JSON.parse(readFileSync(join(directory, "owner.json"), "utf8"));
-  if (process.env.PROJECT_E2E_MODE !== "LEGACY" || !["workflow", "remaining"].includes(partition)
+  const permitted = process.env.PROJECT_E2E_MODE === "LEGACY" ? ["workflow", "remaining"] : ["routing", "remaining"];
+  if (!permitted.includes(partition)
     || basename(process.env.PROJECT_E2E_FIXTURES!) !== "sessions.json"
     || basename(directory) !== process.env.POSTGRES_DB || owner.database !== process.env.POSTGRES_DB
     || owner.runner_pid !== Number(process.env.PROJECT_E2E_RUNNER_PID) || owner.browser_partition !== partition) {
@@ -39,10 +40,11 @@ const resultSuffix = `${process.env.PROJECT_E2E_MODE}${partition ? `-${partition
 
 export default defineConfig({
   testDir: "./project-specs",
-  testMatch: partition === "workflow" ? ["project-workflow.spec.ts"] : process.env.PROJECT_E2E_MODE === "LEGACY"
+  // Singleton approval policies live only in the routing partition owned by the runner.
+  testMatch: partition === "routing" ? ["approval-routing.spec.ts"] : partition === "workflow" ? ["project-workflow.spec.ts"] : process.env.PROJECT_E2E_MODE === "LEGACY"
     ? ["customer-delete.spec.ts", "pmo-initiation.spec.ts", "project-groups.spec.ts", "subproject-initiation.spec.ts", "monthly-attendance.spec.ts", "output-source.spec.ts", "output-collection.spec.ts", "output-attendance-workspace.spec.ts", "project-workflow.spec.ts", "project-detail-layout.spec.ts", "application-entry.spec.ts", "application-withdrawal.spec.ts", "requirement-unpublish.spec.ts", "requirement-sections.spec.ts", "trial-failure-review.spec.ts", "staged-settlement.spec.ts", "quotation-workflow.spec.ts"]
     : ["customer-delete.spec.ts", "pmo-initiation.spec.ts", "project-groups.spec.ts", "subproject-initiation.spec.ts", "monthly-attendance.spec.ts", "output-source.spec.ts", "output-collection.spec.ts", "output-attendance-workspace.spec.ts", "project-detail-layout.spec.ts", "application-entry.spec.ts", "application-withdrawal.spec.ts", "requirement-unpublish.spec.ts", "requirement-sections.spec.ts", "trial-failure-review.spec.ts", "pmo-todos.spec.ts", "permission-management.spec.ts", "granular-permissions.spec.ts", "retained-permissions.spec.ts", "quotation-workflow.spec.ts", "quotation-amendments.spec.ts", "acceptance-v2.spec.ts", "staged-settlement.spec.ts", "granular-settlement.spec.ts"],
-  testIgnore: partition === "remaining" ? ["**/project-workflow.spec.ts"] : [],
+  testIgnore: partition === "remaining" ? [process.env.PROJECT_E2E_MODE === "LEGACY" ? "**/project-workflow.spec.ts" : "**/approval-routing.spec.ts"] : [],
   fullyParallel: false,
   workers: 1,
   retries: 0,

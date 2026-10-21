@@ -27,7 +27,7 @@ def local_ports():
         frontend.bind(("127.0.0.1", 0))
         backend.bind(("127.0.0.1", 0))
         ports = frontend.getsockname()[1], backend.getsockname()[1]
-        if 4175 in ports:
+        if {4175, 8080} & set(ports):
             raise RuntimeError("Refusing the user's frontend port")
         return ports
 
@@ -61,7 +61,10 @@ def set_current_owner(path):
                     "Set-Acl -LiteralPath $env:PROJECT_E2E_PRIVATE_PATH -AclObject $acl"
                 ),
             ],
-            env={**os.environ, "PROJECT_E2E_PRIVATE_PATH": str(path.resolve(strict=True))},
+            env={
+                **os.environ,
+                "PROJECT_E2E_PRIVATE_PATH": str(path.resolve(strict=True)),
+            },
             capture_output=True,
             text=True,
             check=True,
@@ -175,6 +178,10 @@ def seed(fixtures):
         "output_source_only": ("合成来源配置员", None),
         "output_fact_only": ("合成产出读者", None),
         "group_config": ("合成建群配置员", None),
+        "routing_config": ("合成审批配置员", None),
+        "routing_reassign": ("合成独立改派员", None),
+        "routing_reviewer": ("合成任务审核甲", None),
+        "routing_replacement": ("合成任务审核乙", None),
         "group_revoked": ("合成撤权建群配置员", None),
     }
     output = {}
@@ -628,9 +635,9 @@ def main(mode, arguments, *, partition=None):
         from modules.iam.use_cases.permission_conversion import converter_coverage
 
         assert BusinessPermissionCutover.objects.get(pk=1).mode == "LEGACY"
-        assert len(BUSINESS_CATALOG) == 115
+        assert len(BUSINESS_CATALOG) == 118
         coverage = converter_coverage()
-        assert not coverage["missing_operations"]
+        assert not coverage["missing_operations"], coverage["missing_operations"]
         assert len(coverage["implemented_operations"]) == 91
         assert {
             "annotation.request_quotation_amendment",
@@ -642,6 +649,9 @@ def main(mode, arguments, *, partition=None):
         # 查询已经接入，仍必须显式授权，不能加入历史权限自动转换。
         assert "integration.view_approval_events" in coverage["manual_only_operations"]
         assert set(coverage["manual_only_operations"]) == {
+            "approval.configure_project_approval",
+            "approval.reassign_project_approval",
+            "annotation.bypass_quotation_review",
             "annotation.assign_application_pm",
             "integration.configure_project_groups",
             "integration.configure_hr_approvals",
@@ -693,7 +703,7 @@ def main(mode, arguments, *, partition=None):
             == 0
         )
         print(
-            "Fresh migrated origin: default LEGACY, exact catalog 114 (23 manual-only, 2 pending), "
+            "Fresh migrated origin: default LEGACY, exact catalog 118 (27 manual-only, 2 pending), "
             "no generated roles/bindings/scopes",
             flush=True,
         )
@@ -711,6 +721,9 @@ def main(mode, arguments, *, partition=None):
         from group_fixture import seed as seed_groups
 
         seed_groups(fixtures, write_private_json)
+        from routing_fixture import seed as seed_routing
+
+        seed_routing(fixtures)
         connections.close_all()
         command = [
             pnpm,
@@ -801,6 +814,14 @@ def main(mode, arguments, *, partition=None):
 
 def browser_partitions(mode, arguments):
     """Exact selectors avoid extra work; broader selectors split conservatively."""
+    if mode == "GRANULAR":
+        # Published singleton routing policies must not reach compatibility specs.
+        if not arguments or partition_needs_collection(arguments):
+            return ("routing", "remaining")
+        files = {Path(argument.replace("\\", "/")).name for argument in arguments}
+        if "approval-routing.spec.ts" not in files:
+            return (None,)
+        return ("routing",) if files == {"approval-routing.spec.ts"} else ("routing", "remaining")
     if mode != "LEGACY":
         return (None,)
     if partition_needs_collection(arguments):
@@ -844,7 +865,8 @@ def run_mode(mode, arguments):
     require_local_environment()
     partition = os.environ.get("PROJECT_E2E_BROWSER_PARTITION")
     if partition:
-        if mode != "LEGACY" or partition not in {"workflow", "remaining"}:
+        permitted = {"LEGACY": {"workflow", "remaining"}, "GRANULAR": {"routing", "remaining"}}
+        if partition not in permitted.get(mode, set()):
             raise SystemExit("Invalid private browser partition")
         # main still performs every ownership/database/fixture/runtime guard.
         return main(mode, arguments, partition=partition)
@@ -855,7 +877,7 @@ def run_mode(mode, arguments):
     for partition in partitions:
         environment = os.environ.copy()
         environment["PROJECT_E2E_BROWSER_PARTITION"] = partition
-        print(f"Running LEGACY {partition} partition in its own database", flush=True)
+        print(f"Running {mode} {partition} partition in its own database", flush=True)
         results.append(wait_runner(mode, arguments, environment=environment))
     nonempty = [result for result in results if result != 5]
     if not nonempty:

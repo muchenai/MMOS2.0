@@ -11,6 +11,7 @@ def initialize_project_roles():
             "annotation.view_quotation",
             "annotation.change_quotation",
             "annotation.review_quotation",
+            "annotation.bypass_quotation_review",
         ),
         "ERP Project PM": (
             "annotation.view_project",

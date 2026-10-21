@@ -381,3 +381,59 @@ def test_withdrawn_child_is_findable_and_reopenable_through_real_session_http(re
     assert response.status_code == 200, response.content
     assert response.json()["todo_id"] != submitted["todo_id"]
     assert client.get(f"{base}/applications/candidates", query).json()["count"] == 0
+
+
+@pytest.mark.parametrize("pmo,denied", [(False, False), (False, True), (True, False), (True, True)])
+def test_returned_child_todo_capabilities_match_direct_detail(review_fixture, pmo, denied):
+    from django.contrib.auth.models import Permission
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+    from tests.granular_helpers import attach_company_fixture, grant_operation
+
+    from modules.approval import services as approvals
+
+    f = review_fixture
+    submitted = f.submit()
+    services.review_subproject_application(
+        f.reviewer,
+        submitted["id"],
+        {
+            "version": submitted["version"],
+            "decision": "RETURN",
+            "reason": "补资料",
+            "idempotency_key": str(uuid4()),
+        },
+    )
+    if pmo:
+        attach_company_fixture(f.person)
+        for code in ("direct_create_project", "assign_application_pm", "manage_all_projects"):
+            f.creator.user_permissions.add(
+                Permission.objects.get(content_type__app_label="annotation", codename=code)
+            )
+            grant_operation(f.person, "annotation." + code, "all")
+        grant_operation(f.person, "annotation.view_application", "all")
+        grant_operation(f.person, "annotation.edit_application", "all")
+    if denied:
+        grant_operation(f.person, "annotation.create_subproject", "all", effect="deny")
+    direct = services.application_detail(f.creator, submitted["id"])
+    with CaptureQueriesContext(connection) as queries:
+        todo = approvals.todo_detail(f.creator, submitted["todo_id"])["application"]
+    keys = (
+        "can_edit",
+        "can_submit",
+        "can_direct_initiate",
+        "can_assign_pm",
+        "can_convert_to_direct",
+    )
+    assert {key: todo[key] for key in keys} == {key: direct[key] for key in keys}
+    assert direct["can_edit"] is (not denied)
+    assert direct["can_submit"] is (not pmo and not denied)
+    assert direct["can_direct_initiate"] is (pmo and not denied)
+    assert direct["can_assign_pm"] is (pmo and not denied)
+    assert len(queries) <= 70, len(queries)
+    if pmo:
+        grant_operation(f.person, "annotation.assign_application_pm", "all", effect="deny")
+        assert not services.application_detail(f.creator, submitted["id"])["can_assign_pm"]
+        assert not approvals.todo_detail(f.creator, submitted["todo_id"])["application"][
+            "can_assign_pm"
+        ]

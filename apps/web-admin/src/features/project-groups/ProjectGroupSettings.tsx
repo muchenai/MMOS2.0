@@ -1,3 +1,5 @@
+import { ApprovalRoutingSettings } from "../approval-routing/ApprovalRoutingSettings";
+import { RoutingTaskQueue } from "../approval-routing/RoutingAssignment";
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, App, Button, Empty, Form, Select, Space, Switch } from 'antd';
 import { PageState } from '@mmos/ui';
@@ -10,7 +12,11 @@ import { groupApi, type GroupConfiguration } from './api';
 import './project-groups.css';
 
 export default function ProjectGroupSettings({ capabilities }: { capabilities: Capabilities }) {
-  return capabilities.operations?.['integration.configure_project_groups'] === true ? <ConfigurationPage /> : <PageState state="forbidden" />;
+  const group = capabilities.operations?.['integration.configure_project_groups'] === true;
+  const configure = capabilities.operations?.['approval.configure_project_approval'] === true;
+  const reassign = capabilities.operations?.['approval.reassign_project_approval'] === true;
+  if (!group && !configure && !reassign) return <PageState state="forbidden" />;
+  return <div className="project-group-settings"><h1 id="page-title" tabIndex={-1}>项目配置</h1>{group && <ConfigurationPage />}{configure && <ApprovalRoutingSettings />}{reassign && <RoutingTaskQueue />}</div>;
 }
 function ConfigurationPage() {
   const state = useResource(groupApi.configurations, { refreshOnPermissionsChanged: true });
@@ -18,7 +24,6 @@ function ConfigurationPage() {
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   const config = state.data.find(row => row.sync_config_id === selected) ?? state.data[0];
   return <div className="project-group-settings">
-    <h1 id="page-title" tabIndex={-1}>项目配置</h1>
     <h2>自动建群设置</h2>
     <p className="group-note">审核立项通过后，按提交时冻结的项目人员、CEO 与 PMO 部门成员创建飞书项目群。</p>
     {config ? <>

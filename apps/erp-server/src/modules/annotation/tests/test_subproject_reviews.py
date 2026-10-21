@@ -118,6 +118,129 @@ def test_one_review_creates_operating_child_without_trial_or_quote_todo(review_f
     assert project.status_history.get().to_status == "OPERATING"
 
 
+@pytest.mark.parametrize("decision", ["APPROVE", "RETURN"])
+def test_configured_child_handled_decision_history(review_fixture, decision):
+    from modules.approval.api import TodoDetail
+    from modules.iam.models import PermissionScope
+
+    f = review_fixture
+    data = {
+        "version": 0,
+        "enabled": True,
+        "person_ids": [f.reviewer_person.pk],
+        "departments": [],
+        "reason": "配置子项目审批",
+    }
+    preview = approval_services.preview_project_routing(f.reviewer, "SUBPROJECT", data)
+    approval_services.save_project_routing(
+        f.reviewer, "SUBPROJECT", data | {"preview_token": preview["preview_token"]}
+    )
+    submitted = f.submit()
+    task = ApprovalTask.objects.get(pk=submitted["todo_id"])
+    reason = "子" * 1000
+    services.review_subproject_application(
+        f.reviewer,
+        submitted["id"],
+        {
+            "version": submitted["version"],
+            "decision": decision,
+            "reason": reason,
+            "idempotency_key": str(uuid4()),
+        },
+        task_id=task.pk,
+    )
+    action = ApprovalAction.objects.get(instance=task.instance, round=task.round)
+    detail = approval_services.todo_detail(f.reviewer, task.pk)
+    assert detail["application"] is None
+    assert detail["review_history"] == [
+        {
+            "round": task.round,
+            "decision": "APPROVED" if decision == "APPROVE" else "RETURNED",
+            "reviewer_id": f.reviewer.pk,
+            "reviewer_name": f.reviewer_person.name,
+            "reason": reason,
+            "decided_at": action.decided_at,
+        }
+    ]
+    # Stored older records may exceed today's write limit; serialization must preserve them.
+    action.reason = "旧" * 1501
+    action.save(update_fields=["reason"])
+    serialized = TodoDetail(**approval_services.todo_detail(f.reviewer, task.pk)).model_dump()
+    assert serialized["review_history"][0]["reason"] == action.reason
+    assert serialized["submitted_snapshot"] == task.details["snapshot"]
+    # This assertion uses the initiating user's existing view authority, not a new grant.
+    initiated = approval_services.todo_detail(f.creator, task.pk)
+    assert initiated["review_history"][0]["reason"] == action.reason
+    assert initiated["application"] is None
+    assert not PermissionScope.objects.filter(
+        person=f.person, permission__codename="approve_application"
+    ).exists()
+
+
+def test_configured_child_old_history_after_edit_resubmit_and_another_decision(
+    review_fixture, settings
+):
+    f = review_fixture
+    data = {
+        "version": 0,
+        "enabled": True,
+        "person_ids": [f.reviewer_person.pk],
+        "departments": [],
+        "reason": "第一轮审核人",
+    }
+    preview = approval_services.preview_project_routing(f.reviewer, "SUBPROJECT", data)
+    approval_services.save_project_routing(
+        f.reviewer, "SUBPROJECT", data | {"preview_token": preview["preview_token"]}
+    )
+    submitted = f.submit()
+    old = ApprovalTask.objects.get(pk=submitted["todo_id"])
+    returned = services.review_subproject_application(
+        f.reviewer,
+        submitted["id"],
+        {
+            "version": submitted["version"],
+            "decision": "RETURN",
+            "reason": "第一轮可见原因",
+            "idempotency_key": str(uuid4()),
+        },
+        task_id=old.pk,
+    )
+    next_user, next_person = create_ready_actor(settings, suffix="history-second-reviewer")
+    next_user.is_superuser = True
+    next_user.save()
+    data |= {"version": 1, "person_ids": [next_person.pk], "reason": "下一轮审核人"}
+    preview = approval_services.preview_project_routing(f.reviewer, "SUBPROJECT", data)
+    approval_services.save_project_routing(
+        f.reviewer, "SUBPROJECT", data | {"preview_token": preview["preview_token"]}
+    )
+    edited = f.save(
+        application_id=returned["id"],
+        version=returned["version"],
+        project_name="下一轮私有新名称",
+        quotation={"pricing_method": "计件", "unit_price": "3.125000"},
+        idempotency_key="history-edit",
+    )
+    resubmitted = f.submit(edited)
+    with pytest.raises(PermissionDenied):
+        approval_services.todo_detail(f.reviewer, resubmitted["todo_id"])
+    services.review_subproject_application(
+        next_user,
+        resubmitted["id"],
+        {
+            "version": resubmitted["version"],
+            "decision": "APPROVE",
+            "reason": "下一轮私有新原因",
+            "idempotency_key": str(uuid4()),
+        },
+        task_id=resubmitted["todo_id"],
+    )
+    detail = approval_services.todo_detail(f.reviewer, old.pk)
+    assert detail["application"] is None
+    assert detail["submitted_snapshot"] == old.details["snapshot"]
+    assert detail["submitted_snapshot"]["project_name"] == "新运行子项目"
+    assert [row["reason"] for row in detail["review_history"]] == ["第一轮可见原因"]
+
+
 def test_approval_replay_is_stable_and_conflicting_key_rejected(review_fixture):
     f = review_fixture
     submitted = f.submit()
@@ -618,3 +741,54 @@ def test_child_approval_normalizes_project_name(review_fixture):
     )
     result = f.approve(f.submit(draft))
     assert Project.objects.get(pk=result["project_id"]).project_name == "新运行子项目"
+
+
+def test_assigned_only_configured_approve_replays_frozen_response(review_fixture, settings):
+    from modules.iam.models import BusinessPermissionCutover, PermissionScope
+
+    f = review_fixture
+    if not BusinessPermissionCutover.objects.filter(pk=1, mode="GRANULAR").exists():
+        pytest.skip("assigned scope belongs to granular authorization")
+    reviewer, person = create_ready_actor(settings, suffix="routed-approve-retry")
+    for op in ("view_application", "approve_application"):
+        grant_operation(person, "annotation." + op, "assigned")
+    data = {
+        "version": 0,
+        "enabled": True,
+        "person_ids": [person.pk],
+        "departments": [],
+        "reason": "配置重放验证",
+    }
+    preview = approval_services.preview_project_routing(f.reviewer, "SUBPROJECT", data)
+    approval_services.save_project_routing(
+        f.reviewer, "SUBPROJECT", data | {"preview_token": preview["preview_token"]}
+    )
+    submitted = f.submit()
+    key = str(uuid4())
+    payload = {"version": submitted["version"], "decision": "APPROVE", "idempotency_key": key}
+    first = services.review_subproject_application(
+        reviewer, submitted["id"], payload, task_id=submitted["todo_id"]
+    )
+    assert (
+        services.review_subproject_application(
+            reviewer, submitted["id"], payload, task_id=submitted["todo_id"]
+        )
+        == first
+    )
+    assert Project.objects.filter(project_type="SUBPROJECT").count() == 1
+    assert ApprovalAction.objects.count() == 1
+    with pytest.raises(HttpError):
+        services.review_subproject_application(
+            reviewer, submitted["id"], payload | {"reason": "changed"}, task_id=submitted["todo_id"]
+        )
+    with pytest.raises(HttpError):
+        services.review_subproject_application(
+            reviewer, submitted["id"], payload, task_id=submitted["todo_id"] + 999
+        )
+    PermissionScope.objects.filter(
+        person=person, permission__codename="approve_application"
+    ).delete()
+    with pytest.raises(PermissionDenied):
+        services.review_subproject_application(
+            reviewer, submitted["id"], payload, task_id=submitted["todo_id"]
+        )

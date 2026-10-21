@@ -44,6 +44,9 @@ def _read_authorization(actor):
             actor,
             granular=granular,
             permission_codes=(
+                # Superset of the application detail projection delegated below.
+                "annotation.assign_application_pm",
+                "annotation.create_subproject",
                 "annotation.view_project_output_configuration",
                 "annotation.manage_project_output_configuration",
                 "annotation.view_project_output",
@@ -61,42 +64,38 @@ def _read_authorization(actor):
     }
 
 
-def _initiation_query(actor, tab, authorization):
+def _old_initiation_query(actor, tab, authorization, query):
+    """Rows without a routing marker always retain the original mode's rules."""
     from django.core.exceptions import PermissionDenied
+    from django.db.models import Q
 
     from modules.annotation.models import ProjectInitiationRequest
+    from modules.iam.services import application_scope_filter
 
-    if not actor.is_active:
-        raise PermissionDenied
-    query = ApprovalTask.objects.filter(
-        instance__approval_type="PROJECT_INITIATION"
-    ).select_related("instance")
     if authorization["granular"]:
-        from django.db.models import Q
-
-        person_id = authorization["person_id"]
-
-        def scope_filter(code):
-            scope = authorization["scopes"].get(code, "none")
-            if scope == "all":
-                return Q(pk__isnull=False)
-            if scope == "self" and person_id:
-                return Q(responsible_pm_id=person_id)
-            if scope == "all_except_self":
-                return ~Q(responsible_pm_id=person_id) if person_id else Q(pk__isnull=False)
-            return Q(pk__in=[])
-
-        applications = ProjectInitiationRequest.objects.filter(
-            scope_filter("annotation.view_application"),
+        apps = ProjectInitiationRequest.objects.filter(
+            application_scope_filter(
+                authorization["application_context"],
+                "annotation.view_application",
+                owner_field="responsible_pm_id",
+            ),
             Q(project_type="ORDINARY", requirement__isnull=False) | Q(project_type="SUBPROJECT"),
             responsible_pm__isnull=False,
         )
         if tab == "PENDING":
             if not authorization["reviewer_eligible"]:
                 return query.none()
-            applications = applications.filter(
-                scope_filter("annotation.approve_application")
-                | scope_filter("annotation.return_application"),
+            apps = apps.filter(
+                application_scope_filter(
+                    authorization["application_context"],
+                    "annotation.approve_application",
+                    owner_field="responsible_pm_id",
+                )
+                | application_scope_filter(
+                    authorization["application_context"],
+                    "annotation.return_application",
+                    owner_field="responsible_pm_id",
+                ),
                 status="SUBMITTED",
                 project__isnull=True,
             ).exclude(actor=actor)
@@ -105,37 +104,145 @@ def _initiation_query(actor, tab, authorization):
             query = query.filter(handled_by=actor).exclude(status="PENDING")
         else:
             query = query.filter(initiator=actor)
-        return query.filter(instance__object_id__in=applications.values("pk"))
-    if tab == "PENDING":
+        return query.filter(instance__object_id__in=apps.values("pk"))
+    if tab in {"PENDING", "HANDLED"}:
         if not authorization["reviewer_eligible"]:
             return query.none()
-        return query.filter(status="PENDING").exclude(initiator=actor)
-    if tab == "HANDLED":
-        if not authorization["reviewer_eligible"]:
-            return query.none()
-        return query.filter(handled_by=actor).exclude(status="PENDING")
+        return (
+            query.filter(status="PENDING").exclude(initiator=actor)
+            if tab == "PENDING"
+            else query.filter(handled_by=actor).exclude(status="PENDING")
+        )
     scope = authorization["scopes"]["annotation.view_project"]
     if scope == "none":
-        if _has_output_scope(authorization):
+        if _has_output_scope(authorization) or not query.exists():
             return query.none()
         raise PermissionDenied
-    applications = ProjectInitiationRequest.objects.all()
+    apps = ProjectInitiationRequest.objects.all()
     person_id = authorization["person_id"]
     if scope == "self":
-        applications = (
-            applications.filter(responsible_pm_id=person_id) if person_id else applications.none()
-        )
+        apps = apps.filter(responsible_pm_id=person_id) if person_id else apps.none()
     elif scope == "all_except_self" and person_id:
-        applications = applications.exclude(responsible_pm_id=person_id)
-    return query.filter(initiator=actor, instance__object_id__in=applications.values("pk"))
+        apps = apps.exclude(responsible_pm_id=person_id)
+    return query.filter(initiator=actor, instance__object_id__in=apps.values("pk"))
 
 
-def _todo_query(actor, tab, authorization):
+def _configured_initiation_ids(actor, tab, authorization, query):
+    from django.db.models import F
+
+    from modules.annotation.models import ProjectInitiationRequest
+    from modules.iam.services import application_scope_allows
+
+    from ..models import ProjectTaskAssignment
+    from .routing import routing_subject_matches
+
+    query = query.filter(routing_version__isnull=False)
+    if tab == "PENDING":
+        query = query.filter(status="PENDING", round=F("instance__current_round")).exclude(
+            initiator=actor
+        )
+    elif tab == "HANDLED":
+        query = query.filter(handled_by=actor).exclude(status="PENDING")
+    else:
+        query = query.filter(initiator=actor)
+    if tab != "INITIATED":
+        subject = authorization["routing_subject"]
+        if not subject["ready"]:
+            return []
+        query = query.filter(
+            assignments__version=F("assignment_version"),
+            assignments__candidates__contains=[
+                {"user_id": actor.pk, "person_id": subject["person_id"]}
+            ],
+        )
+    tasks = list(query.select_related("instance").distinct())
+    if not tasks:
+        return []
+    assignments = {
+        row.task_id: row.candidates
+        for row in ProjectTaskAssignment.objects.filter(
+            task_id__in=[task.pk for task in tasks], version=F("task__assignment_version")
+        )
+    }
+    authorization.setdefault("routing_assignments", {}).update(assignments)
+    apps = {
+        row["pk"]: row
+        for row in ProjectInitiationRequest.objects.filter(
+            pk__in=[task.instance.object_id for task in tasks]
+        ).values("pk", "responsible_pm_id", "status", "project_id")
+    }
+    result = []
+    for task in tasks:
+        app = apps.get(task.instance.object_id)
+        if not app:
+            continue
+        assigned = (
+            routing_subject_matches(
+                authorization["routing_subject"],
+                task,
+                assignments.get(task.pk, []),
+                handled=tab == "HANDLED",
+            )
+            if tab != "INITIATED"
+            else False
+        )
+        if tab != "INITIATED" and not assigned:
+            continue
+        if authorization["granular"]:
+            permits = {
+                code: application_scope_allows(
+                    authorization["application_context"],
+                    "annotation." + code,
+                    owner_person_id=app["responsible_pm_id"],
+                    assigned=assigned,
+                )
+                for code in ("view_application", "approve_application", "return_application")
+            }
+        else:
+            scope = authorization["scopes"]["annotation.view_project"]
+            own = authorization["person_id"] == app["responsible_pm_id"]
+            view = (
+                scope == "all" or scope == "self" and own or scope == "all_except_self" and not own
+            )
+            permits = {
+                "view_application": view,
+                "approve_application": authorization["reviewer_eligible"],
+                "return_application": authorization["reviewer_eligible"],
+            }
+        if not permits["view_application"]:
+            continue
+        if tab == "PENDING" and (
+            app["status"] != "SUBMITTED"
+            or app["project_id"]
+            or not (permits["approve_application"] or permits["return_application"])
+        ):
+            continue
+        result.append(task.pk)
+    return result
+
+
+def _initiation_query(actor, tab, authorization, *, task_id=None):
+    from django.core.exceptions import PermissionDenied
+    from django.db.models import Q
+
+    if not actor.is_active:
+        raise PermissionDenied
+    query = ApprovalTask.objects.filter(instance__approval_type="PROJECT_INITIATION")
+    if task_id is not None:
+        query = query.filter(pk=task_id)
+    old = _old_initiation_query(
+        actor, tab, authorization, query.filter(routing_version__isnull=True)
+    )
+    configured = _configured_initiation_ids(actor, tab, authorization, query)
+    return query.filter(Q(pk__in=old.values("pk")) | Q(pk__in=configured))
+
+
+def _todo_query(actor, tab, authorization, *, task_id=None):
     from django.db.models import Q
 
     from modules.annotation import services as annotation_services
 
-    initiation = _initiation_query(actor, tab, authorization)
+    initiation = _initiation_query(actor, tab, authorization, task_id=task_id)
     quote_ids = annotation_services.quotation_task_scope(
         actor, review=tab != "INITIATED", authorization=authorization
     )
@@ -223,8 +330,11 @@ def _amendment_tasks(actor, tab, authorization):
     return rows.filter(initiator=actor)
 
 
-def _todo_result(actor, task, *, can_review):
+def _todo_result(actor, task, *, can_review, authorization=None):
+    from .routing import task_assignment_metadata
+
     return {
+        **task_assignment_metadata(actor, task, authorization=authorization),
         "type": task.instance.approval_type,
         "customer_name": task.details.get("snapshot", {}).get("customer_name", ""),
         "initiator_name": task.details.get("snapshot", {}).get("initiator_name", ""),
@@ -267,7 +377,7 @@ def todos(actor, *, tab="PENDING", offset=0, limit=50):
         # The pending query already applies current reviewer eligibility, data
         # scope and self-review exclusion for both fixed business types.
         "items": [
-            _todo_result(actor, row, can_review=tab == "PENDING")
+            _todo_result(actor, row, can_review=tab == "PENDING", authorization=authorization)
             for row in query[offset : offset + limit]
         ],
     }
@@ -276,6 +386,29 @@ def todos(actor, *, tab="PENDING", offset=0, limit=50):
 def todo_count(actor):
     authorization = _read_authorization(actor)
     return {"count": _todo_query(actor, "PENDING", authorization).count()}
+
+
+def _task_review_history(task):
+    """Project immutable decisions only for the task already authorized by todo_detail."""
+    from modules.iam.services import attach_user_names
+
+    from ..models import ApprovalAction
+
+    rows = [
+        {
+            "round": action.round,
+            "decision": action.decision,
+            "reviewer_id": action.actor_id,
+            "decided_at": action.decided_at,
+            "reason": action.reason,
+        }
+        for action in ApprovalAction.objects.filter(
+            instance_id=task.instance_id,
+            round=task.round,
+            decision__in=("APPROVED", "RETURNED"),
+        ).order_by("decided_at", "pk")
+    ]
+    return attach_user_names(rows, id_field="reviewer_id", name_field="reviewer_name")
 
 
 def todo_detail(actor, task_id):
@@ -297,9 +430,14 @@ def todo_detail(actor, task_id):
         ],
     )
     authorization = _read_authorization(actor)
-    pending = _todo_query(actor, "PENDING", authorization).filter(pk=task_id).exists()
+    detail_query = (
+        _initiation_query if task.instance.approval_type == "PROJECT_INITIATION" else _todo_query
+    )
+    pending = (
+        detail_query(actor, "PENDING", authorization, task_id=task_id).filter(pk=task_id).exists()
+    )
     if not pending and not any(
-        _todo_query(actor, tab, authorization).filter(pk=task_id).exists()
+        detail_query(actor, tab, authorization, task_id=task_id).filter(pk=task_id).exists()
         for tab in ("HANDLED", "INITIATED")
     ):
         raise PermissionDenied
@@ -312,7 +450,7 @@ def todo_detail(actor, task_id):
     )
     if task.instance.approval_type == "PROJECT_MONTHLY_ATTENDANCE":
         return {
-            **_todo_result(actor, task, can_review=pending),
+            **_todo_result(actor, task, can_review=pending, authorization=authorization),
             "attendance_request": annotation_services.attendance_review_request_detail(
                 actor, task.instance.object_id, allow_metadata_only=True
             ),
@@ -320,7 +458,7 @@ def todo_detail(actor, task_id):
         }
     if task.instance.approval_type == "PROJECT_OUTPUT_BACKFILL":
         return {
-            **_todo_result(actor, task, can_review=pending),
+            **_todo_result(actor, task, can_review=pending, authorization=authorization),
             "output_request": annotation_services.output_backfill_request_detail(
                 actor, task.instance.object_id
             ),
@@ -328,7 +466,7 @@ def todo_detail(actor, task_id):
         }
     if task.instance.approval_type == "PROJECT_QUOTATION":
         return {
-            **_todo_result(actor, task, can_review=can_review),
+            **_todo_result(actor, task, can_review=can_review, authorization=authorization),
             "quotation": annotation_services.quotation_detail(
                 actor, task.instance.object_id, authorization=authorization
             ),
@@ -337,7 +475,7 @@ def todo_detail(actor, task_id):
     if task.instance.approval_type == "PROJECT_QUOTATION_AMENDMENT":
         amendment = annotation_services.quotation_amendment_detail(actor, task.instance.object_id)
         return {
-            **_todo_result(actor, task, can_review=can_review),
+            **_todo_result(actor, task, can_review=can_review, authorization=authorization),
             "amendment": amendment,
             "submitted_snapshot": {
                 **task.details.get("snapshot", {}),
@@ -346,18 +484,27 @@ def todo_detail(actor, task_id):
         }
     if task.instance.approval_type == "PROJECT_ACCEPTANCE":
         return {
-            **_todo_result(actor, task, can_review=can_review),
+            **_todo_result(actor, task, can_review=can_review, authorization=authorization),
             "acceptance": annotation_services.acceptance_detail(
                 actor, task.instance.object_id, authorization=authorization
             ),
             "submitted_snapshot": task.details.get("snapshot", {}),
         }
-    application = annotation_services.application_detail(actor, task.instance.object_id)
+    if task.routing_version_id and task.status != "PENDING":
+        return {
+            **_todo_result(actor, task, can_review=False, authorization=authorization),
+            "application": None,
+            "review_history": _task_review_history(task),
+            "submitted_snapshot": task.details.get("snapshot", {}),
+        }
+    application = annotation_services.application_detail(
+        actor, task.instance.object_id, authorization=authorization
+    )
     snapshot = dict(task.details.get("snapshot", {}))
     if not snapshot.get("pm_name"):
         snapshot["pm_name"] = application["snapshot"].get("pm_name", "姓名未维护")
     return {
-        **_todo_result(actor, task, can_review=can_review),
+        **_todo_result(actor, task, can_review=can_review, authorization=authorization),
         "application": application,
         "submitted_snapshot": snapshot,
     }

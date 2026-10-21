@@ -6,7 +6,9 @@ from pydantic import Field
 
 from erp_server.business import PositiveId, StrictSchema
 
-ScopeKind = Literal["self", "department", "department_tree", "departments", "people", "all"]
+ScopeKind = Literal[
+    "assigned", "self", "department", "department_tree", "departments", "people", "all"
+]
 
 
 class AuthorizationScopeInput(StrictSchema):

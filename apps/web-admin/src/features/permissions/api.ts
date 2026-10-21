@@ -30,4 +30,4 @@ export const permissionApi = {
   explain: (person_id: number, signal: AbortSignal) => result(erpApi.GET("/api/v1/iam/authorization/people/{person_id}", { params: { path: { person_id } }, signal })),
 };
 
-export const scopeLabels: Record<string, string> = { self: "本人 / 本人负责", department: "本部门", department_tree: "本部门及下级", departments: "指定部门", people: "指定人员", all: "全部" };
+export const scopeLabels: Record<string, string> = { self: "本人 / 本人负责", assigned: "待我审批", department: "本部门", department_tree: "本部门及下级", departments: "指定部门", people: "指定人员", all: "全部" };

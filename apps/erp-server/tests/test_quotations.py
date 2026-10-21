@@ -23,6 +23,9 @@ def settings_override(settings):
 
 def setup_quote(*, success=True, legacy=False):
     pmo, pm, project, trial = _approved_trial(commercial_workflow_version=2)
+    Permission.objects.get(
+        content_type__app_label="annotation", codename="bypass_quotation_review"
+    ).user_set.add(pmo.session["_auth_user_id"])
     from django.contrib.contenttypes.models import ContentType
 
     for codename in ("view_quotation", "change_quotation"):

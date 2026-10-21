@@ -1,5 +1,11 @@
+"""Public approval inputs and routing DTOs for other modules."""
+
 from dataclasses import dataclass, field
 from datetime import date, datetime
+
+from .routing_schemas import RoutingAssignmentOut
+
+__all__ = ["NormalizedApproval", "RoutingAssignmentOut"]
 
 
 @dataclass(frozen=True)

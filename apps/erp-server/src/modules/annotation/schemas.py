@@ -657,7 +657,12 @@ class ApplicationProjectSnapshot(Schema):
     requirement: RequirementOut
 
 
-class ApplicationOut(Schema):
+from modules.approval.types import RoutingAssignmentOut  # noqa: E402
+
+
+class ApplicationOut(RoutingAssignmentOut):
+    can_view_parent_project: bool = False
+    can_view_project: bool = False
     actor_name: str = "姓名未维护"
     id: int
     actor_id: int

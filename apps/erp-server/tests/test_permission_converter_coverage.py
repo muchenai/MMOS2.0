@@ -29,7 +29,11 @@ def test_company_operations_require_manual_grants_not_legacy_expansion():
         "organization.set_company_status",
     }
     coverage = conversion.converter_coverage()
+    assert coverage["version"] == "project-routing-manual-grants.v10"
     assert set(coverage.get("manual_only_operations", [])) == company_codes | SYNC_OPERATIONS | {
+        "approval.configure_project_approval",
+        "approval.reassign_project_approval",
+        "annotation.bypass_quotation_review",
         "annotation.assign_application_pm",
         "annotation.create_subproject",
         "integration.configure_project_groups",
@@ -162,7 +166,7 @@ def test_existing_preview_invalidates_on_converter_change(monkeypatch, change):
 
 
 @pytest.mark.parametrize("source", ["group", "role"])
-def test_actual_project_conversion_never_grants_monthly_attendance(settings, source):
+def test_actual_project_conversion_never_grants_independent_manual_operations(settings, source):
     from django.contrib.auth.models import Group, Permission
     from tests.test_permission_conversion import role_source
 
@@ -176,6 +180,7 @@ def test_actual_project_conversion_never_grants_monthly_attendance(settings, sou
         "annotation.manage_all_projects": "all",
         "annotation.view_quotation": "all",
         "annotation.change_quotation": "all",
+        "annotation.review_quotation": "all",
     }
     if source == "group":
         group = Group.objects.create(name="old-attendance-project-admin")
@@ -196,20 +201,23 @@ def test_actual_project_conversion_never_grants_monthly_attendance(settings, sou
     services.apply_permission_conversion(
         admin, preview_token=report["preview_token"], reason="explicit review"
     )
-    attendance_codes = {
+    manual_codes = {
+        "approval.configure_project_approval",
+        "approval.reassign_project_approval",
+        "annotation.bypass_quotation_review",
         "annotation.view_monthly_attendance",
         "annotation.submit_monthly_attendance",
         "annotation.review_monthly_attendance",
     }
     assert BusinessPermissionCutover.objects.get(pk=1).mode == "GRANULAR"
     assert services.business_has_permission(actor, "annotation.view_project")
-    assert not any(services.business_has_permission(actor, code) for code in attendance_codes)
+    assert not any(services.business_has_permission(actor, code) for code in manual_codes)
     assert not PermissionScope.objects.filter(
-        permission__codename__in=[code.split(".")[1] for code in attendance_codes]
+        permission__codename__in=[code.split(".")[1] for code in manual_codes]
     ).exists()
-    assert attendance_codes <= set(report["converter_coverage"]["manual_only_operations"])
+    assert manual_codes <= set(report["converter_coverage"]["manual_only_operations"])
     assert all(
-        not attendance_codes.intersection(
+        not manual_codes.intersection(
             code for code, scope in conversion.mapped_operations(legacy_code, scope, "allow")
         )
         for legacy_code in legacy

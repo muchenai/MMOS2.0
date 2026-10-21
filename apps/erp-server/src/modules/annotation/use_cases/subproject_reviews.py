@@ -15,7 +15,7 @@ from ninja.errors import HttpError
 from erp_server.business import validated
 from modules.approval import services as approvals
 from modules.audit.services import record_business_operation
-from modules.iam.services import active_person_id, project_reviewer_eligible
+from modules.iam.services import active_person_id
 from modules.organization.services import lock_structure_mutation
 
 from ..models import (
@@ -45,6 +45,7 @@ from .application_people import role_snapshots
 from .applications import (
     _application_for_actor,
     _application_result,
+    application_review_allowed,
     has_approver,
     require_application_operation,
 )
@@ -62,7 +63,7 @@ from .subproject_fields import fields_complete, quote_confirmed
 subproject_approved = Signal()
 
 
-def _locked(actor, application_id):
+def _locked(actor, application_id, *, authorize=True):
     lock_structure_mutation()
     row = get_object_or_404(
         ProjectInitiationRequest.objects.select_for_update(),
@@ -70,7 +71,8 @@ def _locked(actor, application_id):
         project_type="SUBPROJECT",
     )
     # Existing read scope is required for both direct and Todo mutation entry points.
-    _application_for_actor(actor, application_id)
+    if authorize:
+        _application_for_actor(actor, application_id)
     return row
 
 
@@ -166,7 +168,8 @@ def submit_subproject_application(actor, application_id, data):
         raise HttpError(422, "请填写子项目名称")
     validate_project_name(row.snapshot["project_name"])
     quote = _quote(row)
-    if not has_approver(row):
+    routing_version, _ = approvals.routing_for_submission(row)
+    if not routing_version and not has_approver(row):
         raise HttpError(409, "没有可用的 PMO 审核人")
     submissions = row.details.get("submissions", [])
     submission = {
@@ -241,21 +244,24 @@ def withdraw_subproject_application(actor, application_id, data):
 
 @transaction.atomic
 def review_subproject_application(actor, application_id, data, *, task_id=None):
-    row = _locked(actor, application_id)
+    row = _locked(actor, application_id, authorize=False)
     payload = validated(SubprojectReview, data)
-    if not project_reviewer_eligible(actor) or row.actor_id == actor.pk:
-        raise PermissionDenied
-    require_application_operation(
-        actor,
-        row,
-        "approve_application" if payload["decision"] == "APPROVE" else "return_application",
-    )
     replay, fingerprint = _command(actor, row, payload, "REVIEW")
+    operation = "approve_application" if payload["decision"] == "APPROVE" else "return_application"
     if replay:
-        # A replay tied to a different Todo must not authorize a stale task.
         prior = row.details.get("review_commands", {}).get(str(payload["idempotency_key"]), {})
         if task_id is not None and prior.get("task_id") != task_id:
             raise HttpError(409, "待办已更新，请刷新后重试")
+        if "result" in prior:
+            if not approvals.project_review_replay_allowed(
+                actor, prior["task_id"], row.pk, operation
+            ):
+                raise PermissionDenied
+            return prior["result"]
+    _application_for_actor(actor, application_id)
+    if not application_review_allowed(actor, row, operation):
+        raise PermissionDenied
+    if replay:
         return _application_result(row, actor)
     _version(row, payload, {"SUBMITTED"})
     task = approvals.current_project_task(row.pk)
@@ -334,7 +340,12 @@ def review_subproject_application(actor, application_id, data, *, task_id=None):
             ),
             robust=True,
         )
-    return _application_result(row, actor)
+    result = _application_result(row, actor)
+    if task.routing_version_id:
+        result = json.loads(json.dumps(result, cls=DjangoJSONEncoder))
+        row.details["review_commands"][str(payload["idempotency_key"])]["result"] = result
+        row.save(update_fields=["details", "updated_at"])
+    return result
 
 
 @transaction.atomic

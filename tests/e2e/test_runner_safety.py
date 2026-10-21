@@ -47,7 +47,7 @@ class RunnerSafetyTests(unittest.TestCase):
                 ("workflow", "remaining"),
             ),
             ("LEGACY", ["subproject-initiation.spec.ts", "--headed"], ("workflow", "remaining")),
-            ("GRANULAR", [], (None,)),
+            ("GRANULAR", [], ("routing", "remaining")),
             ("GRANULAR", ["project-groups.spec.ts", "project-workflow.spec.ts"], (None,)),
         ]
         for mode, arguments, expected in cases:
@@ -55,6 +55,158 @@ class RunnerSafetyTests(unittest.TestCase):
                 original = arguments.copy()
                 self.assertEqual(runner.browser_partitions(mode, arguments), expected)
                 self.assertEqual(arguments, original)
+
+    def test_granular_routing_partition_planner_isolates_singleton_mutations(self):
+        cases = [
+            ([], ("routing", "remaining")),
+            (["approval-routing.spec.ts"], ("routing",)),
+            (["approval-routing.spec.ts", "pmo-todos.spec.ts"], ("routing", "remaining")),
+            (
+                ["project-specs/approval-routing.spec.ts", "pmo-todos.spec.ts"],
+                ("routing", "remaining"),
+            ),
+            (["pmo-todos.spec.ts"], (None,)),
+            (["project-groups.spec.ts", "project-workflow.spec.ts"], (None,)),
+            (["approval-routing.spec.ts", "--grep", "published"], ("routing", "remaining")),
+            (["approval-.*"], ("routing", "remaining")),
+        ]
+        for arguments, expected in cases:
+            with self.subTest(arguments=arguments):
+                self.assertEqual(runner.browser_partitions("GRANULAR", arguments), expected)
+
+    def test_granular_partitions_keep_filters_and_failure_results(self):
+        arguments = ["approval-routing.spec.ts", "pmo-todos.spec.ts"]
+        for results, expected in [([0, 0], 0), ([1, 0], 1), ([0, 2], 2)]:
+            with (
+                self.subTest(results=results),
+                patch.dict(
+                    os.environ,
+                    {
+                        "E2E_BASE_URL": "",
+                        "POSTGRES_HOST": "127.0.0.1",
+                        "PROJECT_E2E_BROWSER_PARTITION": "",
+                    },
+                ),
+                patch.object(runner, "wait_runner", side_effect=results) as wait,
+                patch.object(runner, "main", return_value=37) as direct,
+            ):
+                self.assertEqual(runner.run_mode("GRANULAR", arguments), expected)
+                self.assertEqual(wait.call_count, 2)
+                direct.assert_not_called()
+                for call, partition in zip(
+                    wait.call_args_list, ("routing", "remaining"), strict=True
+                ):
+                    self.assertEqual(call.args, ("GRANULAR", arguments))
+                    self.assertEqual(
+                        call.kwargs["environment"]["PROJECT_E2E_BROWSER_PARTITION"], partition
+                    )
+
+    def test_private_granular_partition_worker_rejects_other_mode_partitions(self):
+        for mode, partition, valid in [
+            ("GRANULAR", "routing", True),
+            ("GRANULAR", "remaining", True),
+            ("GRANULAR", "workflow", False),
+            ("LEGACY", "routing", False),
+        ]:
+            with (
+                self.subTest(mode=mode, partition=partition),
+                patch.dict(
+                    os.environ,
+                    {
+                        "E2E_BASE_URL": "",
+                        "POSTGRES_HOST": "127.0.0.1",
+                        "PROJECT_E2E_BROWSER_PARTITION": partition,
+                    },
+                ),
+                patch.object(runner, "main", return_value=23) as main,
+                patch.object(runner, "wait_runner") as wait,
+            ):
+                if valid:
+                    self.assertEqual(runner.run_mode(mode, []), 23)
+                    main.assert_called_once_with(mode, [], partition=partition)
+                else:
+                    with self.assertRaisesRegex(SystemExit, "Invalid private"):
+                        runner.run_mode(mode, [])
+                    main.assert_not_called()
+                wait.assert_not_called()
+
+    def test_granular_partition_collection_requires_matching_owner_and_mode(self):
+        pnpm = shutil.which("pnpm.cmd" if os.name == "nt" else "pnpm")
+        with tempfile.TemporaryDirectory() as parent:
+            database = "erp_e2e_" + uuid.uuid4().hex
+            directory = Path(parent) / database
+            directory.mkdir()
+            fixture = directory / "sessions.json"
+            runner.write_private_json(fixture, {})
+            marker = directory / "owner.json"
+            environment = {
+                **os.environ,
+                "E2E_BASE_URL": "",
+                "POSTGRES_DB": database,
+                "PROJECT_E2E_FIXTURES": str(fixture),
+                "PROJECT_E2E_MODE": "GRANULAR",
+                "PROJECT_E2E_FRONTEND_PORT": "62000",
+                "PROJECT_E2E_BACKEND_PORT": "62001",
+                "PROJECT_E2E_RUNNER_PID": str(os.getpid()),
+            }
+            for key in (
+                "PLAYWRIGHT_JSON_OUTPUT_DIR",
+                "PLAYWRIGHT_JSON_OUTPUT_NAME",
+                "PLAYWRIGHT_JSON_OUTPUT_FILE",
+            ):
+                environment.pop(key, None)
+            for partition, mode, marker_pid, expected in [
+                ("routing", "GRANULAR", os.getpid(), 1),
+                ("remaining", "GRANULAR", os.getpid(), 2),
+                ("routing", "GRANULAR", -1, None),
+                ("routing", "LEGACY", os.getpid(), None),
+                ("workflow", "GRANULAR", os.getpid(), None),
+                ("", "GRANULAR", os.getpid(), 2),
+            ]:
+                with self.subTest(partition=partition, mode=mode, marker_pid=marker_pid):
+                    environment["PROJECT_E2E_BROWSER_PARTITION"] = partition
+                    environment["PROJECT_E2E_MODE"] = mode
+                    marker.write_text(
+                        json.dumps(
+                            {
+                                "database": database,
+                                "runner_pid": marker_pid,
+                                "browser_partition": partition,
+                            }
+                        )
+                    )
+                    result = subprocess.run(
+                        [
+                            pnpm,
+                            "exec",
+                            "playwright",
+                            "test",
+                            "--config",
+                            "playwright.project.config.ts",
+                            "approval-routing.spec.ts",
+                            "pmo-todos.spec.ts",
+                            "--list",
+                            "--reporter=json",
+                            "--pass-with-no-tests",
+                        ],
+                        cwd=Path(__file__).parent,
+                        env=environment,
+                        capture_output=True,
+                        text=True,
+                        encoding="utf-8",
+                        timeout=60,
+                        check=False,
+                    )
+                    if expected is None:
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertIn(
+                            "exact owned database and fixture", result.stdout + result.stderr
+                        )
+                    else:
+                        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                        report = json.loads(result.stdout)
+                        self.assertEqual(report.get("errors"), [])
+                        self.assertEqual(runner.collected_tests(report["suites"]), expected)
 
     def test_partition_collection_is_reserved_for_potentially_empty_filters(self):
         for arguments, expected in [

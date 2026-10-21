@@ -9,7 +9,7 @@ from django.db.migrations.state import ModelState
 from django.db.migrations.writer import MigrationWriter
 from tests.architecture.ownership_manifest import BASELINE, OWNERSHIP
 
-# Approved project/organization-sync work authorizes these additive fields only.
+# Approved project/organization-sync/routing work authorizes these additive fields only.
 # Every frozen original field and migration still must match; unrelated changes fail.
 V1_ADDITIONS = {
     "User": {"is_integration_principal"},
@@ -97,7 +97,15 @@ V1_ADDITIONS = {
         "project",
         "purpose",
     },
-    "ApprovalTask": {"instance", "initiator", "handled_by", "round", "handled_at"},
+    "ApprovalTask": {
+        "instance",
+        "initiator",
+        "handled_by",
+        "round",
+        "handled_at",
+        "routing_version",
+        "assignment_version",
+    },
     "Customer": {"project_prefix", "requires_quotation_signing"},
     "Project": {
         "project_type",
@@ -315,6 +323,38 @@ def test_owned_model_preserves_storage_contract(old_name):
         {key: value for key, value in fields.items() if key not in additions},
     )
     assert MigrationWriter.serialize(original_fields)[0] == expected["state"]
+
+
+def test_approval_task_routing_fields_match_additive_migration_contract():
+    from importlib import import_module
+
+    from django.db import migrations, models
+
+    model = apps.get_model("approval", "ApprovalTask")
+    routing = model._meta.get_field("routing_version")
+    assert isinstance(routing, models.ForeignKey)
+    assert routing.null and routing.blank
+    assert routing.remote_field.model._meta.label_lower == "approval.projectapprovalpolicyversion"
+    assert routing.remote_field.on_delete is models.PROTECT
+    assignment = model._meta.get_field("assignment_version")
+    assert assignment.get_internal_type() == "PositiveIntegerField"
+    assert assignment.default == 0
+    assert not assignment.null
+    legacy_task = model()
+    assert legacy_task.routing_version_id is None
+    assert legacy_task.assignment_version == 0
+
+    migration = import_module("modules.approval.migrations.0005_project_routing").Migration
+    declared = {
+        operation.name: operation.field
+        for operation in migration.operations
+        if isinstance(operation, migrations.AddField) and operation.model_name == "approvaltask"
+    }
+    assert declared.keys() == {"routing_version", "assignment_version"}
+    runtime = ModelState.from_model(model).fields
+    actual_state = MigrationWriter.serialize({name: runtime[name] for name in declared})[0]
+    expected_state = MigrationWriter.serialize(declared)[0]
+    assert actual_state == expected_state
 
 
 def test_trial_result_revision_has_structured_ownership_contract():

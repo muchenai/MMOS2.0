@@ -90,6 +90,9 @@ test("PM review, failed trial retrospective, and PMO direct initiation", async (
     expect(draft.can_direct_initiate).toBe(false);
     const submitted = await write(pm, `${base}applications/${draft.id}/submit`, { version: draft.version });
     expect(submitted.status).toBe("SUBMITTED");
+    const legacyTodo = await pmo.request.get(`/api/v1/approvals/todos/${submitted.todo_id}`);
+    expect(legacyTodo.status()).toBe(200);
+    expect((await legacyTodo.json()).routing_mode).toBe("LEGACY");
     const pmPage = await pm.newPage();
     await pmPage.goto(`/applications/${draft.id}`);
     await expect(pmPage.getByRole("button", { name: "审核通过", exact: true })).toHaveCount(0);
@@ -123,7 +126,7 @@ test("PM review, failed trial retrospective, and PMO direct initiation", async (
     expect(todoId).toBeGreaterThan(0);
     const approvedEvidence = await mutationAndRefresh<
       { id: number; status: string; project_id: number },
-      { id: number; status: string; application_id: number; project_id: null; can_review: boolean; application: { id: number; status: string; project_id: number } }
+      { id: number; status: string; application_id: number; project_id: null; can_review: boolean; routing_mode: string; application: { id: number; status: string; project_id: number } }
     >(
       pmoPage, "PMO approve", `/api/v1/approvals/todos/${todoId}/review`, `/api/v1/approvals/todos/${todoId}`,
       () => approveControl.click(),
@@ -131,7 +134,7 @@ test("PM review, failed trial retrospective, and PMO direct initiation", async (
     expect(approvedEvidence.post).toMatchObject({ id: draft.id, status: "APPROVED" });
     expect(approvedEvidence.post.project_id).toBeGreaterThan(0);
     expect(approvedEvidence.refreshed).toMatchObject({
-      id: todoId, status: "APPROVED", application_id: draft.id, project_id: null, can_review: false,
+      id: todoId, status: "APPROVED", application_id: draft.id, project_id: null, can_review: false, routing_mode: "LEGACY",
       application: { id: draft.id, status: "APPROVED", project_id: approvedEvidence.post.project_id },
     });
     await expect(approveControl).toHaveCount(0);
@@ -158,7 +161,31 @@ test("PM review, failed trial retrospective, and PMO direct initiation", async (
     await pmPage.reload();
     await expect(failedRow.getByRole("button", { name: "提交失败复盘" })).toHaveCount(0);
 
-    const direct = await application(pmo, "PMO直接立项验收项目");
+    const directDraft = await application(pmo, "PMO直接立项验收项目");
+    if (!directDraft.can_direct_initiate) {
+      // Match the direct-initiation fixture's explicit prerequisites without sibling ordering.
+      const explanationPath = `/api/v1/iam/authorization/people/${identities.pmo.person_id}`;
+      const before = await (await admin.request.get(explanationPath)).json();
+      expect(before.operations).toEqual(expect.arrayContaining([
+        expect.objectContaining({ permission_code: "annotation.view_application", effective_scope: "all" }),
+        expect.objectContaining({ permission_code: "annotation.direct_create_project", effective_scope: "all" }),
+        expect.objectContaining({ permission_code: "annotation.edit_application", effective_scope: "self" }),
+      ]));
+      expect(directDraft.can_direct_initiate).toBe(false);
+      for (const code of ["annotation.assign_application_pm", "annotation.edit_application"]) {
+        const change = { kind: "exception", person_id: identities.pmo.person_id, effect: "allow",
+          reason: "隔离合成PMO待办用例独立准备指定PM和申请编辑前置授权",
+          scopes: [{ permission_code: code, scope: "all" }] };
+        const preview = await write(admin, "/api/v1/iam/authorization/preview", change);
+        await write(admin, "/api/v1/iam/authorization/save", { ...change, preview_token: preview.preview_token });
+      }
+      const after = await (await admin.request.get(explanationPath)).json();
+      expect(after.operations).toEqual(expect.arrayContaining([
+        expect.objectContaining({ permission_code: "annotation.assign_application_pm", effective_scope: "all" }),
+        expect.objectContaining({ permission_code: "annotation.edit_application", effective_scope: "all" }),
+      ]));
+    }
+    const direct = await (await pmo.request.get(`${base}applications/${directDraft.id}`)).json();
     expect(direct.can_direct_initiate).toBe(true);
     await pmoPage.goto(`/applications/${direct.id}`);
     await pmoPage.getByRole("button", { name: "确认立项", exact: true }).click();

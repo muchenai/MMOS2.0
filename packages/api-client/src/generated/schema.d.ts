@@ -2095,6 +2095,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/approvals/project-routing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project Routing List */
+        get: operations["modules_approval_api_project_routing_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/approvals/project-routing-tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Reassignable Project Tasks */
+        get: operations["modules_approval_api_reassignable_project_tasks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/approvals/project-routing/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project Routing Options */
+        get: operations["modules_approval_api_project_routing_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/approvals/project-routing/{project_type}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project Routing Detail */
+        get: operations["modules_approval_api_project_routing_detail"];
+        /** Save Project Routing */
+        put: operations["modules_approval_api_save_project_routing"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/approvals/project-routing/{project_type}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Project Routing */
+        post: operations["modules_approval_api_preview_project_routing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/approvals/todos": {
         parameters: {
             query?: never;
@@ -2140,6 +2226,40 @@ export interface paths {
         get: operations["modules_approval_api_todo_detail"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/approvals/todos/{task_id}/reassignment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Save Project Reassignment */
+        post: operations["modules_approval_api_save_project_reassignment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/approvals/todos/{task_id}/reassignment/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Project Reassignment */
+        post: operations["modules_approval_api_preview_project_reassignment"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3734,10 +3854,22 @@ export interface components {
             amendment_id?: number | null;
             /** Application Id */
             application_id: number;
+            /**
+             * Assignment Version
+             * @default 0
+             */
+            assignment_version: number;
             /** Attendance Submission Id */
             attendance_submission_id?: number | null;
+            /**
+             * Can Reassign
+             * @default false
+             */
+            can_reassign: boolean;
             /** Can Review */
             can_review: boolean;
+            /** Candidates */
+            candidates?: components["schemas"]["RoutingCandidate"][];
             /**
              * Created At
              * Format: date-time
@@ -3763,6 +3895,12 @@ export interface components {
             quote_id?: number | null;
             /** Round */
             round: number;
+            /**
+             * Routing Mode
+             * @default LEGACY
+             * @enum {string}
+             */
+            routing_mode: "LEGACY" | "CONFIGURED";
             /** Status */
             status: string;
             /** Submitted Snapshot */
@@ -3905,6 +4043,28 @@ export interface components {
              */
             actor_name: string;
             /**
+             * Assignment Version
+             * @default 0
+             */
+            assignment_version: number;
+            /**
+             * Can Reassign
+             * @default false
+             */
+            can_reassign: boolean;
+            /**
+             * Can View Parent Project
+             * @default false
+             */
+            can_view_parent_project: boolean;
+            /**
+             * Can View Project
+             * @default false
+             */
+            can_view_project: boolean;
+            /** Candidates */
+            candidates?: components["schemas"]["RoutingCandidate"][];
+            /**
              * Created At
              * Format: date-time
              */
@@ -3915,6 +4075,12 @@ export interface components {
             reviews: {
                 [key: string]: unknown;
             }[];
+            /**
+             * Routing Mode
+             * @default LEGACY
+             * @enum {string}
+             */
+            routing_mode: "LEGACY" | "CONFIGURED";
             /** Snapshot */
             snapshot: {
                 [key: string]: unknown;
@@ -3997,6 +4163,11 @@ export interface components {
         ApprovalApplicationOut: {
             /** Approval Event Id */
             approval_event_id?: string | null;
+            /**
+             * Assignment Version
+             * @default 0
+             */
+            assignment_version: number;
             /** Can Approve */
             can_approve: boolean;
             /** Can Convert To Direct */
@@ -4005,14 +4176,31 @@ export interface components {
             can_direct_initiate: boolean;
             /** Can Edit */
             can_edit: boolean;
+            /**
+             * Can Reassign
+             * @default false
+             */
+            can_reassign: boolean;
             /** Can Return */
             can_return: boolean;
             /** Can Review */
             can_review: boolean;
             /** Can Submit */
             can_submit: boolean;
+            /**
+             * Can View Parent Project
+             * @default false
+             */
+            can_view_parent_project: boolean;
+            /**
+             * Can View Project
+             * @default false
+             */
+            can_view_project: boolean;
             /** Can Withdraw */
             can_withdraw: boolean;
+            /** Candidates */
+            candidates?: components["schemas"]["RoutingCandidate"][];
             /** Confirmed Quote Id */
             confirmed_quote_id?: number | null;
             /**
@@ -4057,6 +4245,12 @@ export interface components {
             review_history: {
                 [key: string]: unknown;
             }[];
+            /**
+             * Routing Mode
+             * @default LEGACY
+             * @enum {string}
+             */
+            routing_mode: "LEGACY" | "CONFIGURED";
             /** Snapshot */
             snapshot: {
                 [key: string]: unknown;
@@ -4877,11 +5071,23 @@ export interface components {
             amendment_id?: number | null;
             /** Application Id */
             application_id: number;
+            /**
+             * Assignment Version
+             * @default 0
+             */
+            assignment_version: number;
             attendance_request: components["schemas"]["AttendanceDetail"] | null;
             /** Attendance Submission Id */
             attendance_submission_id?: number | null;
+            /**
+             * Can Reassign
+             * @default false
+             */
+            can_reassign: boolean;
             /** Can Review */
             can_review: boolean;
+            /** Candidates */
+            candidates?: components["schemas"]["RoutingCandidate"][];
             /**
              * Created At
              * Format: date-time
@@ -4907,6 +5113,12 @@ export interface components {
             quote_id?: number | null;
             /** Round */
             round: number;
+            /**
+             * Routing Mode
+             * @default LEGACY
+             * @enum {string}
+             */
+            routing_mode: "LEGACY" | "CONFIGURED";
             /** Status */
             status: string;
             /** Submitted Snapshot */
@@ -5400,7 +5612,7 @@ export interface components {
              * Scope
              * @enum {string}
              */
-            scope: "self" | "department" | "department_tree" | "departments" | "people" | "all";
+            scope: "assigned" | "self" | "department" | "department_tree" | "departments" | "people" | "all";
         };
         /** AuthorizationSource */
         AuthorizationSource: {
@@ -6751,10 +6963,22 @@ export interface components {
             amendment_id?: number | null;
             /** Application Id */
             application_id: number;
+            /**
+             * Assignment Version
+             * @default 0
+             */
+            assignment_version: number;
             /** Attendance Submission Id */
             attendance_submission_id?: number | null;
+            /**
+             * Can Reassign
+             * @default false
+             */
+            can_reassign: boolean;
             /** Can Review */
             can_review: boolean;
+            /** Candidates */
+            candidates?: components["schemas"]["RoutingCandidate"][];
             /**
              * Created At
              * Format: date-time
@@ -6781,6 +7005,12 @@ export interface components {
             quote_id?: number | null;
             /** Round */
             round: number;
+            /**
+             * Routing Mode
+             * @default LEGACY
+             * @enum {string}
+             */
+            routing_mode: "LEGACY" | "CONFIGURED";
             /** Status */
             status: string;
             /** Submitted Snapshot */
@@ -8903,10 +9133,22 @@ export interface components {
             amendment_id?: number | null;
             /** Application Id */
             application_id: number;
+            /**
+             * Assignment Version
+             * @default 0
+             */
+            assignment_version: number;
             /** Attendance Submission Id */
             attendance_submission_id?: number | null;
+            /**
+             * Can Reassign
+             * @default false
+             */
+            can_reassign: boolean;
             /** Can Review */
             can_review: boolean;
+            /** Candidates */
+            candidates?: components["schemas"]["RoutingCandidate"][];
             /**
              * Created At
              * Format: date-time
@@ -8932,6 +9174,12 @@ export interface components {
             quote_id?: number | null;
             /** Round */
             round: number;
+            /**
+             * Routing Mode
+             * @default LEGACY
+             * @enum {string}
+             */
+            routing_mode: "LEGACY" | "CONFIGURED";
             /** Status */
             status: string;
             /** Submitted Snapshot */
@@ -9415,10 +9663,22 @@ export interface components {
             amendment_id?: number | null;
             /** Application Id */
             application_id: number;
+            /**
+             * Assignment Version
+             * @default 0
+             */
+            assignment_version: number;
             /** Attendance Submission Id */
             attendance_submission_id?: number | null;
+            /**
+             * Can Reassign
+             * @default false
+             */
+            can_reassign: boolean;
             /** Can Review */
             can_review: boolean;
+            /** Candidates */
+            candidates?: components["schemas"]["RoutingCandidate"][];
             /**
              * Created At
              * Format: date-time
@@ -9445,6 +9705,12 @@ export interface components {
             quote_id?: number | null;
             /** Round */
             round: number;
+            /**
+             * Routing Mode
+             * @default LEGACY
+             * @enum {string}
+             */
+            routing_mode: "LEGACY" | "CONFIGURED";
             /** Status */
             status: string;
             /** Submitted Snapshot */
@@ -9941,6 +10207,227 @@ export interface components {
             tool_capabilities: string;
             /** Version */
             version: number;
+        };
+        /** RoutingAssignmentOut */
+        RoutingAssignmentOut: {
+            /**
+             * Assignment Version
+             * @default 0
+             */
+            assignment_version: number;
+            /**
+             * Can Reassign
+             * @default false
+             */
+            can_reassign: boolean;
+            /** Candidates */
+            candidates?: components["schemas"]["RoutingCandidate"][];
+            /**
+             * Routing Mode
+             * @default LEGACY
+             * @enum {string}
+             */
+            routing_mode: "LEGACY" | "CONFIGURED";
+        };
+        /** RoutingCandidate */
+        RoutingCandidate: {
+            /** Can Approve */
+            can_approve: boolean;
+            /** Can Return */
+            can_return: boolean;
+            /** Eligible */
+            eligible: boolean;
+            /** Exclusion Reason */
+            exclusion_reason: string;
+            /** Name */
+            name: string;
+            /** Person Id */
+            person_id: number;
+            /** Sources */
+            sources: components["schemas"]["RoutingSourceOut"][];
+            /** User Id */
+            user_id: number | null;
+        };
+        /** RoutingDepartment */
+        RoutingDepartment: {
+            /** Id */
+            id: number;
+            /**
+             * Include Descendants
+             * @default false
+             */
+            include_descendants: boolean;
+        };
+        /** RoutingHistory */
+        RoutingHistory: {
+            /** Actor Id */
+            actor_id: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Enabled */
+            enabled: boolean;
+            /** Reason */
+            reason: string;
+            /** Version */
+            version: number;
+        };
+        /** RoutingOption */
+        RoutingOption: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
+        /** RoutingOptionPage */
+        RoutingOptionPage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["RoutingOption"][];
+        };
+        /** RoutingPolicyInput */
+        RoutingPolicyInput: {
+            /** Departments */
+            departments?: components["schemas"]["RoutingDepartment"][];
+            /** Enabled */
+            enabled: boolean;
+            /** Person Ids */
+            person_ids?: number[];
+            /** Reason */
+            reason: string;
+            /** Version */
+            version: number;
+        };
+        /** RoutingPolicyOut */
+        RoutingPolicyOut: {
+            /** Candidates */
+            candidates: components["schemas"]["RoutingCandidate"][];
+            /** Configured */
+            configured: boolean;
+            /** Department Labels */
+            department_labels?: components["schemas"]["RoutingOption"][];
+            /** Departments */
+            departments: components["schemas"]["RoutingDepartment"][];
+            /** Enabled */
+            enabled: boolean;
+            /** History */
+            history: components["schemas"]["RoutingHistory"][];
+            /** Person Ids */
+            person_ids: number[];
+            /**
+             * Project Type
+             * @enum {string}
+             */
+            project_type: "ORDINARY" | "SUBPROJECT";
+            /** Version */
+            version: number;
+        };
+        /** RoutingPolicyPage */
+        RoutingPolicyPage: {
+            /** Items */
+            items: components["schemas"]["RoutingPolicyOut"][];
+        };
+        /** RoutingPolicySave */
+        RoutingPolicySave: {
+            /** Departments */
+            departments?: components["schemas"]["RoutingDepartment"][];
+            /** Enabled */
+            enabled: boolean;
+            /** Person Ids */
+            person_ids?: number[];
+            /** Preview Token */
+            preview_token: string;
+            /** Reason */
+            reason: string;
+            /** Version */
+            version: number;
+        };
+        /** RoutingPreview */
+        RoutingPreview: {
+            /** Candidates */
+            candidates: components["schemas"]["RoutingCandidate"][];
+            /** Preview Token */
+            preview_token: string;
+        };
+        /** RoutingReassignmentSave */
+        RoutingReassignmentSave: {
+            /** Departments */
+            departments?: components["schemas"]["RoutingDepartment"][];
+            /** Person Ids */
+            person_ids?: number[];
+            /** Preview Token */
+            preview_token: string;
+            /** Reason */
+            reason: string;
+            /** Version */
+            version: number;
+        };
+        /** RoutingSourceOut */
+        RoutingSourceOut: {
+            /** Id */
+            id: number;
+            /**
+             * Include Descendants
+             * @default false
+             */
+            include_descendants: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "person" | "department";
+            /** Name */
+            name: string;
+        };
+        /** RoutingSources */
+        RoutingSources: {
+            /** Departments */
+            departments?: components["schemas"]["RoutingDepartment"][];
+            /** Person Ids */
+            person_ids?: number[];
+            /** Reason */
+            reason: string;
+            /** Version */
+            version: number;
+        };
+        /** RoutingTaskOut */
+        RoutingTaskOut: {
+            /** Application Id */
+            application_id: number;
+            /**
+             * Assignment Version
+             * @default 0
+             */
+            assignment_version: number;
+            /**
+             * Can Reassign
+             * @default false
+             */
+            can_reassign: boolean;
+            /** Candidates */
+            candidates?: components["schemas"]["RoutingCandidate"][];
+            /** Id */
+            id: number;
+            /** Initiator Id */
+            initiator_id: number;
+            /**
+             * Routing Mode
+             * @default LEGACY
+             * @enum {string}
+             */
+            routing_mode: "LEGACY" | "CONFIGURED";
+            /** Title */
+            title: string;
+        };
+        /** RoutingTaskPage */
+        RoutingTaskPage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["RoutingTaskOut"][];
         };
         /** SecondmentRequestInput */
         SecondmentRequestInput: {
@@ -10659,13 +11146,25 @@ export interface components {
             acceptance_id?: number | null;
             /** Amendment Id */
             amendment_id?: number | null;
-            application: components["schemas"]["ApprovalApplicationOut"];
+            application: components["schemas"]["ApprovalApplicationOut"] | null;
             /** Application Id */
             application_id: number;
+            /**
+             * Assignment Version
+             * @default 0
+             */
+            assignment_version: number;
             /** Attendance Submission Id */
             attendance_submission_id?: number | null;
+            /**
+             * Can Reassign
+             * @default false
+             */
+            can_reassign: boolean;
             /** Can Review */
             can_review: boolean;
+            /** Candidates */
+            candidates?: components["schemas"]["RoutingCandidate"][];
             /**
              * Created At
              * Format: date-time
@@ -10689,8 +11188,16 @@ export interface components {
             project_id?: number | null;
             /** Quote Id */
             quote_id?: number | null;
+            /** Review History */
+            review_history?: components["schemas"]["TodoReviewRecord"][];
             /** Round */
             round: number;
+            /**
+             * Routing Mode
+             * @default LEGACY
+             * @enum {string}
+             */
+            routing_mode: "LEGACY" | "CONFIGURED";
             /** Status */
             status: string;
             /** Submitted Snapshot */
@@ -10710,10 +11217,22 @@ export interface components {
             amendment_id?: number | null;
             /** Application Id */
             application_id: number;
+            /**
+             * Assignment Version
+             * @default 0
+             */
+            assignment_version: number;
             /** Attendance Submission Id */
             attendance_submission_id?: number | null;
+            /**
+             * Can Reassign
+             * @default false
+             */
+            can_reassign: boolean;
             /** Can Review */
             can_review: boolean;
+            /** Candidates */
+            candidates?: components["schemas"]["RoutingCandidate"][];
             /**
              * Created At
              * Format: date-time
@@ -10739,6 +11258,12 @@ export interface components {
             quote_id?: number | null;
             /** Round */
             round: number;
+            /**
+             * Routing Mode
+             * @default LEGACY
+             * @enum {string}
+             */
+            routing_mode: "LEGACY" | "CONFIGURED";
             /** Status */
             status: string;
             /** Title */
@@ -10783,6 +11308,24 @@ export interface components {
             signing_file_id?: number | null;
             /** Version */
             version: number;
+        };
+        /** TodoReviewRecord */
+        TodoReviewRecord: {
+            /** Decided At */
+            decided_at: string | null;
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "APPROVED" | "RETURNED";
+            /** Reason */
+            reason: string;
+            /** Reviewer Id */
+            reviewer_id: number | null;
+            /** Reviewer Name */
+            reviewer_name: string;
+            /** Round */
+            round: number;
         };
         /** TrialCorrection */
         TrialCorrection: {
@@ -20812,6 +21355,418 @@ export interface operations {
             };
         };
     };
+    modules_approval_api_project_routing_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutingPolicyPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_approval_api_reassignable_project_tasks: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutingTaskPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_approval_api_project_routing_options: {
+        parameters: {
+            query?: {
+                kind?: "person" | "department";
+                search?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutingOptionPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_approval_api_project_routing_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_type: "ORDINARY" | "SUBPROJECT";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutingPolicyOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_approval_api_save_project_routing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_type: "ORDINARY" | "SUBPROJECT";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoutingPolicySave"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutingPolicyOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_approval_api_preview_project_routing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_type: "ORDINARY" | "SUBPROJECT";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoutingPolicyInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutingPreview"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_approval_api_todos: {
         parameters: {
             query?: {
@@ -20964,6 +21919,148 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TodoDetail"] | components["schemas"]["QuotationTodoDetail"] | components["schemas"]["AcceptanceTodoDetail"] | components["schemas"]["OutputBackfillTodoDetail"] | components["schemas"]["AttendanceTodoDetail"] | components["schemas"]["QuotationAmendmentTodoDetail"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_approval_api_save_project_reassignment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoutingReassignmentSave"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutingAssignmentOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_approval_api_preview_project_reassignment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoutingSources"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutingPreview"];
                 };
             };
             /** @description Unauthorized */

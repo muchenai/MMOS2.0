@@ -133,7 +133,13 @@ QUOTATION_AMENDMENT_SCOPES = {
 EXPECTED_BUSINESS_CODES = (
     BASE_BUSINESS_CODES
     | QUOTATION_AMENDMENT_SCOPES.keys()
-    | {"annotation.assign_application_pm", "integration.configure_hr_approvals"}
+    | {
+        "annotation.assign_application_pm",
+        "integration.configure_hr_approvals",
+        "annotation.bypass_quotation_review",
+        "approval.configure_project_approval",
+        "approval.reassign_project_approval",
+    }
 )
 
 # Literal specification table, independent of the registry implementation.
@@ -252,10 +258,13 @@ def test_catalog_extends_43_operations_without_automatic_grants():
     assert set(BUSINESS_CATALOG) - BASE_BUSINESS_CODES == set(QUOTATION_AMENDMENT_SCOPES) | {
         "annotation.assign_application_pm",
         "integration.configure_hr_approvals",
+        "annotation.bypass_quotation_review",
+        "approval.configure_project_approval",
+        "approval.reassign_project_approval",
     }
-    assert len(BUSINESS_CATALOG) == 115
+    assert len(BUSINESS_CATALOG) == 118
     # 审批只读查询也已接入；回写与重试仍 pending，接入不代表自动授权。
-    assert sum(item.integration_status == "integrated" for item in BUSINESS_CATALOG.values()) == 113
+    assert sum(item.integration_status == "integrated" for item in BUSINESS_CATALOG.values()) == 116
     assert BUSINESS_CATALOG["integration.configure_hr_approvals"].supported_scopes == ("all",)
     child = BUSINESS_CATALOG["annotation.create_subproject"]
     assert (child.object, child.action, child.supported_scopes) == (

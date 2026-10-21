@@ -159,8 +159,8 @@ it("marks deprecated catalog actions read-only and shows actual integration", as
   expect(screen.getByText("已接入")).toBeInTheDocument();
 });
 it("allows return-only reviewers to return without approving", async () => {
-  const task: Schema["TodoDetail"] = { id: 1, application_id: 1, title: "待审核", type: "PROJECT_INITIATION", customer_name: "客户", initiator_id: 2, round: 1, status: "PENDING", initiator_name: "PM", initiator_department_name: "部门", created_at: "2026-09-30T00:00:00Z", handled_at: null,
-    can_review: true, submitted_snapshot: {}, application: { ...applicationFixture, can_approve: false, can_return: true } };
+  const task: Schema["TodoDetail"] = { routing_mode: "LEGACY", assignment_version: 0, can_reassign: false, id: 1, application_id: 1, title: "待审核", type: "PROJECT_INITIATION", customer_name: "客户", initiator_id: 2, round: 1, status: "PENDING", initiator_name: "PM", initiator_department_name: "部门", created_at: "2026-09-30T00:00:00Z", handled_at: null,
+    can_review: true, submitted_snapshot: {}, application: { ...applicationFixture, routing_mode: "LEGACY", assignment_version: 0, can_reassign: false, can_view_project: false, can_view_parent_project: false, can_approve: false, can_return: true } };
   get.mockResolvedValue(ok(task));
   mount(<TodoPage path="/todos/1" navigate={vi.fn()} />);
   expect(await screen.findByRole("button", { name: "退回申请" })).toBeInTheDocument();
@@ -206,8 +206,8 @@ it("does not expose claim, submit or withdraw for application viewers", async ()
   for (const name of ["提交审核", "撤回申请", "强制撤回申请", "确认立项", "保存草稿"]) expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
 });
 it("lets a submit-only application user submit the saved snapshot without editing", async () => {
-  get.mockResolvedValue(ok({ ...applicationFixture, can_submit: true }));
-  post.mockResolvedValue(ok({ ...applicationFixture, status: "SUBMITTED" }));
+  get.mockResolvedValue(ok({ ...applicationFixture, routing_mode: "LEGACY", assignment_version: 0, can_reassign: false, can_view_project: false, can_view_parent_project: false, can_submit: true }));
+  post.mockResolvedValue(ok({ ...applicationFixture, routing_mode: "LEGACY", assignment_version: 0, can_reassign: false, can_view_project: false, can_view_parent_project: false, status: "SUBMITTED" }));
   mount(<ApplicationDetail id={1} navigate={vi.fn()} />);
   fireEvent.click(await screen.findByRole("button", { name: "提交审核" }));
   await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/annotation-projects/applications/{application_id}/submit", { params: { path: { application_id: 1 } }, body: { version: 1 } }));

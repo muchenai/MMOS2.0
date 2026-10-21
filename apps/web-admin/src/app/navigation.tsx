@@ -46,7 +46,7 @@ export function buildNavigation({
       label: "项目管理",
       children: management,
     });
-  if (capabilities.operations?.['integration.configure_project_groups'] === true) {
+  if (['integration.configure_project_groups', 'approval.configure_project_approval', 'approval.reassign_project_approval'].some(code => capabilities.operations?.[code] === true)) {
     projectItems.push({ key: '/project-group-settings', label: '项目配置' });
   }
 
