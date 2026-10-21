@@ -59,7 +59,11 @@ def grant(user, person, code, scope="all"):
 
 
 @pytest.fixture(params=["LEGACY", "GRANULAR"])
-def case(settings, request):
+def case(settings, request, monkeypatch):
+    # Freeze before creating dated employment/session fixtures. Moving the clock
+    # backwards only in the test would make today's assignments not yet effective.
+    # UTC is still October 19; the business day in Shanghai is October 20.
+    monkeypatch.setattr(timezone, "now", lambda: datetime(2026, 10, 19, 16, 30, tzinfo=UTC))
     BusinessPermissionCutover.objects.update_or_create(pk=1, defaults={"mode": request.param})
     # Bootstrap the future operation for behavior RED; registration has its own test.
     Permission.objects.get_or_create(
@@ -194,8 +198,6 @@ def test_new_application_defaults_to_local_today_and_preserves_saved_date(
         session.save()
     f.requirement.resource_start_date = resource_start
     f.requirement.save(update_fields=["resource_start_date"])
-    # UTC is still October 19; the business day in Shanghai is October 20.
-    monkeypatch.setattr(timezone, "now", lambda: datetime(2026, 10, 19, 16, 30, tzinfo=UTC))
     if entry == "PMO":
         client, path, payload = f.pmo.client, "applications/pmo", f.payload
     else:
