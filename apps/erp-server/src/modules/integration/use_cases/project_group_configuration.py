@@ -71,6 +71,16 @@ def valid_person(person, company_id):
 
 
 def configuration_result(sync, config=None):
+    people = (
+        [{"id": p.pk, "label": f"{p.name} · {p.employee_no}"} for p in config.people.order_by("pk")]
+        if config
+        else []
+    )
+    departments = (
+        [{"id": d.pk, "label": d.organization_name} for d in config.departments.order_by("pk")]
+        if config
+        else []
+    )
     return {
         "sync_config_id": sync.pk,
         "company_id": sync.company_id,
@@ -79,12 +89,10 @@ def configuration_result(sync, config=None):
         "tenant_name": sync.tenant.name,
         "enabled": config.enabled if config else False,
         "version": config.version if config else 0,
-        "ceo_person_id": config.ceo_person_id if config else None,
-        "ceo_label": config.ceo_person.name if config and config.ceo_person_id else "",
-        "pmo_department_id": config.pmo_department_id if config else None,
-        "pmo_department_label": config.pmo_department.organization_name
-        if config and config.pmo_department_id
-        else "",
+        "person_ids": [p["id"] for p in people],
+        "department_ids": [d["id"] for d in departments],
+        "people": people,
+        "departments": departments,
         "execution_enabled": settings.FEISHU_PROJECT_GROUPS_ENABLED,
     }
 
@@ -99,7 +107,7 @@ def project_group_configurations(actor):
             continue
         config = (
             ProjectGroupConfiguration.objects.filter(sync_config=sync)
-            .select_related("ceo_person", "pmo_department")
+            .prefetch_related("people", "departments")
             .first()
         )
         rows.append(configuration_result(sync, config))
@@ -139,18 +147,20 @@ def update_project_group_configuration(actor, sync_config_id, data):
         if prior.fingerprint != digest:
             raise HttpError(409, "幂等键已用于不同配置")
         return prior.result
-    config, _ = ProjectGroupConfiguration.objects.get_or_create(sync_config=sync)
+    config, _ = ProjectGroupConfiguration.objects.select_for_update().get_or_create(
+        sync_config=sync
+    )
     if config.version != payload["version"]:
         raise HttpError(409, "配置已更新，请刷新后重试")
-    ceo, department = payload["ceo_person_id"], payload["pmo_department_id"]
-    if ceo is not None and not valid_person(hr.group_people([ceo]).get(ceo), sync.company_id):
-        raise HttpError(422, "CEO须为本公司有效内部人员")
-    if department is not None and not organization.group_department_valid(
-        sync.company_id, department
+    person_ids, department_ids = payload["person_ids"], payload["department_ids"]
+    people = hr.group_people(person_ids)
+    if any(not valid_person(people.get(person_id), sync.company_id) for person_id in person_ids):
+        raise HttpError(422, "所选人员须为本公司有效内部人员")
+    if any(
+        not organization.group_department_valid(sync.company_id, department_id)
+        for department_id in department_ids
     ):
-        raise HttpError(422, "PMO须为本公司有效部门")
-    if payload["enabled"] and (not ceo or not department):
-        raise HttpError(422, "启用前须选择CEO和PMO部门")
+        raise HttpError(422, "所选部门须为本公司有效部门")
     if (
         payload["enabled"]
         and ProjectGroupConfiguration.objects.filter(
@@ -163,14 +173,12 @@ def update_project_group_configuration(actor, sync_config_id, data):
     before = {
         "enabled": config.enabled,
         "version": config.version,
-        "ceo_person_id": config.ceo_person_id,
-        "pmo_department_id": config.pmo_department_id,
+        "person_ids": list(config.people.order_by("pk").values_list("pk", flat=True)),
+        "department_ids": list(config.departments.order_by("pk").values_list("pk", flat=True)),
     }
-    config.enabled, config.ceo_person_id, config.pmo_department_id = (
-        payload["enabled"],
-        ceo,
-        department,
-    )
+    config.enabled = payload["enabled"]
+    config.people.set(person_ids)
+    config.departments.set(department_ids)
     config.version += 1
     config.save()
     result = configuration_result(sync, config)
@@ -187,11 +195,12 @@ def update_project_group_configuration(actor, sync_config_id, data):
         object_type="project_group_configuration",
         object_id=config.pk,
         before=before,
-        after={k: result[k] for k in ("enabled", "version", "ceo_person_id", "pmo_department_id")},
+        after={k: result[k] for k in ("enabled", "version", "person_ids", "department_ids")},
     )
     return result
 
 
+@transaction.atomic
 def capture_project_group_audience(
     *, actor, pm_id, roles, customer_name, project_name, main_project_name=""
 ):
@@ -220,21 +229,30 @@ def capture_project_group_audience(
                 enabled=True,
                 sync_config__company_id=company_id,
                 sync_config__app_id=business_app("project").app_id,
-            ).select_related("sync_config__tenant")
+            )
+            .select_related("sync_config__tenant")
+            .select_for_update(of=("self",))
         )
         if len(configs) != 1:
             raise ValueError("configuration_missing" if not configs else "configuration_ambiguous")
         config = configs[0]
         sync = config.sync_config
         trusted_sync(sync)
-        if (
-            not organization.group_department_valid(company_id, config.pmo_department_id)
-            or not config.ceo_person_id
+        person_ids = list(config.people.order_by("pk").values_list("pk", flat=True))
+        department_ids = list(config.departments.order_by("pk").values_list("pk", flat=True))
+        if any(
+            not organization.group_department_valid(company_id, department_id)
+            for department_id in department_ids
         ):
             raise ValueError("configuration_invalid")
-        selected["ceo"] = config.ceo_person_id
-        staff = hr.group_department_staff(company_id, config.pmo_department_id)
-        ids = sorted(set([*selected.values(), *staff]))
+        staff = sorted(
+            {
+                person_id
+                for department_id in department_ids
+                for person_id in hr.group_department_staff(company_id, department_id)
+            }
+        )
+        ids = sorted(set([*selected.values(), *person_ids, *staff]))
         snapshot.update(
             config_id=config.pk,
             config_version=config.version,
@@ -244,8 +262,9 @@ def capture_project_group_audience(
             tenant_id=sync.tenant_id,
             tenant_key=sync.tenant.tenant_key,
             roles=selected,
-            pmo_department_id=config.pmo_department_id,
-            pmo_person_ids=staff,
+            person_ids=person_ids,
+            department_ids=department_ids,
+            department_person_ids=staff,
         )
         people = hr.group_people(ids)
         mappings = {

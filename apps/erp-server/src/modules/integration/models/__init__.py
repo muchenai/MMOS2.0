@@ -51,9 +51,14 @@ __all__ = [
 from .project_groups import (
     ProjectGroupConfiguration,
     ProjectGroupConfigurationCommand,
+    ProjectGroupDepartment,
+    ProjectGroupPerson,
     ProjectGroupRequest,
 )
 
 __all__ += ["ProjectGroupConfiguration", "ProjectGroupConfigurationCommand", "ProjectGroupRequest"]
 
 __all__ += ["ApprovalExecutionPolicy", "ApprovalExecutionJob", "ApprovalExecutionCommand"]
+
+
+__all__ += ["ProjectGroupDepartment", "ProjectGroupPerson"]
