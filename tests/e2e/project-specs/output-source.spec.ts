@@ -30,7 +30,7 @@ async function grant(admin: BrowserContext, person: number, codes: string[], sco
   await configure({ kind: "binding", role_id: role.id, target_type: "person", person_id: person, is_active: true, scopes: codes.map(permission_code => ({ permission_code, scope })), reason: "隔离产出数据范围" });
 }
 
-test("PA configures a scoped output file; read-only access and failed replacement preserve configuration", async ({ browser }) => {
+test("PA confirms output field aliases; read-only access and failed replacement preserve configuration", async ({ browser }) => {
   test.setTimeout(120_000);
   const admin = await session(browser, "permission_admin");
   const pa = await session(browser, "output_pa");
@@ -60,21 +60,36 @@ test("PA configures a scoped output file; read-only access and failed replacemen
     await modal.getByLabel("来源类型", { exact: true }).click();
     await page.locator(".ant-select-dropdown:visible").getByText("文件上传", { exact: true }).click();
     const upload = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === "/api/v1/integrations/files");
-    await modal.getByLabel("上传产出文件", { exact: true }).setInputFiles({ name: "产出接入.csv", mimeType: "text/csv", buffer: Buffer.from("工号,日期,姓名,产出量\n001,2026-10-14,合成人员,10\n", "utf8") });
+    await modal.getByLabel("上传产出文件", { exact: true }).setInputFiles({ name: "产出接入.csv", mimeType: "text/csv", buffer: Buffer.from("工号,日期,姓名,实际产量,备注\n001,2026-10-14,合成人员,10,忽略说明\n", "utf8") });
     expect((await upload).status()).toBe(200);
     await expect(modal.getByText("产出接入.csv", { exact: true })).toBeVisible();
+    await modal.getByRole("button", { name: "预览字段", exact: true }).click();
+    await expect(modal.getByText("跳过列：实际产量、备注", { exact: true })).toBeVisible();
+    await expect(modal.getByLabel("确认使用以上字段映射", { exact: true })).toHaveCount(0);
+    await modal.getByRole("button", { name: "采用建议映射", exact: true }).click();
+    await expect(modal.getByText("已匹配列：工号、日期、姓名、产出量", { exact: true })).toBeVisible();
+    await expect(modal.getByText("跳过列：备注", { exact: true })).toBeVisible();
+    await expect(modal.getByLabel("确认使用以上字段映射", { exact: true })).not.toBeChecked();
     await modal.getByRole("button", { name: "保存产出配置", exact: true }).click();
+    await expect(modal.getByText("请确认使用以上字段映射", { exact: true })).toBeVisible();
+    const notSaved = await (await pm.request.get(`${base}projects/${project.id}/output-config`)).json();
+    expect(notSaved).toMatchObject({ status: "UNCONFIGURED", version: 0, field_mapping: {} });
+    await modal.getByLabel("确认使用以上字段映射", { exact: true }).check({ timeout: 15_000 });
+    await expect(modal.getByLabel("确认使用以上字段映射", { exact: true })).toBeChecked();
+    const saveButton = modal.getByRole("button", { name: /保存产出配置/ });
+    await expect(saveButton).not.toHaveClass(/ant-btn-loading/);
+    await saveButton.click({ timeout: 15_000 });
     await expect(modal).toHaveCount(0);
     await expect(row.getByText("已校验", { exact: true })).toBeVisible();
     const configured = await (await pm.request.get(`${base}projects/${project.id}/output-config`)).json();
-    expect(configured).toMatchObject({ kind: "FILE", status: "CONFIGURED", sync_ready: true, version: 1 });
-    expect(configured.present_columns).toEqual(["工号", "日期", "姓名", "产出量"]);
+    expect(configured).toMatchObject({ kind: "FILE", status: "CONFIGURED", sync_ready: true, version: 1, field_mapping: { 产出量: "实际产量" } });
+    expect(configured.present_columns).toEqual(["工号", "日期", "姓名", "实际产量", "备注"]);
     expect(configured.missing_columns).toContain("有效产出量");
     const csrf = (await pa.cookies()).find(cookie => cookie.name === "erp_csrftoken")!;
     const rejected = await pa.request.put(`${base}projects/${project.id}/output-config`, { data: { version: configured.version, kind: "FILE", file_id: 999999 }, headers: { "X-CSRFToken": csrf.value, Origin: origin } });
     expect(rejected.status()).toBe(422);
     const unchanged = await (await pa.request.get(`${base}projects/${project.id}/output-config`)).json();
-    expect(unchanged).toMatchObject({ version: configured.version, file_id: configured.file_id, logical_source_id: configured.logical_source_id });
+    expect(unchanged).toMatchObject({ version: configured.version, file_id: configured.file_id, logical_source_id: configured.logical_source_id, field_mapping: { 产出量: "实际产量" } });
     await row.getByRole("button", { name: "配置来源", exact: true }).click();
     await expect(modal.getByText("来源已保存，部分字段缺失", { exact: true })).toBeVisible();
     const captures = resolve("../../.data/output-source-ui");
@@ -99,6 +114,6 @@ test("PA configures a scoped output file; read-only access and failed replacemen
     const denied = await reader.request.put(`${base}projects/${project.id}/output-config`, { data: { version: configured.version, table_url: "" }, headers: { "X-CSRFToken": readerCsrf.value, Origin: origin } });
     expect(denied.status()).toBe(403);
   } finally {
-    await Promise.all([admin, pa, pm, other, reader].map(context => context.close()));
+    await Promise.allSettled([admin, pa, pm, other, reader].map(context => context.close()));
   }
 });

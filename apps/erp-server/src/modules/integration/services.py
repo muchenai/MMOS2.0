@@ -145,6 +145,14 @@ from .use_cases.project_tables import (
     verify_project_table_records,
 )
 
+
+def is_project_table_formula(value):
+    """Identify formula text consistently for adapter and business validation."""
+    from .use_cases.project_tables import _formula_text
+
+    return _formula_text(value)
+
+
 __all__ += [
     "ProjectTableSourceError",
     "OUTPUT_COLUMNS",
@@ -155,6 +163,7 @@ __all__ += [
     "verify_project_table_records",
     "resolve_project_table_source",
     "read_project_table_source",
+    "is_project_table_formula",
     "inspect_project_output_file",
 ]
 

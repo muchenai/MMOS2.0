@@ -40,7 +40,16 @@ def template():
     ]
 
 
-def install_sheet(monkeypatch, values, *, count=None, columns=11, revision="802", mutate=None):
+def install_sheet(
+    monkeypatch,
+    values,
+    *,
+    count=None,
+    columns=11,
+    revision="802",
+    mutate=None,
+    render_options=("ToString",),
+):
     calls = []
     query_count = 0
 
@@ -57,7 +66,7 @@ def install_sheet(monkeypatch, values, *, count=None, columns=11, revision="802"
                 mutate("metadata", query_count, result)
             return result
         span = unquote(path.rsplit("/", 1)[1])
-        assert params == {"valueRenderOption": "ToString"}
+        assert params["valueRenderOption"] in render_options
         assert span.startswith("sheet!")
         calls.append(span)
         first, last = span.split("!")[1].split(":")
@@ -254,7 +263,11 @@ def test_digest_is_stable_and_changes_with_content_or_row_position(monkeypatch):
 
 def test_output_profile_stays_literal_and_does_not_require_attendance_evidence(monkeypatch):
     install_sheet(
-        monkeypatch, [["工号*", "日期\n"], ["SYN001", "2026-09-01"]], columns=2, revision=None
+        monkeypatch,
+        [["工号*", "日期\n"], ["SYN001", "2026-09-01"]],
+        columns=2,
+        revision=None,
+        render_options=("Formula", "UnformattedValue"),
     )
     result = services.read_project_table_source(ProjectTableLocator("SHEETS", "doc", "sheet"))
     assert result.headers == ("工号*", "日期")

@@ -282,3 +282,39 @@ it("refreshes a conflicted version while preserving the entered replacement sour
     ),
   );
 });
+
+it("shows skipped columns and adopts suggestions only on request with confirmation", async () => {
+  save.mockResolvedValue({});
+  preview.mockResolvedValue({
+    actual_columns: ["日期", "实际产量", "子项目", "备注"],
+    canonical_columns: ["日期", "产出量", "子项目标识", "子项目名称"],
+    mapped_columns: ["日期"],
+    missing_columns: ["产出量", "子项目标识", "子项目名称"],
+    field_mapping: {},
+    suggested_mapping: { 产出量: "实际产量" },
+  });
+  render(
+    <AppProviders>
+      <OutputSourceForm
+        config={{ ...config, table_url: "https://company.feishu.cn/sheets/doc?sheet=s1" }}
+        onSaved={vi.fn()}
+        onDenied={vi.fn()}
+      />
+    </AppProviders>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "预览字段" }));
+  expect(await screen.findByText("跳过列：实际产量、子项目、备注")).toBeVisible();
+  expect(screen.queryByLabelText("确认使用以上字段映射")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "采用建议映射" }));
+  expect(screen.getByText("跳过列：子项目、备注")).toBeVisible();
+  expect(screen.getByText("已匹配列：日期、产出量")).toBeVisible();
+  expect(screen.getByLabelText("确认使用以上字段映射")).not.toBeChecked();
+  fireEvent.click(screen.getByRole("button", { name: /保存产出配置/ }));
+  await screen.findByText("请确认使用以上字段映射");
+  expect(save).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByLabelText("确认使用以上字段映射"));
+  fireEvent.click(screen.getByRole("button", { name: /保存产出配置/ }));
+  await waitFor(() => expect(save).toHaveBeenCalledWith(12, expect.objectContaining({
+    field_mapping: { 产出量: "实际产量" }, mapping_confirmed: true,
+  })));
+});
