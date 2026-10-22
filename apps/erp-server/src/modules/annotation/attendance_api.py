@@ -3,6 +3,14 @@ from ninja import Router
 from erp_server.business import ERRORS
 
 from . import services
+from .attendance_batch_schemas import (
+    AttendanceBatchConfirmInput,
+    AttendanceBatchInput,
+    AttendanceBatchOut,
+    AttendanceBatchPage,
+    AttendanceBatchPreviewInput,
+    AttendanceBatchRowPage,
+)
 from .attendance_schemas import (
     AttendanceCapabilities,
     AttendanceDetail,
@@ -19,6 +27,52 @@ from .attendance_schemas import (
 )
 
 router = Router(tags=["monthly-attendance"])
+
+
+@router.post("/attendance/batches", response={200: AttendanceBatchOut, **ERRORS})
+def create_attendance_batch(request, payload: AttendanceBatchInput):
+    return services.create_attendance_batch(request.auth, payload.model_dump())
+
+
+@router.get("/attendance/batches", response={200: AttendanceBatchPage, **ERRORS})
+def list_attendance_batches(request, offset: int = 0, limit: int = 20):
+    return services.list_attendance_batches(request.auth, dict(offset=offset, limit=limit))
+
+
+@router.get("/attendance/batches/{batch_id}", response={200: AttendanceBatchOut, **ERRORS})
+def attendance_batch_detail(request, batch_id: int):
+    return services.attendance_batch_detail(request.auth, batch_id)
+
+
+@router.get("/attendance/batches/{batch_id}/rows", response={200: AttendanceBatchRowPage, **ERRORS})
+def attendance_batch_rows(
+    request,
+    batch_id: int,
+    project_id: int | None = None,
+    offset: int = 0,
+    limit: int = 20,
+    errors_only: bool = False,
+):
+    return services.attendance_batch_rows(
+        request.auth,
+        batch_id,
+        dict(
+            project_id=project_id,
+            offset=offset,
+            limit=limit,
+            errors_only=errors_only,
+        ),
+    )
+
+
+@router.post("/attendance/batches/{batch_id}/preview", response={200: AttendanceBatchOut, **ERRORS})
+def preview_attendance_batch(request, batch_id: int, payload: AttendanceBatchPreviewInput):
+    return services.preview_attendance_batch(request.auth, batch_id, payload.model_dump())
+
+
+@router.post("/attendance/batches/{batch_id}/confirm", response={200: AttendanceBatchOut, **ERRORS})
+def confirm_attendance_batch(request, batch_id: int, payload: AttendanceBatchConfirmInput):
+    return services.confirm_attendance_batch(request.auth, batch_id, payload.model_dump())
 
 
 @router.get("/attendance/capabilities", response={200: AttendanceCapabilities, **ERRORS})

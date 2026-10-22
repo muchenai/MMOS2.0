@@ -2,6 +2,12 @@ from django.db import models
 
 
 class MonthlyAttendanceSubmission(models.Model):
+    batch = models.ForeignKey(
+        "annotation.AttendanceBatch",
+        null=True,
+        on_delete=models.PROTECT,
+        related_name="submissions",
+    )
     project = models.ForeignKey("annotation.Project", on_delete=models.PROTECT)
     month = models.DateField()
     actor = models.ForeignKey("iam.User", on_delete=models.PROTECT)

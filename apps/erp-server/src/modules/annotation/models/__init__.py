@@ -6,6 +6,7 @@ from .acceptance import (
     AcceptanceNumberSequence,
     AcceptanceStatus,
 )
+from .attendance_batch import AttendanceBatch, AttendanceBatchRow
 from .billing_requests import AcceptanceBillingRequest
 from .execution import (
     ExternalWorkSubject,
@@ -81,6 +82,8 @@ from .trial_resources import (
 from .trials import ProjectTrial, ProjectTrialResultRevision, TrialResult, TrialStatus
 
 __all__ = [
+    "AttendanceBatch",
+    "AttendanceBatchRow",
     "SubprojectApprovalEvent",
     "SubprojectCommand",
     "AcceptanceBillingRequest",

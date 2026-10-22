@@ -467,6 +467,12 @@ def test_upgrade_preserves_permissions_and_pairs_legacy_pending_task(attendance_
             ).count()
             == 1
         )
-        assert models.MonthlyAttendanceSubmission.objects.get(pk=submission.pk).version == 1
+        upgraded = MigrationExecutor(connection).loader.project_state([new]).apps
+        assert (
+            upgraded.get_model("annotation", "MonthlyAttendanceSubmission")
+            .objects.get(pk=submission.pk)
+            .version
+            == 1
+        )
     finally:
         MigrationExecutor(connection).migrate(leaves)

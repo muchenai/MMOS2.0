@@ -398,6 +398,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/attendance/batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Attendance Batches */
+        get: operations["modules_annotation_attendance_api_list_attendance_batches"];
+        put?: never;
+        /** Create Attendance Batch */
+        post: operations["modules_annotation_attendance_api_create_attendance_batch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/attendance/batches/{batch_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Attendance Batch Detail */
+        get: operations["modules_annotation_attendance_api_attendance_batch_detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/attendance/batches/{batch_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm Attendance Batch */
+        post: operations["modules_annotation_attendance_api_confirm_attendance_batch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/attendance/batches/{batch_id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Attendance Batch */
+        post: operations["modules_annotation_attendance_api_preview_attendance_batch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/attendance/batches/{batch_id}/rows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Attendance Batch Rows */
+        get: operations["modules_annotation_attendance_api_attendance_batch_rows"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/attendance/capabilities": {
         parameters: {
             query?: never;
@@ -4709,6 +4795,189 @@ export interface components {
             service: string;
             /** Status */
             status: string;
+        };
+        /** AttendanceBatchConfirmInput */
+        AttendanceBatchConfirmInput: {
+            /** Confirmed Name Project Ids */
+            confirmed_name_project_ids?: number[];
+            /**
+             * Exclude Errors
+             * @default false
+             */
+            exclude_errors: boolean;
+            /**
+             * Idempotency Key
+             * Format: uuid
+             */
+            idempotency_key: string;
+            /** Role Choices */
+            role_choices?: {
+                [key: string]: string;
+            };
+            /** Version */
+            version: number;
+        };
+        /** AttendanceBatchInput */
+        AttendanceBatchInput: {
+            /**
+             * Idempotency Key
+             * Format: uuid
+             */
+            idempotency_key: string;
+            /** Month */
+            month: string;
+            /** Source Url */
+            source_url: string;
+        };
+        /** AttendanceBatchOut */
+        AttendanceBatchOut: {
+            /** Can Confirm */
+            can_confirm: boolean;
+            /** Confirmed At */
+            confirmed_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Error Code */
+            error_code: string;
+            /** Error Count */
+            error_count: number;
+            /** Id */
+            id: number;
+            /** Missing Columns */
+            missing_columns: string[];
+            /** Month */
+            month: string;
+            /** Person Count */
+            person_count: number;
+            /** Projects */
+            projects: components["schemas"]["AttendanceBatchProjectOut"][];
+            /** Read Status */
+            read_status: string;
+            /** Row Count */
+            row_count: number;
+            source: components["schemas"]["AttendanceBatchSourceOut"];
+            /** Status */
+            status: string;
+            /** Submissions */
+            submissions: components["schemas"]["AttendanceBatchSubmissionOut"][];
+            /** Valid Count */
+            valid_count: number;
+            /** Version */
+            version: number;
+        };
+        /** AttendanceBatchPage */
+        AttendanceBatchPage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["AttendanceBatchOut"][];
+        };
+        /** AttendanceBatchPreviewInput */
+        AttendanceBatchPreviewInput: {
+            /** Role Choices */
+            role_choices?: {
+                [key: string]: string;
+            };
+            /** Version */
+            version: number;
+        };
+        /** AttendanceBatchProjectOut */
+        AttendanceBatchProjectOut: {
+            /** Can Read */
+            can_read: boolean;
+            /** Can Submit */
+            can_submit: boolean;
+            /** Error Count */
+            error_count: number;
+            /** Name Mismatch */
+            name_mismatch: boolean;
+            /** Person Count */
+            person_count: number;
+            /** Project Code */
+            project_code: string;
+            /** Project Id */
+            project_id: number | null;
+            /** Project Name */
+            project_name: string;
+            /** Row Count */
+            row_count: number;
+            /** Source Project Names */
+            source_project_names: string[];
+            /** Valid Count */
+            valid_count: number;
+        };
+        /** AttendanceBatchRowOut */
+        AttendanceBatchRowOut: {
+            /** Available Roles */
+            available_roles: string[];
+            /** Can Read */
+            can_read: boolean;
+            /** Employee No */
+            employee_no: string;
+            /** Errors */
+            errors: string[];
+            /** Name */
+            name: string;
+            /** Project Code */
+            project_code: string;
+            /** Project Id */
+            project_id: number | null;
+            /** Raw Values */
+            raw_values: {
+                [key: string]: unknown;
+            } | null;
+            /** Role */
+            role: string;
+            /** Source Name */
+            source_name: string;
+            /** Source Project Name */
+            source_project_name: string;
+            /** Source Row */
+            source_row: number;
+            /** Values */
+            values: {
+                [key: string]: string | null;
+            } | null;
+        };
+        /** AttendanceBatchRowPage */
+        AttendanceBatchRowPage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["AttendanceBatchRowOut"][];
+        };
+        /** AttendanceBatchSourceOut */
+        AttendanceBatchSourceOut: {
+            /** Content Digest */
+            content_digest: string;
+            /** Document Id */
+            document_id: string;
+            /** Read At */
+            read_at: string | null;
+            /** Revision */
+            revision: string;
+            /** Sheet Id */
+            sheet_id: string;
+            /** Url */
+            url: string;
+        };
+        /** AttendanceBatchSubmissionOut */
+        AttendanceBatchSubmissionOut: {
+            /** Approval Status */
+            approval_status: string;
+            /** Can View Submission */
+            can_view_submission: boolean;
+            /** Id */
+            id: number;
+            /** Late */
+            late: boolean;
+            /** Project Id */
+            project_id: number;
+            /** Read Status */
+            read_status: string;
         };
         /** AttendanceCapabilities */
         AttendanceCapabilities: {
@@ -13407,6 +13676,424 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InitiationApplicationOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_attendance_api_list_attendance_batches: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceBatchPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_attendance_api_create_attendance_batch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceBatchInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceBatchOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_attendance_api_attendance_batch_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceBatchOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_attendance_api_confirm_attendance_batch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceBatchConfirmInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceBatchOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_attendance_api_preview_attendance_batch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceBatchPreviewInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceBatchOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_attendance_api_attendance_batch_rows: {
+        parameters: {
+            query?: {
+                project_id?: number | null;
+                offset?: number;
+                limit?: number;
+                errors_only?: boolean;
+            };
+            header?: never;
+            path: {
+                batch_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceBatchRowPage"];
                 };
             };
             /** @description Unauthorized */

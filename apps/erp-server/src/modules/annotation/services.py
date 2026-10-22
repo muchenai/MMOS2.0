@@ -1,5 +1,10 @@
 """标注项目全流程的用例、事务、权限校验和跨模块公开服务。"""
 
+from .attendance_batch_queries import (
+    attendance_batch_detail,
+    attendance_batch_rows,
+    list_attendance_batches,
+)
 from .attendance_queries import (
     effective_project_attendance,
     monthly_attendance_capabilities,
@@ -46,6 +51,16 @@ from .use_cases.applications import (
     save_application,
     submit_application,
     withdraw_application,
+)
+from .use_cases.attendance_batch_read import (
+    enqueue_attendance_batch,
+    read_attendance_batch,
+    recover_attendance_batches,
+)
+from .use_cases.attendance_batches import (
+    confirm_attendance_batch,
+    create_attendance_batch,
+    preview_attendance_batch,
 )
 from .use_cases.attendance_edits import submit_attendance_row_edit
 from .use_cases.attendance_reviews import (
@@ -585,3 +600,14 @@ def monthly_attendance_submissions(actor, query):
 
 
 __all__ += ["output_workspace", "preview_output_source", "monthly_attendance_submissions"]
+__all__ += [
+    "create_attendance_batch",
+    "read_attendance_batch",
+    "preview_attendance_batch",
+    "confirm_attendance_batch",
+    "list_attendance_batches",
+    "attendance_batch_detail",
+    "attendance_batch_rows",
+    "enqueue_attendance_batch",
+    "recover_attendance_batches",
+]
