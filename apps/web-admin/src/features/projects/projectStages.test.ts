@@ -32,6 +32,35 @@ it("does not claim earlier phases are complete just because a project is closed"
   expect(items.find((item) => item.key === "acceptance")?.tone).toBe("pending");
 });
 
+it.each(["DELIVERY_COMPLETED", "SETTLING"])("marks settlement complete when %s transitions to normal project closure", (from_status) => {
+  const items = projectStageItems({ project_id: 8, status: "CLOSED" }, [
+    { history_id: 1, from_status, to_status: "CLOSED" },
+  ]);
+  expect(items.find(item => item.key === "settlement")).toMatchObject({ tone: "complete", stateLabel: "已完成" });
+  expect(items.find(item => item.key === "closure")).toMatchObject({ tone: "complete", stateLabel: "项目结束" });
+  expect(items.find(item => item.key === "trial")?.tone).toBe("pending");
+});
+
+it("clears previous settlement and closure after an invoice reversal returns the project to delivery completed", () => {
+  const items = projectStageItems({ project_id: 8, status: "DELIVERY_COMPLETED" }, [
+    { history_id: 2, from_status: "CLOSED", to_status: "DELIVERY_COMPLETED" },
+    { history_id: 1, from_status: "DELIVERY_COMPLETED", to_status: "CLOSED" },
+  ]);
+  expect(items.find(item => item.key === "acceptance")?.tone).toBe("complete");
+  expect(items.find(item => item.key === "settlement")?.tone).toBe("pending");
+  expect(items.find(item => item.key === "closure")?.tone).toBe("pending");
+});
+
+it("restores completed settlement when billing closes the project again after a reversal", () => {
+  const items = projectStageItems({ project_id: 8, status: "CLOSED" }, [
+    { history_id: 1, from_status: "DELIVERY_COMPLETED", to_status: "CLOSED" },
+    { history_id: 2, from_status: "CLOSED", to_status: "DELIVERY_COMPLETED" },
+    { history_id: 3, from_status: "DELIVERY_COMPLETED", to_status: "CLOSED" },
+  ]);
+  expect(items.find(item => item.key === "settlement")?.tone).toBe("complete");
+  expect(items.find(item => item.key === "closure")?.tone).toBe("complete");
+});
+
 it("distinguishes failed trial retrospective from a successfully completed trial", () => {
   const failed = projectStageItems({ project_id: 8, can_view_trial: true, status: "RETROSPECTIVE" });
   expect(failed.find((item) => item.key === "trial")).toMatchObject({ tone: "error", href: "/trials/8", stateLabel: "试标失败，复盘中" });

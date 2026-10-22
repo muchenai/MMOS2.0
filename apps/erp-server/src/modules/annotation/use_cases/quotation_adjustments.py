@@ -17,8 +17,8 @@ from ..models import QuotationAdjustment, QuotationAdjustmentResolution
 from ..models.settlement import InvoiceAllocation, ReceiptAllocation, SettlementReceipt
 from ..quotation_amendment_schemas import QuotationAdjustmentResolve
 from .access import check_url, project_for_actor
+from .billing_closure import financial_status_allowed
 from .quotation_amendment_queries import (
-    TERMINAL,
     capabilities,
     finance_visibility,
     require_permission,
@@ -89,7 +89,7 @@ def adjustment_out(actor, row, *, authorization=None, amounts=None):
         invoice_difference=row.target_amount - invoice if can_invoice else None,
         receipt_difference=row.target_amount - received if can_receipt else None,
         can_resolve=row.status == "OPEN"
-        and row.project.status not in TERMINAL
+        and financial_status_allowed(row.project)
         and scope_allows(authorization, "resolve_quotation_adjustment", row.project),
         resolutions=[
             {
@@ -152,14 +152,15 @@ def quotation_adjustment_resolution_context(actor, adjustment_id, *, search="", 
         .get(pk=adjustment_id)
     )
     from .access import visible_projects
+    from .billing_closure import financial_status_filter
     from .project_read_authorization import ProjectReadAuthorization
     from .settlement_access import operation_rows
-    from .settlements import FINANCIAL_PROJECT_STATUSES, _unallocated
+    from .settlements import _unallocated
 
     authorization = ProjectReadAuthorization(actor)
     projects = (
         visible_projects(actor, authorization=authorization)
-        .filter(customer_id=project.customer_id, status__in=FINANCIAL_PROJECT_STATUSES)
+        .filter(financial_status_filter(), customer_id=project.customer_id)
         .exclude(pk=project.pk)
     )
     for code in ("annotation.create_settlement_receipt", "annotation.allocate_settlement_receipt"):
@@ -217,8 +218,6 @@ def quotation_adjustment_resolve(actor, adjustment_id, data):
     project = projects[pointer.project_id]
     quotation_project(actor, project.pk)
     require_permission(actor, project, "resolve_quotation_adjustment")
-    if project.status in TERMINAL:
-        raise HttpError(409, "终止项目不可处理差额")
     lock_idempotency(actor, payload["idempotency_key"], "adjustment")
     digest = fingerprint({"adjustment_id": adjustment_id, **payload})
     previous = QuotationAdjustmentResolution.objects.filter(
@@ -233,6 +232,8 @@ def quotation_adjustment_resolve(actor, adjustment_id, data):
         if previous.request_hash != digest:
             raise HttpError(409, "幂等键已用于其他处理")
         return adjustment_out(actor, row)
+    if not financial_status_allowed(project):
+        raise HttpError(409, "当前项目不允许处理财务差额")
     if row.status != "OPEN" or row.version != payload["version"]:
         raise HttpError(409, "差额已更新，请刷新")
     check_url(payload["evidence_url"])
@@ -279,12 +280,7 @@ def quotation_adjustment_resolve(actor, adjustment_id, data):
             if not target_id or target_id == project.pk:
                 raise HttpError(422, "转预收必须选择另一个同客户项目")
             target = projects[target_id]
-            from .settlements import FINANCIAL_PROJECT_STATUSES
-
-            if (
-                target.customer_id != project.customer_id
-                or target.status not in FINANCIAL_PROJECT_STATUSES
-            ):
+            if target.customer_id != project.customer_id or not financial_status_allowed(target):
                 raise HttpError(409, "转入项目须同客户且未终止")
             require_operation(actor, target, "annotation.create_settlement_receipt")
             require_operation(actor, target, "annotation.allocate_settlement_receipt")
@@ -348,4 +344,7 @@ def quotation_adjustment_resolve(actor, adjustment_id, data):
     from .acceptance_billing import sync_billing_completion
 
     sync_billing_completion(row.batch)
+    from .billing_closure import sync_project_billing_closure
+
+    sync_project_billing_closure(actor, row.project_id)
     return adjustment_out(actor, row)

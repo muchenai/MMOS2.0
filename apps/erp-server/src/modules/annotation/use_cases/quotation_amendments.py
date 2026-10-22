@@ -275,6 +275,9 @@ def apply_amendment(actor, project, quote, row):
         from .acceptance_billing import sync_billing_completion
 
         sync_billing_completion(batch)
+    from .billing_closure import sync_project_billing_closure
+
+    sync_project_billing_closure(actor, project.pk)
     row.status = "APPLIED"
     row.decided_at = timezone.now()
     record_quote_event(actor, quote, "AMEND", before=before, reason=row.reason)

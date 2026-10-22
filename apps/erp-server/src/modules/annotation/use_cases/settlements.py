@@ -33,6 +33,7 @@ from ..settlement_schemas import (
     SettlementReverse,
 )
 from .access import check_url, project_for_actor, visible_projects
+from .billing_closure import financial_status_allowed, sync_project_billing_closure
 from .project_read_authorization import ProjectReadAuthorization
 from .settlement_access import operation_allowed, operation_rows, require_operation
 
@@ -63,7 +64,7 @@ def _project(actor, project_id, permission_code):
     lock_structure_mutation()
     project = project_for_actor(actor, project_id, lock=True)
     require_operation(actor, project, permission_code)
-    if project.status not in FINANCIAL_PROJECT_STATUSES:
+    if not financial_status_allowed(project):
         raise HttpError(409, "仅报价、已立项、执行、最终验收或结算中的项目可登记或更正财务记录")
     return project
 
@@ -131,7 +132,7 @@ def _document(row):
 
 
 def _editable(actor, row, permission_code, *, authorization=None):
-    return row.project.status in FINANCIAL_PROJECT_STATUSES and operation_allowed(
+    return financial_status_allowed(row.project) and operation_allowed(
         actor, row.project, permission_code, authorization=authorization
     )
 
@@ -464,6 +465,7 @@ def settlement_create_invoice(actor, data):
 
         sync_billing_completion(allocation.batch)
     _audit(actor, row, "settlement.invoice_created")
+    sync_project_billing_closure(actor, project.pk)
     return _invoice_write_result(actor, row)
 
 
@@ -580,6 +582,7 @@ def settlement_reverse_invoice(actor, invoice_id, data):
     for allocation in row.allocations.select_related("batch"):
         if allocation.batch.workflow_version == 2:
             sync_billing_completion(allocation.batch)
+    sync_project_billing_closure(actor, row.project_id)
     return _invoice_write_result(actor, row)
 
 

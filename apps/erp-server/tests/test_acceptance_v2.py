@@ -363,7 +363,7 @@ def test_final_v2_can_complete_with_existing_phase_still_pending():
     assert approved.json()["status"] == "ACCEPTED"
     project.refresh_from_db()
     assert project.status == "DELIVERY_COMPLETED"
-    assert project.ended_on == timezone.localdate()
+    assert project.ended_on is None
     assert post(pm, BASE, final_payload).status_code == 409
     phase_submitted = action(pm, phase, "submit")
     assert phase_submitted.status_code == 200, phase_submitted.content

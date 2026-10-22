@@ -201,7 +201,10 @@ def project_progress(actor, project, *, authorization=None):
         if can_acceptance
         else "不可见",
         "invoice_status": (
-            "ADJUSTMENT_PENDING" if project.quotation_adjustment_pending else invoice_status
+            "ADJUSTMENT_PENDING"
+            if project.quotation_adjustment_pending
+            and (project.commercial_workflow_version != 2 or invoice_status != "COMPLETED")
+            else invoice_status
         )
         if can_read or (not granular and project.commercial_workflow_version == 2)
         else "HIDDEN",
@@ -292,9 +295,9 @@ def project_settlement_summary(actor, project_id, *, authorization=None):
     if granular:
         progress = {
             "acceptance_summary": progress["acceptance_summary"] if can_acceptance else "不可见",
-            "invoice_status": _invoice_status(
-                project.settlement_declared, project.settlement_invoiced
-            ),
+            "invoice_status": progress["invoice_status"]
+            if project.commercial_workflow_version == 2
+            else _invoice_status(project.settlement_declared, project.settlement_invoiced),
             "receipt_status": _receipt_status(
                 project.settlement_invoiced, project.settlement_received
             ),
@@ -303,7 +306,8 @@ def project_settlement_summary(actor, project_id, *, authorization=None):
             ),
         }
     if can_read and project.quotation_adjustment_pending:
-        progress["invoice_status"] = "ADJUSTMENT_PENDING"
+        if project.commercial_workflow_version != 2 or progress["invoice_status"] != "COMPLETED":
+            progress["invoice_status"] = "ADJUSTMENT_PENDING"
         progress["receipt_status"] = "ADJUSTMENT_PENDING"
     batches = list(acceptance_read_rows(project.acceptance_batches.all())) if can_acceptance else []
     for batch in batches:
@@ -369,8 +373,12 @@ def _transition(actor, project, target, reason, evidence):
     project.version += 1
     if target == PS.OPERATING and not project.started_on:
         project.started_on = timezone.localdate()
-    if target in {PS.CLOSED, PS.DELIVERY_COMPLETED}:
+    if target == PS.CLOSED:
         project.ended_on = timezone.localdate()
+    elif target == PS.DELIVERY_COMPLETED:
+        project.ended_on = (
+            None if project.commercial_workflow_version == 2 else timezone.localdate()
+        )
     project.save(update_fields=["status", "version", "started_on", "ended_on", "updated_at"])
     ProjectStatusHistory.objects.create(
         project=project,

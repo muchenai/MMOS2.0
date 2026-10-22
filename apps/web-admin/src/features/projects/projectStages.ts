@@ -43,7 +43,7 @@ function stageItemsForStatus(project: StageProject): StageProgressItem[] {
         if (status === "ENDED") stateLabel = "试标失败，复盘已完成";
       }
     }
-    if (key === "closure" && status === "CLOSED") { tone = "complete"; stateLabel = "已结项"; }
+    if (key === "closure" && status === "CLOSED") { tone = "complete"; stateLabel = "项目结束"; }
     if (key === "quotation" && status === "ESTABLISHED") { tone = "complete"; stateLabel = "已完成"; }
     if (key === "execution" && status === "PAUSED") { tone = "paused"; stateLabel = "已暂停"; }
     if (key === "execution" && ["ACCEPTING", "DELIVERY_COMPLETED", "SETTLING"].includes(status)) { tone = "complete"; stateLabel = "已完成"; }
@@ -65,8 +65,12 @@ export function projectStageItems(project: StageProject, history: readonly Stage
         if (["complete", "error", "active", "paused"].includes(item.tone)) evidence.set(item.key, item);
       }
     }
-    if (row.from_status === "SETTLING" && row.to_status === "CLOSED") {
+    if (["SETTLING", "DELIVERY_COMPLETED"].includes(row.from_status) && row.to_status === "CLOSED") {
       evidence.set("settlement", { key: "settlement", label: "结算", tone: "complete", stateLabel: "已完成", href: `/projects/${project.project_id}/finance` });
+    }
+    if (row.from_status === "CLOSED" && row.to_status === "DELIVERY_COMPLETED") {
+      evidence.delete("settlement");
+      evidence.delete("closure");
     }
   }
   return stageItemsForStatus(project).map(item => {
