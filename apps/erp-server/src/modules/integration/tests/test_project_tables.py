@@ -352,3 +352,42 @@ def test_attendance_ambiguous_equal_header_candidates_fail_explicitly():
             "SOURCE",
             header_profile="ATTENDANCE",
         )
+
+
+@pytest.mark.parametrize("alias", ["员工编号*", " 员工\n编号＊ "])
+def test_attendance_duplicate_normalized_columns_cannot_overwrite_identity(alias):
+    from modules.integration.use_cases.project_tables import _snapshot
+
+    with pytest.raises(services.ProjectTableSourceError, match="^invalid_headers$"):
+        _snapshot(
+            [["员工编号", alias, "备注"], ["E1", "E2", "synthetic"]],
+            "SOURCE",
+            header_profile="ATTENDANCE",
+        )
+
+
+def test_attendance_normalized_equal_header_candidates_remain_ambiguous():
+    from modules.integration.use_cases.project_tables import _snapshot
+
+    with pytest.raises(services.ProjectTableSourceError, match="^ambiguous_attendance_headers$"):
+        _snapshot(
+            [["员工编号", "工资天数"], ["员工编号*", "出勤总\n天数＊"], ["E1", "20"]],
+            "SOURCE",
+            header_profile="ATTENDANCE",
+        )
+
+
+def test_attendance_normalized_headers_keep_empty_column_offsets():
+    from modules.integration.use_cases.project_tables import _snapshot
+
+    snapshot = _snapshot(
+        [
+            ["合成说明"],
+            ["员工编号*", " \n", "成员*", None, "工资天数*"],
+            ["E1", "ignored", "合成人员", "ignored", "20"],
+        ],
+        "SOURCE",
+        header_profile="ATTENDANCE",
+    )
+    assert snapshot.headers == ("员工编号", "成员", "工资天数")
+    assert dict(snapshot.rows[0].values) == {"员工编号": "E1", "成员": "合成人员", "工资天数": "20"}
