@@ -80,15 +80,12 @@ def test_project_context_rechecks_manager_without_extra_current_person_read(acto
         summary = project_authorization_summary(user, granular=True)
     assert summary["scopes"]["organization.create_department"] == "all"
     assert (
-        sum('FROM "person"' in query["sql"] and "JOIN" not in query["sql"] for query in queries)
-        == 1
+        # Deadline annotations contain nested JOINs; count actual Person reads, not SQL tokens.
+        sum(query["sql"].startswith('SELECT "person".') for query in queries) == 1
     )
     with CaptureQueriesContext(connection) as queries:
         assert business_has_permission(user, "organization.create_department")
-    assert (
-        sum('FROM "person"' in query["sql"] and "JOIN" not in query["sql"] for query in queries)
-        == 1
-    )
+    assert sum(query["sql"].startswith('SELECT "person".') for query in queries) == 1
     Person.objects.filter(pk=manager.pk).update(status="INACTIVE")
     assert (
         project_authorization_summary(user, granular=True)["scopes"][
