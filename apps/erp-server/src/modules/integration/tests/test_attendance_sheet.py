@@ -97,6 +97,54 @@ def test_fixed_template_normalizes_headers_preserves_values_and_actual_rows(monk
         result.rows[0].values["成员"] = "changed"
 
 
+@pytest.mark.parametrize("schema_only", [False, True])
+@pytest.mark.parametrize("note_column", ["I", "K"])
+def test_single_project_reader_normalizes_template_headers(monkeypatch, schema_only, note_column):
+    values = template()
+    values[2] = [
+        "员工编号*",
+        "成员＊",
+        "员工类型\n（线上/线下）*",
+        "工资天数*",
+        "出勤总天数*",
+        "提成/绩效\n(特殊项目，非人事核算)",
+        "项目负责人*",
+        "项目编号*",
+        "所在项目*",
+        f"其他额外发放金额\n（如有，请在{note_column}列备注）",
+        "备注",
+    ]
+    values[3][0] = " SYN001 "
+    values[3][1] = "合成*人员\n甲"
+    install_sheet(monkeypatch, values)
+    result = services.read_project_table_source(
+        ProjectTableLocator("SHEETS", "doc", "sheet"),
+        header_profile="ATTENDANCE",
+        schema_only=schema_only,
+    )
+    assert result.headers == (
+        "员工编号",
+        "成员",
+        "员工类型（线上/线下）",
+        "工资天数",
+        "出勤总天数",
+        "提成/绩效（特殊项目，非人事核算）",
+        "项目负责人",
+        "项目编号",
+        "所在项目",
+        "其他额外发放金额（如有，请在列备注）",
+        "备注",
+    )
+    if schema_only:
+        assert result.rows == ()
+    else:
+        assert result.rows[0].values["员工编号"] == " SYN001 "
+        assert result.rows[0].values["成员"] == "合成*人员\n甲"
+        assert result.rows[0].values["出勤总天数"] == "#DIV/0!"
+        assert result.rows[0].values["工资天数"] == ""
+        assert result.rows[0].values["提成/绩效（特殊项目，非人事核算）"] is None
+
+
 def test_old_snapshot_constructors_keep_evidence_defaults():
     row = ProjectTableRow("key", {"工号": "SYN001"}, "parent", "DETAIL")
     snapshot = ProjectTableSnapshot(("工号",), (row,), True, "SOURCE", (), True, True)

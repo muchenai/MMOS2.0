@@ -107,6 +107,155 @@ def attendance_fixture(db, monkeypatch):
     )
 
 
+@pytest.fixture
+def attendance_template_source(attendance_fixture, monkeypatch):
+    from urllib.parse import unquote
+
+    from modules.integration.feishu.table_client import FeishuTableClient
+    from modules.integration.use_cases import project_tables
+
+    f = attendance_fixture
+    headers = [
+        "员工编号*",
+        "成员*",
+        "员工类型\n（线上/线下）*",
+        "工资天数*",
+        "出勤总天数*",
+        "提成/绩效\n（特殊项目，非人事核算）",
+        "项目负责人*",
+        "项目编号*",
+        "所在项目*",
+        "其他额外发放金额\n（如有，请在I列备注）",
+        "备注",
+    ]
+    values = [headers]
+
+    def get_source(client, path, params=None):
+        path = unquote(path)
+        if path == "sheets/v3/spreadsheets/doc/sheets/query":
+            return {
+                "sheets": [
+                    {
+                        "sheet_id": "tab",
+                        "grid_properties": {"column_count": 11, "row_count": len(values)},
+                    }
+                ]
+            }
+        span = f"tab!A1:K{len(values)}"
+        if path == f"sheets/v2/spreadsheets/doc/values/{span}":
+            assert params == {"valueRenderOption": "ToString"}
+            return {"valueRange": {"range": span, "values": values, "revision": "1"}}
+        if path == "sheets/v2/spreadsheets/doc/values/tab!A1:K1":
+            return {"valueRange": {"range": "tab!A1:K1", "values": [headers], "revision": "1"}}
+        raise AssertionError(f"Unexpected Feishu table request: {path}")
+
+    monkeypatch.setattr(FeishuTableClient, "get", get_source)
+    monkeypatch.setattr(
+        integration, "resolve_project_table_source", project_tables.resolve_project_table_source
+    )
+    monkeypatch.setattr(
+        integration, "read_project_table_source", project_tables.read_project_table_source
+    )
+
+    def read(rows):
+        values[:] = [headers, *rows]
+        result = f.submit(source_url="https://tenant.feishu.cn/sheets/doc?sheet=tab")
+        return services.read_monthly_attendance(result["id"])
+
+    return SimpleNamespace(attendance=f, read=read)
+
+
+def _template_attendance_row(employee_no, *, name=None, days="10", project_code="ATT-1"):
+    return [
+        employee_no,
+        employee_no if name is None else name,
+        "线上",
+        days,
+        days,
+        "12.50",
+        "Leader",
+        project_code,
+        "Attendance",
+        "8.25",
+        "已确认",
+    ]
+
+
+def test_online_template_headers_produce_effective_attendance(attendance_template_source):
+    source = attendance_template_source
+    f = source.attendance
+    read = source.read([_template_attendance_row("E1")])
+
+    assert read["read_status"] == "SUCCEEDED"
+    assert read["valid_count"] == 1 and read["error_count"] == 0
+    assert read["missing_columns"] == []
+    effective = services.effective_project_attendance(f.actor, f.project.pk, "2026-09", {})
+    assert effective["count"] == 1
+    row = effective["items"][0]
+    assert row["employee_no"] == "E1" and row["role"] == "ANNOTATOR"
+    assert row["values"] == {
+        "employee_type": "线上",
+        "wage_days": "10",
+        "attendance_days": "10",
+        "performance_amount": "12.50",
+        "extra_amount": "8.25",
+        "remarks": "已确认",
+    }
+
+
+def test_online_template_duplicate_employees_preserve_previous_effective_attendance(
+    attendance_template_source,
+):
+    source = attendance_template_source
+    f = source.attendance
+    f.submit()
+    read = source.read(
+        [
+            _template_attendance_row("E1", days="4"),
+            _template_attendance_row("E1", days="6"),
+            _template_attendance_row("E2", days="10"),
+        ]
+    )
+
+    assert read["read_status"] == "PARTIAL"
+    assert read["valid_count"] == 1 and read["error_count"] == 2
+    detail = services.monthly_attendance_detail(f.actor, read["id"])
+    assert detail["rows"][0]["errors"] == ["duplicate_employee"]
+    assert detail["rows"][1]["errors"] == ["duplicate_employee"]
+    assert detail["rows"][0]["updated"] is False
+    assert detail["rows"][1]["updated"] is False
+    assert f.effective_days("2026-09", "E1", "ANNOTATOR") == "20"
+    assert f.effective_days("2026-09", "E2", "ANNOTATOR") == "10"
+    assert services.effective_project_attendance(f.actor, f.project.pk, "2026-09", {})["count"] == 3
+
+
+def test_online_template_unknown_employee_and_wrong_project_never_become_effective(
+    attendance_template_source,
+):
+    source = attendance_template_source
+    f = source.attendance
+    read = source.read(
+        [
+            _template_attendance_row("UNKNOWN", name="E1"),
+            _template_attendance_row("E2", project_code="OTHER-PROJECT"),
+            _template_attendance_row("PM1", name="Leader"),
+        ]
+    )
+
+    assert read["read_status"] == "PARTIAL"
+    assert read["valid_count"] == 1 and read["error_count"] == 2
+    detail = services.monthly_attendance_detail(f.actor, read["id"])
+    assert detail["rows"][0]["errors"] == ["unidentified_person"]
+    assert detail["rows"][0]["employee_no"] == "UNKNOWN"
+    assert detail["rows"][1]["errors"] == ["project_mismatch:project_code"]
+    assert detail["rows"][0]["updated"] is False
+    assert detail["rows"][1]["updated"] is False
+    effective = services.effective_project_attendance(f.actor, f.project.pk, "2026-09", {})
+    assert effective["count"] == 1
+    assert effective["items"][0]["employee_no"] == "PM1"
+    assert effective["items"][0]["role"] == "PM"
+
+
 def test_attendance_public_service_exists():
     assert callable(getattr(services, "submit_monthly_attendance", None))
 
