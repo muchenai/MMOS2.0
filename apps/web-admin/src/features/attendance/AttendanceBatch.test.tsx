@@ -76,6 +76,7 @@ const row = {
   can_read: false,
 } satisfies Schema["AttendanceBatchRowOut"];
 const props = () => ({
+  onCreated: vi.fn(),
   onConfirmed: vi.fn(),
   onDenied: vi.fn(),
   navigate: vi.fn(),
@@ -123,9 +124,10 @@ it("requires explicit name and error exclusions and uses server person count wit
 });
 it("preserves source and creation idempotency after a lost response, then invalidates preview on input edit", async () => {
   api.createBatch.mockRejectedValueOnce(new Error("private upstream payload"));
+  const handlers = props();
   render(
     <AppProviders>
-      <AttendanceBatchSubmit {...props()} />
+      <AttendanceBatchSubmit {...handlers} />
     </AppProviders>,
   );
   fireEvent.change(await screen.findByLabelText("飞书出勤表格链接"), {
@@ -133,6 +135,7 @@ it("preserves source and creation idempotency after a lost response, then invali
   });
   fireEvent.click(screen.getByRole("button", { name: "解析出勤表" }));
   await screen.findByText(/请求结果尚未确认/);
+  expect(handlers.onCreated).not.toHaveBeenCalled();
   expect(
     screen.queryByText("private upstream payload"),
   ).not.toBeInTheDocument();
@@ -144,6 +147,7 @@ it("preserves source and creation idempotency after a lost response, then invali
   expect(api.createBatch.mock.calls[1][0]).toEqual(
     api.createBatch.mock.calls[0][0],
   );
+  expect(handlers.onCreated).toHaveBeenCalledTimes(1);
   fireEvent.change(screen.getByLabelText("飞书出勤表格链接"), {
     target: { value: batch.source.url + "&v=2" },
   });
@@ -298,6 +302,51 @@ it("scope-limited confirmed history never claims overall completion and only lin
   ).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "查看子单" }));
   expect(handlers.navigate).toHaveBeenCalledWith("/attendance/submissions/9");
+});
+it("polls an authorized pending child under a fixed restricted parent and stops after that child finishes", async () => {
+  const visibleChild = {
+    id: 9,
+    project_id: 12,
+    late: true,
+    read_status: "SUCCEEDED",
+    approval_status: "PENDING_REVIEW",
+    can_view_submission: true,
+  };
+  const restricted = {
+    ...batch,
+    confirmed_at: "2026-10-22T02:00:00Z",
+    status: "RESTRICTED",
+    submissions: [visibleChild],
+  };
+  api.batch.mockResolvedValueOnce(restricted).mockResolvedValue({
+    ...restricted,
+    submissions: [{ ...visibleChild, approval_status: "APPROVED" }],
+  });
+  vi.useFakeTimers();
+  try {
+    await act(async () => {
+      render(
+        <AppProviders>
+          <AttendanceBatchDetail id={3} {...props()} />
+        </AppProviders>,
+      );
+    });
+    expect(screen.getByText("待 HR 审核", { exact: true })).toBeVisible();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2500);
+    });
+    expect(screen.getByText("已通过", { exact: true })).toBeVisible();
+    expect(screen.getAllByText("部分项目权限受限").length).toBeGreaterThan(0);
+    expect(
+      screen.queryByText("已提交子单处理完成", { exact: true }),
+    ).not.toBeInTheDocument();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2500);
+    });
+    expect(api.batch).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 it("blocks stale confirmation until server version is reloaded and re-previewed", async () => {
   api.confirmBatch.mockRejectedValue(new ApiError(409, "stale"));

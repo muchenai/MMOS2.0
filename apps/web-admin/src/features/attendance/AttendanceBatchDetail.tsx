@@ -105,7 +105,12 @@ export function AttendanceBatchDetail({
   const waiting =
     state.data &&
     (["QUEUED", "RUNNING"].includes(state.data.read_status) ||
-      state.data.status === "PENDING_REVIEW");
+      state.data.status === "PENDING_REVIEW" ||
+      state.data.submissions.some(
+        (child) =>
+          ["QUEUED", "RUNNING"].includes(child.read_status) ||
+          child.approval_status === "PENDING_REVIEW",
+      ));
   useEffect(() => {
     if (!waiting || revoked) return;
     const timer = window.setTimeout(() => {

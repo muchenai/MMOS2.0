@@ -13,10 +13,12 @@ import { AttendanceBatchDetail } from "./AttendanceBatchDetail";
 import "./attendance.css";
 
 export function AttendanceBatchSubmit({
+  onCreated,
   onConfirmed,
   onDenied,
   navigate,
 }: {
+  onCreated: () => void;
   onConfirmed: () => void;
   onDenied: (error: Error) => void;
   navigate: (path: string) => void;
@@ -142,6 +144,7 @@ export function AttendanceBatchSubmit({
                 setId(value.id);
                 setConfirmed(false);
                 setNonce(createIdempotencyKey());
+                onCreated();
               },
             );
           }}

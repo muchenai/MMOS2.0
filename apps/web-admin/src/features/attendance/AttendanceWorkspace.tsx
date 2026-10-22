@@ -430,6 +430,7 @@ export function AttendanceWorkspace({
   const [open, setOpen] = useState(false),
     [method, setMethod] = useState("BATCH"),
     [revision, setRevision] = useState(0),
+    [batchRevision, setBatchRevision] = useState(0),
     [error, setError] = useState<Error>();
   const { message } = App.useApp();
   const canRead = hasBusinessAccess(
@@ -477,7 +478,7 @@ export function AttendanceWorkspace({
       {error && <Alert type="error" title={error.message} />}
       {(canRead || canSubmit) && (
         <AttendanceBatchHistory
-          revision={revision}
+          revision={batchRevision}
           navigate={navigate}
           confirmed={() => {
             setRevision((current) => current + 1);
@@ -519,7 +520,9 @@ export function AttendanceWorkspace({
             <AttendanceBatchSubmit
               navigate={navigate}
               onDenied={denied}
+              onCreated={() => setBatchRevision((current) => current + 1)}
               onConfirmed={() => {
+                setBatchRevision((current) => current + 1);
                 setRevision((current) => current + 1);
                 refreshTodos();
               }}
