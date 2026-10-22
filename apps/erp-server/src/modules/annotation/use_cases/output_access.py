@@ -44,8 +44,6 @@ def output_scope(actor, *, sync=False, authorization=None):
     snapshot = authorization if authorization is not None else output_authorization(actor)
     scopes = snapshot["scopes"]
     selected = [scopes.get(SYNC if sync else VIEW, "none")]
-    if not sync:
-        selected.append(scopes.get(SYNC, "none"))
     if not snapshot["granular"]:
         if scopes.get("annotation.change_project", "none") != "none":
             selected.append("self")

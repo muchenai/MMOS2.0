@@ -35,13 +35,7 @@ def output_workspace(actor, query):
     scopes, person = auth["scopes"], auth["person_id"]
     source_scope = _scope(actor, authorization=scopes, granular=auth["granular"])
     edit_scope = _scope(actor, write=True, authorization=scopes, granular=auth["granular"])
-    # Keep VIEW independent from SYNC, preserving legacy project permission fallbacks.
-    view_auth = {**auth, "scopes": {k: v for k, v in scopes.items() if k != SYNC}}
-    view_scope = (
-        scopes.get(VIEW, "none")
-        if auth["granular"]
-        else output_scope(actor, authorization=view_auth)[0]
-    )
+    view_scope = output_scope(actor, authorization=auth)[0]
     sync_scope = output_scope(actor, sync=True, authorization=auth)[0]
     if all(s == "none" for s in (source_scope, view_scope, sync_scope)):
         raise PermissionDenied
