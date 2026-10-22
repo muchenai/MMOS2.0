@@ -71,7 +71,11 @@ it.each([
 ])("uses the independent %s lifecycle capability and object action", async (action, code, label) => {
   get.mockImplementation(async (path: string) => ok(path.endsWith("/personnel") ? [] : { ...projectFixture, commercial_workflow_version: 2, status: action === "PAUSE" ? "OPERATING" : action === "RESUME" ? "PAUSED" : "ESTABLISHED", lifecycle_actions: [action] }));
   render(<AppProviders><ProjectDetail id={7} section="stages" stageKey="execution" manageAll={false} navigate={vi.fn()} capabilities={{ ...EMPTY_CAPABILITIES, operations: { "annotation.view_project": true, [`annotation.${code}`]: true } }} /></AppProviders>);
-  expect(await screen.findByRole("button", { name: label })).toBeInTheDocument();
+  if (action === "UPDATE_PLAN") expect(await screen.findByRole("button", { name: label })).toBeInTheDocument();
+  else {
+    fireEvent.click(await screen.findByRole("button", { name: "更多操作" }));
+    expect(await screen.findByRole("menuitem", { name: label })).toBeInTheDocument();
+  }
 });
 
 it("offers only internal return when approve is denied despite union can_review", async () => {

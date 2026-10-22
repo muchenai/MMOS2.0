@@ -8,9 +8,10 @@ from ninja.errors import HttpError
 from ..models.acceptance import AcceptanceBatch
 from ..models.settlement import InvoiceAllocation, ReceiptAllocation, SettlementReceivable
 from .access import visible_projects
+from .billing_closure import financial_status_filter
 from .project_read_authorization import ProjectReadAuthorization
 from .settlement_access import operation_rows
-from .settlements import FINANCIAL_PROJECT_STATUSES, ZERO, _actor
+from .settlements import ZERO, _actor
 
 
 def _project(actor, project_id, action, offset, limit):
@@ -45,7 +46,7 @@ def settlement_invoice_options(actor, *, project_id, search="", offset=0, limit=
     actor = _actor(actor)
     project = _project(actor, project_id, "create_settlement_invoice", offset, limit)
     rows = AcceptanceBatch.objects.filter(
-        project=project, project__status__in=FINANCIAL_PROJECT_STATUSES
+        financial_status_filter("project__"), project=project
     ).exclude(status="VOIDED")
     billed = InvoiceAllocation.objects.filter(batch_id=OuterRef("pk"), invoice__status="ISSUED")
     rows = rows.annotate(allocated_amount=_amount(billed, "batch_id")).filter(
@@ -76,8 +77,8 @@ def settlement_allocation_options(actor, *, project_id, search="", offset=0, lim
     actor = _actor(actor)
     project = _project(actor, project_id, "allocate_settlement_receipt", offset, limit)
     rows = SettlementReceivable.objects.filter(
+        financial_status_filter("project__"),
         project=project,
-        project__status__in=FINANCIAL_PROJECT_STATUSES,
         invoice_allocation__invoice__status="ISSUED",
     ).select_related("batch", "invoice_allocation__invoice")
     paid = ReceiptAllocation.objects.filter(

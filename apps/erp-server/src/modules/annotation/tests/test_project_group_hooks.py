@@ -143,7 +143,15 @@ def test_return_and_withdraw_have_no_group_and_resubmit_freezes_latest(group_fix
     )
     assert services.recover_project_group_deliveries() == 0
     services.update_project_group_configuration(
-        f.reviewer, f.sync.pk, {"version": 1, "idempotency_key": "disable", "enabled": False}
+        f.reviewer,
+        f.sync.pk,
+        {
+            "version": 1,
+            "idempotency_key": "disable",
+            "enabled": False,
+            "person_ids": [f.reviewer_person.pk],
+            "department_ids": [f.department.pk],
+        },
     )
     second = f.submit(returned)
     approved = f.approve(second)

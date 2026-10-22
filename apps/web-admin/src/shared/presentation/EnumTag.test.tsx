@@ -36,8 +36,14 @@ describe("business value presentation", () => {
     expect(enumPresentation("project", "TRIAL_SUCCEEDED")).toMatchObject({ label: "试标成功", tone: "success" });
     expect(enumPresentation("project", "TRIAL_FAILED")).toMatchObject({ label: "试标失败", tone: "error" });
     expect(enumPresentation("project", "RETROSPECTIVE")).toMatchObject({ label: "复盘中", tone: "attention" });
-    expect(enumPresentation("project", "ENDED")).toMatchObject({ label: "项目结束", tone: "neutral" });
+    expect(enumPresentation("project", "ENDED")).toMatchObject({ label: "试标结束", tone: "neutral" });
     expect(enumPresentation("trialResult", "FAILURE")).toMatchObject({ label: "失败", tone: "error" });
+  });
+
+  it("renders normal closure as successful project end distinct from trial end", () => {
+    render(<><EnumTag domain="project" value="CLOSED" /><EnumTag domain="project" value="ENDED" /></>);
+    expect(screen.getByText("项目结束").closest(".ant-tag")).toHaveClass("ant-tag-success");
+    expect(screen.getByText("试标结束").closest(".ant-tag")).toHaveClass("ant-tag-default");
   });
 
   it("does not imply a permission configuration is already enforced", () => {
