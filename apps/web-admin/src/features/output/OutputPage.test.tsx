@@ -80,6 +80,50 @@ beforeEach(() => {
   });
   mocks.config.mockResolvedValue(config);
 });
+it("opens output details from row cells or Enter while keeping row actions independent", async () => {
+  const navigate = vi.fn();
+  render(<AppProviders><OutputPage capabilities={capabilities} navigate={navigate} /></AppProviders>);
+  const name = await screen.findByText(row.project_name);
+  const tableRow = name.closest("tr")!;
+  fireEvent.click(screen.getByText(row.project_code));
+  expect(navigate).toHaveBeenCalledExactlyOnceWith("/outputs/projects/12");
+  navigate.mockClear();
+  fireEvent.keyDown(tableRow, { key: "Enter" });
+  expect(navigate).toHaveBeenCalledExactlyOnceWith("/outputs/projects/12");
+  navigate.mockClear();
+  fireEvent.click(screen.getByRole("button", { name: "查看产出" }));
+  expect(navigate).toHaveBeenCalledExactlyOnceWith("/outputs/projects/12");
+  navigate.mockClear();
+  fireEvent.click(screen.getByRole("button", { name: "同步产出" }));
+  expect(navigate).not.toHaveBeenCalled();
+  expect(mocks.sync).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "配置来源" }));
+  await screen.findByLabelText("飞书产出表格链接");
+  expect(navigate).not.toHaveBeenCalled();
+});
+
+it.each(["function", "object"])("does not enable row navigation without %s output access", async (missing) => {
+  const navigate = vi.fn();
+  mocks.workspace.mockResolvedValue({ count: 1, items: [{ ...row, can_view_output: missing !== "object" }] });
+  render(<AppProviders><OutputPage capabilities={{ ...capabilities, operations: { ...capabilities.operations, "annotation.view_project_output": missing !== "function" } }} navigate={navigate} /></AppProviders>);
+  const name = await screen.findByText(row.project_name);
+  const tableRow = name.closest("tr")!;
+  fireEvent.click(name);
+  fireEvent.click(screen.getByText(row.project_code));
+  fireEvent.keyDown(tableRow, { key: "Enter" });
+  expect(tableRow).not.toHaveAttribute("tabindex");
+  expect(navigate).not.toHaveBeenCalled();
+  expect(screen.queryByRole("button", { name: "查看产出" })).not.toBeInTheDocument();
+});
+
+it("shows long project names as plain text with their full name available on hover", async () => {
+  const name = "Eval&Insight-RL task生产项目-包人月-202608028-".repeat(8);
+  mocks.workspace.mockResolvedValue({ count: 1, items: [{ ...row, project_name: name }] });
+  render(<AppProviders><OutputPage capabilities={capabilities} /></AppProviders>);
+  expect(await screen.findByTitle(name)).toHaveTextContent(name);
+  expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+});
+
 it("unifies unconfigured projects and preserves zero while hiding incomplete totals", async () => {
   render(
     <AppProviders>

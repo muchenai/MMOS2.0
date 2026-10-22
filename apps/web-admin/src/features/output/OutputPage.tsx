@@ -13,6 +13,7 @@ import {
   Tag,
 } from "antd";
 import dayjs from "dayjs";
+import { clickableRow } from "@mmos/ui";
 import { outputApi, sourceStatus } from "./api";
 import { OutputSourceForm, OutputSourceSummary } from "./OutputSourceForm";
 import { OutputSyncForm } from "./OutputSyncForm";
@@ -388,6 +389,12 @@ function Workspace({
           className="oa-scroll-table"
           rowKey="project_id"
           size="small"
+          tableLayout="fixed"
+          onRow={(row) =>
+            canView && row.can_view_output
+              ? clickableRow(() => navigate(`/outputs/projects/${row.project_id}`))
+              : {}
+          }
           scroll={{ x: 1600 }}
           dataSource={state.data.items}
           locale={{ emptyText: "暂无可访问项目，请确认项目分工及产出权限。" }}
@@ -410,19 +417,8 @@ function Workspace({
               width: 220,
               render: (_, row) => (
                 <div className="oa-project-name">
-                  {canView && row.can_view_output ? (
-                    <Button
-                      type="link"
-                      onClick={() =>
-                        navigate(`/outputs/projects/${row.project_id}`)
-                      }
-                    >
-                      {row.project_name}
-                    </Button>
-                  ) : (
-                    <strong>{row.project_name}</strong>
-                  )}
-                  <small>
+                  <strong title={row.project_name}>{row.project_name}</strong>
+                  <small title={`${row.customer_name || "—"} · PM ${row.pm_name || "—"}`}>
                     {row.customer_name || "—"} · PM {row.pm_name || "—"}
                   </small>
                 </div>

@@ -27,13 +27,22 @@
   background: var(--mmos-atmosphere-filter);
   border-bottom: 1px solid var(--mmos-atmosphere-line);
 }
-.oa-project-name .ant-btn {
-  padding: 0;
-  font-weight: 600;
-  height: auto;
+.oa-project-name {
+  min-width: 0;
+  max-width: 100%;
 }
+.oa-project-name strong,
 .oa-project-name small {
   display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.oa-project-name strong {
+  color: var(--mmos-text);
+  font-weight: 600;
+}
+.oa-project-name small {
   color: var(--mmos-muted);
   margin-top: 4px;
 }
