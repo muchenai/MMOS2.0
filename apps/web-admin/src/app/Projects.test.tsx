@@ -446,7 +446,8 @@ it("overview loads stage history but defers settlement data until its section is
   expect(screen.queryByText("创建申请快照")).not.toBeInTheDocument();
   expect(screen.queryByRole("tab", { name: "阶段资料" })).not.toBeInTheDocument();
   expect(screen.queryByRole("tab", { name: "开票与回款" })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "状态记录" }));
+  fireEvent.click(screen.getByRole("button", { name: "更多操作" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "状态记录" }));
   await waitFor(() => expect(get.mock.calls.some(([path]) => String(path).endsWith("/history"))).toBe(true));
   expect(window.location.pathname).toBe("/projects/1/history");
   expect(await screen.findByText("创建申请快照")).toBeInTheDocument();

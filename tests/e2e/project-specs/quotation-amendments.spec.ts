@@ -2,7 +2,10 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 
-const identities = JSON.parse(readFileSync(process.env.PROJECT_E2E_FIXTURES!, "utf8"));
+const fixtureIdentities = JSON.parse(readFileSync(process.env.PROJECT_E2E_FIXTURES!, "utf8"));
+// This compatibility suite explicitly tests an old PM's personal quotation grant.
+// The normal default PM is exercised separately without quotation writes.
+const identities = { ...fixtureIdentities, pm1: fixtureIdentities.historical_quote_pm, pm2: fixtureIdentities.historical_quote_pm, default_pm: fixtureIdentities.pm1 };
 const base = "/api/v1/annotation-projects/";
 const auth = "/api/v1/iam/authorization/";
 const origin = `http://127.0.0.1:${process.env.PROJECT_E2E_FRONTEND_PORT}`;
@@ -108,11 +111,18 @@ async function recordResolution(page: Page, method: string, reference: string, a
   await expect(page.getByRole("button", { name: "保存处理凭证", exact: true })).toHaveCount(0);
 }
 
-test("approved quotation proposal, independent review, direct apply and evidenced differences preserve original facts", async ({ browser }) => {
+test("historical explicitly authorized PM amendments preserve original facts through independent review and direct apply", async ({ browser }) => {
   test.setTimeout(240_000);
   const admin = await session(browser, "permission_admin"); const pm = await session(browser, "pm1"); const pmo = await session(browser, "pmo");
   const suffix = `${Date.now()}`;
   try {
+    const defaultPm = await session(browser, "default_pm");
+    try {
+      const defaults = await read(defaultPm, `${base}capabilities`);
+      expect(defaults.operations["annotation.change_quotation"]).toBe(false);
+      expect(defaults.operations["annotation.request_quotation_amendment"]).toBe(false);
+      expect(defaults.operations["annotation.create_subproject"]).toBe(false);
+    } finally { await defaultPm.close(); }
     await grant(admin, "pm1", ["request_quotation_amendment", "review_quotation_amendment", "adjust_quotation_history"], suffix);
     await grant(admin, "pmo", ["review_quotation_amendment", "apply_quotation_amendment", "adjust_quotation_history", "resolve_quotation_adjustment", "view_settlement_invoice", "create_settlement_invoice", "reverse_settlement_invoice", "view_settlement_receipt", "create_settlement_receipt", "allocate_settlement_receipt", "reverse_settlement_allocation"], suffix);
     const source = await approvedProject(admin, pmo, pm, `报价变更合成-${suffix}-跨期交付长名称项目`);
@@ -179,7 +189,7 @@ test("approved quotation proposal, independent review, direct apply and evidence
   }
 });
 
-test("conflicts preserve draft, late real previews stay invalid, owners withdraw and revoked grants discard inputs", async ({ browser }) => {
+test("historical explicitly authorized PM conflicts preserve draft, late previews stay invalid and revoked grants discard inputs", async ({ browser }) => {
   test.setTimeout(180_000);
   const admin = await session(browser, "permission_admin"); const pm = await session(browser, "pm2"); const pmo = await session(browser, "pmo");
   const suffix = `${Date.now()}`;
@@ -239,7 +249,7 @@ test("conflicts preserve draft, late real previews stay invalid, owners withdraw
     await expect(page.getByLabel("修改原因", { exact: true })).toHaveValue("");
     await expect(page.getByLabel("拟修改单价", { exact: true })).toHaveValue("2.123456");
     const project = await read(admin, `${base}projects/${id}`);
-    await write(admin, `${base}projects/${id}/reassign`, { version: project.version, pm_id: identities.pm1.person_id, reason: "隔离场景收回项目范围" });
+    await write(admin, `${base}projects/${id}/reassign`, { version: project.version, pm_id: identities.default_pm.person_id, reason: "隔离场景收回项目范围" });
     await page.evaluate(() => window.dispatchEvent(new Event("erp:permissions-changed")));
     await expect(page.getByText(/已清除页面资料/)).toBeVisible();
     await expect(page.getByLabel("拟修改单价", { exact: true })).toHaveCount(0);

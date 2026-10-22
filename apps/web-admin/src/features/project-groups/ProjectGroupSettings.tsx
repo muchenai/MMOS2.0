@@ -1,4 +1,5 @@
 import { ApprovalRoutingSettings } from "../approval-routing/ApprovalRoutingSettings";
+import { QuotationPolicySettings } from "../approval-routing/QuotationPolicySettings";
 import { RoutingTaskQueue } from "../approval-routing/RoutingAssignment";
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, App, Button, Empty, Form, Select, Space, Switch, Tabs } from 'antd';
@@ -18,6 +19,7 @@ export default function ProjectGroupSettings({ capabilities }: { capabilities: C
   const [selected, setSelected] = useState('approval');
   const items = [
     ...(configure ? [{ key: 'approval', label: '立项审批', children: <ApprovalRoutingSettings /> }] : []),
+    ...(configure ? [{ key: 'quotation', label: '报价审批', children: <QuotationPolicySettings /> }] : []),
     ...(group ? [{ key: 'groups', label: '自动建群', children: <ConfigurationPage /> }] : []),
     ...(reassign ? [{ key: 'tasks', label: '待办改派', children: <RoutingTaskQueue /> }] : []),
   ];

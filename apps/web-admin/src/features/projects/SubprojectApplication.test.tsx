@@ -10,7 +10,7 @@ import { AppProviders } from "../../app/AppProviders";
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }));
-const preview = { parent_id: 20, parent_version: 3, inheritance_token: "saved-token", snapshot: { main_project_name: "其他 PM 的主项目", customer_id: 2, customer_name: "继承客户", task_type: "标注", start_date: "2026-10-01", pa_ids: [11], pa_people: [{ id: 11, name: "合成 PA", employee_no: "E011" }], pa: "合成 PA", pm_name: "父项目 PM", unit_price: "999" } };
+const preview = { parent_id: 20, default_pm_id: 1, parent_version: 3, inheritance_token: "saved-token", snapshot: { main_project_name: "其他 PM 的主项目", customer_id: 2, customer_name: "继承客户", task_type: "标注", start_date: "2026-10-01", pa_ids: [11], pa_people: [{ id: 11, name: "合成 PA", employee_no: "E011" }], pa: "合成 PA", pm_name: "父项目 PM", unit_price: "999" } };
 const child = { ...applicationFixture, id: 9, requirement_id: null, project_type: "SUBPROJECT" as const, parent_id: 20, parent_name: "其他 PM 的主项目", parent_version: 3, entry_source: "CREATE" as const, entry_parent_id: null, inheritance_snapshot: { snapshot: preview.snapshot, inheritance_token: "saved-token" }, quotation: null, can_edit: true, can_submit: true, snapshot: { ...preview.snapshot, project_name: "已填子项目", pm_name: "本人 PM" } };
 const ok = (data: unknown) => ({ data, response: new Response() });
 it("uses direct confirmation for a PMO child and retries with the saved version and key", async () => {
@@ -21,10 +21,10 @@ it("uses direct confirmation for a PMO child and retries with the saved version 
   expect(screen.queryByRole("button", { name: "发起立项申请" })).not.toBeInTheDocument();
   expect(screen.getByRole("textbox", { name: "发起人" })).toHaveValue("发起PMO");
   expect(screen.getByRole("combobox", { name: "QA 负责人" })).toBeInTheDocument();
-  await waitFor(() => expect(screen.getByRole("button", { name: "确认立项及报价" })).toBeEnabled());
-  fireEvent.click(screen.getByRole("button", { name: "确认立项及报价" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "确认立项并生效报价" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "确认立项并生效报价" }));
   await screen.findByText("确认响应丢失");
-  fireEvent.click(screen.getByRole("button", { name: "确认立项及报价" }));
+  fireEvent.click(screen.getByRole("button", { name: "确认立项并生效报价" }));
   await waitFor(() => expect(post.mock.calls.filter(([path]) => path.endsWith("/direct-initiate"))).toHaveLength(2));
   const actions = post.mock.calls.filter(([path]) => path.endsWith("/direct-initiate"));
   expect(actions[0][1].body).toEqual(actions[1][1].body);
@@ -39,7 +39,7 @@ it("displays the current associated parent name separately from the saved refere
 
 beforeEach(() => {
   vi.resetAllMocks();
-  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/capabilities") ? { ...legacyCapabilities, person_id: 1, operations: { "annotation.create_subproject": true } } : path.includes("/inheritance") ? preview : path.includes("/field-options/") ? { count: 0, items: [] } : path.includes("parent-options") ? { count: 1, items: [{ id: 20, project_code: "MAIN", project_name: "其他 PM 的主项目", pm_name: "父项目 PM", customer_name: "继承客户" }] } : path.endsWith("/applications/summary") ? { visible: 0, pending: 0, my_drafts: 0, my_returned: 0 } : path.endsWith("/candidates") ? { count: 0, items: [], can_claim: true } : child)));
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/capabilities") ? { ...legacyCapabilities, person_id: 1, operations: { "annotation.create_subproject": true, "annotation.assign_application_pm": true } } : path.includes("/inheritance") ? preview : path.includes("/field-options/") ? { count: 0, items: [] } : path.includes("parent-options") ? { count: 1, items: [{ id: 20, project_code: "MAIN", project_name: "其他 PM 的主项目", pm_name: "父项目 PM", customer_name: "继承客户" }] } : path.endsWith("/applications/summary") ? { visible: 0, pending: 0, my_drafts: 0, my_returned: 0 } : path.endsWith("/candidates") ? { count: 0, items: [], can_claim: true } : child)));
   post.mockResolvedValue(ok({ ...child, version: 2 }));
 });
 
@@ -64,7 +64,7 @@ it("prefills editable fields once and saves a cleared role without restoring par
   let finishInheritance!: (value: unknown) => void;
   get.mockImplementation((path: string) => path.includes("/inheritance")
     ? new Promise(resolve => { finishInheritance = resolve; })
-    : Promise.resolve(ok(path.endsWith("/capabilities") ? { ...legacyCapabilities, operations: { "annotation.create_subproject": true } } : { count: 0, items: [] })));
+    : Promise.resolve(ok(path.endsWith("/capabilities") ? { ...legacyCapabilities, operations: { "annotation.create_subproject": true, "annotation.assign_application_pm": true } } : { count: 0, items: [] })));
   await act(async () => { render(<SubprojectCreate parentId={20} navigate={vi.fn()} />); });
   expect(screen.getByRole("textbox", { name: "固定主项目" })).toHaveValue("加载中…");
   // Resolve the actual HTTP boundary and flush its Form hydration explicitly.
@@ -75,7 +75,7 @@ it("prefills editable fields once and saves a cleared role without restoring par
   await fillNewChild();
   const role = screen.getByRole("combobox", { name: "PA" }).closest(".ant-select")!;
   fireEvent.click(role.querySelector(".ant-select-clear")!);
-  fireEvent.click(screen.getByRole("button", { name: "发起立项申请" }));
+  fireEvent.click(screen.getByRole("button", { name: "提交立项及报价" }));
   await waitFor(() => expect(post).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ body: expect.objectContaining({ project_fields: expect.objectContaining({ customer_id: 2, terminal: "子项目终端", pa_ids: [] }) }) })));
 });
 
@@ -185,19 +185,19 @@ it("fixes the project-detail parent while collecting an independent child name a
   await fillQuote();
   fireEvent.change(screen.getByRole("textbox", { name: "子项目名称" }), { target: { value: "固定父项目子项目" } });
   fireEvent.change(screen.getByRole("textbox", { name: "单价（CNY）" }), { target: { value: "0.123456" } });
-  fireEvent.click(screen.getByRole("button", { name: "发起立项申请" }));
+  fireEvent.click(screen.getByRole("button", { name: "提交立项及报价" }));
   await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/subprojects/applications"), expect.objectContaining({ body: expect.objectContaining({ parent_id: 20, entry_source: "PROJECT_DETAIL", entry_parent_id: 20, project_name: "固定父项目子项目", quotation: { currency: "CNY", pricing_method: "计件", unit_price: "0.123456" } }) })));
 });
 
-it("requires the exact create operation and actual parent PM for the project-detail entry", async () => {
+it("requires both server child and PMO assignment capabilities for the project-detail entry", async () => {
   get.mockResolvedValue(ok({ ...projectFixture, status: "OPERATING", pm_id: 1 }));
   const navigate = vi.fn();
-  const capabilities = { ...legacyCapabilities, person_id: 1, operations: { "annotation.create_subproject": true } };
+  const capabilities = { ...legacyCapabilities, person_id: 1, operations: { "annotation.create_subproject": true, "annotation.assign_application_pm": true } };
   const view = render(<AppProviders><ProjectDetail id={1} manageAll={false} capabilities={capabilities} navigate={navigate} /></AppProviders>);
   fireEvent.click(await screen.findByRole("button", { name: "更多操作" }));
   fireEvent.click(await screen.findByRole("menuitem", { name: "发起子项目立项" }));
   expect(navigate).toHaveBeenCalledWith("/applications/subprojects/new/parent/1");
-  view.rerender(<AppProviders><ProjectDetail id={1} manageAll={false} capabilities={{ ...capabilities, person_id: 2 }} navigate={navigate} /></AppProviders>);
+  view.rerender(<AppProviders><ProjectDetail id={1} manageAll={false} capabilities={{ ...capabilities, operations: { "annotation.create_subproject": true } }} navigate={navigate} /></AppProviders>);
   await waitFor(() => expect(screen.queryByRole("menuitem", { name: "发起子项目立项" })).not.toBeInTheDocument());
   view.rerender(<AppProviders><ProjectDetail id={1} manageAll={false} capabilities={{ ...capabilities, operations: {} }} navigate={navigate} /></AppProviders>);
   await waitFor(() => expect(screen.queryByRole("menuitem", { name: "发起子项目立项" })).not.toBeInTheDocument());
@@ -220,6 +220,7 @@ it("denies new creation when the server operation is absent", async () => {
 });
 
 it("requires PMO assignment authority independently of child creation authority", async () => {
+  get.mockResolvedValue(ok({ ...legacyCapabilities, operations: { "annotation.create_subproject": true } }));
   render(<SubprojectCreate pmo navigate={vi.fn()} />);
   expect(await screen.findByText("当前无权发起子项目立项")).toBeInTheDocument();
   expect(screen.queryByRole("combobox", { name: "项目 PM" })).not.toBeInTheDocument();
@@ -227,19 +228,19 @@ it("requires PMO assignment authority independently of child creation authority"
 
 it.each([false, true])("requires an explicit PM for a new PMO child through either route (pmo=%s)", async pmo => {
   const original = get.getMockImplementation()!;
-  get.mockImplementation((path: string, ...args: unknown[]) => path.endsWith("/capabilities") ? Promise.resolve(ok({ ...legacyCapabilities, operations: { "annotation.create_subproject": true, "annotation.assign_application_pm": true } })) : path.endsWith("/pm-options") ? Promise.resolve(ok({ count: 1, items: [{ id: 42, label: "指定PM · E42" }] })) : original(path, ...args));
+  get.mockImplementation((path: string, ...args: unknown[]) => path.endsWith("/capabilities") ? Promise.resolve(ok({ ...legacyCapabilities, operations: { "annotation.create_subproject": true, "annotation.assign_application_pm": true } })) : path.endsWith("/pm-options") ? Promise.resolve(ok({ count: 1, items: [{ id: 42, label: "指定PM · E42" }] })) : path.includes("/inheritance") ? Promise.resolve(ok({ ...preview, default_pm_id: null })) : original(path, ...args));
   render(<SubprojectCreate pmo={pmo} navigate={vi.fn()} />);
   fireEvent.mouseDown((await screen.findAllByRole("combobox"))[0]);
   fireEvent.click(await screen.findByText("MAIN · 其他 PM 的主项目 · 父项目 PM"));
-  await waitFor(() => expect(screen.getByRole("button", { name: "确认立项及报价" })).toBeEnabled());
+  await waitFor(() => expect(screen.getByRole("button", { name: "提交立项及报价" })).toBeEnabled());
   expect(screen.getByRole("textbox", { name: "发起人" })).toHaveValue("当前 PMO（本人）");
-  fireEvent.click(screen.getByRole("button", { name: "确认立项及报价" }));
+  fireEvent.click(screen.getByRole("button", { name: "提交立项及报价" }));
   expect(await screen.findByText("请选择项目 PM")).toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
   await fillNewChild();
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "项目 PM" }));
   fireEvent.click(await screen.findByText("指定PM · E42"));
-  fireEvent.click(screen.getByRole("button", { name: /确认立项及报价/ }));
+  fireEvent.click(screen.getByRole("button", { name: /提交立项及报价/ }));
   await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/annotation-projects/subprojects/applications", expect.objectContaining({ body: expect.objectContaining({ initiation_entry: "PMO", pm_id: 42, parent_id: 20, entry_source: "CREATE" }) })));
 });
 
@@ -248,7 +249,7 @@ it("uses direct confirmation and PM selection for an existing PM-entry child wit
   render(<SubprojectApplication application={current} navigate={vi.fn()} deny={vi.fn()} />);
   expect(screen.getByRole("combobox", { name: "项目 PM" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "发起立项申请" })).not.toBeInTheDocument();
-  expect(await screen.findByRole("button", { name: "确认立项及报价" })).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "确认立项并生效报价" })).toBeInTheDocument();
 });
 
 it("offers direct conversion of a pending PMO child instead of submitting it again", async () => {
@@ -265,8 +266,8 @@ it("does not confirm a PMO child after authority is revoked while saving", async
   let finish!: (value: unknown) => void;
   post.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
   render(<ApplicationDetail id={9} navigate={vi.fn()} />);
-  await waitFor(() => expect(screen.getByRole("button", { name: "确认立项及报价" })).toBeEnabled());
-  fireEvent.click(screen.getByRole("button", { name: "确认立项及报价" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "确认立项并生效报价" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "确认立项并生效报价" }));
   await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
   get.mockResolvedValue({ response: new Response(null, { status: 403 }) });
   act(() => window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)));
@@ -373,7 +374,7 @@ it("retains an editable saved draft when save removes its submit capability", as
 it("offers one action before authoritative submit eligibility for a new application", async () => {
   render(<SubprojectCreate parentId={20} navigate={vi.fn()} />);
   await screen.findByRole("textbox", { name: "子项目名称" });
-  await waitFor(() => expect(screen.getByRole("button", { name: "发起立项申请" })).toBeEnabled());
+  await waitFor(() => expect(screen.getByRole("button", { name: "提交立项及报价" })).toBeEnabled());
   expect(screen.queryByRole("button", { name: "保存草稿" })).not.toBeInTheDocument();
 });
 
@@ -407,7 +408,7 @@ it.each([false, true])("one-click creation saves and completes the correct opera
   const saved = { ...child, version: 2, can_direct_initiate: pmo, can_assign_pm: pmo, can_submit: !pmo, initiation_entry: pmo ? "PMO" : "PM" };
   post.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/submit") ? { ...saved, status: "SUBMITTED", can_edit: false } : path.endsWith("/direct-initiate") ? { ...saved, status: "APPROVED", project_id: 77, can_edit: false } : saved)));
   render(<SubprojectApplication parentId={20} pmo={pmo} navigate={navigate} deny={vi.fn()} />);
-  const button = await screen.findByRole("button", { name: pmo ? "确认立项及报价" : "发起立项申请" });
+  const button = await screen.findByRole("button", { name: pmo ? "提交立项及报价" : "发起立项申请" });
   await waitFor(() => expect(button).toBeEnabled());
   expect(screen.queryByRole("button", { name: "保存草稿" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "保存并继续" })).not.toBeInTheDocument();
@@ -428,7 +429,7 @@ async function fillQuote() {
 
 it("retries a newly saved application without creating another draft", async () => {
   const navigate = vi.fn();
-  const saved = { ...child, version: 7, entry_source: "PROJECT_DETAIL", entry_parent_id: 20 };
+  const saved = { ...child, version: 7, initiation_entry: "PMO", can_assign_pm: true, entry_source: "PROJECT_DETAIL", entry_parent_id: 20 };
   let submissions = 0;
   post.mockImplementation((path: string) => {
     if (!path.endsWith("/submit")) return Promise.resolve(ok(saved));
@@ -436,13 +437,13 @@ it("retries a newly saved application without creating another draft", async () 
     return submissions === 1 ? Promise.reject(new Error("提交响应丢失")) : Promise.resolve(ok({ ...saved, status: "SUBMITTED", can_edit: false }));
   });
   render(<SubprojectCreate parentId={20} navigate={navigate} />);
-  const submit = await screen.findByRole("button", { name: "发起立项申请" });
+  const submit = await screen.findByRole("button", { name: "提交立项及报价" });
   await waitFor(() => expect(submit).toBeEnabled(), { timeout: 3000 });
   await fillNewChild();
-  fireEvent.click(screen.getByRole("button", { name: "发起立项申请" }));
+  fireEvent.click(submit);
   await screen.findByText("提交响应丢失");
   expect(navigate).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "发起立项申请" }));
+  fireEvent.click(screen.getByRole("button", { name: "提交立项及报价审核" }));
   await waitFor(() => expect(navigate).toHaveBeenCalledWith("/applications/9"));
   const saves = post.mock.calls.filter(([path]) => path.endsWith("/subprojects/applications"));
   const submissionsMade = post.mock.calls.filter(([path]) => path.endsWith("/submit"));
@@ -457,7 +458,7 @@ it.each([false, true])("reports missing saved operation authority without succes
   get.mockImplementation((path: string) => Promise.resolve(ok(path.includes("/inheritance") ? { ...preview, default_pm_id: 42 } : { count: 0, items: [] })));
   post.mockResolvedValue(ok({ ...child, version: 2, can_submit: false, can_direct_initiate: false, can_assign_pm: pmo, initiation_entry: pmo ? "PMO" : "PM", responsible_pm_id: 42 }));
   render(<SubprojectApplication parentId={20} pmo={pmo} navigate={navigate} deny={vi.fn()} />);
-  const button = await screen.findByRole("button", { name: pmo ? "确认立项及报价" : "发起立项申请" });
+  const button = await screen.findByRole("button", { name: pmo ? "提交立项及报价" : "发起立项申请" });
   await waitFor(() => expect(button).toBeEnabled());
   await fillNewChild();
   fireEvent.click(button);

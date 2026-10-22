@@ -79,8 +79,8 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
           ? <AcceptanceV2Editor key={`acceptance:${id}`} allowed={canCreateAcceptance} canSubmit={!capabilities || legacy || can("annotation.submit_acceptance")} triggerLabel="发起验收" triggerType="primary" projectId={id} projectSource={project} onChanged={acceptanceSaved} onDenied={state.deny} />
           : <AcceptanceEditor key={`acceptance:${id}`} allowed={canCreateAcceptance} triggerLabel="发起验收" triggerType="primary" projectId={id} projectSource={project} onChanged={acceptanceSaved} onDenied={state.deny} />)}
         <ProjectDetailMoreActions key={`${id}:${project.version}`} id={id} version={project.version}
-          canCreateChild={can("annotation.create_subproject") && Boolean(capabilities?.operations?.["annotation.assign_application_pm"] || capabilities?.person_id === project.pm_id) && project.project_type === "ORDINARY" && !project.parent && project.status !== "VOIDED"}
-          canAmend={Boolean(project.signing_summary?.quote_id && !project.signing_summary.has_newer_quote && !["CLOSED", "VOIDED", "CANCELLED", "ENDED"].includes(project.status) && can("annotation.view_quotation") && can("annotation.apply_quotation_amendment"))}
+          canCreateChild={can("annotation.create_subproject") && capabilities?.operations?.["annotation.assign_application_pm"] === true && project.project_type === "ORDINARY" && !project.parent && project.status !== "VOIDED"}
+          canAmend={Boolean(project.signing_summary?.quote_id && !project.signing_summary.has_newer_quote && !["CLOSED", "VOIDED", "CANCELLED", "ENDED"].includes(project.status) && can("annotation.view_quotation") && (can("annotation.apply_quotation_amendment") || can("annotation.request_quotation_amendment")))}
           canViewHistory={project.can_view_history} canReassign={project.can_reassign} canVoid={project.can_void}
           lifecycleActions={["OPERATING", "PAUSED"].includes(project.status) ? lifecycleActions.filter(action => action === "PAUSE" || action === "RESUME") : []}
           navigate={navigate} onMode={setMode} onChanged={refresh} onDenied={state.deny} />

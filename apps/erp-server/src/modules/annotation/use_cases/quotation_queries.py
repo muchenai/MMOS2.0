@@ -297,7 +297,11 @@ def quotation_authorization(actor):
     scopes = authorization.scopes
     return {
         "person_id": authorization.person_id,
-        "quotation_policies": quotation_policy_projection(actor),
+        "quotation_policies": quotation_policy_projection(
+            actor,
+            granular=authorization.granular,
+            kinds=("ORDINARY_QUOTATION", "QUOTATION_AMENDMENT"),
+        ),
         "routing_subject": authorization.routing_subject,
         "application_context": authorization.application_context,
         "reviewer_eligible": authorization.reviewer_eligible,

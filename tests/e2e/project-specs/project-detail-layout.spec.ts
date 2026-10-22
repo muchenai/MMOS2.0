@@ -111,7 +111,8 @@ test("project detail reference layout uses real records, scoped navigation and r
     expect(edited.project_code).toBe(project.project_code);
     const applicationAfter = await (await pm.request.get(`${base}applications/${draft.id}`)).json();
     expect(applicationAfter.snapshot.terminal).not.toBe("真实接口测试终端");
-    await page.getByRole("button", { name: "状态记录", exact: true }).click();
+    await page.getByRole("button", { name: "更多操作", exact: true }).click();
+    await page.getByRole("menuitem", { name: "状态记录", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/projects/${id}/history$`));
     await page.getByRole("button", { name: "返回项目详情", exact: true }).click();
     await expect(page.getByRole("tab", { name: "全部", exact: true })).toHaveCount(0);

@@ -64,6 +64,19 @@ it("separates frozen quotation material from the decision without losing precise
   expect(screen.getByRole("region", { name: "处理记录" })).toBeInTheDocument();
 });
 
+it("presents the quotation task's frozen routing policy and reassignment authority", async () => {
+  get.mockResolvedValue(ok({ ...task, type: "PROJECT_QUOTATION", project_id: 12, quote_id: 21, quotation: quotationFixture, routing_mode: "QUOTATION_POLICY", quotation_policy_kind: "ORDINARY_QUOTATION", quotation_policy_mode: "REQUIRED", can_reassign: true }));
+  render(<TodoPage path="/todos/5" navigate={vi.fn()} />);
+  expect(await screen.findByText(/本轮审批规则 · 普通项目首次报价 · 必须审批/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "改派" })).toBeEnabled();
+});
+it("presents amendment task candidates and reassignment under its own frozen rule", async () => {
+  get.mockResolvedValue(ok({ ...task, type: "PROJECT_QUOTATION_AMENDMENT", routing_mode: "QUOTATION_POLICY", quotation_policy_kind: "QUOTATION_AMENDMENT", quotation_policy_mode: "REQUIRED", can_reassign: true, amendment: { id: 11, project_id: 12, version: 2, status: "SUBMITTED", reason: "合成调价原因", review_reason: "", before: { unit_price: "1" }, after: { unit_price: "2" }, history: [], capabilities: { can_review: false, can_withdraw: false } } }));
+  render(<TodoPage path="/todos/5" navigate={vi.fn()} />);
+  expect(await screen.findByText(/本轮审批规则 · 已生效报价修改 · 必须审批/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "改派" })).toBeEnabled();
+});
+
 it("places signing results recorded during approval in history, not submitted material", async () => {
   get.mockResolvedValue(ok({ ...task, type: "PROJECT_QUOTATION", status: "APPROVED", can_review: false,
     submitted_snapshot: { project_name: "提交报价", unit_price: "2.123456" },

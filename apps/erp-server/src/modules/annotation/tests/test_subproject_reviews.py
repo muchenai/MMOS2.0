@@ -644,17 +644,18 @@ def test_reviewer_current_action_scope_is_required_beyond_pmo_role(review_fixtur
         grant_operation(f.reviewer_person, "annotation." + code, "all")
     grant_operation(f.reviewer_person, "annotation.view_application", "all")
     approval_grant = grant_operation(f.reviewer_person, "annotation.approve_application", "self")
+    command_key = str(uuid4())
     if f.mode == "GRANULAR":
         with pytest.raises(PermissionDenied):
-            f.approve(submitted)
+            f.approve(submitted, idempotency_key=command_key)
         approval_grant.scope = "all"
         approval_grant.save()
-    result = f.approve(submitted)
+    result = f.approve(submitted, idempotency_key=command_key)
     assert result["status"] == "APPROVED"
     if f.mode == "GRANULAR":
         approval_grant.delete()
         with pytest.raises(PermissionDenied):
-            f.approve(submitted)
+            f.approve(submitted, idempotency_key=command_key)
 
 
 def test_withdrawal_history_is_distinct_from_review_and_survives_save(review_fixture):

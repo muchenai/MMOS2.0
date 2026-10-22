@@ -725,7 +725,11 @@ def _file_projection(scopes, *, legacy_change=None):
             f"files.{purpose}.{action}": scope
             for purpose in ("PROFIT", "EVIDENCE", "ACCEPTANCE")
             for action, scope in (("read", read), ("write", write))
-        } | {"files.PROFIT.write": _scope(_owners(write) | amendment_write)}
+        } | {
+            "files.PROFIT.write": _scope(
+                _owners(scopes.get("annotation.change_quotation", "none")) | amendment_write
+            )
+        }
     writes = set()
     for operation in ("create_acceptance", "edit_acceptance", "submit_acceptance"):
         writes |= _owners(scopes.get(f"annotation.{operation}", "none"))

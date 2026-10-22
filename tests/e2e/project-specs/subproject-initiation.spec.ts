@@ -25,11 +25,31 @@ async function write(context: BrowserContext, path: string, data: unknown) {
 }
 async function clickPost<T = Application>(page: Page, path: string, label: string): Promise<T> {
   const response = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === path);
-  await page.getByRole("button", { name: label, exact: true }).click();
+  await page.getByRole("button", { name: label === "发起立项申请" ? /提交立项及报价|提交立项及报价审核/ : label, exact: true }).click();
   const completed = await response;
   expect(completed.status()).toBe(200);
   return completed.json();
 }
+let bypassRestriction: Record<string, unknown>;
+test.beforeEach(async ({ browser }) => {
+  const admin = await session(browser, "permission_admin");
+  try {
+    for (const code of ["assign_application_pm", "create_subproject", "view_application", "edit_application", "submit_application"]) await revisionGrant(admin, "pmo", [code]);
+    const change = { kind: "exception", person_id: identities.pmo.person_id, effect: "deny", reason: "子项目合成场景要求独立审核", scopes: [{ permission_code: "annotation.bypass_quotation_review", scope: "all" }] };
+    const preview = await write(admin, "/api/v1/iam/authorization/preview", change);
+    const saved = await write(admin, "/api/v1/iam/authorization/save", { ...change, preview_token: preview.preview_token });
+    bypassRestriction = { ...change, id: saved.id };
+  } finally { await admin.close(); }
+});
+test.afterEach(async ({ browser }) => {
+  if (!bypassRestriction) return;
+  const admin = await session(browser, "permission_admin");
+  try {
+    const change = { ...bypassRestriction, is_active: false, reason: "结束合成子项目独立审核场景" };
+    const preview = await write(admin, "/api/v1/iam/authorization/preview", change);
+    await write(admin, "/api/v1/iam/authorization/save", { ...change, preview_token: preview.preview_token });
+  } finally { await admin.close(); }
+});
 async function choose(page: Page, label: string) {
   await page.getByLabel("计价方式", { exact: true }).click();
   await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").getByText(label, { exact: true }).click();
@@ -45,8 +65,8 @@ async function revisionGrant(admin: BrowserContext, role: string, codes: string[
 
 test("editable child fields survive reload and cross-customer approval uses final roles and customer", async ({ browser }, info) => {
   test.setTimeout(180_000);
-  const actor = await session(browser, "subproject_pm");
-  const reviewer = await session(browser, "pmo");
+  const actor = await session(browser, "pmo");
+  const reviewer = await session(browser, "quotation_reviewer");
   try {
     const parent = identities.subproject_parents.own;
     const page = await actor.newPage();
@@ -75,11 +95,11 @@ test("editable child fields survive reload and cross-customer approval uses fina
     await expect(page.getByRole("button", { name: "保存草稿", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "保存并继续", exact: true })).toHaveCount(0);
     await expect(page.getByRole("checkbox", { name: "已确认此报价适用于当前选择的客户" })).not.toBeChecked();
-    await page.getByRole("button", { name: "发起立项申请", exact: true }).click();
+    await page.getByRole("button", { name: /提交立项及报价|提交立项及报价审核/, exact: true }).click();
     await expect(page.getByText("请确认子项目报价适用于当前客户", { exact: true })).toBeVisible();
     await expect(page).toHaveURL(new RegExp(`/applications/subprojects/new/parent/${parent.id}$`));
     await page.getByRole("checkbox", { name: "已确认此报价适用于当前选择的客户" }).check();
-    await expect(page.getByRole("button", { name: "发起立项申请", exact: true })).toBeEnabled();
+    await expect(page.getByRole("button", { name: /提交立项及报价|提交立项及报价审核/, exact: true })).toBeEnabled();
     await page.screenshot({ path: info.outputPath("editable-child-desktop.png"), fullPage: true, animations: "disabled" });
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.getByLabel("终端", { exact: true })).toHaveValue("子项目独立终端");
@@ -87,7 +107,7 @@ test("editable child fields survive reload and cross-customer approval uses fina
     await page.screenshot({ path: info.outputPath("editable-child-mobile.png"), fullPage: true, animations: "disabled" });
     const submission = page.waitForResponse(response => response.request().method() === "POST"
       && new RegExp(`^${base}subprojects/applications/\\d+/submit$`).test(new URL(response.url()).pathname));
-    await page.getByRole("button", { name: "发起立项申请", exact: true }).click();
+    await page.getByRole("button", { name: /提交立项及报价|提交立项及报价审核/, exact: true }).click();
     const completed = await submission;
     expect(completed.status()).toBe(200);
     const submitted = await completed.json() as Application;
@@ -124,14 +144,13 @@ test("editable child fields survive reload and cross-customer approval uses fina
 
 test("child draft, one PMO return/resubmit/withdraw/approve and accepted quote use real scoped HTTP", async ({ browser }, info) => {
   test.setTimeout(240_000);
-  const actor = await session(browser, "subproject_pm");
-  const reviewer = await session(browser, "pmo");
+  const actor = await session(browser, "pmo");
+  const reviewer = await session(browser, "quotation_reviewer");
   const pa = await session(browser, "output_pa");
   const admin = await session(browser, "permission_admin");
   try {
     const parent = identities.subproject_parents.other;
-    expect([403, 404]).toContain((await actor.request.get(`${base}projects/${parent.id}`)).status());
-    expect([403, 404]).toContain((await actor.request.get(`${base}projects/${parent.id}/settlement-summary`)).status());
+    expect((await actor.request.get(`${base}projects/${parent.id}`)).status()).toBe(200);
     expect((await pa.request.get(`${base}subprojects/parent-options`)).status()).toBe(403);
     const page = await actor.newPage();
     const errors: string[] = [];
@@ -139,7 +158,7 @@ test("child draft, one PMO return/resubmit/withdraw/approve and accepted quote u
     await page.goto("/applications");
     await page.getByRole("button", { name: "发起项目立项申请", exact: true }).click();
     await page.getByRole("menuitem", { name: "子项目立项", exact: true }).click();
-    await expect(page).toHaveURL(/\/applications\/subprojects\/new$/);
+    await expect(page).toHaveURL(/\/applications\/pmo\/subprojects\/new$/);
     const parentSelector = page.locator(".subproject-form").getByRole("combobox").first();
     await parentSelector.click();
     const searchedParents = page.waitForResponse(response => {
@@ -159,6 +178,7 @@ test("child draft, one PMO return/resubmit/withdraw/approve and accepted quote u
     expect(inheritanceResponse.status()).toBe(200);
     const inherited = await inheritanceResponse.json();
     let application = await write(actor, `${base}subprojects/applications`, {
+      initiation_entry: "PMO", pm_id: identities.subproject_pm.person_id,
       parent_id: parent.id, parent_version: inherited.parent_version,
       inheritance_token: inherited.inheritance_token, version: 0,
       project_name: "合成跨PM子项目", idempotency_key: randomUUID(),
@@ -175,12 +195,12 @@ test("child draft, one PMO return/resubmit/withdraw/approve and accepted quote u
     await expect(page).toHaveURL(new RegExp(`/applications/${applicationId}$`));
     await choose(page, "计件");
     await page.getByRole("textbox", { name: "单价（CNY）", exact: true }).fill("0.125678");
-    await expect(page.getByRole("button", { name: "发起立项申请", exact: true })).toBeEnabled();
+    await expect(page.getByRole("button", { name: /提交立项及报价|提交立项及报价审核/, exact: true })).toBeEnabled();
     await page.screenshot({ path: info.outputPath("subproject-desktop.png"), fullPage: true, animations: "disabled" });
     await page.setViewportSize({ width: 390, height: 844 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await expect(page.getByRole("button", { name: "保存草稿", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "发起立项申请", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: /提交立项及报价|提交立项及报价审核/, exact: true })).toBeVisible();
     await page.screenshot({ path: info.outputPath("subproject-mobile.png"), fullPage: true, animations: "disabled" });
     application = await clickPost(page, `${base}subprojects/applications/${applicationId}/submit`, "发起立项申请");
     expect(application.status).toBe("SUBMITTED");
@@ -250,12 +270,12 @@ test("child draft, one PMO return/resubmit/withdraw/approve and accepted quote u
     expect(projects.count).toBe(1);
     const quotation = await (await actor.request.get(`${base}projects/${projectId}/quotation-context`)).json();
     expect(quotation.latest_quote).toMatchObject({ source_type: "SUBPROJECT", source_application_id: applicationId, status: "SUCCEEDED", unit_price: "0.225678" });
-    expect(Object.values(quotation.capabilities).every(value => value === false)).toBe(true);
+    for (const operation of ["can_create", "can_edit", "can_submit", "can_review", "can_requote"]) expect(quotation.capabilities[operation]).toBe(false);
     await page.goto(`/quotations/${projectId}`);
-    await expect(page.getByText("子项目报价已随立项审核确认", { exact: true })).toBeVisible();
+    await expect(page.getByText("初始报价已随子项目立项确认", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "提交项目报价", exact: true })).toHaveCount(0);
-    await revisionGrant(admin, "subproject_pm", ["request_quotation_amendment"]);
-    await revisionGrant(admin, "pmo", ["review_quotation_amendment", "apply_quotation_amendment"]);
+    await revisionGrant(admin, "pmo", ["request_quotation_amendment"]);
+    await revisionGrant(admin, "quotation_reviewer", ["review_quotation_amendment", "apply_quotation_amendment"]);
     await page.reload();
     await page.getByRole("button", { name: "修改报价", exact: true }).click();
     await page.getByLabel("拟修改单价", { exact: true }).fill("0.325678");
@@ -286,7 +306,7 @@ test("child draft, one PMO return/resubmit/withdraw/approve and accepted quote u
     expect(direct.latest_quote.unit_price).toBe("0.425678");
     const original = await (await actor.request.get(`${base}applications/${applicationId}`)).json();
     expect(original.quotation.unit_price).toBe("0.225678");
-    await revisionGrant(admin, "pmo", [process.env.PROJECT_E2E_MODE === "LEGACY" ? "view_settlement" : "view_settlement_invoice"]);
+    await revisionGrant(admin, "quotation_reviewer", [process.env.PROJECT_E2E_MODE === "LEGACY" ? "view_settlement" : "view_settlement_invoice"]);
     const financialProject = await (await reviewer.request.get(`${base}projects/${projectId}`)).json();
     expect(financialProject.can_view_settlement_invoice).toBe(true);
     await reviewPage.setViewportSize({ width: 1440, height: 1000 });
@@ -303,14 +323,15 @@ test("child draft, one PMO return/resubmit/withdraw/approve and accepted quote u
 });
 
 test("own project fixes its parent and revoked create access clears browser and denies writes", async ({ browser }) => {
-  const actor = await session(browser, "subproject_pm");
+  const actor = await session(browser, "pmo");
   const revoked = await session(browser, "subproject_revoked");
   const admin = await session(browser, "permission_admin");
   try {
     const own = identities.subproject_parents.own;
     const page = await actor.newPage();
     await page.goto(`/projects/${own.id}`);
-    await page.getByRole("button", { name: "发起子项目立项", exact: true }).click();
+    await page.getByRole("button", { name: "更多操作", exact: true }).click();
+    await page.getByRole("menuitem", { name: "发起子项目立项", exact: true }).click();
     await expect(page.getByRole("textbox", { name: "固定主项目", exact: true })).toHaveValue(own.name);
     await expect(page.getByRole("textbox", { name: "固定主项目", exact: true })).toBeDisabled();
     await page.getByLabel("子项目名称", { exact: true }).fill("合成固定主项目一次提交");
@@ -318,7 +339,7 @@ test("own project fixes its parent and revoked create access clears browser and 
     await page.getByLabel("单价（CNY）", { exact: true }).fill("0.5");
     const submission = page.waitForResponse(response => response.request().method() === "POST"
       && new RegExp(`^${base}subprojects/applications/\\d+/submit$`).test(new URL(response.url()).pathname));
-    await page.getByRole("button", { name: "发起立项申请", exact: true }).click();
+    await page.getByRole("button", { name: /提交立项及报价|提交立项及报价审核/, exact: true }).click();
     const completed = await submission;
     expect(completed.status()).toBe(200);
     const saved = await completed.json() as Application;
@@ -327,7 +348,7 @@ test("own project fixes its parent and revoked create access clears browser and 
     expect(saved.entry_source).toBe("PROJECT_DETAIL"); expect(saved.parent_id).toBe(own.id);
     const deniedPage = await revoked.newPage();
     await deniedPage.goto("/applications/subprojects/new");
-    await expect(deniedPage.getByLabel("子项目名称", { exact: true })).toBeVisible();
+    await expect(deniedPage.getByLabel("子项目名称", { exact: true })).toHaveCount(0);
     const change = { kind: "exception", id: identities.subproject_revoked.creation_scope_id, person_id: identities.subproject_revoked.person_id, effect: "allow", is_active: false, reason: "合成撤销子项目创建权", scopes: [{ permission_code: "annotation.create_subproject", scope: "self" }] };
     const preview = await write(admin, "/api/v1/iam/authorization/preview", change);
     await write(admin, "/api/v1/iam/authorization/save", { ...change, preview_token: preview.preview_token });

@@ -10,6 +10,15 @@ const task = { id: 8, application_id: 9, type: "PROJECT_INITIATION", title: "子
 const ok = (data: unknown) => ({ data, response: new Response() });
 beforeEach(() => { vi.resetAllMocks(); get.mockResolvedValue(ok(task)); post.mockResolvedValue(ok({})); });
 
+it("shows handled composite frozen policy and quote without reading the mutable application", async () => {
+  get.mockResolvedValue(ok({ ...task, status: "RETURNED", can_review: false, application: null, routing_mode: "QUOTATION_POLICY", quotation_policy_kind: "SUBPROJECT_INITIAL", quotation_policy_mode: "REQUIRED", assignment_version: 4, submitted_snapshot: { ...task.submitted_snapshot, project_type: "SUBPROJECT", quotation_composite: true }, review_history: [] }));
+  render(<TodoPage path="/todos/8" navigate={vi.fn()} />);
+  expect(await screen.findByText(/本轮审批规则 · 子项目立项及初始报价 · 必须审批/)).toBeInTheDocument();
+  expect(screen.getByText("0.123456")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "通过并立项" })).not.toBeInTheDocument();
+  expect(get.mock.calls.every(([path]) => !path.includes("annotation-projects"))).toBe(true);
+});
+
 it("reviews the child's frozen quote through Todo with one stable UUID on retry and a mandatory return reason", async () => {
   post.mockRejectedValueOnce(new Error("网络中断"));
   render(<TodoPage path="/todos/8" navigate={vi.fn()} />);

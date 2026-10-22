@@ -397,15 +397,19 @@ def _task_owner(task, *, kind=None, pending=True, subjects=None):
     raise HttpError(409, "任务对象与报价策略类型不符")
 
 
-def quotation_policy_projection(actor=None):
+def quotation_policy_projection(actor=None, *, granular=None, kinds=None):
     """Resolve configured candidate sources once per read, never scan legacy users."""
 
     result = {}
     cache = {}
-    granular = business_permissions_enabled() if actor is not None else None
-    for row in QuotationApprovalPolicyVersion.objects.select_related("policy").filter(
+    if granular is None and actor is not None:
+        granular = business_permissions_enabled()
+    versions = QuotationApprovalPolicyVersion.objects.select_related("policy").filter(
         version=F("policy__version")
-    ):
+    )
+    if kinds is not None:
+        versions = versions.filter(policy__kind__in=kinds)
+    for row in versions:
         projection = dict(kind=row.policy.kind, mode=row.mode, policy_version_id=row.pk)
         if actor is not None:
             try:
@@ -421,6 +425,7 @@ def quotation_policy_projection(actor=None):
         result[row.policy.kind] = projection
     if (
         "SUBPROJECT_INITIAL" not in result
+        and (kinds is None or "SUBPROJECT_INITIAL" in kinds)
         and ProjectApprovalPolicy.objects.filter(project_type="SUBPROJECT").exists()
     ):
         result["SUBPROJECT_INITIAL"] = dict(

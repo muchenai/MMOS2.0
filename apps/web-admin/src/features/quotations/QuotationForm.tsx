@@ -6,6 +6,7 @@ import { useMutation } from "../projects/useResource";
 import { quotationApi, type Quote } from "./api";
 import { QuotationSigningFields } from "./QuotationSigningFields";
 import { ControlledFileUpload } from "../../shared/components/ControlledFileUpload";
+import { QuotationPolicyNotice } from "../approval-routing/QuotationPolicyNotice";
 
 type Signing = Pick<Schema["QuotationSubmit"], "aidp_project_id" | "aidp_subproject_id" | "signing_confirmation_result" | "signing_confirmed_at" | "signing_file_id">;
 type Values = Signing & Pick<Schema["QuotationCreate"], "pricing_method" | "unit_price" | "project_plan" | "theoretical_output" | "profit_url">;
@@ -71,6 +72,7 @@ export function QuotationForm({ context, onChanged, onDenied, onCancel }: { cont
     }, onChanged);
   };
   return <Form form={form} layout="vertical" disabled={mutation.pending || uploading || signingUploading} initialValues={{ pricing_method: initialPricing, unit_price: previous?.unit_price || undefined, project_plan: previous?.project_plan || "", theoretical_output: previous?.theoretical_output || "", profit_url: previous?.profit_url || "" }}>
+    <QuotationPolicyNotice policy={context.capabilities.submission_policy} />
     {mutation.error && <Alert showIcon type="error" title={mutation.error.message} style={{ marginBottom: 16 }} />}
     <div className="quotation-form-grid">
       <Form.Item name="pricing_method" label="计价方式" required rules={[{ validator: (_, value: unknown) => !requirePricing.current || value ? Promise.resolve() : Promise.reject(new Error("请选择计价方式")) }]}><Select placeholder="必填" options={pricingMethods.map(value => ({ value, label: value }))} /></Form.Item>

@@ -3,6 +3,10 @@ import { result, type Schema } from "../projects/api";
 export type Policy = Schema["RoutingPolicyOut"];
 export type Sources = Schema["RoutingSources"];
 export const routingApi = {
+ quotationPolicies: (signal: AbortSignal) => result(erpApi.GET("/api/v1/approvals/quotation-policies", { signal })),
+ quotationPolicy: (kind: Schema["QuotationPolicyOut"]["kind"], signal: AbortSignal) => result(erpApi.GET("/api/v1/approvals/quotation-policies/{kind}", { params: { path: { kind } }, signal })),
+ previewQuotationPolicy: (kind: Schema["QuotationPolicyOut"]["kind"], body: Schema["QuotationPolicyInput"]) => result(erpApi.POST("/api/v1/approvals/quotation-policies/{kind}/preview", { params: { path: { kind } }, body })),
+ saveQuotationPolicy: (kind: Schema["QuotationPolicyOut"]["kind"], body: Schema["QuotationPolicySave"]) => result(erpApi.PUT("/api/v1/approvals/quotation-policies/{kind}", { params: { path: { kind } }, body })),
  policies: (signal: AbortSignal) => result(erpApi.GET("/api/v1/approvals/project-routing", { signal })),
  options: (kind: "person" | "department", search: string, offset: number, signal: AbortSignal) => result(erpApi.GET("/api/v1/approvals/project-routing/options", { params: { query: { kind, search, offset, limit: 50 } }, signal })),
  preview: (project_type: Policy["project_type"], body: Schema["RoutingPolicyInput"]) => result(erpApi.POST("/api/v1/approvals/project-routing/{project_type}/preview", { params: { path: { project_type } }, body })),

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Collapse, Segmented, Table, Tag } from "antd";
+import { Alert, Collapse, Segmented, Table, Tag } from "antd";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
 import { formatDateTime } from "../../shared/presentation/dateTime";
@@ -23,6 +23,7 @@ export function ApprovalRoutingSettings() {
         onChange={setSelected}
         options={[{ value: "ORDINARY", label: "普通项目" }, { value: "SUBPROJECT", label: "子项目" }]}
       />
+      {selected === "SUBPROJECT" && <Alert type="info" showIcon title="旧子项目立项配置仅供历史待办使用" description="新子项目的立项及初始报价统一使用“报价审批”中的复合策略，请在那里配置新提交的审批人员。" />}
       {policy && (
         <>
           <div className="routing-policy-status">

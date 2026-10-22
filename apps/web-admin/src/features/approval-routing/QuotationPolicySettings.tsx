@@ -1,0 +1,31 @@
+import { useState } from "react";
+import { Alert, Collapse, Select, Table, Tag } from "antd";
+import type { Schema } from "../projects/api";
+import { useResource } from "../projects/useResource";
+import { ResourceState } from "../projects/ResourceState";
+import { formatDateTime } from "../../shared/presentation/dateTime";
+import { routingApi } from "./api";
+import { RoutingEditor } from "./RoutingEditor";
+import { CandidateTable } from "./CandidateTable";
+import { quotationPolicyKinds, quotationPolicyModes } from "./policyLabels";
+export function QuotationPolicySettings() {
+  const state = useResource(routingApi.quotationPolicies, { refreshOnPermissionsChanged: true });
+  const [selected, setSelected] = useState<Schema["QuotationPolicyOut"]["kind"]>("ORDINARY_QUOTATION");
+  const [published, setPublished] = useState(false);
+  if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
+  const policy = state.data.items.find(row => row.kind === selected);
+  return <section className="settings-panel" aria-label="报价审批策略">
+    <h2>报价审批策略</h2>
+    <p className="group-note">三类业务独立配置；发布仅影响新提交，不改变旧待办、已生效报价及历史票款。</p>
+    {published && <Alert type="success" showIcon title="报价审批策略已发布" />}
+    <Select aria-label="报价业务类型" value={selected} onChange={kind => { setSelected(kind); setPublished(false); }} options={Object.entries(quotationPolicyKinds).map(([value, label]) => ({ value, label }))} style={{ width: "100%", maxWidth: 400 }} />
+    {policy && <>
+      <div className="routing-policy-status"><Tag color={policy.configured ? "success" : "default"}>{policy.configured ? `已发布 · ${quotationPolicyModes[policy.mode]}` : "系统默认规则 · 按免审权限处理"}</Tag><span className="group-note">配置版本 {policy.version}</span></div>
+      <RoutingEditor key={`${selected}:${policy.version}`} initial={{ version: policy.version, mode: policy.mode, person_ids: policy.person_ids, departments: policy.departments, reason: "" }} candidates={policy.candidates} selectedDepartmentLabels={policy.department_labels} previewRequest={body => routingApi.previewQuotationPolicy(policy.kind, body)} saveRequest={(body, preview_token) => routingApi.saveQuotationPolicy(policy.kind, { ...body, preview_token })} onSaved={() => { setPublished(true); state.reload(); }} onReload={state.reload} onDraftChange={() => setPublished(false)} onDenied={state.deny} />
+      <Collapse className="routing-reference" key={selected} items={[
+        { key: "candidates", label: `已发布冻结候选（${policy.candidates.length}）`, children: <CandidateTable candidates={policy.candidates} /> },
+        { key: "history", label: `配置历史（${policy.history.length}）`, children: <Table size="small" rowKey="version" dataSource={policy.history} pagination={false} scroll={{ x: 520 }} columns={[{ title: "版本", dataIndex: "version" }, { title: "时间", dataIndex: "created_at", render: formatDateTime }, { title: "操作人 ID", dataIndex: "actor_id" }, { title: "审批模式", dataIndex: "mode", render: (mode: Schema["QuotationPolicyOut"]["mode"]) => quotationPolicyModes[mode] }, { title: "原因", dataIndex: "reason" }]} /> },
+      ]} />
+    </>}
+  </section>;
+}
