@@ -84,6 +84,12 @@ class FeishuContactClient:
         self.app = app or login_app()
 
     @sensitive_variables()
+    def fetch_employment_states(self, open_ids):
+        from .employment_contact import fetch_employment_states
+
+        return fetch_employment_states(self, open_ids)
+
+    @sensitive_variables()
     def _json(self, client, method, url, **kwargs):
         try:
             response = client.request(method, url, **kwargs)

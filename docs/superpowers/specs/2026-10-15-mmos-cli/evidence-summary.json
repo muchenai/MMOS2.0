@@ -1,0 +1,22 @@
+{
+  "commit": "835652212ecf39f080e494ea5b1b3aef5824f2ce",
+  "openapi_sha256": "e43d520bb7b0992db128062ad94943bc2271df30e6fda875a95efa0555dc24a5",
+  "path_count": 170,
+  "operation_count": 192,
+  "source_matched": 192,
+  "method_counts": {
+    "GET": 101,
+    "POST": 72,
+    "PATCH": 13,
+    "PUT": 6,
+    "DELETE": 0
+  },
+  "scope": "Static checked-in contract and source analysis; no database, runtime deployment or production access verified.",
+  "lark_binary_sha256": "92adcd4b26271f27699fd593a8bec9e2355308a594ebd2aa4a02e57d3ec8d4e5",
+  "lark_source_commit": "708196040aee2ce527df63619f2090ee320d3a32",
+  "rea_evidence_id": "ev_136e21d979e6b792ffadc825f0c2fdb1ba2797f38e78126efb9cee1f8d2396b5",
+  "initial_commit": "d6e7bf59a6ea5323e6a27c5773deee1c292f164d",
+  "baseline_note": "Repository advanced concurrently; final inventory regenerated and business-impact changes reviewed at final commit.",
+  "post_review_head": "70ac3d707416ff62f10059613a4ff2d6e5b7d3fa",
+  "post_review_note": "Only unrelated documentation changed after audited code baseline; relevant code and OpenAPI unchanged."
+}

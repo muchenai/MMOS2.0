@@ -26,6 +26,10 @@ from .use_cases.company_backfill import (
 )
 from .use_cases.directory_person import import_directory_person
 from .use_cases.display_names import person_display_names
+from .use_cases.employment_sync import (
+    apply_directory_employment_states,
+    require_employment_sync_admin,
+)
 from .use_cases.execution_recruitment import (
     create_execution_recruitment,
     execution_recruitment_demands,
@@ -57,6 +61,8 @@ from .use_cases.trial_recruitment_external import (
 )
 
 __all__ = [
+    "apply_directory_employment_states",
+    "require_employment_sync_admin",
     "person_detail",
     "personnel_change_detail",
     "personnel_change_references",

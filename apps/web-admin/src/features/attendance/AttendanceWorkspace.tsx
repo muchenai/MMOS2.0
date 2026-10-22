@@ -32,6 +32,7 @@ import { AttendanceSummary } from "./AttendanceDetail";
 import { AttendanceStatus } from "./AttendanceStatus";
 import { sourceLabel } from "./presentation";
 import "../output-attendance/workspace.css";
+import "./attendance.css";
 const effectiveLabels: Record<string, string> = {
   ALL_EFFECTIVE: "全部有效",
   PARTIALLY_EFFECTIVE: "部分有效",
@@ -113,12 +114,14 @@ function ManualSubmitDialog({
       <p>
         选择项目和统计月，在线读取或全员填补均使用项目当前可提报人员。审批请到待办中心处理。
       </p>
-      <div className="oa-detail-toolbar">
-        <label>
+      <div className="oa-detail-toolbar attendance-submit-toolbar">
+        <label className="attendance-submit-project-field">
           提报项目
           <Select
             aria-label="提报项目"
-            style={{ width: 310 }}
+            className="attendance-submit-project-select"
+            classNames={{ popup: { root: "attendance-submit-project-popup" } }}
+            virtual={false}
             showSearch
             filterOption={false}
             placeholder="搜索并选择项目"
@@ -133,7 +136,7 @@ function ManualSubmitDialog({
                 .filter((item) => item.can_submit)
                 .map((item) => ({
                   value: item.project_id,
-                  label: `${item.project_code} · ${item.project_name}`,
+                  label: item.project_name,
                 })) || []
             }
             onChange={(value) => {

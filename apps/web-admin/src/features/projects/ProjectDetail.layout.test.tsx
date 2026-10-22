@@ -20,14 +20,14 @@ const project: Project = {
   acceptance_summary: "尚无验收批次", invoice_status: "HIDDEN", receipt_status: "HIDDEN", overdue_amount: null,
 };
 
-it.each([["OPERATING", "PAUSE", "项目暂停"], ["PAUSED", "RESUME", "项目恢复"]])("shows the permitted %s action once in the detail header", async (status, action, label) => {
+it.each([["OPERATING", "PAUSE", "项目暂停"], ["PAUSED", "RESUME", "项目恢复"]])("groups the permitted %s action in the management menu", async (status, action, label) => {
   get.mockImplementation(async (path: string) => ({ data: path.endsWith("/personnel") ? []
     : path.endsWith("/history") ? { application: null, statuses: [], operations: [] }
       : { ...project, can_edit: true, status, lifecycle_actions: [action] }, response: new Response() }));
   render(<ProjectDetail id={42} manageAll={false} navigate={vi.fn()} />);
-  const button = await screen.findByRole("button", { name: label }, { timeout: 5000 });
-  expect(button.closest(".pd-screen-actions")).not.toBeNull();
-  expect(screen.getAllByRole("button", { name: label })).toHaveLength(1);
+  fireEvent.click(await screen.findByRole("button", { name: "更多操作" }));
+  expect(await screen.findByRole("menuitem", { name: label })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: label })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "项目流转" })).not.toBeInTheDocument();
 });
 it("does not display a main-project field for an ordinary root project", async () => {
@@ -155,7 +155,8 @@ it("uses the status-record button instead of a recent-activity section", async (
   expect(screen.queryByText("样本通过")).not.toBeInTheDocument();
   expect(screen.queryByText("最近动态")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "加载最近动态" })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "状态记录" }));
+  fireEvent.click(screen.getByRole("button", { name: "更多操作" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "状态记录" }));
   expect(navigate).toHaveBeenLastCalledWith("/projects/42/history");
 });
 
@@ -246,4 +247,13 @@ it("clears the whole detail and edit copy if milestone history access is revoked
   expect(await screen.findByText("当前无权访问或记录不存在，已清除页面资料。")).toBeInTheDocument();
   expect(screen.queryByDisplayValue("真实备注")).not.toBeInTheDocument();
   expect(screen.queryByRole("heading", { name: "真实语音项目" })).not.toBeInTheDocument();
+});
+
+it("keeps acceptance as the only primary header action", async () => {
+  get.mockImplementation(async (path: string) => ({ data: path.endsWith("/personnel") ? [] : { ...project, status: "OPERATING", can_edit: true, can_create_acceptance: true, lifecycle_actions: ["PAUSE"] }, response: new Response() }));
+  render(<ProjectDetail id={42} manageAll={false} navigate={vi.fn()} />);
+  const edit = await screen.findByRole("button", { name: "编辑资料" });
+  expect(edit).not.toHaveClass("ant-btn-primary");
+  expect(screen.getByRole("button", { name: "发起验收" })).toHaveClass("ant-btn-primary");
+  expect(edit.closest(".pd-screen-actions")?.querySelectorAll(".ant-btn-primary")).toHaveLength(1);
 });

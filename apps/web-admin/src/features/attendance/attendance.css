@@ -1,3 +1,32 @@
+.attendance-submit-toolbar {
+  align-items: flex-start;
+}
+.attendance-submit-toolbar > label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.attendance-submit-project-field {
+  flex: 1 1 420px;
+}
+.attendance-submit-project-select {
+  width: 100%;
+  height: auto;
+  min-height: 40px;
+}
+.attendance-submit-project-select.ant-select-single:not(.ant-select-customize) .ant-select-content,
+.attendance-submit-project-popup .ant-select-item-option-content {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  line-height: 1.5;
+}
+@media (max-width: 700px) {
+  .attendance-submit-project-field {
+    flex-basis: 100%;
+  }
+}
 .attendance-select {
   width: 100%;
   min-height: 34px;
