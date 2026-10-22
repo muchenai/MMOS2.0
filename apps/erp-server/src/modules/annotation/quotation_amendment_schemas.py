@@ -6,6 +6,7 @@ from ninja import Schema
 from pydantic import Field
 
 from erp_server.business import NonEmpty, PositiveId, StrictSchema
+from modules.approval.types import QuotationDecisionOut
 
 from .pricing import PricingMethod
 from .quotation_schemas import QuotationOut
@@ -48,6 +49,7 @@ class QuotationAmendmentWithdraw(StrictSchema):
 
 
 class QuotationAmendmentCapabilities(Schema):
+    submission_policy: QuotationDecisionOut | None = None
     can_request: bool = False
     can_apply: bool = False
     can_adjust_history: bool = False
@@ -78,6 +80,7 @@ class QuotationAmendmentPreview(Schema):
 
 
 class QuotationAmendmentOut(Schema):
+    quotation_policy: QuotationDecisionOut | None = None
     id: int
     project_id: int
     quote_id: int

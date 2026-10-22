@@ -5,6 +5,7 @@ from ninja import Schema
 from pydantic import AfterValidator, Field, field_validator, model_validator
 
 from erp_server.business import NonEmpty, PositiveId, StrictSchema
+from modules.approval.types import QuotationDecisionOut, RoutingAssignmentOut
 
 from .pricing import PricingMethod
 from .project_status import ProjectStatus
@@ -204,7 +205,10 @@ class PmoRequirementPage(Schema):
     items: list[PmoRequirementOption]
 
 
-class InitiationApplicationOut(Schema):
+class InitiationApplicationOut(RoutingAssignmentOut):
+    can_view_quotation: bool = True
+    quotation_policy: QuotationDecisionOut | None = None
+    submission_policy: QuotationDecisionOut | None = None
     parent_name: str | None = None
     requires_business_fields: bool = False
     requires_quotation_confirmation: bool = False
@@ -655,9 +659,6 @@ class ApplicationProjectSnapshot(Schema):
     started_on: date | None
     ended_on: date | None
     requirement: RequirementOut
-
-
-from modules.approval.types import RoutingAssignmentOut  # noqa: E402
 
 
 class ApplicationOut(RoutingAssignmentOut):

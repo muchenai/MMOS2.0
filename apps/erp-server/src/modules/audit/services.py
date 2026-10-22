@@ -52,7 +52,7 @@ BUSINESS_FIELDS = {
         "excluded_member_count",
     },
     "project_group_configuration": {"enabled", "version", "ceo_person_id", "pmo_department_id"},
-    "quotation_amendment": {"status", "version", "quote_id"},
+    "quotation_amendment": {"status", "version", "quote_id", "quotation_policy"},
     "quotation_adjustment": {"resolution_id", "method", "amount", "target_receipt_id"},
     "approval_target_mapping": {"kind", "target_id", "version", "external_fingerprint"},
     "personnel_change": {
@@ -99,6 +99,7 @@ BUSINESS_FIELDS = {
     "company_mapping": {"inventory_digest", "manifest_digest", "changes"},
     "company_upgrade": {"inventory_digest", "manifest_digest", "root_department_ids"},
     "project_quote": {
+        "quotation_policy",
         "aidp_project_id",
         "aidp_subproject_id",
         "signing_confirmation_result",
@@ -252,6 +253,7 @@ BUSINESS_FIELDS = {
         "version",
     },
     "project_initiation_request": {
+        "quotation_policy",
         "project_fields",
         "pm_id",
         "parent_id",

@@ -271,6 +271,8 @@ def test_granular_reviewer_uploads_without_quote_edit_permission_and_cannot_self
     )
     for code in ("view_quotation", "change_quotation"):
         grant_operation(ctx.person, "annotation." + code)
+    for code in ("view_project", "view_quotation", "review_quotation"):
+        grant_operation(ctx.other_person, "annotation." + code)
     row = annotation.quotation_create(
         ctx.actor,
         dict(
@@ -288,8 +290,6 @@ def test_granular_reviewer_uploads_without_quote_edit_permission_and_cannot_self
         integration.upload_file(
             ctx.actor, ctx.project.pk, "SIGNING", SimpleUploadedFile("self.png", PNG)
         )
-    for code in ("view_project", "view_quotation", "review_quotation"):
-        grant_operation(ctx.other_person, "annotation." + code)
     file = integration.upload_file(
         ctx.other, ctx.project.pk, "SIGNING", SimpleUploadedFile("proof.png", PNG)
     )

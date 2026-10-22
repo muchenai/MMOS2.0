@@ -333,6 +333,10 @@ def frozen_task_candidate(actor, task):
 
 
 def task_assignment_metadata(actor, task, *, authorization=None):
+    if task and task.quotation_policy_version_id:
+        from .quotation_routing import quotation_task_assignment_metadata
+
+        return quotation_task_assignment_metadata(actor, task, authorization=authorization)
     if not task or not task.routing_version_id:
         return {
             "routing_mode": "LEGACY",
@@ -489,6 +493,8 @@ def reassignable_project_tasks(actor, *, offset=0, limit=50):
                 "id": task.pk,
                 "title": task.details.get("snapshot", {}).get("project_name", ""),
                 "application_id": task.instance.object_id,
+                "object_type": task.instance.object_type,
+                "object_id": task.instance.object_id,
                 "initiator_id": task.initiator_id,
                 **projection,
                 **(
@@ -526,7 +532,25 @@ def assigned_project_application_ids(actor):
         assignments__version=F("assignment_version"),
         assignments__candidates__contains=[{"user_id": actor.pk}],
     ).select_related("instance")
-    return [task.instance.object_id for task in tasks if project_task_candidate(actor, task)]
+    result = [task.instance.object_id for task in tasks if project_task_candidate(actor, task)]
+    from modules.iam.services import active_person_id, project_authorization_summary
+
+    from .quotation_routing import quotation_task_access_projection
+
+    quote_tasks = list(
+        ApprovalTask.objects.filter(
+            status="PENDING",
+            instance__approval_type="PROJECT_INITIATION",
+            quotation_policy_version__isnull=False,
+        ).select_related("instance", "quotation_policy_version__policy")
+    )
+    if quote_tasks:
+        granular = business_permissions_enabled()
+        auth = project_authorization_summary(actor, granular=granular)
+        auth.update(granular=granular, person_id=active_person_id(actor))
+        access = quotation_task_access_projection(actor, quote_tasks, authorization=auth)
+        result.extend(task.instance.object_id for task in quote_tasks if access[task.pk]["read"])
+    return result
 
 
 def project_task_handler(actor, task):
@@ -579,6 +603,10 @@ def routing_subject_matches(subject, task, candidates, *, handled=False):
 
 
 def project_review_replay_allowed(actor, task_id, application_id, operation):
+    from .quotation_routing import quotation_review_replay_allowed
+
+    if ApprovalTask.objects.filter(pk=task_id, quotation_policy_version__isnull=False).exists():
+        return quotation_review_replay_allowed(actor, task_id, application_id, operation)
     from modules.iam.services import application_scope_allows, project_authorization_summary
 
     task = (

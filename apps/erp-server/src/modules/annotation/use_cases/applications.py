@@ -61,6 +61,18 @@ def _read_task(application, authorization=None):
 
 
 def _read_candidate(actor, task, authorization=None):
+    if task and task.quotation_policy_version_id:
+        if authorization and task.pk in authorization.quotation_task_access:
+            access = authorization.quotation_task_access[task.pk]
+            return access["approve"] or access["returnable"]
+        return approval_services.quotation_task_review_allowed(
+            actor, task, owner_person_id=task.details.get("snapshot", {}).get("pm_id")
+        ) or approval_services.quotation_task_review_allowed(
+            actor,
+            task,
+            owner_person_id=task.details.get("snapshot", {}).get("pm_id"),
+            decision="RETURN",
+        )
     if not task or not task.routing_version_id:
         return False
     if authorization is None:
@@ -121,6 +133,19 @@ def require_application_operation(actor, application, operation):
 
 def application_review_allowed(actor, application, operation, *, authorization=None):
     task = _read_task(application, authorization)
+    if task and task.quotation_policy_version_id:
+        if authorization and task.pk in authorization.quotation_task_access:
+            access = authorization.quotation_task_access[task.pk]
+            return (
+                access["read"]
+                and access["approve" if operation == "approve_application" else "returnable"]
+            )
+        return approval_services.quotation_task_review_allowed(
+            actor,
+            task,
+            owner_person_id=application.responsible_pm_id,
+            decision="APPROVE" if operation == "approve_application" else "RETURN",
+        ) and application_operation(actor, application, operation, authorization=authorization)
     qualification = (
         (
             _read_candidate(actor, task, authorization)
@@ -132,8 +157,16 @@ def application_review_allowed(actor, application, operation, *, authorization=N
         if authorization
         else project_reviewer_eligible(actor)
     )
+    quote_allowed = True
+    if application.details.get("quotation_composite"):
+        permitted = authorization.has_permission if authorization else project_has_permission
+        quote_allowed = all(
+            permitted(actor, "annotation." + code, owner_person_id=application.responsible_pm_id)
+            for code in ("view_project", "view_quotation", "review_quotation")
+        )
     return (
-        application.actor_id != actor.pk
+        quote_allowed
+        and application.actor_id != actor.pk
         and qualification
         and application_operation(actor, application, operation, authorization=authorization)
     )
@@ -232,6 +265,13 @@ def _application_result(
     granular = authorization.granular
     own = application.actor_id == actor.pk
     child = application.project_type == "SUBPROJECT"
+    quote_read = (
+        not child
+        or not application.details.get("quotation_policy_flow")
+        or authorization.has_permission(
+            actor, "annotation.view_quotation", owner_person_id=application.responsible_pm_id
+        )
+    )
     pmo_entry = application.details.get("initiation_entry") == "PMO"
     pmo_allowed = pmo_initiation_allowed(actor, authorization=authorization)
     editable = own and (
@@ -240,10 +280,13 @@ def _application_result(
     if child:
         editable = (
             editable
-            and (
-                pmo_allowed
-                or not pmo_entry
-                and authorization.person_id == application.responsible_pm_id
+            and pmo_allowed
+            and pmo_entry
+            and all(
+                authorization.has_permission(
+                    actor, "annotation." + code, owner_person_id=application.responsible_pm_id
+                )
+                for code in ("view_project", "view_quotation", "change_quotation")
             )
             and authorization.has_permission(
                 actor, "annotation.create_subproject", owner_person_id=application.responsible_pm_id
@@ -258,8 +301,12 @@ def _application_result(
         and bool(authorization.direct_eligibility)
     )
     if child:
-        direct = direct and authorization.has_permission(
-            actor, "annotation.create_subproject", owner_person_id=application.responsible_pm_id
+        direct = (
+            direct
+            and pmo_entry
+            and authorization.has_permission(
+                actor, "annotation.create_subproject", owner_person_id=application.responsible_pm_id
+            )
         )
     task = (
         tasks.get(application.pk) if tasks is not None else _read_task(application, authorization)
@@ -287,13 +334,43 @@ def _application_result(
             candidates=approvers,
             routing_configured=application.project_type in authorization.routing_types,
         )
+    if child:
+        if authorization.quotation_policies is None:
+            authorization.quotation_policies = approval_services.quotation_policy_projection(actor)
+        policy = approval_services.quotation_policy_capability(
+            authorization.quotation_policies,
+            "SUBPROJECT_INITIAL",
+            application.responsible_pm_id,
+            has_bypass=authorization.has_permission(
+                actor,
+                "annotation.bypass_quotation_review",
+                owner_person_id=application.responsible_pm_id,
+            ),
+        )
+        direct = direct and policy["direct"]
+        can_submit = bool(
+            editable
+            and complete
+            and not direct
+            and not policy.get("blocked_reason")
+            and operation(actor, application, "submit_application")
+        )
     return {
+        "quotation_policy": {
+            key: value
+            for key, value in application.details["quotation_policy"].items()
+            if key != "candidates"
+        }
+        if application.details.get("quotation_policy")
+        else None,
+        "submission_policy": (policy | {"direct": bool(direct)}) if child else None,
         **approval_services.task_assignment_metadata(
             actor,
             task,
             authorization={
                 "routing_assignments": authorization.routing_assignments,
                 "scopes": authorization.scopes,
+                "quotation_task_access": authorization.quotation_task_access,
             },
         ),
         "can_view_parent_project": bool(
@@ -343,6 +420,7 @@ def _application_result(
         and complete
         and operation(actor, application, "direct_create_project"),
         "can_convert_to_direct": direct
+        and not application.details.get("quotation_composite")
         and application.status == "SUBMITTED"
         and complete
         and operation(actor, application, "direct_create_project"),
@@ -363,7 +441,8 @@ def _application_result(
         "parent_name": application.parent.project_name if child and application.parent_id else None,
         "parent_version": application.parent_version,
         "inheritance_snapshot": application.inheritance_snapshot if own else {},
-        "quotation": application.quotation,
+        "quotation": application.quotation if quote_read else None,
+        "can_view_quotation": quote_read,
         "withdrawal_history": application.details.get("withdrawal_history", []),
         "approval_event_id": application.details.get("approval_event_id"),
         "confirmed_quote_id": application.details.get("confirmed_quote_id"),
@@ -745,6 +824,19 @@ def applications(actor, *, offset=0, limit=50, search="", stage=None, pm_id=None
         ]
     )
     tasks = approval_services.current_project_tasks(row.pk for row in page)
+    authorization.quotation_task_access = approval_services.quotation_task_access_projection(
+        actor,
+        tasks.values(),
+        authorization={
+            "scopes": authorization.scopes,
+            "person_id": authorization.person_id,
+            "granular": authorization.granular,
+            "routing_subject": authorization.routing_subject,
+            "application_context": authorization.application_context,
+            "reviewer_eligible": authorization.reviewer_eligible,
+            "routing_assignments": authorization.routing_assignments,
+        },
+    )
     person_ids = {pk for row in page for role in MULTI_ROLES for pk in role_ids(row.snapshot, role)}
     role_people = {person.pk: person for person in Person.objects.filter(pk__in=person_ids)}
     return {

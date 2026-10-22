@@ -1726,6 +1726,11 @@
             "title": "Can View Project",
             "type": "boolean"
           },
+          "can_view_quotation": {
+            "default": true,
+            "title": "Can View Quotation",
+            "type": "boolean"
+          },
           "can_withdraw": {
             "title": "Can Withdraw",
             "type": "boolean"
@@ -1844,6 +1849,16 @@
             ],
             "title": "Quotation"
           },
+          "quotation_policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuotationDecisionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "quotation_policy_kind": {
             "anyOf": [
               {
@@ -1928,6 +1943,16 @@
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "submission_policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuotationDecisionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "todo_id": {
             "anyOf": [
@@ -9403,6 +9428,11 @@
             ],
             "title": "Approval Event Id"
           },
+          "assignment_version": {
+            "default": 0,
+            "title": "Assignment Version",
+            "type": "integer"
+          },
           "can_approve": {
             "default": false,
             "title": "Can Approve",
@@ -9430,6 +9460,11 @@
             "title": "Can Force Withdraw",
             "type": "boolean"
           },
+          "can_reassign": {
+            "default": false,
+            "title": "Can Reassign",
+            "type": "boolean"
+          },
           "can_return": {
             "default": false,
             "title": "Can Return",
@@ -9443,9 +9478,21 @@
             "title": "Can Submit",
             "type": "boolean"
           },
+          "can_view_quotation": {
+            "default": true,
+            "title": "Can View Quotation",
+            "type": "boolean"
+          },
           "can_withdraw": {
             "title": "Can Withdraw",
             "type": "boolean"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/RoutingCandidate"
+            },
+            "title": "Candidates",
+            "type": "array"
           },
           "confirmed_quote_id": {
             "anyOf": [
@@ -9643,6 +9690,47 @@
             ],
             "title": "Quotation Customer Id"
           },
+          "quotation_policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuotationDecisionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "quotation_policy_kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ORDINARY_QUOTATION",
+                  "SUBPROJECT_INITIAL",
+                  "QUOTATION_AMENDMENT"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quotation Policy Kind"
+          },
+          "quotation_policy_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "REQUIRED",
+                  "AUTHORIZED_BYPASS"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quotation Policy Mode"
+          },
           "requirement_id": {
             "anyOf": [
               {
@@ -9688,6 +9776,16 @@
             "title": "Review History",
             "type": "array"
           },
+          "routing_mode": {
+            "default": "LEGACY",
+            "enum": [
+              "LEGACY",
+              "CONFIGURED",
+              "QUOTATION_POLICY"
+            ],
+            "title": "Routing Mode",
+            "type": "string"
+          },
           "snapshot": {
             "additionalProperties": true,
             "title": "Snapshot",
@@ -9696,6 +9794,16 @@
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "submission_policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuotationDecisionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "todo_id": {
             "anyOf": [
@@ -16197,6 +16305,16 @@
             "default": false,
             "title": "Can Withdraw",
             "type": "boolean"
+          },
+          "submission_policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuotationDecisionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "title": "QuotationAmendmentCapabilities",
@@ -16284,6 +16402,16 @@
           "project_id": {
             "title": "Project Id",
             "type": "integer"
+          },
+          "quotation_policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuotationDecisionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "quote_id": {
             "title": "Quote Id",
@@ -16876,6 +17004,16 @@
             "default": false,
             "title": "Can Submit Directly",
             "type": "boolean"
+          },
+          "submission_policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuotationDecisionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -17100,6 +17238,56 @@
           "idempotency_key"
         ],
         "title": "QuotationCreate",
+        "type": "object"
+      },
+      "QuotationDecisionOut": {
+        "additionalProperties": false,
+        "properties": {
+          "blocked_reason": {
+            "default": "",
+            "title": "Blocked Reason",
+            "type": "string"
+          },
+          "direct": {
+            "title": "Direct",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "ORDINARY_QUOTATION",
+              "SUBPROJECT_INITIAL",
+              "QUOTATION_AMENDMENT"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "REQUIRED",
+              "AUTHORIZED_BYPASS"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "policy_version_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Policy Version Id"
+          }
+        },
+        "required": [
+          "kind",
+          "mode",
+          "policy_version_id",
+          "direct"
+        ],
+        "title": "QuotationDecisionOut",
         "type": "object"
       },
       "QuotationEventOut": {
@@ -17654,6 +17842,16 @@
             ],
             "title": "Project Type",
             "type": "string"
+          },
+          "quotation_policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuotationDecisionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "quote_id": {
             "title": "Quote Id",
@@ -20418,6 +20616,27 @@
           "initiator_id": {
             "title": "Initiator Id",
             "type": "integer"
+          },
+          "object_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Object Id"
+          },
+          "object_type": {
+            "default": "project_initiation_request",
+            "enum": [
+              "project_initiation_request",
+              "project_quote",
+              "quotation_amendment"
+            ],
+            "title": "Object Type",
+            "type": "string"
           },
           "owner_person_id": {
             "anyOf": [

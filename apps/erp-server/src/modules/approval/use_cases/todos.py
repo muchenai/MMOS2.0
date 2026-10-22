@@ -46,6 +46,7 @@ def _read_authorization(actor):
             permission_codes=(
                 # Superset of the application detail projection delegated below.
                 "annotation.assign_application_pm",
+                "approval.reassign_project_approval",
                 "annotation.create_subproject",
                 "annotation.view_project_output_configuration",
                 "annotation.manage_project_output_configuration",
@@ -231,10 +232,45 @@ def _initiation_query(actor, tab, authorization, *, task_id=None):
     if task_id is not None:
         query = query.filter(pk=task_id)
     old = _old_initiation_query(
-        actor, tab, authorization, query.filter(routing_version__isnull=True)
+        actor,
+        tab,
+        authorization,
+        query.filter(routing_version__isnull=True, quotation_policy_version__isnull=True).exclude(
+            details__snapshot__quotation_composite=True
+        ),
     )
     configured = _configured_initiation_ids(actor, tab, authorization, query)
-    return query.filter(Q(pk__in=old.values("pk")) | Q(pk__in=configured))
+    quotation_ids = _quotation_policy_task_ids(actor, tab, authorization, query)
+    return query.filter(Q(pk__in=old.values("pk")) | Q(pk__in=configured) | Q(pk__in=quotation_ids))
+
+
+def _quotation_policy_task_ids(actor, tab, authorization, query):
+    from django.db.models import Q
+
+    from .quotation_routing import quotation_task_access_projection
+
+    rows = query.filter(
+        Q(quotation_policy_version__isnull=False)
+        | Q(details__snapshot__quotation_composite=True)
+        | (
+            Q(details__snapshot__quotation_policy__isnull=False)
+            & ~Q(details__snapshot__quotation_policy=None)
+        )
+    )
+    if tab == "PENDING":
+        rows = rows.filter(status="PENDING").exclude(initiator=actor)
+    elif tab == "HANDLED":
+        rows = rows.filter(handled_by=actor).exclude(status="PENDING")
+    else:
+        rows = rows.filter(initiator=actor)
+    tasks = list(rows.select_related("instance", "quotation_policy_version__policy"))
+    access = quotation_task_access_projection(actor, tasks, authorization=authorization)
+    return [
+        task.pk
+        for task in tasks
+        if access[task.pk]["read"]
+        and (tab != "PENDING" or access[task.pk]["approve"] or access[task.pk]["returnable"])
+    ]
 
 
 def _todo_query(actor, tab, authorization, *, task_id=None):
@@ -247,7 +283,11 @@ def _todo_query(actor, tab, authorization, *, task_id=None):
         actor, review=tab != "INITIATED", authorization=authorization
     )
     quotes = ApprovalTask.objects.filter(
-        instance__approval_type="PROJECT_QUOTATION", instance__object_id__in=quote_ids
+        Q(details__snapshot__quotation_policy__isnull=True)
+        | Q(details__snapshot__quotation_policy=None),
+        instance__approval_type="PROJECT_QUOTATION",
+        instance__object_id__in=quote_ids,
+        quotation_policy_version__isnull=True,
     )
     if tab == "PENDING":
         quotes = quotes.filter(status="PENDING").exclude(initiator=actor)
@@ -304,14 +344,29 @@ def _todo_query(actor, tab, authorization, *, task_id=None):
         attendance = attendance.filter(handled_by=actor).exclude(status="PENDING")
     else:
         attendance = attendance.filter(initiator=actor)
+    amendments = _amendment_tasks(actor, tab, authorization)
+    configured_query = ApprovalTask.objects.filter(
+        Q(instance__approval_type="PROJECT_QUOTATION", instance__object_id__in=quote_ids)
+        | Q(pk__in=amendments.values("pk"))
+    )
+    if task_id is not None:
+        configured_query = configured_query.filter(pk=task_id)
+    quotation_ids = _quotation_policy_task_ids(actor, tab, authorization, configured_query)
     return ApprovalTask.objects.filter(
         Q(pk__in=initiation.values("pk"))
         | Q(pk__in=quotes.values("pk"))
         | Q(pk__in=acceptances.values("pk"))
         | Q(pk__in=outputs.values("pk"))
         | Q(pk__in=attendance.values("pk"))
-        | Q(pk__in=_amendment_tasks(actor, tab, authorization).values("pk"))
-    ).select_related("instance")
+        | Q(
+            pk__in=amendments.filter(
+                Q(details__snapshot__quotation_policy__isnull=True)
+                | Q(details__snapshot__quotation_policy=None),
+                quotation_policy_version__isnull=True,
+            ).values("pk")
+        )
+        | Q(pk__in=quotation_ids)
+    ).select_related("instance", "quotation_policy_version__policy")
 
 
 def _amendment_tasks(actor, tab, authorization):
@@ -321,7 +376,8 @@ def _amendment_tasks(actor, tab, authorization):
         actor, review=tab != "INITIATED", authorization=authorization
     )
     rows = ApprovalTask.objects.filter(
-        instance__approval_type="PROJECT_QUOTATION_AMENDMENT", instance__object_id__in=ids
+        instance__approval_type="PROJECT_QUOTATION_AMENDMENT",
+        instance__object_id__in=ids,
     )
     if tab == "PENDING":
         return rows.filter(status="PENDING").exclude(initiator=actor)
@@ -490,7 +546,7 @@ def todo_detail(actor, task_id):
             ),
             "submitted_snapshot": task.details.get("snapshot", {}),
         }
-    if task.routing_version_id and task.status != "PENDING":
+    if (task.routing_version_id or task.quotation_policy_version_id) and task.status != "PENDING":
         return {
             **_todo_result(actor, task, can_review=False, authorization=authorization),
             "application": None,

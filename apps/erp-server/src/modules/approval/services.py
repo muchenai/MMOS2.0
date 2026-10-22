@@ -112,7 +112,7 @@ def record_project_review(
 
 
 @transaction.atomic
-def open_project_task(*, application_id, initiator_id, round, snapshot):
+def open_project_task(*, application_id, initiator_id, round, snapshot, quotation_decision=None):
     from modules.organization.services import lock_structure_mutation
 
     lock_structure_mutation()
@@ -156,6 +156,8 @@ def open_project_task(*, application_id, initiator_id, round, snapshot):
     )
     from modules.annotation.models import ProjectInitiationRequest
 
+    if quotation_decision is not None:
+        return freeze_quotation_routing(task, quotation_decision)
     return freeze_project_routing(task, ProjectInitiationRequest.objects.get(pk=application_id))
 
 
@@ -178,7 +180,7 @@ def current_project_tasks(application_ids):
         ApprovalTask.objects.filter(
             instance__approval_type="PROJECT_INITIATION", instance__object_id__in=ids
         )
-        .select_related("instance")
+        .select_related("instance", "quotation_policy_version__policy")
         .order_by("instance__object_id", "-round")
         .distinct("instance__object_id")
     )
@@ -259,7 +261,11 @@ from .use_cases.quotation_policies import (  # noqa: E402
 from .use_cases.quotation_routing import (  # noqa: E402
     freeze_quotation_routing,
     preview_quotation_reassignment,
+    quotation_policy_capability,
     quotation_policy_decision,
+    quotation_policy_projection,
+    quotation_review_projection,
+    quotation_task_access_projection,
     quotation_task_assignment_metadata,
     quotation_task_review_allowed,
     save_quotation_reassignment,
@@ -271,6 +277,10 @@ __all__ += [
     "preview_quotation_policy",
     "save_quotation_policy",
     "quotation_policy_decision",
+    "quotation_policy_projection",
+    "quotation_policy_capability",
+    "quotation_task_access_projection",
+    "quotation_review_projection",
     "freeze_quotation_routing",
     "quotation_task_review_allowed",
     "quotation_task_assignment_metadata",

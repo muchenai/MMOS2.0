@@ -4343,6 +4343,11 @@ export interface components {
              * @default false
              */
             can_view_project: boolean;
+            /**
+             * Can View Quotation
+             * @default true
+             */
+            can_view_quotation: boolean;
             /** Can Withdraw */
             can_withdraw: boolean;
             /** Candidates */
@@ -4379,6 +4384,7 @@ export interface components {
             quotation: {
                 [key: string]: unknown;
             } | null;
+            quotation_policy?: components["schemas"]["QuotationDecisionOut"] | null;
             /** Quotation Policy Kind */
             quotation_policy_kind?: ("ORDINARY_QUOTATION" | "SUBPROJECT_INITIAL" | "QUOTATION_AMENDMENT") | null;
             /** Quotation Policy Mode */
@@ -4407,6 +4413,7 @@ export interface components {
             };
             /** Status */
             status: string;
+            submission_policy?: components["schemas"]["QuotationDecisionOut"] | null;
             /** Todo Id */
             todo_id: number | null;
             /**
@@ -6996,6 +7003,11 @@ export interface components {
             /** Approval Event Id */
             approval_event_id?: string | null;
             /**
+             * Assignment Version
+             * @default 0
+             */
+            assignment_version: number;
+            /**
              * Can Approve
              * @default false
              */
@@ -7017,6 +7029,11 @@ export interface components {
              */
             can_force_withdraw: boolean;
             /**
+             * Can Reassign
+             * @default false
+             */
+            can_reassign: boolean;
+            /**
              * Can Return
              * @default false
              */
@@ -7025,8 +7042,15 @@ export interface components {
             can_review: boolean;
             /** Can Submit */
             can_submit: boolean;
+            /**
+             * Can View Quotation
+             * @default true
+             */
+            can_view_quotation: boolean;
             /** Can Withdraw */
             can_withdraw: boolean;
+            /** Candidates */
+            candidates?: components["schemas"]["RoutingCandidate"][];
             /** Confirmed Quote Id */
             confirmed_quote_id?: number | null;
             /**
@@ -7086,6 +7110,11 @@ export interface components {
             } | null;
             /** Quotation Customer Id */
             quotation_customer_id?: number | null;
+            quotation_policy?: components["schemas"]["QuotationDecisionOut"] | null;
+            /** Quotation Policy Kind */
+            quotation_policy_kind?: ("ORDINARY_QUOTATION" | "SUBPROJECT_INITIAL" | "QUOTATION_AMENDMENT") | null;
+            /** Quotation Policy Mode */
+            quotation_policy_mode?: ("REQUIRED" | "AUTHORIZED_BYPASS") | null;
             /** Requirement Id */
             requirement_id: number | null;
             /**
@@ -7108,12 +7137,19 @@ export interface components {
             review_history: {
                 [key: string]: unknown;
             }[];
+            /**
+             * Routing Mode
+             * @default LEGACY
+             * @enum {string}
+             */
+            routing_mode: "LEGACY" | "CONFIGURED" | "QUOTATION_POLICY";
             /** Snapshot */
             snapshot: {
                 [key: string]: unknown;
             };
             /** Status */
             status: string;
+            submission_policy?: components["schemas"]["QuotationDecisionOut"] | null;
             /** Todo Id */
             todo_id: number | null;
             /**
@@ -9312,6 +9348,7 @@ export interface components {
              * @default false
              */
             can_withdraw: boolean;
+            submission_policy?: components["schemas"]["QuotationDecisionOut"] | null;
         };
         /** QuotationAmendmentContext */
         QuotationAmendmentContext: {
@@ -9348,6 +9385,7 @@ export interface components {
             id: number;
             /** Project Id */
             project_id: number;
+            quotation_policy?: components["schemas"]["QuotationDecisionOut"] | null;
             /** Quote Id */
             quote_id: number;
             /** Reason */
@@ -9575,6 +9613,7 @@ export interface components {
              * @default false
              */
             can_submit_directly: boolean;
+            submission_policy?: components["schemas"]["QuotationDecisionOut"] | null;
         };
         /** QuotationContext */
         QuotationContext: {
@@ -9640,6 +9679,28 @@ export interface components {
             theoretical_output: string;
             /** Unit Price */
             unit_price?: number | string | null;
+        };
+        /** QuotationDecisionOut */
+        QuotationDecisionOut: {
+            /**
+             * Blocked Reason
+             * @default
+             */
+            blocked_reason: string;
+            /** Direct */
+            direct: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "ORDINARY_QUOTATION" | "SUBPROJECT_INITIAL" | "QUOTATION_AMENDMENT";
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "REQUIRED" | "AUTHORIZED_BYPASS";
+            /** Policy Version Id */
+            policy_version_id: number | null;
         };
         /** QuotationEventOut */
         QuotationEventOut: {
@@ -9839,6 +9900,7 @@ export interface components {
              * @enum {string}
              */
             project_type: "ORDINARY" | "SUBPROJECT";
+            quotation_policy?: components["schemas"]["QuotationDecisionOut"] | null;
             /** Quote Id */
             quote_id: number;
             /**
@@ -10851,6 +10913,14 @@ export interface components {
             id: number;
             /** Initiator Id */
             initiator_id: number;
+            /** Object Id */
+            object_id?: number | null;
+            /**
+             * Object Type
+             * @default project_initiation_request
+             * @enum {string}
+             */
+            object_type: "project_initiation_request" | "project_quote" | "quotation_amendment";
             /** Owner Person Id */
             owner_person_id?: number | null;
             /** Quotation Policy Kind */

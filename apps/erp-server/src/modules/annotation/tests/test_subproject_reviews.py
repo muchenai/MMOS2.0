@@ -56,6 +56,50 @@ def review_fixture(subproject_fixture, settings):
             },
         )
 
+    def legacy_submit(application=None):
+        """Prepare a genuine pre-policy frozen task; never use the new submit writer."""
+        from modules.annotation.models import ProjectInitiationRequest
+
+        application = application or draft()
+        row = ProjectInitiationRequest.objects.get(pk=application["id"])
+        for key in ("quotation_policy_flow", "quotation_composite", "quotation_policy"):
+            row.details.pop(key, None)
+        submissions = row.details.get("submissions", [])
+        number = len(submissions) + 1
+        row.details["submissions"] = [
+            *submissions,
+            {
+                "round": number,
+                "snapshot": row.snapshot.copy(),
+                "quotation": row.quotation,
+                "inheritance_snapshot": row.inheritance_snapshot,
+            },
+        ]
+        row.status = "SUBMITTED"
+        row.version += 1
+        row.save()
+        approval_services.open_project_task(
+            application_id=row.pk,
+            initiator_id=row.actor_id,
+            round=number,
+            snapshot={**row.snapshot, "quotation": row.quotation, "application_id": row.pk},
+        )
+        return services.application_detail(f.creator, row.pk)
+
+    def amendment_policy(*, mode="REQUIRED", version=0):
+        grant_operation(f.person, "annotation.review_quotation_amendment")
+        data = dict(
+            version=version,
+            mode=mode,
+            person_ids=[f.person.pk],
+            departments=[],
+            reason="报价修改测试",
+        )
+        preview = approval_services.preview_quotation_policy(reviewer, "QUOTATION_AMENDMENT", data)
+        return approval_services.save_quotation_policy(
+            reviewer, "QUOTATION_AMENDMENT", data | {"preview_token": preview["preview_token"]}
+        )
+
     return SimpleNamespace(
         **vars(f),
         reviewer=reviewer,
@@ -63,6 +107,8 @@ def review_fixture(subproject_fixture, settings):
         draft=draft,
         submit=submit,
         approve=approve,
+        legacy_submit=legacy_submit,
+        amendment_policy=amendment_policy,
     )
 
 
@@ -135,7 +181,7 @@ def test_configured_child_handled_decision_history(review_fixture, decision):
     approval_services.save_project_routing(
         f.reviewer, "SUBPROJECT", data | {"preview_token": preview["preview_token"]}
     )
-    submitted = f.submit()
+    submitted = f.legacy_submit()
     task = ApprovalTask.objects.get(pk=submitted["todo_id"])
     reason = "子" * 1000
     services.review_subproject_application(
@@ -192,7 +238,7 @@ def test_configured_child_old_history_after_edit_resubmit_and_another_decision(
     approval_services.save_project_routing(
         f.reviewer, "SUBPROJECT", data | {"preview_token": preview["preview_token"]}
     )
-    submitted = f.submit()
+    submitted = f.legacy_submit()
     old = ApprovalTask.objects.get(pk=submitted["todo_id"])
     returned = services.review_subproject_application(
         f.reviewer,
@@ -220,7 +266,7 @@ def test_configured_child_old_history_after_edit_resubmit_and_another_decision(
         quotation={"pricing_method": "计件", "unit_price": "3.125000"},
         idempotency_key="history-edit",
     )
-    resubmitted = f.submit(edited)
+    resubmitted = f.legacy_submit(edited)
     with pytest.raises(PermissionDenied):
         approval_services.todo_detail(f.reviewer, resubmitted["todo_id"])
     services.review_subproject_application(
@@ -394,7 +440,7 @@ def test_saved_subproject_retains_pa_who_left_after_submission(review_fixture):
     ]
 
 
-def test_submission_survives_parent_changes_missing_feishu_and_revoked_create_grant(review_fixture):
+def test_new_submission_rejects_lost_identity_without_rewriting_parent_snapshot(review_fixture):
     from modules.iam.models import FeishuIdentity
 
     f = review_fixture
@@ -403,17 +449,14 @@ def test_submission_survives_parent_changes_missing_feishu_and_revoked_create_gr
     f.parent.role_assignments.filter(role="PA").delete()
     FeishuIdentity.objects.filter(user=f.creator).delete()
     f.grant.delete()
-    result = f.approve(submitted)
-    project = Project.objects.get(pk=result["project_id"])
-    assert (
-        project.remarks,
-        list(project.role_assignments.filter(role="PA").values_list("person_id", flat=True)),
-        project.pm_id,
-    ) == (
-        "继承备注",
-        [f.pa_person.pk],
-        f.person.pk,
-    )
+    with pytest.raises(HttpError) as error:
+        f.approve(submitted)
+    assert error.value.status_code == 409
+    assert not Project.objects.filter(project_type="SUBPROJECT").exists()
+    task = ApprovalTask.objects.get(pk=submitted["todo_id"])
+    assert task.status == "PENDING"
+    assert task.details["snapshot"]["remarks"] == "继承备注"
+    assert task.details["snapshot"]["pa_ids"] == [f.pa_person.pk]
 
 
 @pytest.mark.parametrize(
@@ -594,10 +637,11 @@ def test_reviewer_current_action_scope_is_required_beyond_pmo_role(review_fixtur
     )
     f.reviewer.is_superuser = False
     f.reviewer.save()
-    for code in ("manage_all_projects", "view_project"):
+    for code in ("manage_all_projects", "view_project", "view_quotation", "review_quotation"):
         f.reviewer.user_permissions.add(
             Permission.objects.get(content_type__app_label="annotation", codename=code)
         )
+        grant_operation(f.reviewer_person, "annotation." + code, "all")
     grant_operation(f.reviewer_person, "annotation.view_application", "all")
     approval_grant = grant_operation(f.reviewer_person, "annotation.approve_application", "self")
     if f.mode == "GRANULAR":
@@ -763,7 +807,7 @@ def test_assigned_only_configured_approve_replays_frozen_response(review_fixture
     approval_services.save_project_routing(
         f.reviewer, "SUBPROJECT", data | {"preview_token": preview["preview_token"]}
     )
-    submitted = f.submit()
+    submitted = f.legacy_submit()
     key = str(uuid4())
     payload = {"version": submitted["version"], "decision": "APPROVE", "idempotency_key": key}
     first = services.review_subproject_application(

@@ -155,6 +155,11 @@ def test_granular_direct_submission_uses_current_scoped_bypass_authority(setting
     from modules.annotation.models import ProjectTrial, ProjectTrialResultRevision
 
     ctx = create_settlement_context(settings)
+    from tests.granular_helpers import create_ready_actor
+
+    _, reviewer = create_ready_actor(settings, suffix="direct-reviewer")
+    for code in ("view_project", "view_quotation", "review_quotation"):
+        grant_operation(reviewer, "annotation." + code)
     ctx.project.commercial_workflow_version = 2
     ctx.project.status = "WAITING_QUOTE"
     ctx.project.save()

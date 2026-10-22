@@ -22,8 +22,13 @@ class TodoReview(QuotationSigningInput):
 
 from modules.approval.routing_schemas import RoutingAssignmentOut  # noqa: E402
 
+from .quotation_policy_schemas import QuotationDecisionOut  # noqa: E402
+
 
 class ApprovalApplicationOut(RoutingAssignmentOut):
+    can_view_quotation: bool = True
+    quotation_policy: QuotationDecisionOut | None = None
+    submission_policy: QuotationDecisionOut | None = None
     can_view_parent_project: bool = False
     can_view_project: bool = False
     withdrawal_history: list[dict] = Field(default_factory=list)

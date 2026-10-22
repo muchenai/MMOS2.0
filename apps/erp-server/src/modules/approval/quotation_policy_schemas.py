@@ -4,10 +4,20 @@ from typing import Literal
 from ninja import Schema
 from pydantic import Field
 
+from erp_server.business import StrictSchema
+
 from .routing_schemas import RoutingCandidate, RoutingDepartment, RoutingOption, RoutingSources
 
 QuotationPolicyKind = Literal["ORDINARY_QUOTATION", "SUBPROJECT_INITIAL", "QUOTATION_AMENDMENT"]
 QuotationPolicyMode = Literal["REQUIRED", "AUTHORIZED_BYPASS"]
+
+
+class QuotationDecisionOut(StrictSchema):
+    kind: QuotationPolicyKind
+    mode: QuotationPolicyMode
+    policy_version_id: int | None
+    direct: bool
+    blocked_reason: str = ""
 
 
 class QuotationPolicyInput(RoutingSources):

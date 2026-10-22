@@ -51,11 +51,48 @@ def task_for(c, decision):
         pm=c.owner,
         customer=Customer.objects.create(customer_name="测试客户"),
     )
-    quote = ProjectQuote.objects.create(project=project)
+    quote = ProjectQuote.objects.create(
+        project=project, status="SUBMITTED", submitted_by=c.submitter, round=1
+    )
+    approval_type, object_type, object_id = "PROJECT_QUOTATION", "project_quote", quote.pk
+    if decision["kind"] == "SUBPROJECT_INITIAL":
+        from modules.annotation.models import ProjectInitiationRequest
+
+        app = ProjectInitiationRequest.objects.create(
+            actor=c.submitter,
+            responsible_pm=c.owner,
+            project_type="SUBPROJECT",
+            parent=project,
+            parent_version=1,
+            status="SUBMITTED",
+            details={"submissions": [{"round": 1}]},
+        )
+        approval_type, object_type, object_id = (
+            "PROJECT_INITIATION",
+            "project_initiation_request",
+            app.pk,
+        )
+    elif decision["kind"] == "QUOTATION_AMENDMENT":
+        from modules.annotation.models import QuotationAmendment
+
+        amendment = QuotationAmendment.objects.create(
+            project=project,
+            quote=quote,
+            base_version=1,
+            before={},
+            after={},
+            actor=c.submitter,
+            idempotency_key="policy-amendment",
+        )
+        approval_type, object_type, object_id = (
+            "PROJECT_QUOTATION_AMENDMENT",
+            "quotation_amendment",
+            amendment.pk,
+        )
     instance = ApprovalInstance.objects.create(
-        approval_type="PROJECT_QUOTATION",
-        object_type="project_quote",
-        object_id=quote.pk,
+        approval_type=approval_type,
+        object_type=object_type,
+        object_id=object_id,
         status="PENDING",
         current_round=1,
     )
@@ -350,3 +387,47 @@ def test_configured_decision_and_review_require_a_concrete_owner(case):
         )
     task = task_for(c, decide(c))
     assert not services.quotation_task_review_allowed(c.reviewer, task, owner_person_id=None)
+
+
+@pytest.mark.parametrize(
+    "kind", ["ORDINARY_QUOTATION", "SUBPROJECT_INITIAL", "QUOTATION_AMENDMENT"]
+)
+def test_task_gate_binds_actual_kind_owner_round_and_business_status(case, kind):
+    c = case
+    for op in (
+        "view_application",
+        "approve_application",
+        "return_application",
+        "review_quotation_amendment",
+    ):
+        grant_operation(c.person, "annotation." + op)
+    publish(c, kind)
+    task = task_for(c, decide(c, kind))
+    assert services.quotation_task_review_allowed(c.reviewer, task, owner_person_id=c.owner.pk)
+    assert not services.quotation_task_review_allowed(c.reviewer, task, owner_person_id=c.person.pk)
+    task.round = 2
+    assert not services.quotation_task_review_allowed(c.reviewer, task, owner_person_id=c.owner.pk)
+    task.round = 1
+    task.instance.object_type = "wrong"
+    assert not services.quotation_task_review_allowed(c.reviewer, task, owner_person_id=c.owner.pk)
+
+
+def test_disabled_policy_source_blocks_submission_capability_without_breaking_reads(case):
+    from modules.organization.models import Organization
+
+    c = case
+    publish(
+        c, person_ids=[], departments=[dict(id=c.person.organization_id, include_descendants=False)]
+    )
+    Organization.objects.filter(pk=c.person.organization_id).update(status="INACTIVE")
+    projection = services.quotation_policy_projection(c.submitter)
+    capability = services.quotation_policy_capability(projection, "ORDINARY_QUOTATION", c.owner.pk)
+    assert capability["blocked_reason"] and not capability["direct"]
+
+
+def test_legacy_ordinary_candidate_retains_existing_review_qualification(case):
+    BusinessPermissionCutover.objects.filter(pk=1).update(mode="LEGACY")
+    with pytest.raises(HttpError):
+        publish(case)
+    grant_operation(case.person, "annotation.manage_all_projects")
+    assert publish(case)["configured"]

@@ -111,6 +111,8 @@ def test_child_quote_amendments_preserve_initial_approval_and_selective_history(
     quote = ProjectQuote.objects.get(project_id=result["project_id"])
     application = ProjectInitiationRequest.objects.get(pk=result["id"])
     original = deepcopy((application.quotation, application.details, application.snapshot))
+    if operation == "request":
+        f.amendment_policy()
     batch = services.acceptance_create(
         f.reviewer,
         {"project_id": quote.project_id, "title": "子项目原验收", "amount": "100.00"},
@@ -413,6 +415,7 @@ def test_returned_child_todo_capabilities_match_direct_detail(review_fixture, pm
             grant_operation(f.person, "annotation." + code, "all")
         grant_operation(f.person, "annotation.view_application", "all")
         grant_operation(f.person, "annotation.edit_application", "all")
+        grant_operation(f.person, "annotation.bypass_quotation_review", "all")
     if denied:
         grant_operation(f.person, "annotation.create_subproject", "all", effect="deny")
     direct = services.application_detail(f.creator, submitted["id"])
@@ -429,7 +432,7 @@ def test_returned_child_todo_capabilities_match_direct_detail(review_fixture, pm
     assert direct["can_edit"] is (not denied)
     assert direct["can_submit"] is (not pmo and not denied)
     assert direct["can_direct_initiate"] is (pmo and not denied)
-    assert direct["can_assign_pm"] is (pmo and not denied)
+    assert direct["can_assign_pm"] is (not denied)
     assert len(queries) <= 70, len(queries)
     if pmo:
         grant_operation(f.person, "annotation.assign_application_pm", "all", effect="deny")

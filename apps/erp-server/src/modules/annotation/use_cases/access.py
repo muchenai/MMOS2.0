@@ -178,7 +178,7 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
                 actor, permission_codes=("annotation.create_subproject",)
             )["scopes"].get("annotation.create_subproject")
         operations["annotation.create_subproject"] = (
-            bool(person_id) and own and creation_scope in {"self", "all"}
+            bool(person_id) and own and creation_scope in {"self", "all", "all_except_self"}
         )
         from .settlement_access import operation_capability_scopes
 
@@ -315,7 +315,7 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
     )
     operations["annotation.create_subproject"] &= (
         bool(person_id)
-        and scopes["annotation.create_subproject"] in {"self", "all"}
+        and scopes["annotation.create_subproject"] in {"self", "all", "all_except_self"}
         and scopes["annotation.view_application"] in {"self", "all"}
         and scopes["annotation.edit_application"] in {"self", "all"}
     )
@@ -381,6 +381,11 @@ def capabilities(actor):
         authorization=ProjectReadAuthorization(
             actor, snapshot={**authorization, "granular": granular, "person_id": person_id}
         ),
+    )
+    result["operations"]["annotation.create_subproject"] &= (
+        result["operations"]["annotation.assign_application_pm"]
+        and scopes.get("annotation.view_quotation", "none") != "none"
+        and scopes.get("annotation.change_quotation", "none") != "none"
     )
     if granular:
         result["manage_customers"] = result["operations"]["annotation.manage_customers"]

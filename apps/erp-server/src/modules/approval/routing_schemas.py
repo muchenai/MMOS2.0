@@ -103,6 +103,10 @@ class RoutingTaskOut(RoutingAssignmentOut):
     id: int
     title: str
     application_id: int
+    object_type: Literal["project_initiation_request", "project_quote", "quotation_amendment"] = (
+        "project_initiation_request"
+    )
+    object_id: int | None = None
     initiator_id: int
     owner_person_id: int | None = None
 
