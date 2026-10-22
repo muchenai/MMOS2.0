@@ -3,6 +3,7 @@
 import importlib.util
 import json
 import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -18,6 +19,69 @@ spec.loader.exec_module(protocol)
 
 
 class OutputProtocolTests(unittest.TestCase):
+    def test_attendance_sheet_selected_grid_and_revision_are_read_only(self):
+        with tempfile.TemporaryDirectory() as parent:
+            database = "erp_e2e_" + "b" * 32
+            directory = Path(parent) / database
+            directory.mkdir()
+            file = directory / "attendance-protocol.json"
+            file.write_text(
+                json.dumps(
+                    {
+                        "resource": [
+                            "syntheticAttendanceApp",
+                            "syntheticAttendanceTable",
+                            "syntheticAttendanceView",
+                        ],
+                        "sheet": {
+                            "document": "syntheticAttendanceSheet",
+                            "id": "sheet",
+                            "revision": "42",
+                            "values": [["员工编号", "项目编号"], ["SYN1", "P1"]],
+                        },
+                    }
+                ),
+                encoding="utf-8",
+            )
+            with (
+                patch.dict(
+                    os.environ, POSTGRES_DB=database, PROJECT_E2E_ATTENDANCE_PROTOCOL=str(file)
+                ),
+                patch.object(
+                    sys, "path", [str(Path(__file__).parent / "project-settings"), *sys.path]
+                ),
+            ):
+                endpoint = "https://open.feishu.cn/open-apis/sheets/v3/spreadsheets/syntheticAttendanceSheet/sheets/query"
+                try:
+                    response = protocol.respond(httpx.Request("GET", endpoint))
+                except (RuntimeError, KeyError):
+                    response = None
+                self.assertIsNotNone(response, "Owned attendance Sheets protocol is missing")
+                self.assertEqual(
+                    response.json()["data"]["sheets"][0]["grid_properties"],
+                    {"row_count": 2, "column_count": 2},
+                )
+                span = "sheet!A2:B2"
+                response = protocol.respond(
+                    httpx.Request(
+                        "GET",
+                        "https://open.feishu.cn/open-apis/sheets/v2/spreadsheets/syntheticAttendanceSheet/values/"
+                        + span,
+                        params={"valueRenderOption": "ToString"},
+                    )
+                )
+                self.assertEqual(
+                    response.json()["data"]["valueRange"],
+                    {"range": span, "revision": "42", "values": [["SYN1", "P1"]]},
+                )
+                for method, url in [
+                    ("POST", endpoint),
+                    ("GET", endpoint.replace("syntheticAttendanceSheet", "realBusiness")),
+                    ("GET", endpoint.replace("open.feishu.cn", "unsafe.example")),
+                ]:
+                    with self.assertRaises((RuntimeError, KeyError)):
+                        protocol.respond(httpx.Request(method, url))
+
     def test_exact_owned_path_and_resource_guards(self):
         with tempfile.TemporaryDirectory() as parent:
             file = Path(parent) / "output-protocol.json"

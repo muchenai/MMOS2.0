@@ -26,6 +26,65 @@
   min-width: 160px;
   max-width: 100%;
 }
+.attendance-batch {
+  width: 100%;
+  min-width: 0;
+}
+.attendance-batch > .ant-space-item {
+  min-width: 0;
+  max-width: 100%;
+}
+.attendance-batch .ant-table-wrapper {
+  min-width: 0;
+  max-width: 100%;
+}
+.attendance-batch p {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.attendance-batch-source {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: end;
+}
+.attendance-batch-source label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.attendance-batch-source .ant-picker {
+  width: 100%;
+}
+.attendance-batch-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.attendance-batch-url {
+  overflow-wrap: anywhere;
+}
+.attendance-batch-history {
+  margin-block: 24px;
+}
+.attendance-method {
+  margin-block: 8px 20px;
+}
+@media (max-width: 600px) {
+  .attendance-batch-source {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .attendance-batch-source .ant-btn {
+    min-height: 44px;
+  }
+  .attendance-batch .ant-space {
+    flex-wrap: wrap;
+  }
+}
 @media (max-width: 480px) {
   .attendance-toolbar > * {
     max-width: 100%;

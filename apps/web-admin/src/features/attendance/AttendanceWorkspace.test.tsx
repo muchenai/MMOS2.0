@@ -12,12 +12,15 @@ import {
   PERMISSIONS_CHANGED_EVENT,
 } from "../projects/permissions";
 import AttendancePage from "./AttendancePage";
+import { ApiError } from "../projects/api";
 const api = vi.hoisted(() => ({
   workspace: vi.fn(),
   capabilities: vi.fn(),
   projects: vi.fn(),
   roster: vi.fn(),
   submit: vi.fn(),
+  batches: vi.fn(),
+  createBatch: vi.fn(),
 }));
 vi.mock("./api", () => ({ attendanceApi: api }));
 const caps = {
@@ -29,6 +32,7 @@ const caps = {
 };
 beforeEach(() => {
   vi.clearAllMocks();
+  api.batches.mockResolvedValue({ count: 0, items: [] });
   api.workspace.mockResolvedValue({
     count: 1,
     items: [
@@ -115,6 +119,7 @@ it("opens reusable submit form for submit-only accounts without ever fetching gl
     </AppProviders>,
   );
   fireEvent.click(screen.getByRole("button", { name: "提交出勤" }));
+  fireEvent.click(await screen.findByText("人工单项目", { exact: true }));
   const select = await screen.findByLabelText("提报项目");
   fireEvent.mouseDown(select);
   fireEvent.click(
@@ -145,6 +150,7 @@ it("closes protected submit form and ignores late roster after permission events
     </AppProviders>,
   );
   fireEvent.click(screen.getByRole("button", { name: "提交出勤" }));
+  fireEvent.click(await screen.findByText("人工单项目", { exact: true }));
   fireEvent.mouseDown(await screen.findByLabelText("提报项目"));
   fireEvent.click(
     await screen.findByText("P12 · 项目甲", {
@@ -160,4 +166,35 @@ it("closes protected submit form and ignores late roster after permission events
   );
   expect(screen.queryByLabelText("飞书出勤表格链接")).not.toBeInTheDocument();
   expect(screen.queryByLabelText("提报项目")).not.toBeInTheDocument();
+});
+it("opens whole-sheet submission without forcing project selection", async () => {
+  render(
+    <AppProviders>
+      <AttendancePage capabilities={caps} />
+    </AppProviders>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "提交出勤" }));
+  await screen.findByLabelText("提报月份");
+  expect(
+    screen.queryByRole("combobox", { name: "提报项目" }),
+  ).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "解析出勤表" })).toBeEnabled();
+  expect(api.projects).not.toHaveBeenCalled();
+});
+it("does not display raw denial details when a batch mutation closes the dialog", async () => {
+  api.createBatch.mockRejectedValue(new ApiError(403, "private wage payload"));
+  render(
+    <AppProviders>
+      <AttendancePage capabilities={caps} />
+    </AppProviders>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "提交出勤" }));
+  fireEvent.change(await screen.findByLabelText("飞书出勤表格链接"), {
+    target: { value: "https://synthetic.feishu.cn/sheets/doc?sheet=sheet" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "解析出勤表" }));
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+  );
+  expect(screen.queryByText("private wage payload")).not.toBeInTheDocument();
 });

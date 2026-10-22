@@ -53,6 +53,8 @@ def install():
         "use_cases.monthly_attendance",
         "use_cases.attendance_edits",
         "use_cases.attendance_reviews",
+        "use_cases.attendance_batches",
+        "use_cases.attendance_batch_read",
     ):
         module = importlib.import_module("modules.annotation." + name)
         module.timezone = proxy

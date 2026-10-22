@@ -60,7 +60,7 @@ assert EffectiveMonthlyAttendance.objects.filter(month='2026-09-01').count() == 
 
 ### Task 3: 整表提报页面、批次历史及完整验收
 
-**Files:** apps/web-admin/src/features/attendance/AttendanceBatchSubmit.tsx、AttendanceBatchDetail.tsx、AttendanceBatchHistory.tsx (new)及测试；AttendanceWorkspace.tsx、AttendancePage.tsx、AttendanceDetail.tsx、api.ts、presentation.ts、attendance.css；tests/e2e/specs/attendance-batch.spec.ts、必要的既有隔离runner/fixtures适配；docs/runbooks/monthly-attendance.md。
+**Files:** apps/web-admin/src/features/attendance/AttendanceBatchSubmit.tsx、AttendanceBatchDetail.tsx、AttendanceBatchHistory.tsx (new)及测试；AttendanceWorkspace.tsx、AttendancePage.tsx、AttendanceDetail.tsx、api.ts、presentation.ts、attendance.css；tests/e2e/project-specs/attendance-batch.spec.ts、playwright.project.config.ts及必要的既有隔离runner/fixtures适配；docs/runbooks/monthly-attendance.md。
 
 **Interfaces:** 只调用Task2生成客户端，不手写重复请求/响应类型；批次详情可先使用工作区内Drawer，不新增全局路由也不得破坏旧提交链接。保留原AttendanceSubmit供单项目人工/兼容在线。刷新任务状态复用useResource，不加入用户已经要求删除的手工刷新按钮。
 
