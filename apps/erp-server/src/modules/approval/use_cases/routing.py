@@ -101,7 +101,7 @@ def _permissions(user, owner_id):
     return dict.fromkeys(("view_application", "approve_application", "return_application"), can)
 
 
-def resolve_candidates(sources, *, initiator_id=None, owner_id=None):
+def resolve_candidates(sources, *, initiator_id=None, owner_id=None, permissions_resolver=None):
     selected = {pid: [{"kind": "person", "id": pid}] for pid in sources["person_ids"]}
     for source in sources["departments"]:
         if not Organization.objects.filter(pk=source["id"], status="ACTIVE").exists():
@@ -119,7 +119,7 @@ def resolve_candidates(sources, *, initiator_id=None, owner_id=None):
         elif link.user_id == initiator_id:
             reason = "提交人不能自审"
         else:
-            permissions = _permissions(link.user, owner_id)
+            permissions = (permissions_resolver or _permissions)(link.user, owner_id)
             # Configuration preview has no owner; self-only authority cannot guarantee routing.
             if not permissions["view_application"] or not (
                 permissions["approve_application"] or permissions["return_application"]
@@ -304,6 +304,13 @@ def project_task_candidate(actor, task, *, subject=None, candidates=None):
             assignment = task.assignments.filter(version=task.assignment_version).first()
             candidates = assignment.candidates if assignment else []
         return routing_subject_matches(subject, task, candidates)
+    return frozen_task_candidate(actor, task)
+
+
+def frozen_task_candidate(actor, task):
+    """Shared closed-pool identity and current source membership gate."""
+    if task.initiator_id == actor.pk:
+        return False
     assignment = task.assignments.filter(version=task.assignment_version).first()
     row = (
         next((row for row in assignment.candidates if row["user_id"] == actor.pk), None)
@@ -383,12 +390,20 @@ def _reassignment(actor, task_id, data):
 
 
 def preview_project_reassignment(actor, task_id, data):
+    if ApprovalTask.objects.filter(pk=task_id, quotation_policy_version__isnull=False).exists():
+        from .quotation_routing import preview_quotation_reassignment
+
+        return preview_quotation_reassignment(actor, task_id, data)
     _, payload = _reassignment(actor, task_id, data)
     return {"candidates": payload["candidates"], "preview_token": _token(payload)}
 
 
 @transaction.atomic
 def save_project_reassignment(actor, task_id, data):
+    if ApprovalTask.objects.filter(pk=task_id, quotation_policy_version__isnull=False).exists():
+        from .quotation_routing import save_quotation_reassignment
+
+        return save_quotation_reassignment(actor, task_id, data)
     lock_structure_mutation()
     task, payload = _reassignment(actor, task_id, data)
     _verify(data["preview_token"], payload)
@@ -446,22 +461,43 @@ def project_routing_options(actor, *, kind="person", search="", offset=0, limit=
 
 def reassignable_project_tasks(actor, *, offset=0, limit=50):
     require_admin(actor, "reassign_project_approval")
+    from .quotation_routing import (
+        quotation_task_assignment_metadata,
+        quotation_task_queue_projection,
+    )
+
     query = (
-        ApprovalTask.objects.filter(routing_version__isnull=False, status="PENDING")
-        .select_related("instance")
+        ApprovalTask.objects.filter(
+            Q(routing_version__isnull=False) | Q(quotation_policy_version__isnull=False),
+            status="PENDING",
+        )
+        .select_related("instance", "quotation_policy_version__policy")
         .order_by("-pk")
     )
+    visible = []
+    for task in query:
+        projection = {}
+        if task.quotation_policy_version_id:
+            projection = quotation_task_queue_projection(actor, task)
+            if projection is None:
+                continue
+        visible.append((task, projection))
     return {
-        "count": query.count(),
+        "count": len(visible),
         "items": [
             {
                 "id": task.pk,
                 "title": task.details.get("snapshot", {}).get("project_name", ""),
                 "application_id": task.instance.object_id,
                 "initiator_id": task.initiator_id,
-                **task_assignment_metadata(actor, task),
+                **projection,
+                **(
+                    quotation_task_assignment_metadata(actor, task)
+                    if task.quotation_policy_version_id
+                    else task_assignment_metadata(actor, task)
+                ),
             }
-            for task in query[offset : offset + limit]
+            for task, projection in visible[offset : offset + limit]
         ],
     }
 
