@@ -54,8 +54,6 @@ def test_project_status_matrix_contains_only_frozen_states():
 
 def test_terminal_states_have_no_outgoing_transitions():
     for status in (
-        ProjectStatus.CLOSED,
-        ProjectStatus.DELIVERY_COMPLETED,
         ProjectStatus.ENDED,
         ProjectStatus.VOIDED,
         ProjectStatus.CANCELLED,
@@ -72,3 +70,14 @@ def test_only_v1_status_transition_is_open():
         is_open_project_status_transition(ProjectStatus.WAITING_TRIAL, ProjectStatus.TRIAL) is False
     )
     assert is_open_project_status_transition(ProjectStatus.WAITING_TRIAL, ProjectStatus.VOIDED)
+
+
+def test_billing_completion_can_close_and_invoice_reversal_can_reopen_billing():
+    assert PROJECT_STATUS_TRANSITIONS[ProjectStatus.DELIVERY_COMPLETED] == {ProjectStatus.CLOSED}
+    assert PROJECT_STATUS_TRANSITIONS[ProjectStatus.CLOSED] == {ProjectStatus.DELIVERY_COMPLETED}
+    assert not is_open_project_status_transition(
+        ProjectStatus.DELIVERY_COMPLETED, ProjectStatus.CLOSED
+    )
+    assert not is_open_project_status_transition(
+        ProjectStatus.CLOSED, ProjectStatus.DELIVERY_COMPLETED
+    )

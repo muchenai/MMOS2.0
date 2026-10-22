@@ -2,7 +2,7 @@
 
 ## 执行开关
 
-自动建群同时需要租户建群配置启用、CEO / PMO 部门及可信身份配置有效，以及服务器与业务 Celery worker 的 `FEISHU_PROJECT_GROUPS_ENABLED=true`。
+自动建群同时需要租户建群配置启用、所选额外部门、人员及可信身份配置有效（额外选择可留空，默认加入项目角色人员和发起人），以及服务器与业务 Celery worker 的 `FEISHU_PROJECT_GROUPS_ENABLED=true`。
 
 - 公网后端：`deploy/compose/compose.public-tunnel.yaml` 的 backend.environment，私有环境文件为 `.data/mmos-public/runtime.env`。
 - 局域网后端及原业务 worker：`scratch/lan-runtime-env.ps1`，分别由 `scratch/run-lan-backend.ps1`、`scratch/run-directory-worker.ps1` 加载。

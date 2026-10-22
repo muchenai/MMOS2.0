@@ -16,7 +16,7 @@ type Adjustment = Schema["QuotationAdjustmentOut"];
 export function QuotationAdjustmentPage({ projectId, navigate }: { projectId: number; navigate: (path: string) => void }) {
   return <CommercialDetail title="报价财务差额" onBack={() => navigate(`/quotations/${projectId}`)}><QuotationAdjustmentPanel projectId={projectId} /></CommercialDetail>;
 }
-export function QuotationAdjustmentPanel({ projectId, onDenied }: { projectId: number; onDenied?: (error: Error) => void }) {
+export function QuotationAdjustmentPanel({ projectId, onDenied, onChanged }: { projectId: number; onDenied?: (error: Error) => void; onChanged?: () => void }) {
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<number>();
   const state = useResource(useCallback(async (signal: AbortSignal) => { try { return await amendmentApi.adjustments(projectId, (page - 1) * 20, signal); } catch (e) { if (!signal.aborted && e instanceof ApiError && [401, 403, 404].includes(e.status)) onDenied?.(e); throw e; } }, [projectId, page, onDenied]), { refreshOnPermissionsChanged: true });
@@ -29,7 +29,7 @@ export function QuotationAdjustmentPanel({ projectId, onDenied }: { projectId: n
       ...([["target_amount", "当前目标（CNY）"], ["invoiced_amount", "当前有效开票（CNY）"], ["received_amount", "当前已分配收款（CNY）"], ["invoice_difference", "开票差额（CNY）"], ["receipt_difference", "收款差额（CNY）"]] as const).map(([key, title]) => ({ title, dataIndex: key, align: "right" as const, render: (v: string | null) => v ?? "无查看权限" })),
       { title: "操作", width: 150, render: (_, row) => row.can_resolve && <Button onClick={() => setSelected(row.id)}>登记差额处理</Button> },
     ]} expandable={{ expandedRowRender: row => <><p>负开票差额：待减票；正开票差额：待补开。负收款差额：多收待处理；正收款差额：待补收。</p><Table rowKey="id" size="small" pagination={false} scroll={{ x: 720 }} dataSource={row.resolutions} columns={[{ title: "处理时间", dataIndex: "created_at", render: formatDateTime }, { title: "方式", dataIndex: "method", render: (v: string) => methods[v as keyof typeof methods] ?? "未知方式" }, { title: "实际处理金额（CNY）", dataIndex: "amount" }, { title: "凭证编号", dataIndex: "reference" }, { title: "说明", dataIndex: "reason" }, { title: "凭证", dataIndex: "evidence_url", render: (v: string) => safeLink(v) ? <a href={v} target="_blank" rel="noreferrer">查看凭证</a> : "—" }]} /></> }} />
-    {selected && <ResolutionContext key={selected} id={selected} onCancel={() => setSelected(undefined)} onChanged={() => { setSelected(undefined); state.reload(); }} onDenied={deny} />}
+    {selected && <ResolutionContext key={selected} id={selected} onCancel={() => setSelected(undefined)} onChanged={() => { setSelected(undefined); state.reload(); onChanged?.(); }} onDenied={deny} />}
   </section>;
 }
 function ResolutionContext({ id, onChanged, onCancel, onDenied }: { id: number; onChanged: () => void; onCancel: () => void; onDenied: (error: Error) => void }) {

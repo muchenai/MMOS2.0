@@ -7,7 +7,7 @@ class ProjectStatus(models.TextChoices):
     TRIAL_SUCCEEDED = "TRIAL_SUCCEEDED", "试标成功"
     RETROSPECTIVE = "RETROSPECTIVE", "项目复盘"
     TRIAL_FAILED = "TRIAL_FAILED", "试标失败"
-    ENDED = "ENDED", "项目结束"
+    ENDED = "ENDED", "试标结束"
     WAITING_QUOTE = "WAITING_QUOTE", "待报价"
     QUOTING = "QUOTING", "报价中"
     ESTABLISHED = "ESTABLISHED", "已立项"
@@ -16,7 +16,7 @@ class ProjectStatus(models.TextChoices):
     DELIVERY_COMPLETED = "DELIVERY_COMPLETED", "交付完成"
     ACCEPTING = "ACCEPTING", "最终验收中"
     SETTLING = "SETTLING", "结算中"
-    CLOSED = "CLOSED", "已结项"
+    CLOSED = "CLOSED", "项目结束"
     VOIDED = "VOIDED", "已作废"
     CANCELLED = "CANCELLED", "已取消"
 
@@ -84,7 +84,7 @@ PROJECT_STATUS_TRANSITIONS = {
     ProjectStatus.PAUSED: frozenset(
         {ProjectStatus.OPERATING, ProjectStatus.DELIVERY_COMPLETED, ProjectStatus.CANCELLED}
     ),
-    ProjectStatus.DELIVERY_COMPLETED: frozenset(),
+    ProjectStatus.DELIVERY_COMPLETED: frozenset({ProjectStatus.CLOSED}),
     ProjectStatus.ACCEPTING: frozenset(
         {
             ProjectStatus.OPERATING,
@@ -93,7 +93,7 @@ PROJECT_STATUS_TRANSITIONS = {
         }
     ),
     ProjectStatus.SETTLING: frozenset({ProjectStatus.CLOSED}),
-    ProjectStatus.CLOSED: frozenset(),
+    ProjectStatus.CLOSED: frozenset({ProjectStatus.DELIVERY_COMPLETED}),
     ProjectStatus.ENDED: frozenset(),
     ProjectStatus.VOIDED: frozenset(),
     ProjectStatus.CANCELLED: frozenset(),

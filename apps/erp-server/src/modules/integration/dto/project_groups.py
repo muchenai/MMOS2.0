@@ -1,7 +1,7 @@
-from typing import Literal
+from typing import Annotated, Literal
 
 from ninja import Schema
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from erp_server.business import StrictSchema
 
@@ -10,8 +10,18 @@ class GroupConfigurationInput(StrictSchema):
     version: int = Field(ge=0)
     idempotency_key: str = Field(min_length=1, max_length=128)
     enabled: bool
-    ceo_person_id: int | None = Field(default=None, gt=0)
-    pmo_department_id: int | None = Field(default=None, gt=0)
+    person_ids: list[Annotated[int, Field(gt=0, strict=True)]] = Field(max_length=50)
+    department_ids: list[Annotated[int, Field(gt=0, strict=True)]] = Field(max_length=50)
+
+    @field_validator("person_ids", "department_ids")
+    @classmethod
+    def unique_ids(cls, value):
+        return sorted(set(value))
+
+
+class GroupOption(Schema):
+    id: int
+    label: str
 
 
 class GroupConfigurationOut(Schema):
@@ -22,16 +32,11 @@ class GroupConfigurationOut(Schema):
     tenant_name: str
     enabled: bool
     version: int
-    ceo_person_id: int | None
-    ceo_label: str
-    pmo_department_id: int | None
-    pmo_department_label: str
+    person_ids: list[int]
+    department_ids: list[int]
+    people: list[GroupOption]
+    departments: list[GroupOption]
     execution_enabled: bool
-
-
-class GroupOption(Schema):
-    id: int
-    label: str
 
 
 class GroupConfigurationOptions(Schema):

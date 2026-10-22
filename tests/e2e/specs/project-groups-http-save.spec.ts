@@ -5,7 +5,7 @@ test("project group configuration saves and retries on HTTP without randomUUID",
   const requests: Record<string, unknown>[] = [];
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
-  const config = { sync_config_id: 8, company_id: 2, company_name: "合成公司", tenant_name: "合成租户", app_id: "synthetic", version: 3, enabled: true, ceo_person_id: 7, ceo_label: "合成CEO", pmo_department_id: 9, pmo_department_label: "合成PMO部门", execution_enabled: false };
+  const config = { sync_config_id: 8, company_id: 2, company_name: "合成公司", tenant_name: "合成租户", app_id: "synthetic", version: 3, enabled: true, person_ids: [7], people: [{ id: 7, label: "合成CEO" }], department_ids: [9], departments: [{ id: 9, label: "合成PMO部门" }], execution_enabled: false };
   // Intercept every API call so this regression cannot save real configuration or create groups.
   await page.route("**/api/v1/**", async route => {
     const path = new URL(route.request().url()).pathname;
@@ -19,21 +19,27 @@ test("project group configuration saves and retries on HTTP without randomUUID",
     else if (path.endsWith("/capabilities")) json = { permissions_mode: "GRANULAR", operations: { "integration.configure_project_groups": true } };
     else if (path.endsWith("/todos/count")) json = { count: 0 };
     else if (path.endsWith("/project-groups/configurations")) json = [config];
-    else if (path.endsWith("/project-groups/configurations/8/options")) json = { people: [{ id: 7, label: "合成CEO" }], departments: [{ id: 9, label: "合成PMO部门" }] };
+    else if (path.endsWith("/project-groups/configurations/8/options")) json = { people: [{ id: 7, label: "合成CEO" }, { id: 8, label: "张三 · E008" }], departments: [{ id: 9, label: "合成PMO部门" }, { id: 10, label: "交付中心" }] };
     else return route.fulfill({ status: 404, json: {} });
     await route.fulfill({ json });
   });
   await page.goto("/project-group-settings");
   expect(await page.evaluate(() => typeof crypto.randomUUID)).toBe("undefined");
   await expect(page.getByText("合成CEO", { exact: true })).toBeVisible();
+  await page.getByRole("combobox", { name: "额外加入的人员" }).click();
+  await page.locator(".ant-select-item-option-content").getByText("张三 · E008", { exact: true }).click();
+  await page.getByRole("combobox", { name: "额外加入的人员" }).press("Escape");
+  await page.getByRole("combobox", { name: "额外加入的部门" }).click();
+  await page.locator(".ant-select-item-option-content").getByText("交付中心", { exact: true }).click();
+  await page.getByRole("combobox", { name: "额外加入的部门" }).press("Escape");
   const save = page.getByRole("button", { name: "保存配置", exact: true });
   await save.click();
   await expect(page.getByText("模拟网络中断，请重试", { exact: true })).toBeVisible();
-  await expect(page.getByText("合成PMO部门", { exact: true })).toBeVisible();
+  await expect(page.locator(".ant-select-selection-item-content").getByText("合成PMO部门", { exact: true })).toBeVisible();
   await save.click();
   await expect(page.getByText("配置已保存", { exact: true })).toBeVisible();
   expect(requests).toHaveLength(2);
-  expect(requests[0]).toMatchObject({ version: 3, enabled: true, ceo_person_id: 7, pmo_department_id: 9, idempotency_key: expect.stringMatching(/^[0-9a-f]{32}$/) });
+  expect(requests[0]).toMatchObject({ version: 3, enabled: true, person_ids: [7, 8], department_ids: [9, 10], idempotency_key: expect.stringMatching(/^[0-9a-f]{32}$/) });
   expect(requests[1]).toEqual(requests[0]);
   expect(errors).toEqual([]);
 });

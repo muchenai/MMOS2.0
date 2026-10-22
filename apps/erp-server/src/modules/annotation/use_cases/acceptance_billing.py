@@ -20,6 +20,7 @@ from ..models.acceptance import AcceptanceBatch, AcceptanceEvent, AcceptanceStat
 from ..models.billing_requests import AcceptanceBillingRequest
 from ..models.settlement import InvoiceAllocation, ReceiptAllocation
 from .access import project_for_actor, visible_projects
+from .billing_closure import sync_project_billing_closure
 from .project_read_authorization import ProjectReadAuthorization
 
 logger = logging.getLogger(__name__)
@@ -36,8 +37,6 @@ def batch_finance_status(batch, request, *, amounts=None, adjustment_pending=Non
         from ..models import QuotationAdjustment
 
         adjustment_pending = QuotationAdjustment.objects.filter(batch=batch, status="OPEN").exists()
-    if adjustment_pending:
-        return "ADJUSTMENT_PENDING", "ADJUSTMENT_PENDING"
     if amounts is None:
         invoiced = _allocated(batch)
         received = ReceiptAllocation.objects.filter(
@@ -59,6 +58,14 @@ def batch_finance_status(batch, request, *, amounts=None, adjustment_pending=Non
         if invoiced
         else "PENDING"
     )
+    if request is not None:
+        target_amount = (
+            request.current_target_amount
+            if request.current_target_amount is not None
+            else request.amount
+        )
+        if invoiced > target_amount:
+            invoice_status = "ADJUSTMENT_PENDING"
     receipt_status = (
         "NOT_APPLICABLE"
         if not invoiced
@@ -68,7 +75,7 @@ def batch_finance_status(batch, request, *, amounts=None, adjustment_pending=Non
         if received >= invoiced
         else "PARTIAL"
     )
-    return invoice_status, receipt_status
+    return invoice_status, "ADJUSTMENT_PENDING" if adjustment_pending else receipt_status
 
 
 def sync_billing_completion(batch):
@@ -76,17 +83,14 @@ def sync_billing_completion(batch):
     request = AcceptanceBillingRequest.objects.select_for_update().filter(batch=batch).first()
     if request is None:
         return request
-    from ..models import QuotationAdjustment
-
     target_amount = (
         request.current_target_amount
         if request.current_target_amount is not None
         else request.amount
     )
-    pending = QuotationAdjustment.objects.filter(batch=batch, status="OPEN").exists()
-    if target_amount == 0 and not pending:
+    if target_amount == 0:
         return request
-    completed = _allocated(batch) == target_amount and not pending
+    completed = _allocated(batch) == target_amount
     target = "COMPLETED" if completed else "PENDING"
     if request.status != target:
         request.status = target
@@ -162,6 +166,7 @@ def handoff_batch(actor, batch_id):
             _transition(
                 actor, project, "DELIVERY_COMPLETED", "最终验收生效", {"acceptance_id": batch.pk}
             )
+    sync_project_billing_closure(actor, project.pk)
     return request
 
 
@@ -303,7 +308,10 @@ def billing_request_out(row, actor, *, authorization=None, amounts=None):
         "status": row.status,
         "invoice_status": invoice_status,
         "receipt_status": receipt_status,
-        "can_complete_zero": can_manage and target_amount == 0 and row.status == "PENDING",
+        "can_complete_zero": can_manage
+        and target_amount == 0
+        and row.status == "PENDING"
+        and invoice_status != "ADJUSTMENT_PENDING",
         "created_at": row.created_at,
         "completed_at": row.completed_at,
     }
@@ -318,16 +326,10 @@ def complete_zero_request(actor, request_id, data):
 
     require_operation(actor, project, "annotation.create_settlement_invoice")
     row = AcceptanceBillingRequest.objects.select_for_update().get(pk=request_id)
-    from ..models import QuotationAdjustment
-
     target_amount = (
         row.current_target_amount if row.current_target_amount is not None else row.amount
     )
-    if (
-        target_amount != 0
-        or row.status != "PENDING"
-        or QuotationAdjustment.objects.filter(batch=row.batch, status="OPEN").exists()
-    ):
+    if target_amount != 0 or row.status != "PENDING" or _allocated(row.batch) != 0:
         raise HttpError(409, "仅待处理的零金额事项可确认无需开票")
     row.status = "COMPLETED"
     row.completed_by = actor
@@ -342,4 +344,5 @@ def complete_zero_request(actor, request_id, data):
         after={"status": "COMPLETED"},
         reason=payload["reason"],
     )
+    sync_project_billing_closure(actor, project.pk)
     return billing_request_out(row, actor, authorization=ProjectReadAuthorization(actor))

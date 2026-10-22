@@ -6866,14 +6866,14 @@ export interface components {
         };
         /** GroupConfigurationInput */
         GroupConfigurationInput: {
-            /** Ceo Person Id */
-            ceo_person_id?: number | null;
+            /** Department Ids */
+            department_ids: number[];
             /** Enabled */
             enabled: boolean;
             /** Idempotency Key */
             idempotency_key: string;
-            /** Pmo Department Id */
-            pmo_department_id?: number | null;
+            /** Person Ids */
+            person_ids: number[];
             /** Version */
             version: number;
         };
@@ -6888,22 +6888,22 @@ export interface components {
         GroupConfigurationOut: {
             /** App Id */
             app_id: string;
-            /** Ceo Label */
-            ceo_label: string;
-            /** Ceo Person Id */
-            ceo_person_id: number | null;
             /** Company Id */
             company_id: number;
             /** Company Name */
             company_name: string;
+            /** Department Ids */
+            department_ids: number[];
+            /** Departments */
+            departments: components["schemas"]["GroupOption"][];
             /** Enabled */
             enabled: boolean;
             /** Execution Enabled */
             execution_enabled: boolean;
-            /** Pmo Department Id */
-            pmo_department_id: number | null;
-            /** Pmo Department Label */
-            pmo_department_label: string;
+            /** People */
+            people: components["schemas"]["GroupOption"][];
+            /** Person Ids */
+            person_ids: number[];
             /** Sync Config Id */
             sync_config_id: number;
             /** Tenant Name */

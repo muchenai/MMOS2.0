@@ -8,9 +8,14 @@ from django.db import models
 class ProjectGroupConfiguration(models.Model):
     sync_config = models.OneToOneField("integration.FeishuSyncConfig", on_delete=models.PROTECT)
     enabled = models.BooleanField(default=False)
+    # Retained only as historical migration evidence; runtime uses the selections below.
     ceo_person = models.ForeignKey("hr.Person", null=True, on_delete=models.PROTECT)
     pmo_department = models.ForeignKey(
         "organization.Organization", null=True, on_delete=models.PROTECT
+    )
+    people = models.ManyToManyField("hr.Person", through="ProjectGroupPerson", related_name="+")
+    departments = models.ManyToManyField(
+        "organization.Organization", through="ProjectGroupDepartment", related_name="+"
     )
     version = models.PositiveIntegerField(default=0)
     updated_at = models.DateTimeField(auto_now=True)
@@ -18,6 +23,36 @@ class ProjectGroupConfiguration(models.Model):
     class Meta:
         default_permissions = ()
         permissions = [("configure_project_groups", "配置项目飞书群")]
+
+    def __str__(self):
+        return f"{type(self).__name__}:{self.pk}"
+
+
+class ProjectGroupPerson(models.Model):
+    configuration = models.ForeignKey(ProjectGroupConfiguration, on_delete=models.CASCADE)
+    person = models.ForeignKey("hr.Person", on_delete=models.PROTECT)
+
+    class Meta:
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(fields=["configuration", "person"], name="group_person_uq")
+        ]
+
+    def __str__(self):
+        return f"{type(self).__name__}:{self.pk}"
+
+
+class ProjectGroupDepartment(models.Model):
+    configuration = models.ForeignKey(ProjectGroupConfiguration, on_delete=models.CASCADE)
+    department = models.ForeignKey("organization.Organization", on_delete=models.PROTECT)
+
+    class Meta:
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(
+                fields=["configuration", "department"], name="group_department_uq"
+            )
+        ]
 
     def __str__(self):
         return f"{type(self).__name__}:{self.pk}"

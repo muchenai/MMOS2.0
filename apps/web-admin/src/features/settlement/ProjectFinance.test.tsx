@@ -141,6 +141,6 @@ it("preserves finance-only ledger access without offering a quotation-protected 
 it("keeps a summary-only difference notice informative without an unauthorized action", async () => {
   get.mockResolvedValue(ok({ invoice_status: "ADJUSTMENT_PENDING", receipt_status: "ADJUSTMENT_PENDING", quotation_adjustment_pending: true, batches: [] }));
   render(<ProjectFinance projectId={7} permissions={{ ...permissions, can_view_settlement_invoice: false, can_view_settlement_receipt: false, can_view_settlement_receivable: false }} />);
-  expect(await screen.findByText(/报价调整有未处理差额/)).toBeVisible();
+  expect(await screen.findByText("报价调整有未处理财务差额，请核对并处理相关票款。")).toBeVisible();
   expect(screen.queryByRole("button", { name: "查看财务差额" })).not.toBeInTheDocument();
 });
