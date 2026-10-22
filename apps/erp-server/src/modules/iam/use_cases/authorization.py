@@ -455,7 +455,13 @@ def explanation(person, now, context=None):
         for key in legacy.intersection(LEGACY_CATALOG):
             item = operations.setdefault(key, dict(permission_code=key, allows=[], denies=[]))
             own = (
-                key in {"annotation.view_project", "annotation.change_project"}
+                key
+                in {
+                    "annotation.view_project",
+                    "annotation.change_project",
+                    "annotation.view_quotation",
+                    "annotation.change_quotation",
+                }
                 and "annotation.manage_all_projects" not in legacy
             )
             item["allows"].append(
