@@ -11,6 +11,62 @@ export type AttendanceWorkspaceQuery = {
   limit: number;
 };
 export const attendanceApi = {
+  batches: (offset: number, signal: AbortSignal) =>
+    result(
+      erpApi.GET("/api/v1/annotation-projects/attendance/batches", {
+        params: { query: { offset, limit: 20 } },
+        signal,
+      }),
+    ),
+  batch: (batch_id: number, signal: AbortSignal) =>
+    result(
+      erpApi.GET("/api/v1/annotation-projects/attendance/batches/{batch_id}", {
+        params: { path: { batch_id } },
+        signal,
+      }),
+    ),
+  batchRows: (
+    batch_id: number,
+    offset: number,
+    errors_only: boolean,
+    signal: AbortSignal,
+  ) =>
+    result(
+      erpApi.GET(
+        "/api/v1/annotation-projects/attendance/batches/{batch_id}/rows",
+        {
+          params: {
+            path: { batch_id },
+            query: { offset, limit: 20, errors_only },
+          },
+          signal,
+        },
+      ),
+    ),
+  createBatch: (body: Schema["AttendanceBatchInput"]) =>
+    result(
+      erpApi.POST("/api/v1/annotation-projects/attendance/batches", { body }),
+    ),
+  previewBatch: (
+    batch_id: number,
+    body: Schema["AttendanceBatchPreviewInput"],
+  ) =>
+    result(
+      erpApi.POST(
+        "/api/v1/annotation-projects/attendance/batches/{batch_id}/preview",
+        { params: { path: { batch_id } }, body },
+      ),
+    ),
+  confirmBatch: (
+    batch_id: number,
+    body: Schema["AttendanceBatchConfirmInput"],
+  ) =>
+    result(
+      erpApi.POST(
+        "/api/v1/annotation-projects/attendance/batches/{batch_id}/confirm",
+        { params: { path: { batch_id } }, body },
+      ),
+    ),
   workspace: (query: AttendanceWorkspaceQuery, signal: AbortSignal) =>
     result(
       erpApi.GET("/api/v1/annotation-projects/attendance/submissions", {

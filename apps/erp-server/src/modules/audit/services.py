@@ -532,7 +532,15 @@ BUSINESS_FIELDS["monthly_attendance_submission"] = {
     "valid_count",
     "error_count",
 }
-BUSINESS_FIELDS["monthly_attendance_submission"].update({"source_row_id", "version"})
+BUSINESS_FIELDS["monthly_attendance_submission"].update({"source_row_id", "version", "batch_id"})
+BUSINESS_FIELDS["attendance_batch"] = {
+    "month",
+    "valid_count",
+    "excluded_source_rows",
+    "confirmed_name_project_ids",
+    "version",
+}
+BUSINESS_ACTIONS.update({"attendance_batch.create", "attendance_batch.confirm"})
 BUSINESS_ACTIONS.update(
     {
         "monthly_attendance.submit",

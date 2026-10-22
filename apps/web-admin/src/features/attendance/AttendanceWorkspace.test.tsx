@@ -12,12 +12,19 @@ import {
   PERMISSIONS_CHANGED_EVENT,
 } from "../projects/permissions";
 import AttendancePage from "./AttendancePage";
+import { ApiError } from "../projects/api";
+import { TODO_CHANGED } from "../todos/api";
 const api = vi.hoisted(() => ({
   workspace: vi.fn(),
   capabilities: vi.fn(),
   projects: vi.fn(),
   roster: vi.fn(),
   submit: vi.fn(),
+  batches: vi.fn(),
+  createBatch: vi.fn(),
+  batch: vi.fn(),
+  batchRows: vi.fn(),
+  confirmBatch: vi.fn(),
 }));
 vi.mock("./api", () => ({ attendanceApi: api }));
 const caps = {
@@ -29,6 +36,7 @@ const caps = {
 };
 beforeEach(() => {
   vi.clearAllMocks();
+  api.batches.mockResolvedValue({ count: 0, items: [] });
   api.workspace.mockResolvedValue({
     count: 1,
     items: [
@@ -115,6 +123,7 @@ it("opens reusable submit form for submit-only accounts without ever fetching gl
     </AppProviders>,
   );
   fireEvent.click(screen.getByRole("button", { name: "提交出勤" }));
+  fireEvent.click(await screen.findByText("人工单项目", { exact: true }));
   const select = await screen.findByLabelText("提报项目");
   fireEvent.mouseDown(select);
   fireEvent.click(
@@ -145,6 +154,7 @@ it("closes protected submit form and ignores late roster after permission events
     </AppProviders>,
   );
   fireEvent.click(screen.getByRole("button", { name: "提交出勤" }));
+  fireEvent.click(await screen.findByText("人工单项目", { exact: true }));
   fireEvent.mouseDown(await screen.findByLabelText("提报项目"));
   fireEvent.click(
     await screen.findByText("P12 · 项目甲", {
@@ -160,4 +170,97 @@ it("closes protected submit form and ignores late roster after permission events
   );
   expect(screen.queryByLabelText("飞书出勤表格链接")).not.toBeInTheDocument();
   expect(screen.queryByLabelText("提报项目")).not.toBeInTheDocument();
+});
+it("opens whole-sheet submission without forcing project selection", async () => {
+  render(
+    <AppProviders>
+      <AttendancePage capabilities={caps} />
+    </AppProviders>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "提交出勤" }));
+  await screen.findByLabelText("提报月份");
+  expect(
+    screen.queryByRole("combobox", { name: "提报项目" }),
+  ).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "解析出勤表" })).toBeEnabled();
+  expect(api.projects).not.toHaveBeenCalled();
+});
+it("does not display raw denial details when a batch mutation closes the dialog", async () => {
+  api.createBatch.mockRejectedValue(new ApiError(403, "private wage payload"));
+  render(
+    <AppProviders>
+      <AttendancePage capabilities={caps} />
+    </AppProviders>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "提交出勤" }));
+  fireEvent.change(await screen.findByLabelText("飞书出勤表格链接"), {
+    target: { value: "https://synthetic.feishu.cn/sheets/doc?sheet=sheet" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "解析出勤表" }));
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+  );
+  expect(screen.queryByText("private wage payload")).not.toBeInTheDocument();
+});
+it("lists a newly created unconfirmed batch after closing without emitting a confirmation todo refresh", async () => {
+  const created = {
+    id: 9,
+    month: "2026-10",
+    created_at: "2026-10-22T01:00:00Z",
+    confirmed_at: null,
+    version: 1,
+    read_status: "SUCCEEDED",
+    status: "SUCCEEDED",
+    error_code: "",
+    row_count: 0,
+    person_count: 0,
+    valid_count: 0,
+    error_count: 0,
+    can_confirm: false,
+    missing_columns: [],
+    projects: [],
+    submissions: [],
+    source: {
+      url: "https://synthetic.feishu.cn/sheets/doc?sheet=sheet",
+      document_id: "doc",
+      sheet_id: "sheet",
+      revision: "r1",
+      content_digest: "digest",
+      read_at: "2026-10-22T01:00:00Z",
+    },
+  };
+  api.createBatch.mockImplementation(async () => {
+    api.batches.mockResolvedValue({ count: 1, items: [created] });
+    return created;
+  });
+  api.batch.mockResolvedValue(created);
+  api.batchRows.mockResolvedValue({ count: 0, items: [] });
+  const todoChanged = vi.fn();
+  window.addEventListener(TODO_CHANGED, todoChanged);
+  try {
+    render(
+      <AppProviders>
+        <AttendancePage capabilities={caps} />
+      </AppProviders>,
+    );
+    await screen.findByText("暂无整表批次，可从提交出勤开始解析");
+    fireEvent.click(screen.getByRole("button", { name: "提交出勤" }));
+    fireEvent.change(await screen.findByLabelText("飞书出勤表格链接"), {
+      target: { value: created.source.url },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "解析出勤表" }));
+    await screen.findByText("批次 #9 · 2026-10");
+    fireEvent.click(screen.getByRole("button", { name: /close|关闭/i }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    expect(
+      await screen.findByRole("button", { name: "查看批次" }),
+    ).toBeVisible();
+    expect(api.confirmBatch).not.toHaveBeenCalled();
+    expect(todoChanged).not.toHaveBeenCalled();
+    expect(api.workspace).toHaveBeenCalledTimes(1);
+  } finally {
+    window.removeEventListener(TODO_CHANGED, todoChanged);
+  }
 });

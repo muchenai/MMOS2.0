@@ -25,7 +25,10 @@ def fixture_path():
 
 
 def respond(request):
-    if "/apps/syntheticAttendanceApp/" in request.url.path:
+    if "/apps/syntheticAttendanceApp/" in request.url.path or re.fullmatch(
+        r"/open-apis/sheets/v[23]/spreadsheets/syntheticAttendanceSheet/(?:sheets/query|values/[^/]+)",
+        request.url.path,
+    ):
         from attendance_protocol import respond as attendance_response
 
         return attendance_response(request)

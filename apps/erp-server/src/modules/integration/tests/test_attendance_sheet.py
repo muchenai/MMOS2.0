@@ -1,0 +1,261 @@
+"""Synthetic template structure only; no source payroll records."""
+
+from urllib.parse import unquote
+
+import pytest
+
+from modules.integration import services
+from modules.integration.dto.project_tables import (
+    ATTENDANCE_COLUMNS,
+    ProjectTableLocator,
+    ProjectTableRow,
+    ProjectTableSnapshot,
+    ProjectTableSourceError,
+)
+from modules.integration.feishu.table_client import FeishuTableClient
+
+HEADERS = [
+    " *员工编号\n",
+    "成员*",
+    "员工类型(线上/线下)",
+    "工资天数",
+    "出勤总天数",
+    "提成/绩效\n(特殊项目，非人事核算)",
+    "项目负责人",
+    "项目编号*",
+    "所在项目*",
+    "其他额外发放金额\n（如有，请在I列备注）",
+    "备注",
+]
+
+
+def template():
+    return [
+        ["合成模板填写说明"],
+        [],
+        HEADERS.copy(),
+        ["SYN001", "合成人员甲", "线上", "", "#DIV/0!", None, "", "SYN-P1", "合成项目"],
+        [None, " \n"],
+        ["SYN002", "合成人员乙", "线下", None, None, None, "", "SYN-P2", "合成项目乙"],
+    ]
+
+
+def install_sheet(monkeypatch, values, *, count=None, columns=11, revision="802", mutate=None):
+    calls = []
+    query_count = 0
+
+    def get(self, path, params=None):
+        nonlocal query_count
+        assert path.startswith("sheets/")  # No write-capable adapter path.
+        if path.endswith("/sheets/query"):
+            query_count += 1
+            grid = {"row_count": count or len(values), "column_count": columns}
+            result = {
+                "sheets": [{"sheet_id": "other"}, {"sheet_id": "sheet", "grid_properties": grid}]
+            }
+            if mutate:
+                mutate("metadata", query_count, result)
+            return result
+        span = unquote(path.rsplit("/", 1)[1])
+        assert params == {"valueRenderOption": "ToString"}
+        assert span.startswith("sheet!")
+        calls.append(span)
+        first, last = span.split("!")[1].split(":")
+        start = int(first.lstrip("ABCDEFGHIJKLMNOPQRSTUVWXYZ"))
+        stop = int(last.lstrip("ABCDEFGHIJKLMNOPQRSTUVWXYZ"))
+        result = {
+            "valueRange": {"range": span, "revision": revision, "values": values[start - 1 : stop]}
+        }
+        if mutate:
+            mutate("values", len(calls), result)
+        return result
+
+    monkeypatch.setattr(FeishuTableClient, "get", get)
+    return calls
+
+
+def read():
+    assert callable(getattr(services, "read_attendance_sheet_source", None)), (
+        "attendance reader missing"
+    )
+    return services.read_attendance_sheet_source(ProjectTableLocator("SHEETS", "doc", "sheet"))
+
+
+def test_fixed_template_normalizes_headers_preserves_values_and_actual_rows(monkeypatch):
+    install_sheet(monkeypatch, template())
+    result = read()
+    assert result.headers == ATTENDANCE_COLUMNS
+    assert [row.source_row for row in result.rows] == [4, 6]
+    assert result.rows[0].values["员工编号"] == "SYN001"
+    assert result.rows[0].values["工资天数"] == ""
+    assert result.rows[0].values["出勤总天数"] == "#DIV/0!"
+    assert result.rows[0].values["提成/绩效（特殊项目，非人事核算）"] is None
+    assert result.revision == "802"
+    assert result.complete and result.scope == "SOURCE" and result.errors == ()
+    assert len(result.content_digest) == 64
+    with pytest.raises(TypeError):
+        result.rows[0].values["成员"] = "changed"
+
+
+def test_old_snapshot_constructors_keep_evidence_defaults():
+    row = ProjectTableRow("key", {"工号": "SYN001"}, "parent", "DETAIL")
+    snapshot = ProjectTableSnapshot(("工号",), (row,), True, "SOURCE", (), True, True)
+    assert getattr(row, "source_row", "missing") is None
+    assert getattr(snapshot, "revision", "missing") == ""
+    assert getattr(snapshot, "content_digest", "missing") == ""
+
+
+def test_second_read_block_keeps_unreturned_blank_rows_and_sheet_selection(monkeypatch):
+    values = (
+        template()[:4]
+        + [[] for _ in range(996)]
+        + [["SYN003", "合成人员丙", "", "", "", "", "", "SYN-P3", "合成项目丙"]]
+    )
+
+    def trim_blanks(kind, number, result):
+        if kind == "values" and number == 1:
+            result["valueRange"]["values"] = result["valueRange"]["values"][:4]
+
+    calls = install_sheet(monkeypatch, values, mutate=trim_blanks)
+    result = read()
+    assert [row.source_row for row in result.rows] == [4, 1001]
+    assert result.rows[-1].values["项目编号"] == "SYN-P3"
+    assert calls == ["sheet!A1:K1000", "sheet!A1001:K1001", "sheet!A1:K1"]
+
+
+@pytest.mark.parametrize(
+    "alias", ["其他额外发放金额（如有，请在K列备注）", "其他额外发放金额(如有，请在列备注)"]
+)
+def test_extra_amount_uses_only_explicit_note_aliases(monkeypatch, alias):
+    values = template()
+    values[2][9] = alias
+    install_sheet(monkeypatch, values)
+    assert read().headers[9] == "其他额外发放金额（如有，请在列备注）"
+
+
+@pytest.mark.parametrize(
+    "name", ["额外发放金额", "其他额外发放金额（如有，请在J列备注）", "任意未知字段"]
+)
+def test_unknown_headers_fail_without_fuzzy_mapping(monkeypatch, name):
+    values = template()
+    values[2][9] = name
+    install_sheet(monkeypatch, values)
+    with pytest.raises(ProjectTableSourceError, match="^invalid_attendance_headers$"):
+        read()
+
+
+def test_duplicate_normalized_headers_fail(monkeypatch):
+    values = template()
+    values[2][10] = "员工编号*"
+    install_sheet(monkeypatch, values)
+    with pytest.raises(ProjectTableSourceError, match="^invalid_attendance_headers$"):
+        read()
+
+
+@pytest.mark.parametrize("index", [0, 1, 7, 8])
+def test_missing_identity_or_project_column_fails(monkeypatch, index):
+    values = template()
+    values[2][index] = ""
+    install_sheet(monkeypatch, values)
+    with pytest.raises(ProjectTableSourceError, match="^missing_attendance_key_columns$"):
+        read()
+
+
+def test_optional_missing_column_and_no_project_row_remain_visible(monkeypatch):
+    values = template()
+    values[2][3] = ""
+    values[3][7] = ""
+    install_sheet(monkeypatch, values)
+    result = read()
+    assert "工资天数" not in result.headers
+    assert "工资天数" not in result.rows[0].values
+    assert result.rows[0].values["项目编号"] == ""
+    assert result.rows[-1].source_row == 6
+
+
+@pytest.mark.parametrize("number", [1, 2, 3])
+def test_version_drift_or_missing_revision_fails_whole_snapshot(monkeypatch, number):
+    values = template() + [[] for _ in range(995)]
+
+    def drift(kind, call, result):
+        if kind == "values" and call == number:
+            result["valueRange"]["revision"] = None if number == 1 else "803"
+
+    install_sheet(monkeypatch, values, mutate=drift)
+    with pytest.raises(ProjectTableSourceError, match="^source_revision_changed$"):
+        read()
+
+
+def test_grid_change_after_read_fails(monkeypatch):
+    def change(kind, number, result):
+        if kind == "metadata" and number == 2:
+            result["sheets"][1]["grid_properties"]["row_count"] += 1
+
+    install_sheet(monkeypatch, template(), mutate=change)
+    with pytest.raises(ProjectTableSourceError, match="^source_revision_changed$"):
+        read()
+
+
+@pytest.mark.parametrize("failure", ["range", "overflow", "malformed"])
+def test_incomplete_or_malformed_range_fails(monkeypatch, failure):
+    def change(kind, number, result):
+        if kind != "values" or number != 1:
+            return
+        vr = result["valueRange"]
+        if failure == "range":
+            vr["range"] = "other!A1:K6"
+        elif failure == "overflow":
+            vr["values"].append([])
+        else:
+            vr["values"] = [[{"unsafe": "body"}]]
+
+    install_sheet(monkeypatch, template(), mutate=change)
+    with pytest.raises(ProjectTableSourceError, match="^(incomplete_source|upstream_invalid)$"):
+        read()
+
+
+def test_grid_limit_fails_before_values(monkeypatch):
+    calls = install_sheet(monkeypatch, template(), count=100001)
+    with pytest.raises(ProjectTableSourceError, match="^source_too_large$"):
+        read()
+    assert calls == []
+
+
+def test_base_is_rejected_without_reading_upstream(monkeypatch):
+    def unexpected(*args, **kwargs):
+        raise AssertionError("must reject before upstream")
+
+    monkeypatch.setattr(FeishuTableClient, "get", unexpected)
+    assert callable(getattr(services, "read_attendance_sheet_source", None)), (
+        "attendance reader missing"
+    )
+    with pytest.raises(ProjectTableSourceError, match="^unsupported_source$"):
+        services.read_attendance_sheet_source(ProjectTableLocator("BASE", "doc", "table", "view"))
+
+
+@pytest.mark.parametrize("metadata", [{"sheets": [None]}, {"sheets": [7]}])
+def test_malformed_sheet_metadata_uses_safe_error_code(monkeypatch, metadata):
+    monkeypatch.setattr(FeishuTableClient, "get", lambda *args, **kwargs: metadata)
+    with pytest.raises(ProjectTableSourceError, match="^upstream_invalid$"):
+        read()
+
+
+def test_digest_is_stable_and_changes_with_content_or_row_position(monkeypatch):
+    values = template()
+    install_sheet(monkeypatch, values)
+    first = read().content_digest
+    assert read().content_digest == first
+    values[3][1] = "合成人员变更"
+    assert read().content_digest != first
+    values[3][1] = "合成人员甲"
+    values.insert(3, [])
+    assert read().content_digest != first
+
+
+def test_output_profile_stays_literal_and_does_not_require_attendance_evidence(monkeypatch):
+    install_sheet(
+        monkeypatch, [["工号*", "日期\n"], ["SYN001", "2026-09-01"]], columns=2, revision=None
+    )
+    result = services.read_project_table_source(ProjectTableLocator("SHEETS", "doc", "sheet"))
+    assert result.headers == ("工号*", "日期")
+    assert dict(result.rows[0].values) == {"工号*": "SYN001", "日期": "2026-09-01"}

@@ -8,6 +8,7 @@ import {
   Input,
   Modal,
   Select,
+  Segmented,
   Space,
   Table,
   Tag,
@@ -25,6 +26,8 @@ import { refreshTodos } from "../todos/api";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { attendanceApi } from "./api";
 import { AttendanceSubmit } from "./AttendanceSubmit";
+import { AttendanceBatchSubmit } from "./AttendanceBatchSubmit";
+import { AttendanceBatchHistory } from "./AttendanceBatchHistory";
 import { AttendanceSummary } from "./AttendanceDetail";
 import { AttendanceStatus } from "./AttendanceStatus";
 import { sourceLabel } from "./presentation";
@@ -68,7 +71,7 @@ function SubmitRoster({
     <Alert type="warning" title="当前项目无提报权限，请重新选择项目。" />
   );
 }
-function SubmitDialog({
+function ManualSubmitDialog({
   saved,
   denied,
 }: {
@@ -425,7 +428,9 @@ export function AttendanceWorkspace({
   navigate: (path: string) => void;
 }) {
   const [open, setOpen] = useState(false),
+    [method, setMethod] = useState("BATCH"),
     [revision, setRevision] = useState(0),
+    [batchRevision, setBatchRevision] = useState(0),
     [error, setError] = useState<Error>();
   const { message } = App.useApp();
   const canRead = hasBusinessAccess(
@@ -444,9 +449,9 @@ export function AttendanceWorkspace({
     window.addEventListener(PERMISSIONS_CHANGED_EVENT, clear);
     return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, clear);
   }, []);
-  const denied = useCallback((cause: Error) => {
+  const denied = useCallback(() => {
     setOpen(false);
-    setError(cause);
+    setError(new Error("当前出勤访问权限已变化，请重新打开提报。"));
   }, []);
   return (
     <Card className="oa-work-card" variant="borderless">
@@ -458,6 +463,7 @@ export function AttendanceWorkspace({
               type="primary"
               onClick={() => {
                 setError(undefined);
+                setMethod("BATCH");
                 setOpen(true);
               }}
             >
@@ -470,6 +476,16 @@ export function AttendanceWorkspace({
         </Space>
       </div>
       {error && <Alert type="error" title={error.message} />}
+      {(canRead || canSubmit) && (
+        <AttendanceBatchHistory
+          revision={batchRevision}
+          navigate={navigate}
+          confirmed={() => {
+            setRevision((current) => current + 1);
+            refreshTodos();
+          }}
+        />
+      )}
       {canRead ? (
         <HistoryList navigate={navigate} revision={revision} />
       ) : (
@@ -491,21 +507,43 @@ export function AttendanceWorkspace({
           }}
           onCancel={() => setOpen(false)}
         >
-          <SubmitDialog
-            denied={denied}
-            saved={(value) => {
-              setOpen(false);
-              setRevision((current) => current + 1);
-              refreshTodos();
-              void message.info(
-                ["QUEUED", "RUNNING"].includes(value.read_status)
-                  ? "已受理，等待在线读取"
-                  : value.approval_status === "PENDING_REVIEW"
-                    ? "提报已提交，等待 HR 审核"
-                    : "提报已处理，请查看生效情况",
-              );
-            }}
+          <Segmented
+            className="attendance-method"
+            value={method}
+            options={[
+              { value: "BATCH", label: "在线整表" },
+              { value: "MANUAL", label: "人工单项目" },
+            ]}
+            onChange={setMethod}
           />
+          {method === "BATCH" ? (
+            <AttendanceBatchSubmit
+              navigate={navigate}
+              onDenied={denied}
+              onCreated={() => setBatchRevision((current) => current + 1)}
+              onConfirmed={() => {
+                setBatchRevision((current) => current + 1);
+                setRevision((current) => current + 1);
+                refreshTodos();
+              }}
+            />
+          ) : (
+            <ManualSubmitDialog
+              denied={denied}
+              saved={(value) => {
+                setOpen(false);
+                setRevision((current) => current + 1);
+                refreshTodos();
+                void message.info(
+                  ["QUEUED", "RUNNING"].includes(value.read_status)
+                    ? "已受理，等待在线读取"
+                    : value.approval_status === "PENDING_REVIEW"
+                      ? "提报已提交，等待 HR 审核"
+                      : "提报已处理，请查看生效情况",
+                );
+              }}
+            />
+          )}
         </Modal>
       )}
     </Card>

@@ -37,6 +37,7 @@ const reasons: Record<string, string> = {
   invalid_employee_type: "员工类型须为线上或线下",
   amount_requires_remarks: "额外金额须填写备注",
   duplicate_employee: "同一人员重复",
+  project_unavailable: "项目不可用",
   unidentified_person: "人员无法识别",
   permission_denied: "无修改权限",
   month_not_editable: "仅当前月或上个月可修改",
@@ -51,6 +52,47 @@ const reasons: Record<string, string> = {
   dispatch_exhausted: "读取任务投递失败",
   immutable_or_unknown_field: "不支持修改身份或未知字段",
 };
+export function batchStatus(value: string) {
+  return (
+    (
+      {
+        QUEUED: "等待解析",
+        RUNNING: "正在解析",
+        SUCCEEDED: "待核对确认",
+        FAILED: "解析失败",
+        PENDING_REVIEW: "待 HR 审核",
+        PARTIALLY_REJECTED: "部分驳回",
+        REJECTED: "已驳回",
+        COMPLETED: "已提交子单处理完成",
+        RESTRICTED: "部分项目权限受限",
+      } as Record<string, string>
+    )[value] || "状态待确认"
+  );
+}
+export function batchFailure(value: string) {
+  return reasons[value] || "来源解析未完成，请核对源表后重新解析。";
+}
+export function batchRowReason(value: string) {
+  if (reasons[value]) return reasons[value];
+  const [key, field] = value.split(":");
+  const label =
+    attendanceFields.find((item) => item[0] === field)?.[1] ||
+    (
+      { project_code: "项目编号", project_name: "项目名称" } as Record<
+        string,
+        string
+      >
+    )[field];
+  const prefix = (
+    {
+      required: "必填",
+      invalid_number: "数字无效",
+      invalid_text: "文本无效",
+      project_mismatch: "项目不符",
+    } as Record<string, string>
+  )[key];
+  return prefix && label ? `${prefix}：${label}` : "数据校验未通过，请核对源表";
+}
 export function attendanceReason(value: string) {
   const [key, field] = value.split(":");
   return (

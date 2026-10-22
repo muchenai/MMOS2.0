@@ -247,7 +247,7 @@ def _raw_value(value):
     return str(value)
 
 
-def _normalize(s, raw_rows):
+def _normalize(s, raw_rows, *, accepted_project_names=()):
     identified = [_identity(values, s.roster_snapshot) for _, values in raw_rows]
     counts = Counter(item["person_key"] for item in identified if item)
     rows = []
@@ -273,6 +273,11 @@ def _normalize(s, raw_rows):
             if role not in item["roles"]:
                 errors.append("explicit_project_role_required")
             for field in ("project_code", "project_name"):
+                if (
+                    field == "project_name"
+                    and _text_value(raw.get(field)) in accepted_project_names
+                ):
+                    continue
                 if field in raw and _text_value(raw[field]) != s.source_snapshot[field]:
                     errors.append("project_mismatch:" + field)
             if s.source_kind == "ROSTER" and set(raw) - {
@@ -327,17 +332,56 @@ def _normalize(s, raw_rows):
     return rows
 
 
+def prepare_frozen_attendance(s, raw_rows, *, accepted_project_names=(), lock_effective=False):
+    """Same-module batch entry: preserve normalization and retained-value invariants."""
+    rows = _normalize(s, raw_rows, accepted_project_names=accepted_project_names)
+    _validate_retained_rows(s, rows, lock=lock_effective)
+    return rows
+
+
+def complete_frozen_attendance(s, rows):
+    """Finalize already validated ONLINE candidates under the caller's project lock."""
+    s.save()
+    for row in rows:
+        row.submission = s
+    MonthlyAttendanceRow.objects.bulk_create(rows)
+    s.valid_count = len(rows)
+    s.read_status = "SUCCEEDED"
+    s.finished_at = s.submitted_at
+    s.save()
+    if s.late:
+        from .attendance_reviews import open_attendance_review
+
+        open_attendance_review(s)
+    else:
+        _apply_rows(s, rows, s.submitted_at)
+    record_business_operation(
+        actor=s.actor,
+        action="monthly_attendance.submit",
+        object_type="monthly_attendance_submission",
+        object_id=s.pk,
+        before={},
+        after=dict(
+            project_id=s.project_id,
+            month=s.month.strftime("%Y-%m"),
+            read_status=s.read_status,
+            approval_status=s.approval_status,
+            batch_id=s.batch_id,
+        ),
+        reason="",
+    )
+
+
 def _amount_requires_remarks(values):
     return values.get("extra_amount") is not None and not str(values.get("remarks") or "").strip()
 
 
-def _effective_rows(s, rows):
+def _effective_rows(s, rows, *, lock=True):
     keys = {(row.person_key, row.role) for row in rows if not row.errors}
     if not keys:
         return {}
     current = (
-        EffectiveMonthlyAttendance.objects.select_for_update(of=("self",))
-        .filter(
+        EffectiveMonthlyAttendance.objects.filter(
             project=s.project,
             month=s.month,
             person_key__in={key[0] for key in keys},
@@ -348,12 +392,14 @@ def _effective_rows(s, rows):
             "person_key", "role", "values", "effective_at", "row", "row__submission__submitted_at"
         )
     )
+    if lock:
+        current = current.select_for_update(of=("self",))
     return {(record.person_key, record.role): record for record in current}
 
 
-def _validate_retained_rows(s, rows):
-    """Classify whole candidates under the project lock without materializing retained fields."""
-    current = _effective_rows(s, rows)
+def _validate_retained_rows(s, rows, *, lock=True):
+    """Preview may read without locks; writers revalidate after acquiring project locks."""
+    current = _effective_rows(s, rows, lock=lock)
     for row in rows:
         if row.errors:
             continue
@@ -414,7 +460,8 @@ def _lock_submission(submission_id):
 def _terminal_failure(s, code):
     s.read_status = "FAILED"
     s.error_code = code
-    s.approval_status = "NOT_REQUIRED"
+    if isinstance(s, MonthlyAttendanceSubmission):
+        s.approval_status = "NOT_REQUIRED"
     s.finished_at = timezone.now()
     s.lease_token = ""
     s.lease_expires_at = None

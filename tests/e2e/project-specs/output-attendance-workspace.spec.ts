@@ -138,8 +138,8 @@ function ownedClock(now: string) {
 }
 const captures = resolve("../../.data/output-attendance-workspace-ui");
 
-async function expectMobileTableUsable(page: Page) {
-  const container = page.locator(".ant-table-container").first();
+async function expectMobileTableUsable(page: Page, scope?: Locator) {
+  const container = (scope || page).locator(".ant-table-container").first();
   await expect(container).toBeVisible();
   const dimensions = await container.evaluate((element) => ({
     width: element.clientWidth,
@@ -374,8 +374,7 @@ test("workspace binds explicit aliases, syncs once and retains legacy detail lin
       fullPage: true,
     });
     await row
-      .getByRole("button", {
-        name: workspace.items[0].project_name,
+      .getByText(workspace.items[0].project_name, {
         exact: true,
       })
       .click({ trial: true });
@@ -445,6 +444,7 @@ test("attendance workspace submits online and roster entries with separate effec
     await page.getByRole("tab", { name: "出勤提报", exact: true }).click();
     await page.getByRole("button", { name: "提交出勤", exact: true }).click();
     const modal = page.getByRole("dialog", { name: "提交出勤", exact: true });
+    await modal.getByText("人工单项目", { exact: true }).click();
     await modal.getByLabel("提报项目", { exact: true }).click();
     await modal.getByLabel("提报项目", { exact: true }).fill(project.code);
     await page
@@ -484,6 +484,7 @@ test("attendance workspace submits online and roster entries with separate effec
       )
       .toBe("ALL_EFFECTIVE");
     await page.getByRole("button", { name: "提交出勤", exact: true }).click();
+    await modal.getByText("人工单项目", { exact: true }).click();
     await modal.getByLabel("提报项目", { exact: true }).click();
     await modal.getByLabel("提报项目", { exact: true }).fill(project.code);
     await page
@@ -528,9 +529,9 @@ test("attendance workspace submits online and roster entries with separate effec
     ).toBe("ALL_EFFECTIVE");
     await page.getByLabel("出勤记录搜索", { exact: true }).fill(project.code);
     await page.getByLabel("出勤记录搜索", { exact: true }).press("Enter");
-    await expect(page.getByRole("table")).toBeVisible();
+    await expect(page.locator(".oa-scroll-table").getByRole("table")).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 });
-    await expectMobileTableUsable(page);
+    await expectMobileTableUsable(page, page.locator(".oa-scroll-table"));
     await page.screenshot({
       path: resolve(
         captures,

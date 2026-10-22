@@ -134,6 +134,8 @@ def seed(fixtures, write_private_json):
 
     project = attendance_project("SYNTH-ATTENDANCE", "合成月度出勤项目")
     workspace_project = attendance_project("SYNTH-ATTENDANCE-WORKSPACE", "合成出勤作业项目")
+    batch_a = attendance_project("SYNTH-BATCH-A", "合成整表项目甲")
+    batch_b = attendance_project("SYNTH-BATCH-B", "合成整表项目乙")
     external = ExternalWorkSubject.objects.create(
         subject_code="SYNTH-ATTENDANCE-TEMP",
         subject_type="PART_TIME_PERSON",
@@ -194,6 +196,68 @@ def seed(fixtures, write_private_json):
             ],
             "headers": headers,
             "records": records,
+            "sheet": {
+                "document": "syntheticAttendanceSheet",
+                "id": "sheet",
+                "revision": "42",
+                "values": [
+                    ["合成整表出勤说明"],
+                    [],
+                    [
+                        "员工编号",
+                        "成员",
+                        "员工类型（线上/线下）",
+                        "工资天数",
+                        "出勤总天数",
+                        "提成/绩效（特殊项目，非人事核算）",
+                        "项目负责人",
+                        "项目编号",
+                        "所在项目",
+                        "其他额外发放金额（如有，请在列备注）",
+                        "备注",
+                    ],
+                    [
+                        pm.employee_no,
+                        pm.name,
+                        "线上",
+                        "20",
+                        "19",
+                        "",
+                        pm.name,
+                        batch_a.project_code,
+                        batch_a.project_name,
+                        "",
+                        "",
+                    ],
+                    [],
+                    [
+                        pm.employee_no,
+                        pm.name,
+                        "线上",
+                        "21",
+                        "18",
+                        "",
+                        pm.name,
+                        batch_b.project_code,
+                        batch_b.project_name,
+                        "",
+                        "",
+                    ],
+                    [
+                        pa.employee_no,
+                        pa.name,
+                        "线上",
+                        "22",
+                        "17",
+                        "",
+                        pm.name,
+                        batch_a.project_code,
+                        batch_a.project_name,
+                        "",
+                        "",
+                    ],
+                ],
+            },
         },
     )
     output["attendance_project"] = {
@@ -211,6 +275,15 @@ def seed(fixtures, write_private_json):
         "id": workspace_project.pk,
         "code": workspace_project.project_code,
         "name": workspace_project.project_name,
+    }
+    output["attendance_batch"] = {
+        "projects": [
+            {"id": item.pk, "code": item.project_code, "name": item.project_name}
+            for item in (batch_a, batch_b)
+        ],
+        "table_url": "https://synthetic.feishu.cn/sheets/syntheticAttendanceSheet?sheet=sheet",
+        "protocol_path": str(protocol_path),
+        "clock_path": output["attendance_project"]["clock_path"],
     }
     # Replacing this exact already-private file preserves its ACL; never stdout credentials.
     fixtures.write_text(json.dumps(output), encoding="utf-8")
