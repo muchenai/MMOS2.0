@@ -214,3 +214,59 @@ def test_concurrent_late_batches_have_one_project_month_winner(batch_fixture, mo
     assert sorted(results) == [200, 409]
     assert models.MonthlyAttendanceSubmission.objects.count() == 2
     assert models.AttendanceBatch.objects.filter(confirmed_at__isnull=False).count() == 1
+
+
+@pytest.mark.django_db(transaction=True)
+def test_initial_batch_preview_and_old_submission_do_not_invert_project_effective_locks(
+    batch_fixture, monkeypatch
+):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    from django.db import DatabaseError, connections
+
+    from modules.annotation.tasks import read_attendance_batch_task
+    from modules.annotation.use_cases import monthly_attendance as domain
+
+    f = batch_fixture
+    monkeypatch.setattr(read_attendance_batch_task, "delay", lambda *_: None)
+    f.submit()
+    batch = queued(f)
+    batch_read_effective, old_locked_project = Event(), Event()
+    effective_rows, attendance_project = domain._effective_rows, domain.attendance_project
+
+    def read_effective(submission, rows, **kwargs):
+        result = effective_rows(submission, rows, **kwargs)
+        if submission.pk is None and submission.project_id == f.project.pk:
+            batch_read_effective.set()
+            assert old_locked_project.wait(timeout=10)
+        return result
+
+    def project_access(*args, **kwargs):
+        result = attendance_project(*args, **kwargs)
+        if kwargs.get("lock"):
+            old_locked_project.set()
+        return result
+
+    monkeypatch.setattr(domain, "_effective_rows", read_effective)
+    monkeypatch.setattr(domain, "attendance_project", project_access)
+
+    def run(operation):
+        connections.close_all()
+        try:
+            if operation == "old":
+                assert batch_read_effective.wait(timeout=10)
+                return f.submit(rows=[f.row("PM1", role="PM"), f.row("E1", days="9"), f.row("E2")])[
+                    "read_status"
+                ]
+            return services.read_attendance_batch(batch["id"])["read_status"]
+        except DatabaseError as error:
+            return f"{type(error).__name__}:{getattr(error.__cause__, 'sqlstate', '')}"
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(run, ("batch", "old")))
+    assert results == ["SUCCEEDED", "SUCCEEDED"]
+    assert f.effective_days("2026-09", "E1", "ANNOTATOR") == "9"
+    assert models.AttendanceBatchRow.objects.filter(batch_id=batch["id"]).count() == 2

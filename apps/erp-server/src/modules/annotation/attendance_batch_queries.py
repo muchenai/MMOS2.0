@@ -110,14 +110,15 @@ def batch_result(batch, auth):
             late=s.late,
             can_view_submission=allowed(projects[s.project_id], auth[1], auth[2], VIEW),
         )
-        for s in batch.submissions.order_by("project_id")
-        if s.project_id in projects
+        for s in batch.submissions.filter(project_id__in=projects).order_by("project_id")
     ]
     status = batch.read_status
     if batch.confirmed_at:
-        states = {s.approval_status for s in batch.submissions.all()}
+        states = {child["approval_status"] for child in children}
         status = (
-            "PENDING_REVIEW"
+            "RESTRICTED"
+            if batch.submissions.exclude(project_id__in=projects).exists()
+            else "PENDING_REVIEW"
             if "PENDING_REVIEW" in states
             else "PARTIALLY_REJECTED"
             if "REJECTED" in states and len(states) > 1

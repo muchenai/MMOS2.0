@@ -25,7 +25,7 @@ from .monthly_attendance import (
 
 def _locked(batch_id):
     return get_object_or_404(
-        AttendanceBatch.objects.select_for_update().select_related("actor"), pk=batch_id
+        AttendanceBatch.objects.select_for_update(of=("self",)).select_related("actor"), pk=batch_id
     )
 
 

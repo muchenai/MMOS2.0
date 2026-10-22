@@ -24,6 +24,60 @@ def test_batch_person_count_deduplicates_same_person_across_project_groups(batch
     assert [p["person_count"] for p in batch["projects"]] == [1, 1]
 
 
+def test_confirmed_parent_scope_loss_hides_other_project_review_state(batch_fixture, settings):
+    from tests.granular_helpers import create_ready_actor, grant_operation
+
+    from modules.iam.models import User
+
+    f = batch_fixture
+    actor, person = create_ready_actor(settings, suffix="batch-restricted")
+    grant_operation(person, "annotation.submit_monthly_attendance", "self")
+    grant_operation(person, "annotation.view_monthly_attendance", "self")
+    for project in (f.project, f.second):
+        project.role_assignments.create(role="PA", person=person)
+        project.save()
+    batch = f.create(actor=actor)
+    f.clock[0] = datetime(2026, 10, 4, tzinfo=f.clock[0].tzinfo)
+    f.confirm(batch, actor=actor)
+    children = list(models.MonthlyAttendanceSubmission.objects.order_by("project_id"))
+    reviewer = User.objects.create_user(username="restricted-reviewer", is_superuser=True)
+    services.review_monthly_attendance(
+        reviewer,
+        children[0].pk,
+        {
+            "version": 1,
+            "idempotency_key": str(uuid4()),
+            "decision": "APPROVE",
+        },
+    )
+    f.second.role_assignments.filter(role="PA").delete()
+    f.second.save()
+
+    def safe_detail():
+        detail = services.attendance_batch_detail(actor, batch["id"])
+        assert detail["status"] == "RESTRICTED"
+        assert [child["project_id"] for child in detail["submissions"]] == [f.project.pk]
+        assert services.list_attendance_batches(actor, {})["items"][0] == detail
+        return detail
+
+    before = safe_detail()
+    services.review_monthly_attendance(
+        reviewer,
+        children[1].pk,
+        {
+            "version": 1,
+            "idempotency_key": str(uuid4()),
+            "decision": "RETURN",
+            "reason": "核查",
+        },
+    )
+    assert safe_detail() == before
+    f.project.role_assignments.filter(role="PA").delete()
+    f.project.save()
+    no_access = services.attendance_batch_detail(actor, batch["id"])
+    assert no_access["status"] == "RESTRICTED" and no_access["submissions"] == []
+
+
 @pytest.fixture
 def batch_fixture(attendance_fixture, monkeypatch):
     f = attendance_fixture

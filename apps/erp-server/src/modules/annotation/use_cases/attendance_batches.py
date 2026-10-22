@@ -97,7 +97,7 @@ def create_attendance_batch(actor, data):
     return batch_result(batch, auth)
 
 
-def build_preview(batch, auth, choices):
+def build_preview(batch, auth, choices, *, lock_effective=False):
     """One source pass, project queries and roster queries; no per-source-row ORM reads."""
     source_rows = list(batch.rows.order_by("source_row"))
     codes = {_text_value(r.raw_values.get("project_code")) for r in source_rows}
@@ -160,7 +160,9 @@ def build_preview(batch, auth, choices):
             if role and role not in row.available_roles:
                 raise HttpError(422, "所选岗位不属于源行对应的项目人员")
             raw_rows.append((str(row.source_row), {**row.raw_values, "role": role}))
-        prepared = prepare_frozen_attendance(submission, raw_rows, accepted_project_names=names)
+        prepared = prepare_frozen_attendance(
+            submission, raw_rows, accepted_project_names=names, lock_effective=lock_effective
+        )
         for row, candidate in zip(grouped_rows, prepared, strict=True):
             key = (
                 _text_value(row.raw_values.get("project_code")),
@@ -248,7 +250,7 @@ def _confirm_attendance_batch(actor, batch_id, payload):
     if authorized != set(project_ids):
         raise PermissionDenied
     choices = {**batch.role_choices, **payload["role_choices"]}
-    rows, fingerprint, normalized = build_preview(batch, auth, choices)
+    rows, fingerprint, normalized = build_preview(batch, auth, choices, lock_effective=True)
     if fingerprint != batch.validation_snapshot:
         raise HttpError(409, "项目、人员、岗位或有效值约束已变化，请重新预览")
     valid = [r for r in rows if not r.errors]

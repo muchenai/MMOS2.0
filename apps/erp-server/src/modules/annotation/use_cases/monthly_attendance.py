@@ -332,10 +332,10 @@ def _normalize(s, raw_rows, *, accepted_project_names=()):
     return rows
 
 
-def prepare_frozen_attendance(s, raw_rows, *, accepted_project_names=()):
+def prepare_frozen_attendance(s, raw_rows, *, accepted_project_names=(), lock_effective=False):
     """Same-module batch entry: preserve normalization and retained-value invariants."""
     rows = _normalize(s, raw_rows, accepted_project_names=accepted_project_names)
-    _validate_retained_rows(s, rows)
+    _validate_retained_rows(s, rows, lock=lock_effective)
     return rows
 
 
@@ -376,13 +376,12 @@ def _amount_requires_remarks(values):
     return values.get("extra_amount") is not None and not str(values.get("remarks") or "").strip()
 
 
-def _effective_rows(s, rows):
+def _effective_rows(s, rows, *, lock=True):
     keys = {(row.person_key, row.role) for row in rows if not row.errors}
     if not keys:
         return {}
     current = (
-        EffectiveMonthlyAttendance.objects.select_for_update(of=("self",))
-        .filter(
+        EffectiveMonthlyAttendance.objects.filter(
             project=s.project,
             month=s.month,
             person_key__in={key[0] for key in keys},
@@ -393,12 +392,14 @@ def _effective_rows(s, rows):
             "person_key", "role", "values", "effective_at", "row", "row__submission__submitted_at"
         )
     )
+    if lock:
+        current = current.select_for_update(of=("self",))
     return {(record.person_key, record.role): record for record in current}
 
 
-def _validate_retained_rows(s, rows):
-    """Classify whole candidates under the project lock without materializing retained fields."""
-    current = _effective_rows(s, rows)
+def _validate_retained_rows(s, rows, *, lock=True):
+    """Preview may read without locks; writers revalidate after acquiring project locks."""
+    current = _effective_rows(s, rows, lock=lock)
     for row in rows:
         if row.errors:
             continue
