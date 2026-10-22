@@ -260,7 +260,8 @@ def _inventory():
         ),
         child_applications=list(
             ProjectInitiationRequest.objects.filter(
-                project_type="SUBPROJECT", status__in=["DRAFT", "RETURNED", "SUBMITTED"]
+                project_type="SUBPROJECT",
+                status__in=["EDITING", "RETURNED", "WITHDRAWN", "SUBMITTED"],
             )
             .order_by("pk")
             .values("id", "status", "version", "actor_id", "responsible_pm_id")

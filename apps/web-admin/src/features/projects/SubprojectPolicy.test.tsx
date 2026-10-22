@@ -27,6 +27,54 @@ it("uses the server review action for a PMO child under REQUIRED", async () => {
   await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/submit"), expect.objectContaining({ body: expect.objectContaining({ version: 2 }) })));
   expect(post.mock.calls.some(([path]) => path.endsWith("/direct-initiate"))).toBe(false);
 });
+it.each([false, true])("accepts authoritative direct approval from submit after policy relaxation (lost response: %s)", async lostResponse => {
+  const navigate = vi.fn();
+  const approved = { ...child, status: "APPROVED", version: 3, project_id: 73, can_edit: false, can_submit: false };
+  let submissions = 0;
+  post.mockImplementation((path: string) => {
+    if (!path.endsWith("/submit")) return Promise.resolve(ok({ ...child, version: 2 }));
+    if (++submissions === 1 && lostResponse) return Promise.reject(new Error("响应丢失"));
+    return Promise.resolve(ok(approved));
+  });
+  render(<SubprojectApplication application={child} navigate={navigate} deny={vi.fn()} />);
+  const action = await screen.findByRole("button", { name: "提交立项及报价审核" });
+  await waitFor(() => expect(action).toBeEnabled()); fireEvent.click(action);
+  if (lostResponse) {
+    expect(await screen.findByText("响应丢失")).toBeInTheDocument();
+    expect(navigate).not.toHaveBeenCalled();
+    await waitFor(() => expect(action).toBeEnabled()); fireEvent.click(action);
+  }
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith("/projects/73"));
+  expect(screen.queryByText("未取得立项操作成功结果，请重试或查看申请状态。")).not.toBeInTheDocument();
+  const commands = post.mock.calls.filter(([path]) => path.endsWith("/submit"));
+  expect(commands).toHaveLength(lostResponse ? 2 : 1);
+  expect(commands[0][1].body.version).toBe(2);
+  if (lostResponse) expect(commands[1][1].body).toEqual(commands[0][1].body);
+  expect(post.mock.calls.filter(([path]) => !path.endsWith("/submit"))).toHaveLength(1);
+});
+it.each([
+  { direct: false, status: "APPROVED", project_id: null },
+  { direct: false, status: "EDITING", project_id: null },
+  { direct: true, status: "SUBMITTED", project_id: null },
+  { direct: true, status: "APPROVED", project_id: null },
+])("rejects incomplete or impossible success response $direct / $status", async ({ direct, status, project_id }) => {
+  const navigate = vi.fn();
+  post.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/submit") || path.endsWith("/direct-initiate") ? { ...child, status, project_id } : { ...child, version: 2, can_direct_initiate: direct })));
+  render(<SubprojectApplication application={child} navigate={navigate} deny={vi.fn()} />);
+  const action = await screen.findByRole("button", { name: "提交立项及报价审核" });
+  await waitFor(() => expect(action).toBeEnabled()); fireEvent.click(action);
+  expect(await screen.findByText("未取得立项操作成功结果，请重试或查看申请状态。")).toBeInTheDocument();
+  expect(navigate).not.toHaveBeenCalled();
+});
+it("shows the current policy blocked reason once", async () => {
+  render(<SubprojectApplication application={{ ...child, submission_policy: { ...child.submission_policy, blocked_reason: "没有有效审核人" } }} navigate={vi.fn()} deny={vi.fn()} />);
+  expect(await screen.findAllByText("没有有效审核人")).toHaveLength(1);
+});
+it.each(["没有有效审核人", "当前规则已变更，请刷新"])("retains a distinct current warning beside the frozen rule: %s", async reason => {
+  render(<SubprojectApplication application={{ ...child, quotation_policy: { ...child.submission_policy, blocked_reason: "没有有效审核人" }, submission_policy: { ...child.submission_policy, blocked_reason: reason } }} navigate={vi.fn()} deny={vi.fn()} />);
+  expect(await screen.findAllByText("没有有效审核人")).toHaveLength(1);
+  expect(screen.getAllByText(reason)).toHaveLength(1);
+});
 it("renders redacted existing-child quotation as no access and preserves permitted withdrawal", async () => {
   render(<SubprojectApplication application={{ ...child, can_edit: false, can_assign_pm: false, can_submit: false, can_withdraw: true, can_view_quotation: false, quotation: null }} navigate={vi.fn()} deny={vi.fn()} />);
   expect(await screen.findByText("当前无权查看此申请的报价")).toBeInTheDocument();

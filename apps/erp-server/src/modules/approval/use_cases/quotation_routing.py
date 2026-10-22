@@ -561,7 +561,9 @@ def quotation_task_access_projection(actor, tasks, *, authorization):
                 returnable = review and read and app_allowed("return_application")
             else:
                 approve = returnable = review and authorization["reviewer_eligible"]
-        result[task.pk] = dict(read=read, approve=approve, returnable=returnable)
+        result[task.pk] = dict(
+            read=read, approve=approve, returnable=returnable, owner_person_id=owner
+        )
     authorization.setdefault("quotation_task_access", {}).update(result)
     return result
 
@@ -632,9 +634,22 @@ def quotation_task_read_allowed(actor, task, owner_person_id):
     return _permissions(actor, owner_person_id)["view_application"]
 
 
-def quotation_task_queue_projection(actor, task):
+def quotation_task_queue_projection(actor, task, *, authorization=None):
     from django.http import Http404
 
+    if authorization is not None:
+        access = authorization["quotation_task_access"].get(task.pk, {})
+        if not access.get("read"):
+            return None
+        # Legacy queue reads additionally require the existing PMO reviewer
+        # qualification; broader todo read projections must not remove this gate.
+        if (
+            task.quotation_policy_version.policy.kind == "SUBPROJECT_INITIAL"
+            and not authorization["granular"]
+            and not authorization["reviewer_eligible"]
+        ):
+            return None
+        return {"owner_person_id": access["owner_person_id"]}
     if not task.instance or task.round != task.instance.current_round:
         return None
     try:

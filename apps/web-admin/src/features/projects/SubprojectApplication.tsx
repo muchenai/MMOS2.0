@@ -127,7 +127,8 @@ export function SubprojectApplication({ application, parentId, navigate, reload,
         const savedDirect = saved.can_direct_initiate;
         const action = savedDirect ? api.directInitiateSubproject : api.submitSubproject;
         const result = await action(saved.id, { ...payload, idempotency_key: keyFor(savedDirect ? "direct" : "submit", { id: saved.id, ...payload }) }).catch(error => { if (error instanceof ApiError && error.status === 409) parentState.reload(); throw error; });
-        if (savedDirect ? result.status !== "APPROVED" || !result.project_id : result.status !== "SUBMITTED")
+        const approved = result.status === "APPROVED" && Boolean(result.project_id);
+        if (savedDirect ? !approved : result.status !== "SUBMITTED" && !approved)
           throw new Error("未取得立项操作成功结果，请重试或查看申请状态。");
         return result;
       }, changed);
@@ -179,7 +180,7 @@ export function SubprojectApplication({ application, parentId, navigate, reload,
       </div>
       {needsQuoteConfirmation && editable && <Form.Item name="quote_confirmed" valuePropName="checked" rules={[{ validator: (_, value) => value ? Promise.resolve() : Promise.reject(new Error("请确认子项目报价适用于当前客户")) }]}><Checkbox>已确认此报价适用于当前选择的客户</Checkbox></Form.Item>}
       </>}
-      {current?.submission_policy?.blocked_reason && <Alert type="warning" title={current.submission_policy.blocked_reason} />}
+      {current?.quotation_policy && current.submission_policy?.blocked_reason && current.submission_policy.blocked_reason !== current.quotation_policy.blocked_reason && <Alert type="warning" title={current.submission_policy.blocked_reason} />}
       <Typography.Paragraph type="secondary">填写完整后一次提交，系统自动保存资料。{direct ? "确认后同时创建子项目并生效初始报价。" : "保存后由当前规则及独立免审权限决定直接生效或进入审核；需审核时只生成立项及报价待办，通过后同时创建项目与报价。"}</Typography.Paragraph>
     </Form>
     {displayed && <Collapse ghost items={[{ key: "parent-reference", label: "主项目原始资料（仅供对照）", children: <SubprojectInheritance snapshot={displayed.snapshot} pmo={pmoEntry} /> }]} />}

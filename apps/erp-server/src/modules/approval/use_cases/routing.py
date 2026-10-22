@@ -464,13 +464,21 @@ def project_routing_options(actor, *, kind="person", search="", offset=0, limit=
 
 
 def reassignable_project_tasks(actor, *, offset=0, limit=50):
-    require_admin(actor, "reassign_project_approval")
+    from django.db.models import F
+
+    from modules.iam.services import active_person_id, project_authorization_summary
+
     from .quotation_routing import (
-        quotation_task_assignment_metadata,
+        quotation_task_access_projection,
         quotation_task_queue_projection,
     )
 
-    query = (
+    granular = business_permissions_enabled()
+    authorization = project_authorization_summary(actor, granular=granular)
+    if authorization["scopes"].get("approval.reassign_project_approval", "none") == "none":
+        raise PermissionDenied
+    authorization.update(granular=granular, person_id=active_person_id(actor))
+    tasks = list(
         ApprovalTask.objects.filter(
             Q(routing_version__isnull=False) | Q(quotation_policy_version__isnull=False),
             status="PENDING",
@@ -478,14 +486,29 @@ def reassignable_project_tasks(actor, *, offset=0, limit=50):
         .select_related("instance", "quotation_policy_version__policy")
         .order_by("-pk")
     )
+    quotation_task_access_projection(
+        actor,
+        [task for task in tasks if task.quotation_policy_version_id],
+        authorization=authorization,
+    )
     visible = []
-    for task in query:
+    for task in tasks:
         projection = {}
         if task.quotation_policy_version_id:
-            projection = quotation_task_queue_projection(actor, task)
+            projection = quotation_task_queue_projection(actor, task, authorization=authorization)
             if projection is None:
                 continue
         visible.append((task, projection))
+    page = visible[offset : offset + limit]
+    authorization.setdefault("routing_assignments", {}).update(
+        {
+            row.task_id: row.candidates
+            for row in ProjectTaskAssignment.objects.filter(
+                task_id__in=[task.pk for task, _ in page if not task.quotation_policy_version_id],
+                version=F("task__assignment_version"),
+            )
+        }
+    )
     return {
         "count": len(visible),
         "items": [
@@ -497,13 +520,9 @@ def reassignable_project_tasks(actor, *, offset=0, limit=50):
                 "object_id": task.instance.object_id,
                 "initiator_id": task.initiator_id,
                 **projection,
-                **(
-                    quotation_task_assignment_metadata(actor, task)
-                    if task.quotation_policy_version_id
-                    else task_assignment_metadata(actor, task)
-                ),
+                **task_assignment_metadata(actor, task, authorization=authorization),
             }
-            for task, projection in visible[offset : offset + limit]
+            for task, projection in page
         ],
     }
 

@@ -42,14 +42,16 @@ def publish(c, kind="ORDINARY_QUOTATION", **changes):
     )
 
 
-def task_for(c, decision):
+def task_for(c, decision, *, suffix=""):
     from modules.annotation.models import Customer, Project, ProjectQuote
 
     project = Project.objects.create(
-        project_code="policy-project",
-        project_name="测试报价项目",
+        project_code="policy-project" + suffix,
+        project_name="测试报价项目" + suffix,
         pm=c.owner,
-        customer=Customer.objects.create(customer_name="测试客户"),
+        customer=Customer.objects.create(
+            customer_code="policy-customer" + suffix, customer_name="测试客户"
+        ),
     )
     quote = ProjectQuote.objects.create(
         project=project, status="SUBMITTED", submitted_by=c.submitter, round=1
@@ -82,7 +84,7 @@ def task_for(c, decision):
             before={},
             after={},
             actor=c.submitter,
-            idempotency_key="policy-amendment",
+            idempotency_key="policy-amendment" + suffix,
         )
         approval_type, object_type, object_id = (
             "PROJECT_QUOTATION_AMENDMENT",
