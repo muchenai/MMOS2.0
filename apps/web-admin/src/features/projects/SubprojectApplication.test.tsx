@@ -194,19 +194,21 @@ it("requires the exact create operation and actual parent PM for the project-det
   const navigate = vi.fn();
   const capabilities = { ...legacyCapabilities, person_id: 1, operations: { "annotation.create_subproject": true } };
   const view = render(<AppProviders><ProjectDetail id={1} manageAll={false} capabilities={capabilities} navigate={navigate} /></AppProviders>);
-  fireEvent.click(await screen.findByRole("button", { name: "发起子项目立项" }));
+  fireEvent.click(await screen.findByRole("button", { name: "更多操作" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "发起子项目立项" }));
   expect(navigate).toHaveBeenCalledWith("/applications/subprojects/new/parent/1");
   view.rerender(<AppProviders><ProjectDetail id={1} manageAll={false} capabilities={{ ...capabilities, person_id: 2 }} navigate={navigate} /></AppProviders>);
-  await waitFor(() => expect(screen.queryByRole("button", { name: "发起子项目立项" })).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.queryByRole("menuitem", { name: "发起子项目立项" })).not.toBeInTheDocument());
   view.rerender(<AppProviders><ProjectDetail id={1} manageAll={false} capabilities={{ ...capabilities, operations: {} }} navigate={navigate} /></AppProviders>);
-  await waitFor(() => expect(screen.queryByRole("button", { name: "发起子项目立项" })).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.queryByRole("menuitem", { name: "发起子项目立项" })).not.toBeInTheDocument());
 });
 
 it("keeps the source parent when a PMO starts a child from project detail", async () => {
   get.mockResolvedValue(ok({ ...projectFixture, status: "OPERATING", pm_id: 1 }));
   const navigate = vi.fn();
   render(<AppProviders><ProjectDetail id={1} manageAll={false} capabilities={{ ...legacyCapabilities, person_id: 1, operations: { "annotation.create_subproject": true, "annotation.assign_application_pm": true } }} navigate={navigate} /></AppProviders>);
-  fireEvent.click(await screen.findByRole("button", { name: "发起子项目立项" }));
+  fireEvent.click(await screen.findByRole("button", { name: "更多操作" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "发起子项目立项" }));
   expect(navigate).toHaveBeenCalledWith("/applications/subprojects/new/parent/1");
 });
 

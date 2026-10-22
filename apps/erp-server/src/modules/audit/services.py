@@ -30,6 +30,8 @@ SECURITY_ACTIONS = {
 
 # Explicit business fields only; credentials, raw JSON, profiles and payroll are excluded.
 BUSINESS_FIELDS = {
+    "person_employment": {"employment_status", "status", "batch_key", "app_id", "digest"},
+    "employment_sync": {"batch_key", "digest", "counts", "updated", "read_at", "app_id", "issues"},
     "hr_approval_authority": {"company_id", "enabled", "operations", "valid_until"},
     "hr_approval_policy": {
         "config_id",
@@ -308,6 +310,9 @@ BUSINESS_FIELDS = {
     },
 }
 BUSINESS_ACTIONS = {
+    "person.employment_synced",
+    "employment_sync.completed",
+    "employment_sync.failed",
     "hr_approval.authority_updated",
     "hr_approval.policy_updated",
     "hr_approval.execution_retried",

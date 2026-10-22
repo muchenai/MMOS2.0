@@ -118,7 +118,7 @@ it("opens reusable submit form for submit-only accounts without ever fetching gl
   const select = await screen.findByLabelText("提报项目");
   fireEvent.mouseDown(select);
   fireEvent.click(
-    await screen.findByText("P12 · 项目甲", {
+    await screen.findByText("项目甲", {
       selector: ".ant-select-item-option-content",
     }),
   );
@@ -147,7 +147,7 @@ it("closes protected submit form and ignores late roster after permission events
   fireEvent.click(screen.getByRole("button", { name: "提交出勤" }));
   fireEvent.mouseDown(await screen.findByLabelText("提报项目"));
   fireEvent.click(
-    await screen.findByText("P12 · 项目甲", {
+    await screen.findByText("项目甲", {
       selector: ".ant-select-item-option-content",
     }),
   );

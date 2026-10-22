@@ -15,7 +15,7 @@
 - 前端：/var/www/mmos-public/current → releases 内本次构建。
 - Django 静态文件：/var/www/mmos-public/static。
 - 旧 Nginx 备份：/var/backups/mmos-public/nginx-20261016120224.conf。
-- 本机容器：mmos-public-backend，镜像 mmos-public-backend:20261019-application-start-date（含日期解析修复、立项提交重名校验和起始日期默认当天）。
+- 本机容器：mmos-public-backend，镜像 mmos-public-backend:20261019-pmo-b3da07a（完整主线，含 PMO 指定 PM 立项、报价修改、重名校验和起始日期默认当天）。
 - Compose：deploy/compose/compose.public-tunnel.yaml。
 - 私有环境文件：.data/mmos-public/runtime.env（忽略提交，限制 ACL）。
 - Windows 计划任务：MMOS-Public-Tunnel，以 SYSTEM 开机运行，断线 5 秒重试。
@@ -83,6 +83,25 @@ PM 自承接和 PMO 指定 PM 的工作区入口共用此初始化逻辑。
 
 回退时将 Compose 镜像恢复为 `mmos-public-backend:20261019-application-names` 后重建后端。
 相关回归测试 278 项通过，含北京时间跨日与已有申请日期保留；Ruff、Django 系统检查及迁移漂移检查通过。
+
+### 2026-10-19 PMO 合并版本与本地业务库切换
+
+- 发布源码固定为 `b3da07a`，从干净隔离工作区完整构建，保留两项立项热修复。
+- 镜像：`mmos-public-backend:20261019-pmo-b3da07a`。
+- 镜像摘要：`sha256:fe90602253eb9e3c516386c43be335dcc45fb89b56655adb6aa6425cb1761303`。
+- 应用完整待执行迁移图：annotation 0050、0051、0063、0064；iam 0018、0023、0024。
+- 预备份恢复演练及正式迁移均比较 149 张既有业务表原有列的全量数据指纹，无变化。新增报价字段使用迁移默认值；未调整历史金额。
+- 六项新增操作权限仅注册，无用户、角色或数据范围自动授权。
+- 最终业务备份：`D:/work/mmos-private-backups/20261019-pmo-release-cc1ac42/final-b3da07a.dump`，限制为本机管理员与 SYSTEM 访问；已在无公开端口的隔离 PostgreSQL 18 完整恢复验证。
+- 最终备份 SHA256：`19AF7D2B177EDDB7211D50D5436D4F000EB49E9910D1EB5F334F318C3DDF976F`。
+- 170 项相关后端回归、前端构建、契约一致性、Ruff 检查通过；迁移后 Django check、迁移完整性及漂移检查通过。
+- 本机 8080 后端、8081 公网后端、原业务 worker 已切换；4175 Vite 继续读取本地主线。公网远端静态前端本次未发布。
+- 三个 HR 接收/展示容器使用同一发布镜像；仍为 receive-only，未启用审批落地或回写，未启动全局 Beat。长连接已连接，展示元数据正常，两个 worker 均回应 ping。
+- 8080/8081 readiness、局域网首页与会话、公网会话均返回 200；匿名访问 PMO 新接口返回 401。
+
+旧后端镜像 `mmos-public-backend:20261019-application-start-date` 保留用于紧急应用回退。
+回退不得直接恢复旧数据库覆盖切换后的新业务记录；如需数据库回退，先停写并备份当前库，评估增量数据后另行执行。
+本次不修改公网 Nginx、隧道、OAuth 地址或远端静态前端。
 
 ## 验证与限制
 

@@ -2,7 +2,7 @@ name: mmos-hr-approval
 
 # Reuse the verified backend runtime; do not start the global business scheduler.
 x-runtime: &runtime
-  image: ${MMOS_HR_RUNTIME_IMAGE:-mmos-public-backend:20261019-output-dates}
+  image: ${MMOS_HR_RUNTIME_IMAGE:-mmos-public-backend:20261019-pmo-b3da07a}
   env_file:
     - ${MMOS_HR_RUNTIME_ENV_FILE:-../../.data/mmos-public/runtime.env}
   environment:

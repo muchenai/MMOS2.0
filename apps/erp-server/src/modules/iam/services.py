@@ -66,6 +66,9 @@ from .use_cases.company_qualification import (
 from .use_cases.department_authorization import (
     department_write_authorization as department_write_authorization,
 )
+from .use_cases.directory_access import (
+    revoke_directory_person_access as revoke_directory_person_access,
+)
 from .use_cases.directory_account_provisioning import (
     directory_account_readiness as directory_account_readiness,
 )

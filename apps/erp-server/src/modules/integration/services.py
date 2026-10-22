@@ -47,6 +47,7 @@ from .use_cases.directory_snapshot import (
     recover_directory_previews,
     request_directory_preview,
 )
+from .use_cases.employment_sync import sync_feishu_employment
 from .use_cases.events import ingest_feishu_approval_event, mark_approval_event_processing
 from .use_cases.hr_app_migration import prepare_hr_application
 from .use_cases.person_link_access import person_link_people, person_link_status
@@ -66,6 +67,7 @@ from .use_cases.trial_resource_processing import (
 )
 
 __all__ = [
+    "sync_feishu_employment",
     "person_link_people",
     "person_link_status",
     "prepare_hr_application",

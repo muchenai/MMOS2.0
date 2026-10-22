@@ -14,8 +14,8 @@
 .pd-kicker .erp-code-value { font-size: inherit; color: inherit; }
 .pd-title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 6px; }
 .pd-screen h1 { margin: 0; font-size: 24px; font-weight: 650; line-height: 1.45; color: var(--pd-ink); overflow-wrap: anywhere; }
-.pd-screen-actions { justify-content: flex-end; min-width: 0; max-width: 80%; }
-.pd-screen-actions .ant-btn { height: 34px; font-size: 13px; border-radius: var(--mmos-radius-control); }
+.pd-screen-actions { justify-content: flex-end; min-width: 0; max-width: 100%; }
+.pd-screen-actions .ant-btn { height: 36px; font-size: 14px; border-radius: var(--mmos-radius-control); }
 .pd-hero { display: grid; grid-template-columns: minmax(220px, 1.1fr) minmax(0, 2.4fr); gap: 24px; align-items: center; padding: 20px 24px; border: 1px solid var(--mmos-atmosphere-line); border-radius: var(--mmos-radius); background: var(--mmos-atmosphere-surface); box-shadow: var(--mmos-atmosphere-surfaceShadow); }
 .pd-hero-identity { grid-column: 1 / -1; min-width: 0; padding-bottom: 18px; border-bottom: 1px solid var(--pd-border); }
 .pd-hero-identity .pd-title-row h1 { min-width: 0; }
