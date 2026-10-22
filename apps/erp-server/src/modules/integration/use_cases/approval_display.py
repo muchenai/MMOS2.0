@@ -1,9 +1,12 @@
 """Scope filtering precedes aggregation, search, totals and pagination."""
 
+from collections import Counter
+from contextlib import contextmanager
 from datetime import datetime, time
 from zoneinfo import ZoneInfo
 
 from django.core.exceptions import PermissionDenied
+from django.db import connection, transaction
 from django.db.models import Case, CharField, Count, F, OuterRef, Q, Subquery, Value, When
 from django.db.models.functions import Coalesce
 from django.http import Http404
@@ -29,6 +32,21 @@ EXECUTION_ERRORS = {
     "approval_revoked_after_effect": "生效后审批已撤销，需要人工补偿",
     "approval_no_longer_approved": "审批已取消或撤销，计划已停止",
 }
+
+
+@contextmanager
+def _without_jit():
+    """Avoid compilation-heavy read plans without changing the caller's JIT setting."""
+    with transaction.atomic():
+        with connection.cursor() as cursor:
+            cursor.execute("SHOW jit")
+            previous = cursor.fetchone()[0]
+            cursor.execute("SET LOCAL jit = off")
+        yield
+        # On error, atomic rolls back this transaction/savepoint and its local setting.
+        # On success, restore explicitly because an outer transaction may remain open.
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT set_config('jit', %s, true)", [previous])
 
 
 def _execution_error(code):
@@ -218,6 +236,26 @@ def _with_erp_status(actor, rows):
         return rows.annotate(erp_status=Coalesce(F("job_erp_status"), F("status")))
 
 
+def _summaries(rows):
+    summary = Counter()
+    approvals = Counter()
+    groups = rows.order_by().values("erp_status", "approval_status").annotate(n=Count("pk"))
+    for group in groups:
+        summary[group["erp_status"]] += group["n"]
+        approvals[group["approval_status"]] += group["n"]
+    return dict(summary), {
+        "pending": approvals["PENDING"],
+        "approved": approvals["APPROVED"],
+        "waiting": summary["WAITING"],
+        "needs_attention": sum(
+            summary[state]
+            for state in ["FAILED", "CONFLICT", "REVIEW_REQUIRED", "COMPENSATION_REQUIRED"]
+        ),
+        "observed": summary["OBSERVED"],
+    }
+
+
+@_without_jit()
 def approval_display_page(
     actor,
     *,
@@ -263,21 +301,7 @@ def approval_display_page(
     rows = _with_erp_status(actor, rows)
     if erp_status:
         rows = rows.filter(erp_status=erp_status)
-    statistics = rows.aggregate(
-        pending=Count("pk", filter=Q(approval_status="PENDING")),
-        approved=Count("pk", filter=Q(approval_status="APPROVED")),
-        waiting=Count("pk", filter=Q(erp_status="WAITING")),
-        needs_attention=Count(
-            "pk",
-            filter=Q(
-                erp_status__in=["FAILED", "CONFLICT", "REVIEW_REQUIRED", "COMPENSATION_REQUIRED"]
-            ),
-        ),
-        observed=Count("pk", filter=Q(erp_status="OBSERVED")),
-    )
-    summary = dict(
-        rows.order_by().values("erp_status").annotate(n=Count("pk")).values_list("erp_status", "n")
-    )
+    summary, statistics = _summaries(rows)
     return {
         "count": sum(summary.values()),
         "summary": summary,
@@ -286,6 +310,7 @@ def approval_display_page(
     }
 
 
+@_without_jit()
 def approval_display_detail(actor, instance_code):
     rows = _with_erp_status(actor, _visible(actor).filter(instance_code=instance_code)).order_by(
         "event_version", "pk"
@@ -345,5 +370,6 @@ def approval_display_detail(actor, instance_code):
     )
 
 
+@_without_jit()
 def approval_display_references(actor, event_ids):
     return dict(_visible(actor).filter(pk__in=event_ids).values_list("pk", "instance_code"))
