@@ -203,9 +203,18 @@ def test_lower_target_preserves_facts_and_reconcile_requires_actual_refund():
 
 
 @pytest.mark.parametrize("workflow_version", [1, 2])
-@pytest.mark.parametrize("amount,expected", [("120.00", 409), ("80.00", 200)])
+@pytest.mark.parametrize(
+    "target,amount,expected",
+    [
+        ("80.00", "120.00", 409),
+        ("80.00", "80.00", 200),
+        ("0.00", "120.00", 409),
+        ("0.00", "0.00", 200),
+        ("80.00", "0.00", 409),
+    ],
+)
 def test_open_adjustment_blocks_amount_edit_but_allows_same_amount_metadata(
-    workflow_version, amount, expected
+    workflow_version, target, amount, expected
 ):
     pmo, pm, _, project, quote, batch, _, _, _ = financial_project(paid=False)
     project.status = "OPERATING"
@@ -214,7 +223,7 @@ def test_open_adjustment_blocks_amount_edit_but_allows_same_amount_metadata(
     batch.status = "DRAFT"
     batch.workflow_version = workflow_version
     batch.save(update_fields=["status", "workflow_version"])
-    adjustment = amend(pmo, project, quote, batch, "80.00")
+    adjustment = amend(pmo, project, quote, batch, target)
     batch.refresh_from_db()
     before_version = batch.version
     before_adjustment = QuotationAdjustment.objects.filter(pk=adjustment.pk).values().get()
@@ -232,7 +241,7 @@ def test_open_adjustment_blocks_amount_edit_but_allows_same_amount_metadata(
     )
     assert response.status_code == expected, response.content
     batch.refresh_from_db()
-    assert batch.amount == Decimal("80.00")
+    assert batch.amount == Decimal(target)
     assert batch.version == before_version + int(expected == 200)
     assert batch.events.count() == before_events + int(expected == 200)
     assert QuotationAdjustment.objects.filter(pk=adjustment.pk).values().get() == before_adjustment

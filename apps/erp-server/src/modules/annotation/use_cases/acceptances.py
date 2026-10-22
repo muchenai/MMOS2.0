@@ -442,8 +442,6 @@ def acceptance_update(actor, acceptance_id, data):
         data.pop("material_url")
     data = validated(AcceptanceInput, data)
     data["version"] = version
-    if data["amount"] <= 0:
-        raise HttpError(422, "验收金额必须大于零")
     batch = _locked(actor, acceptance_id, data.pop("version"), operation="edit_acceptance")
     if batch.status not in EDITABLE:
         raise HttpError(409, "当前验收状态不可修改")
@@ -466,6 +464,12 @@ def _validate_edit_amount(batch, amount, invoiced):
     changed = amount != batch.amount
     if changed and open_adjustment:
         raise HttpError(409, "存在未完成的报价差额，请通过报价修订修改验收金额")
+    if (
+        batch.workflow_version == 1
+        and amount <= 0
+        and not (open_adjustment and batch.quotation_amended and not changed)
+    ):
+        raise HttpError(422, "验收金额必须大于零")
     if amount < invoiced and (changed or not open_adjustment):
         raise HttpError(409, "验收金额不能低于已开票分摊金额")
 

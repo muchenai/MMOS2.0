@@ -1,4 +1,5 @@
 from datetime import timedelta
+from decimal import Decimal
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -44,6 +45,36 @@ def action(client, row, name, **data):
         {"version": row["version"], **data},
         content_type="application/json",
     )
+
+
+@pytest.mark.parametrize("unchanged_amended_zero", [False, True])
+def test_v1_zero_without_open_adjustment_stays_invalid(unchanged_amended_zero):
+    _, pm, project, row, data = setup_batch()
+    batch = AcceptanceBatch.objects.get(pk=row["acceptance_id"])
+    if unchanged_amended_zero:
+        batch.amount = Decimal("0.00")
+        batch.quotation_amended = True
+        batch.save(update_fields=["amount", "quotation_amended"])
+    original_amount = batch.amount
+    assert not batch.quotationadjustment_set.filter(status="OPEN").exists()
+    response = pm.post(BASE, {**data, "amount": "0.00"}, content_type="application/json")
+    assert response.status_code == 422, response.content
+    changed = pm.patch(
+        f"{BASE}/{batch.pk}",
+        {
+            **{key: value for key, value in data.items() if key != "project_id"},
+            "version": row["version"],
+            "amount": "0.00",
+            "title": "资料补充",
+        },
+        content_type="application/json",
+    )
+    assert changed.status_code == 422, changed.content
+    batch.refresh_from_db()
+    assert batch.amount == original_amount
+    assert batch.version == row["version"]
+    assert batch.title == data["title"]
+    assert AcceptanceBatch.objects.filter(project=project).count() == 1
 
 
 def test_stage_acceptance_rework_and_customer_confirmation_keep_project_operating():
