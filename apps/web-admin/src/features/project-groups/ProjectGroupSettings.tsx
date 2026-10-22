@@ -1,7 +1,7 @@
 import { ApprovalRoutingSettings } from "../approval-routing/ApprovalRoutingSettings";
 import { RoutingTaskQueue } from "../approval-routing/RoutingAssignment";
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, App, Button, Empty, Form, Select, Space, Switch } from 'antd';
+import { Alert, App, Button, Empty, Form, Select, Space, Switch, Tabs } from 'antd';
 import { PageState } from '@mmos/ui';
 import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
 import { ApiError, type Capabilities, type Schema } from '../projects/api';
@@ -15,15 +15,26 @@ export default function ProjectGroupSettings({ capabilities }: { capabilities: C
   const group = capabilities.operations?.['integration.configure_project_groups'] === true;
   const configure = capabilities.operations?.['approval.configure_project_approval'] === true;
   const reassign = capabilities.operations?.['approval.reassign_project_approval'] === true;
+  const [selected, setSelected] = useState('approval');
+  const items = [
+    ...(configure ? [{ key: 'approval', label: '立项审批', children: <ApprovalRoutingSettings /> }] : []),
+    ...(group ? [{ key: 'groups', label: '自动建群', children: <ConfigurationPage /> }] : []),
+    ...(reassign ? [{ key: 'tasks', label: '待办改派', children: <RoutingTaskQueue /> }] : []),
+  ];
+  const activeKey = items.some(item => item.key === selected) ? selected : items[0]?.key;
   if (!group && !configure && !reassign) return <PageState state="forbidden" />;
-  return <div className="project-group-settings"><h1 id="page-title" tabIndex={-1}>项目配置</h1>{group && <ConfigurationPage />}{configure && <ApprovalRoutingSettings />}{reassign && <RoutingTaskQueue />}</div>;
+  return <div className="project-group-settings">
+    <h1 id="page-title" tabIndex={-1}>项目配置</h1>
+    <p className="group-note settings-intro">集中管理项目审批规则、自动建群与待办分派。</p>
+    <Tabs className="project-settings-tabs" activeKey={activeKey} onChange={setSelected} destroyOnHidden items={items} />
+  </div>;
 }
 function ConfigurationPage() {
   const state = useResource(groupApi.configurations, { refreshOnPermissionsChanged: true });
   const [selected, setSelected] = useState<number>();
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   const config = state.data.find(row => row.sync_config_id === selected) ?? state.data[0];
-  return <div className="project-group-settings">
+  return <div className="settings-panel">
     <h2>自动建群设置</h2>
     <p className="group-note">审核立项通过后，按提交时冻结的项目人员、CEO 与 PMO 部门成员创建飞书项目群。</p>
     {config ? <>

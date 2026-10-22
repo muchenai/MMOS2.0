@@ -77,8 +77,9 @@ export function RoutingTaskQueue() {
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
 
   return (
-    <section aria-label="待办改派">
+    <section className="settings-panel" aria-label="待办改派">
       <h2>待办改派</h2>
+      <p className="group-note">调整正在审批中的任务分派，已完成的任务不受影响。</p>
       <Table
         scroll={{ x: 700 }}
         rowKey="id"

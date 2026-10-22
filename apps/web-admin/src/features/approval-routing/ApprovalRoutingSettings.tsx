@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Table, Tabs } from "antd";
+import { Collapse, Segmented, Table, Tag } from "antd";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
 import { formatDateTime } from "../../shared/presentation/dateTime";
@@ -14,19 +14,21 @@ export function ApprovalRoutingSettings() {
   const policy = state.data.items.find(row => row.project_type === selected);
 
   return (
-    <section aria-label="审批配置">
+    <section className="settings-panel" aria-label="审批配置">
       <h2>审批配置</h2>
-      <Tabs
-        activeKey={selected}
+      <p className="group-note">按项目类型设置审批人员与部门，发布后对新提交生效。</p>
+      <Segmented
+        aria-label="项目类型"
+        value={selected}
         onChange={setSelected}
-        items={[{ key: "ORDINARY", label: "普通项目" }, { key: "SUBPROJECT", label: "子项目" }]}
+        options={[{ value: "ORDINARY", label: "普通项目" }, { value: "SUBPROJECT", label: "子项目" }]}
       />
       {policy && (
         <>
-          <p>
-            {policy.configured ? policy.enabled ? "已发布 · 已启用" : "已发布 · 已停用" : "未配置 · 沿用旧规则"}
-            {" · "}配置版本 {policy.version}
-          </p>
+          <div className="routing-policy-status">
+            <Tag color={policy.configured && policy.enabled ? "success" : "default"}>{policy.configured ? policy.enabled ? "已发布 · 已启用" : "已发布 · 已停用" : "未配置 · 沿用旧规则"}
+            </Tag><span className="group-note">配置版本 {policy.version}</span>
+          </div>
           <RoutingEditor
             key={`${selected}:${policy.version}`}
             initial={{
@@ -43,10 +45,9 @@ export function ApprovalRoutingSettings() {
             onSaved={state.reload}
             onDenied={state.deny}
           />
-          <h3>已发布冻结候选</h3>
-          <CandidateTable candidates={policy.candidates} />
-          <h3>配置历史</h3>
-          <Table
+          <Collapse key={selected} className="routing-reference" items={[
+            { key: "candidates", label: `已发布冻结候选（${policy.candidates.length}）`, children: <CandidateTable candidates={policy.candidates} /> },
+            { key: "history", label: `配置历史（${policy.history.length}）`, children: <Table
             rowKey="version"
             size="small"
             dataSource={policy.history}
@@ -59,7 +60,8 @@ export function ApprovalRoutingSettings() {
               { title: "状态", render: (_, row) => row.enabled ? "启用" : "停用" },
               { title: "原因", dataIndex: "reason" },
             ]}
-          />
+          /> },
+          ]} />
         </>
       )}
     </section>

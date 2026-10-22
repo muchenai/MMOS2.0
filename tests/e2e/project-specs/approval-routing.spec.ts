@@ -39,10 +39,10 @@ test("published routing freezes ordinary and child tasks, isolates assigned revi
   const page = await config.newPage(); const configRequests: string[] = []; page.on("request", request => { if (request.url().includes("/api/v1/")) configRequests.push(new URL(request.url()).pathname); });
   await page.goto("/project-group-settings"); await expect(page.getByRole("heading", { name: "审批配置" })).toBeVisible(); await expect(page.getByRole("heading", { name: "自动建群设置" })).toHaveCount(0);
   for (const [label, kind] of [["普通项目", "ORDINARY"], ["子项目", "SUBPROJECT"]]) {
-   await page.getByRole("tab", { name: label, exact: true }).click(); await page.getByRole("switch", { name: "启用审批配置" }).check();
+   await page.getByRole("radio", { name: label, exact: true }).click(); await page.getByRole("switch", { name: "启用审批配置" }).check();
    await selectPerson(page, "合成任务审核甲"); await selectPerson(page, "合成PMO"); await page.getByLabel("变更原因", { exact: true }).fill(`配置${label}候选`);
    await clickWrite(page, "预览候选", `/project-routing/${kind}/preview`); await expect(page.getByRole("region", { name: "候选预览" })).toContainText("合成任务审核甲");
-   await clickWrite(page, "发布配置", `/project-routing/${kind}`, "PUT"); await expect(page.getByText("已发布 · 已启用 · 配置版本 1")).toBeVisible();
+   await clickWrite(page, "发布配置", `/project-routing/${kind}`, "PUT"); await expect(page.getByText("已发布 · 已启用", { exact: true })).toBeVisible(); await expect(page.getByText("配置版本 1", { exact: true })).toBeVisible();
   }
   expect(configRequests.some(path => path.includes("/integrations/"))).toBe(false);
   await page.screenshot({ path: info.outputPath("approval-routing-settings.png"), fullPage: true });

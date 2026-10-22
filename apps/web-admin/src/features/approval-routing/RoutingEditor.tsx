@@ -53,6 +53,7 @@ function SourceSelect({ kind, value, labels, onKnown, onChange, onDenied }: {
       <Select
         aria-label={label}
         mode="multiple"
+        placeholder={kind === "person" ? "搜索并选择审批人员" : "搜索并选择审批部门"}
         value={value}
         onChange={changeSelection}
         showSearch
@@ -171,7 +172,7 @@ export function RoutingEditor({
   };
 
   return (
-    <Form layout="vertical">
+    <Form layout="vertical" className="routing-editor">
       <Alert
         type="info"
         showIcon
@@ -185,9 +186,10 @@ export function RoutingEditor({
             checked={draft.enabled}
             onChange={enabled => update({ enabled })}
           />
-          <p>停用已发布配置将阻止此类型需要审批的新提交，旧待办继续处理。未配置时沿用旧规则。</p>
+          <p className="group-note">停用已发布配置将阻止此类型需要审批的新提交，旧待办继续处理。未配置时沿用旧规则。</p>
         </Form.Item>
       )}
+      <div className="routing-source-grid">
       <SourceSelect
         kind="person"
         value={draft.person_ids ?? []}
@@ -204,6 +206,8 @@ export function RoutingEditor({
         onChange={changeDepartments}
         onDenied={onDenied}
       />
+      </div>
+      <div className="routing-departments">
       {(draft.departments ?? []).map(department => (
         <div key={department.id}>
           <Checkbox
@@ -214,10 +218,13 @@ export function RoutingEditor({
           </Checkbox>
         </div>
       ))}
+      </div>
       <Form.Item label="变更原因" required>
         <Input.TextArea
           aria-label="变更原因"
           showCount
+          autoSize={{ minRows: 3, maxRows: 6 }}
+          placeholder="请说明本次调整的原因，最多 1000 字"
           maxLength={1000}
           value={draft.reason}
           onChange={event => update({ reason: event.target.value })}
@@ -233,7 +240,7 @@ export function RoutingEditor({
         />
       )}
       {preview && (
-        <section aria-label="候选预览">
+        <section className="routing-preview" aria-label="候选预览">
           <h3>候选预览</h3>
           <CandidateTable candidates={preview.candidates} />
           {!hasApprover && (
@@ -241,7 +248,7 @@ export function RoutingEditor({
           )}
         </section>
       )}
-      <Space wrap>
+      <div className="routing-actions"><Space wrap>
         <Button aria-label="预览候选" loading={mutation.pending} onClick={doPreview}>预览候选</Button>
         <Button
           aria-label={reassignment ? "确认改派" : "发布配置"}
@@ -252,8 +259,8 @@ export function RoutingEditor({
         >
           {reassignment ? "确认改派" : "发布配置"}
         </Button>
-        <span>版本 {draft.version}</span>
-      </Space>
+        <span className="group-note">先预览候选，再{reassignment ? "确认改派" : "发布配置"} · 版本 {draft.version}</span>
+      </Space></div>
     </Form>
   );
 }
