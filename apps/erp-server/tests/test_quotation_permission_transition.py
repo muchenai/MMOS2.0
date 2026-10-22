@@ -209,6 +209,67 @@ def test_multiple_selected_sources_get_fresh_public_save_previews(admin, employe
     assert result["revision"] == preview["revision"] + 3
 
 
+@pytest.mark.parametrize("stage", ["preview", "save"])
+@pytest.mark.parametrize("source_kind", ["binding", "role"])
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        "native_individual",
+        "native_group",
+        "unrelated_scope",
+        "retained_scope",
+        "retained_permission",
+    ],
+)
+def test_apply_rejects_unreviewed_configuration_changes_during_public_mutation(
+    admin, employee, monkeypatch, stage, mutation, source_kind
+):
+    actor, person = employee
+    role, binding = source(person)
+    extra = grant_operation(person, WRITE, "self")
+    group = Group.objects.create(name="Concurrent native authority")
+    group.permissions.add(permission(WRITE))
+    preview = services.preview_quotation_permission_transition(admin)
+    original = getattr(services, f"authorization_{stage}")
+    calls = 0
+
+    def mutate_after_first_public_call(*args, **kwargs):
+        nonlocal calls
+        result = original(*args, **kwargs)
+        calls += 1
+        if calls == 1:
+            if mutation == "native_individual":
+                actor.user_permissions.add(permission(WRITE))
+            elif mutation == "native_group":
+                actor.groups.add(group)
+            elif mutation == "unrelated_scope":
+                grant_operation(person, CHILD, "all")
+            elif mutation == "retained_scope":
+                binding.scopes.filter(permission=permission(READ)).update(scope="all")
+            else:
+                role.permissions.add(permission("annotation.review_quotation"))
+        return result
+
+    monkeypatch.setattr(services, f"authorization_{stage}", mutate_after_first_public_call)
+    with pytest.raises(HttpError, match="变化"):
+        services.apply_quotation_permission_transition(
+            admin,
+            preview["fingerprint"],
+            [
+                restriction(
+                    source_kind, binding.pk if source_kind == "binding" else role.pk, WRITE
+                ),
+                restriction("exception", extra.pk, WRITE),
+            ],
+        )
+    assert binding.scopes.filter(permission=permission(WRITE)).exists()
+    assert PermissionScope.objects.get(pk=extra.pk).is_active
+    assert not BusinessOperation.objects.filter(action__startswith="authorization.").exists()
+    assert not actor.user_permissions.filter(pk=permission(WRITE).pk).exists()
+    assert not actor.groups.filter(pk=group.pk).exists()
+    assert not PermissionScope.objects.filter(person=person, permission=permission(CHILD)).exists()
+
+
 def test_exact_role_restriction_preserves_other_role_bindings_and_scope(admin, employee, mode):
     _, person = employee
     role, binding = source(person, valid_until=timezone.now() + timedelta(days=2))
@@ -231,6 +292,34 @@ def test_exact_role_restriction_preserves_other_role_bindings_and_scope(admin, e
     read.refresh_from_db()
     assert read.reason == "independent metadata" and read.valid_until is not None
     assert binding.scopes.filter(permission=permission(CHILD), scope="self").exists()
+
+
+@pytest.mark.parametrize("kind", ["role", "binding"])
+def test_applied_restriction_cannot_restore_removed_scope_before_commit(
+    admin, employee, monkeypatch, kind
+):
+    _, person = employee
+    role, binding = source(person)
+    preview = services.preview_quotation_permission_transition(admin)
+    save = services.authorization_save
+
+    def restore_removed_scope(*args, **kwargs):
+        result = save(*args, **kwargs)
+        PermissionScope.objects.get_or_create(
+            binding=binding, permission=permission(WRITE), defaults={"scope": "self"}
+        )
+        return result
+
+    monkeypatch.setattr(services, "authorization_save", restore_removed_scope)
+    with pytest.raises(HttpError, match="变化"):
+        services.apply_quotation_permission_transition(
+            admin,
+            preview["fingerprint"],
+            [restriction(kind, role.pk if kind == "role" else binding.pk, WRITE)],
+        )
+    assert role.permissions.filter(pk=permission(WRITE).pk).exists()
+    assert binding.scopes.filter(permission=permission(WRITE)).exists()
+    assert not BusinessOperation.objects.filter(action__startswith="authorization.").exists()
 
 
 def test_legacy_bound_role_is_unresolved_and_cannot_be_changed(admin, employee):

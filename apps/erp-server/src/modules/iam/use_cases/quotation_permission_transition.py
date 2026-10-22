@@ -2,7 +2,7 @@
 
 import hashlib
 
-from django.contrib.auth.models import Group
+from django.contrib.auth.models import Group, Permission
 from django.core import signing
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
@@ -25,7 +25,14 @@ from .authorization import (
     matches,
     role_data,
 )
-from .authorization_delete import _configuration_stamp, _encode, _time_rows, _times
+from .authorization_delete import (
+    CONFIGURATION_MODELS,
+    _configuration_stamp,
+    _configuration_state,
+    _encode,
+    _time_rows,
+    _times,
+)
 
 OPERATIONS = frozenset(
     {
@@ -381,6 +388,108 @@ def _change(source, change):
     return data
 
 
+def _preserved_stamp(changes, sources):
+    """Mask only intended removals/flags and normalize recreated bound scope IDs."""
+    state = _configuration_state()
+    tables = dict(zip(CONFIGURATION_MODELS, state.pop("configuration"), strict=True))
+    permissions = {code(row): row.pk for row in Permission.objects.select_related("content_type")}
+    role_removals, binding_removals, exceptions = {}, {}, set()
+    for change in changes:
+        target = (change["kind"], change["id"])
+        original = sources[target]["configuration"]
+        if target[0] == "role":
+            role_removals[target[1]] = {
+                permissions[c]
+                for c in set(original["permission_codes"]) - set(change["permission_codes"])
+            }
+        elif target[0] == "binding":
+            retained = {s["permission_code"] for s in change["scopes"]}
+            binding_removals[target[1]] = {
+                permissions[s["permission_code"]]
+                for s in original["scopes"]
+                if s["permission_code"] not in retained
+            }
+        else:
+            exceptions.add(target[1])
+    roles_by_binding = {row["id"]: row["role_id"] for row in tables[AuthorizationBinding]}
+    for row in tables[RoleProfile]:
+        if row["id"] in role_removals:
+            row.pop("version")
+    for row in tables[AuthorizationBinding]:
+        if row["id"] in binding_removals:
+            row.pop("reason")
+    scope_keys, scopes = {}, {}
+    for row in tables[PermissionScope]:
+        binding_id, permission_id = row["binding_id"], row["permission_id"]
+        if permission_id in binding_removals.get(
+            binding_id, set()
+        ) or permission_id in role_removals.get(roles_by_binding.get(binding_id), set()):
+            continue
+        pk = row["id"]
+        key = f"binding:{binding_id}:{permission_id}" if binding_id else f"exception:{pk}"
+        scope_keys[pk] = key
+        if binding_id:
+            row.pop("id")
+        elif pk in exceptions:
+            row.pop("is_active")
+            row.pop("reason")
+        scopes[key] = row
+    tables[PermissionScope] = scopes
+    tables[RoleProfile.permissions.through] = sorted(
+        (row["roleprofile_id"], row["permission_id"])
+        for row in tables[RoleProfile.permissions.through]
+        if row["permission_id"] not in role_removals.get(row["roleprofile_id"], set())
+    )
+    for model, target in [
+        (PermissionScope.departments.through, "organization_id"),
+        (PermissionScope.people.through, "person_id"),
+    ]:
+        tables[model] = sorted(
+            (scope_keys[row["permissionscope_id"]], row[target])
+            for row in tables[model]
+            if row["permissionscope_id"] in scope_keys
+        )
+    state["configuration"] = {model._meta.label_lower: rows for model, rows in tables.items()}
+    return _pending_stamp(state)
+
+
+def _assert_apply_current(stamp, selected, applied, revision, sources):
+    current_revision = (
+        AuthorizationRevision.objects.filter(pk=1).values_list("version", flat=True).first() or 0
+    )
+    if stamp != _preserved_stamp(selected, sources) or revision != current_revision:
+        raise HttpError(409, STALE)
+    for data in applied:
+        source = sources[(data["kind"], data["id"])]
+        if data["kind"] == "role":
+            role = RoleProfile.objects.get(pk=data["id"])
+            removed = set(source["configuration"]["permission_codes"]) - set(
+                data["permission_codes"]
+            )
+            valid = (
+                role.version == source["configuration"]["version"] + 1
+                and {code(p) for p in role.permissions.select_related("content_type")}
+                == set(data["permission_codes"])
+                and not any(
+                    code(s.permission) in removed
+                    for s in PermissionScope.objects.filter(binding__role=role).select_related(
+                        "permission__content_type"
+                    )
+                )
+            )
+        elif data["kind"] == "binding":
+            binding = AuthorizationBinding.objects.get(pk=data["id"])
+            valid = binding.reason == data["reason"] and {
+                code(s.permission)
+                for s in binding.scopes.select_related("permission__content_type")
+            } == {s["permission_code"] for s in data["scopes"]}
+        else:
+            scope = PermissionScope.objects.get(pk=data["id"], binding=None)
+            valid = not scope.is_active and scope.reason == data["reason"]
+        if not valid:
+            raise HttpError(409, STALE)
+
+
 @transaction.atomic
 def apply_quotation_permission_transition(actor, fingerprint, changes):
     from .. import services
@@ -426,13 +535,21 @@ def apply_quotation_permission_transition(actor, fingerprint, changes):
     selected_roles = {d["id"] for d in selected if d["kind"] == "role"}
     if any(d["kind"] == "binding" and d["role_id"] in selected_roles for d in selected):
         raise HttpError(422, "同一批不能同时限制角色及其绑定，请分别审阅")
-    results = []
+    preserved = _preserved_stamp(selected, sources)
+    if payload["stamp"] != _configuration_stamp():
+        raise HttpError(409, STALE)
+    results, applied = [], []
+    current_revision = revision
     for data in selected:
         # Each save advances revision. Preview the next exact change only now.
         preview = services.authorization_preview(actor, data)
+        _assert_apply_current(preserved, selected, applied, current_revision, sources)
         result = services.authorization_save(
             actor, data | {"preview_token": preview["preview_token"]}
         )
+        applied.append(data)
+        current_revision += 1
+        _assert_apply_current(preserved, selected, applied, current_revision, sources)
         results.append(result | dict(kind=data["kind"], affected_count=preview["affected_count"]))
     if payload["times"] != _times(times, timezone.now()):
         raise HttpError(409, STALE)
@@ -452,4 +569,5 @@ def apply_quotation_permission_transition(actor, fingerprint, changes):
         after={"configuration": {"changes": changes, "results": results}},
         reason="显式报价授权收敛",
     )
+    _assert_apply_current(preserved, selected, applied, current_revision, sources)
     return dict(applied_count=len(results), revision=results[-1]["revision"], results=results)
