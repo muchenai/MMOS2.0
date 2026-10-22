@@ -59,6 +59,7 @@ class ProjectTableRow:
     values: Mapping[str, Any]
     parent_record_key: str = ""
     record_kind: str = "DETAIL"
+    source_row: int | None = None
 
     def __post_init__(self):
         object.__setattr__(self, "values", _freeze(self.values))
@@ -73,6 +74,8 @@ class ProjectTableSnapshot:
     errors: tuple[str, ...]
     original_table_verified: bool = False
     deletion_verified: bool = False
+    revision: str = ""
+    content_digest: str = ""
 
     @property
     def missing_columns(self):

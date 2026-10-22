@@ -160,6 +160,15 @@ __all__ += [
 __all__ += ["ATTENDANCE_COLUMNS"]
 
 
+def read_attendance_sheet_source(locator):
+    from .use_cases.attendance_sheet import read_attendance_sheet_source as execute
+
+    return execute(locator)
+
+
+__all__ += ["read_attendance_sheet_source"]
+
+
 def capture_project_group_audience(*args, **kwargs):
     from .use_cases.project_group_configuration import capture_project_group_audience as execute
 
