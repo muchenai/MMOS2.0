@@ -21,6 +21,7 @@ from ..models import (
 from .output_access import output_fact_project
 from .output_mapping import map_snapshot
 from .output_normalization import error_record_key, json_value, prepare
+from .output_source_validation import validate_output_snapshot
 
 TERMINAL = {"SUCCEEDED", "PARTIAL", "FAILED", "REJECTED", "CANCELED"}
 LEASE_SECONDS = 600
@@ -44,6 +45,9 @@ SAFE_SOURCE_ERRORS = frozenset(
         "invalid_record_batch",
         "worksheet_not_found",
         "worksheet_selection_required",
+        "invalid_output_headers",
+        "unsupported_source_formula",
+        "source_formula_not_expanded",
     }
 )
 
@@ -101,7 +105,9 @@ def read_source(job, *, original=False):
         snapshot = integration.read_project_table_source(
             integration.ProjectTableLocator(**source["locator"]), original_table=original
         )
-    return map_snapshot(snapshot, source.get("field_mapping", {}))
+    snapshot = map_snapshot(snapshot, source.get("field_mapping", {}))
+    validate_output_snapshot(snapshot, source["locator"]["kind"])
+    return snapshot
 
 
 def fail(job_id, token, code):

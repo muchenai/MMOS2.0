@@ -262,6 +262,20 @@ export function OutputSourceForm({
       if (active.current) setPending(false);
     }
   };
+  const matchedColumns =
+    preview?.canonical_columns.filter((target) =>
+      preview.actual_columns.includes(mapping[target] || target),
+    ) || [];
+  const usedColumns = new Set(
+    matchedColumns.map((target) => mapping[target] || target),
+  );
+  const skippedColumns =
+    preview?.actual_columns.filter((column) => !usedColumns.has(column)) || [];
+  const suggestedMapping = Object.fromEntries(
+    Object.entries(preview?.suggested_mapping || {}).filter(
+      ([target, source]) => !mapping[target] && !usedColumns.has(source),
+    ),
+  );
   if (!config.can_edit) return <OutputSourceSummary config={config} />;
   return (
     <Form
@@ -369,6 +383,8 @@ export function OutputSourceForm({
       {preview && (
         <div style={{ marginTop: 12 }}>
           <p>实际列：{preview.actual_columns.join("、") || "—"}</p>
+          <p>已匹配列：{matchedColumns.join("、") || "—"}</p>
+          <p>跳过列：{skippedColumns.join("、") || "—"}</p>
           <p>
             缺失列：
             {preview.canonical_columns
@@ -379,6 +395,29 @@ export function OutputSourceForm({
               .join("、") || "—"}
             ；缺失字段保持为空。
           </p>
+          {Object.keys(suggestedMapping).length > 0 && (
+            <Alert
+              type="info"
+              showIcon
+              title="发现可对应的字段名称"
+              description="请核对以下建议。采用后仍需确认并保存；未选择的列将跳过，不会自动识别或计为 0。"
+              action={
+                <Button
+                  disabled={pending}
+                  onClick={() => {
+                    setMapping((current) => ({
+                      ...current,
+                      ...suggestedMapping,
+                    }));
+                    setConfirmed(false);
+                  }}
+                >
+                  采用建议映射
+                </Button>
+              }
+              style={{ marginBottom: 12 }}
+            />
+          )}
           <div
             style={{ maxHeight: 360, overflowY: "auto", overflowX: "hidden" }}
           >
@@ -407,9 +446,11 @@ export function OutputSourceForm({
                     .map((column) => ({
                       value: column,
                       label: column,
-                      disabled: Object.entries(mapping).some(
-                        ([key, value]) => key !== target && value === column,
-                      ),
+                      disabled:
+                        preview.canonical_columns.includes(column) ||
+                        Object.entries(mapping).some(
+                          ([key, value]) => key !== target && value === column,
+                        ),
                     }))}
                   onChange={(value) => {
                     setMapping((current) => {

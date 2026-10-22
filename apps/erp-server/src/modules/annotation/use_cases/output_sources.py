@@ -30,6 +30,7 @@ from ..models import (
     ProjectOutputSyncJob,
 )
 from .output_mapping import preview_mapping
+from .output_source_validation import SOURCE_ERROR_MESSAGES, validate_output_headers
 
 VIEW = "annotation.view_project_output_configuration"
 MANAGE = "annotation.manage_project_output_configuration"
@@ -295,6 +296,8 @@ def save_output_source(actor, project_id, data):
             if snapshot.errors or not snapshot.complete:
                 raise HttpError(422, "来源暂时无法完成校验，请检查访问权限和表格结构")
         mapping_preview = preview_mapping(snapshot.headers if snapshot else (), mapping)
+        if not disable:
+            validate_output_headers(mapping_preview["mapped_columns"])
         with transaction.atomic():
             project = output_project(actor, project_id, write=True, lock=True)
             row = ProjectOutputConfiguration.objects.get(project=project)
@@ -350,22 +353,9 @@ def save_output_source(actor, project_id, data):
     except (PermissionDenied, HttpError):
         raise
     except integration.ProjectTableSourceError as error:
-        messages = {
-            "feishu_rejected": "飞书拒绝读取，请检查应用权限、表格访问授权和应用配置",
-            "feishu_unavailable": "飞书服务暂时不可用，请稍后重试",
-            "unsupported_source": "此知识库节点不支持接入，请选择电子表格或多维表格",
-            "sheet_not_found": "找不到指定子表，请重新打开子表并复制准确链接",
-            "table_not_found": "找不到指定数据表，请重新打开数据表并复制准确链接",
-            "view_not_found": "找不到指定视图，请重新打开视图并复制准确链接",
-            "source_selection_required": "请提供包含子表或视图标识的来源链接",
-            "ambiguous_source": "无法确定唯一子表，请打开具体子表后复制链接",
-            "worksheet_selection_required": "文件包含多个工作表，请填写工作表名称",
-            "worksheet_not_found": "找不到指定工作表，请检查工作表名称",
-            "permission_denied": "来源无访问权限，请为应用授予表格读取权限",
-            "invalid_source_url": "请填写有效的飞书表格 HTTPS 链接",
-        }
         raise HttpError(
-            422, messages.get(str(error), "来源暂时无法完成校验，请检查访问权限和表格结构")
+            422,
+            SOURCE_ERROR_MESSAGES.get(str(error), "来源暂时无法完成校验，请检查访问权限和表格结构"),
         ) from None
     except Exception:
         raise HttpError(422, "来源暂时无法完成校验，请检查访问权限和表格结构") from None
@@ -401,5 +391,12 @@ def preview_output_source(actor, project_id, data):
         return preview_mapping(snapshot.headers, data.get("field_mapping", {}))
     except HttpError:
         raise
+    except integration.ProjectTableSourceError as error:
+        raise HttpError(
+            422,
+            SOURCE_ERROR_MESSAGES.get(
+                str(error), "来源预检失败，请检查权限、准确子表或视图及字段结构"
+            ),
+        ) from None
     except Exception:
         raise HttpError(422, "来源预检失败，请检查权限、准确子表或视图及字段结构") from None

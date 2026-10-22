@@ -148,6 +148,31 @@ def _validate_values(values):
             fail("upstream_invalid")
 
 
+def _sheet_range(client, locator, span, render_option):
+    data = client.get(
+        f"sheets/v2/spreadsheets/{segment(locator.document_id)}/values/{segment(span)}",
+        {"valueRenderOption": render_option},
+    )
+    value_range = data.get("valueRange")
+    if not isinstance(value_range, dict):
+        fail("upstream_invalid")
+    _validate_values(value_range.get("values"))
+    return value_range
+
+
+def _formula_text(value):
+    return isinstance(value, str) and bool(
+        value.lstrip().startswith("=")
+        or re.match(
+            r"\s*(?:IF(?:S|ERROR|NA)?|INDEX|MATCH|[VH]LOOKUP|XLOOKUP|IMPORTRANGE|"
+            r"ARRAYFORMULA|SUM(?:IF|IFS|PRODUCT)?|COUNT(?:IF|IFS|A)?|AVERAGE|TEXT|"
+            r"DATE|YEAR|MONTH|DAY|FILTER|QUERY|UNIQUE|SORT|SEQUENCE|TRANSPOSE)\s*\(",
+            value,
+            re.IGNORECASE,
+        )
+    )
+
+
 def _snapshot(values, scope, *, header_profile="OUTPUT"):
     if header_profile not in {"OUTPUT", "ATTENDANCE"}:
         fail("invalid_header_profile")
@@ -226,21 +251,35 @@ def read_project_table_source(
         for start in range(1, end + 1, 1000):
             stop = min(start + 999, end)
             span = f"{locator.table_id}!A{start}:{_column(columns)}{stop}"
-            data = client.get(
-                f"sheets/v2/spreadsheets/{segment(locator.document_id)}/values/{segment(span)}",
-                {"valueRenderOption": "ToString"},
-            )
-            value_range = data.get("valueRange")
-            if not isinstance(value_range, dict):
+            # Cross-sheet and array formulas may expose only their cached
+            # top-left value. They can start below a static header, so every
+            # data range must be checked before granting deletion evidence.
+            probe = _sheet_range(client, locator, span, "Formula")
+            if len(probe["values"]) > stop - start + 1 or any(
+                len(row) > columns for row in probe["values"]
+            ):
                 fail("upstream_invalid")
-            block = value_range.get("values")
+            if any(
+                _formula_text(value)
+                and re.search(r"\b(?:IMPORTRANGE|ARRAYFORMULA)\s*\(", value, re.IGNORECASE)
+                for row in probe["values"]
+                for value in row
+            ):
+                fail("unsupported_source_formula")
+            revisions.append(probe.get("revision"))
+            ranges_verified = ranges_verified and probe.get("range") == span
+            value_range = _sheet_range(client, locator, span, "UnformattedValue")
+            block = value_range["values"]
             revisions.append(value_range.get("revision"))
             ranges_verified = ranges_verified and value_range.get("range") == span
-            _validate_values(block)
             if len(block) > stop - start + 1 or any(len(row) > columns for row in block):
                 fail("upstream_invalid")
             values.extend(block)
         snapshot = _snapshot(values, scope, header_profile=header_profile)
+        if not snapshot.headers:
+            fail("invalid_headers")
+        if any(_formula_text(header) for header in snapshot.headers):
+            fail("source_formula_not_expanded")
         verified = False
         if (
             not schema_only
@@ -256,14 +295,12 @@ def read_project_table_source(
         ):
             # An after-read header and grid check bounds the whole-subtable evidence.
             tail_span = locator.table_id + "!A1:" + _column(columns) + "1"
-            tail = client.get(
-                f"sheets/v2/spreadsheets/{segment(locator.document_id)}/values/{segment(tail_span)}",
-                {"valueRenderOption": "ToString"},
-            ).get("valueRange", {})
+            tail = _sheet_range(client, locator, tail_span, "UnformattedValue")
             after = _validate(client, locator)
             verified = bool(
                 tail.get("revision") == revisions[0]
                 and tail.get("range") == tail_span
+                and tail["values"] == values[:1]
                 and after.get("grid_properties") == metadata.get("grid_properties")
             )
         return ProjectTableSnapshot(

@@ -60,3 +60,42 @@ it("refreshes job status manually after bounded polling is no longer active", as
   await waitFor(() => expect(job).toHaveBeenCalledTimes(2));
   expect(job).toHaveBeenLastCalledWith(3, 0, expect.any(AbortSignal));
 });
+
+it("distinguishes unmatched staff, unidentified people and duplicate rows", async () => {
+  job.mockReset();
+  job.mockResolvedValue({
+    job: { ...outputJobFixture, status: "PARTIAL", error_code: "row_errors" },
+    errors: ["person_not_found", "unidentified_person", "duplicate_business_key"].map((code, index) => ({
+      id: index + 1,
+      row_index: index + 2,
+      source_record_key: `r${index}`,
+      code,
+      raw_fields: {},
+      missing_columns: [],
+    })),
+    error_count: 3,
+  });
+  render(<AppProviders><OutputJobDetail jobId={3} navigate={vi.fn()} /></AppProviders>);
+  expect(await screen.findByText("工号未匹配人员主库，请核对工号或补齐人员资料")).toBeVisible();
+  expect(screen.getByText("无法识别人员，请填写工号；外部人员需明确人员类型和姓名")).toBeVisible();
+  expect(screen.getByText("同项目、人员、工作类型和日期存在重复记录，请在源表核对")).toBeVisible();
+});
+
+it.each([
+  ["unsupported_source_formula", "来源含跨表引用或数组公式，接口无法完整展开，请绑定原始源表并指定 sheet。"],
+  ["source_formula_not_expanded", "公式未返回计算结果，已停止同步并保留历史记录，请检查源表。"],
+  ["invalid_output_headers", "未识别到日期或人员标识列，已停止同步，请检查表头和字段映射。"],
+])("explains safe sync failure %s without showing a generic failure", async (code, message) => {
+  job.mockReset();
+  job.mockResolvedValue({
+    job: { ...outputJobFixture, status: "FAILED", error_code: code },
+    errors: [],
+    error_count: 0,
+  });
+  render(
+    <AppProviders>
+      <OutputJobDetail jobId={3} navigate={vi.fn()} />
+    </AppProviders>,
+  );
+  expect(await screen.findByText(message)).toBeVisible();
+});

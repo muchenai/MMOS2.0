@@ -56,7 +56,7 @@ def test_sheet_evidence_requires_same_revision_and_exact_subtable(monkeypatch, w
                 if tail
                 else "sheet1!A1:B2",
                 "revision": 3,
-                "values": [["工号", "日期"], ["001", "2026-10-10"]],
+                "values": [["工号", "日期"]] if tail else [["工号", "日期"], ["001", "2026-10-10"]],
             }
         }
 
@@ -75,7 +75,8 @@ def test_sheet_missing_revision_allows_ingestion_but_never_deletion(monkeypatch)
                     {"sheet_id": "sheet1", "grid_properties": {"row_count": 2, "column_count": 2}}
                 ]
             }
-        return {"valueRange": {"values": [["工号", "日期"], ["001", "2026-10-10"]]}}
+        values = [["工号", "日期"], ["001", "2026-10-10"]]
+        return {"valueRange": {"values": values[:1] if "%21A1%3AB1" in path else values}}
 
     monkeypatch.setattr(FeishuTableClient, "get", read)
     result = services.read_project_table_source(
