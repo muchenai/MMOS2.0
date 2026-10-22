@@ -44,6 +44,10 @@ NOTICE = (
 
 def require(actor, write=False):
     from .business_authorization import business_has_permission, business_permissions_enabled
+    from .lifecycle_access import person_access_ended
+
+    if not actor or person_access_ended(actor.pk):
+        raise PermissionDenied
 
     if business_permissions_enabled():
         user = User.objects.filter(pk=getattr(actor, "pk", None), is_active=True).first()
@@ -274,6 +278,8 @@ def authorization_state(actor):
 
 
 def evaluation_context(now, person_id=None):
+    from .lifecycle_access import access_ended_person_ids, access_ended_user_ids
+
     person_filter = {"person_id": person_id} if person_id is not None else {}
     user_filter = {"user__userpersonlink__person_id": person_id} if person_id is not None else {}
     assignments = {}
@@ -284,10 +290,13 @@ def evaluation_context(now, person_id=None):
         effective_from__lte=timezone.localdate(now),
     ).filter(Q(effective_to=None) | Q(effective_to__gt=timezone.localdate(now))):
         assignments.setdefault(row.person_id, []).append(row)
-    return dict(
+    context = dict(
         departments={d.pk: d for d in Organization.objects.all()},
         positions={p.pk: p for p in Position.objects.all()},
-        people={p.pk: p for p in Person.objects.all()},
+        people={
+            p.pk: p
+            for p in Person.objects.annotate(access_ended=Q(pk__in=access_ended_person_ids(now)))
+        },
         assignments=assignments,
         links={
             link.person_id: link
@@ -297,7 +306,12 @@ def evaluation_context(now, person_id=None):
                 **person_filter,
             )
         },
-        grants={g.user_id: g for g in LoginGrant.objects.filter(**user_filter)},
+        grants={
+            g.user_id: g
+            for g in LoginGrant.objects.filter(**user_filter).annotate(
+                access_ended=Q(user_id__in=access_ended_user_ids(now))
+            )
+        },
         identities={
             (i.user_id, i.tenant_key, i.employee_no)
             for i in FeishuIdentity.objects.filter(
@@ -318,6 +332,14 @@ def evaluation_context(now, person_id=None):
             .prefetch_related("departments", "people")
         ),
     )
+    # Both facts are projected in existing SQL reads, never one lookup per person.
+    context["access_ended"] = {p.pk for p in context["people"].values() if p.access_ended}
+    context["access_ended_users"] = {
+        link.user_id
+        for link in context["links"].values()
+        if link.person_id in context["access_ended"]
+    } | {g.user_id for g in context["grants"].values() if g.access_ended}
+    return context
 
 
 def legacy_permissions_by_user(user_ids):
@@ -393,8 +415,12 @@ def explanation(person, now, context=None):
     granular = context["granular"] if "granular" in context else business_permissions_enabled()
     link = context["links"].get(person.pk)
     grant = context["grants"].get(link.user_id) if link else None
+    access_ended = person.pk in context["access_ended"] or bool(
+        link and link.user_id in context["access_ended_users"]
+    )
     ready = bool(
-        link
+        not access_ended
+        and link
         and link.user.is_active
         and grant
         and grant.is_active
@@ -405,7 +431,8 @@ def explanation(person, now, context=None):
         and (link.user_id, grant.tenant_key, person.employee_no) in context["identities"]
     )
     eligible = (
-        person.status == "ACTIVE"
+        not access_ended
+        and person.status == "ACTIVE"
         and person.person_type == "INTERNAL"
         and (not link or link.user.is_active)
     )
@@ -467,7 +494,7 @@ def explanation(person, now, context=None):
                     valid_until=None,
                 )
             )
-    if link and link.user.is_active and link.user.is_superuser:
+    if not access_ended and link and link.user.is_active and link.user.is_superuser:
         operations = {
             key: dict(
                 permission_code=key,
@@ -508,6 +535,7 @@ def explanation(person, now, context=None):
         status="inactive" if not eligible else ("ready" if assignment else "assignment_invalid"),
         notice=NOTICE + " 允许范围并集减去禁止范围；禁止优先。",
         login_ready=ready,
+        access_ended=access_ended,
         is_superuser=bool(link and link.user.is_superuser),
         operations=list(operations.values()),
     )

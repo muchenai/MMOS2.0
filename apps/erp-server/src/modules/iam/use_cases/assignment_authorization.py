@@ -56,9 +56,15 @@ def require_assignment_operator(actor, person_id, *, department_id=None, manager
 
 def require_company_business_permission(actor, permission_code, *, owner_person_id=None):
     """新公司用例的准入，共用粒度解释器；不启用旧 Django 权限或缺公司兜底。"""
+    from .lifecycle_access import access_ended_user_ids
+
     if permission_code not in BUSINESS_CATALOG or not business_permissions_enabled():
         raise PermissionDenied
-    user = User.objects.filter(pk=getattr(actor, "pk", None), is_active=True).first()
+    user = (
+        User.objects.filter(pk=getattr(actor, "pk", None), is_active=True)
+        .exclude(pk__in=access_ended_user_ids(timezone.now()))
+        .first()
+    )
     if not user:
         raise PermissionDenied
     if user.is_superuser:
