@@ -605,7 +605,10 @@ def routing_subject_matches(subject, task, candidates, *, handled=False):
 def project_review_replay_allowed(actor, task_id, application_id, operation):
     from .quotation_routing import quotation_review_replay_allowed
 
-    if ApprovalTask.objects.filter(pk=task_id, quotation_policy_version__isnull=False).exists():
+    if ApprovalTask.objects.filter(
+        Q(quotation_policy_version__isnull=False) | Q(details__snapshot__quotation_composite=True),
+        pk=task_id,
+    ).exists():
         return quotation_review_replay_allowed(actor, task_id, application_id, operation)
     from modules.iam.services import application_scope_allows, project_authorization_summary
 

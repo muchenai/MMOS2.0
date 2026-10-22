@@ -159,8 +159,23 @@ def application_review_allowed(actor, application, operation, *, authorization=N
     )
     quote_allowed = True
     if application.details.get("quotation_composite"):
+        if not task:
+            return False
+        if authorization and task.pk in authorization.quotation_task_access:
+            access = authorization.quotation_task_access[task.pk]
+            quote_allowed = (
+                access["read"]
+                and access["approve" if operation == "approve_application" else "returnable"]
+            )
+        else:
+            quote_allowed = approval_services.quotation_task_review_allowed(
+                actor,
+                task,
+                owner_person_id=application.responsible_pm_id,
+                decision="APPROVE" if operation == "approve_application" else "RETURN",
+            )
         permitted = authorization.has_permission if authorization else project_has_permission
-        quote_allowed = all(
+        quote_allowed = quote_allowed and all(
             permitted(actor, "annotation." + code, owner_person_id=application.responsible_pm_id)
             for code in ("view_project", "view_quotation", "review_quotation")
         )

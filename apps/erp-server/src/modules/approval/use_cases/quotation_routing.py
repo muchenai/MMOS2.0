@@ -43,7 +43,9 @@ def _quotation_permissions(actor, kind, owner_id, *, assigned=True):
     return _summary_permissions(authorization, kind, owner_id, granular=granular, assigned=assigned)
 
 
-def _summary_permissions(authorization, kind, owner_id, *, granular, assigned=True):
+def _summary_permissions(
+    authorization, kind, owner_id, *, granular, assigned=True, requires_history_adjustment=False
+):
     from modules.iam.services import application_scope_allows
 
     def allowed(op):
@@ -55,6 +57,8 @@ def _summary_permissions(authorization, kind, owner_id, *, granular, assigned=Tr
 
     review = "review_quotation_amendment" if kind == "QUOTATION_AMENDMENT" else "review_quotation"
     quote_allowed = all(allowed(op) for op in ("view_project", "view_quotation", review))
+    if kind == "QUOTATION_AMENDMENT" and requires_history_adjustment:
+        quote_allowed = quote_allowed and allowed("adjust_quotation_history")
     if kind == "ORDINARY_QUOTATION" and not granular:
         quote_allowed = quote_allowed and allowed("manage_all_projects")
     if kind != "SUBPROJECT_INITIAL":
@@ -82,7 +86,14 @@ def _summary_permissions(authorization, kind, owner_id, *, granular, assigned=Tr
 
 
 def quotation_candidates(
-    kind, sources, *, initiator_id=None, owner_id=None, assigned=True, authorizations=None
+    kind,
+    sources,
+    *,
+    initiator_id=None,
+    owner_id=None,
+    assigned=True,
+    authorizations=None,
+    requires_history_adjustment=False,
 ):
     from modules.iam.services import project_authorization_summary
 
@@ -93,7 +104,12 @@ def quotation_candidates(
         if actor.pk not in cache:
             cache[actor.pk] = project_authorization_summary(actor, granular=granular)
         return _summary_permissions(
-            cache[actor.pk], kind, owner, granular=granular, assigned=assigned
+            cache[actor.pk],
+            kind,
+            owner,
+            granular=granular,
+            assigned=assigned,
+            requires_history_adjustment=requires_history_adjustment,
         )
 
     return resolve_candidates(
@@ -106,7 +122,13 @@ def quotation_candidates(
 
 @transaction.atomic
 def quotation_policy_decision(
-    actor, kind, owner_person_id, *, has_bypass=False, for_submission=False
+    actor,
+    kind,
+    owner_person_id,
+    *,
+    has_bypass=False,
+    for_submission=False,
+    requires_history_adjustment=False,
 ):
     """Call inside the business write transaction so the structure lock spans the write."""
     validate_kind(kind)
@@ -128,7 +150,11 @@ def quotation_policy_decision(
     rows = []
     if version and not direct:
         rows = quotation_candidates(
-            kind, version.sources, initiator_id=actor.pk, owner_id=owner_person_id
+            kind,
+            version.sources,
+            initiator_id=actor.pk,
+            owner_id=owner_person_id,
+            requires_history_adjustment=requires_history_adjustment,
         )
         if for_submission:
             _assert_finishable(rows)
@@ -147,7 +173,12 @@ def quotation_policy_decision(
             if (
                 auth["routing_subject"]["ready"]
                 and _summary_permissions(
-                    auth, kind, owner_person_id, granular=granular, assigned=False
+                    auth,
+                    kind,
+                    owner_person_id,
+                    granular=granular,
+                    assigned=False,
+                    requires_history_adjustment=requires_history_adjustment,
                 )["approve_application"]
             ):
                 break
@@ -334,7 +365,14 @@ def _task_owner(task, *, kind=None, pending=True, subjects=None):
             and (app["status"] != "SUBMITTED" or app["project_id"])
         ):
             raise HttpError(409, "子项目申请与任务轮次或状态不匹配")
-        return app["responsible_pm_id"]
+        if pending:
+            return app["responsible_pm_id"]
+        # A returned application may now belong to another PM; historical authority
+        # follows this task's immutable submitted round, never the editable draft.
+        owner = task.details.get("snapshot", {}).get("pm_id")
+        if type(owner) is not int or owner <= 0:
+            raise HttpError(409, "子项目任务缺少冻结负责人")
+        return owner
     if kind == "QUOTATION_AMENDMENT" and (instance.approval_type, instance.object_type) == (
         "PROJECT_QUOTATION_AMENDMENT",
         "quotation_amendment",
@@ -549,11 +587,12 @@ def quotation_review_replay_allowed(actor, task_id, application_id, operation):
     task = (
         ApprovalTask.objects.select_related("instance", "quotation_policy_version__policy")
         .filter(
+            Q(quotation_policy_version__isnull=False)
+            | Q(details__snapshot__quotation_composite=True),
             pk=task_id,
             instance__approval_type="PROJECT_INITIATION",
             instance__object_type="project_initiation_request",
             instance__object_id=application_id,
-            quotation_policy_version__isnull=False,
             handled_by=actor,
         )
         .exclude(status="PENDING")
@@ -624,11 +663,21 @@ def _reassignment(actor, task_id, data):
     if not quotation_task_read_allowed(actor, task, owner):
         raise PermissionDenied
     sources = _sources(data)
+    requires_history_adjustment = False
+    if task.quotation_policy_version.policy.kind == "QUOTATION_AMENDMENT":
+        from modules.annotation.models import QuotationAmendment
+
+        requires_history_adjustment = bool(
+            QuotationAmendment.objects.values_list("history", flat=True).get(
+                pk=task.instance.object_id
+            )
+        )
     rows = quotation_candidates(
         task.quotation_policy_version.policy.kind,
         sources,
         initiator_id=task.initiator_id,
         owner_id=owner,
+        requires_history_adjustment=requires_history_adjustment,
     )
     _assert_finishable(rows)
     if not data["reason"].strip():

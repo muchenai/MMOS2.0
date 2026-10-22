@@ -108,6 +108,19 @@ def decide(c, kind="ORDINARY_QUOTATION", **kwargs):
     )
 
 
+def test_history_candidate_requires_adjustment_scope_for_actual_owner(case):
+    c = case
+    grant_operation(c.person, "annotation.review_quotation_amendment")
+    publish(c, kind="QUOTATION_AMENDMENT")
+    history = grant_operation(c.person, "annotation.adjust_quotation_history", "self")
+    with pytest.raises(HttpError, match="没有可通过审批的有效候选人"):
+        decide(c, kind="QUOTATION_AMENDMENT", requires_history_adjustment=True)
+    history.scope = "all"
+    history.save(update_fields=["scope"])
+    decision = decide(c, kind="QUOTATION_AMENDMENT", requires_history_adjustment=True)
+    assert [row["user_id"] for row in decision["candidates"]] == [c.reviewer.pk]
+
+
 def test_required_overrides_bypass_and_freezes_exact_published_version(case):
     c = case
     grant_operation(c.owner, "annotation.bypass_quotation_review")

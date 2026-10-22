@@ -235,8 +235,12 @@ def _initiation_query(actor, tab, authorization, *, task_id=None):
         actor,
         tab,
         authorization,
-        query.filter(routing_version__isnull=True, quotation_policy_version__isnull=True).exclude(
-            details__snapshot__quotation_composite=True
+        query.filter(
+            Q(details__snapshot__quotation_composite__isnull=True)
+            | Q(details__snapshot__quotation_composite=None)
+            | Q(details__snapshot__quotation_composite=False),
+            routing_version__isnull=True,
+            quotation_policy_version__isnull=True,
         ),
     )
     configured = _configured_initiation_ids(actor, tab, authorization, query)
@@ -546,7 +550,11 @@ def todo_detail(actor, task_id):
             ),
             "submitted_snapshot": task.details.get("snapshot", {}),
         }
-    if (task.routing_version_id or task.quotation_policy_version_id) and task.status != "PENDING":
+    if (
+        task.routing_version_id
+        or task.quotation_policy_version_id
+        or task.details.get("snapshot", {}).get("quotation_composite")
+    ) and task.status != "PENDING":
         return {
             **_todo_result(actor, task, can_review=False, authorization=authorization),
             "application": None,

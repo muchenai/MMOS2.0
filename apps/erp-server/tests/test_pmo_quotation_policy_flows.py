@@ -528,12 +528,16 @@ def test_child_submit_direct_replays_one_project_and_quote(case):
     )
 
 
-def test_configured_amendment_todo_keeps_independent_history_authority(case):
+@pytest.mark.parametrize("configured", [True, False])
+def test_configured_amendment_todo_keeps_independent_history_authority(case, configured):
+    from ninja.errors import HttpError
+    from tests.granular_helpers import grant_operation
+
     from modules.annotation import services
-    from modules.annotation.models import AcceptanceBatch
+    from modules.annotation.models import AcceptanceBatch, QuotationAmendment
 
     f = case
-    prepare(f, kind="QUOTATION_AMENDMENT")
+    prepare(f, kind="QUOTATION_AMENDMENT" if configured else "SUBPROJECT_INITIAL")
     quote = services.quotation_create(f.pmo.user, ordinary_quote(f))
     for code in ("request_quotation_amendment", "adjust_quotation_history"):
         grant(f.pmo.user, f.pmo.person, code)
@@ -553,17 +557,137 @@ def test_configured_amendment_todo_keeps_independent_history_authority(case):
         history=[dict(batch_id=batch.pk, target_amount="12")],
     )
     preview = services.quotation_amendment_preview(f.pmo.user, f.parent.pk, data)
-    services.quotation_amendment_submit(
+    command = data | dict(
+        preview_fingerprint=preview["fingerprint"], idempotency_key=str(uuid4()), direct=False
+    )
+    with pytest.raises(HttpError, match="没有可通过审批的有效候选人"):
+        services.quotation_amendment_submit(f.pmo.user, f.parent.pk, command)
+    assert not QuotationAmendment.objects.exists()
+    assert not ApprovalTask.objects.exists()
+    batch.refresh_from_db()
+    assert batch.amount == 10
+    assert ProjectQuote.objects.get(pk=quote["quote_id"]).version == quote["version"]
+    grant(f.other.user, f.other.person, "adjust_quotation_history")
+    services.quotation_amendment_submit(f.pmo.user, f.parent.pk, command)
+    assert approvals.todo_count(f.other.user)["count"] == 1
+    grant_operation(f.other.person, "annotation.adjust_quotation_history", effect="deny")
+    assert approvals.todo_count(f.other.user)["count"] == 0
+    if configured:
+        task = ApprovalTask.objects.get()
+        with pytest.raises(HttpError, match="没有可通过审批的有效候选人"):
+            approvals.preview_project_reassignment(
+                User.objects.get(username="flow-config"),
+                task.pk,
+                dict(
+                    version=task.assignment_version,
+                    person_ids=[f.other.person.pk],
+                    departments=[],
+                    reason="重新选择历史调整审核人",
+                ),
+            )
+
+
+@pytest.mark.parametrize("corruption", ["cancelled_instance", "wrong_initiator"])
+def test_default_composite_review_rejects_invalid_task_binding(case, corruption):
+    from django.core.exceptions import PermissionDenied
+
+    from modules.annotation import services
+
+    f = case
+    prepare(f, kind="ORDINARY_QUOTATION")
+    PermissionScope.objects.filter(
+        person=f.pmo.person, permission__codename="bypass_quotation_review"
+    ).delete()
+    f.pmo.user.user_permissions.remove(
+        *f.pmo.user.user_permissions.filter(codename="bypass_quotation_review")
+    )
+    app = services.save_subproject_application(f.pmo.user, child_payload(f, pm_id=f.pm.person.pk))
+    submitted = services.submit_subproject_application(
+        f.pmo.user, app["id"], dict(version=app["version"], idempotency_key=str(uuid4()))
+    )
+    task = ApprovalTask.objects.get()
+    assert task.quotation_policy_version_id is None
+    if corruption == "cancelled_instance":
+        task.instance.status = "CANCELLED"
+        task.instance.save(update_fields=["status"])
+    else:
+        task.initiator = f.pm.user
+        task.save(update_fields=["initiator"])
+    assert approvals.todo_count(f.other.user)["count"] == 0
+    assert not services.application_detail(f.other.user, app["id"])["can_review"]
+    with pytest.raises(PermissionDenied):
+        services.review_subproject_application(
+            f.other.user,
+            app["id"],
+            dict(
+                version=submitted["version"],
+                decision="RETURN",
+                reason="退回",
+                idempotency_key=str(uuid4()),
+            ),
+        )
+    assert ProjectInitiationRequest.objects.get(pk=app["id"]).status == "SUBMITTED"
+
+
+@pytest.mark.parametrize("configured", [True, False])
+@pytest.mark.parametrize("can_read_frozen_owner", [True, False])
+def test_handled_child_uses_frozen_owner_for_detail_and_replay(
+    case, configured, can_read_frozen_owner
+):
+    from django.core.exceptions import PermissionDenied
+    from tests.granular_helpers import grant_operation
+
+    from modules.annotation import services
+
+    f = case
+    prepare(f, kind="SUBPROJECT_INITIAL" if configured else "ORDINARY_QUOTATION")
+    PermissionScope.objects.filter(
+        person=f.pmo.person, permission__codename="bypass_quotation_review"
+    ).delete()
+    f.pmo.user.user_permissions.remove(
+        *f.pmo.user.user_permissions.filter(codename="bypass_quotation_review")
+    )
+    app = services.save_subproject_application(
+        f.pmo.user, child_payload(f, pm_id=f.other.person.pk)
+    )
+    submitted = services.submit_subproject_application(
+        f.pmo.user, app["id"], dict(version=app["version"], idempotency_key=str(uuid4()))
+    )
+    task = ApprovalTask.objects.get()
+    command = dict(
+        version=submitted["version"],
+        decision="RETURN",
+        reason="变更负责人",
+        idempotency_key=str(uuid4()),
+    )
+    returned = services.review_subproject_application(f.other.user, app["id"], command)
+    services.save_subproject_application(
         f.pmo.user,
-        f.parent.pk,
-        data
-        | dict(
-            preview_fingerprint=preview["fingerprint"], idempotency_key=str(uuid4()), direct=False
+        child_payload(
+            f, pm_id=f.pm.person.pk, application_id=app["id"], version=returned["version"]
         ),
     )
-    assert approvals.todo_count(f.other.user)["count"] == 0
-    grant(f.other.user, f.other.person, "adjust_quotation_history")
-    assert approvals.todo_count(f.other.user)["count"] == 1
+    if can_read_frozen_owner:
+        PermissionScope.objects.filter(
+            person=f.other.person, permission__codename="view_quotation", effect="allow"
+        ).update(scope="self")
+        f.other.user.user_permissions.remove(
+            *f.other.user.user_permissions.filter(codename="view_quotation")
+        )
+    else:
+        grant_operation(f.other.person, "annotation.view_quotation", "self", effect="deny")
+    if can_read_frozen_owner:
+        detail = approvals.todo_detail(f.other.user, task.pk)
+        assert detail["application"] is None
+        assert detail["submitted_snapshot"]["pm_id"] == f.other.person.pk
+        replay = services.review_subproject_application(f.other.user, app["id"], command)
+        assert replay["version"] == returned["version"]
+        assert replay["responsible_pm_id"] == f.other.person.pk
+    else:
+        with pytest.raises(PermissionDenied):
+            approvals.todo_detail(f.other.user, task.pk)
+        with pytest.raises(PermissionDenied):
+            services.review_subproject_application(f.other.user, app["id"], command)
 
 
 def test_handled_child_round_keeps_frozen_detail_after_resubmission(case):

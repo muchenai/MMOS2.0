@@ -278,11 +278,12 @@ def review_subproject_application(actor, application_id, data, *, task_id=None):
                 raise PermissionDenied
             return prior["result"]
     _application_for_actor(actor, application_id)
+    if not replay:
+        _version(row, payload, {"SUBMITTED"})
     if not application_review_allowed(actor, row, operation):
         raise PermissionDenied
     if replay:
         return _application_result(row, actor)
-    _version(row, payload, {"SUBMITTED"})
     task = approvals.current_project_task(row.pk)
     if not task or task.status != "PENDING" or task_id is not None and task.pk != task_id:
         raise HttpError(409, "待办已更新，请刷新后重试")
@@ -370,7 +371,11 @@ def review_subproject_application(actor, application_id, data, *, task_id=None):
             robust=True,
         )
     result = _application_result(row, actor)
-    if task.routing_version_id or task.quotation_policy_version_id:
+    if (
+        task.routing_version_id
+        or task.quotation_policy_version_id
+        or task.details.get("snapshot", {}).get("quotation_composite")
+    ):
         result = json.loads(json.dumps(result, cls=DjangoJSONEncoder))
         row.details["review_commands"][str(payload["idempotency_key"])]["result"] = result
         row.save(update_fields=["details", "updated_at"])

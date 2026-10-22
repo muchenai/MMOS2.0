@@ -334,6 +334,7 @@ def quotation_amendment_submit(actor, project_id, data):
             actor, "annotation.apply_quotation_amendment", owner_person_id=project.pm_id
         ),
         for_submission=True,
+        requires_history_adjustment=bool(payload["history"]),
     )
     if payload["direct"] and not policy["direct"]:
         raise HttpError(409, "当前报价策略要求审核，不能直接生效")
