@@ -18,15 +18,31 @@ test("breadcrumbs return through real parent routes after deep links, refresh an
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/projects/12/stages/acceptance");
   const crumbs = page.getByRole("navigation", { name: "当前位置" });
+  const expectAlignedText = async () => {
+    // Measure glyph boxes, not differently-sized link/strong hit areas.
+    await expect.poll(async () => crumbs.locator("a, [aria-current='page'], .ant-breadcrumb-separator").evaluateAll((elements) => {
+      if (elements.length < 2) return Number.POSITIVE_INFINITY;
+      const centers = elements.map((element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        const rect = range.getBoundingClientRect();
+        return rect.top + rect.height / 2;
+      });
+      return Math.max(...centers) - Math.min(...centers);
+    }), { message: "Ancestor links, separators and current-page text must stay vertically aligned" }).toBeLessThanOrEqual(1);
+  };
   await expect(crumbs.getByRole("link")).toHaveText(["MMOS", "项目主库", "项目详情"]);
   await expect(crumbs.locator('[aria-current="page"]')).toHaveText("验收");
+  await expectAlignedText();
   await page.reload();
   await expect(crumbs.getByRole("link", { name: "项目详情" })).toHaveAttribute("href", "/projects/12");
   await expect(page.getByRole("heading", { name: "客服评测项目" })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("breadcrumbs-desktop.png"), fullPage: true });
+  await page.locator(".erp-topbar").screenshot({ path: testInfo.outputPath("breadcrumbs-header.png") });
   await crumbs.getByRole("link", { name: "项目详情" }).click();
   await expect(page).toHaveURL(/\/projects\/12$/);
   await expect(crumbs.locator('[aria-current="page"]')).toHaveText("项目详情");
+  await expectAlignedText();
   await crumbs.getByRole("link", { name: "项目主库" }).focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/projects$/);
@@ -40,6 +56,7 @@ test("breadcrumbs return through real parent routes after deep links, refresh an
   await page.goto("/projects/12/stages/acceptance");
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByRole("heading", { name: "客服评测项目" })).toBeVisible();
+  await expectAlignedText();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await crumbs.getByRole("link", { name: "项目详情" }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: testInfo.outputPath("breadcrumbs-mobile.png"), fullPage: true });
@@ -50,6 +67,7 @@ test("breadcrumbs return through real parent routes after deep links, refresh an
   await crumbs.getByRole("link", { name: "MMOS" }).click();
   await expect(page).toHaveURL(/\/$/);
   await expect(crumbs.locator('[aria-current="page"]')).toHaveText("工作台");
+  await expectAlignedText();
   await page.goto("/requirements/3");
   await expect(crumbs.locator('[aria-current="page"]')).toHaveText("需求详情");
   await crumbs.getByRole("link", { name: "需求列表" }).click();
