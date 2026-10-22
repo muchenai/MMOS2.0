@@ -50,6 +50,9 @@ def clone_batch(batch, sequence):
     clone = AcceptanceBatch.objects.get(pk=batch.pk)
     clone.pk = None
     clone.sequence = sequence
+    # Synthetic historical rows are distinct, not retries of the original request.
+    clone.creation_key = ""
+    clone.creation_hash = ""
     clone.acceptance_no = f"AP{sequence:08d}" if clone.workflow_version == 2 else None
     clone.save()
     AcceptanceEvent.objects.create(

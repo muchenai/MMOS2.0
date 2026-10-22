@@ -55,7 +55,7 @@ def authorize(ctx, mode, scope="all"):
     return grants
 
 
-def records(ctx, number, *, project=None):
+def records(ctx, number, *, project=None, zero=False):
     project = project or ctx.project
     today = timezone.localdate()
     batch = AcceptanceBatch.objects.create(
@@ -63,7 +63,7 @@ def records(ctx, number, *, project=None):
         sequence=number,
         title=f"Batch {number}",
         delivery_scope="scope",
-        amount="100.03",
+        amount="0.00" if zero else "100.03",
         workflow_version=2,
         status="ACCEPTED",
         recorded_by=ctx.actor,
@@ -79,11 +79,13 @@ def records(ctx, number, *, project=None):
         customer_name="Customer snapshot",
         pm_name="PM snapshot",
         acceptance_no=f"A{number}",
-        amount="100.03",
+        amount="0.00" if zero else "100.03",
         approved_at=timezone.now(),
         source_event=event,
         created_by=ctx.actor,
     )
+    if zero:
+        return request, None, None, None
     invoice = SettlementInvoice.objects.create(
         project=project,
         actor=ctx.actor,
@@ -208,8 +210,7 @@ def test_billing_hides_receipts_and_retains_zero_completion(ctx):
     grant_operation(ctx.person, "annotation.view_project", "all")
     grant_operation(ctx.person, "annotation.view_settlement_invoice", "all")
     create = grant_operation(ctx.person, "annotation.create_settlement_invoice", "all")
-    row, _, _, _ = records(ctx, 1)
-    AcceptanceBillingRequest.objects.filter(pk=row.pk).update(amount="0.00")
+    row, _, _, _ = records(ctx, 1, zero=True)
     item = billing.billing_requests(ctx.actor)["items"][0]
     assert item["receipt_status"] == "HIDDEN"
     assert item["can_complete_zero"] is True

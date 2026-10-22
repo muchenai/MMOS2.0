@@ -8,7 +8,7 @@ from django.utils import timezone
 from tests import test_finance_list_performance as finance_lists
 
 from granular_helpers import grant_operation
-from modules.annotation.models import AcceptanceBatch, AcceptanceBillingRequest
+from modules.annotation.models import AcceptanceBatch
 from modules.annotation.use_cases import acceptance_billing as billing
 from modules.annotation.use_cases import acceptance_v2, acceptances, settlement_options
 from modules.annotation.use_cases import settlements as ledger
@@ -211,9 +211,9 @@ def test_acceptance_response_rechecks_permissions_after_mutation(ctx, monkeypatc
 @pytest.mark.parametrize("mode", ["LEGACY", "GRANULAR"])
 def test_zero_billing_response_budget_and_post_mutation_status(ctx, mode, monkeypatch):
     grants(ctx, mode)
-    request, _, _, _ = records(ctx, 1)
-    AcceptanceBillingRequest.objects.filter(pk=request.pk).update(amount="0.00")
-    queries = capture_after(monkeypatch, billing, "record_business_operation")
+    request, _, _, _ = records(ctx, 1, zero=True)
+    # Closure aggregation is now the final business mutation, before response projection.
+    queries = capture_after(monkeypatch, billing, "sync_project_billing_closure")
     try:
         result = billing.complete_zero_request(ctx.actor, request.pk, {"reason": "No invoice"})
     finally:

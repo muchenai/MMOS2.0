@@ -180,7 +180,7 @@ test("staged acceptance keeps delivery independent from invoices and receipts un
     expect(finished.outstanding_amount).toBe("0.00");
     expect(finished.received_amount).toBe("200.00");
     await adminPage.reload();
-    await expect(adminPage.getByText("已结项", { exact: true }).first()).toBeVisible();
+    await expect(adminPage.getByText("项目结束", { exact: true }).first()).toBeVisible();
   } finally {
     await Promise.all([admin, pmo, pm].map(context => context.close()));
   }
