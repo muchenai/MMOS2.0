@@ -25,6 +25,7 @@ def context(settings):
 def payload(ctx):
     return {
         "project_id": ctx.project.pk,
+        "idempotency_key": "runtime-v2-create",
         "amount": "100.00",
         "is_final": False,
         "period_start": "2026-10-01",

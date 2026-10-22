@@ -113,7 +113,12 @@ def test_child_quote_amendments_preserve_initial_approval_and_selective_history(
     original = deepcopy((application.quotation, application.details, application.snapshot))
     batch = services.acceptance_create(
         f.reviewer,
-        {"project_id": quote.project_id, "title": "子项目原验收", "amount": "100.00"},
+        {
+            "project_id": quote.project_id,
+            "title": "子项目原验收",
+            "amount": "100.00",
+            "idempotency_key": "child-original",
+        },
     )
     payload = {
         "version": quote.version,
@@ -236,7 +241,13 @@ def test_child_accepted_quote_is_source_for_new_acceptance(review_fixture):
     )
     acceptance = services.acceptance_create(
         f.reviewer,
-        {"project_id": project.pk, "title": "子项目首期", "is_final": False, "amount": "12.50"},
+        {
+            "project_id": project.pk,
+            "title": "子项目首期",
+            "is_final": False,
+            "amount": "12.50",
+            "idempotency_key": "child-first",
+        },
     )
     assert acceptance["source"]["unit_price"] == "2.125000"
 

@@ -136,6 +136,7 @@ def test_acceptance_create_response_budget_and_full_output(ctx, mode, version, m
             ctx.actor,
             {
                 "project_id": ctx.project.pk,
+                **({"idempotency_key": "performance-create-v2"} if version == 2 else {}),
                 "title": "Created",
                 "delivery_scope": "scope",
                 "amount": "100.03",

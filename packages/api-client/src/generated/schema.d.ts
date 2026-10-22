@@ -3690,6 +3690,8 @@ export interface components {
             delivery_scope?: string | null;
             /** Evidence File Id */
             evidence_file_id?: number | null;
+            /** Idempotency Key */
+            idempotency_key?: string | null;
             /**
              * Is Final
              * @default false

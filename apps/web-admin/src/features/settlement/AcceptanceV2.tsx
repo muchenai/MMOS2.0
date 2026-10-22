@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Alert, Button, Descriptions, Form, Modal, Space, Typography, type ButtonProps } from "antd";
 import dayjs from "dayjs";
+import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
 import type { Project } from "../projects/api";
 import { useMutation } from "../projects/useResource";
 import { AcceptanceFormFields, type AcceptanceFields } from "./AcceptanceFormFields";
@@ -28,6 +29,7 @@ export function AcceptanceV2Editor({ batch, allowed = true, canSubmit = true, tr
   const mutation = useMutation(onDenied);
   const requireSubmit = useRef(false);
   const saved = useRef(batch);
+  const creationIntent = useRef<{ content: string; key: string } | null>(null);
   const save = async (submit: boolean) => {
     if (mutation.pending || uploading || !authority.current.save || (submit && !authority.current.submit)) return;
     requireSubmit.current = submit;
@@ -39,13 +41,17 @@ export function AcceptanceV2Editor({ batch, allowed = true, canSubmit = true, tr
     const end = values.period?.[1]?.format("YYYY-MM-DD") || null;
     if (start && end && end < start) { form.setFields([{ name: "period", errors: ["结束日期不能早于开始日期"] }]); return; }
     const fields = { amount: String(values.amount), period_start: start, period_end: end, quantity_description: values.quantity_description?.trim() || "", acceptance_url: values.acceptance_url?.trim() || "", remarks: values.remarks || "", is_final: values.acceptance_type === "FINAL", evidence_file_id: evidenceId, acceptance_file_id: attachmentId };
+    const content = JSON.stringify({ ...fields, project_id: projectId });
+    if (!saved.current && creationIntent.current?.content !== content) {
+      creationIntent.current = { content, key: createIdempotencyKey() };
+    }
     void mutation.run(async () => {
       saved.current = saved.current
         ? await settlementApi.updateAcceptance(saved.current.acceptance_id, { ...fields, version: saved.current.version })
-        : await settlementApi.createAcceptance({ ...fields, project_id: projectId, workflow_version: 2 });
+        : await settlementApi.createAcceptance({ ...fields, project_id: projectId, workflow_version: 2, idempotency_key: creationIntent.current!.key });
       if (!submit || !saved.current.can_submit || !authority.current.submit) return saved.current;
       return settlementApi.submit(saved.current.acceptance_id, { version: saved.current.version });
-    }, (result) => { setOpen(false); if (!batch) { saved.current = undefined; form.resetFields(); setEvidenceId(null); setAttachmentId(null); } onChanged(result); });
+    }, (result) => { setOpen(false); if (!batch) { saved.current = undefined; creationIntent.current = null; form.resetFields(); setEvidenceId(null); setAttachmentId(null); } onChanged(result); });
   };
   const openEditor = () => {
     saved.current = batch; requireSubmit.current = false; setMissingEvidence(false);

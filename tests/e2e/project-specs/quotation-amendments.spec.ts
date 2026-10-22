@@ -67,7 +67,7 @@ async function acceptedBatch(pm: BrowserContext, pmo: BrowserContext, id: number
   const upload = await pm.request.post("/api/v1/integrations/files", { multipart: { project_id: String(id), purpose: "EVIDENCE", file: { name: "evidence.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGP8//8/AwMDEwMYAAAkBgMBXaJOiAAAAABJRU5ErkJggg==", "base64") } }, headers: { "X-CSRFToken": csrf.value, Origin: origin } });
   expect(upload.status(), await upload.text()).toBe(200);
   const file = await upload.json();
-  const draft = await write(pm, `${base}acceptances`, { project_id: id, title: "原始百元批次", amount: "100.00", period_start: "2026-10-01", period_end: "2026-10-02", quantity_description: "合成100条", evidence_file_id: file.file_id });
+  const draft = await write(pm, `${base}acceptances`, { project_id: id, title: "原始百元批次", amount: "100.00", period_start: "2026-10-01", period_end: "2026-10-02", quantity_description: "合成100条", evidence_file_id: file.file_id, idempotency_key: `acceptance-original-${id}` });
   const submitted = await write(pm, `${base}acceptances/${draft.acceptance_id}/submit`, { version: draft.version });
   return write(pmo, `${base}acceptances/${draft.acceptance_id}/review`, { version: submitted.version, approve: true });
 }
@@ -188,7 +188,7 @@ test("conflicts preserve draft, late real previews stay invalid, owners withdraw
     const binding = await grant(admin, "pm2", ["request_quotation_amendment", "adjust_quotation_history"], suffix);
     await grant(admin, "pmo", ["review_quotation_amendment", "apply_quotation_amendment", "adjust_quotation_history"], suffix);
     const { id } = await approvedProject(admin, pmo, pm, `并发报价合成-${suffix}`);
-    const batch = await write(pm, `${base}acceptances`, { project_id: id, title: "草稿批次", amount: "100.00" });
+    const batch = await write(pm, `${base}acceptances`, { project_id: id, title: "草稿批次", amount: "100.00", idempotency_key: `acceptance-draft-${id}` });
     const page = await pm.newPage(); await page.goto(`/quotations/${id}/amend`);
     await page.getByLabel("拟修改单价", { exact: true }).fill("7.123456"); await page.getByLabel("修改原因", { exact: true }).fill("并发后保留此原因");
     await page.getByLabel("调整草稿批次", { exact: true }).check(); await page.getByLabel("草稿批次目标金额", { exact: true }).fill("55.00");

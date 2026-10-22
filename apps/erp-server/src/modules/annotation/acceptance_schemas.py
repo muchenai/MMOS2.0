@@ -27,6 +27,7 @@ class AcceptanceCreate(AcceptanceInput):
     material_url: str | None = Field(default=None, max_length=2000)
     project_id: PositiveId
     workflow_version: int | None = None
+    idempotency_key: NonEmpty | None = Field(default=None, max_length=64)
     period_start: date | None = None
     period_end: date | None = None
     quantity_description: str = ""
@@ -50,8 +51,7 @@ class AcceptanceUpdate(AcceptanceInput):
     remarks: str = ""
 
 
-class AcceptanceV2Create(StrictSchema):
-    project_id: PositiveId
+class AcceptanceV2Input(StrictSchema):
     title: NonEmpty | None = Field(default=None, max_length=200)
     delivery_scope: NonEmpty | None = None
     amount: V2Amount
@@ -66,7 +66,12 @@ class AcceptanceV2Create(StrictSchema):
     remarks: str = ""
 
 
-class AcceptanceV2Update(AcceptanceV2Create):
+class AcceptanceV2Create(AcceptanceV2Input):
+    project_id: PositiveId
+    idempotency_key: NonEmpty = Field(max_length=64)
+
+
+class AcceptanceV2Update(AcceptanceV2Input):
     project_id: PositiveId | None = None
     version: PositiveId
 

@@ -123,7 +123,13 @@ def test_pm_revision_needs_other_reviewer_and_preserves_original_approval(review
     assert (f.parent.project_name, f.parent.version, f.parent.status) == parent_before
     assert not ProjectQuote.objects.filter(project=f.parent).exists()
     later = services.acceptance_create(
-        f.reviewer, {"project_id": project.pk, "title": "新报价后验收", "amount": "21.00"}
+        f.reviewer,
+        {
+            "project_id": project.pk,
+            "title": "新报价后验收",
+            "amount": "21.00",
+            "idempotency_key": "child-after-quote",
+        },
     )
     assert later["source"]["unit_price"] == "3.500000"
 
@@ -280,10 +286,22 @@ def test_child_history_changes_need_separate_permission_and_leave_unselected_bat
     f = review_fixture
     project, quote, _ = child(f)
     selected = services.acceptance_create(
-        f.reviewer, {"project_id": project.pk, "title": "调整批次", "amount": "100.00"}
+        f.reviewer,
+        {
+            "project_id": project.pk,
+            "title": "调整批次",
+            "amount": "100.00",
+            "idempotency_key": "child-selected",
+        },
     )
     other = services.acceptance_create(
-        f.reviewer, {"project_id": project.pk, "title": "保留批次", "amount": "200.00"}
+        f.reviewer,
+        {
+            "project_id": project.pk,
+            "title": "保留批次",
+            "amount": "200.00",
+            "idempotency_key": "child-other",
+        },
     )
     f.reviewer.is_superuser = False
     f.reviewer.save(update_fields=["is_superuser"])

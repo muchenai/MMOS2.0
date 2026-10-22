@@ -1,5 +1,7 @@
 """Commercial workflow V2 acceptance; V1 stays in acceptances.py."""
 
+from decimal import Decimal
+
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
@@ -29,8 +31,9 @@ from ..models.acceptance import AcceptanceStatus as S
 from .acceptance_billing import _allocated, try_handoff
 from .acceptance_eligibility import creation_status_allowed
 from .acceptance_numbering import next_acceptance_number
-from .acceptances import _event, _snapshot, _write_result
+from .acceptances import _event, _snapshot, _validate_edit_amount, _write_result
 from .access import check_url, manages_projects, project_for_actor, visible_projects
+from .quotations import fingerprint, lock_idempotency
 from .settlement_access import operation_rows, require_operation
 
 EDITABLE = {S.DRAFT, S.NEEDS_CHANGES, S.WITHDRAWN}
@@ -210,8 +213,20 @@ def _save(actor, batch, action, before, reason="", after_extra=None):
 def acceptance_create_v2(actor, data):
     actor = _actor(actor)
     data = validated(AcceptanceV2Create, data)
+    key = data.pop("idempotency_key")
+    # Hash the validated business intent, before generated numbering/title.
+    data["amount"] = data["amount"].quantize(Decimal("0.01"))
+    for field in ("title", "delivery_scope", "material_url"):
+        data[field] = data[field] or ""
+    intent_hash = fingerprint(data)
     project = project_for_actor(actor, data.pop("project_id"), lock=True)
     _eligible(actor, project, operation="create_acceptance")
+    lock_idempotency(actor, key, "acceptance-create")
+    existing = AcceptanceBatch.objects.filter(recorded_by=actor, creation_key=key).first()
+    if existing is not None:
+        if existing.creation_hash != intent_hash:
+            raise HttpError(409, "创建键已用于其他验收内容")
+        return _write_result(actor, existing)
     if not creation_status_allowed(project):
         raise HttpError(409, "业务已完成，不可新增验收批次")
     if (
@@ -235,6 +250,8 @@ def acceptance_create_v2(actor, data):
         workflow_version=2,
         recorded_by=actor,
         updated_by=actor,
+        creation_key=key,
+        creation_hash=intent_hash,
         **data,
     )
     _event(actor, batch, "CREATE", {})
@@ -255,8 +272,7 @@ def acceptance_update_v2(actor, acceptance_id, data):
         raise HttpError(409, "当前验收状态不可修改")
     _validate(data)
     _files(actor, batch.project_id, data)
-    if data["amount"] < _allocated(batch):
-        raise HttpError(409, "验收金额不能低于已开票分摊金额")
+    _validate_edit_amount(batch, data["amount"], _allocated(batch))
     if (
         data["is_final"]
         and not batch.is_final

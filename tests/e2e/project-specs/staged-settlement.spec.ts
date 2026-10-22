@@ -143,7 +143,8 @@ test("staged acceptance keeps delivery independent from invoices and receipts un
     await expect(drawer).toHaveCount(0);
     await adminPage.reload();
     await expect(adminPage.getByRole("row", { name: new RegExp(`第一期-${suffix}`) })).toBeVisible();
-    await adminPage.getByRole("button", { name: "状态记录", exact: true }).click();
+    await adminPage.getByRole("button", { name: "更多操作", exact: true }).click();
+    await adminPage.getByRole("menuitem", { name: "状态记录", exact: true }).click();
     await expect(adminPage.getByText("操作记录", { exact: true })).toBeVisible();
     await expect(adminPage.getByText("以下资料保留创建时的原始内容，与当前项目资料独立。", { exact: true })).toHaveCount(0);
     await adminPage.getByRole("button", { name: "创建申请快照", exact: true }).click();

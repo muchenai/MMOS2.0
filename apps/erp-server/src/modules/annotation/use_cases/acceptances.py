@@ -392,6 +392,7 @@ def acceptance_create(actor, data):
         return acceptance_create_v2(actor, {"project_id": project.pk, **data})
     for key in (
         "workflow_version",
+        "idempotency_key",
         "period_start",
         "period_end",
         "quantity_description",
@@ -449,14 +450,24 @@ def acceptance_update(actor, acceptance_id, data):
     if batch.project.status == ProjectStatus.ACCEPTING and data["is_final"] != batch.is_final:
         raise HttpError(409, "最终验收期间不可变更最终批次标记，请先退回执行")
     check_url(data["material_url"])
-    if data["amount"] < _invoiced(batch):
-        raise HttpError(409, "验收金额不能低于已开票分摊金额")
+    _validate_edit_amount(batch, data["amount"], _invoiced(batch))
     before = _snapshot(batch)
     for key, value in data.items():
         setattr(batch, key, value)
     if not _operable(batch):
         raise HttpError(409, "当前项目状态不允许普通验收批次")
     return _save(actor, batch, "UPDATE", before)
+
+
+def _validate_edit_amount(batch, amount, invoiced):
+    from ..models import QuotationAdjustment
+
+    open_adjustment = QuotationAdjustment.objects.filter(batch=batch, status="OPEN").exists()
+    changed = amount != batch.amount
+    if changed and open_adjustment:
+        raise HttpError(409, "存在未完成的报价差额，请通过报价修订修改验收金额")
+    if amount < invoiced and (changed or not open_adjustment):
+        raise HttpError(409, "验收金额不能低于已开票分摊金额")
 
 
 @transaction.atomic

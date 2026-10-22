@@ -118,6 +118,19 @@
             ],
             "title": "Evidence File Id"
           },
+          "idempotency_key": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency Key"
+          },
           "is_final": {
             "default": false,
             "title": "Is Final",

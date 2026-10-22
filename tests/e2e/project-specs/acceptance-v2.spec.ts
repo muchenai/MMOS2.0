@@ -48,7 +48,12 @@ test("paused final acceptance completes delivery while existing stages continue 
   try {
     const title = `V2验收合成-${Date.now()}-跨阶段交付质量与资料验收项目长名称布局验证`;
     const id = await executingProject(admin, pmo, pm, title);
-    const prior = await write(pm, `${base}acceptances`, { project_id: id, title: "待补一期", delivery_scope: "一期", amount: "100.00" });
+    const priorIntent = { project_id: id, title: "待补一期", delivery_scope: "一期", amount: "100.00", idempotency_key: `acceptance-${id}` };
+    const prior = await write(pm, `${base}acceptances`, priorIntent);
+    const replayed = await write(pm, `${base}acceptances`, priorIntent);
+    expect(replayed.acceptance_id).toBe(prior.acceptance_id);
+    const batches = await (await pm.request.get(`${base}acceptances?project_id=${id}`)).json();
+    expect(batches.count).toBe(1);
     const page = await pm.newPage();
     await page.goto(`/projects/${id}`);
     const summary = page.getByRole("region", { name: "项目摘要", exact: true });
@@ -63,11 +68,19 @@ test("paused final acceptance completes delivery while existing stages continue 
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.screenshot({ path: resolve(captures, "project-summary-mobile.png"), fullPage: true });
     await page.setViewportSize({ width: 1440, height: 1000 });
-    await page.getByRole("button", { name: "项目暂停", exact: true }).click();
+    await page.getByRole("button", { name: "更多操作", exact: true }).click();
+    await page.getByRole("menuitem", { name: "项目暂停", exact: true }).click();
+    await expect(summary.getByText("已暂停", { exact: true })).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await page.getByRole("button", { name: "项目恢复", exact: true }).click();
-    await page.getByRole("button", { name: "项目暂停", exact: true }).click();
-    await expect(page.getByRole("button", { name: "项目恢复", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "更多操作", exact: true }).click();
+    await page.getByRole("menuitem", { name: "项目恢复", exact: true }).click();
+    await expect(summary.getByText("进行中", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "更多操作", exact: true }).click();
+    await page.getByRole("menuitem", { name: "项目暂停", exact: true }).click();
+    await expect(summary.getByText("已暂停", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "更多操作", exact: true }).click();
+    await expect(page.getByRole("menuitem", { name: "项目恢复", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "更多操作", exact: true }).click();
     const history = await (await pm.request.get(`${base}projects/${id}/history`)).json();
     expect(history.statuses.some((row: { reason: string }) => row.reason === "项目暂停")).toBe(true);
     expect(history.statuses.some((row: { reason: string }) => row.reason === "项目恢复")).toBe(true);

@@ -65,7 +65,7 @@ def setup_v2(*, amount="100.00", final=False):
         "quantity_description": "100 条",
         "evidence_file_id": file.pk,
     }
-    result = post(pm, BASE, payload)
+    result = post(pm, BASE, {**payload, "idempotency_key": "setup-v2"})
     assert result.status_code == 200, result.content
     return pmo, pm, project, result.json(), payload
 
@@ -84,6 +84,7 @@ def test_acceptance_project_options_match_create_status_and_keep_history(workflo
     payload = {
         "project_id": project.pk,
         "title": "状态校验",
+        "idempotency_key": "status-test",
         "delivery_scope": "交付",
         "amount": "1",
         "is_final": False,
@@ -140,11 +141,15 @@ def test_acceptance_options_require_edit_access_and_support_paging():
 def test_compact_form_generates_title_and_preserves_hidden_history():
     _, pm, project, original, payload = setup_v2(amount="0")
     compact = {k: v for k, v in payload.items() if k not in {"title", "delivery_scope"}}
-    response = post(pm, BASE, compact)
+    response = post(pm, BASE, {**compact, "idempotency_key": "compact-create"})
     assert response.status_code == 200, response.content
     created = response.json()
     assert created["title"] == "第 2 批验收"
     assert created["delivery_scope"] == ""
+    replayed = post(pm, BASE, {**compact, "idempotency_key": "compact-create"})
+    assert replayed.status_code == 200, replayed.content
+    assert replayed.json()["acceptance_id"] == created["acceptance_id"]
+    assert AcceptanceBatch.objects.filter(project=project).count() == 2
     assert action(pm, created, "submit").status_code == 200
 
     old = AcceptanceBatch.objects.get(pk=original["acceptance_id"])
@@ -345,6 +350,7 @@ def test_v2_invoice_request_completes_only_at_full_allocation_and_reopens_on_rev
 def test_final_v2_can_complete_with_existing_phase_still_pending():
     pmo, pm, project, phase, _ = setup_v2()
     final_payload = {
+        "idempotency_key": "final-create",
         "project_id": project.pk,
         "title": "最终验收",
         "delivery_scope": "最终交付",
@@ -364,7 +370,10 @@ def test_final_v2_can_complete_with_existing_phase_still_pending():
     project.refresh_from_db()
     assert project.status == "DELIVERY_COMPLETED"
     assert project.ended_on == timezone.localdate()
-    assert post(pm, BASE, final_payload).status_code == 409
+    replayed = post(pm, BASE, final_payload)
+    assert replayed.status_code == 200, replayed.content
+    assert replayed.json()["acceptance_id"] == final_response.json()["acceptance_id"]
+    assert post(pm, BASE, {**final_payload, "idempotency_key": "another-final"}).status_code == 409
     phase_submitted = action(pm, phase, "submit")
     assert phase_submitted.status_code == 200, phase_submitted.content
     phase_accepted = action(pmo, phase_submitted.json(), "review", approve=True)
@@ -517,7 +526,7 @@ def test_v2_submission_requires_quantity_and_image_evidence():
         post(
             pm,
             BASE,
-            {**payload, "evidence_file_id": non_image.pk},
+            {**payload, "evidence_file_id": non_image.pk, "idempotency_key": "non-image"},
         ).status_code
         == 422
     )

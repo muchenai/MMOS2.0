@@ -202,6 +202,44 @@ def test_lower_target_preserves_facts_and_reconcile_requires_actual_refund():
     assert response.status_code == 200, response.content
 
 
+@pytest.mark.parametrize("workflow_version", [1, 2])
+@pytest.mark.parametrize("amount,expected", [("120.00", 409), ("80.00", 200)])
+def test_open_adjustment_blocks_amount_edit_but_allows_same_amount_metadata(
+    workflow_version, amount, expected
+):
+    pmo, pm, _, project, quote, batch, _, _, _ = financial_project(paid=False)
+    project.status = "OPERATING"
+    project.commercial_workflow_version = workflow_version
+    project.save(update_fields=["status", "commercial_workflow_version"])
+    batch.status = "DRAFT"
+    batch.workflow_version = workflow_version
+    batch.save(update_fields=["status", "workflow_version"])
+    adjustment = amend(pmo, project, quote, batch, "80.00")
+    batch.refresh_from_db()
+    before_version = batch.version
+    before_adjustment = QuotationAdjustment.objects.filter(pk=adjustment.pk).values().get()
+    before_events = batch.events.count()
+    response = pm.patch(
+        f"{BASE}/acceptances/{batch.pk}",
+        dict(
+            version=batch.version,
+            title="资料补充",
+            delivery_scope="全量",
+            amount=amount,
+            is_final=True,
+        ),
+        content_type="application/json",
+    )
+    assert response.status_code == expected, response.content
+    batch.refresh_from_db()
+    assert batch.amount == Decimal("80.00")
+    assert batch.version == before_version + int(expected == 200)
+    assert batch.events.count() == before_events + int(expected == 200)
+    assert QuotationAdjustment.objects.filter(pk=adjustment.pk).values().get() == before_adjustment
+    if expected == 200:
+        assert batch.title == "资料补充"
+
+
 def test_preview_invalidated_by_financial_fact_even_when_amount_unchanged():
     pmo, _, actor, project, quote, batch, _, invoice, receipt = financial_project()
     payload = plan(quote)

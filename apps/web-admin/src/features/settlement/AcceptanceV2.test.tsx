@@ -131,7 +131,44 @@ it("creates a new batch after closing and reopening the new batch editor", async
   await chooseStage();
   fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
   await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+  expect(post.mock.calls[0][1].body.idempotency_key).toEqual(expect.any(String));
+  expect(post.mock.calls[1][1].body.idempotency_key).not.toBe(post.mock.calls[0][1].body.idempotency_key);
   expect(patch).not.toHaveBeenCalled();
+});
+
+it("retries an unknown creation response with the same intention and preserves input", async () => {
+  post.mockRejectedValueOnce(new Error("响应丢失")).mockResolvedValue(ok(batch));
+  const changed = vi.fn();
+  render(<AppProviders><AcceptanceV2Editor canSubmit={false} projectId={12} onChanged={changed} onDenied={vi.fn()} /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "新增验收批次" }));
+  await chooseStage();
+  fireEvent.change(screen.getByLabelText("验收数据量"), { target: { value: "保留的100条" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+  await screen.findByText("响应丢失");
+  expect(screen.getByLabelText("验收数据量")).toHaveValue("保留的100条");
+  expect(changed).not.toHaveBeenCalled();
+  await waitFor(() => expect(screen.getByRole("button", { name: "保存草稿" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+  await waitFor(() => expect(changed).toHaveBeenCalledOnce());
+  const first = post.mock.calls[0][1].body;
+  const retry = post.mock.calls[1][1].body;
+  expect(first.idempotency_key).toEqual(expect.any(String));
+  expect(retry).toEqual(first);
+});
+
+it("uses a new creation intention after content changes following a failed response", async () => {
+  post.mockRejectedValueOnce(new Error("响应丢失")).mockResolvedValue(ok(batch));
+  render(<AppProviders><AcceptanceV2Editor canSubmit={false} projectId={12} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "新增验收批次" }));
+  await chooseStage();
+  fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+  await screen.findByText("响应丢失");
+  fireEvent.change(screen.getByLabelText("验收数据量"), { target: { value: "改为200条" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+  expect(post.mock.calls[1][1].body.quantity_description).toBe("改为200条");
+  expect(post.mock.calls[1][1].body.idempotency_key).toEqual(expect.any(String));
+  expect(post.mock.calls[1][1].body.idempotency_key).not.toBe(post.mock.calls[0][1].body.idempotency_key);
 });
 
 it("submits an existing V2 draft with version and does not require positive amount", async () => {
