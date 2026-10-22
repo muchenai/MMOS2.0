@@ -106,7 +106,8 @@ body {
   min-height: 32px;
   padding-inline: 3px;
 }
-.erp-breadcrumbs a { display: inline-flex; align-items: center; min-height: 28px; }
+/* Keep centering stronger than Ant Design's dynamically injected link display. */
+.erp-breadcrumbs.ant-breadcrumb a { display: inline-flex; align-items: center; min-height: 28px; }
 .erp-breadcrumbs strong { color: var(--mmos-text); font-weight: 600; }
 .erp-topbar > .ant-space:first-of-type { flex: 1 1 auto; min-width: 0; overflow: hidden; }
 .erp-topbar > .ant-space:first-of-type > .ant-space-item:last-child { min-width: 0; overflow: hidden; }
