@@ -55,7 +55,10 @@ def require_customer_admin(actor):
 def customers(actor, *, search="", offset=0, limit=50):
     require_customer_admin(actor)
     rows = Customer.objects.filter(
-        Q(customer_code__icontains=search) | Q(customer_name__icontains=search)
+        Q(customer_code__icontains=search)
+        | Q(customer_name__icontains=search)
+        | Q(customer_full_name__icontains=search)
+        | Q(taxpayer_id__icontains=search)
     )
     return {
         "count": rows.count(),
@@ -63,11 +66,22 @@ def customers(actor, *, search="", offset=0, limit=50):
     }
 
 
+def customer_detail(actor, customer_id):
+    require_customer_admin(actor)
+    return get_object_or_404(Customer, pk=customer_id)
+
+
 @transaction.atomic
 def save_customer(actor, data, *, customer_id=None):
     lock_structure_mutation()
     require_customer_admin(actor)
+    supplied_fields = set(data)
     data = validated(CustomerInput if customer_id is not None else CustomerCreate, data)
+    if customer_id is not None:
+        # Older clients only maintain the name/status. Omission must not erase financial data.
+        for field in ("customer_full_name", "taxpayer_id", "payment_terms_days"):
+            if field not in supplied_fields:
+                data.pop(field)
     if customer_id is not None and data["requires_quotation_signing"] is None:
         del data["requires_quotation_signing"]
     row = (

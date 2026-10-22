@@ -351,7 +351,7 @@ function LoadedMasterDataPage({
       <FilterPanel>
         <Input.Search
           aria-label={`搜索${title}`}
-          placeholder={`搜索${title}编号或名称`}
+          placeholder={kind === "customers" ? "搜索客户编号、名称、全称或税号" : `搜索${title}编号或名称`}
           defaultValue={search}
           onSearch={onSearch}
         />
@@ -362,7 +362,7 @@ function LoadedMasterDataPage({
         key={`${identityMode}:${search}:${page}:${linkFilters.login_state}:${linkFilters.hr_state}`}
         rowSelection={identityMode && canPreviewLinks(capabilities) ? { selectedRowKeys: selected, hideSelectAll: true, onChange: keys => setSelected(keys.map(Number)), getCheckboxProps: row => ({ disabled: !row.identity?.can_preview, 'aria-label': `选择人员 ${row.id}` }) } : undefined}
         bordered
-        onRow={kind === 'people' && navigate && canReadPersonDetail(capabilities) ? row => clickableRow(() => navigate(`/people/${row.id}`)) : undefined}
+        onRow={navigate && (kind === 'customers' || canReadPersonDetail(capabilities)) ? row => clickableRow(() => navigate(kind === 'customers' ? `/finance/customers/${row.id}` : `/people/${row.id}`)) : undefined}
         rowKey="id"
         dataSource={state.data.items}
         scroll={{ x: 650 }}
@@ -380,6 +380,7 @@ function LoadedMasterDataPage({
           {
             title: kind === "people" ? "姓名" : "客户名称",
             dataIndex: "name",
+            render: (value: string, row: Row) => kind === "customers" && navigate ? <a href={`/finance/customers/${row.id}`} onClick={event => { if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); navigate(`/finance/customers/${row.id}`); } }}>{value}</a> : value,
           },
           ...(kind === "people"
             ? [

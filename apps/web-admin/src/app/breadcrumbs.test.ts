@@ -112,4 +112,7 @@ it("places customer management under finance for current and legacy links", () =
       { label: "MMOS", href: "/" }, { label: "财务" }, { label: "客户管理" },
     ]);
   }
+  expect(buildBreadcrumbs("/finance/customers/7", "MMOS", navigation)).toEqual([
+    { label: "MMOS", href: "/" }, { label: "财务" }, { label: "客户管理", href: "/finance/customers" }, { label: "客户详情" },
+  ]);
 });

@@ -99,9 +99,16 @@ def delete_customer(request, customer_id: int):
     return services.delete_customer(request.auth, customer_id)
 
 
+@router.get("customers/{customer_id}", response={200: CustomerOut, **ERRORS})
+def customer_detail(request, customer_id: PositiveId):
+    return services.customer_detail(request.auth, customer_id)
+
+
 @router.patch("customers/{customer_id}", response={200: CustomerOut, **ERRORS})
 def update_customer(request, customer_id: int, payload: CustomerInput):
-    return services.save_customer(request.auth, payload.model_dump(), customer_id=customer_id)
+    return services.save_customer(
+        request.auth, payload.model_dump(exclude_unset=True), customer_id=customer_id
+    )
 
 
 @router.get("requirements", response={200: RequirementPage, **ERRORS})

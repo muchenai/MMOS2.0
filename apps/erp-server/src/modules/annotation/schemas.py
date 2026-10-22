@@ -45,13 +45,19 @@ class Capabilities(Schema):
     person_id: int | None
 
 
-class CustomerInput(StrictSchema):
+class CustomerFinancialFields(StrictSchema):
+    customer_full_name: str = Field(default_factory=str, max_length=200)
+    taxpayer_id: str = Field(default_factory=str, max_length=64)
+    payment_terms_days: int | None = Field(default=None, strict=True, ge=0, le=2147483647)
+
+
+class CustomerInput(CustomerFinancialFields):
     customer_name: NonEmpty = Field(max_length=200)
     status: Literal["ACTIVE", "INACTIVE"] = "ACTIVE"
     requires_quotation_signing: bool | None = None
 
 
-class CustomerCreate(StrictSchema):
+class CustomerCreate(CustomerFinancialFields):
     customer_name: NonEmpty = Field(max_length=200)
     customer_code: NonEmpty | None = Field(default=None, max_length=64)
     project_prefix: str | None = Field(default=None, pattern=r"^[A-Z][A-Z0-9]{0,15}$")
@@ -63,6 +69,9 @@ class CustomerOut(Schema):
     customer_id: int
     customer_code: str
     customer_name: str
+    customer_full_name: str
+    taxpayer_id: str
+    payment_terms_days: int | None
     project_prefix: str | None
     status: str
     requires_quotation_signing: bool = False

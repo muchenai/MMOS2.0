@@ -182,6 +182,9 @@ BUSINESS_FIELDS = {
     "customer": {
         "customer_code",
         "customer_name",
+        "customer_full_name",
+        "taxpayer_id",
+        "payment_terms_days",
         "project_prefix",
         "status",
         "requires_quotation_signing",

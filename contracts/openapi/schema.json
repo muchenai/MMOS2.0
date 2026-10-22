@@ -7871,11 +7871,29 @@
             ],
             "title": "Customer Code"
           },
+          "customer_full_name": {
+            "maxLength": 200,
+            "title": "Customer Full Name",
+            "type": "string"
+          },
           "customer_name": {
             "maxLength": 200,
             "minLength": 1,
             "title": "Customer Name",
             "type": "string"
+          },
+          "payment_terms_days": {
+            "anyOf": [
+              {
+                "maximum": 2147483647,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Terms Days"
           },
           "project_prefix": {
             "anyOf": [
@@ -7901,6 +7919,11 @@
               "INACTIVE"
             ],
             "title": "Status",
+            "type": "string"
+          },
+          "taxpayer_id": {
+            "maxLength": 64,
+            "title": "Taxpayer Id",
             "type": "string"
           }
         },
@@ -7931,11 +7954,29 @@
       "CustomerInput": {
         "additionalProperties": false,
         "properties": {
+          "customer_full_name": {
+            "maxLength": 200,
+            "title": "Customer Full Name",
+            "type": "string"
+          },
           "customer_name": {
             "maxLength": 200,
             "minLength": 1,
             "title": "Customer Name",
             "type": "string"
+          },
+          "payment_terms_days": {
+            "anyOf": [
+              {
+                "maximum": 2147483647,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Terms Days"
           },
           "requires_quotation_signing": {
             "anyOf": [
@@ -7956,6 +7997,11 @@
             ],
             "title": "Status",
             "type": "string"
+          },
+          "taxpayer_id": {
+            "maxLength": 64,
+            "title": "Taxpayer Id",
+            "type": "string"
           }
         },
         "required": [
@@ -7970,6 +8016,10 @@
             "title": "Customer Code",
             "type": "string"
           },
+          "customer_full_name": {
+            "title": "Customer Full Name",
+            "type": "string"
+          },
           "customer_id": {
             "title": "Customer Id",
             "type": "integer"
@@ -7977,6 +8027,17 @@
           "customer_name": {
             "title": "Customer Name",
             "type": "string"
+          },
+          "payment_terms_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Terms Days"
           },
           "project_prefix": {
             "anyOf": [
@@ -7997,12 +8058,19 @@
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "taxpayer_id": {
+            "title": "Taxpayer Id",
+            "type": "string"
           }
         },
         "required": [
           "customer_id",
           "customer_code",
           "customer_name",
+          "customer_full_name",
+          "taxpayer_id",
+          "payment_terms_days",
           "project_prefix",
           "status"
         ],
@@ -28530,6 +28598,92 @@
           }
         ],
         "summary": "Delete Customer",
+        "tags": [
+          "annotation-projects"
+        ]
+      },
+      "get": {
+        "operationId": "modules_annotation_api_customer_detail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "customer_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Customer Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Customer Detail",
         "tags": [
           "annotation-projects"
         ]
