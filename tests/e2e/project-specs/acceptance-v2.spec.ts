@@ -140,7 +140,7 @@ test("paused final acceptance completes delivery while existing stages continue 
     await expect(reviewPage.getByRole("button", { name: "通过验收", exact: true })).toHaveCount(0);
     const completed = await (await pm.request.get(`${base}projects/${id}`)).json();
     expect(completed.status).toBe("DELIVERY_COMPLETED");
-    expect(completed.ended_on).toBeTruthy();
+    expect(completed.ended_on).toBeNull();
     const pickerPage = await pm.newPage();
     await pickerPage.goto("/acceptances");
     await pickerPage.getByRole("button", { name: "发起验收", exact: true }).click();

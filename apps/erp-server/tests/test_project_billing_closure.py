@@ -126,6 +126,28 @@ def test_final_and_all_phases_billed_close_without_waiting_for_receipts():
         )
 
 
+def test_closed_project_replays_existing_creation_but_rejects_new_or_revoked_requests():
+    pmo, pm, project, final, payload = setup_v2(final=True)
+    invoice(actor_for(pmo), project, final["acceptance_id"], "100", "prebilled")
+    approve(pmo, pm, final)
+    project.refresh_from_db()
+    assert project.status == "CLOSED"
+    version = project.version
+    request = {**payload, "idempotency_key": "setup-v2"}
+    replay = post(pm, BASE, request)
+    assert replay.status_code == 200, replay.content
+    assert replay.json()["acceptance_id"] == final["acceptance_id"]
+    assert post(pm, BASE, {**request, "idempotency_key": "new-after-close"}).status_code == 409
+    pm_actor = actor_for(pm)
+    pm_actor.user_permissions.clear()
+    pm_actor.groups.clear()
+    assert post(pm, BASE, request).status_code in {403, 404}
+    project.refresh_from_db()
+    assert project.version == version
+    assert AcceptanceBatch.objects.filter(project=project).count() == 1
+    assert ProjectStatusHistory.objects.filter(project=project, to_status="CLOSED").count() == 1
+
+
 def test_prebilled_final_closes_only_when_acceptance_handoff_succeeds():
     pmo, pm, project, final, _ = setup_v2(final=True)
     invoice(actor_for(pmo), project, final["acceptance_id"], "100", "prebilled")

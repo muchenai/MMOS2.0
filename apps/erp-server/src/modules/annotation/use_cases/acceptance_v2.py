@@ -134,7 +134,7 @@ def _actor(actor):
     return user
 
 
-def _eligible(actor, project, *, review=False, operation=None):
+def _authorize(actor, project, *, review=False, operation=None):
     if business_permissions_enabled():
         if operation is None:
             raise PermissionDenied
@@ -145,11 +145,13 @@ def _eligible(actor, project, *, review=False, operation=None):
         raise PermissionDenied
     if not business_permissions_enabled() and review and not manages_projects(actor):
         raise PermissionDenied
-    if (
-        project.is_legacy
-        or project.commercial_workflow_version != 2
-        or project.status not in OPERABLE
-    ):
+    if project.is_legacy or project.commercial_workflow_version != 2:
+        raise HttpError(409, "当前项目不支持新版验收")
+
+
+def _eligible(actor, project, *, review=False, operation=None):
+    _authorize(actor, project, review=review, operation=operation)
+    if project.status not in OPERABLE:
         raise HttpError(409, "当前项目不支持新版验收")
 
 
@@ -220,7 +222,7 @@ def acceptance_create_v2(actor, data):
         data[field] = data[field] or ""
     intent_hash = fingerprint(data)
     project = project_for_actor(actor, data.pop("project_id"), lock=True)
-    _eligible(actor, project, operation="create_acceptance")
+    _authorize(actor, project, operation="create_acceptance")
     lock_idempotency(actor, key, "acceptance-create")
     existing = AcceptanceBatch.objects.filter(recorded_by=actor, creation_key=key).first()
     if existing is not None:
