@@ -70,7 +70,10 @@ describe("App", () => {
     renderApp();
 
     await screen.findByRole("button", { name: "测试员工的个人菜单" });
-    expect(document.querySelector(".erp-brand")?.textContent).toBe("MMOS");
+    const brand = document.querySelector(".erp-brand")!;
+    expect(brand.querySelector("img")).toHaveAttribute("src", "/brand/mmos-2.0-logo.svg");
+    expect(brand.querySelector("img")).toHaveAttribute("alt", "MMOS");
+    expect(brand.textContent).toBe("");
   });
 
   it.each(["hover", "click"])("opens the personal menu with %s and navigates to both pages", async (trigger) => {

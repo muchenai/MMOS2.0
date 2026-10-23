@@ -71,7 +71,8 @@ export function AuthenticatedApp({
   return (
     <AppShell
       title={PRODUCT_NAME}
-      logoSrc="/logo.svg"
+      logoSrc="/brand/mmos-2.0-icon.svg"
+      wordmarkSrc="/brand/mmos-2.0-logo.svg"
       breadcrumbs={buildBreadcrumbs(path, PRODUCT_NAME, items)}
       headerActions={<Badge count={todos.data?.count ?? 0}><Button onClick={() => { todos.reload(); navigate("/todos"); }} aria-label={`待办${todos.data ? `，${todos.data.count} 项待处理` : ""}`}>待办</Button></Badge>}
       displayName={user.display_name}

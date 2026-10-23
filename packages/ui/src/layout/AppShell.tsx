@@ -22,6 +22,7 @@ export interface NavigationItem {
 interface Props {
   title: string;
   logoSrc?: string;
+  wordmarkSrc?: string;
   currentLabel?: string;
   breadcrumbs?: AppBreadcrumbItem[];
   displayName: string;
@@ -39,6 +40,7 @@ interface Props {
 export function AppShell({
   title,
   logoSrc,
+  wordmarkSrc,
   currentLabel,
   breadcrumbs,
   displayName,
@@ -96,7 +98,13 @@ export function AppShell({
           trigger={null}
         >
           <div className="erp-brand">
-            {logoSrc ? (
+            {wordmarkSrc ? (
+              <img
+                className={collapsed && logoSrc ? "erp-brand-logo" : "erp-brand-wordmark"}
+                src={collapsed && logoSrc ? logoSrc : wordmarkSrc}
+                alt={title}
+              />
+            ) : logoSrc ? (
               <>
                 <img className="erp-brand-logo" src={logoSrc} alt={collapsed ? title : ""} />
                 {!collapsed && <span>{title}</span>}
@@ -114,7 +122,9 @@ export function AppShell({
           </Button>
         </Layout.Sider>
         <Drawer
-          title={logoSrc ? (
+          title={wordmarkSrc ? (
+            <img className="erp-brand-wordmark" src={wordmarkSrc} alt={title} />
+          ) : logoSrc ? (
             <Space>
               <img className="erp-brand-logo" src={logoSrc} alt="" />
               <span>{title}</span>
