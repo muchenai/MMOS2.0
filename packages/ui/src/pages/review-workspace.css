@@ -44,7 +44,7 @@
 .review-period { display: grid; grid-template-columns: minmax(0, 1fr); }
 .review-period input { width: 100%; min-width: 0; }
 @media (min-width: 1180px) and (min-height: 720px) {
-  .review-decision--compact { position: sticky; top: 20px; }
+  .review-decision--compact { position: sticky; top: calc(var(--mmos-header-height) + 20px); }
 }
 @media (max-width: 1179px) {
   .review-body { grid-template-columns: minmax(0, 1fr); }
