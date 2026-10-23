@@ -1,0 +1,43 @@
+.routing-settings { container: approval-settings / inline-size; }
+.routing-settings-heading .group-note { margin: 0; }
+.routing-settings-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 20px 0; margin-bottom: 24px; border-bottom: 1px solid var(--mmos-border); }
+.routing-settings-toolbar .routing-policy-status { margin: 0; gap: 8px; }
+.routing-settings-toolbar .ant-tag { margin-inline-end: 0; }
+.routing-legacy-notice { margin-bottom: 24px; }
+.routing-settings-body { display: grid; grid-template-columns: minmax(0, 1fr) 240px; align-items: start; gap: 32px; }
+.routing-settings-fields { min-width: 0; }
+.routing-settings-section + .routing-settings-section { margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--mmos-border); }
+.routing-settings-section-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
+.routing-settings h3 { margin: 0; color: var(--mmos-heading); font-size: 15px; font-weight: 600; line-height: 1.5; }
+.routing-settings-section > .group-note { margin: 0 0 16px; }
+.routing-settings-toggle > .group-note { margin-bottom: 0; }
+.routing-toggle-label { color: var(--mmos-muted); font-size: 13px; }
+.routing-editor--settings .routing-source-grid { gap: 16px; }
+.routing-editor--settings .routing-source-grid .ant-form-item { margin-bottom: 0; }
+.routing-editor--settings .routing-departments:has(> div) { margin: 12px 0 0; }
+.routing-editor--settings .routing-departments > div { padding: 8px 10px; border-radius: 6px; background: var(--mmos-subtle); }
+.routing-editor--settings .routing-departments .ant-checkbox-wrapper { width: 100%; align-items: flex-start; font-size: 12px; }
+.routing-editor--settings .ant-pagination { margin-top: 12px; }
+.routing-settings-reason .ant-form-item { margin-bottom: 0; }
+.routing-settings-help { padding: 16px 20px; background: var(--mmos-subtle); border-radius: 8px; min-width: 0; }
+.routing-settings-help dl { display: grid; gap: 16px; margin: 16px 0 0; }
+.routing-settings-help dt { color: var(--mmos-text); font-size: 13px; font-weight: 500; margin-bottom: 4px; }
+.routing-settings-help dd { margin: 0; color: var(--mmos-muted); font-size: 12px; line-height: 1.8; overflow-wrap: anywhere; }
+.routing-editor--settings > .ant-alert { margin: 20px 0 0; }
+.routing-editor--settings .routing-preview { margin: 24px 0 0; padding: 20px; border: 1px solid var(--mmos-border); border-radius: 8px; }
+.routing-editor--settings .routing-preview h3 { margin-bottom: 12px; }
+.routing-settings-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.routing-settings .routing-reference { margin-top: 24px; }
+@container approval-settings (max-width: 800px) {
+  .routing-settings-body { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .routing-settings-help dl { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+}
+@container approval-settings (max-width: 480px) {
+  .routing-editor--settings .routing-source-grid { grid-template-columns: minmax(0, 1fr); }
+  .routing-settings-help dl { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .routing-settings-toolbar { align-items: flex-start; }
+  .routing-settings-actions { align-items: stretch; flex-direction: column; }
+  .routing-settings-actions > .ant-space { justify-content: flex-end; }
+  .routing-settings-actions .ant-btn { min-height: 40px; }
+  .routing-editor--settings .routing-preview { padding: 12px; }
+}

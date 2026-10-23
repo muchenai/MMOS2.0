@@ -80,13 +80,14 @@ function SourceSelect({ kind, value, labels, onKnown, onChange, onDenied }: {
 }
 
 export function RoutingEditor<T extends Draft>({
-  initial, candidates = [], selectedDepartmentLabels = [], reassignment = false,
+  initial, candidates = [], selectedDepartmentLabels = [], reassignment = false, layout = "default",
   previewRequest, saveRequest, onSaved, onDenied, onReload = onSaved, onDraftChange,
 }: {
   initial: T;
   candidates?: Schema["RoutingCandidate"][];
   selectedDepartmentLabels?: Schema["RoutingOption"][];
   reassignment?: boolean;
+  layout?: "default" | "settings";
   previewRequest: (body: T) => Promise<Schema["RoutingPreview"]>;
   saveRequest: (body: T, token: string) => Promise<unknown>;
   onSaved: () => void;
@@ -174,31 +175,29 @@ export function RoutingEditor<T extends Draft>({
     );
   };
 
-  return (
-    <Form layout="vertical" className="routing-editor">
-      <Alert
-        type="info"
-        showIcon
-        title="配置不会授予审批权限；多人候选中一人通过或退回即结束本轮。"
-        description="提交时冻结人员和来源。候选资格以预览时为准，处理时仍校验当前身份、权限与部门；变更仅影响新提交。"
-      />
-      {!reassignment && "mode" in draft && (
+  const settingsLayout = layout === "settings";
+  const modeSetting = !reassignment && "mode" in draft && (
         <Form.Item label="审批模式">
           <Radio.Group aria-label="审批模式" value={draft.mode} onChange={event => update({ mode: event.target.value } as Partial<Draft>)} options={[{ value: "REQUIRED", label: "必须审批" }, { value: "AUTHORIZED_BYPASS", label: "按免审权限处理" }]} />
           <p className="group-note">必须审批：已有免审权限也需他人审核。按免审权限处理：具备独立写入及免审权限才可直接生效，否则进入审核。</p>
         </Form.Item>
-      )}
-      {!reassignment && "enabled" in draft && (
-        <Form.Item label="启用审批配置">
-          <Switch
-            aria-label="启用审批配置"
-            checked={draft.enabled}
-            onChange={enabled => update({ enabled })}
-          />
-          <p className="group-note">停用已发布配置将阻止此类型需要审批的新提交，旧待办继续处理。未配置时沿用旧规则。</p>
-        </Form.Item>
-      )}
-      <div className="routing-source-grid">
+      );
+  const enabledControl = !reassignment && "enabled" in draft && <Switch
+    aria-label="启用审批配置"
+    checked={draft.enabled}
+    onChange={enabled => update({ enabled })}
+  />;
+  const enabledDescription = "停用已发布配置将阻止此类型需要审批的新提交，旧待办继续处理。未配置时沿用旧规则。";
+  const departments = <div className="routing-departments">
+    {(draft.departments ?? []).map(department => (
+      <div key={department.id}>
+        <Checkbox checked={department.include_descendants} onChange={event => changeDescendants(department.id, event.target.checked)}>
+          {departmentLabels.get(department.id) ?? `部门 #${department.id}`} 包含子部门
+        </Checkbox>
+      </div>
+    ))}
+  </div>;
+  const sources = <div className="routing-source-grid">
       <SourceSelect
         kind="person"
         value={draft.person_ids ?? []}
@@ -207,28 +206,19 @@ export function RoutingEditor<T extends Draft>({
         onChange={person_ids => update({ person_ids })}
         onDenied={onDenied}
       />
-      <SourceSelect
+      <div className="routing-department-source">
+        <SourceSelect
         kind="department"
         value={(draft.departments ?? []).map(row => row.id)}
         labels={departmentLabels}
         onKnown={setDepartmentLabels}
         onChange={changeDepartments}
         onDenied={onDenied}
-      />
+        />
+        {settingsLayout && departments}
       </div>
-      <div className="routing-departments">
-      {(draft.departments ?? []).map(department => (
-        <div key={department.id}>
-          <Checkbox
-            checked={department.include_descendants}
-            onChange={event => changeDescendants(department.id, event.target.checked)}
-          >
-            {departmentLabels.get(department.id) ?? `部门 #${department.id}`} 包含子部门
-          </Checkbox>
-        </div>
-      ))}
-      </div>
-      <Form.Item label="变更原因" required>
+    </div>;
+  const reason = <Form.Item label="变更原因" required>
         <Input.TextArea
           aria-label="变更原因"
           showCount
@@ -238,7 +228,47 @@ export function RoutingEditor<T extends Draft>({
           value={draft.reason}
           onChange={event => update({ reason: event.target.value })}
         />
-      </Form.Item>
+      </Form.Item>;
+  const actionHint = <span className="group-note">先预览候选，再{reassignment ? "确认改派" : "发布配置"} · 版本 {draft.version}</span>;
+
+  return (
+    <Form layout="vertical" className={`routing-editor${settingsLayout ? " routing-editor--settings" : ""}`}>
+      {settingsLayout ? <div className="routing-settings-body">
+        <div className="routing-settings-fields">
+          <section className="routing-settings-section routing-settings-toggle" aria-label="审批设置">
+            <div className="routing-settings-section-heading">
+              <h3>审批设置</h3>
+              <Space><span className="routing-toggle-label">启用审批配置</span>{enabledControl}</Space>
+            </div>
+            {modeSetting}
+            <p className="group-note">{enabledDescription}</p>
+          </section>
+          <section className="routing-settings-section" aria-label="审批人员">
+            <div className="routing-settings-section-heading"><h3>审批人员</h3></div>
+            <p className="group-note">可指定人员、部门，或同时选择；部门范围可单独设置是否包含子部门。</p>
+            {sources}
+          </section>
+          <section className="routing-settings-section routing-settings-reason" aria-label="变更说明">
+            <div className="routing-settings-section-heading"><h3>变更说明</h3></div>
+            {reason}
+          </section>
+        </div>
+        <aside className="routing-settings-help" aria-label="生效说明">
+          <h3>生效说明</h3>
+          <dl>
+            <div><dt>发布后生效</dt><dd>仅影响新提交的申请，已生成的待办保持原配置。</dd></div>
+            <div><dt>一人处理即可</dt><dd>多人候选中一人通过或退回，即结束本轮审批。</dd></div>
+            <div><dt>按实际权限审核</dt><dd>配置不会授予审批权限。提交时固定人员和来源，处理时仍校验当前身份、权限与部门。</dd></div>
+          </dl>
+        </aside>
+      </div> : <>
+        <Alert type="info" showIcon title="配置不会授予审批权限；多人候选中一人通过或退回即结束本轮。" description="提交时冻结人员和来源。候选资格以预览时为准，处理时仍校验当前身份、权限与部门；变更仅影响新提交。" />
+        {modeSetting}
+        {enabledControl && <Form.Item label="启用审批配置">{enabledControl}<p className="group-note">{enabledDescription}</p></Form.Item>}
+        {sources}
+        {departments}
+        {reason}
+      </>}
       {(validation || mutation.error) && (
         <Alert
           type="error"
@@ -257,7 +287,9 @@ export function RoutingEditor<T extends Draft>({
           )}
         </section>
       )}
-      <div className="routing-actions"><Space wrap>
+      <footer className={`routing-actions${settingsLayout ? " routing-settings-actions" : ""}`}>
+        {settingsLayout && actionHint}
+        <Space wrap>
         <Button aria-label="预览候选" loading={mutation.pending} onClick={doPreview}>预览候选</Button>
         <Button
           aria-label={reassignment ? "确认改派" : "发布配置"}
@@ -268,8 +300,8 @@ export function RoutingEditor<T extends Draft>({
         >
           {reassignment ? "确认改派" : "发布配置"}
         </Button>
-        <span className="group-note">先预览候选，再{reassignment ? "确认改派" : "发布配置"} · 版本 {draft.version}</span>
-      </Space></div>
+        {!settingsLayout && actionHint}
+      </Space></footer>
     </Form>
   );
 }
