@@ -88,6 +88,10 @@ body {
 .erp-mobile-navigation .ant-drawer-body { padding-top: 12px; }
 .erp-user-menu-trigger .ant-avatar { background: var(--mmos-hover); color: var(--mmos-accent); }
 .erp-topbar {
+  position: sticky;
+  top: 0;
+  /* Above scrolling tables, below body-mounted dropdowns, drawers and dialogs. */
+  z-index: 10;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -99,6 +103,7 @@ body {
 .erp-content {
   padding: 24px;
   background: var(--mmos-bg);
+  scroll-margin-top: var(--mmos-header-height);
 }
 .erp-breadcrumbs {
   display: block;
@@ -251,7 +256,8 @@ body {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
+    /* Popup alignment measures position synchronously; do not animate its offsets. */
+    transition-duration: 0s !important;
     scroll-behavior: auto !important;
   }
 }
