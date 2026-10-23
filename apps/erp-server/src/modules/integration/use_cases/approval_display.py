@@ -113,7 +113,10 @@ def _visible(actor):
 
 
 def _entries(actor, rows):
-    from modules.hr.services import personnel_change_references
+    from modules.hr.services import (
+        personnel_change_references,
+        personnel_change_status_projection,
+    )
 
     rows = list(rows)
     jobs = {
@@ -138,11 +141,17 @@ def _entries(actor, rows):
         ).select_related("person_mapping__person", "target_department", "target_position")
     }
     persons = {p.pk: p for p in Person.objects.filter(pk__in=[r.person_id for r in rows])}
-    all_events = list(
-        _visible(actor)
-        .filter(instance_code__in=[r.instance_code for r in rows])
-        .values("pk", "instance_code")
-    )
+    # Recheck approval scope even when the actor cannot read HR history.
+    history = _visible(actor).filter(instance_code__in=[r.instance_code for r in rows])
+    try:
+        change_sources = personnel_change_status_projection(actor).values("source_event_id")
+    except PermissionDenied:
+        history = history.none()
+    else:
+        # Repeated sync snapshots without an HR change cannot contribute a link.
+        # Keep event-level visibility checks, including legacy app/config boundaries.
+        history = history.filter(pk__in=Subquery(change_sources))
+    all_events = list(history.values("pk", "instance_code"))
     try:
         changes = personnel_change_references(actor, [e["pk"] for e in all_events])
     except PermissionDenied:
