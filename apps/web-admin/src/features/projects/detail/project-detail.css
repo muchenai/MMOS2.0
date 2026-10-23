@@ -55,7 +55,7 @@
 .pd-stage i { width: 26px; height: 26px; border: 1px solid var(--stage-color); border-radius: 50%; position: relative; background: var(--mmos-surface); }
 .pd-stage i::after { content: ''; position: absolute; inset: 6px; border-radius: 50%; background: var(--stage-color); }
 .pd-stage small { font-size: 12px; line-height: 1.5; color: var(--pd-muted); }
-.pd-compact-stages { flex: 1 0 560px; max-width: 100%; min-width: 0; }
+.pd-compact-stages { flex: 0 0 420px; max-width: 100%; min-width: 0; }
 .pd-compact-stages .pd-stage-flow { padding: 3px 0; overflow: visible; }
 .pd-compact-stages .pd-stage { min-width: 54px; }
 .pd-compact-stages .pd-stage:not(:last-child)::after { top: 9px; left: calc(50% + 12px); width: calc(100% - 24px); pointer-events: none; }
@@ -129,7 +129,7 @@
 }
 
 /* Stack by available card width, including narrow windows and long project titles. */
-@container (max-width: 560px) {
+@container (max-width: 419px) {
   .pd-compact-stages { flex-basis: 100%; }
   .pd-compact-stages .pd-stage-flow { flex-direction: column; gap: 0; }
   .pd-compact-stages .pd-stage { flex: none; min-width: 0; }

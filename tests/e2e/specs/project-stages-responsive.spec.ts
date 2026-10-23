@@ -108,8 +108,13 @@ for (const flowRevision of [1, 7] as const) {
       const flow = await assertStagesFit(page, width === 390);
       const title = await page.getByRole("heading", { name: control.name, exact: true }).boundingBox();
       const flowBox = await flow.boundingBox();
-      if (longName || width === 900) expect(flowBox!.y).toBeGreaterThan(title!.y + title!.height);
+      if (longName) expect(flowBox!.y).toBeGreaterThan(title!.y + title!.height);
       if (width === 1920) expect(flowBox!.y).toBeLessThan(title!.y + title!.height);
+      if (width >= 900) expect(flowBox!.width).toBe(420);
+      if (width >= 1440) {
+        const card = await page.locator(".pd-hero-identity").boundingBox();
+        expect(flowBox!.width).toBeLessThan(card!.width);
+      }
       await page.screenshot({ path: test.info().outputPath(`stages-v${flowRevision}-${width}.png`), fullPage: true });
       await assertNavigation(page);
       expect(control.unexpected).toEqual([]);
@@ -117,7 +122,7 @@ for (const flowRevision of [1, 7] as const) {
     });
   }
 
-  for (const containerWidth of [559, 560, 561]) {
+  for (const containerWidth of [419, 420, 421]) {
     test(`revision ${flowRevision} stages reflow at actual container width ${containerWidth}px`, async ({ page }) => {
       await page.setViewportSize({ width: 1440, height: 1000 });
       const control = await mockProject(page, flowRevision);
@@ -129,7 +134,8 @@ for (const flowRevision of [1, 7] as const) {
       // Constrain the real card; the viewport stays wide to exercise the container query.
       await page.addStyleTag({ content: `.pd-hero { box-sizing: border-box; width: ${containerWidth + extraWidth}px; max-width: 100%; }` });
       await expect.poll(() => page.locator(".pd-hero-identity").evaluate(el => el.getBoundingClientRect().width)).toBe(containerWidth);
-      await assertStagesFit(page, containerWidth <= 560);
+      const flow = await assertStagesFit(page, containerWidth <= 419);
+      if (containerWidth >= 420) expect((await flow.boundingBox())!.width).toBe(420);
       expect(control.unexpected).toEqual([]);
       expect(control.errors).toEqual([]);
     });
