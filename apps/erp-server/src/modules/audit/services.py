@@ -569,3 +569,6 @@ BUSINESS_FIELDS["project_approval_policy"] = {"project_type", "version", "enable
 BUSINESS_FIELDS["approval_task"] = {"candidates", "version"}
 BUSINESS_ACTIONS.update({"approval.policy_published", "approval.task_reassigned"})
 BUSINESS_ACTIONS.add("authorization.quotation_bypass_converted")
+BUSINESS_FIELDS["project"].update({"project_origin", "historical_import_metadata"})
+BUSINESS_FIELDS["historical_project_import_batch"] = {"created_count", "fingerprint"}
+BUSINESS_ACTIONS.update({"project.historical_imported", "historical_project_import.confirmed"})

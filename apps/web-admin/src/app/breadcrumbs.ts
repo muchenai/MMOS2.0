@@ -53,6 +53,7 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
     return [root, { label: "财务" }, { label: labels.get("/finance/customers")!, href: "/finance/customers" }, { label: "客户详情" }];
   }
   if (currentLabel) return [root, { label: currentLabel }];
+  if (currentPath === "/projects/historical-import" && labels.has("/projects")) return [root, { label: labels.get("/projects")!, href: "/projects" }, { label: "历史项目导入" }];
   if (/^\/applications\/(?:pmo\/)?subprojects\/new(?:\/parent\/\d+)?$/.test(currentPath) && labels.has("/applications")) return [root, { label: "立项申请", href: "/applications" }, { label: "子项目立项" }];
 
   if (labels.has('/outputs')) {

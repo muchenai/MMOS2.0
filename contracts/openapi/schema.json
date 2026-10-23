@@ -9337,6 +9337,300 @@
         "title": "HealthSchema",
         "type": "object"
       },
+      "HistoricalProjectImportCapabilities": {
+        "properties": {
+          "allowed": {
+            "title": "Allowed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "allowed"
+        ],
+        "title": "HistoricalProjectImportCapabilities",
+        "type": "object"
+      },
+      "HistoricalProjectImportConfirmInput": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmation_token": {
+            "maxLength": 2000000,
+            "minLength": 1,
+            "title": "Confirmation Token",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirmation_token",
+          "idempotency_key"
+        ],
+        "title": "HistoricalProjectImportConfirmInput",
+        "type": "object"
+      },
+      "HistoricalProjectImportConfirmOut": {
+        "properties": {
+          "created_count": {
+            "title": "Created Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/HistoricalProjectImportItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "replayed": {
+            "title": "Replayed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "created_count",
+          "items",
+          "replayed"
+        ],
+        "title": "HistoricalProjectImportConfirmOut",
+        "type": "object"
+      },
+      "HistoricalProjectImportItem": {
+        "properties": {
+          "project_code": {
+            "title": "Project Code",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "row_key": {
+            "title": "Row Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "row_key",
+          "project_id",
+          "project_code"
+        ],
+        "title": "HistoricalProjectImportItem",
+        "type": "object"
+      },
+      "HistoricalProjectImportPreviewInput": {
+        "additionalProperties": false,
+        "properties": {
+          "customer_id": {
+            "exclusiveMinimum": 0,
+            "title": "Customer Id",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/HistoricalProjectImportRow"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "customer_id",
+          "rows"
+        ],
+        "title": "HistoricalProjectImportPreviewInput",
+        "type": "object"
+      },
+      "HistoricalProjectImportPreviewOut": {
+        "properties": {
+          "blocked_count": {
+            "title": "Blocked Count",
+            "type": "integer"
+          },
+          "confirmation_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmation Token"
+          },
+          "ready_count": {
+            "title": "Ready Count",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/HistoricalProjectImportPreviewRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "selected_count": {
+            "title": "Selected Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rows",
+          "ready_count",
+          "blocked_count",
+          "selected_count",
+          "confirmation_token"
+        ],
+        "title": "HistoricalProjectImportPreviewOut",
+        "type": "object"
+      },
+      "HistoricalProjectImportPreviewRow": {
+        "additionalProperties": false,
+        "properties": {
+          "hold_reason": {
+            "maxLength": 1000,
+            "title": "Hold Reason",
+            "type": "string"
+          },
+          "issues": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "pm_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pm Id"
+          },
+          "pm_label": {
+            "title": "Pm Label",
+            "type": "string"
+          },
+          "project_code": {
+            "maxLength": 64,
+            "title": "Project Code",
+            "type": "string"
+          },
+          "project_name": {
+            "maxLength": 200,
+            "title": "Project Name",
+            "type": "string"
+          },
+          "row_key": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Row Key",
+            "type": "string"
+          },
+          "selected": {
+            "title": "Selected",
+            "type": "boolean"
+          },
+          "source_label": {
+            "maxLength": 200,
+            "title": "Source Label",
+            "type": "string"
+          },
+          "source_url": {
+            "maxLength": 2000,
+            "title": "Source Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "row_key",
+          "project_code",
+          "project_name",
+          "pm_id",
+          "source_url",
+          "source_label",
+          "hold_reason",
+          "selected",
+          "pm_label",
+          "issues"
+        ],
+        "title": "HistoricalProjectImportPreviewRow",
+        "type": "object"
+      },
+      "HistoricalProjectImportRow": {
+        "additionalProperties": false,
+        "properties": {
+          "hold_reason": {
+            "maxLength": 1000,
+            "title": "Hold Reason",
+            "type": "string"
+          },
+          "pm_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pm Id"
+          },
+          "project_code": {
+            "maxLength": 64,
+            "title": "Project Code",
+            "type": "string"
+          },
+          "project_name": {
+            "maxLength": 200,
+            "title": "Project Name",
+            "type": "string"
+          },
+          "row_key": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Row Key",
+            "type": "string"
+          },
+          "selected": {
+            "title": "Selected",
+            "type": "boolean"
+          },
+          "source_label": {
+            "maxLength": 200,
+            "title": "Source Label",
+            "type": "string"
+          },
+          "source_url": {
+            "maxLength": 2000,
+            "title": "Source Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "row_key",
+          "project_code",
+          "project_name",
+          "pm_id",
+          "source_url",
+          "source_label",
+          "hold_reason",
+          "selected"
+        ],
+        "title": "HistoricalProjectImportRow",
+        "type": "object"
+      },
       "InitiationApplicationOut": {
         "properties": {
           "approval_event_id": {
@@ -14407,12 +14701,26 @@
               }
             ]
           },
+          "historical_import_metadata": {
+            "additionalProperties": true,
+            "title": "Historical Import Metadata",
+            "type": "object"
+          },
           "operations": {
             "items": {
               "$ref": "#/components/schemas/OperationEntry"
             },
             "title": "Operations",
             "type": "array"
+          },
+          "project_origin": {
+            "default": "NATIVE",
+            "enum": [
+              "NATIVE",
+              "HISTORICAL_IMPORT"
+            ],
+            "title": "Project Origin",
+            "type": "string"
           },
           "statuses": {
             "items": {
@@ -14647,6 +14955,11 @@
             "title": "Execution Plan",
             "type": "string"
           },
+          "historical_import_metadata": {
+            "additionalProperties": true,
+            "title": "Historical Import Metadata",
+            "type": "object"
+          },
           "invoice_status": {
             "default": "HIDDEN",
             "title": "Invoice Status",
@@ -14764,6 +15077,15 @@
           },
           "project_name": {
             "title": "Project Name",
+            "type": "string"
+          },
+          "project_origin": {
+            "default": "NATIVE",
+            "enum": [
+              "NATIVE",
+              "HISTORICAL_IMPORT"
+            ],
+            "title": "Project Origin",
             "type": "string"
           },
           "project_tag": {
@@ -28779,6 +29101,257 @@
           }
         ],
         "summary": "Update Customer",
+        "tags": [
+          "annotation-projects"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/historical-project-import/capabilities": {
+      "get": {
+        "operationId": "modules_annotation_api_historical_import_capabilities",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoricalProjectImportCapabilities"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Historical Import Capabilities",
+        "tags": [
+          "annotation-projects"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/historical-project-import/confirm": {
+      "post": {
+        "operationId": "modules_annotation_api_historical_import_confirm",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HistoricalProjectImportConfirmInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoricalProjectImportConfirmOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Historical Import Confirm",
+        "tags": [
+          "annotation-projects"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/historical-project-import/preview": {
+      "post": {
+        "operationId": "modules_annotation_api_historical_import_preview",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HistoricalProjectImportPreviewInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoricalProjectImportPreviewOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Historical Import Preview",
         "tags": [
           "annotation-projects"
         ]

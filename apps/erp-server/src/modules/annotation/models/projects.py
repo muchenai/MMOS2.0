@@ -11,10 +11,19 @@ class ProjectType(models.TextChoices):
     SUBPROJECT = "SUBPROJECT", "子项目"
 
 
+class ProjectOrigin(models.TextChoices):
+    NATIVE = "NATIVE", "原生项目"
+    HISTORICAL_IMPORT = "HISTORICAL_IMPORT", "历史导入"
+
+
 class Project(models.Model):
     project_id = models.BigAutoField(primary_key=True)
     project_code = models.CharField(max_length=64, unique=True)
     project_name = models.CharField(max_length=200)
+    project_origin = models.CharField(
+        max_length=32, choices=ProjectOrigin.choices, default=ProjectOrigin.NATIVE
+    )
+    historical_import_metadata = models.JSONField(default=dict, blank=True)
     project_type = models.CharField(
         max_length=16, choices=ProjectType.choices, default=ProjectType.ORDINARY
     )
@@ -94,6 +103,21 @@ class Project(models.Model):
             ("close_project", "结项"),
         ]
         constraints = [
+            models.CheckConstraint(
+                condition=models.Q(project_origin__in=ProjectOrigin.values),
+                name="project_origin_valid",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(project_origin=ProjectOrigin.HISTORICAL_IMPORT)
+                | models.Q(
+                    project_type=ProjectType.ORDINARY,
+                    is_legacy=False,
+                    requirement__isnull=True,
+                    parent__isnull=True,
+                    pm__isnull=False,
+                ),
+                name="project_historical_import_links",
+            ),
             models.UniqueConstraint(
                 project_name_key("project_name"), name="project_name_normalized_uq"
             ),
@@ -107,7 +131,11 @@ class Project(models.Model):
             ),
             models.CheckConstraint(
                 condition=models.Q(project_type=ProjectType.ORDINARY)
-                & (models.Q(is_legacy=True) | models.Q(requirement__isnull=False, pm__isnull=False))
+                & (
+                    models.Q(is_legacy=True)
+                    | models.Q(requirement__isnull=False, pm__isnull=False)
+                    | models.Q(project_origin=ProjectOrigin.HISTORICAL_IMPORT, pm__isnull=False)
+                )
                 | models.Q(
                     project_type=ProjectType.SUBPROJECT,
                     is_legacy=False,

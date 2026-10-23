@@ -106,8 +106,18 @@ V1_ADDITIONS = {
         "routing_version",
         "assignment_version",
     },
-    "Customer": {"project_prefix", "requires_quotation_signing"},
+    "Customer": {
+        "project_prefix",
+        "requires_quotation_signing",
+        # Existing mainline 0070_customer_financial_details, joined by 0072.
+        "customer_full_name",
+        "payment_terms_days",
+        "taxpayer_id",
+    },
     "Project": {
+        # 0073_historical_project_import; frozen original fields remain exact.
+        "project_origin",
+        "historical_import_metadata",
         "project_type",
         "terminal",
         "customer_manager",

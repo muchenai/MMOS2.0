@@ -124,12 +124,17 @@ def project_v1_preflight():
             else set()
         )
         result["schema_ready"] = "is_legacy" in columns
+        missing_ordinary_requirement = (
+            "(project_type = 'ORDINARY' AND requirement_id IS NULL"
+            + (" AND project_origin <> 'HISTORICAL_IMPORT'" if "project_origin" in columns else "")
+            + ")"
+        )
         collect(
             "project",
             "project_id",
             (
                 "is_legacy = true OR pm_id IS NULL OR "
-                "(project_type = 'ORDINARY' AND requirement_id IS NULL) OR "
+                f"{missing_ordinary_requirement} OR "
                 "(project_type = 'SUBPROJECT' AND "
                 "(requirement_id IS NOT NULL OR parent_id IS NULL)) OR "
                 "project_type NOT IN ('ORDINARY', 'SUBPROJECT')"
