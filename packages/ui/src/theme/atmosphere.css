@@ -7,7 +7,7 @@
 .erp-shell .erp-sidebar { background-image: var(--mmos-atmosphere-sidebar) !important; border-right-color: var(--mmos-atmosphere-line); }
 .erp-sidebar .ant-menu, .erp-mobile-navigation .ant-menu { background: transparent; }
 .erp-sidebar .ant-menu-sub.ant-menu-inline, .erp-mobile-navigation .ant-menu-sub.ant-menu-inline { background: transparent; }
-.erp-main > .erp-topbar { position: relative; isolation: isolate; background: var(--mmos-atmosphere-topbar); border-bottom-color: var(--mmos-atmosphere-line); }
+.erp-main > .erp-topbar { isolation: isolate; background: var(--mmos-atmosphere-topbar); border-bottom-color: var(--mmos-atmosphere-line); }
 .erp-topbar-ribbons { position: absolute; inset: 0; z-index: -1; pointer-events: none; background-image: var(--mmos-atmosphere-ribbons); animation: erp-ribbon-reveal 900ms ease-out both; }
 @keyframes erp-ribbon-reveal { from { opacity: 0.35; } to { opacity: 1; } }
 .erp-sidebar .ant-menu .ant-menu-item-selected, .erp-mobile-navigation .ant-menu .ant-menu-item-selected { background: var(--mmos-atmosphere-selected); color: var(--mmos-atmosphere-selectedText); box-shadow: var(--mmos-atmosphere-selectedShadow); }
