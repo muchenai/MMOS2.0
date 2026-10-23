@@ -11,7 +11,10 @@ from erp_server.business import validated
 from modules.approval.services import (
     current_business_task,
     finish_business_task,
+    freeze_quotation_routing,
     open_business_task,
+    quotation_policy_decision,
+    quotation_task_review_allowed,
     record_business_review,
 )
 from modules.audit.services import record_business_operation
@@ -30,7 +33,6 @@ from .quotation_amendment_queries import (
     APPROVED_BATCHES,
     EDITABLE_BATCHES,
     amendment_out,
-    capabilities,
     current_quote,
     require_current,
     require_permission,
@@ -202,8 +204,12 @@ def quotation_amendment_preview(actor, project_id, data):
     project = quotation_project(actor, project_id, lock=True)
     quote = current_quote(project, lock=True)
     require_current(project, quote)
-    caps = capabilities(actor, project)
-    if not (caps["can_request"] or caps["can_apply"]):
+    from modules.iam.services import project_has_permission
+
+    if not any(
+        project_has_permission(actor, "annotation." + code, owner_person_id=project.pm_id)
+        for code in ("request_quotation_amendment", "apply_quotation_amendment")
+    ):
         raise PermissionDenied
     return build_preview(actor, project, quote, payload, lock=True)
 
@@ -290,7 +296,12 @@ def audit_amendment(actor, row, action):
         object_type="quotation_amendment",
         object_id=row.pk,
         before={},
-        after={"status": row.status, "version": row.version, "quote_id": row.quote_id},
+        after={
+            "status": row.status,
+            "version": row.version,
+            "quote_id": row.quote_id,
+            "quotation_policy": row.response_snapshot.get("quotation_policy"),
+        },
         reason=row.reason,
     )
 
@@ -316,6 +327,22 @@ def quotation_amendment_submit(actor, project_id, data):
         if previous.request_hash != digest:
             raise HttpError(409, "幂等键已用于其他修改")
         return previous.response_snapshot
+    from modules.iam.services import project_has_permission
+
+    policy = quotation_policy_decision(
+        actor,
+        "QUOTATION_AMENDMENT",
+        project.pm_id,
+        has_bypass=project_has_permission(
+            actor, "annotation.apply_quotation_amendment", owner_person_id=project.pm_id
+        ),
+        for_submission=True,
+        requires_history_adjustment=bool(payload["history"]),
+    )
+    if payload["direct"] and not policy["direct"]:
+        raise HttpError(409, "当前报价策略要求审核，不能直接生效")
+    if not policy["direct"]:
+        require_permission(actor, project, "request_quotation_amendment")
     quote = current_quote(project, lock=True)
     impact = build_preview(actor, project, quote, payload, lock=True)
     if QuotationAmendment.objects.filter(project=project, status="SUBMITTED").exists():
@@ -334,11 +361,14 @@ def quotation_amendment_submit(actor, project_id, data):
         actor=actor,
         idempotency_key=payload["idempotency_key"],
         request_hash=digest,
+        response_snapshot={
+            "quotation_policy": {key: value for key, value in policy.items() if key != "candidates"}
+        },
     )
-    if payload["direct"]:
+    if policy["direct"]:
         apply_amendment(actor, project, quote, row)
     else:
-        open_business_task(
+        task = open_business_task(
             approval_type=TYPE,
             object_type="quotation_amendment",
             object_id=row.pk,
@@ -350,7 +380,8 @@ def quotation_amendment_submit(actor, project_id, data):
                 "customer_name": project.customer.customer_name,
             },
         )
-    audit_amendment(actor, row, "APPLY" if payload["direct"] else "SUBMIT")
+        freeze_quotation_routing(task, policy)
+    audit_amendment(actor, row, "APPLY" if policy["direct"] else "SUBMIT")
     row.response_snapshot = serializable(amendment_out(actor, row))
     row.save()
     return row.response_snapshot
@@ -380,6 +411,16 @@ def quotation_amendment_review(actor, amendment_id, data, *, task_id=None):
     task = current_business_task(approval_type=TYPE, object_id=row.pk, lock=True)
     if not task or task.status != "PENDING" or (task_id is not None and task.pk != task_id):
         raise HttpError(409, "审批待办已更新")
+    if (
+        task.round != 1
+        or task.instance.object_type != "quotation_amendment"
+        or task.instance.current_round != 1
+    ):
+        raise HttpError(409, "审批对象或轮次不匹配")
+    if not quotation_task_review_allowed(
+        actor, task, owner_person_id=project.pm_id, decision=payload["decision"]
+    ):
+        raise PermissionDenied
     if payload["decision"] == "RETURN":
         if not payload["reason"].strip():
             raise HttpError(422, "退回须填写原因")

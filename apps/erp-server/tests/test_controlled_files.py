@@ -39,6 +39,19 @@ def upload(client, project_id, data=PNG, name="proof.png"):
     )
 
 
+def authorize_profit_format_client(client):
+    """Only format-validation actors receive an explicit quotation exception."""
+    from django.contrib.auth.models import Permission
+
+    actor = get_user_model().objects.get(pk=client.session["_auth_user_id"])
+    actor.user_permissions.add(
+        *Permission.objects.filter(
+            content_type__app_label="annotation",
+            codename__in=("view_quotation", "change_quotation"),
+        )
+    )
+
+
 def test_upload_download_is_session_protected_and_hides_storage_key():
     _pmo, pm, project, _trial = _approved_trial()
     response = upload(pm, project.pk)
@@ -182,6 +195,7 @@ def test_office_packages_allow_hyperlinks_but_reject_macros(extension, main, con
     from zipfile import ZipFile
 
     _pmo, pm, project, _trial = _approved_trial()
+    authorize_profit_format_client(pm)
 
     def document(macro=False):
         buffer = BytesIO()
@@ -235,6 +249,7 @@ def test_disguised_xlsx_main_document_or_relationship_rejected(main_xml, relatio
     from zipfile import ZipFile
 
     _pmo, pm, project, _trial = _approved_trial()
+    authorize_profit_format_client(pm)
     buffer = BytesIO()
     with ZipFile(buffer, "w") as archive:
         archive.writestr(

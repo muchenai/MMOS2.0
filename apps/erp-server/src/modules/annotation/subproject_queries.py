@@ -49,6 +49,9 @@ def own_scope(scope):
 
 
 def subproject_creator(actor):
+    from .use_cases.pmo_initiation import require_pmo_initiator
+
+    require_pmo_initiator(actor)
     person_id = active_person_id(actor)
     person = (
         Person.objects.filter(pk=person_id, status="ACTIVE", person_type="INTERNAL")
@@ -60,7 +63,7 @@ def subproject_creator(actor):
     granular = business_permissions_enabled()
     summary = project_authorization_summary(actor, granular=granular, permission_codes=(CREATE,))
     scopes = summary["scopes"]
-    if not own_scope(scopes.get(CREATE)):
+    if scopes.get(CREATE, "none") == "none":
         raise PermissionDenied
     required = (
         ("annotation.view_application", "annotation.edit_application")

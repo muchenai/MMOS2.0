@@ -190,6 +190,7 @@ test("ordinary explicit historical finance source retains real receipt entry whi
   test.setTimeout(120_000);
   const admin = await session(browser, "permission_admin"); const pmo = await session(browser, "pmo"); const pm = await session(browser, "pm1");
   const finance = await session(browser, process.env.PROJECT_E2E_MODE === "LEGACY" ? "financial_operator" : "legacy_financial_source");
+  const reviewer = await session(browser, "quotation_reviewer");
   const suffix = `${Date.now()}`; const title = `普通财务来源项目-${suffix}`;
   const date = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
   try {
@@ -204,8 +205,12 @@ test("ordinary explicit historical finance source retains real receipt entry whi
     const trials = await (await pm.request.get(`${base}trials?search=${encodeURIComponent(title)}`)).json();
     const trial = trials.items.find((row: { project_id: number }) => row.project_id === projectId);
     await write(pm, `${base}trials/${trial.trial_id}/result`, { version: trial.version, result: "SUCCESS" });
-    const quotation = await write(pm, `${base}quotations`, { project_id: projectId, pricing_method: "计件", unit_price: "1.00", submit: true, idempotency_key: `source-quote-${suffix}` });
-    const quoted = await write(pmo, `${base}quotations/${quotation.quote_id}/review`, { version: quotation.version, decision: "APPROVE", reason: "合成合法完成报价" });
+    let quoted = await write(pmo, `${base}quotations`, { project_id: projectId, pricing_method: "计件", unit_price: "1.00", submit: true, idempotency_key: `source-quote-${suffix}` });
+    if (process.env.PROJECT_E2E_MODE === "GRANULAR") {
+      expect(quoted.status).toBe("SUBMITTED");
+      quoted = await write(reviewer, `${base}quotations/${quoted.quote_id}/review`, { version: quoted.version, decision: "APPROVE" });
+    }
+    expect(quoted.status).toBe("SUCCEEDED");
     expect(quoted.project_status).toBe("OPERATING");
     const pmoCapabilities = await (await pmo.request.get(`${base}capabilities`)).json();
     expect(pmoCapabilities.can_record_receipt).toBe(false);
@@ -227,5 +232,5 @@ test("ordinary explicit historical finance source retains real receipt entry whi
     const posted = page.waitForResponse(response => response.url().endsWith(`${base}settlement/receipts`) && response.request().method() === "POST");
     await dialog.getByRole("button", { name: /^保\s*存$/ }).click(); const receiptResponse = await posted; expect(receiptResponse.status(), await receiptResponse.text()).toBe(200);
     await expect(dialog).toHaveCount(0); await expect(page.getByRole("row", { name: new RegExp(`SOURCE-${suffix}`) })).toContainText("10.00");
-  } finally { await Promise.allSettled([admin, pmo, pm, finance].map(context => context.close())); }
+  } finally { await Promise.allSettled([admin, pmo, pm, finance, reviewer].map(context => context.close())); }
 });

@@ -256,6 +256,7 @@ def test_child_revision_requires_matching_approved_source_application(review_fix
 def test_pending_and_stale_child_revisions_cannot_overwrite_each_other(review_fixture):
     f = review_fixture
     project, quote, _ = child(f)
+    f.amendment_policy()
     row, _ = submit(f.reviewer, project, quote)
     with pytest.raises(HttpError) as error:
         submit(f.reviewer, project, quote, direct=True)
@@ -263,6 +264,7 @@ def test_pending_and_stale_child_revisions_cannot_overwrite_each_other(review_fi
     services.quotation_amendment_withdraw(
         f.reviewer, row["id"], {"version": row["version"], "reason": "重新报价"}
     )
+    f.amendment_policy(mode="AUTHORIZED_BYPASS", version=1)
     preview = services.quotation_amendment_preview(f.reviewer, project.pk, payload(quote))
     submit(f.reviewer, project, quote, direct=True)
     with pytest.raises(HttpError) as error:

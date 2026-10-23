@@ -3,9 +3,10 @@
 from dataclasses import dataclass, field
 from datetime import date, datetime
 
+from .quotation_policy_schemas import QuotationDecisionOut
 from .routing_schemas import RoutingAssignmentOut
 
-__all__ = ["NormalizedApproval", "RoutingAssignmentOut"]
+__all__ = ["NormalizedApproval", "RoutingAssignmentOut", "QuotationDecisionOut"]
 
 
 @dataclass(frozen=True)

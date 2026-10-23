@@ -323,6 +323,10 @@ def test_quote_review_consumes_independent_right_without_old_management(settings
     )
     grant_operation(ctx.person, "annotation.view_quotation")
     grant_operation(ctx.person, "annotation.change_quotation")
+    # Candidates must actually be eligible when the submission freezes its pool.
+    for code in ("view_project", "view_quotation", "review_quotation"):
+        grant_operation(ctx.other_person, "annotation." + code)
+    assert not services.business_has_permission(ctx.other, "annotation.manage_all_projects")
     row = annotation.quotation_create(
         ctx.actor,
         dict(
@@ -334,8 +338,6 @@ def test_quote_review_consumes_independent_right_without_old_management(settings
             idempotency_key="q",
         ),
     )
-    for code in ("view_project", "view_quotation", "review_quotation"):
-        grant_operation(ctx.other_person, "annotation." + code)
     assert annotation.quotation_detail(ctx.other, row["quote_id"])["capabilities"]["can_review"]
     assert approvals.todo_count(ctx.other)["count"] >= 1
     result = annotation.quotation_review(
@@ -430,7 +432,9 @@ def test_conversion_reports_project_only_profit_file_narrowing(settings):
     differences = {row.get("permission_code"): row for row in report["differences"]}
     assert differences["files.PROFIT.read"]["before"] == "self"
     assert differences["files.PROFIT.read"]["after"] == "none"
-    assert differences["files.PROFIT.write"]["before"] == "self"
+    assert "files.PROFIT.write" not in differences
+    row = next(item for item in report["comparisons"] if item["user_id"] == actor.pk)
+    assert row["before"]["files.PROFIT.write"] == row["after"]["files.PROFIT.write"] == "none"
     assert report["blocked_reasons"]
 
 

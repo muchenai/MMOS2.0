@@ -59,7 +59,7 @@ BUSINESS_FIELDS = {
         "person_ids",
         "department_ids",
     },
-    "quotation_amendment": {"status", "version", "quote_id"},
+    "quotation_amendment": {"status", "version", "quote_id", "quotation_policy"},
     "quotation_adjustment": {"resolution_id", "method", "amount", "target_receipt_id"},
     "approval_target_mapping": {"kind", "target_id", "version", "external_fingerprint"},
     "personnel_change": {
@@ -106,6 +106,7 @@ BUSINESS_FIELDS = {
     "company_mapping": {"inventory_digest", "manifest_digest", "changes"},
     "company_upgrade": {"inventory_digest", "manifest_digest", "root_department_ids"},
     "project_quote": {
+        "quotation_policy",
         "aidp_project_id",
         "aidp_subproject_id",
         "signing_confirmation_result",
@@ -262,6 +263,7 @@ BUSINESS_FIELDS = {
         "version",
     },
     "project_initiation_request": {
+        "quotation_policy",
         "project_fields",
         "pm_id",
         "parent_id",
@@ -569,3 +571,6 @@ BUSINESS_FIELDS["project_approval_policy"] = {"project_type", "version", "enable
 BUSINESS_FIELDS["approval_task"] = {"candidates", "version"}
 BUSINESS_ACTIONS.update({"approval.policy_published", "approval.task_reassigned"})
 BUSINESS_ACTIONS.add("authorization.quotation_bypass_converted")
+BUSINESS_ACTIONS.add("authorization.quotation_permission_transition")
+BUSINESS_FIELDS["quotation_approval_policy"] = {"kind", "version", "mode"}
+BUSINESS_ACTIONS.add("approval.quotation_policy_published")

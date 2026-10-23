@@ -155,6 +155,8 @@ def seed(fixtures):
     roles = {
         "admin": ("合成管理员", "ERP Project Administrator"),
         "pmo": ("合成PMO", "ERP Project PMO"),
+        "quotation_reviewer": ("合成独立报价PMO", "ERP Project PMO"),
+        "historical_quote_pm": ("合成历史报价例外PM", "ERP Project PM"),
         "pm1": ("合成PM一", "ERP Project PM"),
         "pm2": ("合成PM二", "ERP Project PM"),
         "subproject_pm": ("合成子项目PM", "ERP Project PM"),
@@ -193,6 +195,13 @@ def seed(fixtures):
         )
         if group:
             grant.user.groups.add(Group.objects.get(name=group))
+        if role == "historical_quote_pm":
+            # Named historical exception only. Default PM actors remain read-only.
+            grant.user.user_permissions.add(
+                Permission.objects.get(
+                    content_type__app_label="annotation", codename="change_quotation"
+                )
+            )
         for app, codename in {
             "assignment_only": [("hr", "manage_assignment")],
             "organization_only": [("organization", "manage_structure")],
@@ -214,7 +223,7 @@ def seed(fixtures):
             open_id=f"synthetic-open-{role}",
             employee_no=number,
         )
-        person = ready_person(number, name, pmo=role == "pmo")
+        person = ready_person(number, name, pmo=role in {"pmo", "quotation_reviewer"})
         link_person(administrator, user_id=grant.user.pk, person_id=person.pk)
         # Model an existing historical role, not a person's permission snapshot.
         # The ordinary GRANULAR UI recipient has no overlapping converted source.
@@ -814,6 +823,25 @@ def main(mode, arguments, *, partition=None):
 
 def browser_partitions(mode, arguments):
     """Exact selectors avoid extra work; broader selectors split conservatively."""
+    files = {Path(argument.replace("\\", "/")).name for argument in arguments}
+    policy = "pmo-quotation-policy.spec.ts"
+    if not arguments or partition_needs_collection(arguments):
+        return ("quotation-policy", *_compatibility_partitions(mode, arguments))
+    if policy in files:
+        remaining = [
+            argument for argument in arguments if Path(argument.replace("\\", "/")).name != policy
+        ]
+        if not remaining:
+            return ("quotation-policy",)
+        partitions = _compatibility_partitions(mode, remaining)
+        return (
+            "quotation-policy",
+            *("remaining" if item is None else item for item in partitions),
+        )
+    return _compatibility_partitions(mode, arguments)
+
+
+def _compatibility_partitions(mode, arguments):
     if mode == "GRANULAR":
         # Published singleton routing policies must not reach compatibility specs.
         if not arguments or partition_needs_collection(arguments):
@@ -865,7 +893,10 @@ def run_mode(mode, arguments):
     require_local_environment()
     partition = os.environ.get("PROJECT_E2E_BROWSER_PARTITION")
     if partition:
-        permitted = {"LEGACY": {"workflow", "remaining"}, "GRANULAR": {"routing", "remaining"}}
+        permitted = {
+            "LEGACY": {"quotation-policy", "workflow", "remaining"},
+            "GRANULAR": {"quotation-policy", "routing", "remaining"},
+        }
         if partition not in permitted.get(mode, set()):
             raise SystemExit("Invalid private browser partition")
         # main still performs every ownership/database/fixture/runtime guard.

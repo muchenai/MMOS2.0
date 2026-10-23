@@ -205,3 +205,32 @@ def preview_project_reassignment(request, task_id: int, payload: RoutingSources)
 @router.post("todos/{task_id}/reassignment", response={200: RoutingAssignmentOut, **ERRORS})
 def save_project_reassignment(request, task_id: int, payload: RoutingReassignmentSave):
     return services.save_project_reassignment(request.auth, task_id, payload.model_dump())
+
+
+from .quotation_policy_schemas import (  # noqa: E402
+    QuotationPolicyInput,
+    QuotationPolicyKind,
+    QuotationPolicyOut,
+    QuotationPolicyPage,
+    QuotationPolicySave,
+)
+
+
+@router.get("quotation-policies", response={200: QuotationPolicyPage, **ERRORS})
+def quotation_policy_list(request):
+    return services.quotation_policy_list(request.auth)
+
+
+@router.get("quotation-policies/{kind}", response={200: QuotationPolicyOut, **ERRORS})
+def quotation_policy_detail(request, kind: QuotationPolicyKind):
+    return services.quotation_policy_detail(request.auth, kind)
+
+
+@router.post("quotation-policies/{kind}/preview", response={200: RoutingPreview, **ERRORS})
+def preview_quotation_policy(request, kind: QuotationPolicyKind, payload: QuotationPolicyInput):
+    return services.preview_quotation_policy(request.auth, kind, payload.model_dump())
+
+
+@router.put("quotation-policies/{kind}", response={200: QuotationPolicyOut, **ERRORS})
+def save_quotation_policy(request, kind: QuotationPolicyKind, payload: QuotationPolicySave):
+    return services.save_quotation_policy(request.auth, kind, payload.model_dump())

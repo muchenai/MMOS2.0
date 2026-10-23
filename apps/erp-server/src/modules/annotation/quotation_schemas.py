@@ -6,6 +6,7 @@ from ninja import Schema
 from pydantic import AwareDatetime, Field, model_validator
 
 from erp_server.business import NonEmpty, PositiveId, StrictSchema
+from modules.approval.types import QuotationDecisionOut
 
 from .pricing import PricingMethod
 
@@ -65,6 +66,7 @@ class QuotationReview(QuotationSigningInput):
 
 
 class QuotationCapabilities(Schema):
+    submission_policy: QuotationDecisionOut | None = None
     can_submit_directly: bool = False
     can_request_amendment: bool = False
     can_apply_amendment: bool = False
@@ -145,6 +147,7 @@ class QuotationEventOut(Schema):
 
 
 class QuotationOut(QuotationListItem):
+    quotation_policy: QuotationDecisionOut | None = None
     source_type: Literal["ORDINARY", "SUBPROJECT"]
     source_application_id: int | None
     requires_signing_confirmation: bool = False

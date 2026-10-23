@@ -28,8 +28,10 @@ def require_pmo_initiator(actor):
 
 
 def require_subproject_assignment_scope(actor, pm_id):
-    if not ProjectReadAuthorization(actor).has_permission(
-        actor, "annotation.create_subproject", owner_person_id=pm_id
+    authority = ProjectReadAuthorization(actor)
+    if not all(
+        authority.has_permission(actor, "annotation." + code, owner_person_id=pm_id)
+        for code in ("create_subproject", "view_project", "view_quotation", "change_quotation")
     ):
         raise PermissionDenied
 

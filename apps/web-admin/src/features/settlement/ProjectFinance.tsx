@@ -36,8 +36,9 @@ function FinanceSummary({ projectId, capabilities, onDenied, onAdjustments }: { 
   </>;
 }
 
-export function ProjectFinance({ projectId, projectType, permissions, capabilities, canViewQuotation = false, canManage = false, canRecord = false, canAllocate = false, onDenied, onChanged }: { projectId: number; projectType?: Project["project_type"]; permissions: FinancePermissions; capabilities?: Capabilities; canViewQuotation?: boolean; canManage?: boolean; canRecord?: boolean; canAllocate?: boolean; onDenied?: (error: Error) => void; onChanged?: () => void }) {
-  const [activeTab, setActiveTab] = useState("batches");
+export function ProjectFinance({ projectId, projectType, permissions, capabilities, canViewQuotation = false, canManage = false, canRecord = false, canAllocate = false, initialTab = "batches", onTabChange, onDenied, onChanged }: { projectId: number; projectType?: Project["project_type"]; permissions: FinancePermissions; capabilities?: Capabilities; canViewQuotation?: boolean; canManage?: boolean; canRecord?: boolean; canAllocate?: boolean; initialTab?: string; onTabChange?: (key: string) => void; onDenied?: (error: Error) => void; onChanged?: () => void }) {
+  const [activeTab, setActiveTab] = useState(initialTab);
+  const changeTab = (key: string) => { setActiveTab(key); onTabChange?.(key); };
   const [revision, setRevision] = useState(0);
   const [error, setError] = useState<Error>();
   const deny = useCallback((denied: Error) => { setError(denied); onDenied?.(denied); }, [onDenied]);
@@ -55,7 +56,7 @@ export function ProjectFinance({ projectId, projectType, permissions, capabiliti
   if (error) return <ResourceState error={error} reload={refresh} />;
   const scope = { projectId, capabilities, onDenied: deny, onChanged: refresh };
   const tabs = [
-    { key: "batches", label: "分批进度", children: <FinanceSummary projectId={projectId} capabilities={capabilities} onDenied={deny} onAdjustments={canViewAdjustments ? () => setActiveTab("adjustments") : undefined} /> },
+    { key: "batches", label: "分批进度", children: <FinanceSummary projectId={projectId} capabilities={capabilities} onDenied={deny} onAdjustments={canViewAdjustments ? () => changeTab("adjustments") : undefined} /> },
     { key: "adjustments", label: "报价财务差额", children: <QuotationAdjustmentPanel projectId={projectId} onDenied={deny} onChanged={changed} /> },
     { key: "requests", label: "待开票事项", children: <BillingRequests projectId={projectId} onDenied={deny} onChanged={changed} canManage={canManage} /> },
     { key: "invoices", label: "开票台账", children: <InvoiceLedger {...scope} onChanged={changed} embedded canManage={canManage} /> },
@@ -64,6 +65,6 @@ export function ProjectFinance({ projectId, projectType, permissions, capabiliti
   ];
   return <>
     <Button onClick={refresh}>{selected === "batches" ? "刷新财务汇总" : "刷新财务"}</Button>
-    <Tabs activeKey={selected} onChange={setActiveTab} destroyOnHidden items={tabs.filter((tab) => keys.includes(tab.key)).map((tab) => ({ ...tab, children: tab.key === selected ? <div key={`${tab.key}-${revision}`}>{tab.children}</div> : null }))} />
+    <Tabs activeKey={selected} onChange={changeTab} destroyOnHidden items={tabs.filter((tab) => keys.includes(tab.key)).map((tab) => ({ ...tab, children: tab.key === selected ? <div key={`${tab.key}-${revision}`}>{tab.children}</div> : null }))} />
   </>;
 }

@@ -22,6 +22,7 @@ class ProjectReadAuthorization:
                 granular=self.granular,
                 permission_codes=(
                     "annotation.assign_application_pm",
+                    "approval.reassign_project_approval",
                     "annotation.create_subproject",
                     "annotation.view_project_output_configuration",
                     "annotation.manage_project_output_configuration",
@@ -40,6 +41,8 @@ class ProjectReadAuthorization:
         self.application_tasks = {}
         self.application_candidates = {}
         self.routing_types = None
+        self.quotation_policies = None
+        self.quotation_task_access = {}
         self.scopes = summary["scopes"]
         self.reviewer_eligible = summary["reviewer_eligible"]
         self.direct_eligibility = summary["direct_eligibility"]

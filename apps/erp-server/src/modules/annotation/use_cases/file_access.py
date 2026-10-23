@@ -73,7 +73,14 @@ def project_file_access(actor, project_id, *, purpose=None, write=False, lock=Fa
         if not any(operation_allowed(actor, project, "annotation." + code) for code in codes):
             raise PermissionDenied
         return {"project_id": project.pk}
-    permission = "annotation.change_project" if write else "annotation.view_project"
-    if not project_has_permission(actor, permission, owner_person_id=project.pm_id):
+    permissions = (
+        ("annotation.view_quotation", "annotation.change_quotation")
+        if purpose == "PROFIT" and write
+        else ("annotation.change_project" if write else "annotation.view_project",)
+    )
+    if not all(
+        project_has_permission(actor, permission, owner_person_id=project.pm_id)
+        for permission in permissions
+    ):
         raise PermissionDenied
     return {"project_id": project.pk}

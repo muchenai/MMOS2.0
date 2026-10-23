@@ -841,6 +841,37 @@
             ],
             "title": "Project Id"
           },
+          "quotation_policy_kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ORDINARY_QUOTATION",
+                  "SUBPROJECT_INITIAL",
+                  "QUOTATION_AMENDMENT"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quotation Policy Kind"
+          },
+          "quotation_policy_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "REQUIRED",
+                  "AUTHORIZED_BYPASS"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quotation Policy Mode"
+          },
           "quote_id": {
             "anyOf": [
               {
@@ -860,7 +891,8 @@
             "default": "LEGACY",
             "enum": [
               "LEGACY",
-              "CONFIGURED"
+              "CONFIGURED",
+              "QUOTATION_POLICY"
             ],
             "title": "Routing Mode",
             "type": "string"
@@ -1320,6 +1352,37 @@
             "title": "Id",
             "type": "integer"
           },
+          "quotation_policy_kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ORDINARY_QUOTATION",
+                  "SUBPROJECT_INITIAL",
+                  "QUOTATION_AMENDMENT"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quotation Policy Kind"
+          },
+          "quotation_policy_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "REQUIRED",
+                  "AUTHORIZED_BYPASS"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quotation Policy Mode"
+          },
           "reviews": {
             "items": {
               "additionalProperties": true,
@@ -1332,7 +1395,8 @@
             "default": "LEGACY",
             "enum": [
               "LEGACY",
-              "CONFIGURED"
+              "CONFIGURED",
+              "QUOTATION_POLICY"
             ],
             "title": "Routing Mode",
             "type": "string"
@@ -1675,6 +1739,11 @@
             "title": "Can View Project",
             "type": "boolean"
           },
+          "can_view_quotation": {
+            "default": true,
+            "title": "Can View Quotation",
+            "type": "boolean"
+          },
           "can_withdraw": {
             "title": "Can Withdraw",
             "type": "boolean"
@@ -1793,6 +1862,47 @@
             ],
             "title": "Quotation"
           },
+          "quotation_policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuotationDecisionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "quotation_policy_kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ORDINARY_QUOTATION",
+                  "SUBPROJECT_INITIAL",
+                  "QUOTATION_AMENDMENT"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quotation Policy Kind"
+          },
+          "quotation_policy_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "REQUIRED",
+                  "AUTHORIZED_BYPASS"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quotation Policy Mode"
+          },
           "requirement_id": {
             "anyOf": [
               {
@@ -1832,7 +1942,8 @@
             "default": "LEGACY",
             "enum": [
               "LEGACY",
-              "CONFIGURED"
+              "CONFIGURED",
+              "QUOTATION_POLICY"
             ],
             "title": "Routing Mode",
             "type": "string"
@@ -1845,6 +1956,16 @@
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "submission_policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuotationDecisionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "todo_id": {
             "anyOf": [
@@ -5011,6 +5132,37 @@
             ],
             "title": "Project Id"
           },
+          "quotation_policy_kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ORDINARY_QUOTATION",
+                  "SUBPROJECT_INITIAL",
+                  "QUOTATION_AMENDMENT"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quotation Policy Kind"
+          },
+          "quotation_policy_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "REQUIRED",
+                  "AUTHORIZED_BYPASS"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quotation Policy Mode"
+          },
           "quote_id": {
             "anyOf": [
               {
@@ -5030,7 +5182,8 @@
             "default": "LEGACY",
             "enum": [
               "LEGACY",
-              "CONFIGURED"
+              "CONFIGURED",
+              "QUOTATION_POLICY"
             ],
             "title": "Routing Mode",
             "type": "string"
@@ -9350,6 +9503,11 @@
             ],
             "title": "Approval Event Id"
           },
+          "assignment_version": {
+            "default": 0,
+            "title": "Assignment Version",
+            "type": "integer"
+          },
           "can_approve": {
             "default": false,
             "title": "Can Approve",
@@ -9377,6 +9535,11 @@
             "title": "Can Force Withdraw",
             "type": "boolean"
           },
+          "can_reassign": {
+            "default": false,
+            "title": "Can Reassign",
+            "type": "boolean"
+          },
           "can_return": {
             "default": false,
             "title": "Can Return",
@@ -9390,9 +9553,21 @@
             "title": "Can Submit",
             "type": "boolean"
           },
+          "can_view_quotation": {
+            "default": true,
+            "title": "Can View Quotation",
+            "type": "boolean"
+          },
           "can_withdraw": {
             "title": "Can Withdraw",
             "type": "boolean"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/RoutingCandidate"
+            },
+            "title": "Candidates",
+            "type": "array"
           },
           "confirmed_quote_id": {
             "anyOf": [
@@ -9590,6 +9765,47 @@
             ],
             "title": "Quotation Customer Id"
           },
+          "quotation_policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuotationDecisionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "quotation_policy_kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ORDINARY_QUOTATION",
+                  "SUBPROJECT_INITIAL",
+                  "QUOTATION_AMENDMENT"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quotation Policy Kind"
+          },
+          "quotation_policy_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "REQUIRED",
+                  "AUTHORIZED_BYPASS"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quotation Policy Mode"
+          },
           "requirement_id": {
             "anyOf": [
               {
@@ -9635,6 +9851,16 @@
             "title": "Review History",
             "type": "array"
           },
+          "routing_mode": {
+            "default": "LEGACY",
+            "enum": [
+              "LEGACY",
+              "CONFIGURED",
+              "QUOTATION_POLICY"
+            ],
+            "title": "Routing Mode",
+            "type": "string"
+          },
           "snapshot": {
             "additionalProperties": true,
             "title": "Snapshot",
@@ -9643,6 +9869,16 @@
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "submission_policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuotationDecisionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "todo_id": {
             "anyOf": [
@@ -10293,6 +10529,37 @@
             ],
             "title": "Project Id"
           },
+          "quotation_policy_kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ORDINARY_QUOTATION",
+                  "SUBPROJECT_INITIAL",
+                  "QUOTATION_AMENDMENT"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quotation Policy Kind"
+          },
+          "quotation_policy_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "REQUIRED",
+                  "AUTHORIZED_BYPASS"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quotation Policy Mode"
+          },
           "quote_id": {
             "anyOf": [
               {
@@ -10312,7 +10579,8 @@
             "default": "LEGACY",
             "enum": [
               "LEGACY",
-              "CONFIGURED"
+              "CONFIGURED",
+              "QUOTATION_POLICY"
             ],
             "title": "Routing Mode",
             "type": "string"
@@ -16112,6 +16380,16 @@
             "default": false,
             "title": "Can Withdraw",
             "type": "boolean"
+          },
+          "submission_policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuotationDecisionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "title": "QuotationAmendmentCapabilities",
@@ -16199,6 +16477,16 @@
           "project_id": {
             "title": "Project Id",
             "type": "integer"
+          },
+          "quotation_policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuotationDecisionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "quote_id": {
             "title": "Quote Id",
@@ -16634,6 +16922,37 @@
             ],
             "title": "Project Id"
           },
+          "quotation_policy_kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ORDINARY_QUOTATION",
+                  "SUBPROJECT_INITIAL",
+                  "QUOTATION_AMENDMENT"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quotation Policy Kind"
+          },
+          "quotation_policy_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "REQUIRED",
+                  "AUTHORIZED_BYPASS"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quotation Policy Mode"
+          },
           "quote_id": {
             "anyOf": [
               {
@@ -16653,7 +16972,8 @@
             "default": "LEGACY",
             "enum": [
               "LEGACY",
-              "CONFIGURED"
+              "CONFIGURED",
+              "QUOTATION_POLICY"
             ],
             "title": "Routing Mode",
             "type": "string"
@@ -16759,6 +17079,16 @@
             "default": false,
             "title": "Can Submit Directly",
             "type": "boolean"
+          },
+          "submission_policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuotationDecisionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -16983,6 +17313,56 @@
           "idempotency_key"
         ],
         "title": "QuotationCreate",
+        "type": "object"
+      },
+      "QuotationDecisionOut": {
+        "additionalProperties": false,
+        "properties": {
+          "blocked_reason": {
+            "default": "",
+            "title": "Blocked Reason",
+            "type": "string"
+          },
+          "direct": {
+            "title": "Direct",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "ORDINARY_QUOTATION",
+              "SUBPROJECT_INITIAL",
+              "QUOTATION_AMENDMENT"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "REQUIRED",
+              "AUTHORIZED_BYPASS"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "policy_version_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Policy Version Id"
+          }
+        },
+        "required": [
+          "kind",
+          "mode",
+          "policy_version_id",
+          "direct"
+        ],
+        "title": "QuotationDecisionOut",
         "type": "object"
       },
       "QuotationEventOut": {
@@ -17538,6 +17918,16 @@
             "title": "Project Type",
             "type": "string"
           },
+          "quotation_policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuotationDecisionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "quote_id": {
             "title": "Quote Id",
             "type": "integer"
@@ -17755,6 +18145,239 @@
           "items"
         ],
         "title": "QuotationPage",
+        "type": "object"
+      },
+      "QuotationPolicyHistory": {
+        "properties": {
+          "actor_id": {
+            "title": "Actor Id",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "REQUIRED",
+              "AUTHORIZED_BYPASS"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "mode",
+          "reason",
+          "actor_id",
+          "created_at"
+        ],
+        "title": "QuotationPolicyHistory",
+        "type": "object"
+      },
+      "QuotationPolicyInput": {
+        "additionalProperties": false,
+        "properties": {
+          "departments": {
+            "items": {
+              "$ref": "#/components/schemas/RoutingDepartment"
+            },
+            "maxItems": 100,
+            "title": "Departments",
+            "type": "array"
+          },
+          "mode": {
+            "enum": [
+              "REQUIRED",
+              "AUTHORIZED_BYPASS"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "person_ids": {
+            "items": {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 200,
+            "title": "Person Ids",
+            "type": "array"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "reason",
+          "mode"
+        ],
+        "title": "QuotationPolicyInput",
+        "type": "object"
+      },
+      "QuotationPolicyOut": {
+        "properties": {
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/RoutingCandidate"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "configured": {
+            "title": "Configured",
+            "type": "boolean"
+          },
+          "department_labels": {
+            "items": {
+              "$ref": "#/components/schemas/RoutingOption"
+            },
+            "title": "Department Labels",
+            "type": "array"
+          },
+          "departments": {
+            "items": {
+              "$ref": "#/components/schemas/RoutingDepartment"
+            },
+            "title": "Departments",
+            "type": "array"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/QuotationPolicyHistory"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "kind": {
+            "enum": [
+              "ORDINARY_QUOTATION",
+              "SUBPROJECT_INITIAL",
+              "QUOTATION_AMENDMENT"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "REQUIRED",
+              "AUTHORIZED_BYPASS"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "person_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Person Ids",
+            "type": "array"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "configured",
+          "mode",
+          "version",
+          "person_ids",
+          "departments",
+          "department_labels",
+          "candidates",
+          "history"
+        ],
+        "title": "QuotationPolicyOut",
+        "type": "object"
+      },
+      "QuotationPolicyPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/QuotationPolicyOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "QuotationPolicyPage",
+        "type": "object"
+      },
+      "QuotationPolicySave": {
+        "additionalProperties": false,
+        "properties": {
+          "departments": {
+            "items": {
+              "$ref": "#/components/schemas/RoutingDepartment"
+            },
+            "maxItems": 100,
+            "title": "Departments",
+            "type": "array"
+          },
+          "mode": {
+            "enum": [
+              "REQUIRED",
+              "AUTHORIZED_BYPASS"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "person_ids": {
+            "items": {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 200,
+            "title": "Person Ids",
+            "type": "array"
+          },
+          "preview_token": {
+            "minLength": 1,
+            "title": "Preview Token",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "reason",
+          "mode",
+          "preview_token"
+        ],
+        "title": "QuotationPolicySave",
         "type": "object"
       },
       "QuotationReview": {
@@ -18213,6 +18836,37 @@
           "quotation": {
             "$ref": "#/components/schemas/QuotationOut"
           },
+          "quotation_policy_kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ORDINARY_QUOTATION",
+                  "SUBPROJECT_INITIAL",
+                  "QUOTATION_AMENDMENT"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quotation Policy Kind"
+          },
+          "quotation_policy_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "REQUIRED",
+                  "AUTHORIZED_BYPASS"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quotation Policy Mode"
+          },
           "quote_id": {
             "anyOf": [
               {
@@ -18232,7 +18886,8 @@
             "default": "LEGACY",
             "enum": [
               "LEGACY",
-              "CONFIGURED"
+              "CONFIGURED",
+              "QUOTATION_POLICY"
             ],
             "title": "Routing Mode",
             "type": "string"
@@ -19492,11 +20147,43 @@
             "title": "Candidates",
             "type": "array"
           },
+          "quotation_policy_kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ORDINARY_QUOTATION",
+                  "SUBPROJECT_INITIAL",
+                  "QUOTATION_AMENDMENT"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quotation Policy Kind"
+          },
+          "quotation_policy_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "REQUIRED",
+                  "AUTHORIZED_BYPASS"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quotation Policy Mode"
+          },
           "routing_mode": {
             "default": "LEGACY",
             "enum": [
               "LEGACY",
-              "CONFIGURED"
+              "CONFIGURED",
+              "QUOTATION_POLICY"
             ],
             "title": "Routing Mode",
             "type": "string"
@@ -20005,11 +20692,75 @@
             "title": "Initiator Id",
             "type": "integer"
           },
+          "object_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Object Id"
+          },
+          "object_type": {
+            "default": "project_initiation_request",
+            "enum": [
+              "project_initiation_request",
+              "project_quote",
+              "quotation_amendment"
+            ],
+            "title": "Object Type",
+            "type": "string"
+          },
+          "owner_person_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Person Id"
+          },
+          "quotation_policy_kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ORDINARY_QUOTATION",
+                  "SUBPROJECT_INITIAL",
+                  "QUOTATION_AMENDMENT"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quotation Policy Kind"
+          },
+          "quotation_policy_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "REQUIRED",
+                  "AUTHORIZED_BYPASS"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quotation Policy Mode"
+          },
           "routing_mode": {
             "default": "LEGACY",
             "enum": [
               "LEGACY",
-              "CONFIGURED"
+              "CONFIGURED",
+              "QUOTATION_POLICY"
             ],
             "title": "Routing Mode",
             "type": "string"
@@ -22185,6 +22936,37 @@
             ],
             "title": "Project Id"
           },
+          "quotation_policy_kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ORDINARY_QUOTATION",
+                  "SUBPROJECT_INITIAL",
+                  "QUOTATION_AMENDMENT"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quotation Policy Kind"
+          },
+          "quotation_policy_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "REQUIRED",
+                  "AUTHORIZED_BYPASS"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quotation Policy Mode"
+          },
           "quote_id": {
             "anyOf": [
               {
@@ -22211,7 +22993,8 @@
             "default": "LEGACY",
             "enum": [
               "LEGACY",
-              "CONFIGURED"
+              "CONFIGURED",
+              "QUOTATION_POLICY"
             ],
             "title": "Routing Mode",
             "type": "string"
@@ -22373,6 +23156,37 @@
             ],
             "title": "Project Id"
           },
+          "quotation_policy_kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ORDINARY_QUOTATION",
+                  "SUBPROJECT_INITIAL",
+                  "QUOTATION_AMENDMENT"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quotation Policy Kind"
+          },
+          "quotation_policy_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "REQUIRED",
+                  "AUTHORIZED_BYPASS"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quotation Policy Mode"
+          },
           "quote_id": {
             "anyOf": [
               {
@@ -22392,7 +23206,8 @@
             "default": "LEGACY",
             "enum": [
               "LEGACY",
-              "CONFIGURED"
+              "CONFIGURED",
+              "QUOTATION_POLICY"
             ],
             "title": "Routing Mode",
             "type": "string"
@@ -39414,6 +40229,377 @@
           }
         ],
         "summary": "Preview Project Routing",
+        "tags": [
+          "approval"
+        ]
+      }
+    },
+    "/api/v1/approvals/quotation-policies": {
+      "get": {
+        "operationId": "modules_approval_api_quotation_policy_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotationPolicyPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Quotation Policy List",
+        "tags": [
+          "approval"
+        ]
+      }
+    },
+    "/api/v1/approvals/quotation-policies/{kind}": {
+      "get": {
+        "operationId": "modules_approval_api_quotation_policy_detail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "ORDINARY_QUOTATION",
+                "SUBPROJECT_INITIAL",
+                "QUOTATION_AMENDMENT"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotationPolicyOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Quotation Policy Detail",
+        "tags": [
+          "approval"
+        ]
+      },
+      "put": {
+        "operationId": "modules_approval_api_save_quotation_policy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "ORDINARY_QUOTATION",
+                "SUBPROJECT_INITIAL",
+                "QUOTATION_AMENDMENT"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuotationPolicySave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotationPolicyOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Save Quotation Policy",
+        "tags": [
+          "approval"
+        ]
+      }
+    },
+    "/api/v1/approvals/quotation-policies/{kind}/preview": {
+      "post": {
+        "operationId": "modules_approval_api_preview_quotation_policy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "ORDINARY_QUOTATION",
+                "SUBPROJECT_INITIAL",
+                "QUOTATION_AMENDMENT"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuotationPolicyInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutingPreview"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Preview Quotation Policy",
         "tags": [
           "approval"
         ]

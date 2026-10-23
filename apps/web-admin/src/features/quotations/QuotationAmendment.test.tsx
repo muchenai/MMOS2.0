@@ -23,6 +23,12 @@ beforeEach(() => {
   post.mockImplementation(async (path: string) => ok(path.endsWith("preview") ? preview : { id: 8, status: "SUBMITTED" }));
 });
 const mount = () => render(<AppProviders><QuotationPage path="/quotations/12/amend" navigate={navigate} /></AppProviders>);
+it("explains a REQUIRED amendment without offering direct application", async () => {
+  get.mockResolvedValue(ok({ ...context, capabilities: { ...caps, submission_policy: { kind: "QUOTATION_AMENDMENT", mode: "REQUIRED", policy_version_id: 8, direct: false, blocked_reason: "" } } }));
+  mount();
+  expect(await screen.findByText(/本次报价规则 · 已生效报价修改 · 必须审批/)).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "保存并生效" })).not.toBeInTheDocument();
+});
 it("limits the reason to 1000 characters and updates its count while typing and clearing", async () => {
   mount();
   const input = await screen.findByLabelText("修改原因");

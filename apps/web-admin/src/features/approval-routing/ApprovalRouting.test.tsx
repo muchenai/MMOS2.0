@@ -64,6 +64,12 @@ it("reassignment-only settings use the minimal task queue", async () => {
  expect(get.mock.calls.every(([path]) => path.endsWith("project-routing-tasks"))).toBe(true);
  expect(within(screen.getByRole("row", { name: /改派任务/ })).getByRole("button", { name: "改派" })).toBeEnabled();
 });
+it("distinguishes quote and amendment objects in the reassignment queue", async () => {
+ get.mockResolvedValue(ok({ count: 2, items: [{ id: 3, title: "首次报价任务", object_type: "project_quote", object_id: 21, routing_mode: "QUOTATION_POLICY", assignment_version: 2, candidates: [], can_reassign: false }, { id: 4, title: "调价任务", object_type: "quotation_amendment", object_id: 22, routing_mode: "QUOTATION_POLICY", assignment_version: 1, candidates: [], can_reassign: false }] }));
+ render(<ProjectGroupSettings capabilities={{ ...legacyCapabilities, operations: { "approval.reassign_project_approval": true } }} />);
+ expect(await screen.findByText("首次报价 #21")).toBeInTheDocument();
+ expect(screen.getByText("报价修改 #22")).toBeInTheDocument();
+});
 
 it("prevents publishing an enabled pool with only return candidates", async () => {
  post.mockResolvedValue(ok({ candidates: [{ ...candidate, can_approve: false }], preview_token: "return" }));

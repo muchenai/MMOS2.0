@@ -2268,6 +2268,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/approvals/quotation-policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Quotation Policy List */
+        get: operations["modules_approval_api_quotation_policy_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/approvals/quotation-policies/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Quotation Policy Detail */
+        get: operations["modules_approval_api_quotation_policy_detail"];
+        /** Save Quotation Policy */
+        put: operations["modules_approval_api_save_quotation_policy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/approvals/quotation-policies/{kind}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Quotation Policy */
+        post: operations["modules_approval_api_preview_quotation_policy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/approvals/todos": {
         parameters: {
             query?: never;
@@ -3980,6 +4032,10 @@ export interface components {
             output_request_id?: number | null;
             /** Project Id */
             project_id?: number | null;
+            /** Quotation Policy Kind */
+            quotation_policy_kind?: ("ORDINARY_QUOTATION" | "SUBPROJECT_INITIAL" | "QUOTATION_AMENDMENT") | null;
+            /** Quotation Policy Mode */
+            quotation_policy_mode?: ("REQUIRED" | "AUTHORIZED_BYPASS") | null;
             /** Quote Id */
             quote_id?: number | null;
             /** Round */
@@ -3989,7 +4045,7 @@ export interface components {
              * @default LEGACY
              * @enum {string}
              */
-            routing_mode: "LEGACY" | "CONFIGURED";
+            routing_mode: "LEGACY" | "CONFIGURED" | "QUOTATION_POLICY";
             /** Status */
             status: string;
             /** Submitted Snapshot */
@@ -4160,6 +4216,10 @@ export interface components {
             created_at: string;
             /** Id */
             id: number;
+            /** Quotation Policy Kind */
+            quotation_policy_kind?: ("ORDINARY_QUOTATION" | "SUBPROJECT_INITIAL" | "QUOTATION_AMENDMENT") | null;
+            /** Quotation Policy Mode */
+            quotation_policy_mode?: ("REQUIRED" | "AUTHORIZED_BYPASS") | null;
             /** Reviews */
             reviews: {
                 [key: string]: unknown;
@@ -4169,7 +4229,7 @@ export interface components {
              * @default LEGACY
              * @enum {string}
              */
-            routing_mode: "LEGACY" | "CONFIGURED";
+            routing_mode: "LEGACY" | "CONFIGURED" | "QUOTATION_POLICY";
             /** Snapshot */
             snapshot: {
                 [key: string]: unknown;
@@ -4286,6 +4346,11 @@ export interface components {
              * @default false
              */
             can_view_project: boolean;
+            /**
+             * Can View Quotation
+             * @default true
+             */
+            can_view_quotation: boolean;
             /** Can Withdraw */
             can_withdraw: boolean;
             /** Candidates */
@@ -4322,6 +4387,11 @@ export interface components {
             quotation: {
                 [key: string]: unknown;
             } | null;
+            quotation_policy?: components["schemas"]["QuotationDecisionOut"] | null;
+            /** Quotation Policy Kind */
+            quotation_policy_kind?: ("ORDINARY_QUOTATION" | "SUBPROJECT_INITIAL" | "QUOTATION_AMENDMENT") | null;
+            /** Quotation Policy Mode */
+            quotation_policy_mode?: ("REQUIRED" | "AUTHORIZED_BYPASS") | null;
             /** Requirement Id */
             requirement_id: number | null;
             /** Responsible Pm Id */
@@ -4339,13 +4409,14 @@ export interface components {
              * @default LEGACY
              * @enum {string}
              */
-            routing_mode: "LEGACY" | "CONFIGURED";
+            routing_mode: "LEGACY" | "CONFIGURED" | "QUOTATION_POLICY";
             /** Snapshot */
             snapshot: {
                 [key: string]: unknown;
             };
             /** Status */
             status: string;
+            submission_policy?: components["schemas"]["QuotationDecisionOut"] | null;
             /** Todo Id */
             todo_id: number | null;
             /**
@@ -5381,6 +5452,10 @@ export interface components {
             output_request_id?: number | null;
             /** Project Id */
             project_id?: number | null;
+            /** Quotation Policy Kind */
+            quotation_policy_kind?: ("ORDINARY_QUOTATION" | "SUBPROJECT_INITIAL" | "QUOTATION_AMENDMENT") | null;
+            /** Quotation Policy Mode */
+            quotation_policy_mode?: ("REQUIRED" | "AUTHORIZED_BYPASS") | null;
             /** Quote Id */
             quote_id?: number | null;
             /** Round */
@@ -5390,7 +5465,7 @@ export interface components {
              * @default LEGACY
              * @enum {string}
              */
-            routing_mode: "LEGACY" | "CONFIGURED";
+            routing_mode: "LEGACY" | "CONFIGURED" | "QUOTATION_POLICY";
             /** Status */
             status: string;
             /** Submitted Snapshot */
@@ -6949,6 +7024,11 @@ export interface components {
             /** Approval Event Id */
             approval_event_id?: string | null;
             /**
+             * Assignment Version
+             * @default 0
+             */
+            assignment_version: number;
+            /**
              * Can Approve
              * @default false
              */
@@ -6970,6 +7050,11 @@ export interface components {
              */
             can_force_withdraw: boolean;
             /**
+             * Can Reassign
+             * @default false
+             */
+            can_reassign: boolean;
+            /**
              * Can Return
              * @default false
              */
@@ -6978,8 +7063,15 @@ export interface components {
             can_review: boolean;
             /** Can Submit */
             can_submit: boolean;
+            /**
+             * Can View Quotation
+             * @default true
+             */
+            can_view_quotation: boolean;
             /** Can Withdraw */
             can_withdraw: boolean;
+            /** Candidates */
+            candidates?: components["schemas"]["RoutingCandidate"][];
             /** Confirmed Quote Id */
             confirmed_quote_id?: number | null;
             /**
@@ -7039,6 +7131,11 @@ export interface components {
             } | null;
             /** Quotation Customer Id */
             quotation_customer_id?: number | null;
+            quotation_policy?: components["schemas"]["QuotationDecisionOut"] | null;
+            /** Quotation Policy Kind */
+            quotation_policy_kind?: ("ORDINARY_QUOTATION" | "SUBPROJECT_INITIAL" | "QUOTATION_AMENDMENT") | null;
+            /** Quotation Policy Mode */
+            quotation_policy_mode?: ("REQUIRED" | "AUTHORIZED_BYPASS") | null;
             /** Requirement Id */
             requirement_id: number | null;
             /**
@@ -7061,12 +7158,19 @@ export interface components {
             review_history: {
                 [key: string]: unknown;
             }[];
+            /**
+             * Routing Mode
+             * @default LEGACY
+             * @enum {string}
+             */
+            routing_mode: "LEGACY" | "CONFIGURED" | "QUOTATION_POLICY";
             /** Snapshot */
             snapshot: {
                 [key: string]: unknown;
             };
             /** Status */
             status: string;
+            submission_policy?: components["schemas"]["QuotationDecisionOut"] | null;
             /** Todo Id */
             todo_id: number | null;
             /**
@@ -7291,6 +7395,10 @@ export interface components {
             output_request_id?: number | null;
             /** Project Id */
             project_id?: number | null;
+            /** Quotation Policy Kind */
+            quotation_policy_kind?: ("ORDINARY_QUOTATION" | "SUBPROJECT_INITIAL" | "QUOTATION_AMENDMENT") | null;
+            /** Quotation Policy Mode */
+            quotation_policy_mode?: ("REQUIRED" | "AUTHORIZED_BYPASS") | null;
             /** Quote Id */
             quote_id?: number | null;
             /** Round */
@@ -7300,7 +7408,7 @@ export interface components {
              * @default LEGACY
              * @enum {string}
              */
-            routing_mode: "LEGACY" | "CONFIGURED";
+            routing_mode: "LEGACY" | "CONFIGURED" | "QUOTATION_POLICY";
             /** Status */
             status: string;
             /** Submitted Snapshot */
@@ -9261,6 +9369,7 @@ export interface components {
              * @default false
              */
             can_withdraw: boolean;
+            submission_policy?: components["schemas"]["QuotationDecisionOut"] | null;
         };
         /** QuotationAmendmentContext */
         QuotationAmendmentContext: {
@@ -9297,6 +9406,7 @@ export interface components {
             id: number;
             /** Project Id */
             project_id: number;
+            quotation_policy?: components["schemas"]["QuotationDecisionOut"] | null;
             /** Quote Id */
             quote_id: number;
             /** Reason */
@@ -9460,6 +9570,10 @@ export interface components {
             output_request_id?: number | null;
             /** Project Id */
             project_id?: number | null;
+            /** Quotation Policy Kind */
+            quotation_policy_kind?: ("ORDINARY_QUOTATION" | "SUBPROJECT_INITIAL" | "QUOTATION_AMENDMENT") | null;
+            /** Quotation Policy Mode */
+            quotation_policy_mode?: ("REQUIRED" | "AUTHORIZED_BYPASS") | null;
             /** Quote Id */
             quote_id?: number | null;
             /** Round */
@@ -9469,7 +9583,7 @@ export interface components {
              * @default LEGACY
              * @enum {string}
              */
-            routing_mode: "LEGACY" | "CONFIGURED";
+            routing_mode: "LEGACY" | "CONFIGURED" | "QUOTATION_POLICY";
             /** Status */
             status: string;
             /** Submitted Snapshot */
@@ -9520,6 +9634,7 @@ export interface components {
              * @default false
              */
             can_submit_directly: boolean;
+            submission_policy?: components["schemas"]["QuotationDecisionOut"] | null;
         };
         /** QuotationContext */
         QuotationContext: {
@@ -9585,6 +9700,28 @@ export interface components {
             theoretical_output: string;
             /** Unit Price */
             unit_price?: number | string | null;
+        };
+        /** QuotationDecisionOut */
+        QuotationDecisionOut: {
+            /**
+             * Blocked Reason
+             * @default
+             */
+            blocked_reason: string;
+            /** Direct */
+            direct: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "ORDINARY_QUOTATION" | "SUBPROJECT_INITIAL" | "QUOTATION_AMENDMENT";
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "REQUIRED" | "AUTHORIZED_BYPASS";
+            /** Policy Version Id */
+            policy_version_id: number | null;
         };
         /** QuotationEventOut */
         QuotationEventOut: {
@@ -9784,6 +9921,7 @@ export interface components {
              * @enum {string}
              */
             project_type: "ORDINARY" | "SUBPROJECT";
+            quotation_policy?: components["schemas"]["QuotationDecisionOut"] | null;
             /** Quote Id */
             quote_id: number;
             /**
@@ -9857,6 +9995,91 @@ export interface components {
             summary: {
                 [key: string]: number;
             };
+        };
+        /** QuotationPolicyHistory */
+        QuotationPolicyHistory: {
+            /** Actor Id */
+            actor_id: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "REQUIRED" | "AUTHORIZED_BYPASS";
+            /** Reason */
+            reason: string;
+            /** Version */
+            version: number;
+        };
+        /** QuotationPolicyInput */
+        QuotationPolicyInput: {
+            /** Departments */
+            departments?: components["schemas"]["RoutingDepartment"][];
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "REQUIRED" | "AUTHORIZED_BYPASS";
+            /** Person Ids */
+            person_ids?: number[];
+            /** Reason */
+            reason: string;
+            /** Version */
+            version: number;
+        };
+        /** QuotationPolicyOut */
+        QuotationPolicyOut: {
+            /** Candidates */
+            candidates: components["schemas"]["RoutingCandidate"][];
+            /** Configured */
+            configured: boolean;
+            /** Department Labels */
+            department_labels: components["schemas"]["RoutingOption"][];
+            /** Departments */
+            departments: components["schemas"]["RoutingDepartment"][];
+            /** History */
+            history: components["schemas"]["QuotationPolicyHistory"][];
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "ORDINARY_QUOTATION" | "SUBPROJECT_INITIAL" | "QUOTATION_AMENDMENT";
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "REQUIRED" | "AUTHORIZED_BYPASS";
+            /** Person Ids */
+            person_ids: number[];
+            /** Version */
+            version: number;
+        };
+        /** QuotationPolicyPage */
+        QuotationPolicyPage: {
+            /** Items */
+            items: components["schemas"]["QuotationPolicyOut"][];
+        };
+        /** QuotationPolicySave */
+        QuotationPolicySave: {
+            /** Departments */
+            departments?: components["schemas"]["RoutingDepartment"][];
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "REQUIRED" | "AUTHORIZED_BYPASS";
+            /** Person Ids */
+            person_ids?: number[];
+            /** Preview Token */
+            preview_token: string;
+            /** Reason */
+            reason: string;
+            /** Version */
+            version: number;
         };
         /** QuotationReview */
         QuotationReview: {
@@ -9991,6 +10214,10 @@ export interface components {
             /** Project Id */
             project_id?: number | null;
             quotation: components["schemas"]["QuotationOut"];
+            /** Quotation Policy Kind */
+            quotation_policy_kind?: ("ORDINARY_QUOTATION" | "SUBPROJECT_INITIAL" | "QUOTATION_AMENDMENT") | null;
+            /** Quotation Policy Mode */
+            quotation_policy_mode?: ("REQUIRED" | "AUTHORIZED_BYPASS") | null;
             /** Quote Id */
             quote_id?: number | null;
             /** Round */
@@ -10000,7 +10227,7 @@ export interface components {
              * @default LEGACY
              * @enum {string}
              */
-            routing_mode: "LEGACY" | "CONFIGURED";
+            routing_mode: "LEGACY" | "CONFIGURED" | "QUOTATION_POLICY";
             /** Status */
             status: string;
             /** Submitted Snapshot */
@@ -10512,12 +10739,16 @@ export interface components {
             can_reassign: boolean;
             /** Candidates */
             candidates?: components["schemas"]["RoutingCandidate"][];
+            /** Quotation Policy Kind */
+            quotation_policy_kind?: ("ORDINARY_QUOTATION" | "SUBPROJECT_INITIAL" | "QUOTATION_AMENDMENT") | null;
+            /** Quotation Policy Mode */
+            quotation_policy_mode?: ("REQUIRED" | "AUTHORIZED_BYPASS") | null;
             /**
              * Routing Mode
              * @default LEGACY
              * @enum {string}
              */
-            routing_mode: "LEGACY" | "CONFIGURED";
+            routing_mode: "LEGACY" | "CONFIGURED" | "QUOTATION_POLICY";
         };
         /** RoutingCandidate */
         RoutingCandidate: {
@@ -10703,12 +10934,26 @@ export interface components {
             id: number;
             /** Initiator Id */
             initiator_id: number;
+            /** Object Id */
+            object_id?: number | null;
+            /**
+             * Object Type
+             * @default project_initiation_request
+             * @enum {string}
+             */
+            object_type: "project_initiation_request" | "project_quote" | "quotation_amendment";
+            /** Owner Person Id */
+            owner_person_id?: number | null;
+            /** Quotation Policy Kind */
+            quotation_policy_kind?: ("ORDINARY_QUOTATION" | "SUBPROJECT_INITIAL" | "QUOTATION_AMENDMENT") | null;
+            /** Quotation Policy Mode */
+            quotation_policy_mode?: ("REQUIRED" | "AUTHORIZED_BYPASS") | null;
             /**
              * Routing Mode
              * @default LEGACY
              * @enum {string}
              */
-            routing_mode: "LEGACY" | "CONFIGURED";
+            routing_mode: "LEGACY" | "CONFIGURED" | "QUOTATION_POLICY";
             /** Title */
             title: string;
         };
@@ -11476,6 +11721,10 @@ export interface components {
             output_request_id?: number | null;
             /** Project Id */
             project_id?: number | null;
+            /** Quotation Policy Kind */
+            quotation_policy_kind?: ("ORDINARY_QUOTATION" | "SUBPROJECT_INITIAL" | "QUOTATION_AMENDMENT") | null;
+            /** Quotation Policy Mode */
+            quotation_policy_mode?: ("REQUIRED" | "AUTHORIZED_BYPASS") | null;
             /** Quote Id */
             quote_id?: number | null;
             /** Review History */
@@ -11487,7 +11736,7 @@ export interface components {
              * @default LEGACY
              * @enum {string}
              */
-            routing_mode: "LEGACY" | "CONFIGURED";
+            routing_mode: "LEGACY" | "CONFIGURED" | "QUOTATION_POLICY";
             /** Status */
             status: string;
             /** Submitted Snapshot */
@@ -11544,6 +11793,10 @@ export interface components {
             output_request_id?: number | null;
             /** Project Id */
             project_id?: number | null;
+            /** Quotation Policy Kind */
+            quotation_policy_kind?: ("ORDINARY_QUOTATION" | "SUBPROJECT_INITIAL" | "QUOTATION_AMENDMENT") | null;
+            /** Quotation Policy Mode */
+            quotation_policy_mode?: ("REQUIRED" | "AUTHORIZED_BYPASS") | null;
             /** Quote Id */
             quote_id?: number | null;
             /** Round */
@@ -11553,7 +11806,7 @@ export interface components {
              * @default LEGACY
              * @enum {string}
              */
-            routing_mode: "LEGACY" | "CONFIGURED";
+            routing_mode: "LEGACY" | "CONFIGURED" | "QUOTATION_POLICY";
             /** Status */
             status: string;
             /** Title */
@@ -22483,6 +22736,280 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["RoutingPolicyInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutingPreview"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_approval_api_quotation_policy_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuotationPolicyPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_approval_api_quotation_policy_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "ORDINARY_QUOTATION" | "SUBPROJECT_INITIAL" | "QUOTATION_AMENDMENT";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuotationPolicyOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_approval_api_save_quotation_policy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "ORDINARY_QUOTATION" | "SUBPROJECT_INITIAL" | "QUOTATION_AMENDMENT";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuotationPolicySave"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuotationPolicyOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_approval_api_preview_quotation_policy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "ORDINARY_QUOTATION" | "SUBPROJECT_INITIAL" | "QUOTATION_AMENDMENT";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuotationPolicyInput"];
             };
         };
         responses: {

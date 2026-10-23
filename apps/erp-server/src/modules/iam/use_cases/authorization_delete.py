@@ -94,25 +94,27 @@ def _target(data):
     return target
 
 
-def _configuration_stamp():
+CONFIGURATION_MODELS = (
+    RoleProfile,
+    AuthorizationBinding,
+    PermissionScope,
+    BusinessPermissionCutover,
+    IntegrationAuthorityGrant,
+    Group,
+    Permission,
+    ContentType,
+    RoleProfile.permissions.through,
+    PermissionScope.departments.through,
+    PermissionScope.people.through,
+    User.groups.through,
+    User.user_permissions.through,
+    Group.permissions.through,
+)
+
+
+def _configuration_state():
     # Raw scope rows complement display projections: each scope has its own flags,
     # validity and reason. Through rows cover both granular and legacy authority.
-    models = (
-        RoleProfile,
-        AuthorizationBinding,
-        PermissionScope,
-        BusinessPermissionCutover,
-        IntegrationAuthorityGrant,
-        Group,
-        Permission,
-        ContentType,
-        RoleProfile.permissions.through,
-        PermissionScope.departments.through,
-        PermissionScope.people.through,
-        User.groups.through,
-        User.user_permissions.through,
-        Group.permissions.through,
-    )
     master_models = (
         Organization,
         Position,
@@ -122,10 +124,12 @@ def _configuration_stamp():
         LoginGrant,
         FeishuIdentity,
     )
-    state = dict(
+    return dict(
         # Do not reuse fingerprint(): its shared serializer also loses microseconds.
         master=[list(model.objects.order_by("pk").values()) for model in master_models],
-        configuration=[list(model.objects.order_by("pk").values()) for model in models],
+        configuration=[
+            list(model.objects.order_by("pk").values()) for model in CONFIGURATION_MODELS
+        ],
         users=list(
             User.objects.order_by("pk").values(
                 "id", "is_active", "is_superuser", "auth_version", "is_integration_principal"
@@ -138,7 +142,12 @@ def _configuration_stamp():
             settings.AUTHENTICATION_BACKENDS,
         ],
     )
-    return hashlib.sha256(json.dumps(_encode(state), sort_keys=True).encode()).hexdigest()
+
+
+def _configuration_stamp():
+    return hashlib.sha256(
+        json.dumps(_encode(_configuration_state()), sort_keys=True).encode()
+    ).hexdigest()
 
 
 def _time_rows():

@@ -11,6 +11,7 @@ import { refreshTodos } from "../todos/api";
 import { amendmentApi } from "./amendmentApi";
 import { AmendmentComparison } from "./QuotationAmendmentReview";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
+import { QuotationPolicyNotice } from "../approval-routing/QuotationPolicyNotice";
 
 type Draft = Omit<Schema["QuotationAmendmentPreviewInput"], "version" | "history">;
 type Selection = { title: string; original: string; target: string };
@@ -78,6 +79,7 @@ function AmendmentForm({ context, onDenied, refreshBase, refreshing, navigate }:
     }, row => { refreshTodos(); navigate(`/quotations/${quote.project_id}/amendments/${row.id}`, { replace: true }); });
   }
   return <><Typography.Title level={3}>{quote.project_name}</Typography.Title><p className="quotation-entry-project">{quote.project_code} · 当前有效版本 {quote.version} · 单价 {quote.unit_price} CNY</p>
+    <QuotationPolicyNotice policy={caps.submission_policy} />
     {context.pending_amendment_id && <Alert type="info" showIcon title="已有待审核修改，当前有效报价保持不变。" action={<Button onClick={() => navigate(`/quotations/${quote.project_id}/amendments/${context.pending_amendment_id}`)}>查看待审修改</Button>} />}
     {!writable ? <Alert type="info" showIcon title="当前报价不可修改，仅展示有效报价。" /> : <>
       <Alert type="info" showIcon title={caps.can_apply ? "保存并生效将立即更新当前报价；原签单及票款事实保留。" : "提交修改审核后，当前报价保持不变，通过审核后生效。"} />

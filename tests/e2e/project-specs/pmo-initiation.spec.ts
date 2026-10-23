@@ -102,13 +102,13 @@ test(`PMO establishes projects without review from ${entry}`, async ({ browser }
     await page.getByRole("textbox", { name: "单价（CNY）", exact: true }).fill("1.234567");
     await expect(page.getByRole("button", { name: "保存草稿", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "保存并继续", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "确认立项及报价", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "提交立项及报价", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "提交审核", exact: true })).toHaveCount(0);
     await page.mouse.move(0, 0);
     await page.screenshot({ path: info.outputPath("pmo-child-ready.png"), fullPage: true, animations: "disabled" });
     const childResponse = page.waitForResponse(response => response.request().method() === "POST"
       && new RegExp(`^${base}subprojects/applications/\\d+/direct-initiate$`).test(new URL(response.url()).pathname));
-    await page.getByRole("button", { name: "确认立项及报价", exact: true }).click();
+    await page.getByRole("button", { name: "提交立项及报价", exact: true }).click();
     const childCompleted = await childResponse;
     expect(childCompleted.status()).toBe(200);
     const child = await childCompleted.json();
@@ -126,7 +126,8 @@ test(`PMO establishes projects without review from ${entry}`, async ({ browser }
     await page.screenshot({ path: info.outputPath("pmo-child-established.png"), fullPage: true, animations: "disabled" });
 
     await page.goto(`/projects/${parent.id}`);
-    await page.getByRole("button", { name: "发起子项目立项", exact: true }).click();
+    await page.getByRole("button", { name: "更多操作", exact: true }).click();
+    await page.getByRole("menuitem", { name: "发起子项目立项", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/applications/subprojects/new/parent/${parent.id}$`));
     await expect(page.getByRole("textbox", { name: "固定主项目", exact: true })).toBeDisabled();
     await expect(page.getByRole("combobox", { name: "项目 PM", exact: true })).toBeVisible();
@@ -138,11 +139,11 @@ test(`PMO establishes projects without review from ${entry}`, async ({ browser }
     await page.getByRole("textbox", { name: "单价（CNY）", exact: true }).fill("2.5");
     await expect(page.getByRole("button", { name: "保存草稿", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "提交审核", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "确认立项及报价", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "提交立项及报价", exact: true })).toBeVisible();
     await page.screenshot({ path: info.outputPath("pmo-fixed-parent-child-ready.png"), fullPage: true, animations: "disabled" });
     const fixedChildResponse = page.waitForResponse(response => response.request().method() === "POST"
       && new RegExp(`^${base}subprojects/applications/\\d+/direct-initiate$`).test(new URL(response.url()).pathname));
-    await page.getByRole("button", { name: "确认立项及报价", exact: true }).click();
+    await page.getByRole("button", { name: "提交立项及报价", exact: true }).click();
     const fixedChildCompleted = await fixedChildResponse;
     expect(fixedChildCompleted.status()).toBe(200);
     const fixedChild = await fixedChildCompleted.json();

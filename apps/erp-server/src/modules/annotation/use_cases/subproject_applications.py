@@ -65,6 +65,8 @@ def save_subproject_application(actor, data):
     if application:
         effective_entry = "PMO" if pmo_entry else "PM"
         saved_entry = application.details.get("initiation_entry") or "PM"
+        if saved_entry != "PMO":
+            raise PermissionDenied("旧 PM 子项目草稿仅可查看或撤回，请由 PMO 新建申请")
         if saved_entry != effective_entry and not (
             pmo_allowed and saved_entry == "PM" and effective_entry == "PMO"
         ):
@@ -186,6 +188,7 @@ def save_subproject_application(actor, data):
     application.inheritance_snapshot = preview
     application.details = {
         **application.details,
+        "quotation_policy_flow": True,
         "draft_commands": {
             **application.details.get("draft_commands", {}),
             payload["idempotency_key"]: fingerprint,

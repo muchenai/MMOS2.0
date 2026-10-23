@@ -8,7 +8,11 @@ from django.utils import timezone
 from ninja.errors import HttpError
 
 from erp_server.business import validated
-from modules.approval.services import open_business_task
+from modules.approval.services import (
+    freeze_quotation_routing,
+    open_business_task,
+    quotation_policy_decision,
+)
 from modules.audit.services import record_business_operation
 from modules.integration.services import validate_file_reference
 from modules.organization.services import lock_structure_mutation
@@ -106,6 +110,11 @@ def quote_snapshot(quote):
             )
         }
         | {"source": quote.details.get("source", {})}
+        | (
+            {"quotation_policy": quote.details["quotation_policy"]}
+            if quote.details.get("quotation_policy")
+            else {}
+        )
     )
 
 
@@ -172,7 +181,17 @@ def submit_locked(actor, project, quote, *, signing=None, key=None, request_hash
         actor, project, {"profit_file_id": quote.profit_file_id, "profit_url": quote.profit_url}
     )
     before = quote_snapshot(quote)
-    direct = can_submit_directly(actor, project)
+    policy = quotation_policy_decision(
+        actor,
+        "ORDINARY_QUOTATION",
+        project.pm_id,
+        has_bypass=can_submit_directly(actor, project),
+        for_submission=True,
+    )
+    direct = policy["direct"]
+    quote.details["quotation_policy"] = {
+        key: value for key, value in policy.items() if key != "candidates"
+    }
     if direct:
         apply_signing(actor, project, quote, signing or {})
     quote.status = "SUCCEEDED" if direct else "SUBMITTED"
@@ -185,11 +204,11 @@ def submit_locked(actor, project, quote, *, signing=None, key=None, request_hash
     quote.save()
     record_quote_event(actor, quote, "SUBMIT", before=before)
     if direct:
-        reason = "PMO提交报价自动通过"
+        reason = "独立报价免审权限及报价策略允许直接生效"
         record_quote_event(actor, quote, "APPROVE", before=before, reason=reason)
         establish_quoted_project(actor, project, quote, reason)
     else:
-        open_business_task(
+        task = open_business_task(
             approval_type="PROJECT_QUOTATION",
             object_type="project_quote",
             object_id=quote.pk,
@@ -201,6 +220,7 @@ def submit_locked(actor, project, quote, *, signing=None, key=None, request_hash
                 "customer_name": project.customer.customer_name,
             },
         )
+        freeze_quotation_routing(task, policy)
         from .delivery import _transition
 
         _transition(actor, project, "QUOTING", "报价提交，等待PMO审核", {"quote_id": quote.pk})

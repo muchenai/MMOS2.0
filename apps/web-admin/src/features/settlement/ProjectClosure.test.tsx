@@ -118,7 +118,7 @@ it("keeps authorized receipts available after a V2 project has ended", async () 
   expect(screen.getByText("项目结束")).toBeVisible();
 });
 
-it("refreshes project closure after the final quotation difference is reconciled", async () => {
+it("refreshes project closure without leaving the selected quotation difference tab", async () => {
   mount("DELIVERY_COMPLETED", "10.00", true);
   fireEvent.click(await screen.findByRole("tab", { name: "报价财务差额" }));
   fireEvent.click(await screen.findByRole("button", { name: "登记差额处理" }));
@@ -127,6 +127,8 @@ it("refreshes project closure after the final quotation difference is reconciled
   fireEvent.change(screen.getByLabelText("处理说明"), { target: { value: "票款已匹配，无剩余预收" } });
   fireEvent.click(screen.getByRole("button", { name: "保存处理凭证" }));
   expect(await screen.findByText("项目结束")).toBeVisible();
+  expect(screen.getByRole("tab", { name: "报价财务差额" })).toHaveAttribute("aria-selected", "true");
+  expect(await screen.findByRole("region", { name: "报价财务差额" })).toBeVisible();
 });
 
 it.each([

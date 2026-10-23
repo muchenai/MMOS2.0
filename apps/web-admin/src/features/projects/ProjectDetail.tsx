@@ -31,6 +31,7 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
   const { message } = App.useApp();
   const state = useResource(useCallback((signal: AbortSignal) => api.project(id, signal), [id]), { refreshOnPermissionsChanged: true });
   const [category, setCategory] = useState<{ projectId: number; title: string }>();
+  const [financeTab, setFinanceTab] = useState<{ projectId: number; key: string }>();
   const [mode, setMode] = useState<"edit" | "reassign" | "void" | null>(null);
   const [authority, setAuthority] = useState(capabilities);
   const refresh = () => { setMode(null); state.reload(); };
@@ -65,7 +66,7 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
   const activeSection = section === "signing" ? "overview" : section === "stages" ? (stageKey === "acceptance" ? "acceptances" : stageKey === "settlement" ? "finance" : stageKey === "initiation" ? "history" : "overview") : section;
   const content = activeSection === "overview" ? <ProjectDetailOverview project={project} initialCategory={category?.projectId === id ? category.title : section === "signing" ? "客户标识与签单" : undefined} onCategoryChange={title => setCategory({ projectId: id, title })} capabilities={capabilities} navigate={navigate} onDenied={state.deny} onChanged={refresh} manageAll={manageAll} />
     : activeSection === "acceptances" ? canViewAcceptance || canCreateAcceptance ? <ProjectAcceptances capabilities={capabilities} canView={canViewAcceptance} canCreate={canCreateAcceptance} projectId={id} workflowVersion={project.commercial_workflow_version} projectSource={project} navigate={navigate} onChanged={refresh} onDenied={state.deny} /> : <PageState state="forbidden" />
-    : activeSection === "finance" ? canViewFinance ? <ProjectFinance projectId={id} projectType={project.project_type} capabilities={capabilities} permissions={financePermissions} canViewQuotation={Boolean(project.signing_summary) && (!capabilities || legacy || can("annotation.view_quotation"))} canManage={can("annotation.create_settlement_invoice")} canRecord={can("annotation.create_settlement_receipt")} canAllocate={can("annotation.allocate_settlement_receipt")} onChanged={refresh} onDenied={state.deny} /> : <PageState state="forbidden" />
+    : activeSection === "finance" ? canViewFinance ? <ProjectFinance projectId={id} projectType={project.project_type} capabilities={capabilities} permissions={financePermissions} canViewQuotation={Boolean(project.signing_summary) && (!capabilities || legacy || can("annotation.view_quotation"))} canManage={can("annotation.create_settlement_invoice")} canRecord={can("annotation.create_settlement_receipt")} canAllocate={can("annotation.allocate_settlement_receipt")} initialTab={financeTab?.projectId === id ? financeTab.key : undefined} onTabChange={key => setFinanceTab({ projectId: id, key })} onChanged={refresh} onDenied={state.deny} /> : <PageState state="forbidden" />
     : project.can_view_history ? <ProjectHistoryPanel projectId={id} onDenied={state.deny} /> : <PageState state="forbidden" />;
   return <div className="project-detail-page pd-screen">
     <header className="pd-screen-bar">
@@ -79,8 +80,8 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
           ? <AcceptanceV2Editor key={`acceptance:${id}`} allowed={canCreateAcceptance} canSubmit={!capabilities || legacy || can("annotation.submit_acceptance")} triggerLabel="发起验收" triggerType="primary" projectId={id} projectSource={project} onChanged={acceptanceSaved} onDenied={state.deny} />
           : <AcceptanceEditor key={`acceptance:${id}`} allowed={canCreateAcceptance} triggerLabel="发起验收" triggerType="primary" projectId={id} projectSource={project} onChanged={acceptanceSaved} onDenied={state.deny} />)}
         <ProjectDetailMoreActions key={`${id}:${project.version}`} id={id} version={project.version}
-          canCreateChild={can("annotation.create_subproject") && Boolean(capabilities?.operations?.["annotation.assign_application_pm"] || capabilities?.person_id === project.pm_id) && project.project_type === "ORDINARY" && !project.parent && project.status !== "VOIDED"}
-          canAmend={Boolean(project.signing_summary?.quote_id && !project.signing_summary.has_newer_quote && !["CLOSED", "VOIDED", "CANCELLED", "ENDED"].includes(project.status) && can("annotation.view_quotation") && can("annotation.apply_quotation_amendment"))}
+          canCreateChild={can("annotation.create_subproject") && capabilities?.operations?.["annotation.assign_application_pm"] === true && project.project_type === "ORDINARY" && !project.parent && project.status !== "VOIDED"}
+          canAmend={Boolean(project.signing_summary?.quote_id && !project.signing_summary.has_newer_quote && !["CLOSED", "VOIDED", "CANCELLED", "ENDED"].includes(project.status) && can("annotation.view_quotation") && (can("annotation.apply_quotation_amendment") || can("annotation.request_quotation_amendment")))}
           canViewHistory={project.can_view_history} canReassign={project.can_reassign} canVoid={project.can_void}
           lifecycleActions={["OPERATING", "PAUSED"].includes(project.status) ? lifecycleActions.filter(action => action === "PAUSE" || action === "RESUME") : []}
           navigate={navigate} onMode={setMode} onChanged={refresh} onDenied={state.deny} />

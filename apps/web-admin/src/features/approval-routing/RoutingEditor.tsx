@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Button, Checkbox, Form, Input, Pagination, Select, Space, Switch } from "antd";
+import { Alert, Button, Checkbox, Form, Input, Pagination, Radio, Select, Space, Switch } from "antd";
 import { ApiError, type Schema } from "../projects/api";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 import { useMutation, useResource } from "../projects/useResource";
 import { routingApi } from "./api";
 import { CandidateTable } from "./CandidateTable";
 
-type Draft = Schema["RoutingPolicyInput"];
+type Draft = Schema["RoutingPolicyInput"] | Schema["QuotationPolicyInput"];
 type SourceKind = "person" | "department";
 
 function SourceSelect({ kind, value, labels, onKnown, onChange, onDenied }: {
@@ -79,17 +79,19 @@ function SourceSelect({ kind, value, labels, onKnown, onChange, onDenied }: {
   );
 }
 
-export function RoutingEditor({
+export function RoutingEditor<T extends Draft>({
   initial, candidates = [], selectedDepartmentLabels = [], reassignment = false,
-  previewRequest, saveRequest, onSaved, onDenied,
+  previewRequest, saveRequest, onSaved, onDenied, onReload = onSaved, onDraftChange,
 }: {
-  initial: Draft;
+  initial: T;
   candidates?: Schema["RoutingCandidate"][];
   selectedDepartmentLabels?: Schema["RoutingOption"][];
   reassignment?: boolean;
-  previewRequest: (body: Draft) => Promise<Schema["RoutingPreview"]>;
-  saveRequest: (body: Draft, token: string) => Promise<unknown>;
+  previewRequest: (body: T) => Promise<Schema["RoutingPreview"]>;
+  saveRequest: (body: T, token: string) => Promise<unknown>;
   onSaved: () => void;
+  onReload?: () => void;
+  onDraftChange?: () => void;
   onDenied: (error: Error) => void;
 }) {
   const [draft, setDraft] = useState(initial);
@@ -125,6 +127,7 @@ export function RoutingEditor({
   }, []);
 
   const update = (patch: Partial<Draft>) => {
+    onDraftChange?.();
     generation.current++;
     setDraft(current => ({ ...current, ...patch }));
     setPreview(undefined);
@@ -179,7 +182,13 @@ export function RoutingEditor({
         title="配置不会授予审批权限；多人候选中一人通过或退回即结束本轮。"
         description="提交时冻结人员和来源。候选资格以预览时为准，处理时仍校验当前身份、权限与部门；变更仅影响新提交。"
       />
-      {!reassignment && (
+      {!reassignment && "mode" in draft && (
+        <Form.Item label="审批模式">
+          <Radio.Group aria-label="审批模式" value={draft.mode} onChange={event => update({ mode: event.target.value } as Partial<Draft>)} options={[{ value: "REQUIRED", label: "必须审批" }, { value: "AUTHORIZED_BYPASS", label: "按免审权限处理" }]} />
+          <p className="group-note">必须审批：已有免审权限也需他人审核。按免审权限处理：具备独立写入及免审权限才可直接生效，否则进入审核。</p>
+        </Form.Item>
+      )}
+      {!reassignment && "enabled" in draft && (
         <Form.Item label="启用审批配置">
           <Switch
             aria-label="启用审批配置"
@@ -235,7 +244,7 @@ export function RoutingEditor({
           type="error"
           title={validation || mutation.error?.message}
           action={mutation.error instanceof ApiError && mutation.error.status === 409
-            ? <Button onClick={onSaved}>重新加载最新版本</Button>
+            ? <Button onClick={onReload}>重新加载最新版本</Button>
             : undefined}
         />
       )}
@@ -254,7 +263,7 @@ export function RoutingEditor({
           aria-label={reassignment ? "确认改派" : "发布配置"}
           type="primary"
           loading={mutation.pending}
-          disabled={!preview || mutation.pending || ((reassignment || draft.enabled) && !hasApprover)}
+          disabled={!preview || mutation.pending || ((reassignment || ("mode" in draft ? draft.mode === "REQUIRED" : draft.enabled)) && !hasApprover)}
           onClick={save}
         >
           {reassignment ? "确认改派" : "发布配置"}

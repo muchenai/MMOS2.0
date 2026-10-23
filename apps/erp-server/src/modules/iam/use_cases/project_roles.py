@@ -17,7 +17,6 @@ def initialize_project_roles():
             "annotation.view_project",
             "annotation.change_project",
             "annotation.view_quotation",
-            "annotation.change_quotation",
         ),
         "ERP Project Administrator": (
             "hr.manage_people",
@@ -30,7 +29,9 @@ def initialize_project_roles():
     if business_permissions_enabled():
         return list(roles)
     for name, permissions in roles.items():
-        group, _ = Group.objects.get_or_create(name=name)
+        group, created = Group.objects.get_or_create(name=name)
+        if not created:
+            continue
         for label in permissions:
             app, codename = label.split(".")
             group.permissions.add(

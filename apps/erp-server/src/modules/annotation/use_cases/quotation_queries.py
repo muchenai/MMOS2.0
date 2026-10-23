@@ -202,7 +202,9 @@ def can_submit_directly(actor, project, *, authorization=None):
         return scope == "all" or scope == "self" and own or scope == "all_except_self" and not own
 
     return bool(
-        allowed(authority["write"])
+        authority.get("quotation_policies", {}).get("ORDINARY_QUOTATION", {}).get("mode")
+        != "REQUIRED"
+        and allowed(authority["write"])
         and allowed(authority["scopes"].get("annotation.view_quotation", "none"))
         and allowed(authority["scopes"].get("annotation.bypass_quotation_review", "none"))
     )
@@ -225,9 +227,26 @@ def quote_capabilities(actor, project, quote=None, *, authorization=None, source
 
     write = allowed(authorization["write"])
     review = allowed(authorization["review"])
+    if quote and quote.status == "SUBMITTED":
+        from modules.approval.services import quotation_review_projection
+
+        if "quote_reviews" not in authorization:
+            authorization["quote_reviews"] = quotation_review_projection(
+                actor, "PROJECT_QUOTATION", [quote.pk], authorization=authorization
+            )
+        review = review and authorization["quote_reviews"].get(quote.pk, True)
     amendable_source = amendment_source_valid(project, quote)
+    from modules.approval.services import quotation_policy_capability
+
+    policy = quotation_policy_capability(
+        authorization.get("quotation_policies", {}),
+        "ORDINARY_QUOTATION",
+        project.pm_id,
+        has_bypass=can_submit_directly(actor, project, authorization=authorization),
+    )
 
     return dict(
+        submission_policy=policy,
         can_submit_directly=eligible
         and can_submit_directly(actor, project, authorization=authorization),
         can_create=bool(write and eligible and quote is None),
@@ -241,7 +260,9 @@ def quote_capabilities(actor, project, quote=None, *, authorization=None, source
             )
         ),
         can_apply_amendment=bool(
-            amendable_source
+            authorization.get("quotation_policies", {}).get("QUOTATION_AMENDMENT", {}).get("mode")
+            != "REQUIRED"
+            and amendable_source
             and quote
             and quote.status == "SUCCEEDED"
             and project.status not in {"CLOSED", "VOIDED", "CANCELLED", "ENDED"}
@@ -250,7 +271,13 @@ def quote_capabilities(actor, project, quote=None, *, authorization=None, source
         can_adjust_history=amendable_source
         and allowed(authorization["scopes"].get("annotation.adjust_quotation_history", "none")),
         can_edit=bool(write and eligible and quote and quote.status == "DRAFT"),
-        can_submit=bool(write and eligible and quote and quote.status == "DRAFT"),
+        can_submit=bool(
+            write
+            and eligible
+            and quote
+            and quote.status == "DRAFT"
+            and not policy["blocked_reason"]
+        ),
         can_review=bool(
             review
             and authorization["pmo"]
@@ -264,10 +291,20 @@ def quote_capabilities(actor, project, quote=None, *, authorization=None, source
 
 
 def quotation_authorization(actor):
+    from modules.approval.services import quotation_policy_projection
+
     authorization = ProjectReadAuthorization(actor)
     scopes = authorization.scopes
     return {
         "person_id": authorization.person_id,
+        "quotation_policies": quotation_policy_projection(
+            actor,
+            granular=authorization.granular,
+            kinds=("ORDINARY_QUOTATION", "QUOTATION_AMENDMENT"),
+        ),
+        "routing_subject": authorization.routing_subject,
+        "application_context": authorization.application_context,
+        "reviewer_eligible": authorization.reviewer_eligible,
         "granular": authorization.granular,
         "scopes": scopes,
         "write": scopes["annotation.change_quotation"],
@@ -318,6 +355,7 @@ def quotation_result(
         actor, project, quote, authorization=authorization, capabilities=capabilities
     ) | {
         "source_type": quote.source,
+        "quotation_policy": quote.details.get("quotation_policy"),
         "source_application_id": quote.source_application_id,
         "status": quote.status,
         "round": quote.round,
@@ -512,6 +550,11 @@ def quotations(actor, *, search="", stage=None, offset=0, limit=50):
     quotes = ProjectQuote.objects.in_bulk(
         row.latest_quote_id for row in page if row.latest_quote_id
     )
+    from modules.approval.services import quotation_review_projection
+
+    authorization["quote_reviews"] = quotation_review_projection(
+        actor, "PROJECT_QUOTATION", list(quotes), authorization=authorization
+    )
     return {
         "count": count,
         "summary": summary,
@@ -561,6 +604,10 @@ def quotation_detail(actor, quote_id, *, authorization=None):
     pointer = get_object_or_404(ProjectQuote, pk=quote_id, is_legacy=False)
     if authorization is None:
         authorization = quotation_authorization(actor)
+    elif "quotation_policies" not in authorization:
+        from modules.approval.services import quotation_policy_projection
+
+        authorization["quotation_policies"] = quotation_policy_projection(actor)
     project = quotation_project(actor, pointer.project_id, authorization=authorization)
     authorization = {
         **authorization,

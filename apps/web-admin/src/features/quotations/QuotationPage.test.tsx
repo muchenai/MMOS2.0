@@ -25,6 +25,13 @@ beforeEach(() => {
   patch.mockResolvedValue(ok(quote));
 });
 const mount = (path = "/quotations") => render(<AppProviders><QuotationPage path={path} navigate={vi.fn()} /></AppProviders>);
+it("explains mandatory review using the server policy while independent bypass is unavailable", async () => {
+  current = { ...context, capabilities: { ...caps, submission_policy: { kind: "ORDINARY_QUOTATION", mode: "REQUIRED", policy_version_id: 7, direct: false, blocked_reason: "" } } };
+  mount("/quotations/12/edit");
+  expect(await screen.findByText(/本次报价规则 · 普通项目首次报价 · 必须审批/)).toBeInTheDocument();
+  expect(screen.queryByText(/提交后报价自动通过/)).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "提交项目报价" })).toBeEnabled();
+});
 it("shows the effective child quote and permitted revision entry without first-round quote actions", async () => {
   const childQuote: Schema["QuotationOut"] = {
     ...quote, project_type: "SUBPROJECT", source_type: "SUBPROJECT", source_application_id: 44,

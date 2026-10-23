@@ -6,6 +6,7 @@ const identities = JSON.parse(readFileSync(process.env.PROJECT_E2E_FIXTURES!, "u
 const base = "/api/v1/annotation-projects/";
 const origin = `http://127.0.0.1:${process.env.PROJECT_E2E_FRONTEND_PORT}`;
 const captures = resolve(`test-results/project-${process.env.PROJECT_E2E_MODE}/acceptance-v2-ui`);
+test.use({ actionTimeout: 15_000 });
 async function session(browser: Browser, role: string) {
   const context = await browser.newContext({ storageState: identities[role].storage });
   await context.route("**/*", route => new URL(route.request().url()).hostname === "127.0.0.1" ? route.continue() : route.abort());
@@ -24,7 +25,7 @@ async function acceptanceTask(context: BrowserContext, acceptanceId: number) {
   expect(task).toBeTruthy();
   return task.id as number;
 }
-async function executingProject(admin: BrowserContext, pmo: BrowserContext, pm: BrowserContext, title: string) {
+async function executingProject(admin: BrowserContext, pmo: BrowserContext, pm: BrowserContext, reviewer: BrowserContext, title: string) {
   const customer = await write(admin, `${base}customers`, { customer_name: `${title}客户` });
   const requirement = await write(pmo, `${base}requirements`, { name: title, customer_id: customer.customer_id, business_type: "文本", pricing_method: "计件" });
   const available = await write(pmo, `${base}requirements/${requirement.id}/submit`, { version: requirement.version });
@@ -35,8 +36,10 @@ async function executingProject(admin: BrowserContext, pmo: BrowserContext, pm: 
   const trials = await (await pm.request.get(`${base}trials`)).json();
   const trial = trials.items.find((row: { project_id: number }) => row.project_id === approved.project_id);
   await write(pm, `${base}trials/${trial.trial_id}/result`, { version: trial.version, result: "SUCCESS" });
-  const quote = await write(pm, `${base}quotations`, { project_id: approved.project_id, pricing_method: "计件", unit_price: "1", submit: true, idempotency_key: `quote-${title}` });
-  await write(pmo, `${base}quotations/${quote.quote_id}/review`, { version: quote.version, decision: "APPROVE" });
+  const quote = await write(pmo, `${base}quotations`, { project_id: approved.project_id, pricing_method: "计件", unit_price: "1", submit: true, idempotency_key: `quote-${title}` });
+  expect(quote.status).toBe("SUBMITTED");
+  const confirmed = await write(reviewer, `${base}quotations/${quote.quote_id}/review`, { version: quote.version, decision: "APPROVE" });
+  expect(confirmed.status).toBe("SUCCEEDED");
   return approved.project_id as number;
 }
 
@@ -45,9 +48,10 @@ test("paused final acceptance completes delivery while existing stages continue 
   const admin = await session(browser, "permission_admin");
   const pmo = await session(browser, "pmo");
   const pm = await session(browser, "pm1");
+  const reviewer = await session(browser, "quotation_reviewer");
   try {
     const title = `V2验收合成-${Date.now()}-跨阶段交付质量与资料验收项目长名称布局验证`;
-    const id = await executingProject(admin, pmo, pm, title);
+    const id = await executingProject(admin, pmo, pm, reviewer, title);
     const priorIntent = { project_id: id, title: "待补一期", delivery_scope: "一期", amount: "100.00", idempotency_key: `acceptance-${id}` };
     const prior = await write(pm, `${base}acceptances`, priorIntent);
     const replayed = await write(pm, `${base}acceptances`, priorIntent);
@@ -68,19 +72,22 @@ test("paused final acceptance completes delivery while existing stages continue 
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.screenshot({ path: resolve(captures, "project-summary-mobile.png"), fullPage: true });
     await page.setViewportSize({ width: 1440, height: 1000 });
-    await page.getByRole("button", { name: "更多操作", exact: true }).click();
-    await page.getByRole("menuitem", { name: "项目暂停", exact: true }).click();
-    await expect(summary.getByText("已暂停", { exact: true })).toBeVisible();
+    async function executionAction(label: string, status: string, text: string) {
+      const updated = page.waitForResponse(response => response.request().method() === "GET" && new URL(response.url()).pathname === `${base}projects/${id}`);
+      const mutation = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === `${base}projects/${id}/delivery-action`);
+      await page.getByRole("button", { name: "更多操作", exact: true }).click();
+      await page.getByRole("menuitem", { name: label, exact: true }).click();
+      expect((await mutation).status()).toBe(200);
+      expect((await (await updated).json()).status).toBe(status);
+      await expect(summary.getByText(text, { exact: true }).first()).toBeVisible();
+    }
+    await executionAction("项目暂停", "PAUSED", "已暂停");
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await page.getByRole("button", { name: "更多操作", exact: true }).click();
-    await page.getByRole("menuitem", { name: "项目恢复", exact: true }).click();
-    await expect(summary.getByText("进行中", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "更多操作", exact: true }).click();
-    await page.getByRole("menuitem", { name: "项目暂停", exact: true }).click();
-    await expect(summary.getByText("已暂停", { exact: true })).toBeVisible();
+    await executionAction("项目恢复", "OPERATING", "进行中");
+    await executionAction("项目暂停", "PAUSED", "已暂停");
     await page.getByRole("button", { name: "更多操作", exact: true }).click();
     await expect(page.getByRole("menuitem", { name: "项目恢复", exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "更多操作", exact: true }).click();
+    await page.keyboard.press("Escape");
     const history = await (await pm.request.get(`${base}projects/${id}/history`)).json();
     expect(history.statuses.some((row: { reason: string }) => row.reason === "项目暂停")).toBe(true);
     expect(history.statuses.some((row: { reason: string }) => row.reason === "项目恢复")).toBe(true);
@@ -204,5 +211,5 @@ test("paused final acceptance completes delivery while existing stages continue 
     await financePage.getByRole("dialog").getByRole("button", { name: /^确\s*定$/ }).click();
     expect((await zeroResponse).status()).toBe(200);
     await expect(financePage.getByText("无需开票", { exact: true })).toBeVisible();
-  } finally { await Promise.all([admin.close(), pmo.close(), pm.close()]); }
+  } finally { await Promise.all([admin.close(), pmo.close(), pm.close(), reviewer.close()]); }
 });

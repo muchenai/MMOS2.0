@@ -105,6 +105,7 @@ V1_ADDITIONS = {
         "handled_at",
         "routing_version",
         "assignment_version",
+        "quotation_policy_version",
     },
     "Customer": {"project_prefix", "requires_quotation_signing"},
     "Project": {
@@ -373,6 +374,39 @@ def test_trial_result_revision_has_structured_ownership_contract():
         "recorded_by",
         "recorded_at",
     } <= {field.name for field in model._meta.fields}
+
+
+def test_quotation_policy_version_is_an_independent_additive_task_reference():
+    from importlib import import_module
+
+    from django.db import migrations, models
+
+    model = apps.get_model("approval", "ApprovalTask")
+    field = model._meta.get_field("quotation_policy_version")
+    assert isinstance(field, models.ForeignKey)
+    assert field.null and field.blank
+    assert field.remote_field.model._meta.label_lower == "approval.quotationapprovalpolicyversion"
+    assert field.remote_field.on_delete is models.PROTECT
+    assert model().quotation_policy_version_id is None
+    assert model().routing_version_id is None
+    migration = import_module(
+        "modules.approval.migrations.0006_quotationapprovalpolicy_and_more"
+    ).Migration
+    additions = {
+        operation.name: operation.field
+        for operation in migration.operations
+        if isinstance(operation, migrations.AddField) and operation.model_name == "approvaltask"
+    }
+    assert additions.keys() == {"quotation_policy_version"}
+    runtime = ModelState.from_model(model).fields
+    assert (
+        MigrationWriter.serialize({name: runtime[name] for name in additions})[0]
+        == (MigrationWriter.serialize(additions)[0])
+    )
+    assert not any(
+        isinstance(operation, migrations.DeleteModel | migrations.RemoveField)
+        for operation in migration.operations
+    )
 
 
 def test_historical_migrations_are_unchanged():

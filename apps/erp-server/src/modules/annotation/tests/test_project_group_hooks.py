@@ -4,7 +4,7 @@ from uuid import uuid4
 
 import pytest
 from django.db import transaction
-from tests.granular_helpers import grant_operation
+from tests.granular_helpers import attach_company_fixture, create_ready_actor, grant_operation
 
 from modules.annotation import services as annotation
 from modules.annotation.models import (
@@ -14,20 +14,40 @@ from modules.annotation.models import (
     ProjectRequirement,
 )
 from modules.integration import services
-from modules.integration.models import ProjectGroupRequest
+from modules.integration.models import FeishuPersonMapping, ProjectGroupRequest
 from modules.integration.tests import test_project_groups as group_tests
 
-group_fixture = group_tests.group_fixture
+base_group_fixture = group_tests.group_fixture
 subproject_fixture = group_tests.subproject_fixture
 review_fixture = group_tests.review_fixture
 
 pytestmark = pytest.mark.django_db
 
 
+@pytest.fixture
+def group_fixture(base_group_fixture, settings):
+    f = base_group_fixture
+    f.ordinary_creator, f.ordinary_person = create_ready_actor(settings, suffix="ordinary-group")
+    attach_company_fixture(f.ordinary_person)
+    f.ordinary_person.employment_status = "EMPLOYED"
+    f.ordinary_person.save(update_fields=["employment_status"])
+    FeishuPersonMapping.objects.create(
+        app_id=f.sync.app_id,
+        tenant=f.sync.tenant,
+        person=f.ordinary_person,
+        open_id=f"ou_{f.ordinary_person.pk}",
+        employee_no_snapshot=f.ordinary_person.employee_no,
+    )
+    f.member_statuses[f"ou_{f.ordinary_person.pk}"] = {"is_frozen": False, "is_resigned": False}
+    for code in ("view_project", "view_application", "submit_application"):
+        grant_operation(f.ordinary_person, "annotation." + code, "self")
+    return f
+
+
 def ordinary(f):
     for code in ("claim_requirement", "view_available_requirements", "edit_application"):
         grant_operation(
-            f.person,
+            f.ordinary_person,
             "annotation." + code,
             "all" if code == "view_available_requirements" else "self",
         )
@@ -40,9 +60,13 @@ def ordinary(f):
         resource_start_date="2026-10-01",
     )
     claimed = annotation.claim_requirement(
-        f.creator, requirement.pk, {"version": requirement.version, "idempotency_key": "ordinary"}
+        f.ordinary_creator,
+        requirement.pk,
+        {"version": requirement.version, "idempotency_key": "ordinary"},
     )
-    return annotation.submit_application(f.creator, claimed["id"], {"version": claimed["version"]})
+    return annotation.submit_application(
+        f.ordinary_creator, claimed["id"], {"version": claimed["version"]}
+    )
 
 
 def test_ordinary_manual_review_creates_trial_and_single_group_event(group_fixture):
@@ -167,18 +191,18 @@ def test_historical_direct_ordinary_does_not_trigger_group(group_fixture):
     historical = ProjectInitiationRequest.objects.get(pk=submitted["id"])
     historical.details.pop("initiation_entry")
     historical.save(update_fields=["details"])
-    f.creator.is_superuser = True
-    f.creator.save()
+    f.ordinary_creator.is_superuser = True
+    f.ordinary_creator.save()
     from django.contrib.auth.models import Group
 
     from modules.iam.models import ProjectAuthorizationPolicy, RoleProfile
 
     role = RoleProfile.objects.create(group=Group.objects.create(name="direct-policy"))
     ProjectAuthorizationPolicy.objects.update_or_create(
-        pk=1, defaults={"department_id": f.person.organization_id, "role": role}
+        pk=1, defaults={"department_id": f.ordinary_person.organization_id, "role": role}
     )
     approved = annotation.direct_initiate_application(
-        f.creator, submitted["id"], {"version": submitted["version"]}
+        f.ordinary_creator, submitted["id"], {"version": submitted["version"]}
     )
     assert approved["status"] == "APPROVED"
     assert services.recover_project_group_deliveries() == 0
