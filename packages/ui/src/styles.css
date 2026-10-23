@@ -65,6 +65,14 @@ body {
   height: 34px;
   flex: none;
 }
+.erp-brand-wordmark {
+  display: block;
+  width: 100%;
+  max-width: 192px;
+  height: auto;
+  aspect-ratio: 756 / 241;
+  object-fit: contain;
+}
 .ant-layout-sider-collapsed .erp-brand {
   justify-content: center;
   padding-inline: 0;
