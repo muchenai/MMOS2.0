@@ -44,7 +44,7 @@ export function FinanceEditor({ kind, receipt, allowed = true, canAllocate = fal
           <Form.Item name="amount" label={isReceipt ? "收款金额（CNY）" : "发票金额（CNY）"} rules={moneyRules}><Input inputMode="decimal" /></Form.Item>
           <Form.Item name="evidence_url" label="凭证链接" rules={[{ required: true, whitespace: true }, { type: "url" }]}><Input maxLength={2000} /></Form.Item></>}
         {receipt && <Typography.Paragraph>可分配预收款：CNY {receipt.unallocated_amount}</Typography.Paragraph>}
-        <Typography.Paragraph>{isReceipt ? showAllocations ? "可暂不分配，保存为预收款；每笔核销填写本次金额。" : "保存为未分配预收款。" : "可在客户验收前开票；同一张发票可分配至本项目多个批次。请逐行填写到期日。"}</Typography.Paragraph>
+        <Typography.Paragraph>{isReceipt ? showAllocations ? "可暂不分配，保存为预收款；每笔核销填写本次金额。" : "保存为未分配预收款。" : "验收组请从「开票事项」登记整组发票；本入口用于原有单项目批次，请逐行填写到期日。"}</Typography.Paragraph>
         {showAllocations && <Form.List name="allocations" rules={[{ validator: async (_, rows) => { if ((!isReceipt || receipt) && !rows?.length) throw new Error("请至少添加一条分配"); } }]}>{(fields, { add, remove }, { errors }) => <>
           {fields.map((field) => <div key={field.key} style={{ border: "1px solid var(--mmos-border)", borderRadius: "var(--mmos-radius-control)", padding: 12, marginBottom: 12 }}>
             <Form.Item name={[field.name, isReceipt ? "receivable_id" : "batch_id"]} label={isReceipt ? "应收款" : "验收批次"} rules={[{ required: true }]}>{projectId ? <SourceSelect onDenied={onDenied} key={projectId} projectId={projectId} receipt={isReceipt} /> : <Input disabled placeholder="先选择项目" />}</Form.Item>

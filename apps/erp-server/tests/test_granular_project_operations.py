@@ -405,7 +405,13 @@ def test_project_editor_cannot_read_trial_without_trial_view(ctx):
     assert services.project_detail(ctx.actor, ctx.project.pk)["can_view_trial"] is True
 
 
-def test_trial_failure_requires_both_result_and_review_permissions(ctx):
+@pytest.mark.parametrize(
+    ("flow_revision", "expected"),
+    [(1, ("FAILED", "ENDED")), (7, ("RETROSPECTIVE", "RETROSPECTIVE"))],
+)
+def test_trial_failure_requires_both_result_and_review_permissions(ctx, flow_revision, expected):
+    ctx.project.flow_revision = flow_revision
+    ctx.project.save(update_fields=["flow_revision"])
     grant(ctx, "view_project", "view_trial", "record_trial_result")
     detail = services.trial_detail(ctx.actor, ctx.project.pk)
     assert detail["can_record_result"] is True
@@ -425,7 +431,7 @@ def test_trial_failure_requires_both_result_and_review_permissions(ctx):
     assert services.trial_detail(ctx.actor, ctx.project.pk)["can_record_failure"] is True
     assert services.trials(ctx.actor)["items"][0]["can_record_failure"] is True
     result = services.record_trial_result(ctx.actor, ctx.trial.pk, payload)
-    assert (result["status"], result["project_status"]) == ("FAILED", "ENDED")
+    assert (result["status"], result["project_status"]) == expected
 
 
 def test_correcting_to_failure_requires_review_permission_and_closes_project(ctx):

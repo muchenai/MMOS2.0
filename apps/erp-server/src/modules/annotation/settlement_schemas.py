@@ -48,6 +48,16 @@ class SettlementInvoiceCreate(StrictSchema):
     allocations: list[SettlementInvoiceLine] = Field(min_length=1, max_length=100)
 
 
+class SettlementGroupInvoiceCreate(StrictSchema):
+    group_id: PositiveId
+    invoice_no: SettlementText
+    issued_on: date
+    amount: SettlementMoney
+    evidence_url: SettlementEvidence
+    idempotency_key: SettlementText
+    allocations: list[SettlementInvoiceLine] = Field(min_length=1, max_length=100)
+
+
 class SettlementReceiptCreate(StrictSchema):
     project_id: PositiveId
     received_on: date
@@ -70,6 +80,8 @@ class SettlementReverse(StrictSchema):
 
 
 class SettlementInvoiceLineOut(Schema):
+    project_id: int | None = None
+    project_name: str | None = None
     id: int
     batch_id: int
     batch_title: str
@@ -106,6 +118,8 @@ class SettlementDocumentOut(Schema):
 
 
 class SettlementInvoiceOut(SettlementDocumentOut):
+    project_id: int | None
+    group_id: int | None = None
     invoice_no: str
     issued_on: date
     allocations: list[SettlementInvoiceLineOut]

@@ -59,6 +59,10 @@ class QuotationSubmit(QuotationSigningInput):
     idempotency_key: NonEmpty = Field(max_length=128)
 
 
+class QuotationSigningConfirm(QuotationSubmit):
+    pass
+
+
 class QuotationReview(QuotationSigningInput):
     version: PositiveId
     decision: Literal["APPROVE", "RETURN"]
@@ -66,6 +70,7 @@ class QuotationReview(QuotationSigningInput):
 
 
 class QuotationCapabilities(Schema):
+    can_confirm_signing: bool = False
     submission_policy: QuotationDecisionOut | None = None
     can_submit_directly: bool = False
     can_request_amendment: bool = False
@@ -113,6 +118,7 @@ class QuotationHistoryOut(Schema):
 
 
 class QuotationListItem(Schema):
+    flow_revision: int = 1
     project_type: Literal["ORDINARY", "SUBPROJECT"]
     project_id: int
     project_code: str
@@ -179,6 +185,7 @@ class QuotationOut(QuotationListItem):
 
 
 class QuotationContext(Schema):
+    flow_revision: int = 1
     requires_signing_confirmation: bool = False
     project_id: int
     commercial_workflow_version: int

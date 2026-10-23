@@ -270,6 +270,355 @@
         "title": "AcceptanceEventOut",
         "type": "object"
       },
+      "AcceptanceGroupApprove": {
+        "additionalProperties": false,
+        "properties": {
+          "idempotency_key": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AcceptanceGroupItem"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "idempotency_key"
+        ],
+        "title": "AcceptanceGroupApprove",
+        "type": "object"
+      },
+      "AcceptanceGroupAttemptOut": {
+        "properties": {
+          "attempted_at": {
+            "format": "date-time",
+            "title": "Attempted At",
+            "type": "string"
+          },
+          "error_code": {
+            "title": "Error Code",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "error_code",
+          "attempted_at"
+        ],
+        "title": "AcceptanceGroupAttemptOut",
+        "type": "object"
+      },
+      "AcceptanceGroupItem": {
+        "additionalProperties": false,
+        "properties": {
+          "acceptance_id": {
+            "exclusiveMinimum": 0,
+            "title": "Acceptance Id",
+            "type": "integer"
+          },
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "acceptance_id",
+          "version"
+        ],
+        "title": "AcceptanceGroupItem",
+        "type": "object"
+      },
+      "AcceptanceGroupMemberOut": {
+        "properties": {
+          "acceptance_file_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acceptance File Id"
+          },
+          "acceptance_no": {
+            "title": "Acceptance No",
+            "type": "string"
+          },
+          "acceptance_url": {
+            "default": "",
+            "title": "Acceptance Url",
+            "type": "string"
+          },
+          "amount": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Amount",
+            "type": "string"
+          },
+          "batch_id": {
+            "title": "Batch Id",
+            "type": "integer"
+          },
+          "current_target_amount": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Target Amount"
+          },
+          "customer_name": {
+            "title": "Customer Name",
+            "type": "string"
+          },
+          "evidence_file_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence File Id"
+          },
+          "is_final": {
+            "title": "Is Final",
+            "type": "boolean"
+          },
+          "material_url": {
+            "default": "",
+            "title": "Material Url",
+            "type": "string"
+          },
+          "period_end": {
+            "format": "date",
+            "title": "Period End",
+            "type": "string"
+          },
+          "period_start": {
+            "format": "date",
+            "title": "Period Start",
+            "type": "string"
+          },
+          "project_code": {
+            "title": "Project Code",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          },
+          "quantity_description": {
+            "default": "",
+            "title": "Quantity Description",
+            "type": "string"
+          },
+          "remarks": {
+            "default": "",
+            "title": "Remarks",
+            "type": "string"
+          },
+          "source_event_id": {
+            "title": "Source Event Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "batch_id",
+          "project_id",
+          "project_code",
+          "project_name",
+          "customer_name",
+          "acceptance_no",
+          "amount",
+          "is_final",
+          "period_start",
+          "period_end",
+          "evidence_file_id",
+          "source_event_id"
+        ],
+        "title": "AcceptanceGroupMemberOut",
+        "type": "object"
+      },
+      "AcceptanceGroupOut": {
+        "properties": {
+          "approved_at": {
+            "format": "date-time",
+            "title": "Approved At",
+            "type": "string"
+          },
+          "approved_by_id": {
+            "title": "Approved By Id",
+            "type": "integer"
+          },
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "can_complete_zero": {
+            "default": false,
+            "title": "Can Complete Zero",
+            "type": "boolean"
+          },
+          "can_create_invoice": {
+            "default": false,
+            "title": "Can Create Invoice",
+            "type": "boolean"
+          },
+          "can_retry": {
+            "title": "Can Retry",
+            "type": "boolean"
+          },
+          "current_target_amount": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Target Amount"
+          },
+          "customer_id": {
+            "title": "Customer Id",
+            "type": "integer"
+          },
+          "customer_name": {
+            "title": "Customer Name",
+            "type": "string"
+          },
+          "error_code": {
+            "title": "Error Code",
+            "type": "string"
+          },
+          "finance_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finance Status"
+          },
+          "handoff_status": {
+            "title": "Handoff Status",
+            "type": "string"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/AcceptanceGroupAttemptOut"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/AcceptanceGroupMemberOut"
+            },
+            "title": "Members",
+            "type": "array"
+          },
+          "total_amount": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Total Amount",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "customer_id",
+          "customer_name",
+          "total_amount",
+          "approved_by_id",
+          "approved_at",
+          "handoff_status",
+          "error_code",
+          "attempts",
+          "can_retry",
+          "members",
+          "history"
+        ],
+        "title": "AcceptanceGroupOut",
+        "type": "object"
+      },
+      "AcceptanceGroupPage": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AcceptanceGroupOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "items"
+        ],
+        "title": "AcceptanceGroupPage",
+        "type": "object"
+      },
+      "AcceptanceGroupRetry": {
+        "additionalProperties": false,
+        "properties": {
+          "idempotency_key": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "idempotency_key"
+        ],
+        "title": "AcceptanceGroupRetry",
+        "type": "object"
+      },
       "AcceptanceOut": {
         "properties": {
           "acceptance_file_id": {
@@ -312,6 +661,17 @@
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Amount",
             "type": "string"
+          },
+          "approval_group_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Group Id"
           },
           "approved_at": {
             "anyOf": [
@@ -450,6 +810,11 @@
           "evidence_url": {
             "title": "Evidence Url",
             "type": "string"
+          },
+          "flow_revision": {
+            "default": 1,
+            "title": "Flow Revision",
+            "type": "integer"
           },
           "invoice_status": {
             "default": "NOT_APPLICABLE",
@@ -6740,6 +7105,17 @@
             "title": "Amount",
             "type": "string"
           },
+          "approval_group_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Group Id"
+          },
           "approved_at": {
             "anyOf": [
               {
@@ -6877,6 +7253,11 @@
           "evidence_url": {
             "title": "Evidence Url",
             "type": "string"
+          },
+          "flow_revision": {
+            "default": 1,
+            "title": "Flow Revision",
+            "type": "integer"
           },
           "invoice_status": {
             "title": "Invoice Status",
@@ -7319,9 +7700,19 @@
             "title": "Can Manage Settlement",
             "type": "boolean"
           },
+          "can_pmo_ordinary_initiate": {
+            "default": false,
+            "title": "Can Pmo Ordinary Initiate",
+            "type": "boolean"
+          },
           "can_record_receipt": {
             "default": false,
             "title": "Can Record Receipt",
+            "type": "boolean"
+          },
+          "can_view_own_project_notifications": {
+            "default": false,
+            "title": "Can View Own Project Notifications",
             "type": "boolean"
           },
           "can_view_projects": {
@@ -7332,6 +7723,11 @@
             "default": false,
             "title": "Can View Settlement",
             "type": "boolean"
+          },
+          "flow_revision": {
+            "default": 1,
+            "title": "Flow Revision",
+            "type": "integer"
           },
           "manage_all_projects": {
             "title": "Manage All Projects",
@@ -8264,7 +8660,10 @@
               "CLOSE",
               "PAUSE",
               "RESUME",
-              "UPDATE_PLAN"
+              "UPDATE_PLAN",
+              "STAGE_DELIVER",
+              "FINAL_DELIVER",
+              "CONFIRM_OPERATING"
             ],
             "title": "Action",
             "type": "string"
@@ -8279,6 +8678,12 @@
             "default": "",
             "maxLength": 2000,
             "title": "Customer Confirmation Url",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Idempotency Key",
             "type": "string"
           },
           "internal_approval_url": {
@@ -9610,6 +10015,11 @@
               }
             ],
             "title": "Entry Source"
+          },
+          "flow_revision": {
+            "default": 1,
+            "title": "Flow Revision",
+            "type": "integer"
           },
           "id": {
             "title": "Id",
@@ -14698,6 +15108,77 @@
         "title": "ProjectHistory",
         "type": "object"
       },
+      "ProjectMaintenanceEventOut": {
+        "properties": {
+          "actor_name": {
+            "title": "Actor Name",
+            "type": "string"
+          },
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "can_retry": {
+            "title": "Can Retry",
+            "type": "boolean"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "error_code": {
+            "title": "Error Code",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "payload": {
+            "additionalProperties": true,
+            "title": "Payload",
+            "type": "object"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "error_code",
+          "attempts",
+          "created_at",
+          "actor_name",
+          "payload",
+          "can_retry"
+        ],
+        "title": "ProjectMaintenanceEventOut",
+        "type": "object"
+      },
+      "ProjectMaintenanceHistory": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectMaintenanceEventOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "ProjectMaintenanceHistory",
+        "type": "object"
+      },
       "ProjectNoticeList": {
         "properties": {
           "count": {
@@ -14914,6 +15395,23 @@
             "default": "",
             "title": "Execution Plan",
             "type": "string"
+          },
+          "first_started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Started At"
+          },
+          "flow_revision": {
+            "default": 1,
+            "title": "Flow Revision",
+            "type": "integer"
           },
           "invoice_status": {
             "default": "HIDDEN",
@@ -15749,6 +16247,78 @@
         "title": "ProjectStageHistory",
         "type": "object"
       },
+      "ProjectStartupOut": {
+        "properties": {
+          "can_retry": {
+            "default": false,
+            "title": "Can Retry",
+            "type": "boolean"
+          },
+          "can_submit": {
+            "title": "Can Submit",
+            "type": "boolean"
+          },
+          "first_started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Started At"
+          },
+          "flow_revision": {
+            "title": "Flow Revision",
+            "type": "integer"
+          },
+          "links": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/StartupLinkOut"
+            },
+            "title": "Links",
+            "type": "object"
+          },
+          "missing_conditions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Conditions",
+            "type": "array"
+          },
+          "progression_status": {
+            "title": "Progression Status",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "project_status": {
+            "title": "Project Status",
+            "type": "string"
+          },
+          "project_version": {
+            "title": "Project Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "project_id",
+          "project_version",
+          "flow_revision",
+          "project_status",
+          "first_started_at",
+          "links",
+          "missing_conditions",
+          "progression_status",
+          "can_submit"
+        ],
+        "title": "ProjectStartupOut",
+        "type": "object"
+      },
       "ProjectStatus": {
         "enum": [
           "WAITING_TRIAL",
@@ -15760,9 +16330,12 @@
           "WAITING_QUOTE",
           "QUOTING",
           "ESTABLISHED",
+          "WAITING_START",
           "OPERATING",
           "PAUSED",
           "DELIVERY_COMPLETED",
+          "STAGE_DELIVERED",
+          "FINAL_DELIVERED",
           "ACCEPTING",
           "SETTLING",
           "CLOSED",
@@ -15978,6 +16551,89 @@
           "version"
         ],
         "title": "ProjectUpdate",
+        "type": "object"
+      },
+      "ProjectWorkItemOut": {
+        "properties": {
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "target_url": {
+            "title": "Target Url",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "project_name",
+          "kind",
+          "title",
+          "status",
+          "created_at",
+          "completed_at",
+          "target_url"
+        ],
+        "title": "ProjectWorkItemOut",
+        "type": "object"
+      },
+      "ProjectWorkItemPage": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectWorkItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "items"
+        ],
+        "title": "ProjectWorkItemPage",
         "type": "object"
       },
       "QuotationAdjustmentOut": {
@@ -17050,6 +17706,11 @@
             "title": "Can Apply Amendment",
             "type": "boolean"
           },
+          "can_confirm_signing": {
+            "default": false,
+            "title": "Can Confirm Signing",
+            "type": "boolean"
+          },
           "can_create": {
             "title": "Can Create",
             "type": "boolean"
@@ -17117,6 +17778,11 @@
           "eligible": {
             "title": "Eligible",
             "type": "boolean"
+          },
+          "flow_revision": {
+            "default": 1,
+            "title": "Flow Revision",
+            "type": "integer"
           },
           "history": {
             "items": {
@@ -17700,6 +18366,11 @@
             "title": "Customer Name",
             "type": "string"
           },
+          "flow_revision": {
+            "default": 1,
+            "title": "Flow Revision",
+            "type": "integer"
+          },
           "pm_name": {
             "title": "Pm Name",
             "type": "string"
@@ -17841,6 +18512,11 @@
             },
             "title": "Events",
             "type": "array"
+          },
+          "flow_revision": {
+            "default": 1,
+            "title": "Flow Revision",
+            "type": "integer"
           },
           "history": {
             "items": {
@@ -18471,6 +19147,91 @@
           "decision"
         ],
         "title": "QuotationReview",
+        "type": "object"
+      },
+      "QuotationSigningConfirm": {
+        "additionalProperties": false,
+        "properties": {
+          "aidp_project_id": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aidp Project Id"
+          },
+          "aidp_subproject_id": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aidp Subproject Id"
+          },
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "signing_confirmation_result": {
+            "anyOf": [
+              {
+                "enum": [
+                  "CONFIRMED",
+                  "NOT_CONFIRMED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing Confirmation Result"
+          },
+          "signing_confirmed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing Confirmed At"
+          },
+          "signing_file_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing File Id"
+          },
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "idempotency_key"
+        ],
+        "title": "QuotationSigningConfirm",
         "type": "object"
       },
       "QuotationSource": {
@@ -19625,6 +20386,11 @@
             "title": "Can Edit",
             "type": "boolean"
           },
+          "can_relist": {
+            "default": false,
+            "title": "Can Relist",
+            "type": "boolean"
+          },
           "can_submit": {
             "default": false,
             "title": "Can Submit",
@@ -19697,6 +20463,11 @@
               }
             ],
             "title": "Expires At"
+          },
+          "flow_revision": {
+            "default": 1,
+            "title": "Flow Revision",
+            "type": "integer"
           },
           "headcount": {
             "anyOf": [
@@ -19893,8 +20664,8 @@
         "additionalProperties": false,
         "properties": {
           "reason": {
+            "default": "",
             "maxLength": 1000,
-            "minLength": 1,
             "title": "Reason",
             "type": "string"
           },
@@ -19905,8 +20676,7 @@
           }
         },
         "required": [
-          "version",
-          "reason"
+          "version"
         ],
         "title": "RequirementUnpublish",
         "type": "object"
@@ -21175,6 +21945,71 @@
         "title": "SettlementAllocationOptions",
         "type": "object"
       },
+      "SettlementGroupInvoiceCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "allocations": {
+            "items": {
+              "$ref": "#/components/schemas/SettlementInvoiceLine"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Allocations",
+            "type": "array"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "title": "Amount"
+          },
+          "evidence_url": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Evidence Url",
+            "type": "string"
+          },
+          "group_id": {
+            "exclusiveMinimum": 0,
+            "title": "Group Id",
+            "type": "integer"
+          },
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "invoice_no": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Invoice No",
+            "type": "string"
+          },
+          "issued_on": {
+            "format": "date",
+            "title": "Issued On",
+            "type": "string"
+          }
+        },
+        "required": [
+          "group_id",
+          "invoice_no",
+          "issued_on",
+          "amount",
+          "evidence_url",
+          "idempotency_key",
+          "allocations"
+        ],
+        "title": "SettlementGroupInvoiceCreate",
+        "type": "object"
+      },
       "SettlementInvoiceCreate": {
         "additionalProperties": false,
         "properties": {
@@ -21297,6 +22132,28 @@
             "title": "Id",
             "type": "integer"
           },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "project_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Name"
+          },
           "receivable_id": {
             "title": "Receivable Id",
             "type": "integer"
@@ -21388,6 +22245,17 @@
             "title": "Evidence Url",
             "type": "string"
           },
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -21402,8 +22270,15 @@
             "type": "string"
           },
           "project_id": {
-            "title": "Project Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
           },
           "project_name": {
             "title": "Project Name",
@@ -21864,6 +22739,68 @@
         "title": "SettlementReverse",
         "type": "object"
       },
+      "StartupLinkInput": {
+        "additionalProperties": false,
+        "properties": {
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "MANAGEMENT",
+              "OUTPUT"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "url": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Url",
+            "type": "string"
+          },
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "url",
+          "version",
+          "idempotency_key"
+        ],
+        "title": "StartupLinkInput",
+        "type": "object"
+      },
+      "StartupLinkOut": {
+        "properties": {
+          "submitted_at": {
+            "format": "date-time",
+            "title": "Submitted At",
+            "type": "string"
+          },
+          "submitted_by_id": {
+            "title": "Submitted By Id",
+            "type": "integer"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "submitted_by_id",
+          "submitted_at"
+        ],
+        "title": "StartupLinkOut",
+        "type": "object"
+      },
       "StatusEntry": {
         "properties": {
           "changed_at": {
@@ -22094,6 +23031,11 @@
               }
             ],
             "title": "Default Pm Id"
+          },
+          "flow_revision": {
+            "default": 1,
+            "title": "Flow Revision",
+            "type": "integer"
           },
           "inheritance_token": {
             "title": "Inheritance Token",
@@ -23459,6 +24401,18 @@
             "title": "Failure Reason",
             "type": "string"
           },
+          "idempotency_key": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency Key"
+          },
           "improvement_actions": {
             "default": "",
             "maxLength": 4000,
@@ -23482,6 +24436,18 @@
             "minLength": 1,
             "title": "Reason",
             "type": "string"
+          },
+          "responsibility": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Responsibility"
           },
           "result": {
             "enum": [
@@ -23530,6 +24496,11 @@
             "title": "Failure Reason",
             "type": "string"
           },
+          "flow_revision": {
+            "default": 1,
+            "title": "Flow Revision",
+            "type": "integer"
+          },
           "material_url": {
             "title": "Material Url",
             "type": "string"
@@ -23548,6 +24519,11 @@
           },
           "project_status": {
             "title": "Project Status",
+            "type": "string"
+          },
+          "responsibility": {
+            "default": "",
+            "title": "Responsibility",
             "type": "string"
           },
           "result": {
@@ -23648,6 +24624,11 @@
             "title": "Can Request Secondment",
             "type": "boolean"
           },
+          "can_retry_work": {
+            "default": false,
+            "title": "Can Retry Work",
+            "type": "boolean"
+          },
           "can_start_retrospective": {
             "title": "Can Start Retrospective",
             "type": "boolean"
@@ -23668,6 +24649,11 @@
             ],
             "title": "First Result At"
           },
+          "flow_revision": {
+            "default": 1,
+            "title": "Flow Revision",
+            "type": "integer"
+          },
           "improvement_actions": {
             "title": "Improvement Actions",
             "type": "string"
@@ -23686,6 +24672,11 @@
           },
           "project_status": {
             "title": "Project Status",
+            "type": "string"
+          },
+          "responsibility": {
+            "default": "",
+            "title": "Responsibility",
             "type": "string"
           },
           "result": {
@@ -23738,6 +24729,11 @@
           "version": {
             "title": "Version",
             "type": "integer"
+          },
+          "work_update_status": {
+            "default": "COMPLETE",
+            "title": "Work Update Status",
+            "type": "string"
           }
         },
         "required": [
@@ -23903,6 +24899,18 @@
             "title": "Failure Reason",
             "type": "string"
           },
+          "idempotency_key": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency Key"
+          },
           "improvement_actions": {
             "default": "",
             "maxLength": 4000,
@@ -23920,6 +24928,18 @@
             "maxLength": 2000,
             "title": "Material Url",
             "type": "string"
+          },
+          "responsibility": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Responsibility"
           },
           "result": {
             "enum": [
@@ -23988,6 +25008,11 @@
             "title": "Recorded By Name",
             "type": "string"
           },
+          "responsibility": {
+            "default": "",
+            "title": "Responsibility",
+            "type": "string"
+          },
           "result": {
             "title": "Result",
             "type": "string"
@@ -24016,22 +25041,64 @@
         "additionalProperties": false,
         "properties": {
           "failure_reason": {
-            "maxLength": 1000,
-            "minLength": 1,
-            "title": "Failure Reason",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Reason"
+          },
+          "idempotency_key": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency Key"
           },
           "material_url": {
-            "default": "",
-            "maxLength": 2000,
-            "title": "Material Url",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Material Url"
+          },
+          "responsibility": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Responsibility"
           },
           "retrospective_content": {
-            "maxLength": 9000,
-            "minLength": 1,
-            "title": "Retrospective Content",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 9000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retrospective Content"
           },
           "version": {
             "exclusiveMinimum": 0,
@@ -24040,9 +25107,7 @@
           }
         },
         "required": [
-          "version",
-          "failure_reason",
-          "retrospective_content"
+          "version"
         ],
         "title": "TrialRetrospectiveComplete",
         "type": "object"
@@ -24313,6 +25378,540 @@
         "summary": "Api Root",
         "tags": [
           "system"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/acceptance-groups": {
+      "get": {
+        "operationId": "modules_annotation_acceptance_api_acceptance_group_list",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptanceGroupPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Acceptance Group List",
+        "tags": [
+          "annotation-projects",
+          "annotation-acceptances"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/acceptance-groups/approve": {
+      "post": {
+        "operationId": "modules_annotation_acceptance_api_acceptance_group_approve",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptanceGroupApprove"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptanceGroupOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Acceptance Group Approve",
+        "tags": [
+          "annotation-projects",
+          "annotation-acceptances"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/acceptance-groups/candidates": {
+      "get": {
+        "operationId": "modules_annotation_acceptance_api_acceptance_group_candidates",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "customer_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Customer Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptancePage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Acceptance Group Candidates",
+        "tags": [
+          "annotation-projects",
+          "annotation-acceptances"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/acceptance-groups/{group_id}": {
+      "get": {
+        "operationId": "modules_annotation_acceptance_api_acceptance_group_detail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Group Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptanceGroupOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Acceptance Group Detail",
+        "tags": [
+          "annotation-projects",
+          "annotation-acceptances"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/acceptance-groups/{group_id}/retry": {
+      "post": {
+        "operationId": "modules_annotation_acceptance_api_acceptance_group_retry",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Group Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptanceGroupRetry"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptanceGroupOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Acceptance Group Retry",
+        "tags": [
+          "annotation-projects",
+          "annotation-acceptances"
         ]
       }
     },
@@ -29599,6 +31198,323 @@
         ]
       }
     },
+    "/api/v1/annotation-projects/finance-groups": {
+      "get": {
+        "operationId": "modules_annotation_acceptance_api_finance_group_list",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptanceGroupPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Finance Group List",
+        "tags": [
+          "annotation-projects",
+          "annotation-acceptances"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/finance-groups/{group_id}": {
+      "get": {
+        "operationId": "modules_annotation_acceptance_api_finance_group_detail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Group Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptanceGroupOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Finance Group Detail",
+        "tags": [
+          "annotation-projects",
+          "annotation-acceptances"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/finance-groups/{group_id}/complete-zero": {
+      "post": {
+        "operationId": "modules_annotation_acceptance_api_finance_group_complete_zero",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Group Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptanceZeroComplete"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptanceGroupOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Finance Group Complete Zero",
+        "tags": [
+          "annotation-projects",
+          "annotation-acceptances"
+        ]
+      }
+    },
     "/api/v1/annotation-projects/options/customers": {
       "get": {
         "operationId": "modules_annotation_api_customer_options",
@@ -31096,6 +33012,107 @@
         ]
       }
     },
+    "/api/v1/annotation-projects/project-work-items": {
+      "get": {
+        "operationId": "modules_annotation_startup_api_work_items",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectWorkItemPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Work Items",
+        "tags": [
+          "annotation-projects"
+        ]
+      }
+    },
     "/api/v1/annotation-projects/projects": {
       "get": {
         "operationId": "modules_annotation_api_projects",
@@ -32275,6 +34292,192 @@
           }
         ],
         "summary": "Project History",
+        "tags": [
+          "annotation-projects"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/projects/{project_id}/maintenance": {
+      "get": {
+        "operationId": "modules_annotation_maintenance_api_history",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectMaintenanceHistory"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "History",
+        "tags": [
+          "annotation-projects"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/projects/{project_id}/maintenance/{event_id}/retry": {
+      "post": {
+        "operationId": "modules_annotation_maintenance_api_retry",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Event Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectMaintenanceHistory"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Retry",
         "tags": [
           "annotation-projects"
         ]
@@ -34645,6 +36848,280 @@
         ]
       }
     },
+    "/api/v1/annotation-projects/projects/{project_id}/startup": {
+      "get": {
+        "operationId": "modules_annotation_startup_api_startup",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectStartupOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Startup",
+        "tags": [
+          "annotation-projects"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/projects/{project_id}/startup/links": {
+      "post": {
+        "operationId": "modules_annotation_startup_api_submit_link",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartupLinkInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectStartupOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Submit Link",
+        "tags": [
+          "annotation-projects"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/projects/{project_id}/startup/retry": {
+      "post": {
+        "operationId": "modules_annotation_startup_api_retry_startup",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectStartupOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Retry Startup",
+        "tags": [
+          "annotation-projects"
+        ]
+      }
+    },
     "/api/v1/annotation-projects/projects/{project_id}/trial": {
       "get": {
         "operationId": "modules_annotation_api_trial_detail",
@@ -35848,6 +38325,105 @@
         ]
       }
     },
+    "/api/v1/annotation-projects/quotations/{quote_id}/signing": {
+      "post": {
+        "operationId": "modules_annotation_quotation_api_confirm_quotation_signing",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "quote_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Quote Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuotationSigningConfirm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotationOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Confirm Quotation Signing",
+        "tags": [
+          "annotation-projects",
+          "annotation-quotations"
+        ]
+      }
+    },
     "/api/v1/annotation-projects/quotations/{quote_id}/submit": {
       "post": {
         "operationId": "modules_annotation_quotation_api_quotation_submit",
@@ -36552,6 +39128,103 @@
           }
         ],
         "summary": "Claim Requirement",
+        "tags": [
+          "annotation-projects"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/requirements/{requirement_id}/relist": {
+      "post": {
+        "operationId": "modules_annotation_api_relist_requirement",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "requirement_id",
+            "required": true,
+            "schema": {
+              "title": "Requirement Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequirementSubmit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Relist Requirement",
         "tags": [
           "annotation-projects"
         ]
@@ -37303,6 +39976,94 @@
           }
         ],
         "summary": "Create Invoice",
+        "tags": [
+          "annotation-projects",
+          "annotation-settlement"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/settlement/invoices/from-group": {
+      "post": {
+        "operationId": "modules_annotation_settlement_api_create_group_invoice",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettlementGroupInvoiceCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementInvoiceOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Create Group Invoice",
         "tags": [
           "annotation-projects",
           "annotation-settlement"
@@ -39440,6 +42201,94 @@
           }
         ],
         "summary": "Complete Trial Retrospective",
+        "tags": [
+          "annotation-projects"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/trials/{trial_id}/retrospective/retry": {
+      "post": {
+        "operationId": "modules_annotation_api_retry_trial_review_work",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trial_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Trial Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrialOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Retry Trial Review Work",
         "tags": [
           "annotation-projects"
         ]

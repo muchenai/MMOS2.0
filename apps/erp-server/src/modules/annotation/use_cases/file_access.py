@@ -8,7 +8,7 @@ from .access import project_for_actor
 from .settlement_access import operation_allowed
 
 
-def project_file_access(actor, project_id, *, purpose=None, write=False, lock=False):
+def project_file_access(actor, project_id, *, purpose=None, write=False, lock=False, file_id=None):
     if purpose == "OUTPUT":
         from .output_sources import output_project
 
@@ -26,6 +26,10 @@ def project_file_access(actor, project_id, *, purpose=None, write=False, lock=Fa
                 .first()
             )
             capabilities = quote_capabilities(actor, project, quote)
+            if project.flow_revision >= 7:
+                if not capabilities["can_confirm_signing"]:
+                    raise PermissionDenied
+                return {"project_id": project.pk}
             if not (
                 project.customer.requires_quotation_signing
                 and (
@@ -71,6 +75,23 @@ def project_file_access(actor, project_id, *, purpose=None, write=False, lock=Fa
         else:
             raise PermissionDenied
         if not any(operation_allowed(actor, project, "annotation." + code) for code in codes):
+            if (
+                not write
+                and file_id is not None
+                and purpose in {"EVIDENCE", "ACCEPTANCE"}
+                and operation_allowed(actor, project, "annotation.view_settlement_invoice")
+            ):
+                from ..models import AcceptanceApprovalMember
+                from .acceptance_groups import scoped_group_rows
+
+                field = "evidence_file_id" if purpose == "EVIDENCE" else "acceptance_file_id"
+                approved = AcceptanceApprovalMember.objects.filter(
+                    batch__project_id=project_id,
+                    snapshot__project_id=project_id,
+                    **{f"snapshot__{field}": file_id},
+                )
+                if approved.filter(group__in=scoped_group_rows(actor, finance=True)).exists():
+                    return {"project_id": project.pk}
             raise PermissionDenied
         return {"project_id": project.pk}
     permissions = (

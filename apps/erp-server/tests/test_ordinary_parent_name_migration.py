@@ -10,13 +10,9 @@ def test_cleanup_removes_only_ordinary_working_snapshot_not_historical_evidence(
     target = ("annotation", "0065_remove_ordinary_main_project_name")
     assert target in executor.loader.graph.nodes, "Missing ordinary-field data migration"
     latest = executor.loader.graph.leaf_nodes()
-    old = [
-        ("annotation", "0064_pmo_initiation_permission") if node[0] == "annotation" else node
-        for node in latest
-    ]
+    old = [("annotation", "0064_pmo_initiation_permission")]
     try:
-        executor.migrate(old)
-        apps = executor.loader.project_state(old).apps
+        apps = executor.migrate(old).apps
         Application = apps.get_model("annotation", "ProjectInitiationRequest")
         Person = apps.get_model("hr", "Person")
         User = apps.get_model("iam", "User")
@@ -56,8 +52,7 @@ def test_cleanup_removes_only_ordinary_working_snapshot_not_historical_evidence(
         original_time = ordinary.updated_at
         original_child = (child.snapshot, child.inheritance_snapshot, child.details)
         executor = MigrationExecutor(connection)
-        executor.migrate([target])
-        apps = executor.loader.project_state(latest).apps
+        apps = executor.migrate([target]).apps
         Application = apps.get_model("annotation", "ProjectInitiationRequest")
         ordinary = Application.objects.get(pk=ordinary.pk)
         child = Application.objects.get(pk=child.pk)

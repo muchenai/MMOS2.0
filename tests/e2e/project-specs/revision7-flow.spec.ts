@@ -1,0 +1,246 @@
+import { readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
+
+const identities = JSON.parse(readFileSync(process.env.PROJECT_E2E_FIXTURES!, "utf8"));
+const base = "/api/v1/annotation-projects/";
+const origin = `http://127.0.0.1:${process.env.PROJECT_E2E_FRONTEND_PORT}`;
+const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGP8//8/AwMDEwMYAAAkBgMBXaJOiAAAAABJRU5ErkJggg==", "base64");
+test.use({ actionTimeout: 15_000 });
+test.setTimeout(150_000);
+async function session(browser: Browser, role: string) {
+  const context = await browser.newContext({ storageState: identities[role].storage });
+  await context.route("**/*", route => new URL(route.request().url()).hostname === "127.0.0.1" ? route.continue() : route.abort());
+  expect((await context.request.get("/api/v1/iam/session")).status()).toBe(200);
+  return context;
+}
+async function read(context: BrowserContext, path: string) {
+  const response = await context.request.get(base + path);
+  expect(response.status(), await response.text()).toBe(200);
+  return response.json();
+}
+async function write(context: BrowserContext, path: string, data: unknown, expected = 200, method = "POST") {
+  const csrf = (await context.cookies()).find(cookie => cookie.name === "erp_csrftoken")!;
+  const response = await context.request.fetch(path.startsWith("/") ? path : base + path, { method, data, headers: { "X-CSRFToken": csrf.value, Origin: origin } });
+  expect(response.status(), await response.text()).toBe(expected);
+  return response.json();
+}
+async function grant(admin: BrowserContext, role: string, codes: string[], scope = "all") {
+  for (const code of codes) {
+    const change = { kind: "exception", person_id: identities[role].person_id, effect: "allow", reason: "revision7隔离验收明确授权", scopes: [{ permission_code: `annotation.${code}`, scope }] };
+    const preview = await write(admin, "/api/v1/iam/authorization/preview", change);
+    await write(admin, "/api/v1/iam/authorization/save", { ...change, preview_token: preview.preview_token });
+  }
+}
+async function clickPost(page: Page, path: string, name: string) {
+  const response = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === base + path);
+  await page.getByRole("button", { name, exact: true }).click();
+  const result = await response;
+  expect(result.status(), await result.text()).toBe(200);
+  return result.json();
+}
+async function actors(browser: Browser) {
+  const [admin, pmo, pm] = await Promise.all(["permission_admin", "pmo", "pm1"].map(role => session(browser, role)));
+  await grant(admin, "pmo", ["assign_application_pm", "edit_application", "view_application"]);
+  if (process.env.PROJECT_E2E_MODE === "GRANULAR") await grant(admin, "pm1", ["edit_project_basics"], "self");
+  return { admin, pmo, pm, close: () => Promise.all([admin, pmo, pm].map(context => context.close())) };
+}
+async function candidate(a: Awaited<ReturnType<typeof actors>>, title: string, signing = false, customerId?: number, reviewUi = false) {
+  const customer = customerId ? { customer_id: customerId } : await write(a.admin, "customers", { customer_name: `${title}客户`, requires_quotation_signing: signing });
+  const requirement = await write(a.pmo, "requirements", { name: title, customer_id: customer.customer_id, business_type: "文本", pricing_method: "计件" });
+  expect(requirement.flow_revision).toBe(7);
+  const available = await write(a.pmo, `requirements/${requirement.id}/submit`, { version: requirement.version });
+  const draft = await write(a.pm, `requirements/${requirement.id}/claim`, { version: available.version, idempotency_key: randomUUID() });
+  const prepared = await write(a.pm, `applications/${draft.id}`, { version: draft.version, project_name: title, task_type: "文本", start_date: "2026-10-01" }, 200, "PATCH");
+  const submitted = await write(a.pm, `applications/${draft.id}/submit`, { version: prepared.version });
+  expect(submitted.status).toBe("SUBMITTED");
+  let approved;
+  if (reviewUi) {
+    const page = await a.pmo.newPage();
+    await page.goto(`/applications/${draft.id}`);
+    await page.getByRole("button", { name: "前往待办处理", exact: true }).click();
+    const reviewResponse = page.waitForResponse(r => r.request().method() === "POST" && /\/approvals\/todos\/\d+\/review$/.test(new URL(r.url()).pathname));
+    await page.getByRole("button", { name: "通过并立项", exact: true }).click();
+    const reviewed = await reviewResponse; expect(reviewed.status(), await reviewed.text()).toBe(200);
+    approved = await read(a.pmo, `applications/${draft.id}`);
+    await page.close();
+  } else approved = await write(a.pmo, `applications/${draft.id}/review`, { version: submitted.version, decision: "APPROVE" });
+  const project = await read(a.pm, `projects/${approved.project_id}`);
+  expect(project.flow_revision).toBe(7);
+  expect(project.status).toBe("TRIAL");
+  const trials = await read(a.pm, "trials?limit=100");
+  const trial = trials.items.find((row: { project_id: number }) => row.project_id === project.project_id);
+  expect(trial).toBeTruthy();
+  return { id: project.project_id as number, customerId: customer.customer_id as number, trial };
+}
+async function priceApi(a: Awaited<ReturnType<typeof actors>>, id: number) {
+  const trials = await read(a.pm, "trials?limit=100");
+  const trial = trials.items.find((row: { project_id: number }) => row.project_id === id);
+  await write(a.pm, `trials/${trial.trial_id}/result`, { version: trial.version, result: "SUCCESS" });
+  const quote = await write(a.pmo, "quotations", { project_id: id, pricing_method: "计件", unit_price: "2.500000", submit: true, idempotency_key: randomUUID() });
+  expect(quote.status).toBe("SUCCEEDED");
+  expect(quote.project_status).toBe("WAITING_START");
+  return quote;
+}
+async function linksApi(pm: BrowserContext, id: number) {
+  for (const kind of ["MANAGEMENT", "OUTPUT"]) {
+    const state = await read(pm, `projects/${id}/startup`);
+    await write(pm, `projects/${id}/startup/links`, { kind, url: `https://example.com/synthetic-${kind.toLowerCase()}`, version: state.project_version, idempotency_key: randomUUID() });
+  }
+}
+async function upload(context: BrowserContext, id: number) {
+  const csrf = (await context.cookies()).find(cookie => cookie.name === "erp_csrftoken")!;
+  const result = await context.request.post("/api/v1/integrations/files", { multipart: { project_id: String(id), purpose: "EVIDENCE", file: { name: "synthetic-evidence.png", mimeType: "image/png", buffer: png } }, headers: { "X-CSRFToken": csrf.value, Origin: origin } });
+  expect(result.status(), await result.text()).toBe(200);
+  return (await result.json()).file_id;
+}
+
+for (const signing of [false, true]) {
+  test(`ordinary review and PMO quote, independent startup links, signing=${signing}`, async ({ browser }, info) => {
+    const a = await actors(browser);
+    let signer: BrowserContext | undefined;
+    try {
+      const item = await candidate(a, `R7启动-${signing}-${Date.now()}`, signing, undefined, true);
+      await write(a.pm, `trials/${item.trial.trial_id}/result`, { version: item.trial.version, result: "SUCCESS" });
+      const quotePage = await a.pmo.newPage();
+      await quotePage.goto(`/quotations/${item.id}/edit`);
+      await quotePage.getByLabel("计价方式", { exact: true }).click();
+      await quotePage.locator(".ant-select-dropdown:visible .ant-select-item-option-content").getByText("计件", { exact: true }).click();
+      await quotePage.getByLabel("单价", { exact: true }).fill("2.500000");
+      const quote = await clickPost(quotePage, "quotations", "提交项目报价");
+      expect(quote.status).toBe("SUCCEEDED"); expect(quote.project_status).toBe("WAITING_START");
+      expect(quote.signing_file_id).toBeNull();
+      const page = await a.pm.newPage(); await page.goto(`/projects/${item.id}`);
+      await page.getByLabel("项目管理表链接", { exact: true }).fill("https://example.com/synthetic-management");
+      const first = await clickPost(page, `projects/${item.id}/startup/links`, "保存项目管理表");
+      expect(first.project_status).toBe("WAITING_START");
+      await page.reload();
+      await expect(page.getByLabel("项目管理表链接", { exact: true })).toHaveValue("https://example.com/synthetic-management");
+      await page.getByLabel("产出表链接", { exact: true }).fill("https://example.com/synthetic-output");
+      await expect(page.getByLabel("项目管理表链接", { exact: true })).toHaveValue("https://example.com/synthetic-management");
+      const second = await clickPost(page, `projects/${item.id}/startup/links`, "保存产出表");
+      expect(second.project_status).toBe(signing ? "WAITING_START" : "OPERATING");
+      if (signing) {
+        signer = await session(browser, "quotation_reviewer");
+        const signingPage = await signer.newPage();
+        await signingPage.goto(`/quotations/${item.id}`);
+        const region = signingPage.getByRole("region", { name: "补充签单", exact: true });
+        await region.getByLabel("确认结果", { exact: true }).click();
+        await signingPage.locator(".ant-select-dropdown:visible").getByText("已确认", { exact: true }).click();
+        const at = region.getByLabel("确认时间（北京时间）", { exact: true });
+        await at.fill("2026-10-20 10:30"); await at.press("Enter"); await at.press("Tab");
+        await region.getByLabel("上传受控文件").setInputFiles({ name: "synthetic-signing.png", mimeType: "image/png", buffer: png });
+        await expect(region.getByRole("link", { name: "synthetic-signing.png" })).toBeVisible();
+        await clickPost(signingPage, `quotations/${quote.quote_id}/signing`, "保存签单确认");
+      }
+      expect((await read(a.pm, `projects/${item.id}`)).status).toBe("OPERATING");
+      await page.reload(); await expect(page.getByRole("heading", { name: new RegExp("R7启动") })).toBeVisible();
+      await page.screenshot({ path: info.outputPath("startup-desktop.png"), fullPage: true, animations: "disabled" });
+      await page.setViewportSize({ width: 390, height: 844 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await page.screenshot({ path: info.outputPath("startup-mobile.png"), fullPage: true, animations: "disabled" });
+    } finally { await signer?.close(); await a.close(); }
+  });
+}
+
+test("PM child has no quotation fields, PMO child may omit price and assign PM", async ({ browser }, info) => {
+  const a = await actors(browser);
+  try {
+    await grant(a.admin, "pm1", ["create_subproject"], "self");
+    await grant(a.admin, "pmo", ["create_subproject", "assign_application_pm", "edit_application", "submit_application", "view_application"]);
+    const parent = await candidate(a, `R7主项目-${Date.now()}`); await priceApi(a, parent.id); await linksApi(a.pm, parent.id);
+    const pmPage = await a.pm.newPage(); await pmPage.goto(`/applications/subprojects/new/parent/${parent.id}`);
+    await expect(pmPage.getByRole("button", { name: "发起立项申请", exact: true })).toBeVisible();
+    await expect(pmPage.getByLabel("单价（CNY）", { exact: true })).toHaveCount(0);
+    await pmPage.getByLabel("子项目名称", { exact: true }).fill("R7普通PM子项目");
+    const submittedResponse = pmPage.waitForResponse(r => r.request().method() === "POST" && /\/subprojects\/applications\/\d+\/submit$/.test(new URL(r.url()).pathname));
+    await pmPage.getByRole("button", { name: "发起立项申请", exact: true }).click();
+    const response = await submittedResponse; expect(response.status(), await response.text()).toBe(200); const submitted = await response.json();
+    const approved = await write(a.pmo, `subprojects/applications/${submitted.id}/review`, { version: submitted.version, decision: "APPROVE", idempotency_key: randomUUID() });
+    expect((await read(a.pm, `projects/${approved.project_id}`)).status).toBe("WAITING_QUOTE");
+    const inherited = await read(a.pmo, `subprojects/parents/${parent.id}/inheritance`);
+    const draft = await write(a.pmo, "subprojects/applications", { parent_id: parent.id, parent_version: inherited.parent_version, inheritance_token: inherited.inheritance_token, entry_source: "PROJECT_DETAIL", entry_parent_id: parent.id, initiation_entry: "PMO", pm_id: identities.pm2.person_id, project_name: "R7PMO无报价子项目", project_fields: {}, quotation: null, idempotency_key: randomUUID() });
+    expect(draft.can_direct_initiate).toBe(true);
+    const direct = await write(a.pmo, `subprojects/applications/${draft.id}/direct-initiate`, { version: draft.version, idempotency_key: randomUUID() });
+    const assigned = await read(a.pmo, `projects/${direct.project_id}`);
+    expect(assigned.status).toBe("WAITING_QUOTE"); expect(assigned.pm_id).toBe(identities.pm2.person_id);
+    const priced = await write(a.pmo, "subprojects/applications", { parent_id: parent.id, parent_version: inherited.parent_version, inheritance_token: inherited.inheritance_token, entry_source: "PROJECT_DETAIL", entry_parent_id: parent.id, initiation_entry: "PMO", pm_id: identities.pm1.person_id, project_name: "R7PMO有效报价子项目", project_fields: {}, quotation: { currency: "CNY", pricing_method: "计件", unit_price: "3.000000" }, quotation_customer_id: parent.customerId, idempotency_key: randomUUID() });
+    const pricedDirect = await write(a.pmo, `subprojects/applications/${priced.id}/direct-initiate`, { version: priced.version, idempotency_key: randomUUID() });
+    expect((await read(a.pm, `projects/${pricedDirect.project_id}`)).status).toBe("WAITING_START");
+    const pmoPage = await a.pmo.newPage(); await pmoPage.goto(`/applications/subprojects/new/parent/${parent.id}`);
+    await expect(pmoPage.getByRole("button", { name: "确认立项", exact: true })).toBeVisible();
+    await expect(pmoPage.getByLabel("单价（CNY）", { exact: true })).toBeVisible();
+    await pmoPage.screenshot({ path: info.outputPath("pmo-child-optional-quotation.png"), fullPage: true, animations: "disabled" });
+  } finally { await a.close(); }
+});
+
+test("failed trial saves sparse responsibility then review link without closing project", async ({ browser }, info) => {
+  const a = await actors(browser);
+  try {
+    const item = await candidate(a, `R7失败复盘-${Date.now()}`);
+    const page = await a.pm.newPage(); await page.goto(`/trials/${item.id}`);
+    await page.getByRole("button", { name: "试标失败", exact: true }).click();
+    await page.getByLabel("试标失败原因", { exact: true }).fill("合成质量未达标");
+    const failed = await clickPost(page, `trials/${item.trial.trial_id}/result`, "保存复盘信息"); expect(failed.status).toBe("RETROSPECTIVE");
+    await page.getByRole("button", { name: "提交失败复盘", exact: true }).click();
+    await page.getByLabel("责任方", { exact: true }).fill("项目交付组");
+    const partial = await clickPost(page, `trials/${item.trial.trial_id}/retrospective/complete`, "保存复盘信息"); expect(partial.status).toBe("RETROSPECTIVE");
+    await page.getByRole("button", { name: "提交失败复盘", exact: true }).click();
+    await expect(page.getByLabel("责任方", { exact: true })).toHaveValue("项目交付组");
+    await page.getByLabel("复盘资料链接", { exact: true }).fill("https://example.com/synthetic-retrospective");
+    const done = await clickPost(page, `trials/${item.trial.trial_id}/retrospective/complete`, "保存复盘信息"); expect(done.status).toBe("FAILED");
+    const project = await read(a.pm, `projects/${item.id}`); expect(project.status).toBe("TRIAL_FAILED"); expect(project.ended_on).toBeNull();
+    await page.screenshot({ path: info.outputPath("sparse-trial-review.png"), fullPage: true, animations: "disabled" });
+  } finally { await a.close(); }
+});
+
+test("PMO groups two projects; final closes immediately and finance posts one exact invoice", async ({ browser }, info) => {
+  const a = await actors(browser); let finance: BrowserContext | undefined;
+  try {
+    await grant(a.admin, "financial_operator", ["view_project", "view_settlement_invoice", "create_settlement_invoice"]);
+    finance = await session(browser, "financial_operator");
+    const one = await candidate(a, `R7合并甲-${Date.now()}`); await priceApi(a, one.id); await linksApi(a.pm, one.id);
+    const two = await candidate(a, `R7合并乙-${Date.now()}`, false, one.customerId); await priceApi(a, two.id); await linksApi(a.pm, two.id);
+    const pending = await write(a.pm, "acceptances", { project_id: two.id, title: "仍待补充的阶段", delivery_scope: "一期", amount: "1.00", idempotency_key: randomUUID() });
+    const rows = [];
+    for (const [item, amount, final] of [[one, "100.25", false], [two, "50.10", true]] as const) {
+      const evidence = await upload(a.pm, item.id);
+      const draft = await write(a.pm, "acceptances", { project_id: item.id, title: "合成验收", delivery_scope: "合成样本", amount, is_final: final, period_start: "2026-10-01", period_end: "2026-10-08", quantity_description: "100条", evidence_file_id: evidence, idempotency_key: randomUUID() });
+      rows.push(await write(a.pm, `acceptances/${draft.acceptance_id}/submit`, { version: draft.version }));
+    }
+    const page = await a.pmo.newPage(); await page.goto("/acceptances");
+    await page.getByRole("button", { name: "合并审核", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "同客户合并验收" });
+    for (const row of rows) await dialog.getByRole("row").filter({ hasText: row.acceptance_no }).getByRole("checkbox").check();
+    await expect(dialog.getByText("已选 2 条，合计 150.35 CNY", { exact: true })).toBeVisible();
+    await page.screenshot({ path: info.outputPath("group-approval.png"), fullPage: true, animations: "disabled" });
+    const group = await clickPost(page, "acceptance-groups/approve", "合并通过所选验收");
+    expect(group.total_amount).toBe("150.35"); expect(group.members).toHaveLength(2);
+    await expect(page.getByText("合并验收详情", { exact: true })).toBeVisible();
+    const closed = await read(a.pm, `projects/${two.id}`); expect(closed.status).toBe("CLOSED"); expect(closed.ended_on).not.toBeNull();
+    expect((await read(a.pm, `projects/${one.id}`)).status).toBe("OPERATING");
+    expect((await read(a.pm, `acceptances/${pending.acceptance_id}`)).status).toBe("DRAFT");
+    const financePage = await finance.newPage(); await financePage.setViewportSize({ width: 1440, height: 1000 }); await financePage.goto(`/finance-groups/${group.id}`);
+    await expect(financePage.getByText("合并开票事项", { exact: true })).toBeVisible();
+    await financePage.getByRole("button", { name: "登记整组发票", exact: true }).click();
+    const invoice = financePage.getByRole("dialog");
+    await invoice.getByLabel("发票号码", { exact: true }).fill(`SYNTH-R7-${group.id}`);
+    const issued = invoice.getByLabel("开票日期", { exact: true });
+    await issued.fill("2026-10-20"); await issued.press("Enter"); await issued.press("Tab");
+    await invoice.getByLabel("凭证链接", { exact: true }).fill("https://example.com/synthetic-invoice");
+    await expect(invoice.getByLabel("票面金额（CNY）", { exact: true })).toHaveValue("150.35");
+    const dueDates = invoice.getByLabel(/到期日$/);
+    await expect(dueDates).toHaveCount(2);
+    for (const input of await dueDates.all()) { await input.fill("2026-11-20"); await input.press("Enter"); await input.press("Tab"); }
+    await invoice.getByLabel("发票号码", { exact: true }).click();
+    await expect(financePage.locator(".ant-picker-dropdown:visible")).toHaveCount(0);
+    await financePage.screenshot({ path: info.outputPath("group-invoice.png"), fullPage: true, animations: "disabled" });
+    const saved = await clickPost(financePage, "settlement/invoices/from-group", "登记发票");
+    expect(saved.project_id).toBeNull(); expect(saved.group_id).toBe(group.id); expect(saved.amount).toBe("150.35");
+    expect(saved.allocations.map((row: { amount: string }) => row.amount).sort()).toEqual(["100.25", "50.10"]);
+    expect((await read(a.pm, `projects/${two.id}`)).status).toBe("CLOSED");
+    await expect(financePage.getByRole("dialog")).toHaveCount(0);
+    await expect(financePage.getByText("已处理", { exact: true })).toBeVisible();
+  } finally { await finance?.close(); await a.close(); }
+});
+

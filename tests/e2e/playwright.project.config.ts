@@ -24,7 +24,10 @@ if (![frontendPort, backendPort].every((port) => Number.isInteger(port) && port 
 }
 const frontendUrl = `http://127.0.0.1:${frontendPort}`;
 const backendUrl = `http://127.0.0.1:${backendPort}`;
+const revision = process.env.PROJECT_E2E_FLOW_REVISION ?? "1";
+if (!["1", "7"].includes(revision)) throw new Error("PROJECT_E2E_FLOW_REVISION must be 1 or 7");
 const partition = process.env.PROJECT_E2E_BROWSER_PARTITION;
+if (revision === "7" && partition) throw new Error("Revision 7 cannot reuse a historical policy partition");
 if (partition) {
   const directory = dirname(resolve(process.env.PROJECT_E2E_FIXTURES!));
   const owner = JSON.parse(readFileSync(join(directory, "owner.json"), "utf8"));
@@ -36,12 +39,12 @@ if (partition) {
     throw new Error("Browser partition requires this runner's exact owned database and fixture");
   }
 }
-const resultSuffix = `${process.env.PROJECT_E2E_MODE}${partition ? `-${partition}` : ""}`;
+const resultSuffix = `${process.env.PROJECT_E2E_MODE}${revision === "7" ? "-revision7" : ""}${partition ? `-${partition}` : ""}`;
 
 export default defineConfig({
   testDir: "./project-specs",
   // Singleton approval policies live only in the routing partition owned by the runner.
-  testMatch: partition === "quotation-policy" ? ["pmo-quotation-policy.spec.ts"] : partition === "routing" ? ["approval-routing.spec.ts"] : partition === "workflow" ? ["project-workflow.spec.ts"] : process.env.PROJECT_E2E_MODE === "LEGACY"
+  testMatch: revision === "7" ? ["revision7-flow.spec.ts"] : partition === "quotation-policy" ? ["pmo-quotation-policy.spec.ts"] : partition === "routing" ? ["approval-routing.spec.ts"] : partition === "workflow" ? ["project-workflow.spec.ts"] : process.env.PROJECT_E2E_MODE === "LEGACY"
     ? ["attendance-batch.spec.ts", "customer-delete.spec.ts", "pmo-initiation.spec.ts", "project-groups.spec.ts", "subproject-initiation.spec.ts", "monthly-attendance.spec.ts", "output-source.spec.ts", "output-collection.spec.ts", "output-attendance-workspace.spec.ts", "project-workflow.spec.ts", "project-detail-layout.spec.ts", "application-entry.spec.ts", "application-withdrawal.spec.ts", "requirement-unpublish.spec.ts", "requirement-sections.spec.ts", "trial-failure-review.spec.ts", "staged-settlement.spec.ts", "quotation-workflow.spec.ts"]
     : ["attendance-batch.spec.ts", "customer-delete.spec.ts", "pmo-initiation.spec.ts", "project-groups.spec.ts", "subproject-initiation.spec.ts", "monthly-attendance.spec.ts", "output-source.spec.ts", "output-collection.spec.ts", "output-attendance-workspace.spec.ts", "project-detail-layout.spec.ts", "application-entry.spec.ts", "application-withdrawal.spec.ts", "requirement-unpublish.spec.ts", "requirement-sections.spec.ts", "trial-failure-review.spec.ts", "pmo-todos.spec.ts", "permission-management.spec.ts", "granular-permissions.spec.ts", "retained-permissions.spec.ts", "quotation-workflow.spec.ts", "quotation-amendments.spec.ts", "acceptance-v2.spec.ts", "staged-settlement.spec.ts", "granular-settlement.spec.ts"],
   testIgnore: partition === "remaining" ? [process.env.PROJECT_E2E_MODE === "LEGACY" ? "**/project-workflow.spec.ts" : "**/approval-routing.spec.ts"] : [],

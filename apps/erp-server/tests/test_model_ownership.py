@@ -107,8 +107,16 @@ V1_ADDITIONS = {
         "assignment_version",
         "quotation_policy_version",
     },
-    "Customer": {"project_prefix", "requires_quotation_signing"},
+    "Customer": {
+        "project_prefix",
+        "requires_quotation_signing",
+        "customer_full_name",
+        "taxpayer_id",
+        "payment_terms_days",
+    },
     "Project": {
+        "flow_revision",
+        "first_started_at",
         "project_type",
         "terminal",
         "customer_manager",
@@ -131,6 +139,7 @@ V1_ADDITIONS = {
         "is_legacy",
     },
     "ProjectRequirement": {
+        "flow_revision",
         "expires_at",
         "unpublished_at",
         "unpublish_source",
@@ -162,6 +171,7 @@ V1_ADDITIONS = {
         "is_legacy",
     },
     "ProjectInitiationRequest": {
+        "flow_revision",
         "project_type",
         "parent",
         "parent_version",
@@ -177,6 +187,7 @@ V1_ADDITIONS = {
         "snapshot",
     },
     "ProjectTrial": {
+        "responsibility",
         "project",
         "result",
         "started_at",
@@ -356,6 +367,51 @@ def test_approval_task_routing_fields_match_additive_migration_contract():
     actual_state = MigrationWriter.serialize({name: runtime[name] for name in declared})[0]
     expected_state = MigrationWriter.serialize(declared)[0]
     assert actual_state == expected_state
+
+
+@pytest.mark.parametrize(
+    ("model_name", "migration_name", "field_names"),
+    [
+        (
+            "Customer",
+            "0070_customer_financial_details",
+            {"customer_full_name", "taxpayer_id", "payment_terms_days"},
+        ),
+        (
+            "Project",
+            "0073_revision7_startup_foundation",
+            {"flow_revision", "first_started_at"},
+        ),
+        ("ProjectRequirement", "0073_revision7_startup_foundation", {"flow_revision"}),
+        ("ProjectInitiationRequest", "0073_revision7_startup_foundation", {"flow_revision"}),
+        ("ProjectTrial", "0074_revision7_trial_responsibility", {"responsibility"}),
+        ("ProjectTrialResultRevision", "0074_revision7_trial_responsibility", {"responsibility"}),
+    ],
+)
+def test_approved_customer_and_revision7_fields_match_additive_contract(
+    model_name, migration_name, field_names
+):
+    from importlib import import_module
+
+    from django.db import migrations
+
+    model = apps.get_model("annotation", model_name)
+    migration = import_module(f"modules.annotation.migrations.{migration_name}").Migration
+    declared = {
+        operation.name: operation.field
+        for operation in migration.operations
+        if isinstance(operation, migrations.AddField) and operation.model_name == model_name.lower()
+    }
+    assert declared.keys() == field_names
+    runtime = ModelState.from_model(model).fields
+    assert (
+        MigrationWriter.serialize({name: runtime[name] for name in field_names})[0]
+        == (MigrationWriter.serialize(declared)[0])
+    )
+    if "flow_revision" in field_names:
+        assert model().flow_revision == 1  # Existing records never opt into revision7 implicitly.
+    if "first_started_at" in field_names:
+        assert model().first_started_at is None
 
 
 def test_trial_result_revision_has_structured_ownership_contract():

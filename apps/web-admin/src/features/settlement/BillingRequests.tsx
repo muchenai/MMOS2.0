@@ -7,6 +7,7 @@ import { useMutation, useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { settlementApi } from "./api";
+import { FinanceGroups } from "./FinanceGroups";
 import { FinanceEditor } from "./FinanceEditor";
 
 type Row = Schema["BillingRequestOut"];
@@ -15,6 +16,7 @@ const invoiceLabels: Record<string, string> = { ADJUSTMENT_PENDING: "差额待�
 const receiptLabels: Record<string, string> = { ADJUSTMENT_PENDING: "差额待处理", NOT_APPLICABLE: "暂无应收", UNPAID: "未到账", PARTIAL: "部分到账", PAID: "已到账" };
 
 export function BillingRequests({ projectId, onDenied, onChanged, canManage = false }: { projectId?: number; onDenied?: (error: Error) => void; onChanged?: () => void; canManage?: boolean }) {
+  const [groups, setGroups] = useState(false);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<"PENDING" | "COMPLETED">();
@@ -52,11 +54,11 @@ export function BillingRequests({ projectId, onDenied, onChanged, canManage = fa
     { key: "type", label: "验收类型", children: detail.is_final ? "最终验收" : "阶段验收" }, { key: "period", label: "验收周期", children: `${detail.period_start} 至 ${detail.period_end}` }, { key: "time", label: "审核通过时间", children: formatDateTime(detail.approved_at) },
     { key: "invoice", label: "开票状态", children: invoiceLabels[detail.invoice_status] || "—" }, { key: "receipt", label: "到账状态", children: receiptLabels[detail.receipt_status] || "—" }, { key: "file", label: "交付依据截图", children: detail.evidence_file_id ? <a href={`/api/v1/integrations/files/${detail.evidence_file_id}/download`} target="_blank" rel="noreferrer">查看截图</a> : "—" },
     { key: "created", label: "事项生成时间", children: formatDateTime(detail.created_at) }, { key: "completed", label: "处理完成时间", children: formatDateTime(detail.completed_at) },
-  ]} /><Alert type="info" showIcon title="验收快照不可修改。新流程项目最终验收通过、全部有效批次验收通过且开票完成后自动结束；零金额批次需财务确认无需开票。项目结束后仍可收款；发票冲销导致开票未完成时，项目退回业务交付完成。" />{rowActions(detail)}</Space></CommercialDetail> : projectId ? table : <CommercialWorkbench title="开票管理" description="验收生效后生成开票事项；登记真实发票，按实际核销显示到账状态。"
+  ]} /><Alert type="info" showIcon title="验收快照不可修改。新版项目最终验收通过后立即结束，财务交接、开票、回款和冲销独立处理。历史流程保留原开票结束规则；零金额事项由财务确认无需开票。" />{rowActions(detail)}</Space></CommercialDetail> : projectId ? table : <CommercialWorkbench title="开票管理" description="验收生效后生成开票事项；登记真实发票，按实际核销显示到账状态。"
     stats={[{ label: "待开票", value: state.data?.summary ? state.data.summary.PENDING ?? 0 : undefined }, { label: "已处理", value: state.data?.summary ? state.data.summary.COMPLETED ?? 0 : undefined }]}
     tabs={{ activeKey: status || "ALL", onChange: key => { setStatus(key === "ALL" ? undefined : key as "PENDING" | "COMPLETED"); setPage(1); }, items: [{ key: "ALL", label: "全部" }, { key: "PENDING", label: "待开票" }, { key: "COMPLETED", label: "已处理" }] }}
     toolbar={<><Input.Search aria-label="搜索开票事项" placeholder="搜索项目、验收编号、客户、PM" allowClear onSearch={value => { setSearch(value.trim()); setPage(1); }} /></>}>{table}</CommercialWorkbench>;
-  return <>{content}<Modal title={selected ? `确认 ${selected.acceptance_no} 无需开票` : "确认无需开票"} open={selected != null && !!state.data} destroyOnHidden confirmLoading={mutation.pending} onCancel={() => !mutation.pending && setSelected(null)} onOk={() => form.submit()}>
+  return <><Space style={{ marginBottom: 16 }}><Button type={groups ? "default" : "primary"} onClick={() => setGroups(false)}>历史单条事项</Button><Button type={groups ? "primary" : "default"} onClick={() => setGroups(true)}>合并开票事项</Button></Space>{groups ? <FinanceGroups projectId={projectId} onDenied={deny} onChanged={changed} /> : content}<Modal title={selected ? `确认 ${selected.acceptance_no} 无需开票` : "确认无需开票"} open={selected != null && !!state.data} destroyOnHidden confirmLoading={mutation.pending} onCancel={() => !mutation.pending && setSelected(null)} onOk={() => form.submit()}>
       {mutation.error && <Alert showIcon type="error" title={mutation.error.message} />}
       <Form form={form} layout="vertical" onFinish={complete}><Form.Item name="reason" label="处理原因" rules={[{ required: true, whitespace: true, message: "请填写处理原因" }]}><Input.TextArea showCount maxLength={1000} rows={3} /></Form.Item></Form>
     </Modal>

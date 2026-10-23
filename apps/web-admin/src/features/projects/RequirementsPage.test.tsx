@@ -61,7 +61,7 @@ it.each(["/requirements/available", "/requirements/2"])("routes PMO initiation t
     : url.endsWith("/requirements") ? { count: 1, items: [available] } : available, response: new Response() }));
   post.mockResolvedValue({ data: { id: 91 }, response: new Response() });
   render(<BusinessPages path={path} navigate={navigate} userId={8} capabilities={{ ...legacyCapabilities,
-    permissions_mode: "GRANULAR", operations: { "annotation.view_all_requirements": true, "annotation.assign_application_pm": true },
+    permissions_mode: "GRANULAR", can_pmo_ordinary_initiate: true, operations: { "annotation.view_all_requirements": true, "annotation.assign_application_pm": true },
   }} />);
   // BusinessPages loads the list lazily on the first navigation in a CI worker.
   fireEvent.click(await screen.findByRole("button", { name: "发起立项申请" }, { timeout: 5000 }));
@@ -660,4 +660,60 @@ it("prioritizes staffing and keeps delivery details in their own tab", async () 
   fireEvent.click(screen.getByRole("tab", { name: "资源与交付" }));
   expect(await screen.findByText("准确率 98%")).toBeVisible();
   expect(screen.getByRole("link", { name: "打开规则文档" })).toHaveAttribute("href", "https://example.com/rules");
+});
+
+it("allows an empty revision seven unpublish reason and refreshes relist capability", async () => {
+  const available = { ...requirementFixture, flow_revision: 7, status: "AVAILABLE", can_unpublish: true };
+  get.mockResolvedValue({ data: available, response: new Response() });
+  post.mockImplementation(() => {
+    get.mockResolvedValue({ data: { ...available, status: "OFFLINE", can_unpublish: false, can_relist: true }, response: new Response() });
+    return Promise.resolve({ data: { ...available, status: "OFFLINE" }, response: new Response() });
+  });
+  render(<RequirementDetail id={2} navigate={vi.fn()} canClaim={false} />);
+  fireEvent.click(await screen.findByRole("button", { name: "下架需求" }));
+  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "确认下架" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(
+    "/api/v1/annotation-projects/requirements/{requirement_id}/unpublish",
+    expect.objectContaining({ body: { version: requirementFixture.version, reason: "" } }),
+  ));
+  expect(await screen.findByRole("button", { name: "重新上架" })).toBeInTheDocument();
+});
+
+it("rechecks controlled relist through the API and displays refreshed capabilities", async () => {
+  const offline = { ...requirementFixture, flow_revision: 7, status: "OFFLINE", can_relist: true };
+  get.mockResolvedValue({ data: offline, response: new Response() });
+  post.mockImplementation(() => {
+    get.mockResolvedValue({ data: { ...offline, status: "AVAILABLE", can_relist: false, can_claim: false }, response: new Response() });
+    return Promise.resolve({ data: { ...offline, status: "AVAILABLE" }, response: new Response() });
+  });
+  render(<RequirementDetail id={2} navigate={vi.fn()} canClaim />);
+  fireEvent.click(await screen.findByRole("button", { name: "重新上架" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(
+    "/api/v1/annotation-projects/requirements/{requirement_id}/relist",
+    expect.objectContaining({ body: { version: requirementFixture.version } }),
+  ));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "重新上架" })).not.toBeInTheDocument());
+  expect(screen.queryByRole("button", { name: "发起立项申请" })).not.toBeInTheDocument();
+});
+
+it("refreshes a revision seven requirement after a relist conflict", async () => {
+  const offline = { ...requirementFixture, flow_revision: 7, status: "OFFLINE", can_relist: true };
+  get.mockResolvedValue({ data: offline, response: new Response() });
+  post.mockImplementation(() => {
+    get.mockResolvedValue({ data: { ...offline, can_relist: false }, response: new Response() });
+    return Promise.resolve({ error: { message: "需求已更新" }, response: new Response(null, { status: 409 }) });
+  });
+  render(<RequirementDetail id={2} navigate={vi.fn()} canClaim={false} />);
+  fireEvent.click(await screen.findByRole("button", { name: "重新上架" }));
+  await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+  expect(screen.queryByRole("button", { name: "重新上架" })).not.toBeInTheDocument();
+});
+
+it("guides revision seven legacy mode away from ordinary direct creation", async () => {
+  render(<BusinessPages path="/projects/new" navigate={vi.fn()} userId={1} capabilities={{
+    ...legacyCapabilities, can_pmo_ordinary_initiate: false, can_direct_create_project: false,
+    operations: { "annotation.direct_create_project": true, "annotation.view_application": true },
+  }} />);
+  expect(await screen.findByRole("button", { name: "前往立项申请" })).toBeInTheDocument();
+  expect(screen.queryByLabelText("项目 PM")).not.toBeInTheDocument();
 });

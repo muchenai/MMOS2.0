@@ -10,6 +10,7 @@ from .acceptance_api import router as acceptance_router
 from .attendance_api import router as attendance_router
 from .delivery_api import router as delivery_router
 from .execution_recruitment_api import router as execution_recruitment_router
+from .maintenance_api import router as maintenance_router
 from .models import TrialStatus
 from .notification_api import router as notification_router
 from .output_api import router as output_router
@@ -61,11 +62,13 @@ from .schemas import (
     VoidInput,
 )
 from .settlement_api import router as settlement_router
+from .startup_api import router as startup_router
 from .subproject_api import router as subproject_router
 from .trial_resources_api import router as trial_resources_router
 from .workflow_summary_schemas import ApplicationSummary, TrialSummary
 
 router = Router(tags=["annotation-projects"])
+router.add_router("/", maintenance_router)
 router.add_router("", trial_resources_router)
 router.add_router("", acceptance_router)
 router.add_router("", settlement_router)
@@ -77,11 +80,17 @@ router.add_router("", output_router)
 router.add_router("", attendance_router)
 router.add_router("", execution_recruitment_router)
 router.add_router("", subproject_router)
+router.add_router("", startup_router)
 
 
 @router.get("capabilities", response={200: Capabilities, **ERRORS})
 def capabilities(request):
     return services.capabilities(request.auth)
+
+
+@router.post("trials/{trial_id}/retrospective/retry", response={200: TrialOut, **ERRORS})
+def retry_trial_review_work(request, trial_id: PositiveId):
+    return services.retry_trial_review_work(request.auth, trial_id)
 
 
 @router.get("customers", response={200: CustomerPage, **ERRORS})
@@ -150,6 +159,11 @@ def update_requirement(request, requirement_id: int, payload: RequirementUpdate)
 @router.post("requirements/{requirement_id}/submit", response={200: RequirementOut, **ERRORS})
 def submit_requirement(request, requirement_id: int, payload: RequirementSubmit):
     return services.submit_requirement(request.auth, requirement_id, payload.model_dump())
+
+
+@router.post("requirements/{requirement_id}/relist", response={200: RequirementOut, **ERRORS})
+def relist_requirement(request, requirement_id: int, payload: RequirementSubmit):
+    return services.relist_requirement(request.auth, requirement_id, payload.model_dump())
 
 
 @router.post("requirements/{requirement_id}/unpublish", response={200: RequirementOut, **ERRORS})

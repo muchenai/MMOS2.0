@@ -11,6 +11,7 @@ from .quotation_queries import (
     quotation_project,
     quotation_projects,
     quotation_result,
+    rev7_quote_manager,
 )
 
 TERMINAL = {"CLOSED", "VOIDED", "CANCELLED", "ENDED"}
@@ -63,21 +64,32 @@ def capabilities(actor, project, *, row=None, authorization=None, pending=False)
     )
     from modules.approval.services import quotation_policy_capability
 
-    policy = quotation_policy_capability(
-        authorization.get("quotation_policies", {}),
-        "QUOTATION_AMENDMENT",
-        project.pm_id,
-        has_bypass=scope_allows(authorization, "apply_quotation_amendment", project),
+    policy = (
+        None
+        if project.flow_revision >= 7
+        else quotation_policy_capability(
+            authorization.get("quotation_policies", {}),
+            "QUOTATION_AMENDMENT",
+            project.pm_id,
+            has_bypass=scope_allows(authorization, "apply_quotation_amendment", project),
+        )
     )
     return dict(
         submission_policy=policy,
-        can_request=active
+        can_request=project.flow_revision < 7
+        and active
         and not policy["blocked_reason"]
         and not pending
         and scope_allows(authorization, "request_quotation_amendment", project),
         can_apply=active
-        and authorization.get("quotation_policies", {}).get("QUOTATION_AMENDMENT", {}).get("mode")
-        != "REQUIRED"
+        and (
+            rev7_quote_manager(actor, authorization=authorization)
+            if project.flow_revision >= 7
+            else authorization.get("quotation_policies", {})
+            .get("QUOTATION_AMENDMENT", {})
+            .get("mode")
+            != "REQUIRED"
+        )
         and not pending
         and scope_allows(authorization, "apply_quotation_amendment", project),
         can_adjust_history=active and history,

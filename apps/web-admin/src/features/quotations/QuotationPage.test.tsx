@@ -12,11 +12,11 @@ import { quotationFixture } from "../../test/quotationFixture";
 const { get, post, patch } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PATCH: patch } }));
 const ok = (data: unknown) => ({ data, response: new Response() });
-const caps = { can_submit_directly: false, can_adjust_history: false, can_apply_amendment: false, can_request_amendment: false, can_create: true, can_edit: false, can_submit: false, can_review: false, can_requote: false };
+const caps = { can_confirm_signing: false, can_submit_directly: false, can_adjust_history: false, can_apply_amendment: false, can_request_amendment: false, can_create: true, can_edit: false, can_submit: false, can_review: false, can_requote: false };
 const source: Schema["QuotationSource"] = { project_type: "ORDINARY", project_id: 12, project_code: "AC202609300012", project_name: "报价项目", customer_id: 2, customer_name: "真实客户", requirement_id: 3, requirement_code: "REQ-3", requirement_name: "需求", requirement_pricing_method: "计件", initiation_id: 4, initiation_status: "APPROVED", pm_id: 8, pm_name: "项目PM", trial_id: 5, trial_result: "SUCCESS", trial_status: "SUCCEEDED", trial_result_revision_id: 6, trial_result_revision: 1 };
-const row: Schema["QuotationListItem"] = { project_type: "ORDINARY", project_id: 12, project_code: source.project_code, project_name: source.project_name, customer_name: source.customer_name, pm_name: source.pm_name, project_status: "WAITING_QUOTE", quote_id: null, pricing_method: null, unit_price: null, submitted_round_count: 0, stage: "WAITING_QUOTE", updated_at: "2026-09-30T00:00:00Z", capabilities: caps };
+const row: Schema["QuotationListItem"] = { flow_revision: 1, project_type: "ORDINARY", project_id: 12, project_code: source.project_code, project_name: source.project_name, customer_name: source.customer_name, pm_name: source.pm_name, project_status: "WAITING_QUOTE", quote_id: null, pricing_method: null, unit_price: null, submitted_round_count: 0, stage: "WAITING_QUOTE", updated_at: "2026-09-30T00:00:00Z", capabilities: caps };
 const quote: Schema["QuotationOut"] = { ...quotationFixture, source_type: "ORDINARY", source_application_id: null, ...row, quote_id: 21, pricing_method: "计件", unit_price: "1.123456", stage: "SUBMITTED", status: "SUBMITTED", round: 1, previous_quote_id: null, version: 2, currency: "CNY", project_plan: "保留计划", theoretical_output: "按阶段估算", profit_file_id: null, profit_url: "https://example.com/profit", created_by_id: 8, submitted_by_id: 8, submitted_at: "2026-09-30T00:00:00Z", created_at: "2026-09-30T00:00:00Z", source, events: [], history: [], capabilities: { ...caps, can_create: false } };
-const context: Schema["QuotationContext"] = { requires_signing_confirmation: false, project_id: 12, commercial_workflow_version: 2, eligible: true, blocked_reason: "", source, latest_quote: null, history: [], pricing_methods: ["包时", "包天", "包月", "计件"], capabilities: caps };
+const context: Schema["QuotationContext"] = { flow_revision: 1, requires_signing_confirmation: false, project_id: 12, commercial_workflow_version: 2, eligible: true, blocked_reason: "", source, latest_quote: null, history: [], pricing_methods: ["包时", "包天", "包月", "计件"], capabilities: caps };
 let current: Schema["QuotationContext"];
 beforeEach(() => {
   vi.resetAllMocks(); current = structuredClone(context);
@@ -25,6 +25,28 @@ beforeEach(() => {
   patch.mockResolvedValue(ok(quote));
 });
 const mount = (path = "/quotations") => render(<AppProviders><QuotationPage path={path} navigate={vi.fn()} /></AppProviders>);
+it("revision7 confirms price before collecting signing evidence", async () => {
+  current = { ...current, flow_revision: 7, requires_signing_confirmation: true, capabilities: { ...caps, can_submit_directly: true } };
+  mount("/quotations/12/edit");
+  expect(await screen.findByText("确认报价后进入待启动，签单资料可随后补充")).toBeVisible();
+  expect(screen.queryByLabelText("签单凭证")).not.toBeInTheDocument();
+  expect(screen.queryByText(/手动开始执行/)).not.toBeInTheDocument();
+});
+it("revision7 exposes separate signing completion only with its capability", async () => {
+  const signedLater = { ...quote, flow_revision: 7, status: "SUCCEEDED", stage: "SUCCEEDED" as const, requires_signing_confirmation: true, capabilities: { ...caps, can_create: false, can_confirm_signing: true } };
+  current = { ...current, flow_revision: 7, latest_quote: signedLater, capabilities: signedLater.capabilities };
+  mount("/quotations/12");
+  expect(await screen.findByRole("button", { name: "保存签单确认" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "通过报价" })).not.toBeInTheDocument();
+  post.mockImplementation(async (path: string) => path === "/api/v1/integrations/files" ? ok({ file_id: 73, original_name: "签单.pdf", purpose: "SIGNING", size: 100, content_type: "application/pdf" }) : ok({ ...signedLater, signing_confirmation_result: "CONFIRMED" }));
+  fireEvent.mouseDown(screen.getByLabelText("确认结果"));
+  fireEvent.click(await screen.findByText("已确认"));
+  await fillDateInput(screen.getByLabelText("确认时间（北京时间）"), "2026-10-23 10:30");
+  fireEvent.change(screen.getByLabelText("上传受控文件"), { target: { files: [new File(["pdf"], "签单.pdf")] } });
+  await screen.findByRole("link", { name: "签单.pdf" });
+  fireEvent.click(screen.getByRole("button", { name: "保存签单确认" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/annotation-projects/quotations/{quote_id}/signing", expect.objectContaining({ params: { path: { quote_id: 21 } }, body: expect.objectContaining({ version: 2, signing_confirmation_result: "CONFIRMED", signing_confirmed_at: "2026-10-23T10:30:00+08:00", signing_file_id: 73, idempotency_key: expect.any(String) }) })));
+});
 it("explains mandatory review using the server policy while independent bypass is unavailable", async () => {
   current = { ...context, capabilities: { ...caps, submission_policy: { kind: "ORDINARY_QUOTATION", mode: "REQUIRED", policy_version_id: 7, direct: false, blocked_reason: "" } } };
   mount("/quotations/12/edit");

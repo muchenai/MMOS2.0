@@ -50,7 +50,7 @@ def test_output_configuration_validates_source_and_version(ledger_project, monke
         output_sources.integration,
         "read_project_table_source",
         lambda *args, **kw: SimpleNamespace(
-            headers=(), missing_columns=(), complete=True, errors=()
+            headers=("日期", "工号"), missing_columns=(), complete=True, errors=()
         ),
     )
     row = update_output_configuration(

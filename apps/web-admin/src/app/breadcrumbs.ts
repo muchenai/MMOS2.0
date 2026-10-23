@@ -53,6 +53,14 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
     return [root, { label: "财务" }, { label: labels.get("/finance/customers")!, href: "/finance/customers" }, { label: "客户详情" }];
   }
   if (currentLabel) return [root, { label: currentLabel }];
+  const group = /^\/(acceptance-groups|finance-groups)\/\d+$/.exec(currentPath);
+  if (group) {
+    const parent = group[1] === "finance-groups" ? "/invoices" : "/acceptances";
+    if (labels.has(parent)) return [
+      root, { label: labels.get(parent)!, href: parent },
+      { label: group[1] === "finance-groups" ? "合并开票事项" : "合并验收详情" },
+    ];
+  }
   if (/^\/applications\/(?:pmo\/)?subprojects\/new(?:\/parent\/\d+)?$/.test(currentPath) && labels.has("/applications")) return [root, { label: "立项申请", href: "/applications" }, { label: "子项目立项" }];
 
   if (labels.has('/outputs')) {

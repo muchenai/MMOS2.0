@@ -13,6 +13,7 @@ import { safeLink } from "../projects/fieldDefinitions";
 import { OutputBackfillTodo } from "./OutputBackfillTodo";
 import { OutputNotices } from "./OutputNotices";
 import { ProjectNotifications } from "./ProjectNotifications";
+import { ProjectWorkItems } from "./ProjectWorkItems";
 import { AttendanceTodo } from '../attendance/AttendanceTodo';
 import { SubprojectInheritance } from "../projects/SubprojectInheritance";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
@@ -133,7 +134,7 @@ function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => 
       () => { refreshTodos(); if (revision === authorityRevision.current) state.reload(); },
     );
   };
-  return <ReviewWorkspace className={quotationTask ? "quotation-todo-workspace" : ""} title={task.title} description={`${childSnapshot ? "子项目立项审核（含报价）" : quotationTask ? "报价审核" : "立项审核"} · 第 ${task.round} 次提交`}
+  return <ReviewWorkspace className={quotationTask ? "quotation-todo-workspace" : ""} title={task.title} description={`${childSnapshot ? Number(task.submitted_snapshot.flow_revision ?? 1) >= 7 ? "子项目立项审核" : "子项目立项审核（含报价）" : quotationTask ? "报价审核" : "立项审核"} · 第 ${task.round} 次提交`}
     actions={<Space wrap><Button onClick={() => navigate("/todos")}>返回待办中心</Button>{quotationTask && task.project_id && <Button onClick={() => navigate(`/quotations/${task.project_id}`)}>查看项目报价</Button>}{child?.can_view_project && child.project_id && <Button onClick={() => navigate(`/projects/${child.project_id}`)}>查看项目</Button>}</Space>}
     status={<EnumTag domain="todo" value={task.status} />} metadata={todoMetadata(task)}
     stickyDecision={!quotationTask || !task.quotation.requires_signing_confirmation}
@@ -158,18 +159,18 @@ function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => 
         </> : <ReadonlyDecision />}
     </>}>
     <RoutingAssignment assignment={task} taskId={id} onSaved={state.reload} onDenied={state.deny} />
-    {childSnapshot && <><Descriptions bordered column={{ xs: 1, sm: 2 }} items={[{ key: "name", label: "子项目名称", children: String(task.submitted_snapshot.project_name ?? "—") }, { key: "pm", label: "子项目 PM", children: String(task.submitted_snapshot.pm_name ?? "—") }, { key: "method", label: "计价方式", children: String((task.submitted_snapshot.quotation as Record<string, unknown> | undefined)?.pricing_method ?? "—") }, { key: "price", label: "单价（CNY）", children: String((task.submitted_snapshot.quotation as Record<string, unknown> | undefined)?.unit_price ?? "—") }]} /><SubprojectInheritance compact snapshot={{ ...task.submitted_snapshot, pm_name: undefined }} /><Typography.Paragraph type="secondary">由具备当前权限和数据范围的候选审核人处理，发起人不能自审。</Typography.Paragraph></>}
+    {childSnapshot && <><Descriptions bordered column={{ xs: 1, sm: 2 }} items={[{ key: "name", label: "子项目名称", children: String(task.submitted_snapshot.project_name ?? "—") }, { key: "pm", label: "子项目 PM", children: String(task.submitted_snapshot.pm_name ?? "—") }, ...(Number(task.submitted_snapshot.flow_revision ?? 1) >= 7 ? [] : [{ key: "method", label: "计价方式", children: String((task.submitted_snapshot.quotation as Record<string, unknown> | undefined)?.pricing_method ?? "—") }, { key: "price", label: "单价（CNY）", children: String((task.submitted_snapshot.quotation as Record<string, unknown> | undefined)?.unit_price ?? "—") }])]} /><SubprojectInheritance compact snapshot={{ ...task.submitted_snapshot, pm_name: undefined }} /><Typography.Paragraph type="secondary">由具备当前权限和数据范围的候选审核人处理，发起人不能自审。</Typography.Paragraph></>}
     {!childSnapshot && <SubmissionDetails snapshot={task.submitted_snapshot} quotation={quotationTask} />}
   </ReviewWorkspace>;
 }
 
 function TodoList({ navigate, canViewOutputTasks }: { navigate: (path: string) => void; canViewOutputTasks: boolean }) {
-  const [tab, setTab] = useState<TodoTab | "NOTIFICATIONS" | "OUTPUT_NOTICES">("PENDING");
+  const [tab, setTab] = useState<TodoTab | "NOTIFICATIONS" | "OUTPUT_NOTICES" | "PROJECT_WORK">("PENDING");
   const [page, setPage] = useState(1);
-  const state = useResource(useCallback((signal: AbortSignal) => ["NOTIFICATIONS", "OUTPUT_NOTICES"].includes(tab) ? Promise.resolve({ count: 0, items: [] }) : todoApi.list(tab as TodoTab, (page - 1) * 20, signal), [tab, page]), { refreshOnPermissionsChanged: true });
+  const state = useResource(useCallback((signal: AbortSignal) => ["NOTIFICATIONS", "OUTPUT_NOTICES", "PROJECT_WORK"].includes(tab) ? Promise.resolve({ count: 0, items: [] }) : todoApi.list(tab as TodoTab, (page - 1) * 20, signal), [tab, page]), { refreshOnPermissionsChanged: true });
   return <EntityListPage title="待办中心" description="查看立项、报价、验收审核及项目通知。">
-    <Tabs activeKey={tab} onChange={(value) => { setTab(value as TodoTab | "NOTIFICATIONS" | "OUTPUT_NOTICES"); setPage(1); }} items={[{ key: "PENDING", label: "待我处理" }, { key: "HANDLED", label: "我已处理" }, { key: "INITIATED", label: "我发起的" }, { key: "NOTIFICATIONS", label: "项目通知" }, { key: "OUTPUT_NOTICES", label: "产出通知" }]} />
-    {tab === "OUTPUT_NOTICES" ? <OutputNotices navigate={navigate} canViewTasks={canViewOutputTasks} /> : tab === "NOTIFICATIONS" ? <ProjectNotifications navigate={navigate} /> : <>
+    <Tabs activeKey={tab} onChange={(value) => { setTab(value as typeof tab); setPage(1); }} items={[{ key: "PENDING", label: "待我处理" }, { key: "PROJECT_WORK", label: "项目事项" }, { key: "HANDLED", label: "我已处理" }, { key: "INITIATED", label: "我发起的" }, { key: "NOTIFICATIONS", label: "项目通知" }, { key: "OUTPUT_NOTICES", label: "产出通知" }]} />
+    {tab === "PROJECT_WORK" ? <ProjectWorkItems navigate={navigate} /> : tab === "OUTPUT_NOTICES" ? <OutputNotices navigate={navigate} canViewTasks={canViewOutputTasks} /> : tab === "NOTIFICATIONS" ? <ProjectNotifications navigate={navigate} /> : <>
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table onRow={(row) => clickableRow(() => navigate(`/todos/${row.id}`))} rowKey="id" dataSource={state.data.items} scroll={{ x: 700 }} pagination={{ current: page, pageSize: 20, total: state.data.count, showSizeChanger: false, onChange: setPage }} columns={[
       { title: "项目名称", dataIndex: "title" },
       { title: "类型", render: (_, row) => <ValueTag label={row.type === "PROJECT_QUOTATION_AMENDMENT" ? "报价修改审核" : row.type === 'PROJECT_MONTHLY_ATTENDANCE' ? '项目出勤审核' : row.type === "PROJECT_OUTPUT_BACKFILL" ? "产出补采审核" : row.type === "PROJECT_QUOTATION" ? "报价审核" : row.type === "PROJECT_ACCEPTANCE" ? "验收审核" : "立项审核"} /> },

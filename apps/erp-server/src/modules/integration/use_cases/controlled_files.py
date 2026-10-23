@@ -21,10 +21,12 @@ PURPOSES = {"EVIDENCE", "ACCEPTANCE", "PROFIT", "OUTPUT", "SIGNING"}
 logger = logging.getLogger(__name__)
 
 
-def _project(actor, project_id, *, purpose, write=False, lock=False):
+def _project(actor, project_id, *, purpose, write=False, lock=False, file_id=None):
     from modules.annotation.services import project_file_access
 
-    return project_file_access(actor, project_id, purpose=purpose, write=write, lock=lock)
+    return project_file_access(
+        actor, project_id, purpose=purpose, write=write, lock=lock, file_id=file_id
+    )
 
 
 def _audit(actor, row, action):
@@ -83,7 +85,7 @@ def validate_file_reference(actor, file_id, *, project_id, purpose=None, write=T
     row = get_object_or_404(FileObject, pk=file_id, status="READY")
     if row.project_id != project_id or (purpose is not None and row.purpose != purpose):
         raise HttpError(422, "文件与项目或用途不匹配")
-    _project(actor, project_id, purpose=row.purpose, write=write)
+    _project(actor, project_id, purpose=row.purpose, write=write, file_id=row.pk)
     if purpose == "SIGNING" and not default_storage.exists(row.storage_key):
         raise HttpError(422, "签单凭证存储对象不存在，请重新上传")
     return row
@@ -91,7 +93,7 @@ def validate_file_reference(actor, file_id, *, project_id, purpose=None, write=T
 
 def download_file(actor, file_id, *, preview=False):
     row = get_object_or_404(FileObject, pk=file_id, status="READY")
-    _project(actor, row.project_id, purpose=row.purpose)
+    _project(actor, row.project_id, purpose=row.purpose, file_id=row.pk)
     if preview and (
         row.purpose != "SIGNING"
         or row.content_type not in {"image/png", "image/jpeg", "image/webp", "application/pdf"}

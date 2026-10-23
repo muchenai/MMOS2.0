@@ -114,6 +114,8 @@ class AcceptanceEventOut(Schema):
 
 
 class AcceptanceOut(Schema):
+    approval_group_id: int | None = None
+    flow_revision: int = 1
     recorded_by_name: str = "姓名未维护"
     acceptance_id: int
     project_id: int
@@ -173,3 +175,70 @@ class AcceptancePage(Schema):
     count: int
     summary: dict[str, int] = Field(default_factory=dict)
     items: list[AcceptanceOut]
+
+
+class AcceptanceGroupItem(StrictSchema):
+    acceptance_id: PositiveId
+    version: PositiveId
+
+
+class AcceptanceGroupApprove(StrictSchema):
+    items: list[AcceptanceGroupItem] = Field(min_length=1, max_length=100)
+    idempotency_key: NonEmpty = Field(max_length=64)
+    reason: str = Field(default="", max_length=1000)
+
+
+class AcceptanceGroupRetry(StrictSchema):
+    idempotency_key: NonEmpty = Field(max_length=64)
+
+
+class AcceptanceGroupMemberOut(Schema):
+    batch_id: int
+    project_id: int
+    project_code: str
+    project_name: str
+    customer_name: str
+    acceptance_no: str
+    amount: Decimal
+    current_target_amount: Decimal | None = None
+    is_final: bool
+    period_start: date
+    period_end: date
+    evidence_file_id: int | None
+    acceptance_file_id: int | None = None
+    acceptance_url: str = ""
+    material_url: str = ""
+    quantity_description: str = ""
+    remarks: str = ""
+    source_event_id: int
+
+
+class AcceptanceGroupAttemptOut(Schema):
+    id: int
+    status: str
+    error_code: str
+    attempted_at: datetime
+
+
+class AcceptanceGroupOut(Schema):
+    id: int
+    customer_id: int
+    customer_name: str
+    total_amount: Decimal
+    current_target_amount: Decimal | None = None
+    approved_by_id: int
+    approved_at: datetime
+    handoff_status: str
+    error_code: str
+    attempts: int
+    can_retry: bool
+    can_create_invoice: bool = False
+    can_complete_zero: bool = False
+    finance_status: str | None = None
+    members: list[AcceptanceGroupMemberOut]
+    history: list[AcceptanceGroupAttemptOut]
+
+
+class AcceptanceGroupPage(Schema):
+    count: int
+    items: list[AcceptanceGroupOut]

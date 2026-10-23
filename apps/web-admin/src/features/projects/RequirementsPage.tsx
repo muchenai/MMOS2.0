@@ -10,7 +10,7 @@ import {
 import {
   ObjectDetailPage,
 } from "@mmos/ui";
-import { api, options, type Schema } from "./api";
+import { api, ApiError, options, type Schema } from "./api";
 import { FieldInputs } from "./Fields";
 import { pickFields, pricingMethods, requirementGroups } from "./fieldDefinitions";
 import { recognizeRequirement } from "./recognizeRequirement";
@@ -304,6 +304,7 @@ export function RequirementDetail({
   const [pmoRequirement, setPmoRequirement] = useState<Schema["PmoRequirementPage"]["items"][number]>();
   const submit = useMutation(state.deny);
   const unpublish = useMutation(state.deny);
+  const relist = useMutation(state.deny);
   const [unpublishOpen, setUnpublishOpen] = useState(false);
   const [unpublishForm] = Form.useForm<{ reason: string }>();
   const refresh = () => {
@@ -339,6 +340,10 @@ export function RequirementDetail({
               {editing ? "取消编辑" : "编辑需求"}
             </Button>
           )}
+          {row.can_relist && <Button loading={relist.pending} onClick={() => void relist.run(async () => {
+              try { return await api.relistRequirement(row.id, row.version); }
+              catch (error) { if (error instanceof ApiError && error.status === 409) refresh(); throw error; }
+            }, refresh)}>重新上架</Button>}
           {row.can_unpublish && <Button danger disabled={unpublish.pending}
             onClick={() => { unpublishForm.resetFields(); setUnpublishOpen(true); }}>下架需求</Button>}
           {canPmoInitiate && row.status === "AVAILABLE" && <Button type="primary" onClick={() => setPmoRequirement({ id: row.id, version: row.version, label: row.name })}>发起立项申请</Button>}
@@ -365,6 +370,7 @@ export function RequirementDetail({
       {claim.error && <Alert type="error" title={claim.error.message} />}
       {canPmoInitiate && pmoRequirement && <PmoApplicationPicker requirement={pmoRequirement} navigate={navigate} onClose={() => { setPmoRequirement(undefined); state.reload(); }} />}
       {submit.error && <Alert type="error" title={submit.error.message} />}
+      {relist.error && <Alert type="error" title={relist.error.message} />}
       {row.status === "OFFLINE" && <Alert type="warning" title="需求已下架，无法再承接"
         description={<>{row.unpublish_source === "DEADLINE" ? "截止自动下架" : "手动下架"}：{row.unpublish_reason}
           {row.unpublished_at && <> · 下架时间：<DateTimeValue value={row.unpublished_at} /></>}</>} />}
@@ -375,12 +381,12 @@ export function RequirementDetail({
         onCancel={() => setUnpublishOpen(false)} onOk={() => unpublishForm.submit()}>
         <Alert type="warning" title="下架后无法再承接，需求记录将保留。此操作仅针对未承接需求。" />
         <Form form={unpublishForm} layout="vertical" onFinish={({ reason }) => {
-          void unpublish.run(() => api.unpublishRequirement(row.id, row.version, reason.trim()), () => {
+          void unpublish.run(() => api.unpublishRequirement(row.id, row.version, (reason ?? "").trim()), () => {
             setUnpublishOpen(false); refresh();
           });
         }}>
           <Form.Item name="reason" label="下架原因" rules={[
-            { required: true, whitespace: true, message: "请填写下架原因" },
+            { required: (row.flow_revision ?? 1) < 7, whitespace: (row.flow_revision ?? 1) < 7, message: "请填写下架原因" },
             { max: 1000, message: "下架原因最多 1000 字" },
           ]}><Input.TextArea rows={3} maxLength={1000} showCount disabled={unpublish.pending} /></Form.Item>
         </Form>

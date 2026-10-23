@@ -15,6 +15,7 @@ import type { Capabilities } from "../projects/api";
 import { canUseObjectAction } from "../projects/permissions";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import type { Schema } from "../projects/api";
+import { AcceptanceGroups } from "./AcceptanceGroups";
 import { AcceptanceDetailPage } from "./AcceptanceDetailPage";
 const actions: Record<string, string> = { CREATE: "新建批次", UPDATE: "修改批次", SUBMIT: "提交验收", APPROVE: "审核通过", REJECT: "审核退回", CONFIRM: "客户确认通过", CUSTOMER_REJECT: "客户退回", VOID: "作废批次", WITHDRAW: "撤回验收", RETRY_BILLING: "重试财务交接" };
 const materialLink = (value: string) => value && safeLink(value) ? <a href={value} target="_blank" rel="noreferrer">打开资料</a> : "—";
@@ -80,7 +81,7 @@ export function AcceptancePage({ capabilities, navigate, canCreate, canView = tr
   const sum = (...keys: string[]) => summary ? keys.reduce((total, key) => total + (summary[key] ?? 0), 0) : undefined;
   if (selected !== undefined) return <AcceptanceDetailPage capabilities={capabilities} id={selected} onBack={() => { setSelected(undefined); state.reload(); }} onDenied={state.deny} />;
   return <CommercialWorkbench title="验收管理" description="发起阶段或最终验收，审核生效后生成开票事项。阶段验收不改变项目执行状态。"
-    actions={canCreate && (!canView || state.data) && <Button type="primary" icon={<PlusOutlined aria-hidden />} onClick={() => { setCreateProject(undefined); setCreating(true); }}>发起验收</Button>}
+    actions={<Space>{state.data?.items.some(row => (row.flow_revision ?? 1) >= 7 && row.can_approve) && <AcceptanceGroups onApproved={id => navigate(`/acceptance-groups/${id}`)} onDenied={state.deny} />}{canCreate && (!canView || state.data) && <Button type="primary" icon={<PlusOutlined aria-hidden />} onClick={() => { setCreateProject(undefined); setCreating(true); }}>发起验收</Button>}</Space>}
     stats={[{ label: "待审核", value: sum("SUBMITTED", "INTERNAL_APPROVED", "PROCESSING") }, { label: "待修改", value: sum("DRAFT", "NEEDS_CHANGES", "WITHDRAWN") }, { label: "已通过", value: sum("ACCEPTED") }]}
     tabs={{ activeKey: stage, onChange: key => { setStage(key as typeof stage); setStatus(undefined); setPage(1); }, items: [{ key: "ALL", label: "全部" }, { key: "REVIEW", label: "待审核" }, { key: "CHANGES", label: "待修改" }, { key: "ACCEPTED", label: "已通过" }] }}
     toolbar={<><Input.Search placeholder="搜索验收编号、项目、客户、PM" allowClear onSearch={(v) => { setSearch(v.trim()); setPage(1); }} /><ProjectSelect value={projectId} onChange={(v) => { setProjectId(v); setPage(1); }} /><Select aria-label="验收状态" placeholder="全部状态" allowClear value={status} style={{ minWidth: 140 }} onChange={(value) => { setStatus(value); setStage("ALL"); setPage(1); }} options={Object.entries(labels).map(([value, label]) => ({ value, label }))} /></>}>

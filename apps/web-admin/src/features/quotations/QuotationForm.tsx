@@ -21,7 +21,8 @@ export function QuotationForm({ context, onChanged, onDenied, onCancel }: { cont
   const [uploading, setUploading] = useState(false);
   const [signingUploading, setSigningUploading] = useState(false);
   const direct = context.capabilities.can_submit_directly;
-  const signingRequired = direct && context.requires_signing_confirmation;
+  const revision7 = (context.flow_revision ?? 1) >= 7;
+  const signingRequired = !revision7 && direct && context.requires_signing_confirmation;
   // Updating a draft advances its version even if the following submit fails.
   const saved = useRef<Quote | null>(previous?.status === "DRAFT" ? previous : null);
   const submitting = useRef<{ content: string; version: number; key: string } | null>(null);
@@ -80,12 +81,12 @@ export function QuotationForm({ context, onChanged, onDenied, onCancel }: { cont
         if (value == null || value === "") return requirePricing.current ? Promise.reject(new Error("请填写单价")) : Promise.resolve();
         return /^(?:0|[1-9]\d{0,11})(?:\.\d{1,6})?$/.test(String(value)) && /[1-9]/.test(String(value)) ? Promise.resolve() : Promise.reject(new Error(priceError));
       } }]}><InputNumber stringMode controls={false} placeholder="必填" style={{ width: "100%" }} /></Form.Item>
-      <Form.Item className="quotation-form-wide" name="project_plan" label="项目计划"><Input.TextArea autoSize={{ minRows: 3, maxRows: 12 }} maxLength={20000} placeholder="选填。有内容时，报价成功后需要手动开始执行" /></Form.Item>
+      <Form.Item className="quotation-form-wide" name="project_plan" label="项目计划"><Input.TextArea autoSize={{ minRows: 3, maxRows: 12 }} maxLength={20000} placeholder={revision7 ? "选填，填写项目执行计划" : "选填。有内容时，报价成功后需要手动开始执行"} /></Form.Item>
       <Form.Item name="theoretical_output" label="理论产值"><Input.TextArea autoSize={{ minRows: 1, maxRows: 8 }} maxLength={20000} placeholder="选填，填写描述" /></Form.Item>
       <Form.Item name="profit_url" label="理论利润测算表" rules={[{ validator: (_, value: string | undefined) => !value?.trim() || safeLink(value.trim()) ? Promise.resolve() : Promise.reject(new Error("请填写有效的 HTTP(S) 链接")) }]}><Input maxLength={2000} placeholder="选填，粘贴资料链接" onChange={(event) => { if (event.target.value.trim()) setProfitFileId(null); }} /></Form.Item>
       <Form.Item label="理论利润测算表附件" extra="上传文件与资料链接二选一；上传后关联本项目受控文件。"><ControlledFileUpload projectId={context.project_id} purpose="PROFIT" value={profitFileId} disabled={mutation.pending} onPendingChange={setUploading} onChange={(fileId) => { setProfitFileId(fileId); if (fileId != null) form.setFieldValue("profit_url", ""); }} /></Form.Item>
     </div>
-    {direct && <Alert type="info" showIcon title={signingRequired ? "提交后自动通过，请先完成签单确认" : "提交后报价自动通过"} style={{ marginBottom: 16 }} />}
+    {direct && <Alert type="info" showIcon title={revision7 ? "确认报价后进入待启动，签单资料可随后补充" : signingRequired ? "提交后自动通过，请先完成签单确认" : "提交后报价自动通过"} style={{ marginBottom: 16 }} />}
     {signingRequired && <QuotationSigningFields projectId={context.project_id} disabled={mutation.pending || uploading || signingUploading} onPendingChange={setSigningUploading} isRequired={() => requirePricing.current} />}
     <Space wrap><Button type="primary" disabled={mutation.pending || uploading || signingUploading} loading={mutation.pending} onClick={() => void save(true)}>提交项目报价</Button><Button disabled={mutation.pending || uploading || signingUploading} onClick={() => void save(false)}>保存草稿</Button>{onCancel && <Button disabled={mutation.pending || uploading || signingUploading} onClick={onCancel}>取消编辑</Button>}</Space>
   </Form>;

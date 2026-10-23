@@ -75,6 +75,26 @@ def _version(row, version):
 
 
 def _audit(actor, row, action, reason=""):
+    if isinstance(row, SettlementInvoice) and row.group_id:
+        for project_id in sorted(
+            set(row.group.members.values_list("batch__project_id", flat=True))
+        ):
+            record_business_operation(
+                actor=actor,
+                action=action,
+                object_type="project",
+                object_id=project_id,
+                before={},
+                after={
+                    "record_id": row.pk,
+                    "record_type": type(row).__name__,
+                    "version": row.version,
+                    "status": row.status,
+                    "evidence": {"group_id": row.group_id},
+                },
+                reason=reason,
+            )
+        return
     record_business_operation(
         actor=actor,
         action=action,
@@ -128,7 +148,13 @@ def _document(row):
             "reason",
             "reversal_evidence_url",
         )
-    } | {"amount": str(row.amount), "currency": "CNY", "project_name": row.project.project_name}
+    } | {
+        "amount": str(row.amount),
+        "currency": "CNY",
+        "project_name": row.project.project_name
+        if row.project_id
+        else f"{row.group.customer.customer_name} · 验收组 #{row.group_id}",
+    }
 
 
 def _editable(actor, row, permission_code, *, authorization=None):
@@ -138,25 +164,35 @@ def _editable(actor, row, permission_code, *, authorization=None):
 
 
 def _invoice_out(actor, row, *, authorization=None, lines=None, paid=None):
+    from .group_invoices import can_reverse_group_invoice
+
+    authorization = authorization or ProjectReadAuthorization(actor)
     if lines is None:
-        lines = list(row.allocations.select_related("batch", "receivable"))
+        lines = list(row.allocations.select_related("batch__project", "receivable"))
     if paid is None:
         paid = ReceiptAllocation.objects.filter(
             receivable__invoice_allocation__invoice=row, status="POSTED", receipt__status="POSTED"
         ).exists()
     return _document(row) | {
+        "group_id": row.group_id,
         "invoice_no": row.invoice_no,
         "issued_on": row.issued_on,
         "can_reverse": row.status == "ISSUED"
         and not paid
-        and _editable(
-            actor, row, "annotation.reverse_settlement_invoice", authorization=authorization
+        and (
+            can_reverse_group_invoice(actor, row, authorization=authorization)
+            if row.group_id
+            else _editable(
+                actor, row, "annotation.reverse_settlement_invoice", authorization=authorization
+            )
         ),
         "allocations": [
             {
                 "id": line.pk,
                 "batch_id": line.batch_id,
                 "batch_title": line.batch.title,
+                "project_id": line.batch.project_id,
+                "project_name": line.batch.project.project_name,
                 "amount": str(line.amount),
                 "due_date": line.receivable.due_date,
                 "receivable_id": line.receivable.pk,
@@ -249,16 +285,43 @@ def _list_rows(actor, model, search, project_id, permission_code, *, authorizati
         authorization=authorization,
     )
     # Scope intersection is intentional: finance privilege never widens project visibility.
-    rows = model.objects.filter(project_id__in=projects.values("pk")).select_related("project")
+    if model is SettlementInvoice:
+        from .group_invoices import group_invoice_rows
+
+        rows = (
+            group_invoice_rows(actor, authorization=authorization, permission_code=permission_code)
+            .select_related("project", "group__customer")
+            .prefetch_related("group__members__batch__project")
+        )
+    else:
+        rows = model.objects.filter(project_id__in=projects.values("pk")).select_related("project")
     if project_id is not None:
         project = project_for_actor(actor, project_id, authorization=authorization)
         if not operation_allowed(actor, project, permission_code, authorization=authorization):
             raise PermissionDenied
-        rows = rows.filter(project_id=project_id)
+        if model is SettlementInvoice:
+            from ..models.acceptance_groups import AcceptanceApprovalMember
+
+            group_ids = AcceptanceApprovalMember.objects.filter(
+                batch__project_id=project_id
+            ).values("group_id")
+            rows = rows.filter(Q(project_id=project_id) | Q(group_id__in=group_ids))
+        else:
+            rows = rows.filter(project_id=project_id)
     if search.strip():
         query = Q(project__project_name__icontains=search.strip()) | Q(
             project__project_code__icontains=search.strip()
         )
+        if model is SettlementInvoice:
+            from ..models.acceptance_groups import AcceptanceApprovalMember
+
+            groups = AcceptanceApprovalMember.objects.filter(
+                Q(batch__project__project_name__icontains=search.strip())
+                | Q(batch__project__project_code__icontains=search.strip())
+            ).values("group_id")
+            query |= Q(group_id__in=groups) | Q(
+                group__customer__customer_name__icontains=search.strip()
+            )
         field = (
             "invoice_no"
             if model is SettlementInvoice
@@ -289,7 +352,7 @@ def settlement_invoices(actor, *, search="", project_id=None, offset=0, limit=50
     rows = rows.annotate(has_posted_payment=Exists(paid)).prefetch_related(
         Prefetch(
             "allocations",
-            queryset=InvoiceAllocation.objects.select_related("batch", "receivable"),
+            queryset=InvoiceAllocation.objects.select_related("batch__project", "receivable"),
             to_attr="list_allocations",
         )
     )
@@ -423,6 +486,8 @@ def settlement_create_invoice(actor, data):
     if data["issued_on"] > timezone.localdate():
         raise HttpError(422, "开票日期不能晚于今天")
     project = _project(actor, data["project_id"], "annotation.create_settlement_invoice")
+    if project.flow_revision >= 7:
+        raise HttpError(409, "新版项目请从财务验收组开票事项登记发票")
     check_url(data["evidence_url"])
     replay = _replay(SettlementInvoice, actor, data)
     if replay:
@@ -567,6 +632,10 @@ def _reverse_document(actor, row, data):
 def settlement_reverse_invoice(actor, invoice_id, data):
     actor = _actor(actor)
     data = validated(SettlementReverse, data)
+    if SettlementInvoice.objects.filter(pk=invoice_id, group__isnull=False).exists():
+        from .group_invoices import reverse_group_invoice
+
+        return reverse_group_invoice(actor, invoice_id, data)
     reference = _write_reference(
         actor, SettlementInvoice, invoice_id, "annotation.view_settlement_invoice"
     )

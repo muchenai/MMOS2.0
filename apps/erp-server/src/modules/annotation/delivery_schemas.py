@@ -21,8 +21,12 @@ class DeliveryAction(StrictSchema):
         "PAUSE",
         "RESUME",
         "UPDATE_PLAN",
+        "STAGE_DELIVER",
+        "FINAL_DELIVER",
+        "CONFIRM_OPERATING",
     ]
     reason: str = Field(default="", max_length=1000)
+    idempotency_key: str = Field(default="", max_length=128)
     internal_approval_url: str = Field(default="", max_length=2000)
     customer_confirmation_url: str = Field(default="", max_length=2000)
     archive_url: str = Field(default="", max_length=2000)
@@ -32,9 +36,15 @@ class DeliveryAction(StrictSchema):
     @model_validator(mode="after")
     def validate_reason(self):
         if not self.reason.strip():
-            if self.action not in {"PAUSE", "RESUME"}:
+            if self.action not in {
+                "PAUSE",
+                "RESUME",
+                "STAGE_DELIVER",
+                "FINAL_DELIVER",
+                "CONFIRM_OPERATING",
+            }:
                 raise ValueError("请填写操作说明")
-            self.reason = "项目暂停" if self.action == "PAUSE" else "项目恢复"
+            self.reason = ""
         return self
 
 

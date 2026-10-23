@@ -1,6 +1,6 @@
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import Exists, OuterRef
+from django.db.models import Exists, OuterRef, Q
 from django.shortcuts import get_object_or_404
 
 from modules.iam.services import business_permissions_enabled, project_has_permission
@@ -37,19 +37,33 @@ def record_project_notification(*, actor, project_id, event, reason=""):
 
 def _notifications(actor):
     authorization = ProjectReadAuthorization(actor)
-    if not authorization.granular and not manages_projects(actor, authorization=authorization):
-        raise PermissionDenied
     projects = visible_projects(actor, authorization=authorization)
+    own = (
+        projects.filter(flow_revision__gte=7, pm_id=authorization.person_id)
+        if authorization.person_id
+        else projects.none()
+    )
+    allowed = Q(project__in=own, event="QUOTE_READY")
     if authorization.granular:
-        projects = operation_rows(
-            actor,
-            projects,
-            "annotation.view_project_notifications",
-            "pm_id",
-            authorization=authorization,
-        )
+        try:
+            managed = operation_rows(
+                actor,
+                projects,
+                "annotation.view_project_notifications",
+                "pm_id",
+                authorization=authorization,
+            )
+            allowed |= Q(project__in=managed)
+        except PermissionDenied:
+            if not own.exists():
+                raise
+    elif manages_projects(actor, authorization=authorization):
+        allowed |= Q(project__in=projects)
+    elif not own.exists():
+        raise PermissionDenied
     return (
         ProjectNotification.objects.filter(project__in=projects)
+        .filter(allowed)
         .select_related("project", "actor")
         .annotate(
             is_read=Exists(

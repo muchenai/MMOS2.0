@@ -1,0 +1,166 @@
+"""Owner-submitted trial failure evidence, with independent recoverable completion work."""
+
+import hashlib
+import json
+
+from django.db import transaction
+from django.utils import timezone
+from ninja.errors import HttpError
+
+from ..models import Project, ProjectTrial, ProjectTrialResultRevision
+from ..models.project_flow import ProjectFlowCommand, ProjectFlowEvent, ProjectWorkItem
+from .access import check_url
+
+
+@transaction.atomic
+def sync_trial_review_work(trial_id):
+    pointer = ProjectTrial.objects.only("project_id").get(pk=trial_id)
+    project = Project.objects.select_for_update().get(pk=pointer.project_id)
+    trial = ProjectTrial.objects.select_for_update().get(pk=trial_id)
+    if project.flow_revision != 7 or trial.result != "FAILURE":
+        return
+    complete = trial.status == "FAILED" and bool(trial.responsibility and trial.material_url)
+    item, _ = ProjectWorkItem.objects.get_or_create(
+        source_key=f"trial-review:{trial.pk}",
+        defaults={
+            "project": project,
+            "kind": "TRIAL_REVIEW",
+            "assignee_id": project.pm_id,
+            "title": "补全试标责任方和复盘链接",
+        },
+    )
+    item.assignee_id = project.pm_id
+    item.status = "DONE" if complete else "OPEN"
+    item.completed_at = trial.retrospective_completed_at if complete else None
+    item.evidence = {"trial_id": trial.pk, "trial_version": trial.version}
+    item.save(update_fields=["assignee", "status", "completed_at", "evidence"])
+    ProjectFlowEvent.objects.filter(source_key=f"trial-review:{trial.pk}").update(
+        status="COMPLETE", error_code="", attempts=0, processed_at=timezone.now()
+    )
+
+
+def advance_trial_review(trial_id):
+    from django.db.models import F
+
+    try:
+        sync_trial_review_work(trial_id)
+    except Exception:
+        ProjectFlowEvent.objects.filter(source_key=f"trial-review:{trial_id}").update(
+            status="FAILED", error_code="TRIAL_WORK_UPDATE_FAILED", attempts=F("attempts") + 1
+        )
+
+
+def retry_trial_review_work(actor, trial_id):
+    from django.contrib.auth import get_user_model
+    from django.core.exceptions import PermissionDenied
+
+    from .trials import _locked_trial_for_actor, _trial_result
+
+    actor = get_user_model().objects.filter(pk=actor.pk, is_active=True).first()
+    if actor is None:
+        raise PermissionDenied
+    with transaction.atomic():
+        project, trial = _locked_trial_for_actor(actor, trial_id, "complete_trial_retrospective")
+        if project.flow_revision != 7 or trial.result != "FAILURE":
+            raise HttpError(409, "当前试标没有可修复的复盘事项")
+    advance_trial_review(trial.pk)
+    return _trial_result(trial, actor)
+
+
+def _enqueue_trial_review(trial_id):
+    def deliver():
+        from ..tasks import advance_trial_review_task
+
+        try:
+            advance_trial_review_task.delay(trial_id)
+        except Exception:
+            ProjectFlowEvent.objects.filter(
+                source_key=f"trial-review:{trial_id}", status__in=["PENDING", "FAILED"]
+            ).update(status="FAILED", error_code="TRIAL_WORK_DISPATCH_FAILED")
+
+    transaction.on_commit(deliver, robust=True)
+
+
+def save_trial_result(actor, project, trial, payload, *, completing=False):
+    from .trials import _audit_trial, _check_trial_version, _transition_project, _trial_result
+
+    operation = "TRIAL_REVIEW" if completing else "TRIAL_RESULT"
+    content = {key: value for key, value in payload.items() if key != "idempotency_key"}
+    digest = hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()
+    key = (payload.get("idempotency_key") or "").strip() or digest
+    command = ProjectFlowCommand.objects.filter(
+        project=project, actor=actor, operation=operation, key=key
+    ).first()
+    if command:
+        if command.payload_hash != digest:
+            raise HttpError(409, "请求标识已用于其他试标内容")
+        advance_trial_review(trial.pk)
+        trial.project = project
+        return _trial_result(trial, actor)
+    _check_trial_version(trial, payload["version"])
+    if completing:
+        if trial.status != "RETROSPECTIVE" or project.status != "RETROSPECTIVE":
+            raise HttpError(409, "当前试标没有待补全的失败复盘")
+        result = "FAILURE"
+    else:
+        if trial.status != "IN_PROGRESS" or trial.result or project.status != "TRIAL":
+            raise HttpError(409, "当前项目不能登记试标结果")
+        result = payload["result"]
+    before = {"status": trial.status, "result": trial.result, "version": trial.version}
+    if result == "FAILURE":
+        for field in ("failure_reason", "responsibility", "material_url"):
+            if payload.get(field) is not None:
+                setattr(trial, field, payload[field].strip())
+        if not trial.failure_reason:
+            raise HttpError(422, "请填写试标失败原因")
+        check_url(trial.material_url)
+        trial.status = "FAILED" if trial.responsibility and trial.material_url else "RETROSPECTIVE"
+        trial.retrospective_completed_at = timezone.now() if trial.status == "FAILED" else None
+        target = "TRIAL_FAILED" if trial.status == "FAILED" else "RETROSPECTIVE"
+    else:
+        trial.status = "SUCCEEDED"
+        target = "WAITING_QUOTE"
+    trial.result = result
+    trial.first_result_at = trial.first_result_at or timezone.now()
+    trial.version += 1
+    trial.save()
+    ProjectTrialResultRevision.objects.create(
+        trial=trial,
+        revision=trial.result_revisions.count() + 1,
+        result=result,
+        failure_reason=trial.failure_reason,
+        responsibility=trial.responsibility,
+        material_url=trial.material_url,
+        recorded_by=actor,
+        recorded_at=timezone.now(),
+        reason="补全失败复盘" if completing else "登记试标结果",
+    )
+    if project.status != target:
+        _transition_project(
+            actor,
+            project,
+            target,
+            reason="试标结果及复盘资料更新",
+            action="project.trial_result_recorded",
+        )
+    _audit_trial(actor, trial, action="trial.result_recorded", before=before)
+    ProjectFlowCommand.objects.create(
+        project=project, actor=actor, operation=operation, key=key, payload_hash=digest
+    )
+    if result == "FAILURE":
+        ProjectFlowEvent.objects.update_or_create(
+            source_key=f"trial-review:{trial.pk}",
+            defaults={
+                "project": project,
+                "actor": actor,
+                "kind": "TRIAL_REVIEW",
+                "payload": {"trial_id": trial.pk},
+                "status": "PENDING",
+                "attempts": 0,
+            },
+        )
+        # Isolate a work projection failure in its savepoint; preserve the result transaction.
+        advance_trial_review(trial.pk)
+        _enqueue_trial_review(trial.pk)
+    trial.project = project
+    return _trial_result(trial, actor)

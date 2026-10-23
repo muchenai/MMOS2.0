@@ -89,3 +89,17 @@ it("keeps the trial link inside project records when trial access is absent", ()
   const trial = projectStageItems({ project_id: 8, status: "TRIAL", can_view_trial: false }).find((item) => item.key === "trial");
   expect(trial?.href).toBe("/projects/8/stages/trial");
 });
+
+
+it("shows waiting startup after quotation without inventing acceptance", () => {
+  const items = projectStageItems({ project_id: 8, status: "WAITING_START" });
+  expect(items.find(item => item.key === "quotation")?.tone).toBe("complete");
+  expect(items.find(item => item.key === "execution")).toMatchObject({ tone: "paused", stateLabel: "待启动" });
+  expect(items.find(item => item.key === "acceptance")?.tone).toBe("pending");
+});
+
+it.each(["STAGE_DELIVERED", "FINAL_DELIVERED"] as const)("shows %s as delivered rather than accepted", status => {
+  const items = projectStageItems({ project_id: 8, status });
+  expect(items.find(item => item.key === "execution")?.tone).toBe("complete");
+  expect(items.find(item => item.key === "acceptance")?.tone).toBe("pending");
+});

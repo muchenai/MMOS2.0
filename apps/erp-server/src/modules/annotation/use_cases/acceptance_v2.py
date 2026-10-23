@@ -17,7 +17,11 @@ from modules.approval.services import (
     open_business_task,
     record_business_review,
 )
-from modules.iam.services import business_permissions_enabled, project_has_permission
+from modules.iam.services import (
+    active_person_id,
+    business_permissions_enabled,
+    project_has_permission,
+)
 from modules.integration.services import validate_file_reference
 
 from ..acceptance_schemas import (
@@ -29,7 +33,7 @@ from ..acceptance_schemas import (
 from ..models.acceptance import AcceptanceBatch
 from ..models.acceptance import AcceptanceStatus as S
 from .acceptance_billing import _allocated, try_handoff
-from .acceptance_eligibility import creation_status_allowed
+from .acceptance_eligibility import REV7_CREATION_STATES, creation_status_allowed
 from .acceptance_numbering import next_acceptance_number
 from .acceptances import _event, _snapshot, _validate_edit_amount, _write_result
 from .access import check_url, manages_projects, project_for_actor, visible_projects
@@ -135,6 +139,13 @@ def _actor(actor):
 
 
 def _authorize(actor, project, *, review=False, operation=None):
+    if (
+        project.flow_revision >= 7
+        and operation
+        in {"create_acceptance", "edit_acceptance", "submit_acceptance", "withdraw_acceptance"}
+        and active_person_id(actor) != project.pm_id
+    ):
+        raise PermissionDenied
     if business_permissions_enabled():
         if operation is None:
             raise PermissionDenied
@@ -151,7 +162,9 @@ def _authorize(actor, project, *, review=False, operation=None):
 
 def _eligible(actor, project, *, review=False, operation=None):
     _authorize(actor, project, review=review, operation=operation)
-    if project.status not in OPERABLE:
+    if project.status not in (
+        REV7_CREATION_STATES | {"CLOSED"} if project.flow_revision >= 7 else OPERABLE
+    ):
         raise HttpError(409, "当前项目不支持新版验收")
 
 
@@ -166,6 +179,8 @@ def _locked(actor, acceptance_id, version, *, review=False, operation=None):
         workflow_version=2,
     )
     batch.project = project
+    if project.flow_revision >= 7 and project.status == "CLOSED" and batch.submission_number < 1:
+        raise HttpError(409, "项目已结束，未提交的草稿不可继续发起验收")
     if batch.version != version:
         raise HttpError(409, "验收记录已更新，请刷新后重试")
     if (
@@ -314,6 +329,16 @@ def acceptance_submit_v2(actor, acceptance_id, data):
     batch.submission_number += 1
     batch.submitted_by = actor
     batch.submitted_at = timezone.now()
+    if (
+        batch.project.flow_revision >= 7
+        and batch.project.status != "CLOSED"
+        and batch.project.status != "OPERATING"
+    ):
+        from .delivery import _transition
+
+        _transition(
+            actor, batch.project, "OPERATING", "提交独立验收申请", {"acceptance_id": batch.pk}
+        )
     result = _save(actor, batch, "SUBMIT", before)
     open_business_task(
         approval_type="PROJECT_ACCEPTANCE",
@@ -365,6 +390,25 @@ def acceptance_withdraw_v2(actor, acceptance_id, data):
 def acceptance_review_v2(actor, acceptance_id, data, *, task_id=None):
     actor = _actor(actor)
     payload = validated(AcceptanceReview, data)
+    pointer = get_object_or_404(AcceptanceBatch.objects.select_related("project"), pk=acceptance_id)
+    if payload["approve"] and pointer.project.flow_revision >= 7:
+        from .acceptance_groups import approve_acceptance_group
+
+        approve_acceptance_group(
+            actor,
+            {
+                "items": [{"acceptance_id": acceptance_id, "version": payload["version"]}],
+                "idempotency_key": f"single:{acceptance_id}:{payload['version']}",
+                "reason": payload["reason"],
+            },
+            task_id=task_id,
+            single_period={
+                "period_start": payload["period_start"],
+                "period_end": payload["period_end"],
+            },
+        )
+        pointer.refresh_from_db()
+        return _write_result(actor, pointer)
     with transaction.atomic():
         batch = _locked(
             actor,
@@ -394,7 +438,19 @@ def acceptance_review_v2(actor, acceptance_id, data, *, task_id=None):
             batch.period_end = end
             batch.approved_by = actor
             batch.approved_at = timezone.now()
-            batch.status = S.PROCESSING
+            batch.status = S.ACCEPTED if batch.project.flow_revision >= 7 else S.PROCESSING
+            if batch.project.flow_revision >= 7:
+                batch.effective_at = batch.approved_at
+                if batch.is_final and batch.project.status != "CLOSED":
+                    from .delivery import _transition
+
+                    _transition(
+                        actor,
+                        batch.project,
+                        "CLOSED",
+                        "最终验收通过，项目结束",
+                        {"acceptance_id": batch.pk},
+                    )
         else:
             batch.status = S.NEEDS_CHANGES
         billing_snapshot = None
@@ -452,6 +508,20 @@ def acceptance_review_v2(actor, acceptance_id, data, *, task_id=None):
 def acceptance_retry_billing_v2(actor, acceptance_id, data):
     actor = _actor(actor)
     payload = validated(AcceptanceAction, data)
+    pointer = get_object_or_404(
+        AcceptanceBatch.objects.select_related("approval_group_member"), pk=acceptance_id
+    )
+    member = getattr(pointer, "approval_group_member", None)
+    if member is not None:
+        if pointer.version != payload["version"]:
+            raise HttpError(409, "验收记录已更新，请刷新后重试")
+        from uuid import uuid4
+
+        from .acceptance_group_handoff import retry_acceptance_group_handoff
+
+        retry_acceptance_group_handoff(actor, member.group_id, {"idempotency_key": uuid4().hex})
+        pointer.refresh_from_db()
+        return _write_result(actor, pointer)
     with transaction.atomic():
         batch = _locked(
             actor,
@@ -460,7 +530,11 @@ def acceptance_retry_billing_v2(actor, acceptance_id, data):
             review=True,
             operation="retry_acceptance_billing",
         )
-        if batch.status != S.PROCESSING:
+        if batch.status != S.PROCESSING and not (
+            batch.project.flow_revision >= 7
+            and batch.status == S.ACCEPTED
+            and batch.billing_error_code
+        ):
             raise HttpError(409, "仅待财务交接验收可重试")
     try_handoff(actor, batch.pk)
     batch.refresh_from_db()

@@ -200,6 +200,10 @@ export const api = {
         body: { version, idempotency_key },
       }),
     ),
+  relistRequirement: (requirement_id: number, version: number) =>
+    result(erpApi.POST("/api/v1/annotation-projects/requirements/{requirement_id}/relist", {
+      params: { path: { requirement_id } }, body: { version },
+    })),
   unpublishRequirement: (requirement_id: number, version: number, reason: string) =>
     result(erpApi.POST("/api/v1/annotation-projects/requirements/{requirement_id}/unpublish", {
       params: { path: { requirement_id } }, body: { version, reason },
@@ -235,6 +239,7 @@ export const api = {
     result(erpApi.POST("/api/v1/annotation-projects/trials/{trial_id}/retrospective/complete", {
       params: { path: { trial_id } }, body,
     })),
+  retryTrialReviewWork: (trial_id: number) => result(erpApi.POST("/api/v1/annotation-projects/trials/{trial_id}/retrospective/retry", { params: { path: { trial_id } } })),
   application: (application_id: number, signal: AbortSignal) =>
     result(
       erpApi.GET("/api/v1/annotation-projects/applications/{application_id}", {

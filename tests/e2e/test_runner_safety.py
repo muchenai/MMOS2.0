@@ -23,6 +23,73 @@ spec.loader.exec_module(runner)
 
 
 class RunnerSafetyTests(unittest.TestCase):
+    def test_revision_seven_is_explicit_and_uses_one_owned_partition(self):
+        with patch.dict(os.environ, {"PROJECT_E2E_FLOW_REVISION": "7"}):
+            for mode in ("LEGACY", "GRANULAR"):
+                self.assertEqual(runner.browser_partitions(mode, []), (None,))
+                self.assertEqual(
+                    runner.browser_partitions(
+                        mode, ["revision7-flow.spec.ts", "--grep", "startup"]
+                    ),
+                    (None,),
+                )
+        for invalid in ("0", "8", "7.0", ""):
+            with (
+                self.subTest(revision=invalid),
+                patch.dict(os.environ, {"PROJECT_E2E_FLOW_REVISION": invalid}),
+                self.assertRaises(SystemExit),
+            ):
+                runner.require_local_environment()
+
+    def test_revision_seven_native_collection_cannot_mix_historical_partitions(self):
+        pnpm = shutil.which("pnpm.cmd" if os.name == "nt" else "pnpm")
+        with tempfile.TemporaryDirectory() as parent:
+            database = "erp_e2e_" + uuid.uuid4().hex
+            directory = Path(parent) / database
+            directory.mkdir()
+            fixture = directory / "sessions.json"
+            runner.write_private_json(fixture, {})
+            environment = {
+                **os.environ,
+                "E2E_BASE_URL": "",
+                "POSTGRES_DB": database,
+                "PROJECT_E2E_FIXTURES": str(fixture),
+                "PROJECT_E2E_MODE": "GRANULAR",
+                "PROJECT_E2E_FRONTEND_PORT": "62000",
+                "PROJECT_E2E_BACKEND_PORT": "62001",
+            }
+            for revision, partition, count in (("7", "", 5), ("1", "", 0), ("7", "routing", None)):
+                environment["PROJECT_E2E_FLOW_REVISION"] = revision
+                environment["PROJECT_E2E_BROWSER_PARTITION"] = partition
+                result = subprocess.run(
+                    [
+                        pnpm,
+                        "exec",
+                        "playwright",
+                        "test",
+                        "--config",
+                        "playwright.project.config.ts",
+                        "revision7-flow.spec.ts",
+                        "--list",
+                        "--reporter=json",
+                        "--pass-with-no-tests",
+                    ],
+                    cwd=Path(__file__).parent,
+                    env=environment,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    timeout=60,
+                    check=False,
+                )
+                if count is None:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("cannot reuse", result.stdout + result.stderr)
+                else:
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    report = json.loads(result.stdout)
+                    self.assertEqual(runner.collected_tests(report["suites"]), count)
+
     def test_quotation_policy_partition_is_isolated_for_both_authorization_modes(self):
         for mode in ("LEGACY", "GRANULAR"):
             with self.subTest(mode=mode):

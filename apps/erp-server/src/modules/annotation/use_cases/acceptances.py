@@ -10,6 +10,7 @@ from ninja.errors import HttpError
 from erp_server.business import validated
 from modules.audit.services import record_business_operation
 from modules.iam.services import (
+    active_person_id,
     attach_user_names,
     business_permissions_enabled,
     user_display_names,
@@ -93,6 +94,14 @@ def _result(actor, batch, *, names=None, created=False, projection=None):
     authorization = projection.authorization if projection else None
 
     def allowed(code):
+        if batch.project.flow_revision >= 7 and code in {
+            "annotation.edit_acceptance",
+            "annotation.submit_acceptance",
+            "annotation.withdraw_acceptance",
+        }:
+            person_id = authorization.person_id if authorization else active_person_id(actor)
+            if person_id != batch.project.pm_id:
+                return False
         return operation_allowed(actor, batch.project, code, authorization=authorization)
 
     revisions = list(batch.events.all())
@@ -131,6 +140,12 @@ def _result(actor, batch, *, names=None, created=False, projection=None):
             "PAUSED",
             "DELIVERY_COMPLETED",
         }
+        if batch.project.flow_revision >= 7:
+            from .acceptance_eligibility import REV7_CREATION_STATES
+
+            editable = batch.project.status in REV7_CREATION_STATES or (
+                batch.project.status == "CLOSED" and batch.submission_number > 0
+            )
         approve = editable and allowed("annotation.approve_acceptance")
         returnable = editable and allowed("annotation.return_acceptance")
         history = not created and allowed("annotation.view_acceptance_history")
@@ -148,6 +163,10 @@ def _result(actor, batch, *, names=None, created=False, projection=None):
         if not can_read_receipt:
             receipt_status = "HIDDEN"
         return _snapshot(batch) | {
+            "flow_revision": batch.project.flow_revision,
+            "approval_group_id": getattr(
+                getattr(batch, "approval_group_member", None), "group_id", None
+            ),
             "acceptance_id": batch.pk,
             "project_id": batch.project_id,
             "project_code": batch.project.project_code,
@@ -185,7 +204,12 @@ def _result(actor, batch, *, names=None, created=False, projection=None):
             and batch.submitted_by_id == actor.pk,
             "can_retry_billing": editable
             and allowed("annotation.retry_acceptance_billing")
-            and batch.status == S.PROCESSING,
+            and (
+                batch.status == S.PROCESSING
+                or batch.project.flow_revision >= 7
+                and batch.status == S.ACCEPTED
+                and bool(batch.billing_error_code)
+            ),
             "workflow_version": 2,
             "acceptance_no": batch.acceptance_no,
             "period_start": batch.period_start,

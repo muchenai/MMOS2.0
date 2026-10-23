@@ -12,16 +12,25 @@ from ..models.settlement import InvoiceAllocation
 def financial_status_allowed(project):
     from .settlements import FINANCIAL_PROJECT_STATUSES
 
-    return project.status in FINANCIAL_PROJECT_STATUSES or (
-        project.status == "CLOSED" and project.commercial_workflow_version == 2
+    return (
+        project.status in FINANCIAL_PROJECT_STATUSES
+        or (project.flow_revision >= 7 and project.status in {"STAGE_DELIVERED", "FINAL_DELIVERED"})
+        or (project.status == "CLOSED" and project.commercial_workflow_version == 2)
     )
 
 
 def financial_status_filter(prefix=""):
     from .settlements import FINANCIAL_PROJECT_STATUSES
 
-    return Q(**{prefix + "status__in": FINANCIAL_PROJECT_STATUSES}) | Q(
-        **{prefix + "status": "CLOSED", prefix + "commercial_workflow_version": 2}
+    return (
+        Q(**{prefix + "status__in": FINANCIAL_PROJECT_STATUSES})
+        | Q(
+            **{
+                prefix + "flow_revision__gte": 7,
+                prefix + "status__in": ["STAGE_DELIVERED", "FINAL_DELIVERED"],
+            }
+        )
+        | Q(**{prefix + "status": "CLOSED", prefix + "commercial_workflow_version": 2})
     )
 
 
@@ -31,7 +40,7 @@ def sync_project_billing_closure(actor, project_id):
     from .delivery import _transition
 
     project = Project.objects.select_for_update().get(pk=project_id)
-    if project.is_legacy or project.commercial_workflow_version != 2:
+    if project.flow_revision >= 7 or project.is_legacy or project.commercial_workflow_version != 2:
         return
     if project.status not in {"DELIVERY_COMPLETED", "CLOSED"}:
         return

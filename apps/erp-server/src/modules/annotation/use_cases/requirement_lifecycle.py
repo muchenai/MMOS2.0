@@ -11,8 +11,8 @@ from modules.audit.services import record_business_operation
 from modules.iam.services import business_permissions_enabled, require_business_permission
 from modules.organization.services import lock_structure_mutation
 
-from ..models import ProjectRequirement
-from ..schemas import RequirementUnpublish
+from ..models import ProjectInitiationRequest, ProjectRequirement
+from ..schemas import RequirementSubmit, RequirementUnpublish
 from .access import require_pmo
 
 DEADLINE_REASON = "需求截止时间已到，系统自动下架"
@@ -103,6 +103,9 @@ def unpublish_requirement(actor, requirement_id, data):
         pk=requirement_id,
         is_legacy=False,
     )
+    payload["reason"] = payload["reason"].strip()
+    if row.flow_revision < 7 and not payload["reason"]:
+        raise HttpError(422, "请填写下架原因")
     if row.version != payload["version"]:
         raise HttpError(409, "需求已更新，请刷新后重试")
     if row.status != "AVAILABLE" or deadline_reached(row):
@@ -111,3 +114,57 @@ def unpublish_requirement(actor, requirement_id, data):
     from .catalog import requirement_result
 
     return requirement_result(actor, row)
+
+
+@transaction.atomic
+def relist_requirement(actor, requirement_id, data):
+    lock_structure_mutation()
+    if business_permissions_enabled():
+        require_business_permission(actor, "annotation.view_all_requirements")
+        require_business_permission(actor, "annotation.submit_requirement")
+    else:
+        require_pmo(actor)
+    payload = validated(RequirementSubmit, data)
+    row = get_object_or_404(
+        ProjectRequirement.objects.select_for_update(), pk=requirement_id, is_legacy=False
+    )
+    if row.flow_revision < 7 or row.status != "OFFLINE" or row.version != payload["version"]:
+        raise HttpError(409, "当前需求不可重新上架，请刷新后重试")
+    if deadline_reached(row):
+        raise HttpError(409, "需求截止时间已到，请调整后重新上架")
+    if not relistable(row):
+        raise HttpError(409, "请核对客户和需求资料，已承接需求不能重新上架")
+    before = {"status": row.status, "version": row.version}
+    row.status = "AVAILABLE"
+    row.version += 1
+    row.save(update_fields=["status", "version", "updated_at"])
+    record_business_operation(
+        actor=actor,
+        action="requirement.relisted",
+        object_type="requirement",
+        object_id=row.pk,
+        before=before,
+        after={"status": row.status, "version": row.version},
+    )
+    from .catalog import requirement_result
+
+    return requirement_result(actor, row)
+
+
+def relistable(row):
+    """Shared eligibility; write callers must first acquire the requirement lock."""
+    return (
+        row.flow_revision >= 7
+        and row.status == "OFFLINE"
+        and not deadline_reached(row)
+        and bool(row.customer_id)
+        and row.customer.status == "ACTIVE"
+        and bool(row.name.strip())
+        and bool(row.business_type.strip())
+        and not ProjectInitiationRequest.objects.filter(requirement=row)
+        .filter(
+            Q(status__in=("EDITING", "RETURNED", "SUBMITTED", "APPROVED"))
+            | Q(flow_revision__gte=7, status="WITHDRAWN")
+        )
+        .exists()
+    )

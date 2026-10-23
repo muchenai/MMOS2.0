@@ -61,9 +61,9 @@ export function canViewRequirements(capabilities: Capabilities): boolean {
 }
 
 export const EMPTY_CAPABILITIES: Capabilities = {
-  can_view_settlement: false, can_manage_settlement: false, can_record_receipt: false,
+  can_view_own_project_notifications: false, flow_revision: 1, can_view_settlement: false, can_manage_settlement: false, can_record_receipt: false,
   permissions_mode: "GRANULAR", operations: {}, person_id: null,
-  can_direct_create_project: false, can_edit_projects: false, can_view_projects: false,
+  can_pmo_ordinary_initiate: false, can_direct_create_project: false, can_edit_projects: false, can_view_projects: false,
   manage_all_projects: false, manage_customers: false, manage_people: false, manage_person_links: false,
   manage_organization: false, manage_assignments: false, manage_directory_sync: false,
   view_permission_management: false, manage_permission_management: false,

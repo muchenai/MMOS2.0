@@ -281,6 +281,7 @@ BUSINESS_FIELDS = {
         "version",
     },
     "project_trial": {
+        "responsibility",
         "status",
         "result",
         "first_result_at",
@@ -371,6 +372,7 @@ BUSINESS_ACTIONS = {
     "quotation.create",
     "quotation.edit",
     "quotation.submit",
+    "quotation.signing_confirmed",
     "quotation.approve",
     "quotation.return",
     "quotation.review",
@@ -390,6 +392,8 @@ BUSINESS_ACTIONS = {
     "acceptance.withdraw",
     "acceptance.billing_zero_completed",
     "project.delivery",
+    "project.output_recovery",
+    "project.startup_link",
     "settlement.invoice_created",
     "settlement.receipt_created",
     "settlement.receipt_allocated",
@@ -419,6 +423,7 @@ BUSINESS_ACTIONS = {
     "requirement.updated",
     "requirement.submitted",
     "requirement.unpublished",
+    "requirement.relisted",
     "requirement.expired",
     "requirement.claimed",
     "requirement.claim_completed",
@@ -481,6 +486,7 @@ def record_business_operation(
         ("project_group.execution_resumed", "project_group_execution"),
         ("project_group.members_filtered", "project_group_execution"),
         ("requirement.expired", "requirement"),
+        ("project.output_recovery", "project"),
         ("lifecycle.processing_blocked", "personnel_change"),
     }:
         raise ValueError("Only approved system operations may omit an actor")

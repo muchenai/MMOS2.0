@@ -16,7 +16,7 @@ function NotificationTable({ navigate }: { navigate: (path: string) => void }) {
     {mutation.error && <Alert type="error" title={mutation.error.message} />}
     <Table onRow={(row) => clickableRow(() => navigate(`/projects/${row.project_id}`))} rowKey="id" dataSource={state.data.items} scroll={{ x: 700 }} pagination={{ current: page, pageSize: 20, total: state.data.count, onChange: setPage, showSizeChanger: false }} columns={[
       { title: "项目", dataIndex: "project_name" },
-      { title: "事项", render: (_, row) => row.event === "PAUSE" ? "项目暂停" : "恢复执行" },
+      { title: "事项", render: (_, row) => row.event === "QUOTE_READY" ? "报价完成，准备启动" : row.event === "PAUSE" ? "项目暂停" : "恢复执行" },
       { title: "原因", dataIndex: "reason" },
       { title: "操作人", dataIndex: "actor_name" },
       { title: "时间", dataIndex: "created_at", render: formatDateTime },
@@ -28,6 +28,6 @@ function NotificationTable({ navigate }: { navigate: (path: string) => void }) {
 export function ProjectNotifications({ navigate }: { navigate: (path: string) => void }) {
   const permissions = useResource(useCallback((signal: AbortSignal) => api.capabilities(signal), []), { refreshOnPermissionsChanged: true });
   if (!permissions.data) return <ResourceState error={permissions.error} reload={permissions.reload} />;
-  return (permissions.data.permissions_mode === "LEGACY" ? permissions.data.manage_all_projects : permissions.data.operations?.["annotation.view_project_notifications"]) ? <NotificationTable navigate={navigate} /> : <Alert type="info" title="暂无项目通知查看权限。" />;
+  return (permissions.data.can_view_own_project_notifications || (permissions.data.permissions_mode === "LEGACY" ? permissions.data.manage_all_projects : permissions.data.operations?.["annotation.view_project_notifications"])) ? <NotificationTable navigate={navigate} /> : <Alert type="info" title="暂无项目通知查看权限。" />;
 }
 import { clickableRow } from "@mmos/ui";

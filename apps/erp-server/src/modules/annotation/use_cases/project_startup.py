@@ -1,0 +1,318 @@
+"""Persist each link first; retry work completion/startup without resubmitting facts."""
+
+import hashlib
+import json
+
+from django.contrib.auth import get_user_model
+from django.core.exceptions import PermissionDenied
+from django.db import transaction
+from django.db.models import F
+from django.utils import timezone
+from ninja.errors import HttpError
+
+from erp_server.business import validated
+from modules.audit.services import record_business_operation
+from modules.iam.services import (
+    active_person_id,
+    business_permissions_enabled,
+    project_has_permission,
+)
+
+from ..models import Project, ProjectQuote
+from ..models.project_flow import ProjectFlowCommand, ProjectFlowEvent, ProjectStartupLink
+from ..startup_schemas import StartupLinkInput
+from .access import check_url, check_version, project_for_actor
+from .project_work_items import ensure_startup_work_items
+
+
+def _can_submit(actor, project, *, recovery=False):
+    permission = (
+        "annotation.edit_project_basics"
+        if business_permissions_enabled()
+        else "annotation.change_project"
+    )
+    return (
+        actor.is_active
+        and project.flow_revision == 7
+        and project.status
+        in ({"WAITING_START", "WAITING_QUOTE", "QUOTING"} if recovery else {"WAITING_START"})
+        and project.pm_id is not None
+        and active_person_id(actor) == project.pm_id
+        and project_has_permission(actor, permission, owner_person_id=project.pm_id)
+    )
+
+
+def _missing(project, links):
+    quote = (
+        ProjectQuote.objects.filter(project=project, status="SUCCEEDED", is_legacy=False)
+        .select_related("signing_file")
+        .order_by("-round", "-id")
+        .first()
+    )
+    missing = [] if quote else ["QUOTATION"]
+    missing += [kind for kind in ("MANAGEMENT", "OUTPUT") if kind not in links]
+    signing_required = (
+        quote.signing_required_at_review
+        if quote and quote.signing_required_at_review is not None
+        else project.customer.requires_quotation_signing
+    )
+    if signing_required and not (
+        quote
+        and quote.signing_confirmation_result == "CONFIRMED"
+        and quote.signing_confirmed_at
+        and quote.signing_file
+        and quote.signing_file.project_id == project.pk
+        and quote.signing_file.purpose == "SIGNING"
+        and quote.signing_file.status == "READY"
+    ):
+        missing.append("SIGNING")
+    return missing
+
+
+def _projection(actor, project):
+    links = {row.kind: row for row in ProjectStartupLink.objects.filter(project=project)}
+    event = ProjectFlowEvent.objects.filter(source_key=f"startup:{project.pk}").first()
+    return {
+        "project_id": project.pk,
+        "project_version": project.version,
+        "flow_revision": project.flow_revision,
+        "project_status": project.status,
+        "first_started_at": project.first_started_at,
+        "links": {
+            kind: {
+                "url": row.url,
+                "submitted_by_id": row.submitted_by_id,
+                "submitted_at": row.submitted_at,
+            }
+            for kind, row in links.items()
+        },
+        "missing_conditions": _missing(project, links) if project.flow_revision == 7 else [],
+        "progression_status": event.status if event else "PENDING",
+        "can_submit": _can_submit(actor, project),
+        "can_retry": bool(
+            event and event.status == "FAILED" and _can_submit(actor, project, recovery=True)
+        ),
+    }
+
+
+def project_startup(actor, project_id):
+    return _projection(actor, project_for_actor(actor, project_id))
+
+
+def mark_project_waiting_start(actor, project, quote, reason):
+    """Persist the quote first; transition and dispatch failures remain recoverable."""
+    from .delivery import _transition
+
+    if project.flow_revision != 7 or quote.project_id != project.pk or quote.status != "SUCCEEDED":
+        raise HttpError(409, "报价完成事实与项目不一致")
+    if project.status not in {"WAITING_QUOTE", "QUOTING", "WAITING_START"}:
+        raise HttpError(409, "当前项目不能进入待启动")
+    ProjectFlowEvent.objects.update_or_create(
+        source_key=f"startup:{project.pk}",
+        defaults={
+            "project": project,
+            "actor": actor,
+            "kind": "STARTUP",
+            "status": "PENDING",
+            "attempts": 0,
+        },
+    )
+    try:
+        with transaction.atomic():
+            if project.status != "WAITING_START":
+                _transition(actor, project, "WAITING_START", reason, {"quote_id": quote.pk})
+    except Exception:
+        project.refresh_from_db()
+        ProjectFlowEvent.objects.filter(source_key=f"startup:{project.pk}").update(
+            status="FAILED", error_code="QUOTATION_STARTUP_TRANSITION_FAILED"
+        )
+    enqueue_project_startup(project.pk)
+
+
+@transaction.atomic
+def evaluate_project_startup(project_id):
+    from .delivery import _transition
+
+    project = Project.objects.select_for_update().select_related("customer").get(pk=project_id)
+    if project.flow_revision != 7:
+        return False
+    event = ProjectFlowEvent.objects.filter(source_key=f"startup:{project.pk}").first()
+    quote = (
+        ProjectQuote.objects.filter(project=project, status="SUCCEEDED", is_legacy=False)
+        .order_by("-round")
+        .first()
+    )
+    if project.status in {"WAITING_QUOTE", "QUOTING"} and event and event.actor_id and quote:
+        _transition(
+            event.actor,
+            project,
+            "WAITING_START",
+            "恢复已完成报价的启动衔接",
+            {"quote_id": quote.pk},
+        )
+    ensure_startup_work_items(project)
+    if quote and quote.submitted_by_id:
+        from ..models.notifications import ProjectNotification
+
+        ProjectNotification.objects.get_or_create(
+            source_key=f"quote-ready:{project.pk}",
+            defaults={
+                "project": project,
+                "actor_id": quote.submitted_by_id,
+                "event": "QUOTE_READY",
+                "reason": "报价已完成。请准备项目管理表和产出表链接；适用签单条件另行跟进。",
+            },
+        )
+    links = {row.kind: row for row in ProjectStartupLink.objects.filter(project=project)}
+    started = False
+    if project.status == "WAITING_START" and not _missing(project, links):
+        actor = event.actor if event and event.actor_id else links["OUTPUT"].submitted_by
+        if project.first_started_at is None:
+            project.first_started_at = timezone.now()
+            project.save(update_fields=["first_started_at"])
+        _transition(
+            actor, project, "OPERATING", "报价、双表与适用签单条件已齐全", {"flow_revision": 7}
+        )
+        started = True
+    if event:
+        event.status = "COMPLETE"
+        event.error_code = ""
+        event.attempts = 0
+        event.processed_at = timezone.now()
+        event.save(update_fields=["status", "error_code", "attempts", "processed_at"])
+    return started
+
+
+def _advance(project_id):
+    try:
+        evaluate_project_startup(project_id)
+    except Exception:
+        # No exception payload: a dependency failure can include credentials or URLs.
+        ProjectFlowEvent.objects.filter(source_key=f"startup:{project_id}").update(
+            status="FAILED", error_code="STARTUP_PROGRESSION_FAILED", attempts=F("attempts") + 1
+        )
+
+
+def enqueue_project_startup(project_id):
+    def deliver():
+        from ..tasks import advance_project_startup_task
+
+        try:
+            advance_project_startup_task.delay(project_id)
+        except Exception:
+            # The persistent event is the recovery source when the broker is unavailable.
+            ProjectFlowEvent.objects.filter(
+                source_key=f"startup:{project_id}", status__in=["PENDING", "FAILED"]
+            ).update(status="FAILED", error_code="STARTUP_DISPATCH_FAILED")
+
+    transaction.on_commit(deliver, robust=True)
+
+
+def recover_project_flow_events():
+    from django.conf import settings
+
+    max_attempts = getattr(settings, "PROJECT_FLOW_RETRY_ATTEMPTS", 3)
+    events = list(
+        ProjectFlowEvent.objects.filter(
+            kind__in=["STARTUP", "TRIAL_REVIEW"],
+            status__in=["PENDING", "FAILED"],
+            attempts__lt=max_attempts,
+        )
+        .order_by("id")
+        .values("project_id", "kind", "payload")[:100]
+    )
+    for event in events:
+        if event["kind"] == "STARTUP":
+            _advance(event["project_id"])
+        else:
+            from .trial_revision7 import advance_trial_review
+
+            advance_trial_review(event["payload"]["trial_id"])
+    return len(events)
+
+
+def retry_project_startup(actor, project_id):
+    actor = get_user_model().objects.filter(pk=actor.pk, is_active=True).first()
+    if actor is None:
+        raise PermissionDenied
+    with transaction.atomic():
+        project = project_for_actor(actor, project_id, lock=True)
+        if not _can_submit(actor, project, recovery=True):
+            raise PermissionDenied
+    _advance(project.pk)
+    project.refresh_from_db()
+    return _projection(actor, project)
+
+
+def submit_project_startup_link(actor, project_id, data):
+    data = validated(StartupLinkInput, data)
+    url = data["url"].strip()
+    key = data["idempotency_key"].strip()
+    if not url or not key:
+        raise HttpError(422, "请填写有效链接和请求标识")
+    check_url(url)
+    digest = hashlib.sha256(
+        json.dumps({"kind": data["kind"], "url": url}, sort_keys=True).encode()
+    ).hexdigest()
+    actor = get_user_model().objects.filter(pk=actor.pk, is_active=True).first()
+    if actor is None:
+        raise PermissionDenied
+    with transaction.atomic():
+        project = project_for_actor(actor, project_id, lock=True)
+        if active_person_id(actor) != project.pm_id or project.pm_id is None:
+            raise PermissionDenied
+        permission = (
+            "annotation.edit_project_basics"
+            if business_permissions_enabled()
+            else "annotation.change_project"
+        )
+        if not project_has_permission(actor, permission, owner_person_id=project.pm_id):
+            raise PermissionDenied
+        command = ProjectFlowCommand.objects.filter(
+            project=project, actor=actor, operation="STARTUP_LINK", key=key
+        ).first()
+        if command:
+            if command.payload_hash != digest:
+                raise HttpError(409, "请求标识已用于其他资料，请刷新重试")
+        else:
+            if not _can_submit(actor, project):
+                raise HttpError(409, "当前项目不允许提交启动资料")
+            check_version(project, data["version"])
+            previous = ProjectStartupLink.objects.filter(project=project, kind=data["kind"]).first()
+            ProjectStartupLink.objects.update_or_create(
+                project=project,
+                kind=data["kind"],
+                defaults={"url": url, "submitted_by": actor, "submitted_at": timezone.now()},
+            )
+            if data["kind"] == "MANAGEMENT":
+                project.management_document_url = url
+            project.version += 1
+            project.save(update_fields=["management_document_url", "version", "updated_at"])
+            ProjectFlowCommand.objects.create(
+                project=project, actor=actor, operation="STARTUP_LINK", key=key, payload_hash=digest
+            )
+            record_business_operation(
+                actor=actor,
+                action="project.startup_link",
+                object_type="project",
+                object_id=project.pk,
+                before={"evidence": {"kind": data["kind"], "submitted": previous is not None}},
+                after={"evidence": {"kind": data["kind"], "submitted": True}},
+                reason="提交启动资料",
+            )
+        if not command:
+            ProjectFlowEvent.objects.update_or_create(
+                source_key=f"startup:{project.pk}",
+                defaults={
+                    "project": project,
+                    "actor": actor,
+                    "kind": "STARTUP",
+                    "status": "PENDING",
+                    "attempts": 0,
+                },
+            )
+            enqueue_project_startup(project.pk)
+    # Separate transaction: a failure here must not roll back a successful link submission.
+    _advance(project.pk)
+    project.refresh_from_db()
+    return _projection(actor, project)

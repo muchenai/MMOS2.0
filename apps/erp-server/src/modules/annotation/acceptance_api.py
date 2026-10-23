@@ -11,6 +11,10 @@ from .acceptance_schemas import (
     AcceptanceAction,
     AcceptanceConfirm,
     AcceptanceCreate,
+    AcceptanceGroupApprove,
+    AcceptanceGroupOut,
+    AcceptanceGroupPage,
+    AcceptanceGroupRetry,
     AcceptanceOut,
     AcceptancePage,
     AcceptanceReview,
@@ -151,3 +155,69 @@ def billing_request_list(
 )
 def billing_request_complete_zero(request, request_id: PositiveId, payload: AcceptanceZeroComplete):
     return services.complete_zero_request(request.auth, request_id, payload.model_dump())
+
+
+@router.get("acceptance-groups/candidates", response={200: AcceptancePage, **ERRORS})
+def acceptance_group_candidates(
+    request,
+    customer_id: PositiveId | None = None,
+    search: str = "",
+    offset: Offset = 0,
+    limit: Limit = 50,
+):
+    return services.acceptance_group_candidates(
+        request.auth, customer_id=customer_id, search=search, offset=offset, limit=limit
+    )
+
+
+@router.post("acceptance-groups/approve", response={200: AcceptanceGroupOut, **ERRORS})
+def acceptance_group_approve(request, payload: AcceptanceGroupApprove):
+    return services.approve_acceptance_group(request.auth, payload.model_dump())
+
+
+@router.get("acceptance-groups", response={200: AcceptanceGroupPage, **ERRORS})
+def acceptance_group_list(
+    request,
+    search: str = "",
+    project_id: PositiveId | None = None,
+    offset: Offset = 0,
+    limit: Limit = 20,
+):
+    return services.acceptance_groups(
+        request.auth, search=search, project_id=project_id, offset=offset, limit=limit
+    )
+
+
+@router.get("acceptance-groups/{group_id}", response={200: AcceptanceGroupOut, **ERRORS})
+def acceptance_group_detail(request, group_id: PositiveId):
+    return services.acceptance_group_detail(request.auth, group_id)
+
+
+@router.post("acceptance-groups/{group_id}/retry", response={200: AcceptanceGroupOut, **ERRORS})
+def acceptance_group_retry(request, group_id: PositiveId, payload: AcceptanceGroupRetry):
+    return services.retry_acceptance_group_handoff(request.auth, group_id, payload.model_dump())
+
+
+@router.get("finance-groups", response={200: AcceptanceGroupPage, **ERRORS})
+def finance_group_list(
+    request,
+    search: str = "",
+    project_id: PositiveId | None = None,
+    offset: Offset = 0,
+    limit: Limit = 20,
+):
+    return services.acceptance_groups(
+        request.auth, finance=True, search=search, project_id=project_id, offset=offset, limit=limit
+    )
+
+
+@router.get("finance-groups/{group_id}", response={200: AcceptanceGroupOut, **ERRORS})
+def finance_group_detail(request, group_id: PositiveId):
+    return services.acceptance_group_detail(request.auth, group_id, finance=True)
+
+
+@router.post(
+    "finance-groups/{group_id}/complete-zero", response={200: AcceptanceGroupOut, **ERRORS}
+)
+def finance_group_complete_zero(request, group_id: PositiveId, payload: AcceptanceZeroComplete):
+    return services.complete_zero_acceptance_group(request.auth, group_id, payload.model_dump())

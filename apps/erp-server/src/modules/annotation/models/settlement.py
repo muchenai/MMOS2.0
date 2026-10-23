@@ -28,6 +28,16 @@ class SettlementDocument(models.Model):
 
 
 class SettlementInvoice(SettlementDocument):
+    project = models.ForeignKey(
+        "annotation.Project", null=True, blank=True, on_delete=models.PROTECT
+    )
+    group = models.ForeignKey(
+        "annotation.AcceptanceApprovalGroup",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="invoices",
+    )
     invoice_no = models.CharField(max_length=128, unique=True)
     issued_on = models.DateField()
     status = models.CharField(max_length=16, default="ISSUED")
@@ -42,6 +52,11 @@ class SettlementInvoice(SettlementDocument):
             ("reverse_settlement_invoice", "冲销发票"),
         ]
         constraints = [
+            models.CheckConstraint(
+                condition=models.Q(project__isnull=False, group__isnull=True)
+                | models.Q(project__isnull=True, group__isnull=False),
+                name="settlement_invoice_source_exactly_one",
+            ),
             models.UniqueConstraint(
                 fields=["actor", "idempotency_key"], name="settlement_invoice_actor_key_uq"
             ),

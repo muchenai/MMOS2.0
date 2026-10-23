@@ -85,6 +85,7 @@ export function AcceptanceV2Actions({ batch, onChanged, onDenied }: { batch: Acc
   const mutation = useMutation(onDenied);
   const act = (action: "submit" | "withdraw" | "retry-billing") => void mutation.run(() => action === "submit" ? settlementApi.submit(batch.acceptance_id, { version: batch.version }) : action === "withdraw" ? settlementApi.withdraw(batch.acceptance_id, { version: batch.version }) : settlementApi.retryBilling(batch.acceptance_id, { version: batch.version }), onChanged);
   return <Space wrap>
+    {batch.approval_group_id && <a href={`/acceptance-groups/${batch.approval_group_id}`}>查看合并组</a>}
     {batch.can_review && <AcceptanceReview batch={batch} onChanged={onChanged} onDenied={onDenied} />}
     {batch.can_edit && <AcceptanceV2Editor batch={batch} projectId={batch.project_id} acceptanceSource={batch.source} onChanged={onChanged} onDenied={onDenied} />}
     {batch.can_submit && <Button loading={mutation.pending} disabled={mutation.pending} onClick={() => act("submit")}>提交验收</Button>}

@@ -168,6 +168,10 @@ TRIAL_RESOURCE_DISPATCH_SCAN_LIMIT = int(os.getenv("TRIAL_RESOURCE_DISPATCH_SCAN
 TRIAL_RESOURCE_INBOX_STALE_SECONDS = int(os.getenv("TRIAL_RESOURCE_INBOX_STALE_SECONDS", "300"))
 TRIAL_RESOURCE_INBOX_SCAN_LIMIT = int(os.getenv("TRIAL_RESOURCE_INBOX_SCAN_LIMIT", "100"))
 CELERY_BEAT_SCHEDULE = {
+    "recover-project-flow-events": {
+        "task": "modules.annotation.tasks.recover_project_flow_events_task",
+        "schedule": 60.0,
+    },
     "output-sync-daily": {
         "task": "modules.annotation.tasks.schedule_output_sync_task",
         "schedule": crontab(hour=0, minute=0),
@@ -267,5 +271,31 @@ LOGGING = {
 FEISHU_PROJECT_GROUPS_ENABLED = env_bool("FEISHU_PROJECT_GROUPS_ENABLED")
 CELERY_BEAT_SCHEDULE["recover-project-groups"] = {
     "task": "modules.integration.tasks.recover_project_groups_task",
+    "schedule": 60.0,
+}
+
+# Persisted on new applications/requirements; existing records retain their revision.
+PROJECT_FLOW_REVISION = 7
+
+
+CELERY_BEAT_SCHEDULE.update(
+    {
+        "project-monthly-maintenance": {
+            "task": "modules.annotation.tasks.schedule_project_monthly_maintenance_task",
+            "schedule": crontab(hour=10, minute=0, day_of_week=5, day_of_month="8-14"),
+        },
+        "project-output-inactivity": {
+            "task": "modules.annotation.tasks.schedule_project_inactivity_reminders_task",
+            "schedule": crontab(hour=10, minute=0),
+        },
+        "recover-project-maintenance-events": {
+            "task": "modules.annotation.tasks.recover_project_maintenance_events_task",
+            "schedule": 60.0,
+        },
+    }
+)
+
+CELERY_BEAT_SCHEDULE["recover-acceptance-group-handoffs"] = {
+    "task": "modules.annotation.tasks.recover_acceptance_group_handoffs_task",
     "schedule": 60.0,
 }

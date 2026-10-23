@@ -1,0 +1,62 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, expect, it, vi } from "vitest";
+import { AppProviders } from "../../app/AppProviders";
+import { ProjectStartup } from "./ProjectStartup";
+
+const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
+vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }));
+const initial = {
+  project_id: 7, project_version: 4, flow_revision: 7, project_status: "WAITING_START",
+  first_started_at: null, links: {}, missing_conditions: ["MANAGEMENT", "OUTPUT"],
+  progression_status: "COMPLETE", can_submit: true,
+};
+const ok = (data: unknown) => ({ data, response: new Response() });
+beforeEach(() => { vi.clearAllMocks(); get.mockResolvedValue(ok(initial)); });
+const mount = () => render(<AppProviders><ProjectStartup projectId={7} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+
+it("associates each startup label with its own independent input", async () => {
+  post.mockResolvedValue(ok(initial));
+  mount();
+  const management = await screen.findByLabelText("项目管理表链接");
+  const output = screen.getByLabelText("产出表链接");
+  expect(output).not.toBe(management);
+  expect(output.id).not.toBe(management.id);
+  fireEvent.change(management, { target: { value: "https://example.com/manage" } });
+  fireEvent.change(output, { target: { value: "https://example.com/output" } });
+  expect(management).toHaveValue("https://example.com/manage");
+  fireEvent.click(screen.getByRole("button", { name: "保存产出表" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(
+    "/api/v1/annotation-projects/projects/{project_id}/startup/links",
+    expect.objectContaining({ body: expect.objectContaining({ kind: "OUTPUT", url: "https://example.com/output" }) }),
+  ));
+});
+
+it("saves one link without pretending the project has started", async () => {
+  post.mockResolvedValue(ok({ ...initial, project_version: 5, missing_conditions: ["OUTPUT"] }));
+  mount();
+  fireEvent.change(await screen.findByLabelText("项目管理表链接"), { target: { value: "https://example.com/manage" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存项目管理表" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(
+    "/api/v1/annotation-projects/projects/{project_id}/startup/links",
+    expect.objectContaining({ body: expect.objectContaining({ kind: "MANAGEMENT", url: "https://example.com/manage", version: 4 }) }),
+  ));
+  expect(await screen.findByText("资料与适用签单条件齐全后自动启动")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "申请启动" })).not.toBeInTheDocument();
+});
+
+it("keeps saved evidence visible when startup progression failed", async () => {
+  get.mockResolvedValue(ok({ ...initial, can_submit: false, progression_status: "FAILED", links: {
+    MANAGEMENT: { url: "https://example.com/saved", submitted_by_id: 4, submitted_at: "2026-10-23T10:00:00+08:00" },
+  } }));
+  mount();
+  expect(await screen.findByText("资料已保存，状态或待办更新暂未完成，请稍后刷新查看修复结果。")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "查看项目管理表" })).toHaveAttribute("href", "https://example.com/saved");
+});
+
+it("does not let supervisors submit another PM's startup links", async () => {
+  get.mockResolvedValue(ok({ ...initial, can_submit: false }));
+  mount();
+  await screen.findByText("由项目所属PM提交启动资料");
+  expect(screen.queryByRole("button", { name: "保存项目管理表" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "保存产出表" })).not.toBeInTheDocument();
+});

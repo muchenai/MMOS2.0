@@ -540,6 +540,8 @@ def seed(fixtures):
 
 
 def require_local_environment():
+    if os.environ.get("PROJECT_E2E_FLOW_REVISION", "1") not in {"1", "7"}:
+        raise SystemExit("PROJECT_E2E_FLOW_REVISION must be 1 or 7")
     if os.environ.get("E2E_BASE_URL"):
         raise SystemExit(
             "Project E2E is local-only; unset E2E_BASE_URL. Use test:e2e for deployed smoke."
@@ -720,19 +722,23 @@ def main(mode, arguments, *, partition=None):
         call_command("makemigrations", check=True, dry_run=True, verbosity=1)
         call_command("initialize_project_roles", verbosity=0)
         sys.stdout.flush()
-        seed(fixtures)
-        from attendance_fixture import seed as seed_attendance
+        from django.test import override_settings
 
-        seed_attendance(fixtures, write_private_json)
-        from subproject_fixture import seed as seed_subprojects
+        # Historical fixtures preserve their original contract in both runtime modes.
+        with override_settings(PROJECT_FLOW_REVISION=1):
+            seed(fixtures)
+            from attendance_fixture import seed as seed_attendance
 
-        seed_subprojects(fixtures)
-        from group_fixture import seed as seed_groups
+            seed_attendance(fixtures, write_private_json)
+            from subproject_fixture import seed as seed_subprojects
 
-        seed_groups(fixtures, write_private_json)
-        from routing_fixture import seed as seed_routing
+            seed_subprojects(fixtures)
+            from group_fixture import seed as seed_groups
 
-        seed_routing(fixtures)
+            seed_groups(fixtures, write_private_json)
+            from routing_fixture import seed as seed_routing
+
+            seed_routing(fixtures)
         connections.close_all()
         command = [
             pnpm,
@@ -823,6 +829,8 @@ def main(mode, arguments, *, partition=None):
 
 def browser_partitions(mode, arguments):
     """Exact selectors avoid extra work; broader selectors split conservatively."""
+    if os.environ.get("PROJECT_E2E_FLOW_REVISION", "1") == "7":
+        return (None,)
     files = {Path(argument.replace("\\", "/")).name for argument in arguments}
     policy = "pmo-quotation-policy.spec.ts"
     if not arguments or partition_needs_collection(arguments):

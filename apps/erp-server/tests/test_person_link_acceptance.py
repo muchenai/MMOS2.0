@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 from datetime import timedelta
+from pathlib import Path
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -341,6 +342,7 @@ def test_empty_database_migrates_entire_graph_without_default_grants():
     try:
         result = subprocess.run(
             [sys.executable, "manage.py", "migrate", "--noinput"],
+            cwd=Path(__file__).resolve().parents[1],
             env={**os.environ, "POSTGRES_DB": database},
             capture_output=True,
             text=True,

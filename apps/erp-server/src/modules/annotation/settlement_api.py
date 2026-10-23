@@ -7,6 +7,7 @@ from .schemas import Limit, Offset
 from .settlement_schemas import (
     SettlementAllocate,
     SettlementAllocationOptions,
+    SettlementGroupInvoiceCreate,
     SettlementInvoiceCreate,
     SettlementInvoiceOptions,
     SettlementInvoiceOut,
@@ -55,6 +56,11 @@ def invoices(
 @router.post("settlement/invoices", response={200: SettlementInvoiceOut, **ERRORS})
 def create_invoice(request, payload: SettlementInvoiceCreate):
     return services.settlement_create_invoice(request.auth, payload.model_dump())
+
+
+@router.post("settlement/invoices/from-group", response={200: SettlementInvoiceOut, **ERRORS})
+def create_group_invoice(request, payload: SettlementGroupInvoiceCreate):
+    return services.create_group_invoice(request.auth, payload.model_dump())
 
 
 @router.post(

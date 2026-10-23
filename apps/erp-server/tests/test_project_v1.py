@@ -1046,11 +1046,15 @@ def test_options_and_catalogs_deny_pm_and_requirements_keep_snapshot(admin, setu
             "can_claim",
             "claim",
             "can_unpublish",
+            "can_relist",
+            "flow_revision",
             "unpublished_at",
             "unpublish_reason",
             "unpublish_source",
         }
     }
+    for field, value in (("flow_revision", 7), ("can_relist", True)):
+        assert patch(admin, path, {**update, field: value}).status_code == 422
     assert patch(admin, path, {**update, "name": "新名称", "headcount": 3}).status_code == 200
     assert patch(admin, path, update).status_code == 409
     assert (

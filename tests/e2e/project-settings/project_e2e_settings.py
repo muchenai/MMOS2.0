@@ -9,6 +9,10 @@ from output_protocol import install as install_output_protocol
 if not re.fullmatch(r"erp_e2e_[0-9a-f]{32}", os.environ.get("POSTGRES_DB", "")):
     raise RuntimeError("Project E2E requires an isolated runner-owned database")
 
+if os.environ.get("PROJECT_E2E_FLOW_REVISION", "1") not in {"1", "7"}:
+    raise RuntimeError("PROJECT_E2E_FLOW_REVISION must be 1 or 7")
+PROJECT_FLOW_REVISION = int(os.environ.get("PROJECT_E2E_FLOW_REVISION", "1"))
+
 ALLOWED_HOSTS = ["127.0.0.1", "testserver"]
 E2E_ORIGIN = "http://127.0.0.1:" + os.environ["PROJECT_E2E_FRONTEND_PORT"]
 CSRF_TRUSTED_ORIGINS = [E2E_ORIGIN]

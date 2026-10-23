@@ -9,13 +9,9 @@ def test_old_group_configurations_migrate_without_expanding_members():
     executor = MigrationExecutor(connection)
     latest = executor.loader.graph.leaf_nodes()
     target = ("integration", "0027_flexible_group_audience")
-    old = [
-        ("integration", "0026_merge_hr_execution_person_links") if n[0] == "integration" else n
-        for n in latest
-    ]
+    old = [("integration", "0026_merge_hr_execution_person_links")]
     try:
-        executor.migrate(old)
-        apps = executor.loader.project_state(old).apps
+        apps = executor.migrate(old).apps
         Person = apps.get_model("hr", "Person")
         Organization = apps.get_model("organization", "Organization")
         Tenant = apps.get_model("integration", "FeishuTenant")
@@ -35,22 +31,19 @@ def test_old_group_configurations_migrate_without_expanding_members():
         )
         stamp = config.updated_at
         executor = MigrationExecutor(connection)
-        executor.migrate([target])
-        apps = executor.loader.project_state(latest).apps
+        apps = executor.migrate([target]).apps
         Config = apps.get_model("integration", "ProjectGroupConfiguration")
         config = Config.objects.get(pk=config.pk)
         assert list(config.people.values_list("pk", flat=True)) == [person.pk]
         assert list(config.departments.values_list("pk", flat=True)) == [department.pk]
         assert config.enabled and config.version == 4 and config.updated_at == stamp
         # An untouched configuration can return to the previous schema exactly.
-        MigrationExecutor(connection).migrate(old)
-        apps = MigrationExecutor(connection).loader.project_state(old).apps
+        apps = MigrationExecutor(connection).migrate(old).apps
         original = apps.get_model("integration", "ProjectGroupConfiguration").objects.get(
             pk=config.pk
         )
         assert original.ceo_person_id == person.pk and original.pmo_department_id == department.pk
-        MigrationExecutor(connection).migrate(latest)
-        apps = MigrationExecutor(connection).loader.project_state(latest).apps
+        apps = MigrationExecutor(connection).migrate(latest).apps
         config = apps.get_model("integration", "ProjectGroupConfiguration").objects.get(
             pk=config.pk
         )

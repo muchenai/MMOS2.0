@@ -19,6 +19,7 @@ from modules.iam.services import (
     project_authorization_summary,
 )
 
+from .flow_revision import new_flow_revision
 from .models import Customer, Project
 from .project_roles import assignment_people
 from .subproject_schemas import SubprojectParentQuery
@@ -48,10 +49,12 @@ def own_scope(scope):
     return scope in {"self", "all"}
 
 
-def subproject_creator(actor):
-    from .use_cases.pmo_initiation import require_pmo_initiator
+def subproject_creator(actor, *, flow_revision=None):
+    from .use_cases.pmo_initiation import pmo_initiation_allowed, require_pmo_initiator
 
-    require_pmo_initiator(actor)
+    revision = new_flow_revision() if flow_revision is None else flow_revision
+    if revision < 7:
+        require_pmo_initiator(actor)
     person_id = active_person_id(actor)
     person = (
         Person.objects.filter(pk=person_id, status="ACTIVE", person_type="INTERNAL")
@@ -64,6 +67,8 @@ def subproject_creator(actor):
     summary = project_authorization_summary(actor, granular=granular, permission_codes=(CREATE,))
     scopes = summary["scopes"]
     if scopes.get(CREATE, "none") == "none":
+        raise PermissionDenied
+    if revision >= 7 and not pmo_initiation_allowed(actor) and not own_scope(scopes.get(CREATE)):
         raise PermissionDenied
     required = (
         ("annotation.view_application", "annotation.edit_application")
@@ -153,7 +158,12 @@ def subproject_parent_options(actor, query):
 def subproject_inheritance(actor, parent_id):
     subproject_creator(actor)
     parent = parent_for_inheritance(parent_id)
-    result = {**inheritance(parent), "quotation": None, "default_pm_id": None}
+    result = {
+        **inheritance(parent),
+        "flow_revision": new_flow_revision(),
+        "quotation": None,
+        "default_pm_id": None,
+    }
     from .use_cases.pmo_initiation import (
         pmo_initiation_allowed,
         require_subproject_assignment_scope,

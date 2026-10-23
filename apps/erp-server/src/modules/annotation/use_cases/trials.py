@@ -1,3 +1,4 @@
+from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.shortcuts import get_object_or_404
@@ -7,6 +8,7 @@ from ninja.errors import HttpError
 from erp_server.business import validated
 from modules.audit.services import record_business_operation
 from modules.iam.services import (
+    active_person_id,
     attach_user_names,
     business_has_permission,
     business_permissions_enabled,
@@ -40,6 +42,16 @@ from .project_read_authorization import ProjectReadAuthorization
 
 
 def trial_operation(actor, project, operation, *, authorization=None):
+    if project.flow_revision == 7 and operation in {
+        "record_trial_result",
+        "complete_trial_retrospective",
+        "start_trial_retrospective",
+        "correct_trial_result",
+    }:
+        if operation in {"start_trial_retrospective", "correct_trial_result"}:
+            return False
+        if not actor.is_active or active_person_id(actor) != project.pm_id or project.pm_id is None:
+            return False
     if authorization is not None:
         permitted = authorization.has_permission
         if authorization.granular:
@@ -79,6 +91,7 @@ def require_trial_view(actor, project, *, authorization=None):
 
 def _revision_result(revision):
     return {
+        "responsibility": revision.responsibility,
         "revision": revision.revision,
         "result": revision.result,
         "failure_reason": revision.failure_reason,
@@ -100,11 +113,27 @@ def _trial_result(trial, actor=None, *, authorization=None):
     operation = partial(trial_operation, authorization=authorization)
     permitted = authorization.has_permission if authorization else project_has_permission
     project = trial.project
+    from ..models.project_flow import ProjectFlowEvent
+
+    work = (
+        ProjectFlowEvent.objects.filter(source_key=f"trial-review:{trial.pk}").first()
+        if project.flow_revision == 7
+        else None
+    )
     can_change = bool(
         actor and permitted(actor, "annotation.change_project", owner_person_id=project.pm_id)
     )
     is_pmo = bool(actor and manages_projects(actor, authorization=authorization) and can_change)
     result = {
+        "flow_revision": project.flow_revision,
+        "responsibility": trial.responsibility,
+        "work_update_status": work.status if work else "COMPLETE",
+        "can_retry_work": bool(
+            actor
+            and work
+            and work.status == "FAILED"
+            and operation(actor, project, "complete_trial_retrospective")
+        ),
         "can_record_failure": False,
         "can_correct_failure": False,
         "trial_id": trial.pk,
@@ -226,6 +255,8 @@ def trials(actor, *, offset=0, limit=50, status=None):
                     )
                 ),
                 "failure_reason": row.failure_reason,
+                "flow_revision": row.project.flow_revision,
+                "responsibility": row.responsibility,
                 "retrospective_content": row.retrospective_content,
                 "material_url": row.material_url,
             }
@@ -342,6 +373,7 @@ def _audit_trial(actor, trial, *, action, before, reason=""):
         "first_result_at": trial.first_result_at,
         "retrospective_completed_at": trial.retrospective_completed_at,
         "failure_reason": trial.failure_reason,
+        "responsibility": trial.responsibility,
         "retrospective_content": trial.retrospective_content,
         "lessons_learned": trial.lessons_learned,
         "improvement_actions": trial.improvement_actions,
@@ -362,6 +394,9 @@ def _audit_trial(actor, trial, *, action, before, reason=""):
 @transaction.atomic
 def record_trial_result(actor, trial_id, data):
     lock_structure_mutation()
+    actor = get_user_model().objects.filter(pk=actor.pk, is_active=True).first()
+    if actor is None:
+        raise PermissionDenied
     _require_result_editor(actor)
     payload = validated(TrialResultInput, data)
     project, trial = _locked_trial_for_actor(actor, trial_id, "record_trial_result")
@@ -369,6 +404,12 @@ def record_trial_result(actor, trial_id, data):
         actor, project, "complete_trial_retrospective"
     ):
         raise PermissionDenied
+    if project.flow_revision == 7:
+        from .trial_revision7 import save_trial_result
+
+        return save_trial_result(actor, project, trial, payload)
+    if payload["result"] == TrialResult.FAILURE and not payload["retrospective_content"].strip():
+        raise HttpError(422, "试标失败必须填写失败原因和失败复盘内容")
     _check_trial_version(trial, payload["version"])
     if trial.status != TrialStatus.IN_PROGRESS or trial.result:
         raise HttpError(409, "试标结果已经登记")
@@ -450,8 +491,21 @@ def start_trial_retrospective(actor, trial_id, data):
 @transaction.atomic
 def complete_trial_retrospective(actor, trial_id, data):
     lock_structure_mutation()
+    actor = get_user_model().objects.filter(pk=actor.pk, is_active=True).first()
+    if actor is None:
+        raise PermissionDenied
     payload = validated(TrialRetrospectiveComplete, data)
     project, trial = _locked_trial_for_actor(actor, trial_id, "complete_trial_retrospective")
+    if project.flow_revision == 7:
+        from .trial_revision7 import save_trial_result
+
+        return save_trial_result(actor, project, trial, payload, completing=True)
+    if (
+        not (payload.get("failure_reason") or "").strip()
+        or not (payload.get("retrospective_content") or "").strip()
+    ):
+        raise HttpError(422, "试标失败必须填写失败原因和失败复盘内容")
+    payload["material_url"] = payload.get("material_url") or ""
     _check_trial_version(trial, payload["version"])
     if trial.status != TrialStatus.RETROSPECTIVE or trial.result != TrialResult.FAILURE:
         raise HttpError(409, "当前试标没有待确认的失败复盘")
@@ -501,6 +555,8 @@ def correct_trial_result(actor, trial_id, data):
         raise PermissionDenied
     payload = validated(TrialCorrection, data)
     project, trial = _locked_trial_for_actor(actor, trial_id, "correct_trial_result")
+    if payload["result"] == TrialResult.FAILURE and not payload["retrospective_content"].strip():
+        raise HttpError(422, "试标失败必须填写失败原因和失败复盘内容")
     if payload["result"] == TrialResult.FAILURE and not trial_operation(
         actor, project, "complete_trial_retrospective"
     ):

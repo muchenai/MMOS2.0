@@ -81,6 +81,7 @@ class SubprojectParentPage(Schema):
 
 
 class SubprojectInheritanceOut(Schema):
+    flow_revision: int = 1
     parent_id: int
     parent_version: int
     inheritance_token: str

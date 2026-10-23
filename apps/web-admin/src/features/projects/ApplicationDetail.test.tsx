@@ -412,3 +412,11 @@ it("shows only the eligible submitted conversion and todo link without inline re
   fireEvent.click(screen.getByRole("button", { name: "前往待办处理" }));
   expect(navigate).toHaveBeenCalledWith("/todos/7");
 });
+
+it("explains revision seven retained claim on withdrawal", async () => {
+  get.mockResolvedValue({ data: { ...application, flow_revision: 7 }, response: new Response() });
+  render(<ApplicationDetail id={9} navigate={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "撤回申请" }));
+  expect(screen.getByText(/承接关系保留/)).toBeInTheDocument();
+  expect(screen.queryByText(/需求恢复为可承接/)).not.toBeInTheDocument();
+});

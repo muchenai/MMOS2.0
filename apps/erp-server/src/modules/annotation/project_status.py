@@ -11,9 +11,12 @@ class ProjectStatus(models.TextChoices):
     WAITING_QUOTE = "WAITING_QUOTE", "待报价"
     QUOTING = "QUOTING", "报价中"
     ESTABLISHED = "ESTABLISHED", "已立项"
+    WAITING_START = "WAITING_START", "待启动"
     OPERATING = "OPERATING", "进行中"
     PAUSED = "PAUSED", "已暂停"
     DELIVERY_COMPLETED = "DELIVERY_COMPLETED", "交付完成"
+    STAGE_DELIVERED = "STAGE_DELIVERED", "阶段交付"
+    FINAL_DELIVERED = "FINAL_DELIVERED", "最终交付"
     ACCEPTING = "ACCEPTING", "最终验收中"
     SETTLING = "SETTLING", "结算中"
     CLOSED = "CLOSED", "项目结束"
@@ -40,6 +43,7 @@ PROJECT_STATUS_TRANSITIONS = {
             ProjectStatus.WAITING_QUOTE,
             ProjectStatus.RETROSPECTIVE,
             ProjectStatus.CANCELLED,
+            ProjectStatus.TRIAL_FAILED,
         }
     ),
     ProjectStatus.TRIAL_SUCCEEDED: frozenset(
@@ -51,7 +55,12 @@ PROJECT_STATUS_TRANSITIONS = {
         }
     ),
     ProjectStatus.RETROSPECTIVE: frozenset(
-        {ProjectStatus.QUOTING, ProjectStatus.WAITING_QUOTE, ProjectStatus.ENDED}
+        {
+            ProjectStatus.QUOTING,
+            ProjectStatus.WAITING_QUOTE,
+            ProjectStatus.ENDED,
+            ProjectStatus.TRIAL_FAILED,
+        }
     ),
     ProjectStatus.TRIAL_FAILED: frozenset(
         {ProjectStatus.RETROSPECTIVE, ProjectStatus.QUOTING, ProjectStatus.WAITING_QUOTE}

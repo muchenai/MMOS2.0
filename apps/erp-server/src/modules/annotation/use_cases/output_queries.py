@@ -253,7 +253,7 @@ def output_summary(actor, project_id, query):
     return summarize_output_rows(project_id, list(rows))
 
 
-def summarize_output_rows(project_id, rows, *, include_completeness=False):
+def summarize_output_rows(project_id, rows, *, include_completeness=False, include_fact_ids=False):
     # Choose an explicit summary per day/subproject/work type. Never add its details a second time.
     summaries = [r for r in rows if r.record_kind == "SUMMARY"]
     candidates = list(summaries)
@@ -316,6 +316,7 @@ def summarize_output_rows(project_id, rows, *, include_completeness=False):
         detail_count=len(details),
         summary_count=len(summaries),
         error_code="",
+        **({"contributing_fact_ids": [row.pk for row in contributing]} if include_fact_ids else {}),
         **(
             {
                 "incomplete_metrics": [

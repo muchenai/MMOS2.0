@@ -8,6 +8,9 @@ from modules.integration.services import validate_file_reference
 def apply_signing(actor, project, quote, payload):
     quote.signing_required_at_review = project.customer.requires_quotation_signing
     fields = ["signing_required_at_review"]
+    if project.flow_revision >= 7:
+        # Quote completion and signing confirmation are independent saved facts.
+        return fields
     if not quote.signing_required_at_review:
         return fields
     if (
@@ -35,6 +38,11 @@ def apply_signing(actor, project, quote, payload):
 
 
 def establish_quoted_project(actor, project, quote, reason):
+    if project.flow_revision >= 7:
+        from .project_startup import mark_project_waiting_start
+
+        mark_project_waiting_start(actor, project, quote, reason)
+        return
     from .delivery import _transition
 
     _transition(actor, project, "ESTABLISHED", reason, {"quote_id": quote.pk})

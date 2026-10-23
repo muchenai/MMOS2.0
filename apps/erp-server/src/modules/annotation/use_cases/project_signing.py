@@ -37,6 +37,8 @@ def project_signing_summaries(actor, page, *, authorization):
         state = "PENDING" if project.customer.requires_quotation_signing else "NOT_REQUIRED"
         if quote:
             state = "HISTORICAL"
+            if project.flow_revision >= 7 and quote.signing_required_at_review is True:
+                state = "PENDING"
             if quote.signing_required_at_review is False:
                 state = "NOT_REQUIRED"
             elif (

@@ -11,6 +11,8 @@ import { useResource } from "./useResource";
 import { type ProjectStageKey } from "./projectStages";
 import { ProjectDetailMoreActions } from "./ProjectDetailMoreActions";
 import { ProjectLifecycle } from "./ProjectLifecycle";
+import { ProjectStartup } from "./ProjectStartup";
+import { ProjectMaintenance } from "./ProjectMaintenance";
 import { ProjectHistoryPanel } from "./ProjectHistoryPanel";
 import { ProjectAcceptances } from "../settlement/ProjectAcceptances";
 import { ProjectFinance } from "../settlement/ProjectFinance";
@@ -60,7 +62,7 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
     can_view_settlement_receivable: currentRead(project.can_view_settlement_receivable, "annotation.view_settlement_receivable"),
   };
   const canViewFinance = Object.values(financePermissions).some(Boolean);
-  const lifecycleCodes: Record<Schema["DeliveryAction"]["action"], string> = { ESTABLISH: "annotation.establish_project", START: "annotation.start_project_execution", FINAL_REVIEW: "annotation.request_final_acceptance", REOPEN: "annotation.reopen_project_execution", SETTLE: "annotation.start_project_settlement", CLOSE: "annotation.close_project", PAUSE: "annotation.pause_project_execution", RESUME: "annotation.resume_project_execution", UPDATE_PLAN: "annotation.update_project_execution_plan" };
+  const lifecycleCodes: Record<Schema["DeliveryAction"]["action"], string> = { ESTABLISH: "annotation.establish_project", START: "annotation.start_project_execution", FINAL_REVIEW: "annotation.request_final_acceptance", REOPEN: "annotation.reopen_project_execution", SETTLE: "annotation.start_project_settlement", CLOSE: "annotation.close_project", PAUSE: "annotation.pause_project_execution", RESUME: "annotation.resume_project_execution", UPDATE_PLAN: "annotation.update_project_execution_plan", STAGE_DELIVER: "annotation.edit_project_basics", FINAL_DELIVER: "annotation.edit_project_basics", CONFIRM_OPERATING: "annotation.edit_project_basics" };
   const lifecycleActions = (project.lifecycle_actions ?? []).filter((action): action is Schema["DeliveryAction"]["action"] => (!capabilities || capabilities.permissions_mode === "LEGACY" || Boolean(lifecycleCodes[action as Schema["DeliveryAction"]["action"]] && can(lifecycleCodes[action as Schema["DeliveryAction"]["action"]]!))));
   const canUseLifecycle = lifecycleActions.length > 0;
   const activeSection = section === "signing" ? "overview" : section === "stages" ? (stageKey === "acceptance" ? "acceptances" : stageKey === "settlement" ? "finance" : stageKey === "initiation" ? "history" : "overview") : section;
@@ -79,8 +81,8 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
         {canCreateAcceptance && (project.commercial_workflow_version === 2
           ? <AcceptanceV2Editor key={`acceptance:${id}`} allowed={canCreateAcceptance} canSubmit={!capabilities || legacy || can("annotation.submit_acceptance")} triggerLabel="发起验收" triggerType="primary" projectId={id} projectSource={project} onChanged={acceptanceSaved} onDenied={state.deny} />
           : <AcceptanceEditor key={`acceptance:${id}`} allowed={canCreateAcceptance} triggerLabel="发起验收" triggerType="primary" projectId={id} projectSource={project} onChanged={acceptanceSaved} onDenied={state.deny} />)}
-        <ProjectDetailMoreActions key={`${id}:${project.version}`} id={id} version={project.version}
-          canCreateChild={can("annotation.create_subproject") && capabilities?.operations?.["annotation.assign_application_pm"] === true && project.project_type === "ORDINARY" && !project.parent && project.status !== "VOIDED"}
+        <ProjectDetailMoreActions key={`${id}:${project.version}`} id={id} version={project.version} flowRevision={project.flow_revision}
+          canCreateChild={can("annotation.create_subproject") && ((capabilities?.flow_revision ?? 1) >= 7 || capabilities?.operations?.["annotation.assign_application_pm"] === true) && project.project_type === "ORDINARY" && !project.parent && project.status !== "VOIDED"}
           canAmend={Boolean(project.signing_summary?.quote_id && !project.signing_summary.has_newer_quote && !["CLOSED", "VOIDED", "CANCELLED", "ENDED"].includes(project.status) && can("annotation.view_quotation") && (can("annotation.apply_quotation_amendment") || can("annotation.request_quotation_amendment")))}
           canViewHistory={project.can_view_history} canReassign={project.can_reassign} canVoid={project.can_void}
           lifecycleActions={["OPERATING", "PAUSED"].includes(project.status) ? lifecycleActions.filter(action => action === "PAUSE" || action === "RESUME") : []}
@@ -95,7 +97,9 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
       <div className="pd-hero-head"><div><div className="pd-customer"><strong>{project.customer_name}</strong><EnumTag domain="businessType" value={project.business_type} /><EnumTag domain="security" value={project.confidentiality_level} /></div>{project.parent && <p>主项目：{`${project.parent.project_code} · ${project.parent.project_name}`}</p>}</div></div>
       <dl className="pd-stats"><div><dt>PM</dt><dd>{project.pm_name || "未填写"}</dd></div><div><dt>开始日期</dt><dd>{project.started_on || "未填写"}</dd></div><div><dt>风险等级</dt><dd>{projectRisk(project.risk_level)}</dd></div><div><dt>人效</dt><dd className="pd-unavailable">暂未接入</dd></div></dl>
     </section>
-    {canUseLifecycle && (project.commercial_workflow_version === 1 || !legacy || !["OPERATING", "PAUSED"].includes(project.status)) && <div className="pd-lifecycle"><ProjectLifecycle key={project.version} projectId={id} projectVersion={project.version} executionPlan={project.execution_plan} actions={lifecycleActions.filter(action => action !== "PAUSE" && action !== "RESUME")} onChanged={refresh} onDenied={state.deny} /></div>}
+    {project.flow_revision === 7 && activeSection === "overview" && <ProjectStartup projectId={id} onChanged={refresh} onDenied={state.deny} />}
+    {project.flow_revision >= 7 && project.can_view_history && activeSection === "overview" && <ProjectMaintenance projectId={id} projectVersion={project.version} onChanged={refresh} onDenied={state.deny} />}
+    {canUseLifecycle && (project.flow_revision >= 7 || project.commercial_workflow_version === 1 || !legacy || !["OPERATING", "PAUSED"].includes(project.status)) && <div className="pd-lifecycle"><ProjectLifecycle key={project.version} projectId={id} projectVersion={project.version} flowRevision={project.flow_revision} executionPlan={project.execution_plan} actions={lifecycleActions.filter(action => action !== "PAUSE" && action !== "RESUME")} onChanged={refresh} onDenied={state.deny} /></div>}
     <div className="pd-page-content">
       {activeSection !== "overview" && <Button className="pd-back" icon={<ArrowLeftOutlined aria-hidden />} onClick={() => navigate(base)}>返回项目详情</Button>}
       {content}

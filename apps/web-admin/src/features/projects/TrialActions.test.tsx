@@ -114,3 +114,17 @@ it("no longer offers result correction even when the server grants it", () => {
   expect(screen.getByRole("button", { name: "试标失败" })).toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
 });
+
+
+it("revision7 accepts reason first without a mandatory retrospective body or ending the project", async () => {
+  render(<Actions trial={{ ...activeTrial, flow_revision: 7, responsibility: "" }} />);
+  fireEvent.click(screen.getByRole("button", { name: "试标失败" }));
+  fireEvent.change(await screen.findByLabelText("试标失败原因"), { target: { value: "准确率未达标" } });
+  expect(screen.queryByLabelText("失败复盘内容")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "提交并结束项目" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "保存复盘信息" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(
+    "/api/v1/annotation-projects/trials/{trial_id}/result",
+    expect.objectContaining({ body: expect.objectContaining({ result: "FAILURE", failure_reason: "准确率未达标" }) }),
+  ));
+});

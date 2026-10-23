@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactNode } from "react";
 import { Alert, App, Button, Checkbox, Form, Input, Modal, Space } from "antd";
+import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
 import { erpApi } from "../../shared/api/client";
 import { ApiError, result, type Schema } from "./api";
 
@@ -8,13 +9,15 @@ const labels: Record<Command, string> = {
   ESTABLISH: "", START: "开始执行", FINAL_REVIEW: "发起最终验收",
   REOPEN: "退回执行", SETTLE: "进入结算", CLOSE: "确认结项",
   PAUSE: "项目暂停", RESUME: "项目恢复", UPDATE_PLAN: "补充执行计划",
+  STAGE_DELIVER: "阶段交付", FINAL_DELIVER: "最终交付", CONFIRM_OPERATING: "确认仍进行中",
 };
 const urlRules = [{ required: true, message: "请填写资料链接" }, { type: "url" as const, message: "请填写有效的 HTTP(S) 链接" }];
 
-export function ProjectLifecycle({ projectId, projectVersion, executionPlan = "", onChanged, onDenied, actions, renderActions }: { renderActions?: (items: { key: string; label: string; disabled: boolean; onClick: () => void }[]) => ReactNode; actions: readonly Command[]; projectVersion: number; executionPlan?: string; projectId: number; onChanged: () => void; onDenied: (error: Error) => void }) {
+export function ProjectLifecycle({ projectId, projectVersion, flowRevision = 1, executionPlan = "", onChanged, onDenied, actions, renderActions }: { renderActions?: (items: { key: string; label: string; disabled: boolean; onClick: () => void }[]) => ReactNode; actions: readonly Command[]; projectVersion: number; flowRevision?: number; executionPlan?: string; projectId: number; onChanged: () => void; onDenied: (error: Error) => void }) {
   const [command, setCommand] = useState<Command | null>(null);
   const [saving, setSaving] = useState(false);
   const pending = useRef(false);
+  const requestKey = useRef(createIdempotencyKey());
   const [error, setError] = useState("");
   const [form] = Form.useForm<Schema["DeliveryAction"]>();
   const { message } = App.useApp();
@@ -26,7 +29,7 @@ export function ProjectLifecycle({ projectId, projectVersion, executionPlan = ""
     try {
       await result(erpApi.POST("/api/v1/annotation-projects/projects/{project_id}/delivery-action", {
         params: { path: { project_id: projectId } },
-        body: { reason: "", internal_approval_url: "", customer_confirmation_url: "", archive_url: "", scope_complete: false, project_plan: "", ...values, action, version: projectVersion },
+        body: { reason: "", internal_approval_url: "", customer_confirmation_url: "", archive_url: "", scope_complete: false, project_plan: "", ...values, action, version: projectVersion, idempotency_key: flowRevision >= 7 ? requestKey.current : "" },
       }));
       message.success("项目状态已更新"); setCommand(null); onChanged();
     } catch (caught) {
@@ -36,7 +39,8 @@ export function ProjectLifecycle({ projectId, projectVersion, executionPlan = ""
   };
   const items = actions.filter(action => labels[action]).map(action => ({
     key: action, label: labels[action], disabled: saving, onClick: () => {
-      if (action === "PAUSE" || action === "RESUME") { void submit({}, action); return; }
+      requestKey.current = createIdempotencyKey();
+      if ((action === "PAUSE" && flowRevision < 7) || ["RESUME", "CONFIRM_OPERATING", "STAGE_DELIVER", "FINAL_DELIVER"].includes(action)) { void submit({}, action); return; }
       form.resetFields(); setError(""); setCommand(action);
     },
   }));
@@ -52,7 +56,7 @@ export function ProjectLifecycle({ projectId, projectVersion, executionPlan = ""
           <Alert type="info" title="结项前将核对全部验收、开票、应收余额和未分配回款。" />
           <Form.Item name="archive_url" label="项目归档资料" rules={urlRules}><Input /></Form.Item>
         </>}
-        <Form.Item name="reason" label="操作说明" rules={[{ required: true, whitespace: true, message: "请填写操作说明" }]}><Input.TextArea showCount maxLength={1000} rows={3} /></Form.Item>
+        <Form.Item name="reason" label={command === "PAUSE" ? "暂停原因" : "操作说明"} rules={[{ required: true, whitespace: true, message: command === "PAUSE" ? "请填写暂停原因" : "请填写操作说明" }]}><Input.TextArea showCount maxLength={1000} rows={3} /></Form.Item>
       </Form>
     </Modal>
   </>;

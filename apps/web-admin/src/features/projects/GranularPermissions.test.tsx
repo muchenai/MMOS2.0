@@ -19,14 +19,15 @@ vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PATC
 const ok = (data: unknown) => ({ data, response: new Response() });
 const forbidden = () => ({ error: { detail: "权限已撤回" }, response: new Response(null, { status: 403 }) });
 const caps: Capabilities = {
-  can_view_settlement: false, can_manage_settlement: false, can_record_receipt: false,
+  can_view_own_project_notifications: false, flow_revision: 1, can_view_settlement: false, can_manage_settlement: false, can_record_receipt: false,
   permissions_mode: "GRANULAR", operations: {}, person_id: 1,
-  can_direct_create_project: false, can_edit_projects: false, can_view_projects: false,
+  can_pmo_ordinary_initiate: false, can_direct_create_project: false, can_edit_projects: false, can_view_projects: false,
   manage_all_projects: false, manage_customers: false, manage_people: false, manage_person_links: false,
   manage_organization: false, manage_assignments: false, manage_directory_sync: false,
   view_permission_management: false, manage_permission_management: false,
 };
 const project: Project = {
+  flow_revision: 1,
   project_group_state: null, project_group_chat_id: "",
   project_type: "ORDINARY", non_applicable_stages: [],
   terminal: "", customer_manager: "", project_tag: "", pa_name: "", qa_lead_name: "", deputy_pm_name: "", mentor_pm_name: "",

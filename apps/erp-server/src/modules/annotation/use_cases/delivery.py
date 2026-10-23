@@ -30,7 +30,7 @@ from ..models.settlement import (
     SettlementReceivable,
 )
 from ..project_status import ProjectStatus as PS
-from .acceptance_eligibility import creation_status_allowed
+from .acceptance_eligibility import can_create_acceptance
 from .acceptance_read import AcceptanceReadProjection, acceptance_read_rows
 from .acceptances import _result as acceptance_result
 from .access import (
@@ -224,6 +224,10 @@ def project_progress(actor, project, *, authorization=None):
 
 
 def lifecycle_actions(actor, project, *, authorization=None):
+    if project.flow_revision >= 7:
+        from .project_maintenance import maintenance_actions
+
+        return maintenance_actions(actor, project, authorization=authorization)
     granular = authorization.granular if authorization else business_permissions_enabled()
     permitted = authorization.has_permission if authorization else project_has_permission
     manager = manages_projects(actor, authorization=authorization) if not granular else False
@@ -345,10 +349,7 @@ def project_settlement_summary(actor, project_id, *, authorization=None):
         currency="CNY",
         can_view_finance=can_read,
         batches=result_batches,
-        can_create_acceptance=creation_status_allowed(project)
-        and operation_allowed(
-            actor, project, "annotation.create_acceptance", authorization=authorization
-        ),
+        can_create_acceptance=can_create_acceptance(actor, project, authorization=authorization),
         lifecycle_actions=lifecycle_actions(actor, project, authorization=authorization),
         acceptance_source=projection.source(project)
         if project.commercial_workflow_version == 2
@@ -380,13 +381,17 @@ def _transition(actor, project, target, reason, evidence):
             None if project.commercial_workflow_version == 2 else timezone.localdate()
         )
     project.save(update_fields=["status", "version", "started_on", "ended_on", "updated_at"])
-    ProjectStatusHistory.objects.create(
+    history = ProjectStatusHistory.objects.create(
         project=project,
         from_status=previous,
         to_status=target,
         changed_by_id=actor.pk,
         reason=reason,
     )
+    if project.flow_revision >= 7 and target == PS.CLOSED:
+        from .project_reminders import finish_terminal_execution_reminders
+
+        finish_terminal_execution_reminders(project, history_id=history.pk)
     record_business_operation(
         actor=actor,
         action="project.delivery",
@@ -424,6 +429,12 @@ def project_delivery_action(actor, project_id, data):
         raise PermissionDenied
     project = project_for_actor(actor, project_id, lock=True)
     action = data["action"]
+    if project.flow_revision >= 7:
+        from .project_maintenance import record_project_maintenance
+
+        return record_project_maintenance(actor, project_id, data)
+    if action in {"PAUSE", "RESUME"} and not data["reason"].strip():
+        data["reason"] = "项目暂停" if action == "PAUSE" else "项目恢复"
     if business_permissions_enabled():
         if action not in DELIVERY_PERMISSION_CODES:
             raise PermissionDenied

@@ -247,12 +247,11 @@ def _protected_history(actor, project, operations, statuses, *, authorization=No
             and row.after["record_id"] > 0
         ]
         project_field = "receipt__project_id" if kind == "ReceiptAllocation" else "project_id"
+        owned = Q(**{project_field: project.pk})
+        if kind == "SettlementInvoice":
+            owned |= Q(group__members__batch__project_id=project.pk)
         identities[kind] = (
-            set(
-                model.objects.filter(pk__in=ids, **{project_field: project.pk}).values_list(
-                    "pk", flat=True
-                )
-            )
+            set(model.objects.filter(owned, pk__in=ids).values_list("pk", flat=True))
             if reads[kind]
             else set()
         )

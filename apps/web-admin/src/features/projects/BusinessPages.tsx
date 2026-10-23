@@ -27,6 +27,7 @@ const SubprojectCreate = lazy(() => import("./SubprojectApplication").then(modul
 const ApplicationList = lazy(() => import("./ApplicationList").then((module) => ({ default: module.ApplicationList })));
 const TrialDetail = lazy(() => import("./TrialsPage").then((module) => ({ default: module.TrialDetail })));
 const TrialsList = lazy(() => import("./TrialsPage").then((module) => ({ default: module.TrialsList })));
+const AcceptanceGroupDetail = lazy(() => import("../settlement/AcceptanceGroupDetail").then(module => ({ default: module.AcceptanceGroupDetail })));
 const AcceptancePage = lazy(() => import("../settlement/AcceptancePage").then((module) => ({ default: module.AcceptancePage })));
 const InvoiceLedger = lazy(() => import("../settlement/FinanceLedgers").then((module) => ({ default: module.InvoiceLedger })));
 const ReceiptLedger = lazy(() => import("../settlement/FinanceLedgers").then((module) => ({ default: module.ReceiptLedger })));
@@ -92,19 +93,21 @@ function BusinessRoute({
         readOnly={!can("annotation.view_all_requirements")}
         canCreate={can("annotation.create_requirement")}
         canClaim={can("annotation.claim_requirement")}
-        canPmoInitiate={capabilities.operations?.["annotation.assign_application_pm"] === true}
+        canPmoInitiate={capabilities.can_pmo_ordinary_initiate}
         title="需求列表"
         fixedStatus={section.status}
         canViewApplications={can("annotation.view_application")}
       />
     );
   if (path === "/applications" && can("annotation.view_application"))
-    return <ApplicationList navigate={navigate} canClaim={can("annotation.claim_requirement")} canCreateSubproject={can("annotation.create_subproject") && capabilities.operations?.["annotation.assign_application_pm"] === true} canPmoInitiate={capabilities.operations?.["annotation.assign_application_pm"] === true} />;
-  if (path === "/applications/pmo/subprojects/new" && can("annotation.create_subproject") && capabilities.operations?.["annotation.assign_application_pm"] === true) return <SubprojectCreate key={path} pmo navigate={navigate} />;
+    return <ApplicationList navigate={navigate} canClaim={can("annotation.claim_requirement")} canCreateSubproject={can("annotation.create_subproject") && ((capabilities.flow_revision ?? 1) >= 7 || capabilities.operations?.["annotation.assign_application_pm"] === true)} canPmoInitiate={capabilities.can_pmo_ordinary_initiate} />;
+  if (path === "/applications/pmo/subprojects/new" && can("annotation.create_subproject") && ((capabilities.flow_revision ?? 1) >= 7 || capabilities.operations?.["annotation.assign_application_pm"] === true)) return <SubprojectCreate key={path} pmo navigate={navigate} />;
   const childCreation = /^\/applications\/subprojects\/new(?:\/parent\/(\d+))?$/.exec(path);
-  if (childCreation && can("annotation.create_subproject") && capabilities.operations?.["annotation.assign_application_pm"] === true) return <SubprojectCreate key={path} parentId={childCreation[1] ? Number(childCreation[1]) : undefined} navigate={navigate} />;
+  if (childCreation && can("annotation.create_subproject") && ((capabilities.flow_revision ?? 1) >= 7 || capabilities.operations?.["annotation.assign_application_pm"] === true)) return <SubprojectCreate key={path} parentId={childCreation[1] ? Number(childCreation[1]) : undefined} navigate={navigate} />;
   if (path === "/trials" && can("annotation.view_trial"))
     return <TrialsList navigate={navigate} canViewQuotation={capabilities.permissions_mode === "LEGACY" ? capabilities.can_view_projects : can("annotation.view_quotation")} />;
+  const acceptanceGroup = /^\/(acceptance-groups|finance-groups)\/(\d+)$/.exec(path);
+  if (acceptanceGroup && can("annotation.view_project") && can(acceptanceGroup[1] === "finance-groups" ? "annotation.view_settlement_invoice" : "annotation.view_acceptance")) return <Space orientation="vertical" style={{ width: "100%" }}><Button onClick={() => navigate(acceptanceGroup[1] === "finance-groups" ? "/invoices" : "/acceptances")}>返回列表</Button><AcceptanceGroupDetail key={path} groupId={Number(acceptanceGroup[2])} finance={acceptanceGroup[1] === "finance-groups"} /></Space>;
   if (can("annotation.view_project")) {
     if (path === "/quotations") return <ProjectList canViewFinance={can("annotation.view_settlement_summary")} manageAll={false} quoting navigate={navigate} userId={userId} />;
     if (path === "/acceptances" && (can("annotation.view_acceptance") || can("annotation.create_acceptance"))) return <AcceptancePage capabilities={capabilities} navigate={navigate} canView={can("annotation.view_acceptance")} canCreate={can("annotation.create_acceptance")} />;
@@ -128,7 +131,7 @@ function BusinessRoute({
         navigate={navigate}
         readOnly={!can("annotation.view_all_requirements")}
         canClaim={can("annotation.claim_requirement")}
-        canPmoInitiate={capabilities.operations?.["annotation.assign_application_pm"] === true}
+        canPmoInitiate={capabilities.can_pmo_ordinary_initiate}
       />
     );
   if (path === "/projects" && can("annotation.view_project"))
@@ -141,7 +144,7 @@ function BusinessRoute({
       />
     );
   if (path === "/projects/new" && can("annotation.direct_create_project"))
-    if (capabilities.permissions_mode === "GRANULAR") return <ObjectDetailPage title="创建项目"><Alert type="info" title="请从需求发起本人立项申请" description="在申请中明确选择直接立项或提交审核；项目编号由系统生成。" /><Space>{can("annotation.view_application") && <Button onClick={() => navigate("/applications")}>前往立项申请</Button>}{canViewRequirements(capabilities) && <Button onClick={() => navigate("/requirements")}>前往需求列表</Button>}</Space></ObjectDetailPage>;
+    if (capabilities.permissions_mode === "GRANULAR" || !capabilities.can_direct_create_project) return <ObjectDetailPage title="创建项目"><Alert type="info" title="请从需求发起本人立项申请" description={capabilities.can_pmo_ordinary_initiate ? "在申请中明确选择直接立项或提交审核；项目编号由系统生成。" : "普通立项须提交其他审核人审核；项目编号由系统生成。"} /><Space>{can("annotation.view_application") && <Button onClick={() => navigate("/applications")}>前往立项申请</Button>}{canViewRequirements(capabilities) && <Button onClick={() => navigate("/requirements")}>前往需求列表</Button>}</Space></ObjectDetailPage>;
     else
     return (
       <ObjectDetailPage

@@ -26,12 +26,15 @@ RoleIds = Annotated[
 
 
 class Capabilities(Schema):
+    can_view_own_project_notifications: bool = False
+    flow_revision: int = 1
     can_view_settlement: bool = False
     can_manage_settlement: bool = False
     can_record_receipt: bool = False
     operations: dict[str, bool] = Field(default_factory=dict)
     permissions_mode: Literal["LEGACY", "GRANULAR"] = "LEGACY"
     can_direct_create_project: bool = False
+    can_pmo_ordinary_initiate: bool = False
     can_view_projects: bool
     can_edit_projects: bool
     manage_all_projects: bool
@@ -148,6 +151,8 @@ class RequirementClaimSummary(Schema):
 
 
 class RequirementOut(RequirementFields):
+    flow_revision: int = 1
+    can_relist: bool = False
     can_edit: bool = False
     can_submit: bool = False
     can_claim: bool = False
@@ -190,7 +195,7 @@ class RequirementSubmit(StrictSchema):
 
 class RequirementUnpublish(StrictSchema):
     version: PositiveId
-    reason: NonEmpty = Field(max_length=1000)
+    reason: str = Field(default="", max_length=1000)
 
 
 class RequirementClaim(StrictSchema):
@@ -215,6 +220,7 @@ class PmoRequirementPage(Schema):
 
 
 class InitiationApplicationOut(RoutingAssignmentOut):
+    flow_revision: int = 1
     can_view_quotation: bool = True
     quotation_policy: QuotationDecisionOut | None = None
     submission_policy: QuotationDecisionOut | None = None
@@ -327,6 +333,8 @@ class TrialResultInput(StrictSchema):
     version: PositiveId
     result: Literal["SUCCESS", "FAILURE"]
     failure_reason: str = Field(default="", max_length=1000)
+    responsibility: str | None = Field(default=None, max_length=200)
+    idempotency_key: str | None = Field(default=None, max_length=128)
     retrospective_content: str = Field(default="", max_length=9000)
     lessons_learned: str = Field(default="", max_length=4000)
     improvement_actions: str = Field(default="", max_length=4000)
@@ -337,16 +345,18 @@ class TrialResultInput(StrictSchema):
         if self.result == "FAILURE":
             self.failure_reason = self.failure_reason.strip()
             self.retrospective_content = self.retrospective_content.strip()
-            if not self.failure_reason or not self.retrospective_content:
-                raise ValueError("试标失败必须填写失败原因和失败复盘内容")
+            if not self.failure_reason:
+                raise ValueError("试标失败必须填写失败原因")
         return self
 
 
 class TrialRetrospectiveComplete(StrictSchema):
     version: PositiveId
-    failure_reason: NonEmpty = Field(max_length=1000)
-    retrospective_content: NonEmpty = Field(max_length=9000)
-    material_url: str = Field(default="", max_length=2000)
+    failure_reason: str | None = Field(default=None, max_length=1000)
+    responsibility: str | None = Field(default=None, max_length=200)
+    retrospective_content: str | None = Field(default=None, max_length=9000)
+    material_url: str | None = Field(default=None, max_length=2000)
+    idempotency_key: str | None = Field(default=None, max_length=128)
 
 
 class TrialRetrospectiveStart(StrictSchema):
@@ -358,6 +368,7 @@ class TrialCorrection(TrialResultInput):
 
 
 class TrialResultRevisionOut(Schema):
+    responsibility: str = ""
     recorded_by_name: str = "姓名未维护"
     revision: int
     result: str
@@ -372,6 +383,10 @@ class TrialResultRevisionOut(Schema):
 
 
 class TrialOut(Schema):
+    work_update_status: str = "COMPLETE"
+    can_retry_work: bool = False
+    flow_revision: int = 1
+    responsibility: str = ""
     can_correct_result: bool = False
     can_correct_failure: bool = False
     can_record_failure: bool = False
@@ -399,6 +414,8 @@ class TrialOut(Schema):
 
 
 class TrialListItem(Schema):
+    flow_revision: int = 1
+    responsibility: str = ""
     can_record_failure: bool = False
     trial_id: int
     project_id: int
@@ -515,6 +532,8 @@ class ProjectRolePerson(Schema):
 
 
 class ProjectOut(Schema):
+    flow_revision: int = 1
+    first_started_at: datetime | None = None
     project_group_state: str | None = None
     project_group_chat_id: str = ""
     project_type: Literal["ORDINARY", "SUBPROJECT"]

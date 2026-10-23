@@ -323,6 +323,7 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
 
 
 def capabilities(actor):
+    from ..flow_revision import new_flow_revision
     from .pmo_initiation import pmo_initiation_allowed
     from .project_read_authorization import ProjectReadAuthorization
 
@@ -372,6 +373,14 @@ def capabilities(actor):
         "manage_permission_management": actor.is_active and actor.is_superuser,
         "person_id": person_id,
     }
+    result["flow_revision"] = new_flow_revision()
+    result["can_view_own_project_notifications"] = bool(
+        result["person_id"]
+        and scopes["annotation.view_project"] in {"all", "self"}
+        and Project.objects.filter(
+            flow_revision__gte=7, pm_id=result["person_id"], is_legacy=False
+        ).exists()
+    )
     result["permissions_mode"] = "GRANULAR" if granular else "LEGACY"
     result["operations"] = operation_capabilities(
         actor, authorization=authorization, person_id=person_id
@@ -382,11 +391,19 @@ def capabilities(actor):
             actor, snapshot={**authorization, "granular": granular, "person_id": person_id}
         ),
     )
-    result["operations"]["annotation.create_subproject"] &= (
-        result["operations"]["annotation.assign_application_pm"]
-        and scopes.get("annotation.view_quotation", "none") != "none"
-        and scopes.get("annotation.change_quotation", "none") != "none"
+    result["can_pmo_ordinary_initiate"] = (
+        new_flow_revision() < 7 and result["operations"]["annotation.assign_application_pm"]
     )
+    if new_flow_revision() < 7:
+        result["operations"]["annotation.create_subproject"] &= (
+            result["operations"]["annotation.assign_application_pm"]
+            and scopes.get("annotation.view_quotation", "none") != "none"
+            and scopes.get("annotation.change_quotation", "none") != "none"
+        )
+    elif not result["operations"]["annotation.assign_application_pm"]:
+        result["operations"]["annotation.create_subproject"] &= scopes.get(
+            "annotation.create_subproject"
+        ) in {"self", "all"}
     if granular:
         result["manage_customers"] = result["operations"]["annotation.manage_customers"]
         result["manage_person_links"] = result["operations"]["iam.manage_person_links"]
@@ -401,6 +418,7 @@ def capabilities(actor):
         result["can_direct_create_project"] = result["operations"][
             "annotation.direct_create_project"
         ]
+    result["can_direct_create_project"] &= new_flow_revision() < 7
     return result
 
 
@@ -543,12 +561,10 @@ def project_result(actor, project, *, authorization=None, signing_summaries=None
     result.update(progress)
     result["lifecycle_actions"] = lifecycle_actions(actor, project, authorization=authorization)
     result["execution_plan"] = execution_plan(project)
-    result["can_create_acceptance"] = operation_allowed(
-        actor, project, "annotation.create_acceptance"
-    ) and (
-        project.status == "OPERATING"
-        or project.commercial_workflow_version == 2
-        and project.status == "PAUSED"
+    from .acceptance_eligibility import can_create_acceptance
+
+    result["can_create_acceptance"] = can_create_acceptance(
+        actor, project, authorization=authorization
     )
     for op in ("request_execution_recruitment", "retry_execution_recruitment"):
         result["can_" + op] = project.status == "OPERATING" and operation_allowed(
@@ -570,6 +586,8 @@ def project_result(actor, project, *, authorization=None, signing_summaries=None
     )
     result.update(
         commercial_workflow_version=project.commercial_workflow_version,
+        flow_revision=project.flow_revision,
+        first_started_at=project.first_started_at,
         can_view_finance=permitted(
             actor, "annotation.view_settlement", owner_person_id=project.pm_id
         ),

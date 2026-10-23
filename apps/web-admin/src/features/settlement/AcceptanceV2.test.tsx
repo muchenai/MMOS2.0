@@ -11,6 +11,12 @@ const ok = (data: unknown) => ({ data, response: new Response() });
 const batch = { acceptance_id: 5, project_id: 12, workflow_version: 2, version: 3, title: "十月验收", delivery_scope: "一期数据", amount: "0.00", status: "DRAFT", sequence: 1, submission_number: 0, period_start: "2026-10-01", period_end: "2026-10-07", quantity_description: "一千条", evidence_file_id: 30, acceptance_file_id: null, acceptance_url: "", remarks: "", material_url: "", is_final: false, can_submit: true, can_edit: true, can_review: false, can_withdraw: false, can_retry_billing: false } as Acceptance;
 beforeEach(() => { vi.clearAllMocks(); post.mockResolvedValue(ok(batch)); patch.mockResolvedValue(ok(batch)); });
 
+it("explains immediate project closure for revision7 final approval", async () => {
+  render(<AppProviders><AcceptanceV2Actions batch={{ ...batch, flow_revision: 7, is_final: true, can_edit: false, can_submit: false, can_review: true, can_approve: true }} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "审核验收" }));
+  expect(await screen.findByText("最终验收通过后项目立即结束；其他原有申请和财务事项继续独立处理。")).toBeInTheDocument();
+});
+
 it.each([true, false])("V2 review exposes only the individual allowed decision (approve=%s)", async (approve) => {
   render(<AppProviders><AcceptanceV2Actions batch={{ ...batch, can_edit: false, can_submit: false, can_review: true, can_approve: approve, can_return: !approve }} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
   fireEvent.click(screen.getByRole("button", { name: "审核验收" }));

@@ -1,0 +1,287 @@
+"""Revision7 startup depends on submitted links, not output reads or old START actions."""
+
+from unittest.mock import patch
+
+import pytest
+from django.contrib.auth import get_user_model
+from django.core.exceptions import PermissionDenied
+from ninja.errors import HttpError
+from tests.test_quotations import create, setup_quote
+
+from modules.annotation.models import Project, ProjectStatusHistory
+
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture(autouse=True)
+def identity_settings(settings):
+    settings.FEISHU_SSO_ENABLED = True
+    settings.FEISHU_CLIENT_ID = "review-test"
+    settings.FEISHU_ALLOWED_TENANT_KEYS = ["review-tenant"]
+    settings.SESSION_COOKIE_SECURE = False
+
+
+def waiting_project(*, signing=False):
+    pmo, pm, project, _, payload = setup_quote()
+    create(pmo, payload)
+    Project.objects.filter(pk=project.pk).update(
+        flow_revision=7, status="WAITING_START", started_on=None
+    )
+    project.customer.requires_quotation_signing = signing
+    project.customer.save(update_fields=["requires_quotation_signing"])
+    if signing:
+        from modules.annotation.models import ProjectQuote
+
+        ProjectQuote.objects.filter(project=project, status="SUCCEEDED").update(
+            signing_required_at_review=True
+        )
+    project.refresh_from_db()
+    user = get_user_model().objects.get(pk=pm.session["_auth_user_id"])
+    manager = get_user_model().objects.get(pk=pmo.session["_auth_user_id"])
+    return user, manager, project
+
+
+def submit(user, project, kind, *, key=None):
+    from modules.annotation.services import submit_project_startup_link
+
+    project.refresh_from_db()
+    return submit_project_startup_link(
+        user,
+        project.pk,
+        {
+            "kind": kind,
+            "url": f"https://example.com/{kind.lower()}",
+            "version": project.version,
+            "idempotency_key": key or kind,
+        },
+    )
+
+
+@pytest.mark.parametrize("order", [("MANAGEMENT", "OUTPUT"), ("OUTPUT", "MANAGEMENT")])
+def test_both_links_start_once_in_either_order(order):
+    user, _, project = waiting_project()
+    first = submit(user, project, order[0])
+    assert first["project_status"] == "WAITING_START"
+    assert first["first_started_at"] is None
+    last = submit(user, project, order[1])
+    assert last["project_status"] == "OPERATING"
+    assert last["first_started_at"] is not None
+    repeated = submit(user, project, order[1])
+    assert repeated["first_started_at"] == last["first_started_at"]
+    assert (
+        ProjectStatusHistory.objects.filter(
+            project=project, from_status="WAITING_START", to_status="OPERATING"
+        ).count()
+        == 1
+    )
+
+
+def test_pending_signing_keeps_complete_links_waiting():
+    user, _, project = waiting_project(signing=True)
+    submit(user, project, "MANAGEMENT")
+    result = submit(user, project, "OUTPUT")
+    assert result["project_status"] == "WAITING_START"
+    assert result["missing_conditions"] == ["SIGNING"]
+    assert result["first_started_at"] is None
+
+
+def test_manager_cannot_submit_links_for_project_pm():
+    _, manager, project = waiting_project()
+    with pytest.raises(PermissionDenied):
+        submit(manager, project, "MANAGEMENT")
+    project.refresh_from_db()
+    assert project.management_document_url == ""
+
+
+def test_ended_project_is_not_reopened_by_saved_links():
+    from modules.annotation.services import evaluate_project_startup
+
+    user, _, project = waiting_project()
+    submit(user, project, "MANAGEMENT")
+    Project.objects.filter(pk=project.pk).update(status="CLOSED")
+    evaluate_project_startup(project.pk)
+    project.refresh_from_db()
+    assert project.status == "CLOSED"
+
+
+def test_link_survives_startup_failure_and_replay_repairs_it():
+    user, _, project = waiting_project()
+    submit(user, project, "MANAGEMENT")
+    with patch(
+        "modules.annotation.use_cases.project_startup.evaluate_project_startup",
+        side_effect=RuntimeError("injected transition failure"),
+    ):
+        failed = submit(user, project, "OUTPUT")
+    assert failed["project_status"] == "WAITING_START"
+    assert failed["progression_status"] == "FAILED"
+    assert failed["links"]["OUTPUT"]["url"] == "https://example.com/output"
+    repaired = submit(user, project, "OUTPUT")
+    assert repaired["project_status"] == "OPERATING"
+    assert repaired["progression_status"] == "COMPLETE"
+
+
+def test_changed_payload_cannot_reuse_link_command_key():
+    from modules.annotation.services import submit_project_startup_link
+
+    user, _, project = waiting_project()
+    submit(user, project, "MANAGEMENT", key="same-command")
+    project.refresh_from_db()
+    with pytest.raises(HttpError) as conflict:
+        submit_project_startup_link(
+            user,
+            project.pk,
+            {
+                "kind": "MANAGEMENT",
+                "url": "https://example.com/different",
+                "version": project.version,
+                "idempotency_key": "same-command",
+            },
+        )
+    assert conflict.value.status_code == 409
+
+
+def test_background_repair_starts_from_saved_links_without_resubmission():
+    user, _, project = waiting_project()
+    submit(user, project, "MANAGEMENT")
+    with patch(
+        "modules.annotation.use_cases.project_startup.evaluate_project_startup",
+        side_effect=RuntimeError("injected transition failure"),
+    ):
+        submit(user, project, "OUTPUT")
+    from modules.annotation import services
+
+    assert services.recover_project_flow_events() == 1
+    project.refresh_from_db()
+    assert project.status == "OPERATING"
+    assert services.recover_project_flow_events() == 0
+
+
+def test_startup_and_business_work_are_available_through_session_api():
+    from django.test import Client
+
+    user, _, project = waiting_project()
+    client = Client()
+    client.force_login(user)
+    from modules.iam.models import FeishuIdentity
+
+    identity = FeishuIdentity.objects.get(user=user)
+    session = client.session
+    session["iam_identity_id"] = identity.pk
+    session["iam_auth_version"] = user.auth_version
+    session.save()
+    root = f"/api/v1/annotation-projects/projects/{project.pk}/startup"
+    response = client.get(root)
+    assert response.status_code == 200, response.content
+    assert response.json()["can_submit"] is True
+    response = client.post(
+        root + "/links",
+        {
+            "kind": "MANAGEMENT",
+            "url": "https://example.com/table",
+            "version": project.version,
+            "idempotency_key": "api-link",
+        },
+        content_type="application/json",
+    )
+    assert response.status_code == 200, response.content
+    page = client.get("/api/v1/annotation-projects/project-work-items").json()
+    assert {item["kind"]: item["status"] for item in page["items"]} == {
+        "STARTUP_MANAGEMENT": "DONE",
+        "STARTUP_OUTPUT": "OPEN",
+    }
+
+
+def test_explicit_repair_after_retry_limit_uses_saved_submission():
+    from modules.annotation import services
+    from modules.annotation.models import ProjectFlowEvent
+
+    user, _, project = waiting_project()
+    submit(user, project, "MANAGEMENT")
+    with patch(
+        "modules.annotation.use_cases.project_startup.evaluate_project_startup",
+        side_effect=RuntimeError("injected transition failure"),
+    ):
+        submit(user, project, "OUTPUT")
+    ProjectFlowEvent.objects.filter(project=project).update(attempts=3)
+    assert services.recover_project_flow_events() == 0
+    result = services.retry_project_startup(user, project.pk)
+    assert result["project_status"] == "OPERATING"
+    assert result["links"]["OUTPUT"]["url"] == "https://example.com/output"
+
+
+def test_successful_edits_do_not_exhaust_later_failure_repair_budget():
+    from modules.annotation import services
+
+    user, _, project = waiting_project(signing=True)
+    for number in range(4):
+        submit(user, project, "MANAGEMENT", key=f"edit-{number}")
+    with patch(
+        "modules.annotation.use_cases.project_startup.evaluate_project_startup",
+        side_effect=RuntimeError("first temporary failure"),
+    ):
+        submit(user, project, "OUTPUT")
+    assert services.recover_project_flow_events() == 1
+
+
+def test_failed_post_commit_dispatch_preserves_links_and_can_be_repaired(
+    django_capture_on_commit_callbacks,
+):
+    from modules.annotation import services
+    from modules.annotation.models import ProjectFlowEvent, ProjectStartupLink
+
+    user, _, project = waiting_project()
+    submit(user, project, "MANAGEMENT")
+    with (
+        patch(
+            "modules.annotation.use_cases.project_startup.evaluate_project_startup",
+            side_effect=RuntimeError("state unavailable"),
+        ),
+        patch(
+            "modules.annotation.tasks.advance_project_startup_task.delay",
+            side_effect=RuntimeError("broker unavailable"),
+        ),
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        submit(user, project, "OUTPUT")
+    project.refresh_from_db()
+    assert ProjectStartupLink.objects.filter(project=project).count() == 2
+    assert project.status == "WAITING_START"
+    assert ProjectFlowEvent.objects.get(project=project).error_code == "STARTUP_DISPATCH_FAILED"
+    assert services.recover_project_flow_events() == 1
+    project.refresh_from_db()
+    assert project.status == "OPERATING"
+
+
+def test_transition_write_failure_does_not_commit_a_false_first_start_time():
+    from modules.annotation import services
+
+    user, _, project = waiting_project()
+    submit(user, project, "MANAGEMENT")
+    with patch(
+        "modules.annotation.use_cases.delivery._transition",
+        side_effect=RuntimeError("state write failed"),
+    ):
+        response = submit(user, project, "OUTPUT")
+    project.refresh_from_db()
+    assert project.first_started_at is None
+    assert response["links"]["OUTPUT"]["url"] == "https://example.com/output"
+    assert response["project_status"] == "WAITING_START"
+    services.recover_project_flow_events()
+    project.refresh_from_db()
+    assert project.first_started_at is not None
+    assert project.status == "OPERATING"
+
+
+def test_replayed_command_does_not_reset_failed_background_budget():
+    from modules.annotation import services
+    from modules.annotation.models import ProjectFlowEvent
+
+    user, _, project = waiting_project(signing=True)
+    with patch(
+        "modules.annotation.use_cases.project_startup.evaluate_project_startup",
+        side_effect=RuntimeError("unavailable"),
+    ):
+        for _ in range(3):
+            submit(user, project, "MANAGEMENT", key="one-command")
+    assert ProjectFlowEvent.objects.get(project=project).attempts == 3
+    assert services.recover_project_flow_events() == 0

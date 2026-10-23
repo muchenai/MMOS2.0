@@ -18,6 +18,7 @@ from modules.iam.services import (
 )
 from modules.organization.services import lock_structure_mutation
 
+from ..flow_revision import new_flow_revision
 from ..models import Customer, CustomerNumberSequence, ProjectInitiationRequest, ProjectRequirement
 from ..pricing import PricingMethod
 from ..project_status import TERMINAL_PROJECT_STATUSES
@@ -42,6 +43,7 @@ from .requirement_lifecycle import (
     deadline_reached,
     due_requirements,
     expire_locked,
+    relistable,
 )
 
 REQUIREMENT_SUBMIT_STATES = frozenset({"ACTIVE", "DRAFT", "INCOMPLETE"})
@@ -197,8 +199,9 @@ def _visible_requirements(actor, *, authorization):
         # Choose the current claim before applying its owner's permission scope.
         # A withdrawn historical application must never grant access to a later claim.
         current = ProjectInitiationRequest.objects.filter(
+            Q(status__in=("EDITING", "RETURNED", "SUBMITTED", "APPROVED"))
+            | Q(flow_revision__gte=7, status="WITHDRAWN"),
             requirement_id=OuterRef("pk"),
-            status__in=("EDITING", "RETURNED", "SUBMITTED", "APPROVED"),
         ).order_by("-id")
         rows = rows.alias(_claim_pm=Subquery(current.values("responsible_pm_id")[:1]))
         claimed = Q(status__in=("CLAIMING", "CLAIMED"), _claim_pm__isnull=False)
@@ -258,6 +261,11 @@ def requirement_result(actor, row, *, authorization=None):
         row.unpublish_reason = DEADLINE_REASON
     row.can_edit = full and (permitted(actor, "annotation.edit_requirement") if granular else True)
     row.can_unpublish = row.can_edit and row.status == "AVAILABLE"
+    row.can_relist = (
+        full
+        and (permitted(actor, "annotation.submit_requirement") if granular else True)
+        and relistable(row)
+    )
     row.can_submit = (
         row.status in REQUIREMENT_SUBMIT_STATES
         and full
@@ -340,7 +348,9 @@ def _requirement_detail_result(actor, row, *, authorization):
         return row
     application = (
         ProjectInitiationRequest.objects.filter(
-            requirement_id=row.pk, status__in=("EDITING", "RETURNED", "SUBMITTED", "APPROVED")
+            Q(status__in=("EDITING", "RETURNED", "SUBMITTED", "APPROVED"))
+            | Q(flow_revision__gte=7, status="WITHDRAWN"),
+            requirement_id=row.pk,
         )
         .only("id", "actor_id", "responsible_pm_id", "created_at", "status")
         .order_by("-id")
@@ -471,7 +481,10 @@ def save_requirement(actor, data, *, requirement_id=None):
                 row = ProjectRequirement.objects.create(
                     **data,
                     requirement_code=supplied_code,
-                    status="DRAFT" if business_permissions_enabled() else "ACTIVE",
+                    status="DRAFT"
+                    if business_permissions_enabled() or new_flow_revision() >= 7
+                    else "ACTIVE",
+                    flow_revision=new_flow_revision(),
                     is_legacy=False,
                 )
                 if supplied_code is None:

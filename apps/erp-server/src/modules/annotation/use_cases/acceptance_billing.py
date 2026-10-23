@@ -89,6 +89,7 @@ def sync_billing_completion(batch):
         else request.amount
     )
     if target_amount == 0:
+        _sync_group_finance_work(batch)
         return request
     completed = _allocated(batch) == target_amount
     target = "COMPLETED" if completed else "PENDING"
@@ -97,7 +98,21 @@ def sync_billing_completion(batch):
         request.completed_by = None
         request.completed_at = timezone.now() if completed else None
         request.save(update_fields=["status", "completed_by", "completed_at"])
+    _sync_group_finance_work(batch)
     return request
+
+
+def _sync_group_finance_work(batch):
+    from ..models.acceptance_groups import AcceptanceApprovalMember
+    from .group_invoices import sync_group_invoice_work
+
+    group_id = (
+        AcceptanceApprovalMember.objects.filter(batch=batch)
+        .values_list("group_id", flat=True)
+        .first()
+    )
+    if group_id is not None:
+        sync_group_invoice_work(group_id)
 
 
 @transaction.atomic
@@ -140,6 +155,9 @@ def handoff_batch(actor, batch_id):
         },
     )
     request = sync_billing_completion(batch) or request
+    if project.flow_revision >= 7 and batch.billing_error_code:
+        batch.billing_error_code = ""
+        batch.save(update_fields=["billing_error_code"])
     if batch.status == AcceptanceStatus.PROCESSING:
         before = {"status": batch.status, "version": batch.version}
         batch.status = AcceptanceStatus.ACCEPTED
@@ -176,9 +194,10 @@ def try_handoff(actor, batch_id):
     except Exception:
         # Store only a safe category; exception text may contain sensitive data.
         logger.warning("acceptance_handoff_failed batch_id=%s code=HANDOFF_FAILED", batch_id)
-        AcceptanceBatch.objects.filter(pk=batch_id, status=AcceptanceStatus.PROCESSING).update(
-            billing_error_code="HANDOFF_FAILED"
-        )
+        AcceptanceBatch.objects.filter(pk=batch_id).filter(
+            Q(status=AcceptanceStatus.PROCESSING)
+            | Q(project__flow_revision__gte=7, status=AcceptanceStatus.ACCEPTED)
+        ).update(billing_error_code="HANDOFF_FAILED")
 
 
 def billing_requests(actor, *, project_id=None, offset=0, limit=50, search="", status=None):
@@ -199,7 +218,9 @@ def billing_requests(actor, *, project_id=None, offset=0, limit=50, search="", s
     from ..models import QuotationAdjustment
 
     rows = (
-        AcceptanceBillingRequest.objects.filter(project__in=projects)
+        AcceptanceBillingRequest.objects.filter(
+            project__in=projects, batch__approval_group_member__isnull=True
+        )
         .annotate(
             adjustment_pending=Exists(
                 QuotationAdjustment.objects.filter(batch_id=OuterRef("batch_id"), status="OPEN")
@@ -318,7 +339,7 @@ def billing_request_out(row, actor, *, authorization=None, amounts=None):
 
 
 @transaction.atomic
-def complete_zero_request(actor, request_id, data):
+def _complete_zero_request(actor, request_id, data):
     payload = validated(AcceptanceZeroComplete, data)
     reference = get_object_or_404(AcceptanceBillingRequest, pk=request_id)
     project = project_for_actor(actor, reference.project_id, lock=True)
@@ -346,3 +367,15 @@ def complete_zero_request(actor, request_id, data):
     )
     sync_project_billing_closure(actor, project.pk)
     return billing_request_out(row, actor, authorization=ProjectReadAuthorization(actor))
+
+
+@transaction.atomic
+def complete_zero_request(actor, request_id, data):
+    reference = get_object_or_404(AcceptanceBillingRequest, pk=request_id)
+    project = project_for_actor(actor, reference.project_id, lock=True)
+    from .settlement_access import require_operation
+
+    require_operation(actor, project, "annotation.create_settlement_invoice")
+    if hasattr(reference.batch, "approval_group_member"):
+        raise HttpError(409, "合并组分项须通过整组开票事项处理")
+    return _complete_zero_request(actor, request_id, data)

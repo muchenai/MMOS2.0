@@ -1,0 +1,62 @@
+import { useCallback, useRef } from "react";
+import { Alert, Button, Card, Form, Input, Space, Typography } from "antd";
+import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
+import { startupApi } from "./startupApi";
+import { useMutation, useResource } from "./useResource";
+import { ResourceState } from "./ResourceState";
+import type { Schema } from "./api";
+
+type Kind = Schema["StartupLinkInput"]["kind"];
+const labels: Record<Kind, string> = { MANAGEMENT: "项目管理表", OUTPUT: "产出表" };
+const conditionLabels: Record<string, string> = { ...labels, QUOTATION: "报价完成", SIGNING: "签单完成" };
+
+function LinkForm({ kind, detail, projectId, onChanged, onDenied }: {
+  kind: Kind; detail: Schema["ProjectStartupOut"]; projectId: number;
+  onChanged: () => void; onDenied: (error: Error) => void;
+}) {
+  const mutation = useMutation(onDenied);
+  const command = useRef<{ url: string; key: string } | null>(null);
+  return <Form name={`startup-${projectId}-${kind}`} layout="vertical" initialValues={{ url: detail.links[kind]?.url ?? "" }}
+    onFinish={({ url }: { url: string }) => {
+      const cleaned = url.trim();
+      if (!command.current || command.current.url !== cleaned) command.current = { url: cleaned, key: createIdempotencyKey() };
+      void mutation.run(() => startupApi.submit(projectId, {
+        kind, url: cleaned, version: detail.project_version, idempotency_key: command.current!.key,
+      }), onChanged);
+    }}>
+    {mutation.error && <Alert type="error" showIcon title={mutation.error.message} />}
+    <Form.Item label={`${labels[kind]}链接`} name="url" rules={[
+      { required: true, whitespace: true, message: "请填写链接" },
+      { type: "url", message: "请填写有效的HTTP(S)链接" },
+      { pattern: /^https?:\/\//i, message: "仅支持HTTP(S)链接" },
+    ]}><Input maxLength={2000} disabled={mutation.pending} placeholder="https://" /></Form.Item>
+    <Button htmlType="submit" loading={mutation.pending}>保存{labels[kind]}</Button>
+  </Form>;
+}
+
+export function ProjectStartup({ projectId, onChanged, onDenied }: {
+  projectId: number; onChanged: () => void; onDenied: (error: Error) => void;
+}) {
+  const state = useResource(useCallback((signal: AbortSignal) => startupApi.detail(projectId, signal), [projectId]), { refreshOnPermissionsChanged: true });
+  const repair = useMutation(error => { state.deny(error); onDenied(error); });
+  if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
+  const detail = state.data;
+  if (detail.flow_revision !== 7) return null;
+  const changed = () => { state.reload(); onChanged(); };
+  const denied = (error: Error) => { state.deny(error); onDenied(error); };
+  return <Card title="启动资料" size="small" style={{ marginBottom: 16 }}>
+    <Space orientation="vertical" size="middle" style={{ width: "100%" }}>
+      <Typography.Text>{detail.project_status === "WAITING_START" ? "资料与适用签单条件齐全后自动启动" : "启动资料提交记录"}</Typography.Text>
+      {detail.progression_status === "FAILED" && <Alert type="warning" showIcon title="资料已保存，状态或待办更新暂未完成，请稍后刷新查看修复结果。" />}
+      {repair.error && <Alert type="error" title={repair.error.message} />}
+      {detail.progression_status === "FAILED" && (detail.can_retry || detail.can_submit) && <Button loading={repair.pending} onClick={() => void repair.run(() => startupApi.retry(projectId), changed)}>重试更新</Button>}
+      {detail.project_status === "WAITING_START" && detail.missing_conditions.length > 0 && <Typography.Text type="secondary">待完成：{detail.missing_conditions.map(key => conditionLabels[key] ?? key).join("、")}</Typography.Text>}
+      {!detail.can_submit && <Typography.Text type="secondary">由项目所属PM提交启动资料</Typography.Text>}
+      {(["MANAGEMENT", "OUTPUT"] as const).map(kind => detail.can_submit
+        ? <LinkForm key={`${kind}:${detail.links[kind]?.url ?? ""}`} kind={kind} detail={detail} projectId={projectId} onChanged={changed} onDenied={denied} />
+        : <div key={kind}>{detail.links[kind]
+          ? <Typography.Link href={detail.links[kind].url} target="_blank" rel="noreferrer">查看{labels[kind]}</Typography.Link>
+          : <Typography.Text type="secondary">{labels[kind]}：未提交</Typography.Text>}</div>)}
+    </Space>
+  </Card>;
+}

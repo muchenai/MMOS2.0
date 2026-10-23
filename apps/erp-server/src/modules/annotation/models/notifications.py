@@ -4,6 +4,7 @@ from django.db import models
 class ProjectNotification(models.Model):
     project = models.ForeignKey("annotation.Project", on_delete=models.PROTECT)
     event = models.CharField(max_length=32)
+    source_key = models.CharField(max_length=128, null=True, blank=True, unique=True)
     reason = models.CharField(max_length=2000, blank=True)
     actor = models.ForeignKey("iam.User", on_delete=models.PROTECT)
     created_at = models.DateTimeField(auto_now_add=True)

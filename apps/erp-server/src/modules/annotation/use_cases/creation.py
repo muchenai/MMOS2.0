@@ -18,6 +18,7 @@ from modules.iam.services import (
 )
 from modules.organization.services import lock_structure_mutation
 
+from ..flow_revision import new_flow_revision, ordinary_review_required
 from ..models import (
     Customer,
     Project,
@@ -64,6 +65,8 @@ def create_project_from_application(actor, application, *, trial_started_at, dir
         raise HttpError(409, "子项目须使用专用立项流程")
     from .applications import application_operation, application_review_allowed
 
+    if direct and ordinary_review_required(application):
+        raise PermissionDenied
     if direct:
         if (
             not application_operation(actor, application, "direct_create_project")
@@ -93,6 +96,7 @@ def create_project_from_application(actor, application, *, trial_started_at, dir
     with project_name_write():
         project = Project.objects.create(
             project_name=name,
+            flow_revision=application.flow_revision,
             purpose=snapshot.get("purpose") or "",
             requirement=requirement,
             customer=customer,
@@ -197,7 +201,7 @@ def create_project(actor, data):
         if previous.request_hash != fingerprint:
             raise HttpError(409, "幂等键已用于不同申请")
         return project_result(actor, previous.project)
-    if requirement.is_legacy or requirement.status != "ACTIVE":
+    if new_flow_revision() >= 7 or requirement.is_legacy or requirement.status != "ACTIVE":
         raise HttpError(409, "需求必须通过承接和审核流程")
     customer = get_object_or_404(Customer.objects.select_for_update(), pk=requirement.customer_id)
     requirement = ProjectRequirement.objects.select_for_update().get(pk=requirement.pk)

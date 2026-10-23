@@ -433,7 +433,7 @@ it("lifecycle permission loss clears the entire parent project detail", async ()
   expect(screen.queryByText("开始执行")).not.toBeInTheDocument();
   expect(post).toHaveBeenCalledWith(expect.stringContaining("/delivery-action"), expect.objectContaining({ body: {
     action: "START", version: 7, reason: "客户确认完毕", internal_approval_url: "", customer_confirmation_url: "",
-    archive_url: "", scope_complete: false, project_plan: "",
+    archive_url: "", scope_complete: false, project_plan: "", idempotency_key: "",
   } }));
 }, PROJECT_PAGE_TEST_TIMEOUT);
 

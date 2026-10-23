@@ -352,6 +352,9 @@ def execute_output_sync(job_id):
             current.lease_token = ""
             current.lease_expires_at = None
             current.save()
+            from .project_output_activity import enqueue_project_output_check
+
+            enqueue_project_output_check(current)
         from .output_deletion import verify_output_source_deletions
 
         verify_output_source_deletions(job_id)

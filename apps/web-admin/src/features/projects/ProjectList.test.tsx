@@ -8,6 +8,23 @@ vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get } }));
 
 beforeEach(() => { get.mockReset(); localStorage.clear(); });
 
+it.each([
+  ["WAITING_START", "待启动"],
+  ["STAGE_DELIVERED", "阶段交付"],
+  ["FINAL_DELIVERED", "最终交付"],
+])("filters the revision7 %s state through the server", async (status, label) => {
+  get.mockResolvedValue({ data: { count: 0, items: [] }, response: new Response() });
+  render(<ProjectList manageAll navigate={vi.fn()} userId={7} />);
+  await screen.findByText("暂无项目");
+  fireEvent.click(screen.getByRole("button", { name: "筛选" }));
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "项目状态" }));
+  fireEvent.click(screen.getAllByText(label).find((item) => item.classList.contains("ant-select-item-option-content"))!);
+  await waitFor(() => expect(get).toHaveBeenCalledWith(
+    "/api/v1/annotation-projects/projects",
+    expect.objectContaining({ params: { query: expect.objectContaining({ status }) } }),
+  ));
+});
+
 it("opens only verified project groups from the master list", async () => {
   get.mockResolvedValue({ data: { count: 2, items: [
     { ...projectFixture, project_id: 1, project_code: "GROUP-1", project_name: "已建群项目", project_group_state: "SUCCEEDED", project_group_chat_id: "oc_verified" },

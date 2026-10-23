@@ -202,6 +202,12 @@ def quotation_amendment_preview(actor, project_id, data):
     lock_structure_mutation()
     payload = validated(QuotationAmendmentPreviewInput, data)
     project = quotation_project(actor, project_id, lock=True)
+    if project.flow_revision >= 7:
+        from .quotation_queries import rev7_quote_manager
+
+        if not rev7_quote_manager(actor):
+            raise PermissionDenied
+        require_permission(actor, project, "apply_quotation_amendment")
     quote = current_quote(project, lock=True)
     require_current(project, quote)
     from modules.iam.services import project_has_permission
@@ -318,6 +324,14 @@ def quotation_amendment_submit(actor, project_id, data):
     )
     if payload["history"]:
         require_permission(actor, project, "adjust_quotation_history")
+    if project.flow_revision >= 7:
+        from .quotation_queries import rev7_quote_manager
+
+        if not rev7_quote_manager(actor):
+            raise PermissionDenied
+        require_permission(actor, project, "apply_quotation_amendment")
+        if not payload["direct"]:
+            raise HttpError(422, "新版项目由有权限的PMO直接确认报价更正")
     lock_idempotency(actor, payload["idempotency_key"], "amendment")
     digest = fingerprint({"project_id": project_id, **payload})
     previous = QuotationAmendment.objects.filter(
@@ -329,15 +343,19 @@ def quotation_amendment_submit(actor, project_id, data):
         return previous.response_snapshot
     from modules.iam.services import project_has_permission
 
-    policy = quotation_policy_decision(
-        actor,
-        "QUOTATION_AMENDMENT",
-        project.pm_id,
-        has_bypass=project_has_permission(
-            actor, "annotation.apply_quotation_amendment", owner_person_id=project.pm_id
-        ),
-        for_submission=True,
-        requires_history_adjustment=bool(payload["history"]),
+    policy = (
+        {"direct": True}
+        if project.flow_revision >= 7
+        else quotation_policy_decision(
+            actor,
+            "QUOTATION_AMENDMENT",
+            project.pm_id,
+            has_bypass=project_has_permission(
+                actor, "annotation.apply_quotation_amendment", owner_person_id=project.pm_id
+            ),
+            for_submission=True,
+            requires_history_adjustment=bool(payload["history"]),
+        )
     )
     if payload["direct"] and not policy["direct"]:
         raise HttpError(409, "当前报价策略要求审核，不能直接生效")
@@ -362,7 +380,9 @@ def quotation_amendment_submit(actor, project_id, data):
         idempotency_key=payload["idempotency_key"],
         request_hash=digest,
         response_snapshot={
-            "quotation_policy": {key: value for key, value in policy.items() if key != "candidates"}
+            "quotation_policy": None
+            if project.flow_revision >= 7
+            else {key: value for key, value in policy.items() if key != "candidates"}
         },
     )
     if policy["direct"]:

@@ -53,3 +53,11 @@ it("keeps a denied child's Todo cleared when its old review response arrives", a
   await act(async () => finish(ok({})));
   expect(screen.queryByText("冻结子项目")).not.toBeInTheDocument();
 });
+
+it("shows revision7 PM child approval independently from final quotation", async () => {
+  get.mockResolvedValue(ok({ ...task, submitted_snapshot: { ...task.submitted_snapshot, flow_revision: 7, quotation: null }, application: { ...task.application, flow_revision: 7, quotation: null } }));
+  render(<TodoPage path="/todos/8" navigate={vi.fn()} />);
+  expect(await screen.findByText("子项目立项审核 · 第 1 次提交")).toBeInTheDocument();
+  expect(screen.queryByText("单价（CNY）")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "通过并立项" })).toBeEnabled();
+});

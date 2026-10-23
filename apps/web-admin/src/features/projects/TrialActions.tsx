@@ -2,12 +2,12 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { Alert, Button, Form, Input, Modal, Popconfirm, Space } from "antd";
 import { api, type Schema } from "./api";
 import type { useMutation } from "./useResource";
+import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
 
 type TrialActionItem = Pick<Schema["TrialOut"],
   "trial_id" | "version" | "can_record_result" | "can_record_failure" | "can_complete_retrospective" |
-  "failure_reason" | "retrospective_content" | "material_url"> | Schema["TrialOut"];
-type ReviewFields = Pick<Schema["TrialRetrospectiveComplete"],
-  "failure_reason" | "retrospective_content" | "material_url">;
+  "failure_reason" | "retrospective_content" | "material_url"> & Partial<Pick<Schema["TrialOut"], "flow_revision" | "responsibility">> | Schema["TrialOut"];
+type ReviewFields = { failure_reason: string; retrospective_content: string; material_url: string; responsibility: string };
 const materialUrlRule = {
   validator: (_: unknown, value?: string) => {
     if (!value?.trim()) return Promise.resolve();
@@ -26,6 +26,8 @@ export function TrialActions({ trial, onChanged, mutation }: {
 }) {
   const [reviewMode, setReviewMode] = useState<"record" | "complete" | null>(null);
   const [form] = Form.useForm<ReviewFields>();
+  const revision7 = trial.flow_revision === 7;
+  const command = useRef<{ content: string; key: string } | null>(null);
   const currentTrial = useRef(trial);
   useLayoutEffect(() => { currentTrial.current = trial; }, [trial]);
   const canSubmitReview = reviewMode === "record" ? trial.can_record_failure : trial.can_complete_retrospective;
@@ -40,6 +42,7 @@ export function TrialActions({ trial, onChanged, mutation }: {
     if (mutation.pending || !(mode === "record" ? trial.can_record_failure : trial.can_complete_retrospective)) return;
     form.setFieldsValue({
       failure_reason: trial.failure_reason,
+      responsibility: trial.responsibility ?? "",
       retrospective_content: trial.retrospective_content,
       material_url: trial.material_url,
     });
@@ -55,12 +58,16 @@ export function TrialActions({ trial, onChanged, mutation }: {
         const review = {
           version: latest.version,
           failure_reason: values.failure_reason.trim(),
-          retrospective_content: values.retrospective_content.trim(),
+          retrospective_content: values.retrospective_content?.trim() ?? "",
           material_url: values.material_url?.trim() ?? "",
+          ...(revision7 ? { responsibility: values.responsibility?.trim() ?? "" } : {}),
         };
+        const content = JSON.stringify(review);
+        if (revision7 && (!command.current || command.current.content !== content)) command.current = { content, key: createIdempotencyKey() };
+        const submitted = revision7 ? { ...review, idempotency_key: command.current!.key } : review;
         return reviewMode === "record"
-          ? api.recordTrialResult(latest.trial_id, { ...review, result: "FAILURE", lessons_learned: "", improvement_actions: "" })
-          : api.completeTrialRetrospective(latest.trial_id, review);
+          ? api.recordTrialResult(latest.trial_id, { ...submitted, result: "FAILURE", lessons_learned: "", improvement_actions: "" })
+          : api.completeTrialRetrospective(latest.trial_id, submitted);
       },
       () => {
         setReviewMode(null);
@@ -73,6 +80,7 @@ export function TrialActions({ trial, onChanged, mutation }: {
   return (
     <>
       <Space wrap>
+        {"can_retry_work" in trial && trial.can_retry_work && <Button loading={mutation.pending} onClick={() => void mutation.run(() => api.retryTrialReviewWork(trial.trial_id), onChanged)}>重试待办更新</Button>}
         {"can_start_retrospective" in trial && trial.can_start_retrospective && <Button loading={mutation.pending} onClick={() => void mutation.run(() => api.startTrialRetrospective(trial.trial_id, trial.version), onChanged)}>启动试标复盘</Button>}
         {trial.can_record_result && (
           <>
@@ -88,21 +96,21 @@ export function TrialActions({ trial, onChanged, mutation }: {
         )}
       </Space>
       <Modal title="提交失败复盘" open={reviewMode !== null} onOk={submitReview}
-        okText="提交并结束项目" cancelText="取消" okButtonProps={{ loading: mutation.pending, disabled: !canSubmitReview }}
+        okText={revision7 ? "保存复盘信息" : "提交并结束项目"} cancelText="取消" okButtonProps={{ loading: mutation.pending, disabled: !canSubmitReview }}
         cancelButtonProps={{ disabled: mutation.pending }} closable={!mutation.pending}
         mask={{ closable: !mutation.pending }} keyboard={!mutation.pending}
         onCancel={() => { if (!mutation.pending) { setReviewMode(null); form.resetFields(); } }} destroyOnHidden>
-        <p>提交成功后，试标记为失败，项目结束。</p>
+        <p>{revision7 ? "责任方或复盘链接未齐时保持复盘中；补齐后标记试标失败，不结束项目。" : "提交成功后，试标记为失败，项目结束。"}</p>
         {mutation.error && <Alert type="error" title={mutation.error.message} style={{ marginBottom: 16 }} />}
         <Form<ReviewFields> form={form} layout="vertical" disabled={mutation.pending}>
           <Form.Item name="failure_reason" label="试标失败原因"
             rules={[{ required: true, whitespace: true, message: "请填写试标失败原因" }]}>
             <Input.TextArea rows={3} maxLength={1000} showCount />
           </Form.Item>
-          <Form.Item name="retrospective_content" label="失败复盘内容"
+          {revision7 ? <Form.Item name="responsibility" label="责任方" extra="可稍后补充"><Input maxLength={200} /></Form.Item> : <Form.Item name="retrospective_content" label="失败复盘内容"
             rules={[{ required: true, whitespace: true, message: "请填写失败复盘内容" }]}>
             <Input.TextArea rows={4} maxLength={9000} />
-          </Form.Item>
+          </Form.Item>}
           <Form.Item name="material_url" label="复盘资料链接"
             rules={[materialUrlRule]}>
             <Input maxLength={2000} />

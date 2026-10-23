@@ -11,6 +11,22 @@ logger = logging.getLogger(__name__)
 
 
 @shared_task(autoretry_for=(OperationalError, InterfaceError), retry_backoff=True, max_retries=3)
+def recover_project_flow_events_task():
+    return {"processed": services.recover_project_flow_events()}
+
+
+@shared_task(autoretry_for=(OperationalError, InterfaceError), retry_backoff=True, max_retries=3)
+def advance_project_startup_task(project_id):
+    return {"started": services.evaluate_project_startup(project_id)}
+
+
+@shared_task(autoretry_for=(OperationalError, InterfaceError), retry_backoff=True, max_retries=3)
+def advance_trial_review_task(trial_id):
+    services.sync_trial_review_work(trial_id)
+    return {"trial_id": trial_id}
+
+
+@shared_task(autoretry_for=(OperationalError, InterfaceError), retry_backoff=True, max_retries=3)
 def expire_requirements_task():
     count = services.expire_requirements()
     logger.info("Requirement deadline sweep completed: unpublished=%s", count)
@@ -62,3 +78,33 @@ def read_attendance_batch_task(batch_id):
     if result["read_status"] == "QUEUED":
         services.enqueue_attendance_batch(batch_id)
     return result
+
+
+@shared_task(autoretry_for=(OperationalError, InterfaceError), retry_backoff=True, max_retries=3)
+def process_project_maintenance_event_task(event_id):
+    return services.process_project_maintenance_event(event_id)
+
+
+@shared_task(autoretry_for=(OperationalError, InterfaceError), retry_backoff=True, max_retries=3)
+def recover_project_maintenance_events_task():
+    return services.recover_project_maintenance_events()
+
+
+@shared_task(autoretry_for=(OperationalError, InterfaceError), retry_backoff=True, max_retries=3)
+def schedule_project_monthly_maintenance_task():
+    return services.schedule_project_monthly_maintenance()
+
+
+@shared_task(autoretry_for=(OperationalError, InterfaceError), retry_backoff=True, max_retries=3)
+def schedule_project_inactivity_reminders_task():
+    return services.schedule_project_inactivity_reminders()
+
+
+@shared_task(autoretry_for=(OperationalError, InterfaceError), retry_backoff=True, max_retries=3)
+def process_acceptance_group_handoff_task(group_id):
+    return {"ready": services.process_group_handoff(group_id)}
+
+
+@shared_task(autoretry_for=(OperationalError, InterfaceError), retry_backoff=True, max_retries=3)
+def recover_acceptance_group_handoffs_task():
+    return {"recovered": services.recover_acceptance_group_handoffs()}

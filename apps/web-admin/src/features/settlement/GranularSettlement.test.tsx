@@ -21,7 +21,7 @@ import { moneyRules } from "./validation";
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PATCH: vi.fn() }, AUTH_EXPIRED_EVENT: "erp:auth-expired" }));
 const ok = (data: unknown) => ({ data, response: new Response() });
-const batch: Acceptance = {
+const batch: Acceptance = { flow_revision: 1,
   workflow_version: 1, recorded_by_name: "合成人员", evidence_file_name: "", acceptance_file_name: "",
   acceptance_url: "", billing_error_code: "", can_retry_billing: false, can_withdraw: false,
   quantity_description: "", remarks: "", invoice_status: "HIDDEN", receipt_status: "HIDDEN",

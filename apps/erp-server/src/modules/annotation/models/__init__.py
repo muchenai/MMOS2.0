@@ -6,6 +6,12 @@ from .acceptance import (
     AcceptanceNumberSequence,
     AcceptanceStatus,
 )
+from .acceptance_groups import (
+    AcceptanceApprovalGroup,
+    AcceptanceApprovalMember,
+    AcceptanceGroupHandoff,
+    AcceptanceGroupHandoffAttempt,
+)
 from .attendance_batch import AttendanceBatch, AttendanceBatchRow
 from .billing_requests import AcceptanceBillingRequest
 from .execution import (
@@ -46,6 +52,7 @@ from .partners import (
     CustomerNumberSequence,
     Supplier,
 )
+from .project_flow import ProjectFlowCommand, ProjectFlowEvent, ProjectStartupLink, ProjectWorkItem
 from .project_group_events import ProjectGroupApprovalEvent
 from .projects import (
     Project,
@@ -82,6 +89,10 @@ from .trial_resources import (
 from .trials import ProjectTrial, ProjectTrialResultRevision, TrialResult, TrialStatus
 
 __all__ = [
+    "ProjectFlowCommand",
+    "ProjectFlowEvent",
+    "ProjectStartupLink",
+    "ProjectWorkItem",
     "AttendanceBatch",
     "AttendanceBatchRow",
     "SubprojectApprovalEvent",
@@ -179,3 +190,11 @@ __all__ += ["EffectiveMonthlyAttendance", "MonthlyAttendanceRow", "MonthlyAttend
 
 
 __all__ += ["ProjectGroupApprovalEvent"]
+
+
+__all__ += [
+    "AcceptanceApprovalGroup",
+    "AcceptanceApprovalMember",
+    "AcceptanceGroupHandoff",
+    "AcceptanceGroupHandoffAttempt",
+]
