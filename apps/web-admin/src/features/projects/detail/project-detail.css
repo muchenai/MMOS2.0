@@ -13,11 +13,12 @@
 .pd-kicker { color: var(--pd-muted); font-size: 12px; }
 .pd-kicker .erp-code-value { font-size: inherit; color: inherit; }
 .pd-title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 6px; }
+.pd-title-identity { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; min-width: 0; max-width: 100%; }
 .pd-screen h1 { margin: 0; font-size: 24px; font-weight: 650; line-height: 1.45; color: var(--pd-ink); overflow-wrap: anywhere; }
 .pd-screen-actions { justify-content: flex-end; min-width: 0; max-width: 100%; }
 .pd-screen-actions .ant-btn { height: 36px; font-size: 14px; border-radius: var(--mmos-radius-control); }
 .pd-hero { display: grid; grid-template-columns: minmax(220px, 1.1fr) minmax(0, 2.4fr); gap: 24px; align-items: center; padding: 20px 24px; border: 1px solid var(--mmos-atmosphere-line); border-radius: var(--mmos-radius); background: var(--mmos-atmosphere-surface); box-shadow: var(--mmos-atmosphere-surfaceShadow); }
-.pd-hero-identity { grid-column: 1 / -1; min-width: 0; padding-bottom: 18px; border-bottom: 1px solid var(--pd-border); }
+.pd-hero-identity { container-type: inline-size; grid-column: 1 / -1; min-width: 0; padding-bottom: 18px; border-bottom: 1px solid var(--pd-border); }
 .pd-hero-identity .pd-title-row h1 { min-width: 0; }
 .pd-hero-head { min-width: 0; }
 .pd-customer { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 14px; overflow-wrap: anywhere; }
@@ -54,8 +55,8 @@
 .pd-stage i { width: 26px; height: 26px; border: 1px solid var(--stage-color); border-radius: 50%; position: relative; background: var(--mmos-surface); }
 .pd-stage i::after { content: ''; position: absolute; inset: 6px; border-radius: 50%; background: var(--stage-color); }
 .pd-stage small { font-size: 12px; line-height: 1.5; color: var(--pd-muted); }
-.pd-compact-stages { width: 350px; max-width: 100%; min-width: 0; }
-.pd-compact-stages .pd-stage-flow { padding: 3px 0; }
+.pd-compact-stages { flex: 1 0 560px; max-width: 100%; min-width: 0; }
+.pd-compact-stages .pd-stage-flow { padding: 3px 0; overflow: visible; }
 .pd-compact-stages .pd-stage { min-width: 54px; }
 .pd-compact-stages .pd-stage:not(:last-child)::after { top: 9px; left: calc(50% + 12px); width: calc(100% - 24px); pointer-events: none; }
 .pd-compact-stages .pd-stage button, .pd-compact-stages .pd-stage-body { gap: 4px; padding: 2px 0; font-size: 12px; line-height: 18px; white-space: nowrap; }
@@ -125,4 +126,14 @@
   .pd-legend { gap: 10px; }
   .pd-category-tabs .ant-tabs-tab + .ant-tabs-tab { margin-left: 20px; }
   .pd-category-tabs .ant-tabs-extra-content { padding: 4px 0; margin-left: auto; }
+}
+
+/* Stack by available card width, including narrow windows and long project titles. */
+@container (max-width: 560px) {
+  .pd-compact-stages { flex-basis: 100%; }
+  .pd-compact-stages .pd-stage-flow { flex-direction: column; gap: 0; }
+  .pd-compact-stages .pd-stage { flex: none; min-width: 0; }
+  .pd-compact-stages .pd-stage button,
+  .pd-compact-stages .pd-stage-body { flex-direction: row; justify-content: flex-start; gap: 12px; min-height: 44px; padding: 10px 4px; white-space: normal; text-align: left; }
+  .pd-compact-stages .pd-stage:not(:last-child)::after { left: 11px; top: 29px; width: 1px; height: calc(100% - 14px); }
 }
