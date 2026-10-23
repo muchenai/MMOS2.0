@@ -10,6 +10,7 @@ from urllib.parse import parse_qs, urlsplit
 from django.core.files.storage import default_storage
 from django.core.files.uploadedfile import SimpleUploadedFile
 
+from ..attendance_headers import normalize_attendance_header
 from ..dto.project_tables import (
     ATTENDANCE_COLUMNS,
     ProjectTableDeletionEvidence,
@@ -182,7 +183,7 @@ def _snapshot(values, scope, *, header_profile="OUTPUT"):
     if header_profile == "ATTENDANCE":
         candidates = []
         for index, row in enumerate(values):
-            names = [value.strip() for value in row if isinstance(value, str) and value.strip()]
+            names = [normalize_attendance_header(value) for value in row]
             score = len(set(names).intersection(ATTENDANCE_COLUMNS))
             if score:
                 candidates.append((score, index))
@@ -194,9 +195,15 @@ def _snapshot(values, scope, *, header_profile="OUTPUT"):
             fail("ambiguous_attendance_headers")
         header_index = best[0]
         values = values[header_index:]
-    positions = [
-        (i, str(v).strip()) for i, v in enumerate(values[0]) if v is not None and str(v).strip()
+    names = [
+        normalize_attendance_header(value)
+        if header_profile == "ATTENDANCE" and isinstance(value, str)
+        else str(value).strip()
+        if value is not None
+        else ""
+        for value in values[0]
     ]
+    positions = [(i, name) for i, name in enumerate(names) if name]
     headers = tuple(name for _, name in positions)
     if len(set(headers)) != len(headers):
         fail("invalid_headers")

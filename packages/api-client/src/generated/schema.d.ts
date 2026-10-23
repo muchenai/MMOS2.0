@@ -760,6 +760,57 @@ export interface paths {
         patch: operations["modules_annotation_api_update_customer"];
         trace?: never;
     };
+    "/api/v1/annotation-projects/historical-project-import/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Historical Import Capabilities */
+        get: operations["modules_annotation_api_historical_import_capabilities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/historical-project-import/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Historical Import Confirm */
+        post: operations["modules_annotation_api_historical_import_confirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/historical-project-import/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Historical Import Preview */
+        post: operations["modules_annotation_api_historical_import_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/options/customers": {
         parameters: {
             query?: never;
@@ -7019,6 +7070,98 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** HistoricalProjectImportCapabilities */
+        HistoricalProjectImportCapabilities: {
+            /** Allowed */
+            allowed: boolean;
+        };
+        /** HistoricalProjectImportConfirmInput */
+        HistoricalProjectImportConfirmInput: {
+            /** Confirmation Token */
+            confirmation_token: string;
+            /** Idempotency Key */
+            idempotency_key: string;
+        };
+        /** HistoricalProjectImportConfirmOut */
+        HistoricalProjectImportConfirmOut: {
+            /** Created Count */
+            created_count: number;
+            /** Items */
+            items: components["schemas"]["HistoricalProjectImportItem"][];
+            /** Replayed */
+            replayed: boolean;
+        };
+        /** HistoricalProjectImportItem */
+        HistoricalProjectImportItem: {
+            /** Project Code */
+            project_code: string;
+            /** Project Id */
+            project_id: number;
+            /** Row Key */
+            row_key: string;
+        };
+        /** HistoricalProjectImportPreviewInput */
+        HistoricalProjectImportPreviewInput: {
+            /** Customer Id */
+            customer_id: number;
+            /** Rows */
+            rows: components["schemas"]["HistoricalProjectImportRow"][];
+        };
+        /** HistoricalProjectImportPreviewOut */
+        HistoricalProjectImportPreviewOut: {
+            /** Blocked Count */
+            blocked_count: number;
+            /** Confirmation Token */
+            confirmation_token: string | null;
+            /** Ready Count */
+            ready_count: number;
+            /** Rows */
+            rows: components["schemas"]["HistoricalProjectImportPreviewRow"][];
+            /** Selected Count */
+            selected_count: number;
+        };
+        /** HistoricalProjectImportPreviewRow */
+        HistoricalProjectImportPreviewRow: {
+            /** Hold Reason */
+            hold_reason: string;
+            /** Issues */
+            issues: string[];
+            /** Pm Id */
+            pm_id: number | null;
+            /** Pm Label */
+            pm_label: string;
+            /** Project Code */
+            project_code: string;
+            /** Project Name */
+            project_name: string;
+            /** Row Key */
+            row_key: string;
+            /** Selected */
+            selected: boolean;
+            /** Source Label */
+            source_label: string;
+            /** Source Url */
+            source_url: string;
+        };
+        /** HistoricalProjectImportRow */
+        HistoricalProjectImportRow: {
+            /** Hold Reason */
+            hold_reason: string;
+            /** Pm Id */
+            pm_id: number | null;
+            /** Project Code */
+            project_code: string;
+            /** Project Name */
+            project_name: string;
+            /** Row Key */
+            row_key: string;
+            /** Selected */
+            selected: boolean;
+            /** Source Label */
+            source_label: string;
+            /** Source Url */
+            source_url: string;
+        };
         /** InitiationApplicationOut */
         InitiationApplicationOut: {
             /** Approval Event Id */
@@ -8767,8 +8910,18 @@ export interface components {
         /** ProjectHistory */
         ProjectHistory: {
             application: components["schemas"]["ApplicationOut"] | null;
+            /** Historical Import Metadata */
+            historical_import_metadata?: {
+                [key: string]: unknown;
+            };
             /** Operations */
             operations: components["schemas"]["OperationEntry"][];
+            /**
+             * Project Origin
+             * @default NATIVE
+             * @enum {string}
+             */
+            project_origin: "NATIVE" | "HISTORICAL_IMPORT";
             /** Statuses */
             statuses: components["schemas"]["StatusEntry"][];
         };
@@ -8900,6 +9053,10 @@ export interface components {
              * @default
              */
             execution_plan: string;
+            /** Historical Import Metadata */
+            historical_import_metadata?: {
+                [key: string]: unknown;
+            };
             /**
              * Invoice Status
              * @default HIDDEN
@@ -8949,6 +9106,12 @@ export interface components {
             project_id: number;
             /** Project Name */
             project_name: string;
+            /**
+             * Project Origin
+             * @default NATIVE
+             * @enum {string}
+             */
+            project_origin: "NATIVE" | "HISTORICAL_IMPORT";
             /**
              * Project Tag
              * @default
@@ -15760,6 +15923,209 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CustomerOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_api_historical_import_capabilities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoricalProjectImportCapabilities"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_api_historical_import_confirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HistoricalProjectImportConfirmInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoricalProjectImportConfirmOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_api_historical_import_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HistoricalProjectImportPreviewInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoricalProjectImportPreviewOut"];
                 };
             };
             /** @description Unauthorized */

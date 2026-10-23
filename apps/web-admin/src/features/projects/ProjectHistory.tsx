@@ -12,6 +12,7 @@ import { EnumTag } from "../../shared/presentation/EnumTag";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { personName } from "../../shared/presentation/personName";
 import { rolePeople } from "./applicationFieldDefinitions";
+import { HistoricalImportEvidence } from "./HistoricalImportEvidence";
 
 const labels: Record<string, string> = {
   pa_ids: "PA", qa_lead_ids: "QA 负责人", deputy_pm_id: "代理 PM", mentor_pm_id: "带教 PM",
@@ -34,6 +35,7 @@ const labels: Record<string, string> = {
 };
 const actions: Record<string, string> = {
   "project.created": "创建项目",
+  "project.historical_imported": "导入历史项目",
   "project.updated": "修改项目",
   "project.reassigned": "改派 PM",
   "project.voided": "作废项目",
@@ -154,7 +156,7 @@ export function ProjectHistory({
           description="项目与操作历史仍可查看，请联系管理员检查历史数据。"
         />
       )}
-    </>) : null;
+    </>) : history.project_origin === "HISTORICAL_IMPORT" ? <HistoricalImportEvidence metadata={history.historical_import_metadata} /> : null;
   if (snapshotOnly) return snapshot;
   return (<>
       {!collapseSnapshot && snapshot}
@@ -203,7 +205,7 @@ export function ProjectHistory({
           { title: "原因", dataIndex: "reason" },
         ]}
       />
-      {collapseSnapshot && snapshot && <Collapse items={[{ key: "snapshot", label: "创建申请快照", children: snapshot }]} />}
+      {collapseSnapshot && snapshot && <Collapse items={[{ key: "snapshot", label: history.project_origin === "HISTORICAL_IMPORT" ? "历史导入来源" : "创建申请快照", children: snapshot }]} />}
     </>
   );
 }

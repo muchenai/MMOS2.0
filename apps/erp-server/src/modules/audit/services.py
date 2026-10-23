@@ -574,3 +574,6 @@ BUSINESS_ACTIONS.add("authorization.quotation_bypass_converted")
 BUSINESS_ACTIONS.add("authorization.quotation_permission_transition")
 BUSINESS_FIELDS["quotation_approval_policy"] = {"kind", "version", "mode"}
 BUSINESS_ACTIONS.add("approval.quotation_policy_published")
+BUSINESS_FIELDS["project"].update({"project_origin", "historical_import_metadata"})
+BUSINESS_FIELDS["historical_project_import_batch"] = {"created_count", "fingerprint"}
+BUSINESS_ACTIONS.update({"project.historical_imported", "historical_project_import.confirmed"})

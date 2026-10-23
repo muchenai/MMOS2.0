@@ -11,6 +11,12 @@ const project: Project = { ...projectFixture, project_id: 12, project_name: "当
 const history = { application: { snapshot: { project_name: "原始项目名" }, created_at: "2026-01-01T00:00:00Z", actor_id: 1 }, statuses: [{ history_id: 1, from_status: "TRIAL", to_status: "QUOTING", changed_at: "2026-01-02T00:00:00Z", reason: "试标成功" }], operations: [{ id: 1, action: "project.delivery", created_at: "2026-01-03T00:00:00Z", before: {}, after: { evidence: { internal_approval_url: "https://example.com/internal", customer_confirmation_url: "https://example.com/customer", archive_url: "https://example.com/archive" } } }] };
 beforeEach(() => { vi.clearAllMocks(); get.mockResolvedValue({ data: history, response: new Response() }); });
 function mount(stageKey: Parameters<typeof ProjectStageContent>[0]["stageKey"]) { const navigate = vi.fn(); const onDenied = vi.fn(); render(<ProjectStageContent project={project} stageKey={stageKey} navigate={navigate} onChanged={vi.fn()} onDenied={onDenied} />); return { navigate, onDenied }; }
+it.each(["trial", "quotation"] as const)("describes missing historical %s evidence without offering fake workflow", async stageKey => {
+  get.mockResolvedValue({ data: { application: null, operations: [], statuses: [], project_origin: "HISTORICAL_IMPORT", historical_import_metadata: {} }, response: new Response() });
+  render(<ProjectStageContent project={{ ...project, status: "OPERATING", project_origin: "HISTORICAL_IMPORT" }} stageKey={stageKey} navigate={vi.fn()} onChanged={vi.fn()} onDenied={vi.fn()} />);
+  expect(await screen.findByText("历史资料未提供")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "提交项目报价" })).not.toBeInTheDocument();
+});
 it("preserves trial record navigation after project closure using actual history", async () => {
   const { navigate } = mount("trial");
   fireEvent.click(await screen.findByRole("button", { name: "查看试标记录" }));

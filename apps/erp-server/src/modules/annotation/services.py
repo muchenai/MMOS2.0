@@ -89,6 +89,11 @@ from .use_cases.execution_recruitment import (
     retry_execution_recruitment_request,
 )
 from .use_cases.file_access import project_file_access
+from .use_cases.historical_imports import (
+    historical_project_import_capabilities,
+    historical_project_import_confirm,
+    historical_project_import_preview,
+)
 from .use_cases.monthly_attendance import (
     enqueue_monthly_attendance,
     read_monthly_attendance,
@@ -169,6 +174,9 @@ from .use_cases.trials import (
 from .use_cases.workflow_summaries import application_summary, trial_summary
 
 __all__ = [
+    "historical_project_import_capabilities",
+    "historical_project_import_confirm",
+    "historical_project_import_preview",
     "subproject_parent_options",
     "subproject_inheritance",
     "subproject_field_options",
