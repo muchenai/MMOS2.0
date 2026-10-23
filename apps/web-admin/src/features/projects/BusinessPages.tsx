@@ -11,6 +11,7 @@ import { approvalSection } from '../hr/approvalSections';
 import { canReadApprovals, canReadChanges, canReadPersonDetail } from '../hr/permissions';
 
 const ProjectList = lazy(() => import("./ProjectList").then((module) => ({ default: module.ProjectList })));
+const HistoricalProjectImport = lazy(() => import("./HistoricalProjectImport").then(module => ({ default: module.HistoricalProjectImport })));
 const ProjectDetail = lazy(() => import("./ProjectDetail").then((module) => ({ default: module.ProjectDetail })));
 const ProjectCreate = lazy(() => import("./ProjectForms").then((module) => ({ default: module.ProjectCreate })));
 const MasterDataPage = lazy(() => import("./MasterDataPage").then((module) => ({ default: module.MasterDataPage })));
@@ -57,6 +58,7 @@ function BusinessRoute({
   userId,
 }: BusinessPagesProps) {
   const can = (code: string) => hasBusinessAccess(capabilities, code);
+  if (path === "/projects/historical-import") return <HistoricalProjectImport navigate={navigate} />;
   if (path === "/people" && can("hr.view_people"))
     return <MasterDataPage key={`people:${new URLSearchParams(window.location.search).get('identity_links') === '1'}`} kind="people" capabilities={capabilities} navigate={navigate} manageAssignments={capabilities.manage_assignments} manageDirectorySync={can('integration.view_sync')} />;
   const person = /^\/people\/(\d+)$/.exec(path);

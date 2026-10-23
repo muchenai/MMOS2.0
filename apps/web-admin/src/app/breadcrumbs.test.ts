@@ -17,6 +17,12 @@ const items = [{ key: "project-center", label: "项目中心", children: [
   { key: "/trials", label: "试标管理" }, { key: "/applications", label: "立项申请" },
 ] }];
 
+it("places historical import under the project master", () => {
+  expect(buildBreadcrumbs("/projects/historical-import", "MMOS", items)).toEqual([
+    { label: "MMOS", href: "/" }, { label: "项目主库", href: "/projects" }, { label: "历史项目导入" },
+  ]);
+});
+
 it.each([
   ["/output-attendance", ["MMOS", "产出出勤"]],
   ["/outputs", ["MMOS", "产出出勤", "产出收集"]],

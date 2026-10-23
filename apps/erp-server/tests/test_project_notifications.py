@@ -50,7 +50,7 @@ def test_output_configuration_validates_source_and_version(ledger_project, monke
         output_sources.integration,
         "read_project_table_source",
         lambda *args, **kw: SimpleNamespace(
-            headers=("日期", "工号"), missing_columns=(), complete=True, errors=()
+            headers=("工号", "日期", "产出量"), missing_columns=(), complete=True, errors=()
         ),
     )
     row = update_output_configuration(
@@ -68,3 +68,20 @@ def test_output_configuration_validates_source_and_version(ledger_project, monke
             actor, project.pk, {"version": 1, "table_url": "https://evil.test/base/a"}
         )
     assert output_configuration(actor, project.pk)["table_url"].endswith("table=tbl1")
+    monkeypatch.setattr(
+        output_sources.integration,
+        "read_project_table_source",
+        lambda *args, **kw: SimpleNamespace(
+            headers=(), missing_columns=(), complete=True, errors=()
+        ),
+    )
+    with pytest.raises(HttpError) as error:
+        update_output_configuration(
+            actor,
+            project.pk,
+            {"version": 1, "table_url": "https://company.feishu.cn/base/abc?table=tbl2"},
+        )
+    assert error.value.status_code == 422
+    preserved = output_configuration(actor, project.pk)
+    assert preserved["version"] == 1
+    assert preserved["table_url"].endswith("table=tbl1")

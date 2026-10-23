@@ -117,6 +117,8 @@ V1_ADDITIONS = {
     "Project": {
         "flow_revision",
         "first_started_at",
+        "project_origin",
+        "historical_import_metadata",
         "project_type",
         "terminal",
         "customer_manager",

@@ -61,6 +61,7 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
       { label: group[1] === "finance-groups" ? "合并开票事项" : "合并验收详情" },
     ];
   }
+  if (currentPath === "/projects/historical-import" && labels.has("/projects")) return [root, { label: labels.get("/projects")!, href: "/projects" }, { label: "历史项目导入" }];
   if (/^\/applications\/(?:pmo\/)?subprojects\/new(?:\/parent\/\d+)?$/.test(currentPath) && labels.has("/applications")) return [root, { label: "立项申请", href: "/applications" }, { label: "子项目立项" }];
 
   if (labels.has('/outputs')) {

@@ -19,6 +19,7 @@ from .execution import (
     ProjectMember,
     ProjectWorkRecord,
 )
+from .historical_imports import HistoricalProjectImportBatch
 from .legacy_finance import (
     CollectionAllocation,
     CollectionRecord,
@@ -62,6 +63,7 @@ from .projects import (
     ProjectDailyOperation,
     ProjectDailyOutputSummary,
     ProjectInitiationRequest,
+    ProjectOrigin,
     ProjectRequirement,
     ProjectRiskReview,
     ProjectRoleAssignment,
@@ -93,6 +95,8 @@ __all__ = [
     "ProjectFlowEvent",
     "ProjectStartupLink",
     "ProjectWorkItem",
+    "HistoricalProjectImportBatch",
+    "ProjectOrigin",
     "AttendanceBatch",
     "AttendanceBatchRow",
     "SubprojectApprovalEvent",

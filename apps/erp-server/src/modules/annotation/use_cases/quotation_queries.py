@@ -129,14 +129,12 @@ def source_for_project(project):
         "customer_id": project.customer_id,
         "customer_name": project.customer.customer_name,
         "requirement_id": project.requirement_id,
-        "requirement_name": ""
-        if project.project_type == "SUBPROJECT"
-        else project.requirement.name,
+        "requirement_name": "" if not project.requirement_id else project.requirement.name,
         "requirement_code": None
-        if project.project_type == "SUBPROJECT"
+        if not project.requirement_id
         else project.requirement.requirement_code,
         "requirement_pricing_method": ""
-        if project.project_type == "SUBPROJECT"
+        if not project.requirement_id
         else project.requirement.pricing_method,
         "initiation_id": initiation.pk if initiation else None,
         "initiation_status": initiation.status if initiation else None,

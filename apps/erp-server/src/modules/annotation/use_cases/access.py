@@ -585,6 +585,8 @@ def project_result(actor, project, *, authorization=None, signing_summaries=None
         actor, "annotation.change_project", owner_person_id=project.pm_id
     )
     result.update(
+        project_origin=project.project_origin,
+        historical_import_metadata=project.historical_import_metadata,
         commercial_workflow_version=project.commercial_workflow_version,
         flow_revision=project.flow_revision,
         first_started_at=project.first_started_at,
@@ -592,7 +594,7 @@ def project_result(actor, project, *, authorization=None, signing_summaries=None
             actor, "annotation.view_settlement", owner_person_id=project.pm_id
         ),
         project_id=project.pk,
-        requirement_name="" if project.project_type == "SUBPROJECT" else project.requirement.name,
+        requirement_name=project.requirement.name if project.requirement_id else "",
         requirement_code=project.requirement.requirement_code if project.requirement_id else None,
         non_applicable_stages=["REQUIREMENT", "TRIAL", "QUOTATION_REVIEW"]
         if project.project_type == "SUBPROJECT"

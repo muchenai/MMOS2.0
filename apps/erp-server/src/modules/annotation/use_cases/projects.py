@@ -13,7 +13,13 @@ from modules.iam.services import (
 from modules.integration.services import project_group_summaries
 from modules.organization.services import lock_structure_mutation
 
-from ..models import AcceptanceBatch, AcceptanceBillingRequest, ProjectQuote, ProjectStatusHistory
+from ..models import (
+    AcceptanceBatch,
+    AcceptanceBillingRequest,
+    ProjectInitiationRequest,
+    ProjectQuote,
+    ProjectStatusHistory,
+)
 from ..project_roles import assignment_people, snapshot_projection, write_assignments
 from ..project_status import ProjectStatus
 from ..schemas import ProjectUpdate, ReassignInput, VoidInput
@@ -308,8 +314,11 @@ def project_history(actor, project_id):
     project = project_for_actor(actor, project_id, authorization=authorization)
     if not project_operation(actor, project, "view_project_history", authorization=authorization):
         raise PermissionDenied
-    application = project.initiation
-    snapshot = snapshot_projection(application.snapshot)
+    try:
+        application = project.initiation
+    except ProjectInitiationRequest.DoesNotExist:
+        application = None
+    snapshot = snapshot_projection(application.snapshot) if application else {}
     operations = list(
         business_operations_for_object(actor=actor, object_type="project", object_id=project.pk)
     )
@@ -318,9 +327,11 @@ def project_history(actor, project_id):
         operations = _protected_history(
             actor, project, operations, statuses, authorization=authorization
         )
-    reviews = [dict(row) for row in application.details.get("review_history", [])]
+    reviews = (
+        [dict(row) for row in application.details.get("review_history", [])] if application else []
+    )
     names = user_display_names(
-        [application.actor_id]
+        ([application.actor_id] if application else [])
         + [row.actor_id for row in operations]
         + [row.changed_by_id for row in statuses]
         + [row.get("reviewer_id") for row in reviews]
@@ -345,28 +356,38 @@ def project_history(actor, project_id):
         for operation in operations:
             operation.before = {k: v for k, v in operation.before.items() if k != "parent_id"}
             operation.after = {k: v for k, v in operation.after.items() if k != "parent_id"}
-    application_result = {
-        "id": application.pk,
-        "actor_id": application.actor_id,
-        "actor_name": names.get(application.actor_id, "姓名未维护")
-        if application.actor_id is not None
-        else "系统/未认证",
-        "created_at": application.created_at,
-        "source": "ERP_WEB",
-        "status": application.status,
-        "version": application.version,
-        "snapshot": snapshot,
-        "reviews": reviews,
-    }
-    if authorization.granular and (
-        not application.responsible_pm_id
-        or (application.project_type == "ORDINARY" and not application.requirement_id)
-        or not authorization.has_permission(
-            actor, "annotation.view_application", owner_person_id=application.responsible_pm_id
+    application_result = (
+        {
+            "id": application.pk,
+            "actor_id": application.actor_id,
+            "actor_name": names.get(application.actor_id, "姓名未维护")
+            if application.actor_id is not None
+            else "系统/未认证",
+            "created_at": application.created_at,
+            "source": "ERP_WEB",
+            "status": application.status,
+            "version": application.version,
+            "snapshot": snapshot,
+            "reviews": reviews,
+        }
+        if application
+        else None
+    )
+    if (
+        application
+        and authorization.granular
+        and (
+            not application.responsible_pm_id
+            or (application.project_type == "ORDINARY" and not application.requirement_id)
+            or not authorization.has_permission(
+                actor, "annotation.view_application", owner_person_id=application.responsible_pm_id
+            )
         )
     ):
         application_result = None
     return {
+        "project_origin": project.project_origin,
+        "historical_import_metadata": project.historical_import_metadata,
         "application": application_result,
         "statuses": statuses,
         "operations": operations,

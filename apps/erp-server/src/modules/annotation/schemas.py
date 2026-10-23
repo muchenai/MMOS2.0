@@ -534,6 +534,8 @@ class ProjectRolePerson(Schema):
 class ProjectOut(Schema):
     flow_revision: int = 1
     first_started_at: datetime | None = None
+    project_origin: Literal["NATIVE", "HISTORICAL_IMPORT"] = "NATIVE"
+    historical_import_metadata: dict = Field(default_factory=dict)
     project_group_state: str | None = None
     project_group_chat_id: str = ""
     project_type: Literal["ORDINARY", "SUBPROJECT"]
@@ -704,6 +706,8 @@ class ApplicationOut(RoutingAssignmentOut):
 
 
 class ProjectHistory(Schema):
+    project_origin: Literal["NATIVE", "HISTORICAL_IMPORT"] = "NATIVE"
+    historical_import_metadata: dict = Field(default_factory=dict)
     statuses: list[StatusEntry]
     operations: list[OperationEntry]
     application: ApplicationOut | None

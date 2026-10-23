@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { FileTextOutlined, FilterOutlined, SlidersOutlined } from "@ant-design/icons";
-import { Button, Checkbox, Input, Modal, Select, Table, Typography, type TableProps } from "antd";
+import { Button, Checkbox, Input, Modal, Select, Space, Table, Typography, type TableProps } from "antd";
 import type { Dayjs } from "dayjs";
 import { DateRangePicker, EntityListPage, FilterPanel, ProjectNameCell, StageProgress, StageProgressLegend, ValueTag } from "@mmos/ui";
 import { projectStageItems } from "./projectStages";
@@ -65,6 +65,7 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
   const [visibleKeys, setVisibleKeys] = useState<ProjectColumnKey[]>(() => readProjectColumns(userId));
   const [draftKeys, setDraftKeys] = useState<ProjectColumnKey[]>(visibleKeys);
   const [columnsOpen, setColumnsOpen] = useState(false);
+  const importCapability = useResource(api.historicalImportCapabilities, { refreshOnPermissionsChanged: true });
 
   const updateFilter = <K extends keyof Filters>(key: K, value: Filters[K]) => {
     setFilters((current) => ({ ...current, [key]: value }));
@@ -134,7 +135,7 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
     variant="commercial"
     title={quoting ? "报价管理" : "项目主库"}
     description={quoting ? "查看已通过试标、进入报价阶段的项目。" : "查看权限范围内的项目；每个项目保留独立编号与历史。"}
-    actions={manageAll && !quoting && <Button type="primary" onClick={() => navigate("/projects/new")}>创建项目</Button>}
+    actions={!quoting && <Space wrap>{importCapability.data?.allowed && <Button onClick={() => navigate("/projects/historical-import")}>历史项目导入</Button>}{manageAll && <Button type="primary" onClick={() => navigate("/projects/new")}>创建项目</Button>}</Space>}
   >
     <FilterPanel>
       <Input.Search

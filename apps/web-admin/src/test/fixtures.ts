@@ -10,6 +10,7 @@ export const legacyCapabilities: Capabilities = {
 };
 export const projectFixture: Project = {
   flow_revision: 1,
+  project_origin: "NATIVE",
   project_group_state: null, project_group_chat_id: "",
   project_type: "ORDINARY", non_applicable_stages: [],
   signing_summary: null,

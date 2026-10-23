@@ -28,6 +28,7 @@ const caps: Capabilities = {
 };
 const project: Project = {
   flow_revision: 1,
+  project_origin: "NATIVE",
   project_group_state: null, project_group_chat_id: "",
   project_type: "ORDINARY", non_applicable_stages: [],
   terminal: "", customer_manager: "", project_tag: "", pa_name: "", qa_lead_name: "", deputy_pm_name: "", mentor_pm_name: "",
@@ -81,7 +82,7 @@ it('allows a configure-only operator to open the HR execution page by direct URL
   expect(get.mock.calls.some(([path]) => path.endsWith('/configs') || path.includes('/directory/'))).toBe(false);
 });
 it("renders allowed history without an application snapshot", () => {
-  mount(<ProjectHistory history={{ application: null, statuses: [], operations: [] }} />);
+  mount(<ProjectHistory history={{ project_origin: "NATIVE", application: null, statuses: [], operations: [] }} />);
   expect(screen.getByText("状态流转")).toBeInTheDocument();
   expect(screen.queryByText("创建申请快照")).not.toBeInTheDocument();
 });
