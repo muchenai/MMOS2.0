@@ -14,8 +14,7 @@ export function ProjectPersonnelEditor({ project, onChanged, onDenied }: Props) 
   const { message } = App.useApp();
   const reload = () => { setOpen(false); onChanged(); };
   return <>
-    <div className="pd-section-heading">
-      <Typography.Text type="secondary">维护 PA、QA 负责人及其他项目角色</Typography.Text>
+    <div className="pd-section-heading pd-section-heading--actions">
       <Button icon={<TeamOutlined aria-hidden />} onClick={() => setOpen(true)}>配置项目人员</Button>
     </div>
     {open && <PersonnelModal project={project} onDenied={onDenied} onCancel={() => setOpen(false)} onReload={reload} onSaved={() => {

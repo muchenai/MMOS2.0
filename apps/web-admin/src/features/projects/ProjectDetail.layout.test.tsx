@@ -46,6 +46,36 @@ beforeEach(() => {
   } : project, response: new Response() }));
 });
 
+it("loads startup documents and lifecycle tools in their categories and preserves an unsaved link", async () => {
+  get.mockImplementation(async (path: string) => ({ data: path.endsWith("/startup") ? {
+    project_id: 42, project_version: 3, flow_revision: 7, project_status: "WAITING_START",
+    first_started_at: null, links: {}, missing_conditions: ["MANAGEMENT", "OUTPUT"],
+    progression_status: "COMPLETE", can_submit: true, can_retry: false,
+  } : path.endsWith("/maintenance") ? { items: [] }
+    : path.endsWith("/history") ? { application: null, operations: [], statuses: [] }
+      : { ...project, flow_revision: 7, lifecycle_actions: ["UPDATE_PLAN"] }, response: new Response() }));
+  render(<ProjectDetail id={42} manageAll={false} navigate={vi.fn()} />);
+  await screen.findByRole("heading", { name: project.project_name });
+  expect(get.mock.calls.some(([path]) => /\/(startup|maintenance)$/.test(path))).toBe(false);
+  expect(screen.queryByRole("button", { name: "补充执行计划" })).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("tab", { name: "文档与附件" }));
+  const input = await screen.findByLabelText("项目管理表链接");
+  fireEvent.change(input, { target: { value: "https://example.com/unsaved-management" } });
+  expect(screen.getByText("资料与适用签单条件齐全后自动启动")).toBeVisible();
+  expect(get.mock.calls.some(([path]) => path.endsWith("/maintenance"))).toBe(false);
+
+  fireEvent.click(screen.getByRole("tab", { name: "生命周期与风险" }));
+  expect(await screen.findByRole("button", { name: "补充执行计划" })).toBeVisible();
+  await waitFor(() => expect(get.mock.calls.some(([path]) => path.endsWith("/maintenance"))).toBe(true));
+  expect(input).not.toBeVisible();
+  fireEvent.click(screen.getByRole("tab", { name: "文档与附件" }));
+  expect(screen.getByLabelText("项目管理表链接")).toHaveValue("https://example.com/unsaved-management");
+  expect(screen.getByLabelText("项目管理表链接")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "补充执行计划" })).not.toBeInTheDocument();
+  expect(get.mock.calls.filter(([path]) => path.endsWith("/startup"))).toHaveLength(1);
+});
+
 it("lets the responsible PM edit basic fields and select named project roles without a purpose", async () => {
   get.mockImplementation(async (path: string) => ({ data: path.endsWith("/personnel") ? [] : path.endsWith("/people-options")
     ? { count: 1, items: [{ id: 77, label: "人员甲 · E077" }] }

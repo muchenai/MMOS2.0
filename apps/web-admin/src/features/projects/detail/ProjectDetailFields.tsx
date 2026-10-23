@@ -7,19 +7,25 @@ import { ProjectPersonnel } from "./ProjectPersonnel";
 import { ProjectPersonnelEditor } from "./ProjectPersonnelEditor";
 import { ProjectSigningDetails } from "./ProjectSigning";
 
-export function ProjectDetailFields({ project, navigate, sourcePath, manageAll, onDenied, onChanged, onCategoryChange, canConfigurePeople, relatedContent, initialCategory = "基本信息" }: { project: Project; navigate: (path: string) => void; sourcePath: string; manageAll: boolean; onDenied: (error: Error) => void; onChanged: () => void; onCategoryChange: (title: string) => void; canConfigurePeople: boolean; relatedContent: ReactNode; initialCategory?: string }) {
+export function ProjectDetailFields({ project, navigate, sourcePath, manageAll, onDenied, onChanged, onCategoryChange, canConfigurePeople, relatedContent, initialCategory = "基本信息", categoryContent }: { project: Project; navigate: (path: string) => void; sourcePath: string; manageAll: boolean; onDenied: (error: Error) => void; onChanged: () => void; onCategoryChange: (title: string) => void; canConfigurePeople: boolean; relatedContent: ReactNode; initialCategory?: string; categoryContent?: Record<string, ReactNode> }) {
   const [selected, setSelected] = useState(initialCategory);
+  const [visited, setVisited] = useState([initialCategory]);
   const groups = projectDetailGroups(project, navigate);
   // If permissions change, do not leave an inaccessible category selected.
   const active = selected === "关联记录与配置" || groups.some(group => group.title === selected) ? selected : "基本信息";
   const visible = groups.filter(group => group.title === active);
   return <section className="pd-section pd-details" aria-label="按分类查看">
-    <Tabs className="pd-category-tabs" activeKey={active} onChange={title => { setSelected(title); onCategoryChange(title); }} size="small"
-      tabBarExtraContent={<Button className="pd-source-link" type="link" icon={<LinkOutlined aria-hidden />} onClick={() => navigate(sourcePath)}>{project.project_type === "SUBPROJECT" ? "查看子项目立项记录" : manageAll ? "查看来源需求" : "查看需求快照"}</Button>}
-      items={[
-      ...groups.map(group => ({ key: group.title, label: group.title })),
-      { key: "关联记录与配置", label: "关联记录与配置" },
-    ]} />
+    <div className="pd-category-navigation">
+      <Tabs className="pd-category-tabs" type="card" activeKey={active} onChange={title => { setSelected(title); setVisited(current => current.includes(title) ? current : [...current, title]); onCategoryChange(title); }} size="small"
+        items={[
+        ...groups.map(group => ({ key: group.title, label: group.title })),
+        { key: "关联记录与配置", label: "关联记录与配置" },
+      ]} />
+      <Button className="pd-source-link" type="link" icon={<LinkOutlined aria-hidden />} onClick={() => navigate(sourcePath)}>{project.project_type === "SUBPROJECT" ? "查看子项目立项记录" : manageAll ? "查看来源需求" : "查看需求快照"}</Button>
+    </div>
+    {/* Load category tools on first use; keep drafts mounted while their tab is hidden. */}
+    {Object.entries(categoryContent ?? {}).map(([title, content]) => content && visited.includes(title) && groups.some(group => group.title === title)
+      ? <div className="pd-business-panels" key={title} hidden={active !== title}>{content}</div> : null)}
     <div className="pd-field-groups pd-field-groups--single">
       {active === "关联记录与配置" && relatedContent}
       {visible.map(group => <section className={`pd-field-group${group.wide ? " pd-field-group--wide" : ""}${group.kind ? ` pd-field-group--${group.kind}` : ""}`} key={group.title} aria-label={group.title}>

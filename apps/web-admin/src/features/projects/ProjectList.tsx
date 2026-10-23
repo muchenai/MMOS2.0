@@ -134,7 +134,7 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
   return <div className="project-master-page"><EntityListPage
     variant="commercial"
     title={quoting ? "报价管理" : "项目主库"}
-    description={quoting ? "查看已通过试标、进入报价阶段的项目。" : "查看权限范围内的项目；每个项目保留独立编号与历史。"}
+    description={quoting ? "查看已通过试标、进入报价阶段的项目。" : undefined}
     actions={!quoting && <Space wrap>{importCapability.data?.allowed && <Button onClick={() => navigate("/projects/historical-import")}>历史项目导入</Button>}{manageAll && <Button type="primary" onClick={() => navigate("/projects/new")}>创建项目</Button>}</Space>}
   >
     <FilterPanel>
