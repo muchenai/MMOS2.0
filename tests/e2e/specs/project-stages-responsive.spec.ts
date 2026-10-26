@@ -6,6 +6,7 @@ import type { Schema } from "../../../apps/web-admin/src/features/projects/api";
 
 async function mockProject(page: Page, flowRevision: 1 | 7, longName = false) {
   const control = await pearlBlueApi(page);
+  let startupReads = 0;
   const name = longName ? "跨区域多语种数据采集与评估项目".repeat(10) : "阶段布局验证";
   const project = { ...projectFixture, project_id: 12, project_name: name, flow_revision: flowRevision,
     status: "OPERATING" as const, can_view_history: false, can_view_trial: false, can_view_acceptance: false };
@@ -32,14 +33,15 @@ async function mockProject(page: Page, flowRevision: 1 | 7, longName = false) {
   await page.route("**/api/**", route => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
+    if (path.endsWith("/startup")) startupReads++;
     return request.method() === "GET" && path in responses
       ? route.fulfill({ json: responses[path] }) : route.fallback();
   });
   await page.goto("/projects/12");
   await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
-  if (flowRevision === 7) await expect(page.getByText("启动资料提交记录", { exact: true })).toBeVisible();
-  else await expect(page.getByText("启动资料提交记录", { exact: true })).toHaveCount(0);
-  return { ...control, name };
+  await expect(page.getByText("启动资料", { exact: true })).toHaveCount(0);
+  expect(startupReads).toBe(0);
+  return { ...control, name, startupReads: () => startupReads };
 }
 
 async function assertStagesFit(page: Page, vertical: boolean) {
@@ -108,14 +110,30 @@ for (const flowRevision of [1, 7] as const) {
       const flow = await assertStagesFit(page, width === 390);
       const title = await page.getByRole("heading", { name: control.name, exact: true }).boundingBox();
       const flowBox = await flow.boundingBox();
-      if (longName) expect(flowBox!.y).toBeGreaterThan(title!.y + title!.height);
-      if (width === 1920) expect(flowBox!.y).toBeLessThan(title!.y + title!.height);
+      expect(flowBox!.y).toBeGreaterThan(title!.y + title!.height);
       if (width >= 900) expect(flowBox!.width).toBe(420);
       if (width >= 1440) {
         const card = await page.locator(".pd-hero-identity").boundingBox();
         expect(flowBox!.width).toBeLessThan(card!.width);
       }
       await page.screenshot({ path: test.info().outputPath(`stages-v${flowRevision}-${width}.png`), fullPage: true });
+      const documents = page.getByRole("tab", { name: /文档与附件$/ });
+      await documents.focus();
+      await page.keyboard.press("Enter");
+      await expect(documents).toHaveAttribute("aria-selected", "true");
+      if (flowRevision === 7) {
+        await expect(page.getByText("启动资料", { exact: true })).toBeVisible();
+        expect(control.startupReads()).toBeGreaterThan(0);
+        if (width === 1920) await page.screenshot({ path: test.info().outputPath("startup-documents.png"), fullPage: true, animations: "disabled" });
+      } else {
+        await expect(page.getByText("启动资料", { exact: true })).toHaveCount(0);
+        expect(control.startupReads()).toBe(0);
+      }
+      const startupReads = control.startupReads();
+      await page.getByRole("tab", { name: "基本信息", exact: true }).focus();
+      await page.keyboard.press("Enter");
+      await expect(page.getByText("启动资料", { exact: true })).not.toBeVisible();
+      expect(control.startupReads()).toBe(startupReads);
       await assertNavigation(page);
       expect(control.unexpected).toEqual([]);
       expect(control.errors).toEqual([]);

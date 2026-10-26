@@ -1,6 +1,7 @@
 """Approval reads avoid JIT overhead without leaking settings or changing scoped totals."""
 
 import pytest
+from django.core.exceptions import PermissionDenied
 from django.db import DatabaseError, connection, transaction
 from django.test.utils import CaptureQueriesContext
 
@@ -27,6 +28,49 @@ def jit_setting():
     with connection.cursor() as cursor:
         cursor.execute("SHOW jit")
         return cursor.fetchone()[0]
+
+
+@pytest.mark.parametrize("change_count", [0, 2])
+def test_history_link_read_only_visits_events_with_visible_personnel_changes(
+    roster, monkeypatch, change_count
+):
+    from modules.hr import services as hr_services
+
+    allow(roster)
+    grant_operation(roster.person, "hr.view_assignment_history")
+    history = [event(roster, version=version) for version in range(1, 61)]
+    changes = [
+        PersonnelChange.objects.create(
+            person=roster.person,
+            source_event=history[index],
+            change_type="RESIGNATION",
+            status="APPLIED",
+        )
+        for index in range(change_count)
+    ]
+    received_ids = []
+    original = hr_services.personnel_change_references
+
+    def capture(actor, source_event_ids):
+        received_ids.extend(source_event_ids)
+        return original(actor, source_event_ids)
+
+    monkeypatch.setattr(hr_services, "personnel_change_references", capture)
+    result = services.approval_display_page(roster.actor, limit=20)
+    assert result["count"] == 1
+    assert result["items"][0]["latest_event_id"] == history[-1].pk
+    assert result["items"][0]["personnel_change_ids"] == [change.pk for change in changes]
+    # Repeated source snapshots without an HR result must not enter the costly link read.
+    assert set(received_ids) == {change.source_event_id for change in changes}
+
+
+def test_history_link_read_does_not_swallow_revoked_approval_scope(roster, monkeypatch):
+    def denied(actor):
+        raise PermissionDenied("approval access revoked")
+
+    monkeypatch.setattr(approval_display, "_visible", denied)
+    with pytest.raises(PermissionDenied, match="approval access revoked"):
+        approval_display._entries(roster.actor, [])
 
 
 @pytest.mark.parametrize("kind", KINDS)

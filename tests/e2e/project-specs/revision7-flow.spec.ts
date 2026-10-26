@@ -111,10 +111,14 @@ for (const signing of [false, true]) {
       expect(quote.status).toBe("SUCCEEDED"); expect(quote.project_status).toBe("WAITING_START");
       expect(quote.signing_file_id).toBeNull();
       const page = await a.pm.newPage(); await page.goto(`/projects/${item.id}`);
+      await page.getByRole("tab", { name: "文档与附件", exact: true }).focus();
+      await page.keyboard.press("Enter");
       await page.getByLabel("项目管理表链接", { exact: true }).fill("https://example.com/synthetic-management");
       const first = await clickPost(page, `projects/${item.id}/startup/links`, "保存项目管理表");
       expect(first.project_status).toBe("WAITING_START");
       await page.reload();
+      await page.getByRole("tab", { name: "文档与附件", exact: true }).focus();
+      await page.keyboard.press("Enter");
       await expect(page.getByLabel("项目管理表链接", { exact: true })).toHaveValue("https://example.com/synthetic-management");
       await page.getByLabel("产出表链接", { exact: true }).fill("https://example.com/synthetic-output");
       await expect(page.getByLabel("项目管理表链接", { exact: true })).toHaveValue("https://example.com/synthetic-management");

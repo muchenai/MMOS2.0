@@ -319,6 +319,7 @@ test("independent lifecycle and ledgers work without summary and minimum options
     await expect(page.getByRole("heading", { name: `细粒度结算项目-${suffix}`, exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "维护基础资料", exact: true })).toHaveCount(0);
     await expect(page.getByRole("tab", { name: "开票与回款", exact: true })).toHaveCount(0);
+    await page.getByRole("tab", { name: "生命周期与风险", exact: true }).click();
     await page.getByRole("button", { name: "开始执行", exact: true }).click();
     await page.getByRole("dialog").getByLabel("操作说明", { exact: true }).fill("独立生命周期不需要汇总");
     const started = page.waitForResponse(response => response.url().endsWith(`/projects/${id}/delivery-action`) && response.request().method() === "POST");

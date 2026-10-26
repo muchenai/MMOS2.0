@@ -50,6 +50,8 @@ test("project stage dots navigate by mouse and keyboard, preserve context and su
   await expect(page.getByRole("columnheader", { name: "验收编号 / 批次" })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("columnheader", { name: "验收编号 / 批次" })).toBeVisible();
+  await page.getByRole("button", { name: "返回项目详情" }).click();
+  await expect(page).toHaveURL(/\/projects\/12$/);
   await page.getByRole("button", { name: "返回项目列表" }).click();
   const trial = row.getByRole("link", { name: "试标：已完成" });
   await trial.focus();
