@@ -50,7 +50,7 @@ def task_for(c, decision, *, suffix=""):
         project_name="测试报价项目" + suffix,
         pm=c.owner,
         customer=Customer.objects.create(
-            customer_code="policy-customer" + suffix, customer_name="测试客户"
+            customer_code="policy-customer" + suffix, customer_name="测试客户" + suffix
         ),
     )
     quote = ProjectQuote.objects.create(
