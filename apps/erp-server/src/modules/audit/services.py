@@ -73,6 +73,7 @@ BUSINESS_FIELDS = {
     "feishu_sync_config": {"kind", "target_id", "version", "config_version"},
     "company": {"name", "status", "version"},
     "company_mapping": {"inventory_digest", "manifest_digest", "changes"},
+    "company_upgrade": {"inventory_digest", "manifest_digest", "root_department_ids"},
     "project_quote": {
         "id",
         "project_id",
@@ -284,6 +285,7 @@ BUSINESS_ACTIONS = {
     "company.created",
     "company.updated",
     "company_mapping.applied",
+    "company_upgrade.initialized",
     "quotation.create",
     "quotation.edit",
     "quotation.submit",
