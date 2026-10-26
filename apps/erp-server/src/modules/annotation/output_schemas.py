@@ -256,3 +256,43 @@ class OutputWorkspacePage(Schema):
     date_from: date
     date_to: date
     recent_date_from: date
+
+
+class ProjectMetricValue(Schema):
+    value: str | None
+    reason: str
+
+
+class ProjectOutputMetrics(Schema):
+    metrics: dict[str, ProjectMetricValue]
+    warnings: list[str]
+    basis: str
+    detail_count: int
+    summary_count: int
+    source_status: str
+    logical_source_id: str
+    confirmation_statuses: list[str]
+    last_sync_status: str
+    last_sync_at: datetime | None
+    last_success_at: datetime | None
+    error_count: int
+    coverage_from: date | None
+    coverage_to: date | None
+    can_sync: bool
+    active_job: bool
+
+
+class ProjectAttendanceMetrics(Schema):
+    row_count: int
+    people_count: int
+    total_days: ProjectMetricValue
+    latest_effective_at: datetime | None
+
+
+class ProjectMetricsOut(Schema):
+    project_id: int
+    month: str
+    date_from: date
+    date_to: date
+    output: ProjectOutputMetrics | None
+    attendance: ProjectAttendanceMetrics | None

@@ -123,8 +123,8 @@ it("switches field categories, preserves source navigation and never invents met
   fireEvent.click(screen.getByRole("tab", { name: "产量与出勤" }));
   const fields = screen.getByRole("region", { name: "按分类查看" });
   expect(within(fields).queryByRole("heading", { name: "按分类查看" })).not.toBeInTheDocument();
-  expect(within(fields).getByText("内部产量")).toBeInTheDocument();
-  expect(within(fields).getAllByText("暂未接入").length).toBeGreaterThan(0);
+  expect(await within(fields).findByText("无权查看产出数据")).toBeInTheDocument();
+  expect(within(await screen.findByRole("region", { name: "项目产量与出勤" })).queryByText("暂未接入")).not.toBeInTheDocument();
   expect(within(fields).queryByText("样本验证")).not.toBeInTheDocument();
   expect(screen.queryByRole("tab", { name: "成本与利润" })).not.toBeInTheDocument();
   expect(screen.queryByText("已回款金额")).not.toBeInTheDocument();
@@ -245,7 +245,7 @@ it("keeps every category and distinguishes unfilled current data from unconnecte
   expect(within(people).getByText("E008")).toBeInTheDocument();
   expect(within(people).getByText("主管")).toBeInTheDocument();
   fireEvent.click(within(fields).getByRole("tab", { name: "产量与出勤" }));
-  expect(within(fields).getAllByText("暂未接入").length).toBeGreaterThan(0);
+  expect(within(await screen.findByRole("region", { name: "项目产量与出勤" })).queryByText("暂未接入")).not.toBeInTheDocument();
   fireEvent.click(within(fields).getByRole("tab", { name: "基本信息" }));
   fireEvent.click(within(fields).getByRole("button", { name: "查看报价记录" }));
   expect(navigate).toHaveBeenLastCalledWith("/quotations/42");
@@ -290,4 +290,19 @@ it("keeps acceptance as the only primary header action", async () => {
   expect(edit).not.toHaveClass("ant-btn-primary");
   expect(screen.getByRole("button", { name: "发起验收" })).toHaveClass("ant-btn-primary");
   expect(edit.closest(".pd-screen-actions")?.querySelectorAll(".ant-btn-primary")).toHaveLength(1);
+});
+it("opens document maintenance from project metrics without losing the project context", async () => {
+  const { projectMetricsFixture } = await import("../../test/projectMetricsFixture");
+  get.mockImplementation(async (path: string) => ({ data:
+    path.endsWith("/metrics") ? projectMetricsFixture :
+    path.endsWith("/startup") ? { project_id: 42, project_version: 1, flow_revision: 7, project_status: "OPERATING", links: {}, management_document_url: "https://example.com/manage", latest_attendance_url: "", missing_conditions: [], progression_status: "COMPLETE", can_submit: false } :
+    path.endsWith("/output-records") ? { count: 0, items: [] } : project,
+    response: new Response(),
+  }));
+  render(<ProjectDetail id={42} manageAll={false} navigate={vi.fn()} />);
+  await screen.findByRole("heading", { name: project.project_name });
+  fireEvent.click(screen.getByRole("tab", { name: "产量与出勤" }));
+  fireEvent.click(await screen.findByRole("button", { name: "维护文档" }));
+  expect(screen.getByRole("tab", { name: "文档与附件" })).toHaveAttribute("aria-selected", "true");
+  expect(await screen.findByRole("link", { name: "打开管理文档" })).toHaveAttribute("href", "https://example.com/manage");
 });

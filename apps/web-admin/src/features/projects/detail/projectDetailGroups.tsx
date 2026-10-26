@@ -46,7 +46,7 @@ export function projectDetailGroups(p: Project, navigate: (path: string) => void
       field("登记时间", formatDateTime(p.created_at)), field("更新时间", formatDateTime(p.updated_at)),
       field("关键进展", text(p.key_progress), true), field("备注", text(p.remarks), true),
     ] },
-    { title: "产量与出勤", icon: <BarChartOutlined />, kind: "metrics", fields: pending(["内部产量", "外部产量", "总产量", "人效", "内部工时", "外部工时"]) },
+    { title: "产量与出勤", icon: <BarChartOutlined />, kind: "metrics", fields: [] },
     ...(p.can_view_finance ? [{ title: "成本与利润", icon: <DollarOutlined />, kind: "metrics" as const, fields: pending(["出勤成本", "外部成本", "超额成本", "其他成本", "试标成本", "产值", "总成本", "利润", "利润率"]) }] : []),
     { title: "验收与回款", icon: <SafetyCertificateOutlined />, fields: [
       field("验收情况", p.acceptance_summary || "尚无验收批次"),

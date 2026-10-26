@@ -11,6 +11,7 @@ import { useResource } from "./useResource";
 import { type ProjectStageKey } from "./projectStages";
 import { ProjectDetailMoreActions } from "./ProjectDetailMoreActions";
 import { ProjectLifecycle } from "./ProjectLifecycle";
+import { ProjectMetrics } from "./ProjectMetrics";
 import { ProjectDocuments } from "./ProjectDocuments";
 import { ProjectMaintenance } from "./ProjectMaintenance";
 import { ProjectHistoryPanel } from "./ProjectHistoryPanel";
@@ -67,6 +68,7 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
   const canUseLifecycle = lifecycleActions.length > 0;
   const activeSection = section === "signing" ? "overview" : section === "stages" ? (stageKey === "acceptance" ? "acceptances" : stageKey === "settlement" ? "finance" : stageKey === "initiation" ? "history" : "overview") : section;
   const categoryContent = {
+    "产量与出勤": <ProjectMetrics projectId={id} navigate={navigate} active={category?.projectId === id && category.title === "产量与出勤"} onDocuments={() => setCategory({ projectId: id, title: "文档与附件" })} />,
     "文档与附件": <ProjectDocuments projectId={id} onChanged={refresh} onDenied={state.deny} />,
     "生命周期与风险": <>
       {project.flow_revision >= 7 && project.can_view_history && <ProjectMaintenance projectId={id} projectVersion={project.version} onChanged={refresh} onDenied={state.deny} />}

@@ -800,3 +800,9 @@ def reconcile_final_acceptance_closure(actor, project_id, *, version):
 
 
 __all__ += ["reconcile_final_acceptance_closure"]
+
+
+def project_metrics(actor, project_id, **query):
+    from .use_cases.project_metrics import project_metrics as execute
+
+    return execute(actor, project_id, **query)
