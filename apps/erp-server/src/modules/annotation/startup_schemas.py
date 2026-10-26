@@ -21,6 +21,8 @@ class StartupLinkOut(Schema):
 
 
 class ProjectStartupOut(Schema):
+    management_document_url: str = ""
+    latest_attendance_url: str = ""
     project_id: int
     project_version: int
     flow_revision: int

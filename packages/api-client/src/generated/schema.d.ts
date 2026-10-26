@@ -9889,10 +9889,20 @@ export interface components {
             first_started_at: string | null;
             /** Flow Revision */
             flow_revision: number;
+            /**
+             * Latest Attendance Url
+             * @default
+             */
+            latest_attendance_url: string;
             /** Links */
             links: {
                 [key: string]: components["schemas"]["StartupLinkOut"];
             };
+            /**
+             * Management Document Url
+             * @default
+             */
+            management_document_url: string;
             /** Missing Conditions */
             missing_conditions: string[];
             /** Progression Status */

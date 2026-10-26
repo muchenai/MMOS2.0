@@ -349,6 +349,9 @@ def save_output_source(actor, project_id, data):
                 after_state=_state(row),
                 source_version=row.version,
             )
+            from .project_documents import sync_output_startup_evidence
+
+            sync_output_startup_evidence(actor, project, row)
             return _result(actor, project, row)
     except (PermissionDenied, HttpError):
         raise

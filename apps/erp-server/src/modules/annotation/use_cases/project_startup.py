@@ -33,9 +33,13 @@ def _can_submit(actor, project, *, recovery=False):
     )
     return (
         actor.is_active
-        and project.flow_revision == 7
+        and project.flow_revision >= 1
         and project.status
-        in ({"WAITING_START", "WAITING_QUOTE", "QUOTING"} if recovery else {"WAITING_START"})
+        in (
+            {"WAITING_START", "WAITING_QUOTE", "QUOTING", "OPERATING", "PAUSED"}
+            if recovery
+            else {"WAITING_START", "OPERATING", "PAUSED"}
+        )
         and project.pm_id is not None
         and active_person_id(actor) == project.pm_id
         and project_has_permission(actor, permission, owner_person_id=project.pm_id)
@@ -69,10 +73,30 @@ def _missing(project, links):
     return missing
 
 
+def _latest_attendance_url(actor, project):
+    from ..attendance_access import VIEW, allowed, authorization
+    from ..models import MonthlyAttendanceSubmission
+
+    try:
+        _, scopes, person = authorization(actor)
+    except PermissionDenied:
+        return ""
+    if not allowed(project, scopes, person, VIEW):
+        return ""
+    row = (
+        MonthlyAttendanceSubmission.objects.filter(project=project, source_kind="ONLINE")
+        .order_by("-submitted_at", "-pk")
+        .first()
+    )
+    return row.source_snapshot.get("url", "") if row else ""
+
+
 def _projection(actor, project):
     links = {row.kind: row for row in ProjectStartupLink.objects.filter(project=project)}
     event = ProjectFlowEvent.objects.filter(source_key=f"startup:{project.pk}").first()
     return {
+        "management_document_url": project.management_document_url,
+        "latest_attendance_url": _latest_attendance_url(actor, project),
         "project_id": project.pk,
         "project_version": project.version,
         "flow_revision": project.flow_revision,
@@ -275,6 +299,8 @@ def submit_project_startup_link(actor, project_id, data):
             if command.payload_hash != digest:
                 raise HttpError(409, "请求标识已用于其他资料，请刷新重试")
         else:
+            if data["kind"] == "OUTPUT" and project.status != "WAITING_START":
+                raise HttpError(409, "请通过产出来源配置修改产出表")
             if not _can_submit(actor, project):
                 raise HttpError(409, "当前项目不允许提交启动资料")
             check_version(project, data["version"])
@@ -300,7 +326,7 @@ def submit_project_startup_link(actor, project_id, data):
                 after={"evidence": {"kind": data["kind"], "submitted": True}},
                 reason="提交启动资料",
             )
-        if not command:
+        if not command and project.flow_revision == 7:
             ProjectFlowEvent.objects.update_or_create(
                 source_key=f"startup:{project.pk}",
                 defaults={

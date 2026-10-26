@@ -16596,12 +16596,22 @@
             "title": "Flow Revision",
             "type": "integer"
           },
+          "latest_attendance_url": {
+            "default": "",
+            "title": "Latest Attendance Url",
+            "type": "string"
+          },
           "links": {
             "additionalProperties": {
               "$ref": "#/components/schemas/StartupLinkOut"
             },
             "title": "Links",
             "type": "object"
+          },
+          "management_document_url": {
+            "default": "",
+            "title": "Management Document Url",
+            "type": "string"
           },
           "missing_conditions": {
             "items": {
