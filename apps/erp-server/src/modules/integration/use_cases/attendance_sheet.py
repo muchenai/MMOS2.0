@@ -2,8 +2,8 @@
 
 import hashlib
 import json
-import re
 
+from ..attendance_headers import normalize_attendance_header
 from ..dto.project_tables import ATTENDANCE_COLUMNS, ProjectTableRow, ProjectTableSnapshot
 from ..feishu.table_client import FeishuTableClient, segment
 from .project_tables import _column, _id, _sheets, _validate_values, fail
@@ -11,24 +11,11 @@ from .project_tables import _column, _id, _sheets, _validate_values, fail
 _KEY_COLUMNS = {"员工编号", "成员", "项目编号", "所在项目"}
 
 
-def _normalize_header(value):
-    if value is None:
-        return ""
-    if not isinstance(value, str):
-        return None
-    name = re.sub(r"[\s*＊]", "", value).translate(str.maketrans("()", "（）"))
-    aliases = {
-        "其他额外发放金额（如有，请在I列备注）": ATTENDANCE_COLUMNS[9],
-        "其他额外发放金额（如有，请在K列备注）": ATTENDANCE_COLUMNS[9],
-    }
-    return aliases.get(name, name)
-
-
 def _parse(values):
     # The template has instruction rows; recognize only explicit business column names.
     candidates = []
     for index, row in enumerate(values[:100]):
-        names = [_normalize_header(value) for value in row]
+        names = [normalize_attendance_header(value) for value in row]
         score = len(set(names).intersection(ATTENDANCE_COLUMNS))
         if score:
             candidates.append((score, index, names))
