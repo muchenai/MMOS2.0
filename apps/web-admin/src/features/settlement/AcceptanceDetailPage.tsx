@@ -1,6 +1,6 @@
 import { personName } from "../../shared/presentation/personName";
 import { useCallback, useEffect } from "react";
-import { Descriptions, Space, Table } from "antd";
+import { Descriptions, Space } from "antd";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import { CommercialDetail } from "@mmos/ui";
 import { ApiError } from "../projects/api";
@@ -8,13 +8,12 @@ import type { Capabilities } from "../projects/api";
 import { canUseObjectAction } from "../projects/permissions";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
-import { formatDateTime } from "../../shared/presentation/dateTime";
+import { AcceptanceHistory } from "./AcceptanceHistory";
 import { safeLink } from "../projects/fieldDefinitions";
 import { settlementApi } from "./api";
 import { AcceptanceActions } from "./AcceptanceActions";
 import { AcceptanceV2Actions } from "./AcceptanceV2";
 
-const actions: Record<string, string> = { CREATE: "创建", UPDATE: "修改", SUBMIT: "提交", APPROVE: "审核通过", REJECT: "退回", CONFIRM: "客户确认", CUSTOMER_REJECT: "客户退回", VOID: "作废", WITHDRAW: "撤回", HANDOFF: "财务交接", RETRY_BILLING: "重试财务交接" };
 const invoiceLabels: Record<string, string> = { NOT_APPLICABLE: "未产生开票事项", PENDING: "待开票", UNINVOICED: "待开票", PARTIAL: "部分开票", COMPLETED: "已处理", INVOICED: "已开票", NO_INVOICE_REQUIRED: "无需开票", HIDDEN: "无权查看" };
 const receiptLabels: Record<string, string> = { NOT_APPLICABLE: "暂无应收", UNPAID: "未到账", PARTIAL: "部分到账", PAID: "已到账", HIDDEN: "无权查看" };
 const handoffLabels: Record<string, string> = { PENDING: "待财务处理", COMPLETED: "已处理" };
@@ -27,6 +26,7 @@ export function AcceptanceDetailPage({ id, capabilities, onBack, onDenied }: { i
   return <CommercialDetail title="验收详情" onBack={onBack}>{!row ? <ResourceState error={state.error} reload={state.reload} /> : <Space orientation="vertical" size="large" style={{ width: "100%" }}>
     <Descriptions bordered column={{ xs: 1, sm: 2, lg: 3 }} items={[
       { key: "project", label: "项目名称", children: row.project_name }, { key: "code", label: "项目编号", children: row.project_code }, { key: "no", label: "验收编号", children: row.acceptance_no || `第 ${row.sequence} 批` },
+      { key: "creator", label: "创建人", children: personName(row.recorded_by_name) },
       { key: "title", label: "批次名称", children: row.title }, { key: "type", label: "验收类型", children: row.is_final ? "最终验收" : "阶段验收" }, { key: "status", label: "申请状态", children: <EnumTag domain="acceptance" value={row.status} /> },
       { key: "period", label: "验收周期", children: `${row.period_start || "—"} 至 ${row.period_end || "—"}` }, { key: "amount", label: "验收金额（CNY）", children: row.amount }, { key: "quantity", label: "数据量", children: row.quantity_description || "—" },
       { key: "scope", label: "交付范围", children: row.delivery_scope }, { key: "remarks", label: "备注", children: row.remarks || "—" },
@@ -39,6 +39,6 @@ export function AcceptanceDetailPage({ id, capabilities, onBack, onDenied }: { i
       ]),
     ]} />
     {row.workflow_version === 2 ? <AcceptanceV2Actions batch={row} onChanged={state.reload} onDenied={state.deny} /> : <AcceptanceActions batch={row} onChanged={state.reload} onDenied={state.deny} />}
-    {canUseObjectAction(capabilities, "annotation.view_acceptance_history", row.can_view_history) && <section><h2>操作记录</h2><Table rowKey="id" size="small" pagination={false} scroll={{ x: 500 }} dataSource={row.revisions} columns={[{ title: "动作", dataIndex: "action", render: (value: string) => actions[value] || value }, { title: "原因", dataIndex: "reason" }, { title: "操作人", dataIndex: "recorded_by_name", render: personName }, { title: "时间", dataIndex: "recorded_at", render: formatDateTime }]} /></section>}
+    {canUseObjectAction(capabilities, "annotation.view_acceptance_history", row.can_view_history) && <AcceptanceHistory revisions={row.revisions} />}
   </Space>}</CommercialDetail>;
 }
