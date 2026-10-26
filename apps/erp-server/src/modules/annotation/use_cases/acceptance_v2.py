@@ -1,5 +1,6 @@
 """Commercial workflow V2 acceptance; V1 stays in acceptances.py."""
 
+import re
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
@@ -201,6 +202,13 @@ def _files(actor, project_id, data):
 
 
 def _validate(data, *, submit=False):
+    quantity = data.get("quantity_description", "").strip()
+    if quantity and (
+        len(quantity) > 2000
+        or re.fullmatch(r"(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)", quantity) is None
+        or Decimal(quantity) <= 0
+    ):
+        raise HttpError(422, "验收数据量必须是大于 0 的数字")
     if (
         data.get("period_start")
         and data.get("period_end")

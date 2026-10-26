@@ -30,7 +30,7 @@ def payload(ctx):
         "is_final": False,
         "period_start": "2026-10-01",
         "period_end": "2026-10-08",
-        "quantity_description": "合成交付",
+        "quantity_description": "100",
     }
 
 
