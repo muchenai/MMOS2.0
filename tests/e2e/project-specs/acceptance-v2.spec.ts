@@ -101,7 +101,7 @@ test("paused final acceptance completes delivery while existing stages continue 
     await dialog.getByPlaceholder("开始日期", { exact: true }).press("Enter");
     await dialog.getByPlaceholder("结束日期", { exact: true }).fill("2026-10-08");
     await dialog.getByPlaceholder("结束日期", { exact: true }).press("Enter");
-    await dialog.getByLabel("验收数据量", { exact: true }).fill("1000条");
+    await dialog.getByLabel("验收数据量", { exact: true }).fill("1000");
     await page.setViewportSize({ width: 390, height: 844 });
     await dialog.getByPlaceholder("开始日期", { exact: true }).scrollIntoViewIfNeeded();
     await dialog.locator(".mmos-date-range-picker").click({ position: { x: 4, y: 17 } });
@@ -171,7 +171,7 @@ test("paused final acceptance completes delivery while existing stages continue 
     await dialog.getByPlaceholder("开始日期", { exact: true }).press("Enter");
     await dialog.getByPlaceholder("结束日期", { exact: true }).fill("2026-10-02");
     await dialog.getByPlaceholder("结束日期", { exact: true }).press("Enter");
-    await dialog.getByLabel("验收数据量", { exact: true }).fill("补交100条");
+    await dialog.getByLabel("验收数据量", { exact: true }).fill("100");
     await dialog.getByLabel("上传受控文件").first().setInputFiles({ name: "stage.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGP8//8/AwMDEwMYAAAkBgMBXaJOiAAAAABJRU5ErkJggg==", "base64") });
     await expect(dialog.getByRole("link", { name: "stage.png", exact: true })).toBeVisible();
     const stageResponse = page.waitForResponse(response => response.url().endsWith(`/acceptances/${prior.acceptance_id}/submit`));

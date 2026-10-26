@@ -2,6 +2,8 @@
 
 from django.db import models
 
+from ..customer_names import customer_name_key
+
 
 class Customer(models.Model):
     customer_id = models.BigAutoField(primary_key=True)
@@ -18,6 +20,11 @@ class Customer(models.Model):
 
     class Meta:
         db_table = "customer"
+        constraints = [
+            models.UniqueConstraint(
+                customer_name_key("customer_name"), name="customer_name_normalized_uq"
+            )
+        ]
         permissions = [("manage_customers", "维护项目客户与编号前缀")]
 
     def __str__(self):

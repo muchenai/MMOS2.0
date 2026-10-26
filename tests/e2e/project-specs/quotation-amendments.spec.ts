@@ -70,7 +70,7 @@ async function acceptedBatch(pm: BrowserContext, pmo: BrowserContext, id: number
   const upload = await pm.request.post("/api/v1/integrations/files", { multipart: { project_id: String(id), purpose: "EVIDENCE", file: { name: "evidence.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGP8//8/AwMDEwMYAAAkBgMBXaJOiAAAAABJRU5ErkJggg==", "base64") } }, headers: { "X-CSRFToken": csrf.value, Origin: origin } });
   expect(upload.status(), await upload.text()).toBe(200);
   const file = await upload.json();
-  const draft = await write(pm, `${base}acceptances`, { project_id: id, title: "原始百元批次", amount: "100.00", period_start: "2026-10-01", period_end: "2026-10-02", quantity_description: "合成100条", evidence_file_id: file.file_id, idempotency_key: `acceptance-original-${id}` });
+  const draft = await write(pm, `${base}acceptances`, { project_id: id, title: "原始百元批次", amount: "100.00", period_start: "2026-10-01", period_end: "2026-10-02", quantity_description: "100", evidence_file_id: file.file_id, idempotency_key: `acceptance-original-${id}` });
   const submitted = await write(pm, `${base}acceptances/${draft.acceptance_id}/submit`, { version: draft.version });
   return write(pmo, `${base}acceptances/${draft.acceptance_id}/review`, { version: submitted.version, approve: true });
 }

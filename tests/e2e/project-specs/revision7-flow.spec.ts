@@ -209,7 +209,7 @@ test("PMO groups two projects; final closes immediately and finance posts one ex
     const rows = [];
     for (const [item, amount, final] of [[one, "100.25", false], [two, "50.10", true]] as const) {
       const evidence = await upload(a.pm, item.id);
-      const draft = await write(a.pm, "acceptances", { project_id: item.id, title: "合成验收", delivery_scope: "合成样本", amount, is_final: final, period_start: "2026-10-01", period_end: "2026-10-08", quantity_description: "100条", evidence_file_id: evidence, idempotency_key: randomUUID() });
+      const draft = await write(a.pm, "acceptances", { project_id: item.id, title: "合成验收", delivery_scope: "合成样本", amount, is_final: final, period_start: "2026-10-01", period_end: "2026-10-08", quantity_description: "100", evidence_file_id: evidence, idempotency_key: randomUUID() });
       rows.push(await write(a.pm, `acceptances/${draft.acceptance_id}/submit`, { version: draft.version }));
     }
     const page = await a.pmo.newPage(); await page.goto("/acceptances");

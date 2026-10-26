@@ -1,5 +1,6 @@
 """Commercial workflow V2 acceptance; V1 stays in acceptances.py."""
 
+import re
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
@@ -163,7 +164,7 @@ def _authorize(actor, project, *, review=False, operation=None):
 def _eligible(actor, project, *, review=False, operation=None):
     _authorize(actor, project, review=review, operation=operation)
     if project.status not in (
-        REV7_CREATION_STATES | {"CLOSED"} if project.flow_revision >= 7 else OPERABLE
+        REV7_CREATION_STATES | {"CLOSED"} if project.flow_revision >= 7 else OPERABLE | {"CLOSED"}
     ):
         raise HttpError(409, "当前项目不支持新版验收")
 
@@ -179,7 +180,7 @@ def _locked(actor, acceptance_id, version, *, review=False, operation=None):
         workflow_version=2,
     )
     batch.project = project
-    if project.flow_revision >= 7 and project.status == "CLOSED" and batch.submission_number < 1:
+    if project.status == "CLOSED" and batch.submission_number < 1:
         raise HttpError(409, "项目已结束，未提交的草稿不可继续发起验收")
     if batch.version != version:
         raise HttpError(409, "验收记录已更新，请刷新后重试")
@@ -201,6 +202,13 @@ def _files(actor, project_id, data):
 
 
 def _validate(data, *, submit=False):
+    quantity = data.get("quantity_description", "").strip()
+    if quantity and (
+        len(quantity) > 2000
+        or re.fullmatch(r"(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)", quantity) is None
+        or Decimal(quantity) <= 0
+    ):
+        raise HttpError(422, "验收数据量必须是大于 0 的数字")
     if (
         data.get("period_start")
         and data.get("period_end")
@@ -438,8 +446,10 @@ def acceptance_review_v2(actor, acceptance_id, data, *, task_id=None):
             batch.period_end = end
             batch.approved_by = actor
             batch.approved_at = timezone.now()
-            batch.status = S.ACCEPTED if batch.project.flow_revision >= 7 else S.PROCESSING
-            if batch.project.flow_revision >= 7:
+            batch.status = (
+                S.ACCEPTED if batch.project.flow_revision >= 7 or batch.is_final else S.PROCESSING
+            )
+            if batch.project.flow_revision >= 7 or batch.is_final:
                 batch.effective_at = batch.approved_at
                 if batch.is_final and batch.project.status != "CLOSED":
                     from .delivery import _transition
@@ -531,9 +541,7 @@ def acceptance_retry_billing_v2(actor, acceptance_id, data):
             operation="retry_acceptance_billing",
         )
         if batch.status != S.PROCESSING and not (
-            batch.project.flow_revision >= 7
-            and batch.status == S.ACCEPTED
-            and batch.billing_error_code
+            batch.status == S.ACCEPTED and batch.billing_error_code
         ):
             raise HttpError(409, "仅待财务交接验收可重试")
     try_handoff(actor, batch.pk)

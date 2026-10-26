@@ -3,6 +3,35 @@ import pytest
 from modules.integration import services
 
 
+def test_sheets_rich_text_and_images_keep_numeric_values(monkeypatch):
+    from modules.integration.dto.project_tables import ProjectTableLocator
+    from modules.integration.feishu.table_client import FeishuTableClient
+    from modules.integration.use_cases.project_tables import _sheet_range
+
+    values = [
+        [
+            [{"type": "text", "text": "备注", "segmentStyle": {"bold": True}}],
+            "日期",
+            "有效产出量",
+            "截图",
+        ],
+        ["正常", 46303, 1.25, {"type": "embed-image", "fileToken": "synthetic-image", "text": ""}],
+    ]
+    monkeypatch.setattr(
+        FeishuTableClient, "get", lambda *args, **kwargs: {"valueRange": {"values": values}}
+    )
+    result = _sheet_range(
+        FeishuTableClient(),
+        ProjectTableLocator("SHEETS", "abc", "s1"),
+        "s1!A1:D2",
+        "UnformattedValue",
+    )
+    assert result["values"] == [
+        ["备注", "日期", "有效产出量", "截图"],
+        ["正常", 46303, 1.25, "[图片附件]"],
+    ]
+
+
 def test_invalid_url_does_not_call_upstream():
     with pytest.raises(ValueError):
         services.resolve_project_table_source("https://evil.example/sheets/abc?sheet=s1")

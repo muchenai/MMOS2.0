@@ -149,6 +149,32 @@ def _validate_values(values):
             fail("upstream_invalid")
 
 
+def _sheet_cell(value):
+    # Sheets returns styled text segments even with UnformattedValue. Preserve
+    # raw numbers/dates; ToString would round numbers and hide the date year.
+    if (
+        isinstance(value, list)
+        and value
+        and all(
+            isinstance(part, dict)
+            and part.get("type") == "text"
+            and isinstance(part.get("text"), str)
+            for part in value
+        )
+    ):
+        return "".join(part["text"] for part in value)
+    if (
+        isinstance(value, dict)
+        and value.get("type") == "embed-image"
+        and isinstance(value.get("fileToken"), str)
+        and value["fileToken"]
+    ):
+        # Images are not numeric facts. A mapped numeric image must fail numeric
+        # validation rather than silently becoming an empty/zero value.
+        return "[图片附件]"
+    return value
+
+
 def _sheet_range(client, locator, span, render_option):
     data = client.get(
         f"sheets/v2/spreadsheets/{segment(locator.document_id)}/values/{segment(span)}",
@@ -157,7 +183,14 @@ def _sheet_range(client, locator, span, render_option):
     value_range = data.get("valueRange")
     if not isinstance(value_range, dict):
         fail("upstream_invalid")
-    _validate_values(value_range.get("values"))
+    values = value_range.get("values")
+    if isinstance(values, list):
+        values = [
+            [_sheet_cell(cell) for cell in row] if isinstance(row, (list, tuple)) else row
+            for row in values
+        ]
+    _validate_values(values)
+    value_range = {**value_range, "values": values}
     return value_range
 
 

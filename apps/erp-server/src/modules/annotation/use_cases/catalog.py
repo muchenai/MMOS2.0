@@ -1,6 +1,6 @@
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
-from django.db.models import OuterRef, Q, Subquery
+from django.db.models import OuterRef, Q, Subquery, Value
 from django.db.models.deletion import ProtectedError
 from django.shortcuts import get_object_or_404
 from ninja.errors import HttpError
@@ -18,6 +18,7 @@ from modules.iam.services import (
 )
 from modules.organization.services import lock_structure_mutation
 
+from ..customer_names import customer_name_key
 from ..flow_revision import new_flow_revision
 from ..models import Customer, CustomerNumberSequence, ProjectInitiationRequest, ProjectRequirement
 from ..pricing import PricingMethod
@@ -91,6 +92,13 @@ def save_customer(actor, data, *, customer_id=None):
         if customer_id is not None
         else None
     )
+    names = Customer.objects.alias(name_key=customer_name_key("customer_name")).filter(
+        name_key=customer_name_key(Value(data["customer_name"]))
+    )
+    if row:
+        names = names.exclude(pk=row.pk)
+    if names.exists():
+        raise HttpError(409, "客户名称已存在，请使用其他名称")
     before = {k: getattr(row, k) for k in data} if row else {}
     try:
         with transaction.atomic():
@@ -117,7 +125,12 @@ def save_customer(actor, data, *, customer_id=None):
                             break
                 sequence.save(update_fields=["customer_code_value", "project_prefix_value"])
                 row = Customer.objects.create(**data)
-    except IntegrityError:
+    except IntegrityError as exc:
+        if (
+            getattr(getattr(exc.__cause__, "diag", None), "constraint_name", None)
+            == "customer_name_normalized_uq"
+        ):
+            raise HttpError(409, "客户名称已存在，请使用其他名称") from None
         raise HttpError(409, "客户编码或项目编号前缀重复") from None
     record_business_operation(
         actor=actor,

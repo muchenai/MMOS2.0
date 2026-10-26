@@ -146,6 +146,8 @@ def _result(actor, batch, *, names=None, created=False, projection=None):
             editable = batch.project.status in REV7_CREATION_STATES or (
                 batch.project.status == "CLOSED" and batch.submission_number > 0
             )
+        if batch.project.status == "CLOSED":
+            editable = batch.submission_number > 0
         approve = editable and allowed("annotation.approve_acceptance")
         returnable = editable and allowed("annotation.return_acceptance")
         history = not created and allowed("annotation.view_acceptance_history")
@@ -206,8 +208,7 @@ def _result(actor, batch, *, names=None, created=False, projection=None):
             and allowed("annotation.retry_acceptance_billing")
             and (
                 batch.status == S.PROCESSING
-                or batch.project.flow_revision >= 7
-                and batch.status == S.ACCEPTED
+                or batch.status == S.ACCEPTED
                 and bool(batch.billing_error_code)
             ),
             "workflow_version": 2,

@@ -375,7 +375,7 @@ def _transition(actor, project, target, reason, evidence):
     if target == PS.OPERATING and not project.started_on:
         project.started_on = timezone.localdate()
     if target == PS.CLOSED:
-        project.ended_on = timezone.localdate()
+        project.ended_on = project.ended_on or timezone.localdate()
     elif target == PS.DELIVERY_COMPLETED:
         project.ended_on = (
             None if project.commercial_workflow_version == 2 else timezone.localdate()

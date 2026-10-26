@@ -155,7 +155,7 @@ def handoff_batch(actor, batch_id):
         },
     )
     request = sync_billing_completion(batch) or request
-    if project.flow_revision >= 7 and batch.billing_error_code:
+    if batch.billing_error_code:
         batch.billing_error_code = ""
         batch.save(update_fields=["billing_error_code"])
     if batch.status == AcceptanceStatus.PROCESSING:
@@ -178,11 +178,11 @@ def handoff_batch(actor, batch_id):
             },
             recorded_by=actor,
         )
-        if batch.is_final:
+        if batch.is_final and project.status != "CLOSED":
             from .delivery import _transition
 
             _transition(
-                actor, project, "DELIVERY_COMPLETED", "最终验收生效", {"acceptance_id": batch.pk}
+                actor, project, "CLOSED", "最终验收通过，项目结束", {"acceptance_id": batch.pk}
             )
     sync_project_billing_closure(actor, project.pk)
     return request
@@ -195,8 +195,7 @@ def try_handoff(actor, batch_id):
         # Store only a safe category; exception text may contain sensitive data.
         logger.warning("acceptance_handoff_failed batch_id=%s code=HANDOFF_FAILED", batch_id)
         AcceptanceBatch.objects.filter(pk=batch_id).filter(
-            Q(status=AcceptanceStatus.PROCESSING)
-            | Q(project__flow_revision__gte=7, status=AcceptanceStatus.ACCEPTED)
+            Q(status=AcceptanceStatus.PROCESSING) | Q(status=AcceptanceStatus.ACCEPTED)
         ).update(billing_error_code="HANDOFF_FAILED")
 
 

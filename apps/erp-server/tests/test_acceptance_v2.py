@@ -62,7 +62,7 @@ def setup_v2(*, amount="100.00", final=False):
         "is_final": final,
         "period_start": "2026-10-01",
         "period_end": "2026-10-08",
-        "quantity_description": "100 条",
+        "quantity_description": "100",
         "evidence_file_id": file.pk,
     }
     result = post(pm, BASE, {**payload, "idempotency_key": "setup-v2"})
@@ -358,28 +358,28 @@ def test_final_v2_can_complete_with_existing_phase_still_pending():
         "is_final": True,
         "period_start": "2026-10-01",
         "period_end": "2026-10-08",
-        "quantity_description": "最终批次 100 条",
+        "quantity_description": "100",
         "evidence_file_id": AcceptanceBatch.objects.get(pk=phase["acceptance_id"]).evidence_file_id,
     }
     final_response = post(pm, BASE, final_payload)
     assert final_response.status_code == 200, final_response.content
+    phase_submitted = action(pm, phase, "submit")
+    assert phase_submitted.status_code == 200
     submitted = action(pm, final_response.json(), "submit").json()
     approved = action(pmo, submitted, "review", approve=True)
     assert approved.status_code == 200, approved.content
     assert approved.json()["status"] == "ACCEPTED"
     project.refresh_from_db()
-    assert project.status == "DELIVERY_COMPLETED"
-    assert project.ended_on is None
+    assert project.status == "CLOSED"
+    assert project.ended_on == timezone.localdate()
     replayed = post(pm, BASE, final_payload)
     assert replayed.status_code == 200, replayed.content
     assert replayed.json()["acceptance_id"] == final_response.json()["acceptance_id"]
     assert post(pm, BASE, {**final_payload, "idempotency_key": "another-final"}).status_code == 409
-    phase_submitted = action(pm, phase, "submit")
-    assert phase_submitted.status_code == 200, phase_submitted.content
     phase_accepted = action(pmo, phase_submitted.json(), "review", approve=True)
     assert phase_accepted.status_code == 200, phase_accepted.content
     project.refresh_from_db()
-    assert project.status == "DELIVERY_COMPLETED"
+    assert project.status == "CLOSED"
 
 
 def test_paused_v2_project_exposes_acceptance_creation_and_source():
@@ -574,3 +574,61 @@ def test_v2_preinvoice_before_acceptance_blocks_amount_reduction_and_completes_h
     request = AcceptanceBillingRequest.objects.get(batch_id=row["acceptance_id"])
     assert request.status == "COMPLETED"
     assert request.amount == Decimal("100.00")
+
+
+@pytest.mark.parametrize(
+    "quantity", ["-1", "0", "0.00", "-0.1", "100条", "一千", "NaN", "Infinity", "1e3"]
+)
+def test_v2_rejects_nonpositive_or_nonnumeric_quantity_on_create_and_edit(quantity):
+    _, pm, project, row, payload = setup_v2()
+    count = AcceptanceBatch.objects.count()
+    created = post(
+        pm, BASE, {**payload, "quantity_description": quantity, "idempotency_key": "bad-quantity"}
+    )
+    assert created.status_code == 422, created.content
+    assert created.json()["detail"] == "验收数据量必须是大于 0 的数字"
+    assert AcceptanceBatch.objects.count() == count
+    updated = pm.patch(
+        f"{BASE}/{row['acceptance_id']}",
+        {
+            **{k: v for k, v in payload.items() if k != "project_id"},
+            "version": row["version"],
+            "quantity_description": quantity,
+        },
+        content_type="application/json",
+    )
+    assert updated.status_code == 422, updated.content
+    saved = AcceptanceBatch.objects.get(pk=row["acceptance_id"])
+    assert saved.quantity_description == "100"
+    assert saved.version == row["version"]
+
+
+@pytest.mark.parametrize("quantity", ["-10", "0", "100 条"])
+def test_v2_legacy_invalid_quantity_cannot_be_submitted_without_correction(quantity):
+    _, pm, _, row, _ = setup_v2()
+    AcceptanceBatch.objects.filter(pk=row["acceptance_id"]).update(quantity_description=quantity)
+    tasks = ApprovalTask.objects.count()
+    response = action(pm, row, "submit")
+    assert response.status_code == 422
+    saved = AcceptanceBatch.objects.get(pk=row["acceptance_id"])
+    assert saved.status == "DRAFT"
+    assert saved.quantity_description == quantity
+    assert saved.version == row["version"]
+    assert ApprovalTask.objects.count() == tasks
+
+
+@pytest.mark.parametrize("quantity", ["0.5", ".5", "0.00000000000001", "2000.50"])
+def test_v2_accepts_positive_decimal_quantity(quantity):
+    _, pm, _, row, payload = setup_v2()
+    result = pm.patch(
+        f"{BASE}/{row['acceptance_id']}",
+        {
+            **{k: v for k, v in payload.items() if k != "project_id"},
+            "version": row["version"],
+            "quantity_description": quantity,
+        },
+        content_type="application/json",
+    )
+    assert result.status_code == 200, result.content
+    assert result.json()["quantity_description"] == quantity
+    assert action(pm, result.json(), "submit").status_code == 200
