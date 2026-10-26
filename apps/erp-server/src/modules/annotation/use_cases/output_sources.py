@@ -28,9 +28,11 @@ from ..models import (
     ProjectOutputConfigurationEvent,
     ProjectOutputSyncJob,
 )
+from .output_mapping import preview_mapping
 
 VIEW = "annotation.view_project_output_configuration"
 MANAGE = "annotation.manage_project_output_configuration"
+
 LEASE_SECONDS = 120
 
 
@@ -119,6 +121,7 @@ def _result(actor, project, row, *, authorization=None, person_id=None, collecti
         document_id=locator.get("document_id", ""),
         table_id=locator.get("table_id", ""),
         view_id=locator.get("view_id", ""),
+        field_mapping=row.field_mapping if row else {},
         present_columns=row.present_columns if row else [],
         missing_columns=row.missing_columns if row else [],
         file_id=row.file_id if row else None,
@@ -226,6 +229,7 @@ def _state(row):
         file_id=row.file_id,
         file_checksum=row.file_checksum,
         sheet_name=row.sheet_name,
+        field_mapping=row.field_mapping,
         present_columns=row.present_columns,
         missing_columns=row.missing_columns,
         validated_at=row.validated_at.isoformat() if row.validated_at else None,
@@ -233,6 +237,9 @@ def _state(row):
 
 
 def save_output_source(actor, project_id, data):
+    mapping = data.get("field_mapping", {})
+    if mapping and data.get("mapping_confirmed") is not True:
+        raise HttpError(422, "请显式确认字段映射")
     kind = data.get("kind", "FEISHU")
     if kind not in {"FEISHU", "FILE"}:
         raise HttpError(422, "来源类型无效")
@@ -282,6 +289,7 @@ def save_output_source(actor, project_id, data):
                 locator = {"kind": "FILE"}
             if snapshot.errors or not snapshot.complete:
                 raise HttpError(422, "来源暂时无法完成校验，请检查访问权限和表格结构")
+        mapping_preview = preview_mapping(snapshot.headers if snapshot else (), mapping)
         with transaction.atomic():
             project = output_project(actor, project_id, write=True, lock=True)
             row = ProjectOutputConfiguration.objects.get(project=project)
@@ -312,8 +320,9 @@ def save_output_source(actor, project_id, data):
             row.file_name = file.original_name if file else ""
             row.file_checksum = file.checksum if file else ""
             row.sheet_name = data.get("sheet_name", "") if kind == "FILE" else ""
+            row.field_mapping = dict(mapping)
             row.present_columns = list(snapshot.headers) if snapshot else []
-            row.missing_columns = list(snapshot.missing_columns) if snapshot else []
+            row.missing_columns = mapping_preview["missing_columns"] if snapshot else []
             row.validated_at = timezone.now() if snapshot else None
             row.version += 1
             row.updated_by = actor
@@ -360,3 +369,32 @@ def save_output_source(actor, project_id, data):
         ProjectOutputConfiguration.objects.filter(
             project_id=project_id, validation_token=token
         ).update(validation_token="", validation_expires_at=None)
+
+
+def preview_output_source(actor, project_id, data):
+    output_project(actor, project_id, write=True)
+    _version(
+        ProjectOutputConfiguration.objects.filter(project_id=project_id).first(), data["version"]
+    )
+    try:
+        if data.get("kind", "FEISHU") == "FEISHU":
+            locator = integration.resolve_project_table_source(data.get("table_url", "").strip())
+            snapshot = integration.read_project_table_source(locator, schema_only=True)
+        elif data.get("kind") == "FILE":
+            file = FileObject.objects.filter(
+                pk=data.get("file_id"), project_id=project_id, purpose="OUTPUT", status="READY"
+            ).first()
+            if not file:
+                raise HttpError(422, "请选择本项目可用的产出文件")
+            snapshot = integration.inspect_project_output_file(
+                file.storage_key, file.original_name, sheet_name=data.get("sheet_name", "")
+            )
+        else:
+            raise HttpError(422, "来源类型无效")
+        if snapshot.errors or not snapshot.complete:
+            raise HttpError(422, "来源暂时无法完成校验，请检查访问权限和表格结构")
+        return preview_mapping(snapshot.headers, data.get("field_mapping", {}))
+    except HttpError:
+        raise
+    except Exception:
+        raise HttpError(422, "来源预检失败，请检查权限、准确子表或视图及字段结构") from None

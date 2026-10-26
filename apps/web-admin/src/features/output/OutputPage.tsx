@@ -1,63 +1,650 @@
-import { useCallback, useEffect, useState } from "react";
-import { Button, Card, Input, Modal, Select, Space, Table, Tag, App, Tabs } from "antd";
-import { outputApi, sourceStatus, type OutputConfig } from "./api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  Alert,
+  App,
+  Button,
+  Card,
+  DatePicker,
+  Input,
+  Modal,
+  Select,
+  Space,
+  Table,
+  Tag,
+} from "antd";
+import dayjs from "dayjs";
+import { outputApi, sourceStatus } from "./api";
 import { OutputSourceForm, OutputSourceSummary } from "./OutputSourceForm";
+import { OutputSyncForm } from "./OutputSyncForm";
+import { jobStatuses, outputValue } from "./presentation";
+import { formatDateTime } from "../../shared/presentation/dateTime";
 import { useResource } from "../projects/useResource";
-import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
+import {
+  hasBusinessAccess,
+  PERMISSIONS_CHANGED_EVENT,
+} from "../projects/permissions";
 import { refreshTodos } from "../todos/api";
-import { hasBusinessAccess } from "../projects/permissions";
-import type { Capabilities } from "../projects/api";
+import { ApiError, type Capabilities, type Schema } from "../projects/api";
 import { OutputDetail } from "./OutputDetail";
 import { OutputPersonDetail } from "./OutputPersonDetail";
 import { OutputJobDetail } from "./OutputTasks";
 import { ResourceState } from "../projects/ResourceState";
-function OutputSources() {
+import "../output-attendance/workspace.css";
+const workspaceModalBounds = {
+  style: { top: 24, maxWidth: "calc(100vw - 32px)" },
+  styles: {
+    body: { maxHeight: "calc(100dvh - 160px)", overflowY: "auto" as const },
+  },
+};
+type Item = Schema["OutputWorkspaceItem"];
+type SyncDraft = {
+  project: Schema["OutputProjectDetail"];
+  dates: [string, string];
+};
+function SourceEditor({
+  projectId,
+  editable,
+  saved,
+  denied,
+}: {
+  projectId: number;
+  editable: boolean;
+  saved: () => void;
+  denied: (error: Error) => void;
+}) {
+  const state = useResource(
+    useCallback(
+      (signal: AbortSignal) => outputApi.config(projectId, signal),
+      [projectId],
+    ),
+    { refreshOnPermissionsChanged: true },
+  );
+  useEffect(() => {
+    if (state.error) denied(state.error);
+  }, [state.error, denied]);
+  if (!state.data)
+    return <ResourceState error={state.error} reload={state.reload} />;
+  return (
+    <Space orientation="vertical" style={{ width: "100%" }}>
+      <OutputSourceSummary config={state.data} />
+      {editable && state.data.can_edit && (
+        <OutputSourceForm
+          config={state.data}
+          onSaved={saved}
+          onDenied={denied}
+        />
+      )}
+    </Space>
+  );
+}
+function BindingPicker({ select }: { select: (row: Item) => void }) {
+  const [search, setSearch] = useState(""),
+    [page, setPage] = useState(1);
+  const state = useResource(
+    useCallback(
+      (signal: AbortSignal) =>
+        outputApi.workspace(
+          { search, offset: (page - 1) * 20, limit: 20 },
+          signal,
+        ),
+      [search, page],
+    ),
+    { refreshOnPermissionsChanged: true },
+  );
+  return (
+    <>
+      <Input.Search
+        aria-label="搜索绑定项目"
+        placeholder="项目编号、名称或 PM"
+        onSearch={(value) => {
+          setSearch(value);
+          setPage(1);
+        }}
+      />
+      {!state.data ? (
+        <ResourceState error={state.error} reload={state.reload} />
+      ) : (
+        <Table
+          size="small"
+          rowKey="project_id"
+          dataSource={state.data.items}
+          pagination={{
+            current: page,
+            total: state.data.count,
+            pageSize: 20,
+            showSizeChanger: false,
+            onChange: setPage,
+          }}
+          columns={[
+            { title: "项目编号", dataIndex: "project_code" },
+            { title: "项目名称", dataIndex: "project_name" },
+            {
+              title: "操作",
+              render: (_, row) => (
+                <Button
+                  disabled={!row.can_edit_source}
+                  onClick={() => select(row)}
+                >
+                  选择项目
+                </Button>
+              ),
+            },
+          ]}
+        />
+      )}
+    </>
+  );
+}
+function Workspace({
+  navigate,
+  capabilities,
+}: {
+  navigate: (path: string) => void;
+  capabilities?: Capabilities;
+}) {
   const { message } = App.useApp();
-  const [search, setSearch] = useState("");
-  const [status, setStatus] = useState("");
-  const [page, setPage] = useState(1);
-  const [selected, setSelected] = useState<OutputConfig>();
-  useEffect(() => { const clear = () => setSelected(undefined); window.addEventListener(PERMISSIONS_CHANGED_EVENT, clear); return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, clear); }, []);
-  const state = useResource(useCallback((signal: AbortSignal) => outputApi.list({ search, state: status, offset: (page - 1) * 20, limit: 20 }, signal), [search, status, page]), { refreshOnPermissionsChanged: true });
-  if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
-  return <Card title="产出收集" extra={<Input.Search aria-label="搜索产出项目" placeholder="搜索项目编号或名称" allowClear onSearch={value => { setSelected(undefined); setSearch(value); setPage(1); }} style={{ width: "min(260px, 45vw)" }} />}>
-    <Select aria-label="来源状态筛选" value={status} style={{ width: 160, marginBottom: 16 }} options={[{ value: "", label: "全部来源状态" }, ...Object.entries(sourceStatus).map(([value, label]) => ({ value, label }))]} onChange={value => { setSelected(undefined); setStatus(value); setPage(1); }} />
-    <Table rowKey="project_id" size="small" scroll={{ x: 900 }} dataSource={state.data.items} locale={{ emptyText: "暂无可访问项目，请确认项目 PM / PA 分工和产出来源权限。" }} pagination={{ current: page, pageSize: 20, total: state.data.count, showSizeChanger: false, onChange: value => { setSelected(undefined); setPage(value); } }} columns={[
-      { title: "项目编号", dataIndex: "project_code" }, { title: "项目名称", dataIndex: "project_name" },
-      { title: "PM", dataIndex: "pm_name", render: value => value || "—" }, { title: "PA", dataIndex: "pa_name", render: value => value || "—" },
-      { title: "来源类型", dataIndex: "kind", render: (value, row) => row.status === "UNCONFIGURED" ? "—" : value === "FILE" ? "文件" : "飞书表格" },
-      { title: "来源状态", dataIndex: "status", render: value => <Tag color={value === "CONFIGURED" ? "success" : value === "NEEDS_VALIDATION" ? "warning" : "default"}>{sourceStatus[value]}</Tag> },
-      { title: "缺失列", render: (_, row) => row.validated_at ? row.missing_columns.length : "—" },
-      { title: "操作", render: (_, row) => <Button size="small" onClick={() => setSelected(row)}>{row.can_edit ? "配置来源" : "查看来源"}</Button> },
-    ]} />
-    <Modal title="产出来源配置" open={Boolean(selected)} destroyOnHidden footer={null} width={640} style={{ maxWidth: "calc(100vw - 32px)" }} onCancel={() => setSelected(undefined)}>
-      {selected && <Space orientation="vertical" style={{ width: "100%" }}><OutputSourceSummary config={selected} />{selected.can_edit && <OutputSourceForm key={`${selected.project_id}-${selected.version}`} config={selected} onDenied={error => { setSelected(undefined); state.deny(error); }} onSaved={() => { setSelected(undefined); refreshTodos(); state.reload(); void message.success("产出来源配置已保存"); }} />}</Space>}
-    </Modal>
-  </Card>;
+  const [search, setSearch] = useState(""),
+    [source, setSource] = useState(""),
+    [syncStatus, setSyncStatus] = useState(""),
+    [projectId, setProjectId] = useState<number>(),
+    [page, setPage] = useState(1);
+  const [dates, setDates] = useState<[string, string]>(),
+    [selected, setSelected] = useState<Item>(),
+    [sync, setSync] = useState<SyncDraft>(),
+    [picker, setPicker] = useState(false);
+  const allowed = (code: string) =>
+    !capabilities || hasBusinessAccess(capabilities, code);
+  const canEdit = allowed("annotation.manage_project_output_configuration"),
+    canSource =
+      canEdit || allowed("annotation.view_project_output_configuration"),
+    canView = allowed("annotation.view_project_output"),
+    canSync = allowed("annotation.sync_project_output");
+  const state = useResource(
+    useCallback(
+      (signal: AbortSignal) =>
+        outputApi
+          .workspace(
+            {
+              search,
+              project_id: projectId,
+              source_status: source,
+              sync_status: syncStatus,
+              offset: (page - 1) * 20,
+              limit: 20,
+              ...(dates ? { date_from: dates[0], date_to: dates[1] } : {}),
+            },
+            signal,
+          )
+          .catch((error: unknown) => {
+            if (
+              !signal.aborted &&
+              error instanceof ApiError &&
+              [401, 403, 404].includes(error.status)
+            ) {
+              setSync(undefined);
+              setSelected(undefined);
+              setPicker(false);
+            }
+            throw error;
+          }),
+      [search, projectId, source, syncStatus, page, dates],
+    ),
+    { refreshOnPermissionsChanged: true },
+  );
+  const reload = state.reload,
+    denyState = state.deny;
+  const polls = useRef(0);
+  const running = state.data?.items.some((row) =>
+    ["QUEUED", "RUNNING"].includes(row.sync_status),
+  );
+  useEffect(() => {
+    if (!running || polls.current >= 24) return;
+    const timer = window.setTimeout(() => {
+      polls.current++;
+      reload();
+    }, 5000);
+    return () => window.clearTimeout(timer);
+  }, [running, state.data, reload]);
+  useEffect(() => {
+    const clear = () => {
+      setSelected(undefined);
+      setSync(undefined);
+      setPicker(false);
+      polls.current = 0;
+    };
+    window.addEventListener(PERMISSIONS_CHANGED_EVENT, clear);
+    return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, clear);
+  }, []);
+  const deny = useCallback(
+    (error: Error) => {
+      setSelected(undefined);
+      setSync(undefined);
+      setPicker(false);
+      denyState(error);
+    },
+    [denyState],
+  );
+  const terminalDenial =
+    state.error instanceof ApiError &&
+    [401, 403, 404].includes(state.error.status);
+  const beginSync = (row: Item) => {
+    const workspace = state.data;
+    if (!workspace) return;
+    // Freeze this user's intent independently of other projects' background refreshes.
+    setSync({
+      project: {
+        project_id: row.project_id,
+        project_code: row.project_code,
+        project_name: row.project_name,
+        can_view_output: row.can_view_output,
+        can_sync: row.can_sync_permission,
+        can_bypass_backfill: row.can_bypass_backfill,
+        source_status: row.source_status,
+        source_version: row.source_version,
+        logical_source_id: row.logical_source_id,
+        today: workspace.today,
+        recent_date_from: workspace.recent_date_from,
+        active_job:
+          row.latest_job &&
+          ["QUEUED", "RUNNING", "PENDING_APPROVAL"].includes(
+            row.latest_job.status,
+          )
+            ? row.latest_job
+            : null,
+      },
+      dates: [
+        dates?.[0] || workspace.date_from,
+        dates?.[1] || workspace.date_to,
+      ],
+    });
+  };
+  const change = () => {
+    setPage(1);
+    polls.current = 0;
+  };
+  const metric = (row: Item, field: string) =>
+    row.incomplete_metrics?.includes(field)
+      ? "—"
+      : outputValue(row.summary?.totals[field]);
+  return (
+    <Card className="oa-work-card" variant="borderless">
+      <div className="oa-toolbar">
+        <Input.Search
+          aria-label="产出项目搜索"
+          placeholder="搜索项目编号、名称或 PM"
+          allowClear
+          onSearch={(value) => {
+            setSearch(value);
+            change();
+          }}
+          style={{ width: 260 }}
+        />
+        <Select
+          aria-label="产出项目筛选"
+          allowClear
+          showSearch
+          placeholder="全部项目"
+          value={projectId}
+          style={{ width: 210 }}
+          optionFilterProp="label"
+          options={
+            state.data?.items.map((row) => ({
+              value: row.project_id,
+              label: `${row.project_code} · ${row.project_name}`,
+            })) || []
+          }
+          onChange={(value) => {
+            setProjectId(value);
+            change();
+          }}
+        />
+        <DatePicker.RangePicker
+          aria-label="产出日期范围"
+          value={
+            dates
+              ? [dayjs(dates[0]), dayjs(dates[1])]
+              : state.data?.date_from
+                ? [dayjs(state.data.date_from), dayjs(state.data.date_to)]
+                : null
+          }
+          allowClear={false}
+          onChange={(value) => {
+            if (value?.[0] && value[1]) {
+              setDates([
+                value[0].format("YYYY-MM-DD"),
+                value[1].format("YYYY-MM-DD"),
+              ]);
+              change();
+            }
+          }}
+          presets={
+            state.data?.today
+              ? [
+                  {
+                    label: "今天",
+                    value: [dayjs(state.data.today), dayjs(state.data.today)],
+                  },
+                  {
+                    label: "昨天",
+                    value: [
+                      dayjs(state.data.today).subtract(1, "day"),
+                      dayjs(state.data.today).subtract(1, "day"),
+                    ],
+                  },
+                ]
+              : []
+          }
+        />
+        <Select
+          aria-label="来源状态筛选"
+          value={source}
+          style={{ width: 140 }}
+          options={[
+            { value: "", label: "全部来源状态" },
+            ...Object.entries(sourceStatus).map(([value, label]) => ({
+              value,
+              label,
+            })),
+          ]}
+          onChange={(value) => {
+            setSource(value);
+            change();
+          }}
+        />
+        <Select
+          aria-label="同步状态筛选"
+          value={syncStatus}
+          style={{ width: 140 }}
+          options={[
+            { value: "", label: "全部同步状态" },
+            ...Object.entries(jobStatuses).map(([value, label]) => ({
+              value,
+              label,
+            })),
+          ]}
+          onChange={(value) => {
+            setSyncStatus(value);
+            change();
+          }}
+        />
+        {canEdit && (
+          <Button type="primary" onClick={() => setPicker(true)}>
+            绑定产出表
+          </Button>
+        )}
+        <Button
+          onClick={() => {
+            polls.current = 0;
+            state.reload();
+          }}
+        >
+          刷新
+        </Button>
+      </div>
+      {!state.data ? (
+        <ResourceState error={state.error} reload={state.reload} />
+      ) : (
+        <Table
+          className="oa-scroll-table"
+          rowKey="project_id"
+          size="small"
+          scroll={{ x: 1600 }}
+          dataSource={state.data.items}
+          locale={{ emptyText: "暂无可访问项目，请确认项目分工及产出权限。" }}
+          pagination={{
+            current: page,
+            pageSize: 20,
+            total: state.data.count,
+            showSizeChanger: false,
+            onChange: setPage,
+          }}
+          columns={[
+            {
+              title: "项目编号",
+              dataIndex: "project_code",
+              width: 125,
+              fixed: "left",
+            },
+            {
+              title: "项目名称",
+              width: 220,
+              render: (_, row) => (
+                <div className="oa-project-name">
+                  {canView && row.can_view_output ? (
+                    <Button
+                      type="link"
+                      onClick={() =>
+                        navigate(`/outputs/projects/${row.project_id}`)
+                      }
+                    >
+                      {row.project_name}
+                    </Button>
+                  ) : (
+                    <strong>{row.project_name}</strong>
+                  )}
+                  <small>
+                    {row.customer_name || "—"} · PM {row.pm_name || "—"}
+                  </small>
+                </div>
+              ),
+            },
+            {
+              title: "人员条目",
+              dataIndex: "person_entry_count",
+              render: outputValue,
+            },
+            {
+              title: "产出量",
+              render: (_, row) => metric(row, "output_quantity"),
+            },
+            {
+              title: "有效产出量",
+              render: (_, row) => metric(row, "effective_quantity"),
+            },
+            {
+              title: "待确认量",
+              dataIndex: "pending_quantity",
+              render: outputValue,
+            },
+            {
+              title: "绑定状态",
+              dataIndex: "source_status",
+              render: (value) => (
+                <Tag color={value === "CONFIGURED" ? "success" : "default"}>
+                  {sourceStatus[value] || "—"}
+                </Tag>
+              ),
+            },
+            {
+              title: "最近抓取",
+              dataIndex: "last_successful_collection_at",
+              width: 175,
+              render: formatDateTime,
+            },
+            {
+              title: "同步状态",
+              dataIndex: "sync_status",
+              render: (value) => <Tag>{jobStatuses[value] || "未连接"}</Tag>,
+            },
+            {
+              title: "操作",
+              width: 300,
+              fixed: "right",
+              render: (_, row) => (
+                <Space wrap>
+                  {canSource &&
+                    (row.can_view_source ||
+                      (canEdit && row.can_edit_source)) && (
+                      <Button size="small" onClick={() => setSelected(row)}>
+                        {canEdit && row.can_edit_source
+                          ? "配置来源"
+                          : "查看来源"}
+                      </Button>
+                    )}
+                  {canSync && row.can_sync_permission && (
+                    <Button
+                      size="small"
+                      disabled={!row.can_sync}
+                      onClick={() => beginSync(row)}
+                    >
+                      同步产出
+                    </Button>
+                  )}
+                  {canView && row.can_view_output && (
+                    <Button
+                      size="small"
+                      onClick={() =>
+                        navigate(`/outputs/projects/${row.project_id}`)
+                      }
+                    >
+                      查看产出
+                    </Button>
+                  )}
+                  {canView && row.latest_job && (
+                    <Button
+                      size="small"
+                      onClick={() =>
+                        navigate(`/outputs/jobs/${row.latest_job!.id}`)
+                      }
+                    >
+                      查看任务
+                    </Button>
+                  )}
+                </Space>
+              ),
+            },
+          ]}
+        />
+      )}
+      <Modal
+        {...workspaceModalBounds}
+        title="选择绑定项目"
+        open={picker}
+        footer={null}
+        destroyOnHidden
+        onCancel={() => setPicker(false)}
+        width={720}
+      >
+        {picker && (
+          <BindingPicker
+            select={(row) => {
+              setPicker(false);
+              setSelected(row);
+            }}
+          />
+        )}
+      </Modal>
+      {selected && (
+        <Modal
+          {...workspaceModalBounds}
+          title="产出来源配置"
+          open
+          footer={null}
+          destroyOnHidden
+          width={760}
+          onCancel={() => setSelected(undefined)}
+        >
+          {selected && (
+            <>
+              <p>
+                {selected.project_code} · {selected.project_name}
+              </p>
+              <SourceEditor
+                projectId={selected.project_id}
+                editable={canEdit && selected.can_edit_source}
+                denied={deny}
+                saved={() => {
+                  setSelected(undefined);
+                  state.reload();
+                  refreshTodos();
+                  void message.success("产出来源配置已保存，未发起同步");
+                }}
+              />
+            </>
+          )}
+        </Modal>
+      )}
+      {sync && canSync && !terminalDenial && (
+        <Modal
+          {...workspaceModalBounds}
+          title="同步产出"
+          open
+          footer={null}
+          destroyOnHidden
+          onCancel={() => setSync(undefined)}
+        >
+          <Alert
+            type="info"
+            title={`${sync.project.project_code} · ${sync.project.project_name}`}
+          />
+          <OutputSyncForm
+            project={sync.project}
+            defaultDates={sync.dates}
+            onDenied={deny}
+            onRefresh={() => {
+              setSync(undefined);
+              state.reload();
+            }}
+            onAccepted={(job) => {
+              setSync(undefined);
+              polls.current = 0;
+              state.reload();
+              refreshTodos();
+              void message.success(
+                job.status === "PENDING_APPROVAL"
+                  ? "补采申请已提交，等待审核"
+                  : "同步任务已受理，完成后更新统计",
+              );
+            }}
+          />
+        </Modal>
+      )}
+    </Card>
+  );
 }
-
-function FactProjects({ navigate }: { navigate: (path: string) => void }) {
-  const [search, setSearch] = useState('');
-  const [page, setPage] = useState(1);
-  const state = useResource(useCallback((signal: AbortSignal) => outputApi.projects({ search, offset: (page - 1) * 20, limit: 20 }, signal), [search, page]), { refreshOnPermissionsChanged: true });
-  if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
-  return <Card title="项目产出" extra={<Input.Search aria-label="搜索项目产出" placeholder="搜索项目编号或名称" allowClear onSearch={value => { setSearch(value); setPage(1); }} style={{ width: 'min(260px, 45vw)' }} />}>
-    <Table rowKey="project_id" size="small" scroll={{ x: 650 }} dataSource={state.data.items} pagination={{ current: page, total: state.data.count, pageSize: 20, showSizeChanger: false, onChange: setPage }} columns={[
-      { title: '项目编号', dataIndex: 'project_code' }, { title: '项目名称', dataIndex: 'project_name' },
-      { title: '来源状态', dataIndex: 'source_status', render: value => <Tag>{sourceStatus[value] || '—'}</Tag> }, { title: '来源版本', dataIndex: 'source_version' },
-      { title: '操作', render: (_, project) => <Button onClick={() => navigate(`/outputs/projects/${project.project_id}`)}>查看产出</Button> },
-    ]} />
-  </Card>;
-}
-export default function OutputPage({ path = '/outputs', navigate = () => {}, capabilities }: { path?: string; navigate?: (path: string) => void; capabilities?: Capabilities }) {
-  const canConfigure = !capabilities || hasBusinessAccess(capabilities, 'annotation.view_project_output_configuration') || hasBusinessAccess(capabilities, 'annotation.manage_project_output_configuration');
-  const canFacts = Boolean(capabilities && (hasBusinessAccess(capabilities, 'annotation.view_project_output') || hasBusinessAccess(capabilities, 'annotation.sync_project_output')));
+export default function OutputPage({
+  path = "/outputs",
+  navigate = () => {},
+  capabilities,
+}: {
+  path?: string;
+  navigate?: (path: string) => void;
+  capabilities?: Capabilities;
+}) {
+  const canConfigure =
+    !capabilities ||
+    hasBusinessAccess(
+      capabilities,
+      "annotation.view_project_output_configuration",
+    ) ||
+    hasBusinessAccess(
+      capabilities,
+      "annotation.manage_project_output_configuration",
+    );
   const person = /^\/outputs\/projects\/(\d+)\/people\/(.+)$/.exec(path);
-  if (person) return <OutputPersonDetail key={path} projectId={Number(person[1])} personKey={decodeURIComponent(person[2])} navigate={navigate} />;
+  if (person)
+    return (
+      <OutputPersonDetail
+        key={path}
+        projectId={Number(person[1])}
+        personKey={decodeURIComponent(person[2])}
+        navigate={navigate}
+      />
+    );
   const project = /^\/outputs\/projects\/(\d+)$/.exec(path);
-  if (project) return <OutputDetail key={path} projectId={Number(project[1])} navigate={navigate} canConfigure={canConfigure} />;
+  if (project)
+    return (
+      <OutputDetail
+        key={path}
+        projectId={Number(project[1])}
+        navigate={navigate}
+        canConfigure={canConfigure}
+      />
+    );
   const job = /^\/outputs\/jobs\/(\d+)$/.exec(path);
-  if (job) return <OutputJobDetail key={path} jobId={Number(job[1])} navigate={navigate} />;
-  if (!canFacts) return <OutputSources />;
-  return <Tabs destroyOnHidden items={[{ key: 'facts', label: '项目产出', children: <FactProjects navigate={navigate} /> }, ...(canConfigure ? [{ key: 'sources', label: '来源配置', children: <OutputSources /> }] : [])]} />;
+  if (job)
+    return (
+      <OutputJobDetail key={path} jobId={Number(job[1])} navigate={navigate} />
+    );
+  return <Workspace navigate={navigate} capabilities={capabilities} />;
 }

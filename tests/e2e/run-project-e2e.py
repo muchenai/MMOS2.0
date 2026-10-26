@@ -467,6 +467,29 @@ def seed(fixtures):
         "protocol_path": str(protocol_path),
         "table_url": "https://synthetic.feishu.cn/base/syntheticOutputApp?table=syntheticOutputTable&view=syntheticOutputView",
     }
+    workspace_requirement = ProjectRequirement.objects.create(
+        name="合成作业页面需求",
+        customer=legacy_customer,
+        status="AVAILABLE",
+        is_legacy=False,
+    )
+    workspace_project = Project.objects.create(
+        project_code="SYNTH-OUTPUT-WORKSPACE",
+        project_name="合成产出出勤作业项目",
+        customer=legacy_customer,
+        requirement=workspace_requirement,
+        pm_id=output["pm1"]["person_id"],
+        pa_id=output["output_pa"]["person_id"],
+        status="OPERATING",
+        is_legacy=False,
+        commercial_workflow_version=2,
+        started_on=timezone.localdate(),
+    )
+    output["output_workspace_project"] = {
+        **output["output_collection_project"],
+        "id": workspace_project.pk,
+        "code": workspace_project.project_code,
+    }
     # Credentials stay only in ignored temporary files, never stdout or test traces.
     write_private_json(fixtures, output)
 

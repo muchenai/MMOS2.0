@@ -15,6 +15,7 @@ from .attendance_schemas import (
     AttendanceRowEditInput,
     AttendanceRowPage,
     AttendanceSubmissionOut,
+    AttendanceWorkspacePage,
 )
 
 router = Router(tags=["monthly-attendance"])
@@ -112,4 +113,31 @@ def attendance_review_rows(
 ):
     return services.attendance_review_request_rows(
         request.auth, submission_id, dict(offset=offset, limit=limit, errors_only=errors_only)
+    )
+
+
+@router.get("/attendance/submissions", response={200: AttendanceWorkspacePage, **ERRORS})
+def attendance_submissions(
+    request,
+    project_id: int | None = None,
+    month: str = "",
+    search: str = "",
+    read_status: str = "",
+    approval_status: str = "",
+    effective_status: str = "",
+    offset: int = 0,
+    limit: int = 20,
+):
+    return services.monthly_attendance_submissions(
+        request.auth,
+        dict(
+            project_id=project_id,
+            month=month,
+            search=search,
+            read_status=read_status,
+            approval_status=approval_status,
+            effective_status=effective_status,
+            offset=offset,
+            limit=limit,
+        ),
     )

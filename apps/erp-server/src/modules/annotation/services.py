@@ -478,3 +478,24 @@ __all__ += [
     "project_group_approval_candidates",
     "authorize_project_group_read",
 ]
+
+
+def output_workspace(actor, query):
+    from .use_cases.output_workspace import output_workspace as execute
+
+    return execute(actor, query)
+
+
+def preview_output_source(actor, project_id, data):
+    from .use_cases.output_sources import preview_output_source as execute
+
+    return execute(actor, project_id, data)
+
+
+def monthly_attendance_submissions(actor, query):
+    from .attendance_queries import monthly_attendance_submissions as execute
+
+    return execute(actor, query)
+
+
+__all__ += ["output_workspace", "preview_output_source", "monthly_attendance_submissions"]

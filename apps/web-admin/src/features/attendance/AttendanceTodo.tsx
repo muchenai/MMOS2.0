@@ -47,7 +47,15 @@ function Review({
   return (
     <>
       <AttendanceSummary submission={request} />
-      <AttendanceRows submissionId={request.id} review onDenied={deny} />
+      <AttendanceRows
+        project={{
+          code: String(request.source_snapshot.project_code || ""),
+          name: String(request.source_snapshot.project_name || ""),
+        }}
+        submissionId={request.id}
+        review
+        onDenied={deny}
+      />
       {task.can_review && (
         <Space orientation="vertical" style={{ width: "100%" }}>
           <label>

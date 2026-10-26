@@ -42,7 +42,12 @@ test('real HTTP output configure, recent sync, history review, deletion evidence
     expect((await source.request.get(`${base}output-projects/${project.id}`)).status()).toBe(403);
     expect((await reader.request.get(`${base}projects/${project.id}/output-config`)).status()).toBe(403);
     expect((await reviewer.request.get(`${base}output-projects/${project.id}`)).status()).toBe(403);
+    const workspaceCheck = await source.request.get(`${base}output-workspace?search=${encodeURIComponent(project.code)}`);
+    expect(workspaceCheck.status()).toBe(200);
+    expect((await workspaceCheck.json()).items).toEqual(expect.arrayContaining([expect.objectContaining({ project_id: project.id, can_edit_source: true })]));
     const sourcePage = await source.newPage(); await sourcePage.goto('/outputs');
+    await sourcePage.getByLabel('产出项目搜索', { exact: true }).fill(project.code);
+    await sourcePage.getByLabel('产出项目搜索', { exact: true }).press('Enter');
     const row = sourcePage.getByRole('row').filter({ hasText: project.code }); await row.getByRole('button', { name: '配置来源', exact: true }).click();
     const config = sourcePage.getByRole('dialog', { name: '产出来源配置' });
     await config.getByLabel('飞书产出表格链接').fill(project.table_url); await config.getByRole('button', { name: '保存产出配置', exact: true }).click();

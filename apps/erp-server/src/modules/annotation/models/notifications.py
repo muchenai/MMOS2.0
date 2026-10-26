@@ -44,6 +44,7 @@ class ProjectOutputConfiguration(models.Model):
     source_status = models.CharField(max_length=32, default="NEEDS_VALIDATION")
     logical_source_id = models.CharField(max_length=64, blank=True)
     locator = models.JSONField(default=dict, blank=True)
+    field_mapping = models.JSONField(default=dict, blank=True)
     present_columns = models.JSONField(default=list, blank=True)
     missing_columns = models.JSONField(default=list, blank=True)
     file = models.ForeignKey(

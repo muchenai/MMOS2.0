@@ -1,0 +1,163 @@
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { beforeEach, expect, it, vi } from "vitest";
+import { AppProviders } from "../../app/AppProviders";
+import {
+  EMPTY_CAPABILITIES,
+  PERMISSIONS_CHANGED_EVENT,
+} from "../projects/permissions";
+import AttendancePage from "./AttendancePage";
+const api = vi.hoisted(() => ({
+  workspace: vi.fn(),
+  capabilities: vi.fn(),
+  projects: vi.fn(),
+  roster: vi.fn(),
+  submit: vi.fn(),
+}));
+vi.mock("./api", () => ({ attendanceApi: api }));
+const caps = {
+  ...EMPTY_CAPABILITIES,
+  operations: {
+    "annotation.view_monthly_attendance": true,
+    "annotation.submit_monthly_attendance": true,
+  },
+};
+beforeEach(() => {
+  vi.clearAllMocks();
+  api.workspace.mockResolvedValue({
+    count: 1,
+    items: [
+      {
+        id: 7,
+        project_id: 12,
+        project_code: "P12",
+        project_name: "项目甲",
+        pm_name: "王PM",
+        month: "2026-09",
+        source_kind: "FEISHU",
+        actor_name: "王PM",
+        submitted_at: "2026-10-01T08:00:00Z",
+        read_status: "SUCCEEDED",
+        approval_status: "APPROVED",
+        effective_status: "PARTIALLY_EFFECTIVE",
+        reviewer_name: "HR甲",
+        reviewed_at: "2026-10-05T08:00:00Z",
+        late: true,
+        can_view_submission: true,
+      },
+    ],
+  });
+  api.capabilities.mockResolvedValue({
+    can_submit: true,
+    can_read: true,
+    selectable_months: ["2026-10", "2026-09"],
+  });
+  api.projects.mockResolvedValue({
+    count: 1,
+    items: [
+      {
+        project_id: 12,
+        project_code: "P12",
+        project_name: "项目甲",
+        can_submit: true,
+        can_read: true,
+      },
+    ],
+  });
+  api.roster.mockResolvedValue({
+    project_id: 12,
+    project_code: "P12",
+    project_name: "项目甲",
+    month: "2026-10",
+    pm_name: "王PM",
+    can_read: false,
+    can_submit: true,
+    items: [],
+  });
+});
+it("defaults to global history with separate read, approval and effective labels", async () => {
+  render(
+    <AppProviders>
+      <AttendancePage capabilities={caps} />
+    </AppProviders>,
+  );
+  await screen.findByText("部分有效");
+  expect(screen.getByText("HR甲")).toBeVisible();
+  expect(api.roster).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("出勤记录搜索"), {
+    target: { value: "P12" },
+  });
+  fireEvent.keyDown(screen.getByLabelText("出勤记录搜索"), {
+    key: "Enter",
+    code: "Enter",
+  });
+  await waitFor(() =>
+    expect(api.workspace).toHaveBeenLastCalledWith(
+      expect.objectContaining({ search: "P12", limit: 20 }),
+      expect.any(AbortSignal),
+    ),
+  );
+});
+it("opens reusable submit form for submit-only accounts without ever fetching global history", async () => {
+  render(
+    <AppProviders>
+      <AttendancePage
+        capabilities={{
+          ...caps,
+          operations: { "annotation.submit_monthly_attendance": true },
+        }}
+      />
+    </AppProviders>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "提交出勤" }));
+  const select = await screen.findByLabelText("提报项目");
+  fireEvent.mouseDown(select);
+  fireEvent.click(
+    await screen.findByText("P12 · 项目甲", {
+      selector: ".ant-select-item-option-content",
+    }),
+  );
+  await screen.findByLabelText("飞书出勤表格链接");
+  expect(screen.getByLabelText("提报月份")).toBeInTheDocument();
+  expect(api.workspace).not.toHaveBeenCalled();
+  expect(api.roster).toHaveBeenCalledWith(
+    12,
+    "2026-10",
+    expect.any(AbortSignal),
+  );
+});
+it("closes protected submit form and ignores late roster after permission events", async () => {
+  let resolve!: (value: unknown) => void;
+  api.roster.mockImplementation(
+    () =>
+      new Promise((done) => {
+        resolve = done;
+      }),
+  );
+  render(
+    <AppProviders>
+      <AttendancePage capabilities={caps} />
+    </AppProviders>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "提交出勤" }));
+  fireEvent.mouseDown(await screen.findByLabelText("提报项目"));
+  fireEvent.click(
+    await screen.findByText("P12 · 项目甲", {
+      selector: ".ant-select-item-option-content",
+    }),
+  );
+  await waitFor(() => expect(api.roster).toHaveBeenCalled());
+  await act(async () =>
+    window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)),
+  );
+  await act(async () =>
+    resolve({ project_id: 12, items: [], can_submit: true }),
+  );
+  expect(screen.queryByLabelText("飞书出勤表格链接")).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("提报项目")).not.toBeInTheDocument();
+});

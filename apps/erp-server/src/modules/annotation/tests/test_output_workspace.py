@@ -1,0 +1,471 @@
+from datetime import UTC, date
+from uuid import uuid4
+
+import pytest
+from django.contrib.auth.models import Permission
+from django.core.exceptions import PermissionDenied
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
+from ninja.errors import HttpError
+from ninja.testing import TestClient
+
+from modules.annotation import services
+from modules.annotation.attendance_api import router as attendance_router
+from modules.annotation.models import (
+    EffectiveMonthlyAttendance,
+    MonthlyAttendanceRow,
+    MonthlyAttendanceSubmission,
+    Project,
+    ProjectOutputConfiguration,
+)
+from modules.annotation.output_api import router
+from modules.iam.models import User
+from modules.integration.dto.project_tables import ProjectTableRow, ProjectTableSnapshot
+
+
+def test_workspace_includes_unconfigured_and_uses_summary(sync_fixture):
+    f = sync_fixture
+    f.sync([f.row(), f.row(人员类型="项目汇总", 工号="", 姓名="", 产出量="20")])
+    empty = Project.objects.create(
+        project_code="ZERO", project_name="Empty", customer=f.project.customer, pm=f.person
+    )
+    response = TestClient(router).get(
+        "/output-workspace?date_from=2026-10-10&date_to=2026-10-10", auth=f.actor
+    )
+    assert response.status_code == 200
+    rows = {r["project_id"]: r for r in response.json()["items"]}
+    assert rows[f.project.pk]["summary"]["totals"]["output_quantity"] == "20.000000"
+    assert rows[f.project.pk]["person_entry_count"] == 1
+    assert rows[empty.pk]["summary"]["totals"] == {}
+    assert rows[empty.pk]["pending_quantity"] is None
+    assert rows[empty.pk]["can_sync"] is False
+
+
+def test_workspace_source_only_does_not_leak_facts(output_fixture):
+    f = output_fixture
+    editor = f.actor
+    editor.user_permissions.clear()
+    editor.user_permissions.add(
+        Permission.objects.get(
+            codename="manage_project_output_configuration", content_type__app_label="annotation"
+        )
+    )
+    response = TestClient(router).get("/output-workspace", auth=editor)
+    assert response.status_code == 200
+    row = response.json()["items"][0]
+    assert row["can_edit_source"] is True
+    assert row["can_view_output"] is False
+    assert row["summary"] is None and row["person_entry_count"] is None
+
+
+def test_granular_source_editor_has_independent_ui_capability(output_fixture, settings):
+    from tests.granular_helpers import create_ready_actor, grant_operation
+
+    from modules.iam.models import BusinessPermissionCutover
+
+    actor, person = create_ready_actor(settings, suffix="workspace-source-editor")
+    grant_operation(person, "annotation.manage_project_output_configuration", "all")
+    BusinessPermissionCutover.objects.update_or_create(pk=1, defaults={"mode": "GRANULAR"})
+    caps = services.capabilities(actor)
+    assert caps["operations"]["annotation.manage_project_output_configuration"] is True
+    assert caps["operations"]["annotation.view_project"] is False
+    assert caps["operations"]["annotation.view_project_output"] is False
+    row = services.output_workspace(actor, {})["items"][0]
+    assert row["can_edit_source"] is True
+    assert row["summary"] is None
+
+
+def test_mapping_preview_is_not_confirmation_and_save_freezes(output_fixture, monkeypatch):
+    f = output_fixture
+    from modules.annotation.use_cases import output_sources
+
+    snapshot = ProjectTableSnapshot(("工号", "日期", "实际产量", "职务"), (), True, "SCHEMA", ())
+    monkeypatch.setattr(
+        output_sources.integration, "read_project_table_source", lambda *a, **kw: snapshot
+    )
+    data = dict(version=0, table_url="https://tenant.feishu.cn/sheets/doc1?sheet=tab1")
+    response = TestClient(router).post(
+        f"/projects/{f.project.pk}/output-config/preview", json=data, auth=f.actor
+    )
+    assert response.status_code == 200
+    preview = response.json()
+    assert preview["suggested_mapping"] == {"产出量": "实际产量", "项目角色": "职务"}
+    assert preview["field_mapping"] == {}
+    assert not ProjectOutputConfiguration.objects.filter(project=f.project).exists()
+    with pytest.raises(HttpError):
+        f.configure(field_mapping={"产出量": "实际产量"})
+    saved = f.configure(field_mapping={"产出量": "实际产量"}, mapping_confirmed=True)
+    assert saved["field_mapping"] == {"产出量": "实际产量"}
+    assert "产出量" not in saved["missing_columns"]
+    from modules.annotation.use_cases.output_sources import _state
+
+    assert (
+        _state(ProjectOutputConfiguration.objects.get(project=f.project))["field_mapping"]
+        == saved["field_mapping"]
+    )
+
+
+@pytest.mark.parametrize(
+    "mapping",
+    [
+        {"产出量": "不存在"},
+        {"产出量": "实际产量", "有效产出量": "实际产量"},
+        {"身份证": "实际产量"},
+    ],
+)
+def test_invalid_mapping_preserves_source(output_fixture, mapping):
+    f = output_fixture
+    original = f.configure()
+    with pytest.raises(HttpError):
+        f.configure(version=1, field_mapping=mapping, mapping_confirmed=True)
+    assert services.project_output_configuration(f.actor, f.project.pk) == original
+
+
+def test_attendance_list_current_effective_projection(output_fixture):
+    f = output_fixture
+    admin = User.objects.create_superuser(username="attendance-workspace-admin")
+    s = MonthlyAttendanceSubmission.objects.create(
+        project=f.project,
+        month=date(2026, 10, 1),
+        actor=f.actor,
+        submitted_at=timezone.now(),
+        source_kind="FILL",
+        intent={},
+        idempotency_key=uuid4(),
+        read_status="SUCCEEDED",
+        valid_count=2,
+    )
+    r = MonthlyAttendanceRow.objects.create(
+        submission=s, ordinal=1, person_key="p1", role="ANNOTATOR", effective_at=timezone.now()
+    )
+    MonthlyAttendanceRow.objects.create(
+        submission=s, ordinal=2, person_key="p2", role="ANNOTATOR", effective_at=timezone.now()
+    )
+    EffectiveMonthlyAttendance.objects.create(
+        project=f.project,
+        month=s.month,
+        person_key="p1",
+        role="ANNOTATOR",
+        row=r,
+        effective_at=timezone.now(),
+    )
+    response = TestClient(attendance_router).get(
+        "/attendance/submissions?month=2026-10", auth=admin
+    )
+    assert response.status_code == 200
+    row = response.json()["items"][0]
+    assert row["effective_status"] == "PARTIALLY_EFFECTIVE"
+    assert row["current_effective_count"] == 1
+    assert row["project_code"] == f.project.project_code
+
+
+def test_workspace_query_count_does_not_grow_per_project(sync_fixture):
+    f = sync_fixture
+    admin = User.objects.create_superuser(username="workspace-query-admin")
+    f.sync([f.row()])
+    with CaptureQueriesContext(connection) as initial:
+        one = services.output_workspace(
+            admin, {"date_from": date(2026, 10, 10), "date_to": date(2026, 10, 10)}
+        )
+    for i in range(8):
+        Project.objects.create(
+            project_code=f"BATCH-{i}", project_name=f"Batch {i}", customer=f.project.customer
+        )
+    with CaptureQueriesContext(connection) as expanded:
+        many = services.output_workspace(
+            admin, {"date_from": date(2026, 10, 10), "date_to": date(2026, 10, 10)}
+        )
+    assert many["count"] == one["count"] + 8
+    assert len(expanded) <= len(initial) + 1
+
+
+def test_workspace_date_search_pagination_and_latest_success(sync_fixture, monkeypatch):
+    from datetime import datetime
+
+    f = sync_fixture
+    good = f.sync([f.row(产出量="0", 有效产出量=None)])
+    bad = f.job()
+    bad.status = "FAILED"
+    bad.finished_at = timezone.now()
+    bad.save()
+    monkeypatch.setattr(timezone, "now", lambda: datetime(2026, 10, 9, 17, tzinfo=UTC))
+    page = services.output_workspace(f.actor, {"search": f.person.name})
+    assert page["date_from"] == date(2026, 10, 10)
+    row = page["items"][0]
+    assert row["latest_job"]["id"] == bad.pk
+    assert row["last_successful_collection_at"] == good.finished_at
+    assert row["summary"]["totals"]["output_quantity"] == "0.000000"
+    assert "effective_quantity" not in row["summary"]["totals"]
+    assert services.output_workspace(f.actor, {"sync_status": "FAILED", "limit": 1})["count"] == 1
+    assert services.output_workspace(f.actor, {"offset": 1})["items"] == []
+    assert (
+        services.output_workspace(
+            f.actor, {"date_from": date(2026, 10, 11), "date_to": date(2026, 10, 11)}
+        )["items"][0]["person_entry_count"]
+        == 0
+    )
+    with pytest.raises(HttpError):
+        services.output_workspace(
+            f.actor, {"date_from": date(2026, 10, 12), "date_to": date(2026, 10, 10)}
+        )
+    assert row["can_sync"] is True
+    bad.status = "QUEUED"
+    bad.save()
+    assert services.output_workspace(f.actor, {})["items"][0]["can_sync"] is False
+
+
+def test_sync_only_workspace_permission_does_not_grant_view(output_fixture):
+    f = output_fixture
+    f.actor.user_permissions.clear()
+    f.actor.user_permissions.add(
+        Permission.objects.get(codename="sync_project_output", content_type__app_label="annotation")
+    )
+    row = services.output_workspace(f.actor, {})["items"][0]
+    assert row["can_sync_permission"] is True
+    assert row["can_view_output"] is False
+    assert row["summary"] is None and row["latest_job"] is None
+
+
+def test_mapping_uses_frozen_snapshot_filters_unknown_fields_and_old_jobs_work(
+    sync_fixture, monkeypatch
+):
+    from modules.annotation.models import ProjectOutputError, ProjectOutputFact
+    from modules.annotation.use_cases import output_sources
+
+    f = sync_fixture
+    headers = ("工号", "日期", "实际产量", "身份证")
+    snapshot = ProjectTableSnapshot(
+        headers,
+        (
+            ProjectTableRow(
+                "",
+                {
+                    "工号": f.person.employee_no,
+                    "日期": "2026-10-10",
+                    "实际产量": "7",
+                    "身份证": "SECRET",
+                },
+            ),
+        ),
+        True,
+        "SOURCE",
+        (),
+    )
+    monkeypatch.setattr(
+        output_sources.integration, "read_project_table_source", lambda *a, **kw: snapshot
+    )
+    f.configure(version=1, field_mapping={"产出量": "实际产量"}, mapping_confirmed=True)
+    f.config.refresh_from_db()
+    job = f.job()
+    # Mutation proves execution consults frozen job mapping, not the live configuration field.
+    ProjectOutputConfiguration.objects.filter(project=f.project).update(field_mapping={})
+    services.execute_output_sync(job.pk)
+    job.refresh_from_db()
+    assert job.status == "SUCCEEDED"
+    fact = ProjectOutputFact.objects.get(project=f.project)
+    assert str(fact.output_quantity) == "7.000000"
+    assert "身份证" not in fact.raw_fields and "实际产量" not in fact.raw_fields
+    snapshot = ProjectTableSnapshot(
+        headers,
+        (
+            ProjectTableRow(
+                "",
+                {
+                    "工号": f.person.employee_no,
+                    "日期": "2026-10-10",
+                    "实际产量": "bad",
+                    "身份证": "SECRET",
+                },
+            ),
+        ),
+        True,
+        "SOURCE",
+        (),
+    )
+    bad = f.job()
+    services.execute_output_sync(bad.pk)
+    assert "SECRET" not in str(
+        list(ProjectOutputError.objects.filter(job=bad).values("raw_fields"))
+    )
+    old = f.job()
+    old.frozen_source.pop("field_mapping")
+    old.save()
+    snapshot = ProjectTableSnapshot(
+        ("工号", "日期", "产出量"), (f.row(产出量="3"),), True, "SOURCE", ()
+    )
+    services.execute_output_sync(old.pk)
+    old.refresh_from_db()
+    assert old.status == "SUCCEEDED"
+
+
+def test_preview_canonical_priority_and_ambiguous_headers(output_fixture, monkeypatch):
+    from modules.annotation.use_cases import output_sources
+
+    f = output_fixture
+
+    def preview(headers, mapping=None):
+        monkeypatch.setattr(
+            output_sources.integration,
+            "read_project_table_source",
+            lambda *a, **kw: ProjectTableSnapshot(headers, (), True, "SCHEMA", ()),
+        )
+        return services.preview_output_source(
+            f.actor,
+            f.project.pk,
+            dict(
+                version=0,
+                table_url="https://tenant.feishu.cn/sheets/doc1?sheet=tab1",
+                field_mapping=mapping or {},
+            ),
+        )
+
+    assert preview(("产出量", "实际产量"))["suggested_mapping"] == {}
+    with pytest.raises(HttpError):
+        preview(("产出量", "实际产量"), {"产出量": "实际产量"})
+    with pytest.raises(HttpError):
+        preview(("实际产量", "实际产量"), {"产出量": "实际产量"})
+
+
+def test_attendance_submit_only_cannot_list_history(output_fixture):
+    f = output_fixture
+    f.actor.user_permissions.clear()
+    f.actor.user_permissions.add(
+        Permission.objects.get(
+            codename="submit_monthly_attendance", content_type__app_label="annotation"
+        )
+    )
+    with pytest.raises(PermissionDenied):
+        services.monthly_attendance_submissions(f.actor, {})
+
+
+def test_attendance_effective_statuses_filters_and_no_history_rewrite(output_fixture):
+    f = output_fixture
+    admin = User.objects.create_superuser(username="attendance-state-admin")
+    saved = []
+    for i in range(4):
+        s = MonthlyAttendanceSubmission.objects.create(
+            project=f.project,
+            month=date(2026, 10, 1),
+            actor=f.actor,
+            submitted_at=timezone.now(),
+            source_kind="FILL",
+            intent={},
+            idempotency_key=uuid4(),
+            read_status="SUCCEEDED",
+            valid_count=1,
+        )
+        r = MonthlyAttendanceRow.objects.create(
+            submission=s,
+            ordinal=1,
+            person_key=str(i),
+            role="ANNOTATOR",
+            effective_at=timezone.now() if i < 3 else None,
+        )
+        if i < 2:
+            EffectiveMonthlyAttendance.objects.create(
+                project=f.project,
+                month=s.month,
+                person_key=str(i),
+                role="ANNOTATOR",
+                row=r,
+                effective_at=timezone.now(),
+            )
+        if i == 1:
+            MonthlyAttendanceRow.objects.create(submission=s, ordinal=2, errors=["invalid_number"])
+        saved.append(s)
+    page = services.monthly_attendance_submissions(
+        admin, {"month": "2026-10", "search": f.person.name}
+    )
+    assert {r["effective_status"] for r in page["items"]} == {
+        "ALL_EFFECTIVE",
+        "PARTIALLY_EFFECTIVE",
+        "REPLACED",
+        "NOT_EFFECTIVE",
+    }
+    for status in ("ALL_EFFECTIVE", "PARTIALLY_EFFECTIVE", "REPLACED", "NOT_EFFECTIVE"):
+        assert (
+            services.monthly_attendance_submissions(admin, {"effective_status": status})["count"]
+            == 1
+        )
+    assert services.monthly_attendance_submissions(admin, {"month": "2026-09"})["count"] == 0
+    for s in saved:
+        s.refresh_from_db()
+        assert s.valid_count == 1 and s.version == 1
+
+
+@pytest.mark.parametrize(
+    "scope,expected",
+    [("self", {"OUT-1"}), ("all_except_self", {"OTHER"}), ("all", {"OUT-1", "OTHER"})],
+)
+def test_workspace_scopes_and_revocation(output_fixture, monkeypatch, scope, expected):
+    from modules.annotation.use_cases import output_workspace as workspace
+    from modules.annotation.use_cases.output_access import VIEW
+
+    f = output_fixture
+    Project.objects.create(project_code="OTHER", project_name="Other", customer=f.project.customer)
+    auth = {"scopes": {VIEW: scope}, "person_id": f.person.pk, "granular": True}
+    monkeypatch.setattr(workspace, "output_authorization", lambda *a, **kw: auth)
+    assert {r["project_code"] for r in services.output_workspace(f.actor, {})["items"]} == expected
+    auth["scopes"] = {}
+    with pytest.raises(PermissionDenied):
+        services.output_workspace(f.actor, {})
+
+
+def test_attendance_scope_filters_and_batch_query_count(output_fixture, monkeypatch):
+    from modules.annotation import attendance_queries as query_module
+    from modules.annotation.attendance_access import VIEW
+
+    f = output_fixture
+    foreign = Project.objects.create(
+        project_code="ATT-OTHER", project_name="Attendance Other", customer=f.project.customer
+    )
+
+    def submit(project, i):
+        return MonthlyAttendanceSubmission.objects.create(
+            project=project,
+            month=date(2026, 10, 1),
+            actor=f.actor,
+            submitted_at=timezone.now(),
+            source_kind="FILL",
+            intent={},
+            idempotency_key=uuid4(),
+            read_status="SUCCEEDED",
+        )
+
+    submit(f.project, 0)
+    submit(foreign, 1)
+    scopes = {VIEW: "self"}
+    monkeypatch.setattr(query_module, "authorization", lambda actor: (actor, scopes, f.person.pk))
+    assert services.monthly_attendance_submissions(f.actor, {})["count"] == 1
+    assert (
+        services.monthly_attendance_submissions(f.actor, {"project_id": foreign.pk})["count"] == 0
+    )
+    scopes[VIEW] = "all_except_self"
+    assert (
+        services.monthly_attendance_submissions(f.actor, {})["items"][0]["project_id"] == foreign.pk
+    )
+    scopes[VIEW] = "all"
+    with CaptureQueriesContext(connection) as before:
+        services.monthly_attendance_submissions(f.actor, {})
+    for i in range(6):
+        submit(foreign, i + 2)
+    with CaptureQueriesContext(connection) as after:
+        page = services.monthly_attendance_submissions(f.actor, {})
+    assert page["count"] == 8
+    assert len(after) <= len(before) + 1
+    scopes.clear()
+    with pytest.raises(PermissionDenied):
+        services.monthly_attendance_submissions(f.actor, {})
+
+
+def test_workspace_marks_partial_missing_totals_without_changing_summary(sync_fixture):
+    f = sync_fixture
+    f.sync(
+        [f.row(产出量="0", 有效产出量="2"), f.row(日期="2026-10-11", 产出量=None, 有效产出量="3")]
+    )
+    query = {"date_from": date(2026, 10, 10), "date_to": date(2026, 10, 11)}
+    item = services.output_workspace(f.actor, query)["items"][0]
+    assert item["summary"] == services.output_summary(f.actor, f.project.pk, query)
+    assert "output_quantity" in item["incomplete_metrics"]
+    assert "effective_quantity" not in item["incomplete_metrics"]

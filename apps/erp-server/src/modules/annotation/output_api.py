@@ -14,6 +14,7 @@ from .output_schemas import (
     OutputJobDetail,
     OutputJobOut,
     OutputJobPage,
+    OutputMappingPreview,
     OutputNoticePage,
     OutputNoticeRead,
     OutputProjectDetail,
@@ -22,6 +23,7 @@ from .output_schemas import (
     OutputSummaryOut,
     OutputSyncInput,
     OutputSyncReview,
+    OutputWorkspacePage,
 )
 
 router = Router(tags=["project-output-sources"])
@@ -165,3 +167,37 @@ def output_summary(
     return services.output_summary(
         request.auth, project_id, dict(date_from=date_from, date_to=date_to)
     )
+
+
+@router.get("/output-workspace", response={200: OutputWorkspacePage, **ERRORS})
+def output_workspace(
+    request,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    project_id: int | None = None,
+    search: str = "",
+    source_status: str = "",
+    sync_status: str = "",
+    offset: int = 0,
+    limit: int = 20,
+):
+    return services.output_workspace(
+        request.auth,
+        dict(
+            date_from=date_from,
+            date_to=date_to,
+            project_id=project_id,
+            search=search,
+            source_status=source_status,
+            sync_status=sync_status,
+            offset=offset,
+            limit=limit,
+        ),
+    )
+
+
+@router.post(
+    "/projects/{project_id}/output-config/preview", response={200: OutputMappingPreview, **ERRORS}
+)
+def preview_output_config(request, project_id: int, payload: OutputConfigurationInput):
+    return services.preview_output_source(request.auth, project_id, payload.model_dump())
