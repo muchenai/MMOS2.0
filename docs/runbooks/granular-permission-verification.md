@@ -1,5 +1,15 @@
 # Granular permission release verification
 
+## Current integration evidence — 2026-10-08
+
+The current runtime integrates all 69 operations, including the additional 26
+acceptance/finance/lifecycle actions, with `legacy-69.v1` protected conversion.
+Full migration defaults to LEGACY and does not grant new actions. Current dual-mode
+browser selection and fresh full gates are recorded separately in
+[settlement integration verification](granular-settlement-integration-verification.md).
+The 2026-09-30 counts, warnings and PIDs below remain historical evidence only;
+they do not certify the current integration tree or a business deployment.
+
 Date: 2026-09-30. Branch: `codex/granular-business-permissions`.
 Task 6 starts at `aaa38e7fb805986c608e82ac3944ac1a97c26af3`.
 The single whole-branch final fix wave starts at

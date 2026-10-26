@@ -15,6 +15,20 @@ not grant granular actions or change the LEGACY mode. The conversion command is 
 separate deployment action; do not execute it against a business database as part
 of development or test setup.
 
+## Complete migration graph: three supported origins
+
+Use the full graph from a fresh empty database, the original
+`annotation.0035_granular_business_permissions` branch, or the original
+`annotation.0035_staged_acceptance_settlement` branch. Do not rewrite either
+applied 0035 migration or stop at an intermediate state. Upgrade preserves old
+ContentType and Permission primary keys, role bindings/scopes/denials and financial
+rows; new definitions may add ContentTypes but never clear old identities.
+After migration, the runtime catalog contains exactly 69 integrated actions and
+the mode remains LEGACY. Fresh migration creates no automatic role, binding or
+scope grants. Conversion requires the separate protected preview/apply below.
+Definition drift checked against an uncreated or empty base is not applied-history
+proof; isolated browser checks run after complete migration in both mode databases.
+
 Deploy the owning services, generated contract/client and frontend in one matching release.
 Every entry of `iam.permission_catalog.BUSINESS_CATALOG` must have
 `integration_status="integrated"` because the caller actually enforces it. Do not
@@ -137,10 +151,13 @@ automatic reverse cutover.
    editing current actions. New roles cannot select deprecated codes; historical
    bindings/scopes remain read-only. Old codes never bypass granular denials.
 
-The isolated browser command executes two separate owned databases: historical
-project workflows under LEGACY, and supported application/approval/trial flows plus
-granular authorization acceptance under GRANULAR. This proves both supported modes,
-not compatibility of the intentionally removed creation flow with GRANULAR.
+The isolated default browser command executes two separate owned databases:
+LEGACY retains `project-workflow` and shared staged settlement; GRANULAR retains
+`pmo-todos`, `permission-management`, `granular-permissions`, the same staged
+settlement assertions and new independent settlement cases. Ordinary historical
+finance source behavior runs in both modes; independent return-only/customer-return
+and UI grant/revoke cases run only in GRANULAR because LEGACY has no such rights.
+This proves supported modes, not compatibility of removed creation with GRANULAR.
 
 Use [release verification](granular-permission-verification.md) for exact evidence.
 Review backup access controls, stopped writers/workers, release SHA, the full graph,

@@ -23,6 +23,85 @@ spec.loader.exec_module(runner)
 
 
 class RunnerSafetyTests(unittest.TestCase):
+    def test_postgresql_major_guard_rejects_an_incompatible_server(self):
+        guard = getattr(runner, "require_postgresql18", None)
+        self.assertIsNotNone(guard, "runner must reject incompatible database major versions")
+        connection = unittest.mock.Mock()
+        connection.execute.return_value.fetchone.return_value = ("170006",)
+        with self.assertRaisesRegex(RuntimeError, "PostgreSQL 18"):
+            guard(connection)
+        connection.execute.return_value.fetchone.return_value = ("180006",)
+        guard(connection)
+
+    def test_owned_directory_and_synthetic_file_have_restrictive_actual_acl(self):
+        with tempfile.TemporaryDirectory() as parent:
+            directory = Path(parent) / "owned-acl"
+            runner.create_private_directory(directory)
+            fixture = directory / "synthetic.json"
+            runner.write_private_json(fixture, {"synthetic": True})
+            if os.name == "nt":
+                result = subprocess.run(
+                    [
+                        shutil.which("pwsh") or "powershell",
+                        "-NoProfile",
+                        "-Command",
+                        "$ErrorActionPreference='Stop'; "
+                        "$paths=@($env:TASK7_ACL_DIRECTORY,$env:TASK7_ACL_FILE); "
+                        "$sidType=[System.Security.Principal.SecurityIdentifier]; "
+                        "$items=foreach($path in $paths){$acl=Get-Acl -LiteralPath $path; "
+                        "@{owner=$acl.Owner; owner_sid=$acl.GetOwner($sidType).Value; "
+                        "protected=$acl.AreAccessRulesProtected; "
+                        "rules=@($acl.Access | ForEach-Object {@{"
+                        "sid=$_.IdentityReference.Translate($sidType).Value; "
+                        "type=$_.AccessControlType.ToString(); "
+                        "inherited=$_.IsInherited; "
+                        "inheritance_flags=$_.InheritanceFlags.ToString(); "
+                        "rights=$_.FileSystemRights.ToString()}})}}; "
+                        "$currentSid=[System.Security.Principal.WindowsIdentity]::"
+                        "GetCurrent().User.Value; "
+                        "ConvertTo-Json -Depth 5 -InputObject "
+                        "@{current_sid=$currentSid; items=@($items)}",
+                    ],
+                    env={
+                        **os.environ,
+                        "TASK7_ACL_DIRECTORY": str(directory),
+                        "TASK7_ACL_FILE": str(fixture),
+                    },
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                metadata = json.loads(result.stdout)
+                print(json.dumps(metadata, ensure_ascii=True, sort_keys=True))
+                broad_sids = {"S-1-1-0", "S-1-5-11", "S-1-5-32-545"}
+                self.assertTrue(metadata["items"][0]["protected"])
+                for item in metadata["items"]:
+                    self.assertEqual(item["owner_sid"], metadata["current_sid"])
+                    self.assertTrue(item["rules"])
+                    self.assertFalse(
+                        any(
+                            rule["type"] == "Allow" and rule["sid"] in broad_sids
+                            for rule in item["rules"]
+                        )
+                    )
+                    self.assertTrue(
+                        all(
+                            rule["sid"]
+                            in {metadata["current_sid"], "S-1-3-4", "S-1-5-18", "S-1-5-32-544"}
+                            for rule in item["rules"]
+                            if rule["type"] == "Allow"
+                        )
+                    )
+                self.assertTrue(all(rule["inherited"] for rule in metadata["items"][1]["rules"]))
+                print(
+                    "Synthetic directory/file ACL: "
+                    "no Everyone/AuthenticatedUsers/ordinary Users allow rule"
+                )
+            else:
+                self.assertEqual(stat.S_IMODE(directory.stat().st_mode), 0o700)
+                self.assertEqual(stat.S_IMODE(fixture.stat().st_mode), 0o600)
+
     def test_project_discovery_preserves_both_baselines_in_their_modes(self):
         pnpm = shutil.which("pnpm.cmd" if os.name == "nt" else "pnpm")
         self.assertIsNotNone(pnpm, "pnpm is required for the real discovery check")
@@ -32,6 +111,8 @@ class RunnerSafetyTests(unittest.TestCase):
                 "pmo-todos.spec.ts",
                 "permission-management.spec.ts",
                 "granular-permissions.spec.ts",
+                "staged-settlement.spec.ts",
+                "granular-settlement.spec.ts",
             },
         }
 

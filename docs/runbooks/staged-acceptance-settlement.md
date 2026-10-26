@@ -29,19 +29,17 @@
 
 ## 授权
 
-项目查看/维护仍遵守 PM 本人、PMO 全量和角色授权的数据范围。PM 可提交所负责项目验收；内部审核和客户确认登记由具备项目管理权限的 PMO 操作。
+从 capabilities 或权限页核实实际模式。LEGACY 保留原项目和财务来源语义：PM 本人、PMO 全量项目范围；项目编辑可提交所负责项目验收，内部审核和客户确认登记需原项目管理组合。明确的 `annotation.view_settlement`、`annotation.manage_settlement`、`annotation.record_receipt` 分别承载旧财务查看、发票写、到账/分配写；PMO 名称不自动授予财务。
 
-财务权限独立：
+GRANULAR 的验收 10 项、财务 10 项、生命周期 6 项独立授权。每个操作与项目查看及对应对象读取范围相交；通过与退回、客户确认与客户退回、历史查看均分开配置。只允许退回的人员无需通过权或手工退回执行权；最终批次退回的项目回到执行中是原领域副作用，不是额外授权。
 
-- `annotation.view_settlement`：查看财务金额、发票、应收及回款；支持本人项目或全量范围。
-- `annotation.manage_settlement`：登记和冲销发票。
-- `annotation.record_receipt`：登记到账、分配及冲销回款。
+发票写需发票台账查看，回款/核销写需回款台账查看；不额外要求汇总、验收详情或应收全量查看。登记未分配到账款不要求分配权限。独立生命周期操作不要求基础资料编辑或财务汇总；成功响应仅含项目 ID、状态、版本和生命周期动作，财务金额必须另行通过获授权的汇总读取取得。无相应读取权时不返回财务金额。
 
-操作同时要求项目可见和财务可见。PMO 项目权限组不自动授予财务记账权限，管理员需在权限管理中明确授权。超级管理员可以操作。无财务查看权限时，接口不返回汇总金额，财务筛选也不会泄露结果。
+表单仅请求最小发票批次/核销应收候选：不泄露完整验收材料或完整应收记录，已足额开票或已结清的候选在分页前排除。父页面能力刷新、对象范围变化和确认前校验均撤销失效表单；403 不会无限刷新。配置变更不会绕过项目状态、版本、金额、凭证与幂等约束。
 
 ## 升级与验证
 
-新增 `annotation.0035_staged_acceptance_settlement` Migration 建立类型化批次及财务表；旧 JSON 骨架保留，不推断或迁移不存在的历史单据。升级需先备份数据库，再应用完整迁移后启动服务；有正式数据后不得直接回退建表迁移。
+原 `annotation.0035_staged_acceptance_settlement` 建立类型化批次及财务表，其已应用字节不得改写。另一个原分支的 `annotation.0035_granular_business_permissions` 与全新空库也是受支持起点；三种起点都必须应用完整合并迁移图后才启动服务。旧 ContentType/Permission ID、角色绑定、禁止与财务行保留；默认 LEGACY，不自动授予新权限。旧 JSON 骨架保留，不推断历史单据。升级前备份；有正式数据后不得直接回退建表迁移。显式模式转换见[唯一切换手册](granular-permission-cutover.md)。
 
 执行仓库 `pnpm verify:frontend`、`pnpm verify:backend`、`pnpm contracts:check`。真实接口浏览器用例：`pnpm test:e2e:project -- staged-settlement.spec.ts`（也可直接调用 `uv run --project apps/erp-server python tests/e2e/run-project-e2e.py staged-settlement.spec.ts`）。测试使用隔离数据库，不写本地业务库。
 

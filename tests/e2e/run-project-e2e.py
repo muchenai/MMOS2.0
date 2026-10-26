@@ -32,6 +32,12 @@ def local_ports():
         return ports
 
 
+def require_postgresql18(connection):
+    version = int(connection.execute("SHOW server_version_num").fetchone()[0])
+    if not 180000 <= version < 190000:
+        raise RuntimeError("Project E2E requires PostgreSQL 18")
+
+
 def create_private_directory(directory):
     directory.mkdir(mode=0o700, parents=True, exist_ok=False)
 
@@ -52,9 +58,19 @@ def seed(fixtures):
     from django.test import Client
     from modules.hr.models import Person
     from modules.hr.services import change_primary_assignment
-    from modules.iam.models import FeishuIdentity, RoleProfile, User
+    from modules.iam.models import (
+        AuthorizationBinding,
+        FeishuIdentity,
+        PermissionScope,
+        RoleProfile,
+        User,
+    )
     from modules.iam.services import initialize_pmo_policy, link_person, provision_access
     from modules.organization.services import save_organization, save_position
+
+    database = settings.DATABASES["default"]["NAME"]
+    if not re.fullmatch(r"erp_e2e_[0-9a-f]{32}", database) or fixtures.parent.name != database:
+        raise RuntimeError("Seeding requires this runner's exact owned database")
 
     roles = {
         "admin": ("合成管理员", "ERP Project Administrator"),
@@ -66,6 +82,12 @@ def seed(fixtures):
         "recipient": ("合成细权接收人", None),
         "assignment_only": ("合成任职维护员", None),
         "organization_only": ("合成组织维护员", None),
+        "financial_operator": ("合成独立财务人员", None),
+        "legacy_financial_source": ("合成旧财务来源人员", None),
+        "return_operator": ("合成独立退回人员", None),
+        "customer_return_operator": ("合成客户退回人员", None),
+        "lifecycle_operator": ("合成阶段操作人员", None),
+        "ledger_operator": ("合成独立台账人员", None),
     }
     output = {}
     administrator = None
@@ -99,6 +121,40 @@ def seed(fixtures):
         )
         person = Person.objects.create(employee_no=number, name=name)
         link_person(administrator, user_id=grant.user.pk, person_id=person.pk)
+        # Model an existing historical role, not a person's permission snapshot.
+        # The ordinary GRANULAR UI recipient has no overlapping converted source.
+        if role == "legacy_financial_source" or (
+            role == "financial_operator" and os.environ["PROJECT_E2E_MODE"] == "LEGACY"
+        ):
+            finance_permissions = list(
+                Permission.objects.filter(
+                    content_type__app_label="annotation",
+                    codename__in=(
+                        "view_project",
+                        "view_settlement",
+                        "manage_settlement",
+                        "record_receipt",
+                    ),
+                )
+            )
+            assert len(finance_permissions) == 4
+            historical_role = RoleProfile.objects.create(
+                group=Group.objects.create(name=f"合成旧财务来源-{role}")
+            )
+            historical_role.permissions.set(finance_permissions)
+            historical_binding = AuthorizationBinding.objects.create(
+                role=historical_role,
+                target_type="person",
+                person=person,
+                reason="既有明确财务来源合成夹具",
+            )
+            for permission in finance_permissions:
+                PermissionScope.objects.create(
+                    binding=historical_binding,
+                    permission=permission,
+                    scope="all",
+                    reason="既有财务逐项全量范围",
+                )
         client = Client()
         client.force_login(grant.user)
         session = client.session
@@ -156,9 +212,6 @@ def seed(fixtures):
     if os.environ["PROJECT_E2E_MODE"] == "GRANULAR":
         from modules.iam.services import apply_permission_conversion, preview_permission_conversion
 
-        database = settings.DATABASES["default"]["NAME"]
-        if not re.fullmatch(r"erp_e2e_[0-9a-f]{32}", database) or fixtures.parent.name != database:
-            raise RuntimeError("Conversion requires this runner's exact owned database")
         preview = preview_permission_conversion(policy_admin)
         assert not preview["blocked_reasons"], preview["blocked_reasons"]
         assert not preview["pending_integrations"]
@@ -210,6 +263,8 @@ def main(mode, arguments):
     child = None
     try:
         with psycopg.connect(**parameters, autocommit=True) as connection:
+            require_postgresql18(connection)
+            print("Verified local PostgreSQL 18 before owned database creation", flush=True)
             if connection.execute(
                 "SELECT 1 FROM pg_database WHERE datname = %s", [dbname]
             ).fetchone():
@@ -242,6 +297,37 @@ def main(mode, arguments):
         from django.db import connections
 
         call_command("migrate", interactive=False, verbosity=0)
+        from django.contrib.auth.models import Group, Permission
+        from modules.iam.models import (
+            AuthorizationBinding,
+            BusinessPermissionCutover,
+            PermissionScope,
+            RoleProfile,
+        )
+        from modules.iam.permission_catalog import BUSINESS_CATALOG
+
+        assert BusinessPermissionCutover.objects.get(pk=1).mode == "LEGACY"
+        assert len(BUSINESS_CATALOG) == 69
+        assert all(row.integration_status == "integrated" for row in BUSINESS_CATALOG.values())
+        assert all(
+            Permission.objects.filter(
+                content_type__app_label=code.split(".")[0], codename=code.split(".")[1]
+            ).count()
+            == 1
+            for code in BUSINESS_CATALOG
+        )
+        assert (
+            AuthorizationBinding.objects.count()
+            == PermissionScope.objects.count()
+            == RoleProfile.objects.count()
+            == Group.objects.count()
+            == 0
+        )
+        print(
+            "Fresh migrated origin: default LEGACY, exact catalog 69, "
+            "no generated roles/bindings/scopes",
+            flush=True,
+        )
         call_command("check")
         call_command("makemigrations", check=True, dry_run=True, verbosity=1)
         call_command("initialize_project_roles", verbosity=0)
