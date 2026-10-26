@@ -791,3 +791,12 @@ __all__ += [
     "recover_acceptance_group_handoffs",
     "retry_acceptance_group_handoff",
 ]
+
+
+def reconcile_final_acceptance_closure(actor, project_id, *, version):
+    from .use_cases.billing_closure import reconcile_final_acceptance_closure as execute
+
+    return execute(actor, project_id, version=version)
+
+
+__all__ += ["reconcile_final_acceptance_closure"]

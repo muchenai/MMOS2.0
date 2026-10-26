@@ -363,23 +363,23 @@ def test_final_v2_can_complete_with_existing_phase_still_pending():
     }
     final_response = post(pm, BASE, final_payload)
     assert final_response.status_code == 200, final_response.content
+    phase_submitted = action(pm, phase, "submit")
+    assert phase_submitted.status_code == 200
     submitted = action(pm, final_response.json(), "submit").json()
     approved = action(pmo, submitted, "review", approve=True)
     assert approved.status_code == 200, approved.content
     assert approved.json()["status"] == "ACCEPTED"
     project.refresh_from_db()
-    assert project.status == "DELIVERY_COMPLETED"
-    assert project.ended_on is None
+    assert project.status == "CLOSED"
+    assert project.ended_on == timezone.localdate()
     replayed = post(pm, BASE, final_payload)
     assert replayed.status_code == 200, replayed.content
     assert replayed.json()["acceptance_id"] == final_response.json()["acceptance_id"]
     assert post(pm, BASE, {**final_payload, "idempotency_key": "another-final"}).status_code == 409
-    phase_submitted = action(pm, phase, "submit")
-    assert phase_submitted.status_code == 200, phase_submitted.content
     phase_accepted = action(pmo, phase_submitted.json(), "review", approve=True)
     assert phase_accepted.status_code == 200, phase_accepted.content
     project.refresh_from_db()
-    assert project.status == "DELIVERY_COMPLETED"
+    assert project.status == "CLOSED"
 
 
 def test_paused_v2_project_exposes_acceptance_creation_and_source():
