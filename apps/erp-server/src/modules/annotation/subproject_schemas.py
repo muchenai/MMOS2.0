@@ -1,4 +1,3 @@
-from datetime import date
 from typing import Literal
 from uuid import UUID
 
@@ -9,7 +8,7 @@ from erp_server.business import NonEmpty, PositiveId, StrictSchema
 
 from .pricing import PricingMethod
 from .quotation_schemas import Price
-from .schemas import ApplicationReview, Limit, Offset, RoleIds
+from .schemas import ApplicationReview, ApplicationStartDate, Limit, Offset, RoleIds
 
 
 class SubprojectQuotation(StrictSchema):
@@ -28,7 +27,7 @@ class SubprojectProjectFields(StrictSchema):
     customer_id: PositiveId | None = None
     customer_manager: str | None = Field(default=None, max_length=200)
     task_type: str | None = Field(default=None, max_length=100)
-    start_date: date | None = None
+    start_date: ApplicationStartDate | None = None
     terminal: str | None = Field(default=None, max_length=200)
     security_level: str | None = Field(default=None, pattern=r"^(L[1-4])?$")
     pa_ids: RoleIds = Field(default_factory=list)

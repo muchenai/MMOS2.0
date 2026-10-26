@@ -1,6 +1,8 @@
+from calendar import monthrange
 from datetime import date, datetime
 from typing import Annotated, Literal
 
+from django.utils import timezone
 from ninja import Schema
 from pydantic import AfterValidator, Field, field_validator, model_validator
 
@@ -297,6 +299,22 @@ class ApplicationCandidatePage(Schema):
     items: list[ApplicationCandidate]
 
 
+def validate_application_start_date(value):
+    if value is None:
+        return value
+    today = timezone.localdate()
+
+    def boundary(year):
+        return date(year, today.month, min(today.day, monthrange(year, today.month)[1]))
+
+    if not boundary(today.year - 2) <= value <= boundary(today.year + 2):
+        raise ValueError("起始日期只能选择今天前后两年以内的日期")
+    return value
+
+
+ApplicationStartDate = Annotated[date, AfterValidator(validate_application_start_date)]
+
+
 class ApplicationUpdate(StrictSchema):
     version: PositiveId
     pm_id: PositiveId | None = None
@@ -304,7 +322,7 @@ class ApplicationUpdate(StrictSchema):
     customer_id: PositiveId | None = None
     customer_manager: str | None = Field(default=None, max_length=200)
     task_type: str | None = Field(default=None, max_length=100)
-    start_date: date | None = None
+    start_date: ApplicationStartDate | None = None
     terminal: str | None = Field(default=None, max_length=200)
     security_level: str | None = Field(default=None, pattern=r"^(L[1-4])?$")
     pa_ids: RoleIds = Field(default_factory=list)
