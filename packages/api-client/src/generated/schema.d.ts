@@ -11048,6 +11048,10 @@ export interface components {
         };
         /** QuotationUpdate */
         QuotationUpdate: {
+            /** Aidp Project Id */
+            aidp_project_id?: string | null;
+            /** Aidp Subproject Id */
+            aidp_subproject_id?: string | null;
             pricing_method?: components["schemas"]["PricingMethod"] | null;
             /** Profit File Id */
             profit_file_id?: number | null;
@@ -11055,6 +11059,12 @@ export interface components {
             profit_url?: string | null;
             /** Project Plan */
             project_plan?: string | null;
+            /** Signing Confirmation Result */
+            signing_confirmation_result?: ("CONFIRMED" | "NOT_CONFIRMED") | null;
+            /** Signing Confirmed At */
+            signing_confirmed_at?: string | null;
+            /** Signing File Id */
+            signing_file_id?: number | null;
             /** Theoretical Output */
             theoretical_output?: string | null;
             /** Unit Price */

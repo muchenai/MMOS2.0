@@ -370,7 +370,7 @@ def review_subproject_application(actor, application_id, data, *, task_id=None):
                 "snapshot": row.snapshot.copy(),
             },
             approval_event_id=str(event.pk),
-            confirmed_quote_id=quote.pk if quote else None,
+            confirmed_quote_id=quote.pk if quote and quote.status == "SUCCEEDED" else None,
         )
     row.status = decision
     row.version += 1
@@ -461,7 +461,7 @@ def _direct_locked(actor, row, payload, policy, fingerprint, *, action):
             "snapshot": row.snapshot.copy(),
         },
         "approval_event_id": str(event.pk),
-        "confirmed_quote_id": quote.pk if quote else None,
+        "confirmed_quote_id": quote.pk if quote and quote.status == "SUCCEEDED" else None,
     }
     row.save(update_fields=["project", "quotation", "status", "version", "details", "updated_at"])
     _receipt(actor, row, payload, action, fingerprint)
@@ -555,19 +555,20 @@ def _create(actor, row, customer, at, *, direct=False):
         ),
     )
     quote = None
+    signing_pending = row.flow_revision >= 7 and customer.requires_quotation_signing
     if quote_data is not None:
         quote = ProjectQuote.objects.create(
             project=project,
             source="SUBPROJECT",
             source_application=row,
-            status="SUCCEEDED",
+            status="DRAFT" if signing_pending else "SUCCEEDED",
             round=1,
             pricing_method=quote_data["pricing_method"],
             unit_price=quote_data["unit_price"],
             currency="CNY",
             project_plan=snapshot.get("execution_plan") or "",
-            submitted_at=at,
-            submitted_by_id=row.actor_id,
+            submitted_at=None if signing_pending else at,
+            submitted_by_id=None if signing_pending else row.actor_id,
             created_by_id=row.actor_id,
             updated_by=actor,
             is_legacy=False,
@@ -602,17 +603,21 @@ def _create(actor, row, customer, at, *, direct=False):
         ProjectQuoteEvent.objects.create(
             quote=quote,
             actor=actor,
-            action="SUBPROJECT_DIRECT" if direct else "SUBPROJECT_APPROVED",
+            action="CREATE"
+            if signing_pending
+            else "SUBPROJECT_DIRECT"
+            if direct
+            else "SUBPROJECT_APPROVED",
             after={
                 "source_application_id": row.pk,
-                "status": "SUCCEEDED",
+                "status": quote.status,
                 "pricing_method": quote.pricing_method,
                 "unit_price": str(quote.unit_price),
                 "currency": "CNY",
                 "quotation_policy": policy_evidence,
             },
         )
-        if row.flow_revision >= 7:
+        if row.flow_revision >= 7 and not signing_pending:
             from .project_startup import mark_project_waiting_start
 
             mark_project_waiting_start(actor, project, quote, "子项目初始报价已确认")

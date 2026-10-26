@@ -184,7 +184,7 @@ export function SubprojectApplication({ application, parentId, navigate, reload,
       </>}
       </>}
       {current?.quotation_policy && current.submission_policy?.blocked_reason && current.submission_policy.blocked_reason !== current.quotation_policy.blocked_reason && <Alert type="warning" title={current.submission_policy.blocked_reason} />}
-      <Typography.Paragraph type="secondary">填写完整后一次提交，系统自动保存资料。{revision7 ? (pmoEntry ? "无报价时项目待报价；有效报价确认后项目待启动。" : "审批通过后项目待报价，最终报价由 PMO 确认。") : direct ? "确认后同时创建子项目并生效初始报价。" : "保存后由当前规则及独立免审权限决定直接生效或进入审核；需审核时只生成立项及报价待办，通过后同时创建项目与报价。"}</Typography.Paragraph>
+      <Typography.Paragraph type="secondary">填写完整后一次提交，系统自动保存资料。{revision7 ? (pmoEntry ? "无报价时项目待报价；需要签单的客户，初始价格先保存为报价草稿，补齐签单后再提交。无需签单的客户，报价确认后项目待启动。" : "审批通过后项目待报价，最终报价由 PMO 确认。") : direct ? "确认后同时创建子项目并生效初始报价。" : "保存后由当前规则及独立免审权限决定直接生效或进入审核；需审核时只生成立项及报价待办，通过后同时创建项目与报价。"}</Typography.Paragraph>
     </Form>
     {displayed && <Collapse ghost items={[{ key: "parent-reference", label: "主项目原始资料（仅供对照）", children: <SubprojectInheritance snapshot={displayed.snapshot} pmo={pmoEntry} /> }]} />}
     <Modal title="更换主项目？" open={pendingParent !== undefined} okText="确认更换" cancelText="保留当前主项目" onCancel={() => setPendingParent(undefined)} onOk={() => { changeParent(pendingParent ?? undefined); setPendingParent(undefined); }}><Typography.Paragraph>基础信息和人员分工将按新主项目重新预填；子项目名称和已填写报价保留。客户变化后需要重新确认报价。</Typography.Paragraph></Modal>

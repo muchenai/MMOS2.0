@@ -239,3 +239,21 @@ def test_rev7_unquoted_pmo_creation_does_not_require_quote_authority(rev7):
     )
     assert Project.objects.get(pk=approved["project_id"]).status == "WAITING_QUOTE"
     assert not ProjectQuote.objects.exists()
+
+
+def test_rev7_child_signing_customer_keeps_initial_price_as_draft(rev7):
+    f = rev7
+    f.parent.customer.requires_quotation_signing = True
+    f.parent.customer.save(update_fields=["requires_quotation_signing"])
+    draft = f.draft()
+    approved = services.direct_initiate_subproject_application(
+        f.creator, draft["id"], command(draft)
+    )
+    project = Project.objects.get(pk=approved["project_id"])
+    quote = ProjectQuote.objects.get(project=project)
+    assert project.status == "WAITING_QUOTE"
+    assert quote.status == "DRAFT"
+    assert quote.unit_price > 0
+    assert quote.submitted_at is None
+    assert approved["confirmed_quote_id"] is None
+    assert not ProjectFlowEvent.objects.filter(source_key=f"startup:{project.pk}").exists()

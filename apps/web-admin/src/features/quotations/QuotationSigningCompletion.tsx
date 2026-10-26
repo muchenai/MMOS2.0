@@ -29,7 +29,7 @@ export function QuotationSigningCompletion({ quote, onChanged, onDenied }: {
   };
   return <section className="stage-detail-section" aria-label="补充签单">
     <h2>补充签单</h2>
-    <Alert type="info" showIcon title="报价已完成；签单和两项表格链接齐全后，项目自动进入进行中。" />
+    <Alert type="info" showIcon title="此入口仅用于补齐历史报价的签单资料；新报价须在提交时一并填写签单信息。" />
     <Form form={form} layout="vertical" disabled={uploading || mutation.pending}>
       {mutation.error && <Alert type="error" showIcon title={mutation.error.message} />}
       <QuotationSigningFields projectId={quote.project_id} disabled={uploading || mutation.pending} onPendingChange={setUploading} />

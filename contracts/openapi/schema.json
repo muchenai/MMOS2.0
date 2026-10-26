@@ -20049,6 +20049,30 @@
       "QuotationUpdate": {
         "additionalProperties": false,
         "properties": {
+          "aidp_project_id": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aidp Project Id"
+          },
+          "aidp_subproject_id": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aidp Subproject Id"
+          },
           "pricing_method": {
             "anyOf": [
               {
@@ -20094,6 +20118,45 @@
               }
             ],
             "title": "Project Plan"
+          },
+          "signing_confirmation_result": {
+            "anyOf": [
+              {
+                "enum": [
+                  "CONFIRMED",
+                  "NOT_CONFIRMED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing Confirmation Result"
+          },
+          "signing_confirmed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing Confirmed At"
+          },
+          "signing_file_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing File Id"
           },
           "theoretical_output": {
             "anyOf": [
