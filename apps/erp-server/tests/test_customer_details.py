@@ -124,3 +124,57 @@ def test_signed_in_user_without_customer_permission_cannot_read_or_update(settin
         ).status_code
         == 403
     )
+
+
+@pytest.mark.parametrize("name", ["Acme客户", "acme客户", "  ACME客户  ", "\u3000Acme客户\t"])
+def test_duplicate_customer_name_rejected_including_inactive(client, name):
+    services.save_customer(client.actor, {"customer_name": "Acme客户", "status": "INACTIVE"})
+    before = Customer.objects.count()
+    response = client.post(BASE, {"customer_name": name}, content_type="application/json")
+    assert response.status_code == 409, response.content
+    assert response.json()["detail"] == "客户名称已存在，请使用其他名称"
+    assert Customer.objects.count() == before
+
+
+def test_customer_rename_rejects_duplicates_but_allows_own_name(client):
+    original = services.save_customer(client.actor, {"customer_name": "Acme客户"})
+    other = services.save_customer(client.actor, {"customer_name": "另一客户"})
+    rejected = client.patch(
+        f"{BASE}/{other.pk}", {"customer_name": "acme客户"}, content_type="application/json"
+    )
+    assert rejected.status_code == 409
+    other.refresh_from_db()
+    assert other.customer_name == "另一客户"
+    accepted = client.patch(
+        f"{BASE}/{original.pk}", {"customer_name": "  ACME客户  "}, content_type="application/json"
+    )
+    assert accepted.status_code == 200, accepted.content
+    assert accepted.json()["customer_name"] == "ACME客户"
+
+
+@pytest.mark.parametrize("name", ["客户ABC", "客户abc", "\t 客户ABC\u3000"])
+def test_database_rejects_normalized_customer_name_without_service(name):
+    from django.db import IntegrityError, transaction
+
+    Customer.objects.create(customer_code="NAME-ONE", customer_name="客户ABC", status="INACTIVE")
+    with pytest.raises(IntegrityError), transaction.atomic():
+        Customer.objects.create(customer_code="NAME-TWO", customer_name=name)
+
+
+def test_customer_database_collision_returns_name_error_and_rolls_back(client, monkeypatch):
+    from django.db.models import QuerySet
+
+    services.save_customer(client.actor, {"customer_name": "并发客户"})
+    original = QuerySet.exists
+
+    def stale_precheck(query):
+        if query.model is Customer and "name_key" in query.query.annotations:
+            return False
+        return original(query)
+
+    monkeypatch.setattr(QuerySet, "exists", stale_precheck)
+    response = client.post(BASE, {"customer_name": "并发客户"}, content_type="application/json")
+    assert response.status_code == 409
+    assert response.json()["detail"] == "客户名称已存在，请使用其他名称"
+    assert Customer.objects.filter(customer_name="并发客户").count() == 1
+    assert BusinessOperation.objects.filter(action="customer.created").count() == 1
