@@ -9,6 +9,22 @@ from .settlement_access import operation_allowed
 
 
 def project_file_access(actor, project_id, *, purpose=None, write=False, lock=False):
+    if purpose == "SIGNING":
+        from ..models import ProjectQuote
+        from .quotation_queries import quotation_project, quote_capabilities
+
+        project = quotation_project(actor, project_id, lock=lock)
+        if write:
+            quote = ProjectQuote.objects.filter(
+                project=project, is_legacy=False, status="SUBMITTED"
+            ).first()
+            if not (
+                project.customer.requires_quotation_signing
+                and quote
+                and quote_capabilities(actor, project, quote)["can_review"]
+            ):
+                raise PermissionDenied
+        return {"project_id": project.pk}
     project = project_for_actor(actor, project_id, lock=lock)
     if business_permissions_enabled():
         if purpose == "PROFIT":

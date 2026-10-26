@@ -29,6 +29,7 @@ const columnLabels: Record<ProjectColumnKey, string> = {
   acceptance_summary: "验收进度", invoice_status: "开票进度", receipt_status: "回款进度", overdue_amount: "逾期未收（元）",
   project_code: "项目编号", project_name: "项目名称", customer_name: "客户",
   pm_name: "PM", business_type: "任务类型", status: "项目状态",
+  signing_summary: "签单情况",
   confidentiality_level: "密级", risk_level: "风险等级",
   started_on: "起始日期", ended_on: "结束日期", phase: "项目阶段",
 };
@@ -89,7 +90,7 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
       date_to: dates?.[1]?.format("YYYY-MM-DD"),
     }),
   }, signal), [search, page, quoting, filters, dates]);
-  const state = useResource(loader);
+  const state = useResource(loader, { refreshOnPermissionsChanged: true });
 
   const projectNameColumn = {
     key: "project_name", title: "项目名称", dataIndex: "project_name", fixed: "left" as const,
@@ -97,6 +98,7 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
     render: (value: string, row: Project) => <ProjectNameCell name={value} subtitle={row.customer_name} icon={<FileTextOutlined />} onClick={() => navigate(`/projects/${row.project_id}`)} />,
   };
   const masterColumns: NonNullable<TableProps<Project>["columns"]> = [
+    { key: "signing_summary", title: "签单情况", width: 190, render: (_: unknown, row: Project) => <ProjectSigningCell projectId={row.project_id} summary={row.signing_summary} navigate={navigate} /> },
     { key: "acceptance_summary", title: "验收进度", dataIndex: "acceptance_summary", render: (value: string) => value || "尚无验收批次" },
     { key: "invoice_status", title: "开票进度", dataIndex: "invoice_status", render: (value: string) => <ValueTag label={({ UNINVOICED: "未开票", PARTIAL: "部分开票", INVOICED: "已开完" } as Record<string, string>)[value] ?? "—"} /> },
     { key: "receipt_status", title: "回款进度", dataIndex: "receipt_status", render: (value: string) => <ValueTag label={({ UNPAID: "未回款", PARTIAL: "部分回款", PAID: "已收齐" } as Record<string, string>)[value] ?? "—"} /> },
@@ -197,3 +199,4 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
   </EntityListPage></div>;
 }
 import { clickableRow } from "@mmos/ui";
+import { ProjectSigningCell } from "./detail/ProjectSigning";

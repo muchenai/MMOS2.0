@@ -2154,6 +2154,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integrations/files/{file_id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview File */
+        get: operations["modules_integration_file_api_preview_file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organization/companies": {
         parameters: {
             query?: never;
@@ -4059,6 +4076,11 @@ export interface components {
             /** Project Prefix */
             project_prefix?: string | null;
             /**
+             * Requires Quotation Signing
+             * @default false
+             */
+            requires_quotation_signing: boolean;
+            /**
              * Status
              * @default ACTIVE
              * @enum {string}
@@ -4069,6 +4091,8 @@ export interface components {
         CustomerInput: {
             /** Customer Name */
             customer_name: string;
+            /** Requires Quotation Signing */
+            requires_quotation_signing?: boolean | null;
             /**
              * Status
              * @default ACTIVE
@@ -4086,6 +4110,11 @@ export interface components {
             customer_name: string;
             /** Project Prefix */
             project_prefix: string | null;
+            /**
+             * Requires Quotation Signing
+             * @default false
+             */
+            requires_quotation_signing: boolean;
             /** Status */
             status: string;
         };
@@ -5393,6 +5422,7 @@ export interface components {
             requirement_name: string;
             /** Risk Level */
             risk_level: string | null;
+            signing_summary?: components["schemas"]["ProjectSigningSummary"] | null;
             /** Stage History */
             stage_history?: components["schemas"]["ProjectStageHistory"][];
             /** Started On */
@@ -5528,6 +5558,36 @@ export interface components {
             received_amount?: string | null;
             /** Unallocated Amount */
             unallocated_amount?: string | null;
+        };
+        /** ProjectSigningSummary */
+        ProjectSigningSummary: {
+            /** Aidp Project Id */
+            aidp_project_id: string;
+            /** Aidp Subproject Id */
+            aidp_subproject_id: string;
+            /** Has Newer Quote */
+            has_newer_quote: boolean;
+            /** Latest Quote Status */
+            latest_quote_status: string | null;
+            /** Quote Id */
+            quote_id: number | null;
+            /** Quote Round */
+            quote_round: number | null;
+            /** Signing Confirmation Result */
+            signing_confirmation_result: string;
+            /** Signing Confirmed At */
+            signing_confirmed_at: string | null;
+            /** Signing File Content Type */
+            signing_file_content_type: string;
+            /** Signing File Id */
+            signing_file_id: number | null;
+            /** Signing File Name */
+            signing_file_name: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "CONFIRMED" | "PENDING" | "HISTORICAL" | "NOT_REQUIRED";
         };
         /** ProjectStageHistory */
         ProjectStageHistory: {
@@ -5729,6 +5789,16 @@ export interface components {
         };
         /** QuotationOut */
         QuotationOut: {
+            /**
+             * Aidp Project Id
+             * @default
+             */
+            aidp_project_id: string;
+            /**
+             * Aidp Subproject Id
+             * @default
+             */
+            aidp_subproject_id: string;
             capabilities: components["schemas"]["QuotationCapabilities"];
             /**
              * Created At
@@ -5767,8 +5837,34 @@ export interface components {
             project_status: string;
             /** Quote Id */
             quote_id: number;
+            /**
+             * Requires Signing Confirmation
+             * @default false
+             */
+            requires_signing_confirmation: boolean;
             /** Round */
             round: number;
+            /**
+             * Signing Confirmation Result
+             * @default
+             */
+            signing_confirmation_result: string;
+            /** Signing Confirmed At */
+            signing_confirmed_at?: string | null;
+            /**
+             * Signing File Content Type
+             * @default
+             */
+            signing_file_content_type: string;
+            /** Signing File Id */
+            signing_file_id?: number | null;
+            /**
+             * Signing File Name
+             * @default
+             */
+            signing_file_name: string;
+            /** Signing Required At Review */
+            signing_required_at_review?: boolean | null;
             source: components["schemas"]["QuotationSource"];
             /**
              * Stage
@@ -5808,6 +5904,10 @@ export interface components {
         };
         /** QuotationReview */
         QuotationReview: {
+            /** Aidp Project Id */
+            aidp_project_id?: string | null;
+            /** Aidp Subproject Id */
+            aidp_subproject_id?: string | null;
             /**
              * Decision
              * @enum {string}
@@ -5818,6 +5918,12 @@ export interface components {
              * @default
              */
             reason: string;
+            /** Signing Confirmation Result */
+            signing_confirmation_result?: ("CONFIRMED" | "NOT_CONFIRMED") | null;
+            /** Signing Confirmed At */
+            signing_confirmed_at?: string | null;
+            /** Signing File Id */
+            signing_file_id?: number | null;
             /** Version */
             version: number;
         };
@@ -7024,6 +7130,10 @@ export interface components {
         };
         /** TodoReview */
         TodoReview: {
+            /** Aidp Project Id */
+            aidp_project_id?: string | null;
+            /** Aidp Subproject Id */
+            aidp_subproject_id?: string | null;
             /**
              * Decision
              * @enum {string}
@@ -7038,6 +7148,12 @@ export interface components {
              * @default
              */
             reason: string;
+            /** Signing Confirmation Result */
+            signing_confirmation_result?: ("CONFIRMED" | "NOT_CONFIRMED") | null;
+            /** Signing Confirmed At */
+            signing_confirmed_at?: string | null;
+            /** Signing File Id */
+            signing_file_id?: number | null;
             /** Version */
             version: number;
         };
@@ -17019,6 +17135,75 @@ export interface operations {
                 content: {
                     "application/json": string;
                     "application/octet-stream": string;
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_integration_file_api_preview_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                    "image/jpeg": string;
+                    "image/png": string;
+                    "image/webp": string;
                 };
             };
             /** @description Unauthorized */

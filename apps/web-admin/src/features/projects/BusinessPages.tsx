@@ -148,13 +148,13 @@ function BusinessRoute({
   const stage = projectStages.find((item) => item.key === stageMatch?.[2]);
   if (stageMatch && stage && can("annotation.view_project"))
     return <ProjectDetail key={path} id={Number(stageMatch[1])} section="stages" stageKey={stage.key} manageAll={capabilities.manage_all_projects} capabilities={capabilities} navigate={navigate} />;
-  const match = /^\/projects\/(\d+)(?:\/(stages|acceptances|finance|history))?$/.exec(path);
+  const match = /^\/projects\/(\d+)(?:\/(stages|acceptances|finance|history|signing))?$/.exec(path);
   if (match && can("annotation.view_project"))
     return (
       <ProjectDetail
         key={path}
         id={Number(match[1])}
-        section={(match[2] as "stages" | "acceptances" | "finance" | "history") || "overview"}
+        section={(match[2] as "stages" | "acceptances" | "finance" | "history" | "signing") || "overview"}
         capabilities={capabilities}
         manageAll={capabilities.manage_all_projects}
         navigate={navigate}

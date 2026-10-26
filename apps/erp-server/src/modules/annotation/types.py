@@ -1,6 +1,6 @@
-"""Public response DTOs shared with fixed business approval routes."""
+"""Public DTOs shared with fixed business approval routes."""
 
 from .acceptance_schemas import AcceptanceOut
-from .quotation_schemas import QuotationOut
+from .quotation_schemas import QuotationOut, QuotationSigningInput
 
-__all__ = ["AcceptanceOut", "QuotationOut"]
+__all__ = ["AcceptanceOut", "QuotationOut", "QuotationSigningInput"]

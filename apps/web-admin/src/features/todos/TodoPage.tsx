@@ -10,6 +10,9 @@ import { formatDateTime } from "../../shared/presentation/dateTime";
 import type { Schema } from "../projects/api";
 import { safeLink } from "../projects/fieldDefinitions";
 import { ProjectNotifications } from "./ProjectNotifications";
+import { QuotationActions } from "../quotations/QuotationActions";
+import { QuotationSigningDetails } from "../quotations/QuotationSigningDetails";
+import "../quotations/quotations.css";
 
 type TaskDetail = Schema["TodoDetail"] | Schema["QuotationTodoDetail"] | Schema["AcceptanceTodoDetail"];
 function isAcceptance(task: TaskDetail): task is Schema["AcceptanceTodoDetail"] { return "acceptance" in task; }
@@ -107,7 +110,9 @@ function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => 
       { title: "原因", dataIndex: "reason" },
     ]} />
     {mutation.error && <Alert type="error" showIcon title={mutation.error.message} />}
-    {task.can_review && (canApprove || canReturn) && <Form form={form} layout="vertical" disabled={mutation.pending}>
+    {quotationTask && <QuotationSigningDetails quote={task.quotation} />}
+    {quotationTask && task.can_review && <QuotationActions key={`${task.quotation.quote_id}-${task.quotation.version}`} quote={task.quotation} onChanged={state.reload} onDenied={state.deny} submitReview={body => todoApi.reviewQuotation(id, body)} />}
+    {!quotationTask && task.can_review && (canApprove || canReturn) && <Form form={form} layout="vertical" disabled={mutation.pending}>
       <Form.Item name="reason" label="处理原因" extra="退回时必填；通过时可填写审核意见。"><Input.TextArea rows={3} maxLength={1000} /></Form.Item>
       <Space>{canApprove && <Button type="primary" loading={mutation.pending} disabled={mutation.pending} onClick={() => review("APPROVE")}>{quotationTask ? "通过报价" : "通过并立项"}</Button>}{canReturn && <Button danger loading={mutation.pending} disabled={mutation.pending} onClick={() => review("RETURN")}>{quotationTask ? "退回报价" : "退回申请"}</Button>}</Space>
     </Form>}

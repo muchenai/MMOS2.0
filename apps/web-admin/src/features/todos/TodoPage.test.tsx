@@ -1,4 +1,5 @@
 import { applicationFixture } from "../../test/fixtures";
+import { quotationFixture } from "../../test/quotationFixture";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import TodoPage from "./TodoPage";
@@ -67,7 +68,7 @@ it("paginates each todo tab and opens its own detail route", async () => {
 });
 
 it("shows a quotation todo snapshot and reviews its quotation version", async () => {
-  get.mockResolvedValue(ok({ ...task, type: "PROJECT_QUOTATION", project_id: 12, quote_id: 21, submitted_snapshot: { project_name: "报价快照", pricing_method: "计件", unit_price: "2.123456", project_plan: "提交计划", theoretical_output: "预期产值描述", profit_url: "https://example.com/profit" }, quotation: { quote_id: 21, version: 7, project_id: 12, events: [] } }));
+  get.mockResolvedValue(ok({ ...task, type: "PROJECT_QUOTATION", project_id: 12, quote_id: 21, submitted_snapshot: { project_name: "报价快照", pricing_method: "计件", unit_price: "2.123456", project_plan: "提交计划", theoretical_output: "预期产值描述", profit_url: "https://example.com/profit" }, quotation: quotationFixture }));
   render(<TodoPage path="/todos/5" navigate={vi.fn()} />);
   expect(await screen.findByText("提交计划")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "通过报价" }));
@@ -75,7 +76,7 @@ it("shows a quotation todo snapshot and reviews its quotation version", async ()
 });
 
 it("shows a quotation snapshot attachment as a read-only association", async () => {
-  get.mockResolvedValue(ok({ ...task, type: "PROJECT_QUOTATION", project_id: 12, quote_id: 21, submitted_snapshot: { project_name: "报价快照", profit_url: "", profit_file_id: 31 }, quotation: { quote_id: 21, version: 7, project_id: 12, events: [] } }));
+  get.mockResolvedValue(ok({ ...task, type: "PROJECT_QUOTATION", project_id: 12, quote_id: 21, submitted_snapshot: { project_name: "报价快照", profit_url: "", profit_file_id: 31 }, quotation: quotationFixture }));
   render(<TodoPage path="/todos/5" navigate={vi.fn()} />);
   expect(await screen.findByText("已关联附件 #31")).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "查看测算表" })).not.toBeInTheDocument();

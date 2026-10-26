@@ -43,3 +43,21 @@ def upload_file(request, project_id: Form[int], purpose: Form[str], file: File[U
 )
 def download_file(request, file_id: int):
     return services.download_file(request.auth, file_id)
+
+
+@router.get(
+    "/{file_id}/preview",
+    response=ERRORS,
+    openapi_extra={
+        "responses": {
+            200: {
+                "content": {
+                    content_type: {"schema": {"type": "string", "format": "binary"}}
+                    for content_type in ("image/png", "image/jpeg", "image/webp", "application/pdf")
+                }
+            }
+        }
+    },
+)
+def preview_file(request, file_id: int):
+    return services.download_file(request.auth, file_id, preview=True)

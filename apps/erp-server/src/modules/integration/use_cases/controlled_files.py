@@ -17,7 +17,7 @@ from modules.audit.services import record_business_operation
 from ..models import FileObject
 from .file_validation import validate_upload
 
-PURPOSES = {"EVIDENCE", "ACCEPTANCE", "PROFIT"}
+PURPOSES = {"EVIDENCE", "ACCEPTANCE", "PROFIT", "SIGNING"}
 logger = logging.getLogger(__name__)
 
 
@@ -80,20 +80,34 @@ def validate_file_reference(actor, file_id, *, project_id, purpose=None, write=T
     if row.project_id != project_id or (purpose is not None and row.purpose != purpose):
         raise HttpError(422, "文件与项目或用途不匹配")
     _project(actor, project_id, purpose=row.purpose, write=write)
+    if purpose == "SIGNING" and not default_storage.exists(row.storage_key):
+        raise HttpError(422, "签单凭证存储对象不存在，请重新上传")
     return row
 
 
-def download_file(actor, file_id):
+def download_file(actor, file_id, *, preview=False):
     row = get_object_or_404(FileObject, pk=file_id, status="READY")
     _project(actor, row.project_id, purpose=row.purpose)
+    if preview and (
+        row.purpose != "SIGNING"
+        or row.content_type not in {"image/png", "image/jpeg", "image/webp", "application/pdf"}
+    ):
+        raise HttpError(422, "该文件不支持在线预览，请下载查看")
+    if not default_storage.exists(row.storage_key):
+        raise HttpError(404, "文件不存在，请联系管理员核查")
     stream = default_storage.open(row.storage_key, "rb")
     try:
-        _audit(actor, row, "file.downloaded")
+        _audit(actor, row, "file.previewed" if preview else "file.downloaded")
         response = FileResponse(
-            stream, as_attachment=True, filename=row.original_name, content_type=row.content_type
+            stream,
+            as_attachment=not preview,
+            filename=row.original_name,
+            content_type=row.content_type,
         )
         response["Cache-Control"] = "private, no-store"
         response["X-Content-Type-Options"] = "nosniff"
+        if preview:
+            response["Content-Security-Policy"] = "sandbox; default-src 'none'"
         return response
     except Exception:
         stream.close()

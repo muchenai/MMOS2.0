@@ -35,6 +35,7 @@ from .delivery import annotated_progress, finance_project_filter, read_project_f
 from .overview import PROJECT_STAGES
 from .preflight import downstream_blockers, preload_void_blockers
 from .project_read_authorization import ProjectReadAuthorization
+from .project_signing import project_signing_summaries
 from .settlement_access import operation_allowed
 from .status import transition_project_status
 
@@ -136,6 +137,7 @@ def projects(
         ),
     )
     page = list(rows.order_by("-project_id")[offset : offset + limit])
+    signing_summaries = project_signing_summaries(actor, page, authorization=authorization)
     if authorization.granular:
         preload_void_blockers(
             [
@@ -162,7 +164,9 @@ def projects(
         "count": count,
         "items": [
             {
-                **project_result(actor, p, authorization=authorization),
+                **project_result(
+                    actor, p, authorization=authorization, signing_summaries=signing_summaries
+                ),
                 "stage_history": histories[p.pk],
             }
             for p in page

@@ -6,6 +6,7 @@ import type { Schema } from "../projects/api";
 import QuotationPage from "./QuotationPage";
 import { QuotationReadOnly } from "./QuotationDrawer";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
+import { quotationFixture } from "../../test/quotationFixture";
 
 const { get, post, patch } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PATCH: patch } }));
@@ -13,7 +14,7 @@ const ok = (data: unknown) => ({ data, response: new Response() });
 const caps = { can_create: true, can_edit: false, can_submit: false, can_review: false, can_requote: false };
 const source: Schema["QuotationSource"] = { project_id: 12, project_code: "AC202609300012", project_name: "报价项目", customer_id: 2, customer_name: "真实客户", requirement_id: 3, requirement_code: "REQ-3", requirement_name: "需求", requirement_pricing_method: "计件", initiation_id: 4, initiation_status: "APPROVED", pm_id: 8, pm_name: "项目PM", trial_id: 5, trial_result: "SUCCESS", trial_status: "SUCCEEDED", trial_result_revision_id: 6, trial_result_revision: 1 };
 const row: Schema["QuotationListItem"] = { project_id: 12, project_code: source.project_code, project_name: source.project_name, customer_name: source.customer_name, pm_name: source.pm_name, project_status: "WAITING_QUOTE", quote_id: null, pricing_method: null, unit_price: null, submitted_round_count: 0, stage: "WAITING_QUOTE", updated_at: "2026-09-30T00:00:00Z", capabilities: caps };
-const quote: Schema["QuotationOut"] = { ...row, quote_id: 21, pricing_method: "计件", unit_price: "1.123456", stage: "SUBMITTED", status: "SUBMITTED", round: 1, previous_quote_id: null, version: 2, currency: "CNY", project_plan: "保留计划", theoretical_output: "按阶段估算", profit_file_id: null, profit_url: "https://example.com/profit", created_by_id: 8, submitted_by_id: 8, submitted_at: "2026-09-30T00:00:00Z", created_at: "2026-09-30T00:00:00Z", source, events: [], history: [], capabilities: { ...caps, can_create: false } };
+const quote: Schema["QuotationOut"] = { ...quotationFixture, ...row, quote_id: 21, pricing_method: "计件", unit_price: "1.123456", stage: "SUBMITTED", status: "SUBMITTED", round: 1, previous_quote_id: null, version: 2, currency: "CNY", project_plan: "保留计划", theoretical_output: "按阶段估算", profit_file_id: null, profit_url: "https://example.com/profit", created_by_id: 8, submitted_by_id: 8, submitted_at: "2026-09-30T00:00:00Z", created_at: "2026-09-30T00:00:00Z", source, events: [], history: [], capabilities: { ...caps, can_create: false } };
 const context: Schema["QuotationContext"] = { project_id: 12, commercial_workflow_version: 2, eligible: true, blocked_reason: "", source, latest_quote: null, history: [], pricing_methods: ["包时", "包天", "包月", "计件"], capabilities: caps };
 let current: Schema["QuotationContext"];
 beforeEach(() => {
@@ -23,6 +24,18 @@ beforeEach(() => {
   patch.mockResolvedValue(ok(quote));
 });
 const mount = (path = "/quotations") => render(<AppProviders><QuotationPage path={path} navigate={vi.fn()} /></AppProviders>);
+it("opens the exact read-only quotation round linked from the project signing record", async () => {
+  mount("/quotations/12/history/21");
+  expect(await screen.findByText("保留计划")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "通过报价" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "提交项目报价" })).not.toBeInTheDocument();
+  expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/quotations/{quote_id}", expect.objectContaining({ params: { path: { quote_id: 21 } } }));
+});
+it("rejects a historical quotation link whose project does not match", async () => {
+  mount("/quotations/99/history/21");
+  expect(await screen.findByText(/当前无权访问或记录不存在/)).toBeVisible();
+  expect(screen.queryByText("保留计划")).not.toBeInTheDocument();
+});
 it("opens the quotation form from the price cell without submitting", async () => {
   const navigate = vi.fn();
   render(<AppProviders><QuotationPage path="/quotations" navigate={navigate} /></AppProviders>);
@@ -275,6 +288,61 @@ it("reviews only with permission and requires a return reason", async () => {
   fireEvent.change(screen.getByLabelText("处理原因"), { target: { value: "  补充计划  " } });
   fireEvent.click(screen.getByRole("button", { name: "退回报价" }));
   await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/review"), expect.objectContaining({ body: { version: 2, decision: "RETURN", reason: "补充计划" } })));
+});
+
+it("blocks signing approval without required fields but allows returning without signing", async () => {
+  const pending = { ...quote, requires_signing_confirmation: true, capabilities: { ...quote.capabilities, can_review: true } };
+  current = { ...context, latest_quote: pending, capabilities: pending.capabilities };
+  await open();
+  fireEvent.click(await screen.findByRole("button", { name: "通过报价" }));
+  expect(await screen.findByText("请选择确认结果")).toBeInTheDocument();
+  expect(screen.getByText("请填写确认时间")).toBeInTheDocument();
+  expect(screen.getByText("请上传签单凭证")).toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("处理原因"), { target: { value: "补充材料" } });
+  fireEvent.click(screen.getByRole("button", { name: "退回报价" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/review"), expect.objectContaining({ body: { version: 2, decision: "RETURN", reason: "补充材料" } })));
+});
+
+it("uploads a genuine signing file and submits confirmed Beijing time without optional AIDP IDs", async () => {
+  const pending = { ...quote, requires_signing_confirmation: true, capabilities: { ...quote.capabilities, can_review: true } };
+  current = { ...context, latest_quote: pending, capabilities: pending.capabilities };
+  post.mockImplementation(async (path: string) => path === "/api/v1/integrations/files" ? ok({ file_id: 73, original_name: "签单.pdf", purpose: "SIGNING", size: 100, content_type: "application/pdf" }) : ok({ ...pending, status: "SUCCEEDED" }));
+  await open();
+  fireEvent.mouseDown(await screen.findByLabelText("确认结果"));
+  fireEvent.click(await screen.findByText("已确认"));
+  fireEvent.change(screen.getByLabelText("确认时间（北京时间）"), { target: { value: "2026-10-14T10:30" } });
+  fireEvent.change(screen.getByLabelText("上传受控文件"), { target: { files: [new File(["pdf"], "签单.pdf")] } });
+  expect(await screen.findByRole("link", { name: "签单.pdf" })).toHaveAttribute("href", "/api/v1/integrations/files/73/download");
+  fireEvent.click(screen.getByRole("button", { name: "通过报价" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/review"), expect.objectContaining({ body: {
+    version: 2, decision: "APPROVE", reason: "", aidp_project_id: "", aidp_subproject_id: "",
+    signing_confirmation_result: "CONFIRMED", signing_confirmed_at: "2026-10-14T10:30:00+08:00", signing_file_id: 73,
+  } })));
+});
+
+it("disables approval while signing upload is pending and preserves failures", async () => {
+  const pending = { ...quote, requires_signing_confirmation: true, capabilities: { ...quote.capabilities, can_review: true } };
+  current = { ...context, latest_quote: pending, capabilities: pending.capabilities };
+  let rejectUpload!: (error: Error) => void;
+  post.mockImplementation(() => new Promise((_, reject) => { rejectUpload = reject; }));
+  await open();
+  fireEvent.change(await screen.findByLabelText("AIDP项目ID"), { target: { value: "AIDP-7" } });
+  fireEvent.change(screen.getByLabelText("上传受控文件"), { target: { files: [new File(["pdf"], "签单.pdf")] } });
+  expect(screen.getByRole("button", { name: "通过报价" })).toBeDisabled();
+  await act(async () => rejectUpload(new Error("凭证上传失败")));
+  expect(await screen.findByText("凭证上传失败")).toBeInTheDocument();
+  expect(screen.getByLabelText("AIDP项目ID")).toHaveValue("AIDP-7");
+});
+
+it("shows immutable signing review details with preview and download links", () => {
+  render(<AppProviders><QuotationReadOnly quote={{ ...quote, status: "SUCCEEDED", requires_signing_confirmation: true,
+    signing_required_at_review: true, aidp_project_id: "A-1", signing_confirmation_result: "CONFIRMED",
+    signing_confirmed_at: "2026-10-14T02:30:00Z", signing_file_id: 73, signing_file_name: "签单.pdf", signing_file_content_type: "application/pdf" }} /></AppProviders>);
+  expect(screen.getByText("A-1")).toBeInTheDocument();
+  expect(screen.getByText("已确认")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "预览凭证" })).toHaveAttribute("href", "/api/v1/integrations/files/73/preview");
+  expect(screen.getByRole("link", { name: "签单.pdf" })).toHaveAttribute("href", "/api/v1/integrations/files/73/download");
 });
 
 it("clears loaded form on 403", async () => {

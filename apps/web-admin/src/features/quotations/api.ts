@@ -10,5 +10,5 @@ export const quotationApi = {
   create: (body: Schema["QuotationCreate"]) => result(erpApi.POST("/api/v1/annotation-projects/quotations", { body })),
   update: (quote_id: number, body: Schema["QuotationUpdate"]) => result(erpApi.PATCH("/api/v1/annotation-projects/quotations/{quote_id}", { params: { path: { quote_id } }, body })),
   submit: (quote_id: number, version: number, idempotency_key: string) => result(erpApi.POST("/api/v1/annotation-projects/quotations/{quote_id}/submit", { params: { path: { quote_id } }, body: { version, idempotency_key } })),
-  review: (quote_id: number, version: number, decision: "APPROVE" | "RETURN", reason: string) => result(erpApi.POST("/api/v1/annotation-projects/quotations/{quote_id}/review", { params: { path: { quote_id } }, body: { version, decision, reason } })),
+  review: (quote_id: number, body: Schema["QuotationReview"]) => result(erpApi.POST("/api/v1/annotation-projects/quotations/{quote_id}/review", { params: { path: { quote_id } }, body })),
 };

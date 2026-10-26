@@ -173,7 +173,7 @@ it("keeps every category and distinguishes unfilled current data from unconnecte
   const fields = await screen.findByRole("region", { name: "按分类查看" });
   expect(within(fields).queryByRole("tab", { name: "全部" })).not.toBeInTheDocument();
   expect(within(fields).getByRole("tab", { name: "基本信息" })).toHaveAttribute("aria-selected", "true");
-  const titles = ["基本信息", "项目人员", "生命周期与风险", "产量与出勤", "成本与利润", "验收与回款", "客户侧标识", "规则与经营", "文档与附件"];
+  const titles = ["基本信息", "项目人员", "生命周期与风险", "产量与出勤", "成本与利润", "验收与回款", "客户标识与签单", "规则与经营", "文档与附件"];
   for (const title of titles) {
     expect(within(fields).getByRole("tab", { name: title })).toBeInTheDocument();
   }

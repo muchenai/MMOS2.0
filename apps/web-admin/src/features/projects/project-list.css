@@ -18,3 +18,5 @@
   .project-master-page .erp-filter-panel > .ant-space > .ant-space-item { max-width: 100%; }
   .project-master-page .project-list-summary { padding: 12px; }
 }
+.project-signing-cell.ant-btn { height: auto; padding: 4px 0; text-align: left; white-space: normal; }
+.project-signing-cell small { display: block; color: var(--ant-color-text-secondary, #66758a); font-size: 12px; line-height: 1.6; }

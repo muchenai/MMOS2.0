@@ -21,5 +21,21 @@
 .quotation-history-detail { padding-top: 24px; margin-top: 20px; border-top: 1px solid #edf0f5; }
 .quotation-detail-layout .quotation-source-grid > div { border: 0; background: transparent; border-radius: 0; padding: 10px 0; }
 .quotation-detail-layout .ant-tabs-tabpane { min-width: 0; }
+.quotation-review-workspace { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(320px, 1fr); gap: 32px; align-items: start; }
+.quotation-review-workspace > * { min-width: 0; }
+.quotation-review-panel { container-type: inline-size; border-left: 1px solid var(--ant-color-border-secondary, #edf0f5); padding-left: 24px; }
+.quotation-review-title { margin-bottom: 20px; }
+.quotation-review-title h4 { margin: 0 0 8px; }
+.quotation-review-panel .ant-alert { margin-bottom: 20px; }
+.quotation-review-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; border: 0; margin: 24px 0 0; padding: 0; min-width: 0; }
+.quotation-review-fields > * { min-width: 0; }
+.quotation-review-wide { grid-column: 1 / -1; }
+.quotation-review-fields legend { float: none; width: auto; margin-bottom: 16px; padding: 0; font-size: 14px; font-weight: 600; color: var(--ant-color-text); border: 0; }
+.quotation-review-fields .ant-form-item { margin-bottom: 20px; }
+.quotation-signing-details { padding-top: 24px; border-top: 1px solid var(--ant-color-border-secondary, #edf0f5); }
+.quotation-signing-details .ant-descriptions-item-content { overflow-wrap: anywhere; }
+@container (max-width: 400px) { .quotation-review-fields { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1100px) { .quotation-review-workspace { grid-template-columns: minmax(0, 1fr); gap: 24px; } .quotation-review-panel { border-left: 0; padding: 24px 0 0; border-top: 1px solid var(--ant-color-border-secondary, #edf0f5); } }
+@media (max-width: 600px) { .quotation-review-fields { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 600px) { .quotation-detail-heading { flex-direction: column; } .quotation-delivery-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 600px) { .quotation-summary, .quotation-source-grid, .quotation-form-grid { grid-template-columns: minmax(0, 1fr); } }
