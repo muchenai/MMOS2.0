@@ -13,6 +13,13 @@ const initial = {
 const ok = (data: unknown) => ({ data, response: new Response() });
 beforeEach(() => { vi.clearAllMocks(); get.mockResolvedValue(ok(initial)); });
 const mount = () => render(<AppProviders><ProjectStartup projectId={7} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+it("explains completed documents awaiting signing without asking for repeated submission", async () => {
+  get.mockResolvedValue(ok({ ...initial, missing_conditions: ["SIGNING"], links: {
+    MANAGEMENT: { url: "https://example.com/m" }, OUTPUT: { url: "https://example.com/o" },
+  } }));
+  mount();
+  expect(await screen.findByText("启动资料已齐全，等待签单确认")).toBeVisible();
+});
 
 it("associates each startup label with its own independent input", async () => {
   post.mockResolvedValue(ok(initial));
@@ -29,6 +36,20 @@ it("associates each startup label with its own independent input", async () => {
     "/api/v1/annotation-projects/projects/{project_id}/startup/links",
     expect.objectContaining({ body: expect.objectContaining({ kind: "OUTPUT", url: "https://example.com/output" }) }),
   ));
+});
+
+it("focuses the task's requested field and refreshes the badge only after saving", async () => {
+  const changed = vi.fn();
+  window.addEventListener("erp:todos-changed", changed);
+  post.mockResolvedValue(ok(initial));
+  render(<AppProviders><ProjectStartup projectId={7} focusKind="OUTPUT" onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  const field = await screen.findByLabelText("产出表链接");
+  expect(field).toHaveFocus();
+  expect(changed).not.toHaveBeenCalled();
+  fireEvent.change(field, { target: { value: "https://example.com/output" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存产出表" }));
+  await waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
+  window.removeEventListener("erp:todos-changed", changed);
 });
 
 it("saves one link without pretending the project has started", async () => {

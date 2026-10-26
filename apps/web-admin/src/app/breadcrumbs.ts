@@ -91,6 +91,9 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
     return [root, { label: labels.get("/quotations")!, href: "/quotations" },
       { label: "报价详情", href: `/quotations/${quoteHistory[1]}` }, { label: "历史报价" }];
   }
+  const startup = /^\/projects\/(\d+)\/startup\/(MANAGEMENT|OUTPUT)$/.exec(currentPath);
+  if (startup && labels.has("/projects")) return [root, { label: labels.get("/projects")!, href: "/projects" },
+    { label: "项目详情", href: `/projects/${startup[1]}` }, { label: startup[2] === "MANAGEMENT" ? "提交项目管理表链接" : "提交产出表链接" }];
   const section = /^\/projects\/(\d+)\/(stages|acceptances|finance|history|signing)$/.exec(currentPath);
   if (section && labels.has("/projects")) {
     const sectionLabels: Record<string, string> = { stages: "概况", acceptances: "分期验收", finance: "开票与回款", history: "变更记录", signing: "客户标识与签单" };

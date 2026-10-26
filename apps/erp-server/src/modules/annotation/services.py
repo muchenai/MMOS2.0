@@ -118,7 +118,11 @@ from .use_cases.project_startup import (
     retry_project_startup,
     submit_project_startup_link,
 )
-from .use_cases.project_work_items import project_work_items
+from .use_cases.project_work_items import (
+    pending_startup_count,
+    project_work_items,
+    reconcile_startup_work_items,
+)
 from .use_cases.projects import (
     project_detail,
     project_filter_options,
@@ -194,6 +198,8 @@ __all__ = [
     "retry_project_startup",
     "submit_project_startup_link",
     "project_work_items",
+    "pending_startup_count",
+    "reconcile_startup_work_items",
     "retry_trial_review_work",
     "sync_trial_review_work",
     "relist_requirement",

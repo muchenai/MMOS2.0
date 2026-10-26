@@ -16902,6 +16902,10 @@
             "title": "Kind",
             "type": "string"
           },
+          "project_code": {
+            "title": "Project Code",
+            "type": "string"
+          },
           "project_id": {
             "title": "Project Id",
             "type": "integer"
@@ -16927,6 +16931,7 @@
           "id",
           "project_id",
           "project_name",
+          "project_code",
           "kind",
           "title",
           "status",
@@ -33610,6 +33615,16 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pending_startup",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Pending Startup",
+              "type": "boolean"
             }
           }
         ],

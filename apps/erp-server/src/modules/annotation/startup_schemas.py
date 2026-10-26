@@ -37,6 +37,7 @@ class ProjectWorkItemOut(Schema):
     id: int
     project_id: int
     project_name: str
+    project_code: str
     kind: str
     title: str
     status: str
