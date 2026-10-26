@@ -22,6 +22,8 @@ Eight dirty worktrees contained 197 file entries (not unique paths). All entries
 
 Preservation-only merges deliberately retain the current tree. Their purpose is recoverability and traceable reconciliation, not reintroducing old code. The complete original snapshots remain available through their commit IDs. Eleven historical stash entries are not applied or deleted.
 
+After capture, every source HEAD, changed-path set and blob hash was checked again. Each original worktree's HEAD/index was aligned to its exact preservation commit without rewriting working files. All 38 registered worktrees were then checked clean. The already-implemented `codex/attendance-header-normalization` branch was also reconciled without replacing the newer reader; all local branch tips are included in the integration history.
+
 ## Actual functional delta
 
 - Final acceptance approval closes the business project while financial completion remains independently tracked; retry paths retain idempotence.
@@ -35,4 +37,16 @@ Migration `0081_customer_name_unique` is not run on the business database by thi
 
 ## Verification
 
-Candidate verification uses isolated PostgreSQL 18 and Redis containers. Static checks, typecheck, contract regeneration, production build and 30 focused mocked-browser scenarios passed before final backend completion. A read-only review found no blocking issue; full test results are recorded after verification finishes. These checks are not a claim that remote GitHub Actions passed; Actions was previously blocked by organization billing.
+Candidate verification used isolated PostgreSQL 18 and Redis containers; no business database was used.
+
+- Static checks, typecheck, contract regeneration/check and production build passed. The existing large-bundle advisory remains.
+- Test planning tools: 21 passed.
+- Full frontend rerun: 112 files, 1,208 tests passed. The first run exposed four stale tests that searched for lifecycle actions without opening their new category tab. The tests now navigate to the actual tab and retain their permission/request assertions; the two affected files also passed separately (62 tests).
+- Backend: all 4,892 collected node IDs were covered across four isolated database shards. Eight initial failures came from one shared fixture creating distinct customers with an identical name. Only the fixture was corrected to suffix the name as well as its code; the production constraint was not relaxed. Both affected files were rerun in full (49 passed). The final disjoint report replaces those two files' initial results and verifies no missing, extra or duplicated node IDs: 4,887 passed, 5 skipped, zero remaining failures.
+- Skips are four existing opt-in HR/sync browser-runner tests and one LEGACY case for a GRANULAR-only assigned scope. Those separate HR/sync browser suites were not executed by this integration.
+- Browser: 30 mocked layout/quantity scenarios passed, plus 5 real HTTP revision-seven GRANULAR scenarios covering ordinary/child initiation, quotations/signing, startup, trial review, grouped final acceptance and exact invoice posting. The owned HTTP test database was removed and verified absent.
+- Read-only review found no blocking issue. Backend production source remained identical while the test-fixture correction and documentation were completed.
+
+Local raw evidence is retained under ignored `scratch/integration-*`: initial failures, full frontend rerun, shard reports, fixture rerun, and `integration-final-disjoint.xml`. The initial serial backend attempt was interrupted to switch to complete four-shard execution; it is not counted as a successful run. Historical timing reports were used only for scheduling, never as test evidence.
+
+These local checks do not claim remote GitHub Actions passed; Actions was previously blocked by organization billing. Push status is verified separately against the remote main SHA. No deployment is included.
