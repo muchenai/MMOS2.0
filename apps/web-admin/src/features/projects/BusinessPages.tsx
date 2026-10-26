@@ -4,6 +4,7 @@ import { Alert, Button, Space } from "antd";
 import type { Capabilities } from "./api";
 import { canViewRequirements, hasBusinessAccess } from "./permissions";
 import { projectStages } from "./projectStages";
+import { CustomerDetail } from "./CustomerDetail";
 import { RequirementsListLoading } from "./RequirementListLoading";
 import { requirementSection } from "./requirementSections";
 import { approvalSection } from '../hr/approvalSections';
@@ -77,7 +78,9 @@ function BusinessRoute({
   if (path === "/organization" && (can("organization.view_departments") || can("organization.view_positions"))) return <OrganizationPage capabilities={capabilities} />;
   if (path === "/directory-sync" && (can('integration.view_sync') || can('integration.configure_hr_approvals'))) return <SyncCenterPage capabilities={capabilities} navigate={navigate} />;
   if ((path === "/finance/customers" || path === "/customers") && capabilities.manage_customers)
-    return <MasterDataPage key="customers" kind="customers" />;
+    return <MasterDataPage key="customers" kind="customers" navigate={navigate} />;
+  const customer = /^\/finance\/customers\/(\d+)$/.exec(path);
+  if (customer && capabilities.manage_customers) return <CustomerDetail key={path} id={Number(customer[1])} navigate={navigate} />;
   const section = requirementSection(path);
   if (section && canViewRequirements(capabilities)
     && (section.status !== "OFFLINE" || can("annotation.view_all_requirements"))

@@ -67,7 +67,7 @@ export function AppRoutes({
       : <PageState state="forbidden" />;
   }
 
-  const isBusinessRoute = path === "/finance/customers" ||
+  const isBusinessRoute = /^\/finance\/customers(?:\/|$)/.test(path) ||
     /^\/(projects|requirements|applications|trials|quotations|acceptances|invoices|receipts|customers|people|hr-approvals|personnel-changes|organization|directory-sync)(\/|$)/.test(
       path,
     );

@@ -1,0 +1,66 @@
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, expect, it, vi } from "vitest";
+import { AppProviders } from "../../app/AppProviders";
+import { legacyCapabilities } from "../../test/fixtures";
+import BusinessPages from "./BusinessPages";
+import { PERMISSIONS_CHANGED_EVENT } from "./permissions";
+
+const { get, patch } = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn() }));
+vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, PATCH: patch } }));
+const customer = { customer_id: 7, customer_code: "KH000007", customer_name: "客户简称", customer_full_name: "", taxpayer_id: "", payment_terms_days: null, project_prefix: "C0007", status: "ACTIVE", requires_quotation_signing: true };
+beforeEach(() => { vi.resetAllMocks(); get.mockResolvedValue({ data: customer, response: new Response() }); });
+function open(allowed = true, navigate = vi.fn()) {
+  render(<AppProviders><BusinessPages path="/finance/customers/7" navigate={navigate} userId={1} capabilities={{ ...legacyCapabilities, manage_customers: allowed }} /></AppProviders>);
+  return navigate;
+}
+
+it("edits customer details and persists explicit zero days without changing identifiers", async () => {
+  const navigate = open();
+  expect(await screen.findByRole("heading", { name: "客户简称" })).toBeVisible();
+  expect(screen.getByText("未设置")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "编辑客户信息" }));
+  fireEvent.change(screen.getByLabelText("客户全称"), { target: { value: "客户全称有限公司" } });
+  fireEvent.change(screen.getByLabelText("纳税人识别号"), { target: { value: "TAX123" } });
+  fireEvent.change(screen.getByRole("spinbutton", { name: "账期（天）" }), { target: { value: "0" } });
+  patch.mockImplementation(async (_path, { body }) => {
+    const saved = { ...customer, ...body };
+    get.mockResolvedValue({ data: saved, response: new Response() });
+    return { data: saved, response: new Response() };
+  });
+  fireEvent.click(screen.getByRole("button", { name: "保存客户信息" }));
+  await waitFor(() => expect(patch).toHaveBeenCalledWith("/api/v1/annotation-projects/customers/{customer_id}", expect.objectContaining({ params: { path: { customer_id: 7 } }, body: {
+    customer_name: "客户简称", customer_full_name: "客户全称有限公司", taxpayer_id: "TAX123", payment_terms_days: 0, status: "ACTIVE", requires_quotation_signing: true,
+  } })));
+  expect(await screen.findByText("0 天")).toBeVisible();
+  expect(screen.getByText("客户全称有限公司")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "返回客户台账" }));
+  expect(navigate).toHaveBeenCalledWith("/finance/customers");
+});
+
+it("keeps unsaved input on failure and discards it on cancel", async () => {
+  open();
+  fireEvent.click(await screen.findByRole("button", { name: "编辑客户信息" }));
+  fireEvent.change(screen.getByLabelText("客户全称"), { target: { value: "未保存全称" } });
+  patch.mockRejectedValueOnce(new Error("保存失败"));
+  fireEvent.click(screen.getByRole("button", { name: "保存客户信息" }));
+  expect(await screen.findByText("保存失败")).toBeVisible();
+  expect(screen.getByLabelText("客户全称")).toHaveValue("未保存全称");
+  fireEvent.click(screen.getByRole("button", { name: "取消编辑" }));
+  expect(screen.queryByDisplayValue("未保存全称")).not.toBeInTheDocument();
+});
+
+it("clears editing data when customer access is revoked", async () => {
+  open();
+  fireEvent.click(await screen.findByRole("button", { name: "编辑客户信息" }));
+  get.mockResolvedValue({ error: { detail: "denied" }, response: new Response(null, { status: 403 }) });
+  act(() => window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)));
+  expect(await screen.findByText("当前无权访问或记录不存在，已清除页面资料。")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "保存客户信息" })).not.toBeInTheDocument();
+  expect(screen.queryByText("客户简称")).not.toBeInTheDocument();
+});
+
+it("does not fetch customer details without permission", async () => {
+  open(false);
+  expect(await screen.findByText("对象不存在或当前账号无权访问")).toBeVisible();
+  expect(get).not.toHaveBeenCalled();
+});

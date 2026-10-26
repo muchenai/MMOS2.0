@@ -9,6 +9,21 @@ vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PATC
 
 beforeEach(() => { remove.mockReset(); });
 
+it("opens customer details from the name and keyboard while keeping management actions separate", async () => {
+  get.mockResolvedValue({ data: { count: 1, items: [{ customer_id: 7, customer_code: "KH7", customer_name: "详情客户", status: "ACTIVE" }] }, response: new Response() });
+  const navigate = vi.fn();
+  render(<AppProviders><MasterDataPage kind="customers" navigate={navigate} /></AppProviders>);
+  const link = await screen.findByRole("link", { name: "详情客户" });
+  expect(link).toHaveAttribute("href", "/finance/customers/7");
+  fireEvent.click(link);
+  fireEvent.keyDown(link.closest("tr")!, { key: "Enter" });
+  expect(navigate).toHaveBeenCalledTimes(2);
+  expect(navigate).toHaveBeenLastCalledWith("/finance/customers/7");
+  fireEvent.click(screen.getByRole("button", { name: "管理客户" }));
+  expect(await screen.findByRole("dialog", { name: "管理客户" })).toBeInTheDocument();
+  expect(navigate).toHaveBeenCalledTimes(2);
+});
+
 it("opens personnel creation in a dialog", async () => {
   get.mockResolvedValue({ data: { count: 0, items: [] }, response: new Response() });
   render(<AppProviders><MasterDataPage kind="people" capabilities={{ ...legacyCapabilities, manage_people: true }} /></AppProviders>);

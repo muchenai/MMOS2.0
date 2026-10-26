@@ -3,6 +3,21 @@ import { describe, expect, it, vi } from "vitest";
 import { AppShell } from "@mmos/ui";
 
 describe("AppShell", () => {
+  it.each(["客户管理", "客户详情"])("emphasizes only the current %s breadcrumb, not an unlinked finance group", current => {
+    render(<AppShell title="MMOS" displayName="测试员工" items={[]} activeKey="/finance/customers"
+      breadcrumbs={[
+        { label: "MMOS", href: "/" },
+        { label: "财务" },
+        ...(current === "客户详情" ? [{ label: "客户管理", href: "/finance/customers" }] : []),
+        { label: current },
+      ]}
+      onNavigate={vi.fn()} onLogout={vi.fn()}>内容</AppShell>);
+    const crumb = screen.getByRole("navigation", { name: "当前位置" });
+    expect(crumb.querySelectorAll("strong")).toHaveLength(1);
+    expect(crumb.querySelector("strong")).toHaveTextContent(current);
+    expect(within(crumb).getByText("财务")).not.toHaveAttribute("aria-current");
+    expect(crumb.querySelector('[aria-current="page"]')).toHaveTextContent(current);
+  });
   it("renders real ancestor links and leaves the current breadcrumb non-interactive", () => {
     const navigate = vi.fn();
     render(<AppShell title="MMOS" displayName="测试员工" items={[]} activeKey="/projects"

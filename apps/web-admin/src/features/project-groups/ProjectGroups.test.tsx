@@ -7,7 +7,7 @@ import { legacyCapabilities } from '../../test/fixtures';
 const { get, put } = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }));
 vi.mock('../../shared/api/client', () => ({ erpApi: { GET: get, PUT: put } }));
 const ok = (data: unknown) => ({ data, response: new Response() });
-const config = { sync_config_id: 8, company_id: 2, company_name: '合成公司', tenant_name: '合成租户', app_id: 'synthetic', version: 3, enabled: true, ceo_person_id: 7, ceo_label: '合成CEO', pmo_department_id: 9, pmo_department_label: '合成PMO部门', execution_enabled: false };
+const config = { sync_config_id: 8, company_id: 2, company_name: '合成公司', tenant_name: '合成租户', app_id: 'synthetic', version: 3, enabled: true, person_ids: [7], people: [{ id: 7, label: '合成CEO' }], department_ids: [9], departments: [{ id: 9, label: '合成PMO部门' }], execution_enabled: false };
 const caps = { ...legacyCapabilities, operations: { 'integration.configure_project_groups': true } };
 beforeEach(() => { get.mockReset(); put.mockReset(); get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/options') ? { people: [{ id: 7, label: '合成CEO' }], departments: [{ id: 9, label: '合成PMO部门' }] } : [config]))); put.mockResolvedValue(ok({ ...config, version: 4 })); });
 it('loads minimal contexts, keeps current labels and submits versioned choices only once', async () => {
@@ -18,7 +18,7 @@ it('loads minimal contexts, keeps current labels and submits versioned choices o
   const save = screen.getByRole('button', { name: '保存配置' });
   fireEvent.click(save); fireEvent.click(save);
   await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
-  expect(put.mock.calls[0][1].body).toMatchObject({ version: 3, enabled: true, ceo_person_id: 7, pmo_department_id: 9, idempotency_key: expect.any(String) });
+  expect(put.mock.calls[0][1].body).toMatchObject({ version: 3, enabled: true, person_ids: [7], department_ids: [9], idempotency_key: expect.any(String) });
   expect(get.mock.calls.every(([path]) => path.includes('/project-groups/'))).toBe(true);
 });
 it('saves on LAN HTTP without randomUUID and reuses a retry key only for unchanged choices', async () => {
@@ -121,4 +121,31 @@ it.each([[null, '未触发自动建群'], ['PENDING', '等待建群'], ['RUNNING
   fireEvent.click(screen.getByRole('button', { name: '刷新建群结果' }));
   await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
   expect(put).not.toHaveBeenCalled();
+});
+
+it('supports several people and departments, preserves searched labels while searching other entries', async () => {
+  get.mockImplementation((path: string, args: { params?: { query?: { search?: string } } }) => Promise.resolve(ok(path.endsWith('/options')
+    ? { people: args.params?.query?.search ? [{ id: 8, label: '张三 · E008' }] : [{ id: 7, label: '合成CEO' }], departments: [{ id: 9, label: '合成PMO部门' }, { id: 10, label: '交付中心' }] } : [config])));
+  put.mockResolvedValue({ error: { detail: '保留选项' }, response: new Response('', { status: 500 }) });
+  render(<App><ProjectGroupSettings capabilities={caps} /></App>);
+  const people = await screen.findByRole('combobox', { name: '额外加入的人员' });
+  fireEvent.mouseDown(people);
+  fireEvent.change(people, { target: { value: '张三' } });
+  fireEvent.click(await screen.findByText('张三 · E008', { selector: '.ant-select-item-option-content' }));
+  fireEvent.keyDown(people, { key: 'Escape' });
+  const departments = screen.getByRole('combobox', { name: '额外加入的部门' });
+  fireEvent.mouseDown(departments);
+  fireEvent.click(await screen.findByText('交付中心', { selector: '.ant-select-item-option-content' }));
+  fireEvent.keyDown(departments, { key: 'Escape' });
+  fireEvent.click(screen.getByRole('button', { name: '保存配置' }));
+  await waitFor(() => expect(put.mock.calls[0][1].body).toMatchObject({ person_ids: [7, 8], department_ids: [9, 10] }));
+  expect(screen.getByText('张三 · E008', { selector: '.ant-select-selection-item-content' })).toBeVisible();
+});
+
+it('allows both extra selections to be empty while enabled', async () => {
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/options') ? { people: [], departments: [] } : [{ ...config, person_ids: [], department_ids: [], people: [], departments: [] }])));
+  render(<App><ProjectGroupSettings capabilities={caps} /></App>);
+  fireEvent.click(await screen.findByRole('button', { name: '保存配置' }));
+  await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+  expect(put.mock.calls[0][1].body).toMatchObject({ enabled: true, person_ids: [], department_ids: [] });
 });

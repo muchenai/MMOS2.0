@@ -323,3 +323,18 @@ it("denies the finance customer route without customer permission", async () => 
   expect(await screen.findByText("对象不存在或当前账号无权访问")).toBeInTheDocument();
   expect(get.mock.calls.some(([endpoint]) => endpoint === "/api/v1/annotation-projects/customers")).toBe(false);
 });
+
+it("opens a customer detail deep link and returns through the finance breadcrumb", async () => {
+  window.history.replaceState(null, "", "/finance/customers/7");
+  get.mockImplementation((endpoint: string) => Promise.resolve({ response: new Response(), data:
+    endpoint.endsWith("/session") ? authorized
+      : endpoint.endsWith("/capabilities") ? { ...pmCapabilities, manage_customers: true }
+      : endpoint.endsWith("/customers/{customer_id}") ? { customer_id: 7, customer_code: "KH7", customer_name: "详情客户", customer_full_name: "", taxpayer_id: "", payment_terms_days: null, status: "ACTIVE" }
+      : { count: 0, items: [] },
+  }));
+  renderApp();
+  expect(await screen.findByRole("heading", { name: "详情客户" })).toBeVisible();
+  expect(document.querySelector(".erp-breadcrumbs")?.textContent).toContain("客户详情");
+  fireEvent.click(within(document.querySelector(".erp-breadcrumbs") as HTMLElement).getByRole("link", { name: "客户管理" }));
+  await waitFor(() => expect(window.location.pathname).toBe("/finance/customers"));
+});

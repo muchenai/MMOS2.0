@@ -7858,11 +7858,29 @@
             ],
             "title": "Customer Code"
           },
+          "customer_full_name": {
+            "maxLength": 200,
+            "title": "Customer Full Name",
+            "type": "string"
+          },
           "customer_name": {
             "maxLength": 200,
             "minLength": 1,
             "title": "Customer Name",
             "type": "string"
+          },
+          "payment_terms_days": {
+            "anyOf": [
+              {
+                "maximum": 2147483647,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Terms Days"
           },
           "project_prefix": {
             "anyOf": [
@@ -7888,6 +7906,11 @@
               "INACTIVE"
             ],
             "title": "Status",
+            "type": "string"
+          },
+          "taxpayer_id": {
+            "maxLength": 64,
+            "title": "Taxpayer Id",
             "type": "string"
           }
         },
@@ -7918,11 +7941,29 @@
       "CustomerInput": {
         "additionalProperties": false,
         "properties": {
+          "customer_full_name": {
+            "maxLength": 200,
+            "title": "Customer Full Name",
+            "type": "string"
+          },
           "customer_name": {
             "maxLength": 200,
             "minLength": 1,
             "title": "Customer Name",
             "type": "string"
+          },
+          "payment_terms_days": {
+            "anyOf": [
+              {
+                "maximum": 2147483647,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Terms Days"
           },
           "requires_quotation_signing": {
             "anyOf": [
@@ -7943,6 +7984,11 @@
             ],
             "title": "Status",
             "type": "string"
+          },
+          "taxpayer_id": {
+            "maxLength": 64,
+            "title": "Taxpayer Id",
+            "type": "string"
           }
         },
         "required": [
@@ -7957,6 +8003,10 @@
             "title": "Customer Code",
             "type": "string"
           },
+          "customer_full_name": {
+            "title": "Customer Full Name",
+            "type": "string"
+          },
           "customer_id": {
             "title": "Customer Id",
             "type": "integer"
@@ -7964,6 +8014,17 @@
           "customer_name": {
             "title": "Customer Name",
             "type": "string"
+          },
+          "payment_terms_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Terms Days"
           },
           "project_prefix": {
             "anyOf": [
@@ -7984,12 +8045,19 @@
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "taxpayer_id": {
+            "title": "Taxpayer Id",
+            "type": "string"
           }
         },
         "required": [
           "customer_id",
           "customer_code",
           "customer_name",
+          "customer_full_name",
+          "taxpayer_id",
+          "payment_terms_days",
           "project_prefix",
           "status"
         ],
@@ -9072,17 +9140,14 @@
       "GroupConfigurationInput": {
         "additionalProperties": false,
         "properties": {
-          "ceo_person_id": {
-            "anyOf": [
-              {
-                "exclusiveMinimum": 0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Ceo Person Id"
+          "department_ids": {
+            "items": {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 50,
+            "title": "Department Ids",
+            "type": "array"
           },
           "enabled": {
             "title": "Enabled",
@@ -9094,17 +9159,14 @@
             "title": "Idempotency Key",
             "type": "string"
           },
-          "pmo_department_id": {
-            "anyOf": [
-              {
-                "exclusiveMinimum": 0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pmo Department Id"
+          "person_ids": {
+            "items": {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 50,
+            "title": "Person Ids",
+            "type": "array"
           },
           "version": {
             "minimum": 0,
@@ -9115,7 +9177,9 @@
         "required": [
           "version",
           "idempotency_key",
-          "enabled"
+          "enabled",
+          "person_ids",
+          "department_ids"
         ],
         "title": "GroupConfigurationInput",
         "type": "object"
@@ -9150,21 +9214,6 @@
             "title": "App Id",
             "type": "string"
           },
-          "ceo_label": {
-            "title": "Ceo Label",
-            "type": "string"
-          },
-          "ceo_person_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Ceo Person Id"
-          },
           "company_id": {
             "title": "Company Id",
             "type": "integer"
@@ -9172,6 +9221,20 @@
           "company_name": {
             "title": "Company Name",
             "type": "string"
+          },
+          "department_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Department Ids",
+            "type": "array"
+          },
+          "departments": {
+            "items": {
+              "$ref": "#/components/schemas/GroupOption"
+            },
+            "title": "Departments",
+            "type": "array"
           },
           "enabled": {
             "title": "Enabled",
@@ -9181,20 +9244,19 @@
             "title": "Execution Enabled",
             "type": "boolean"
           },
-          "pmo_department_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pmo Department Id"
+          "people": {
+            "items": {
+              "$ref": "#/components/schemas/GroupOption"
+            },
+            "title": "People",
+            "type": "array"
           },
-          "pmo_department_label": {
-            "title": "Pmo Department Label",
-            "type": "string"
+          "person_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Person Ids",
+            "type": "array"
           },
           "sync_config_id": {
             "title": "Sync Config Id",
@@ -9217,10 +9279,10 @@
           "tenant_name",
           "enabled",
           "version",
-          "ceo_person_id",
-          "ceo_label",
-          "pmo_department_id",
-          "pmo_department_label",
+          "person_ids",
+          "department_ids",
+          "people",
+          "departments",
           "execution_enabled"
         ],
         "title": "GroupConfigurationOut",
@@ -28523,6 +28585,92 @@
           }
         ],
         "summary": "Delete Customer",
+        "tags": [
+          "annotation-projects"
+        ]
+      },
+      "get": {
+        "operationId": "modules_annotation_api_customer_detail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "customer_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Customer Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Customer Detail",
         "tags": [
           "annotation-projects"
         ]

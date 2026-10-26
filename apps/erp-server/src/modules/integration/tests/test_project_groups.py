@@ -65,8 +65,8 @@ def group_fixture(review_fixture, settings, monkeypatch):
             "version": 0,
             "idempotency_key": "initial",
             "enabled": True,
-            "ceo_person_id": f.reviewer_person.pk,
-            "pmo_department_id": department.pk,
+            "person_ids": [f.reviewer_person.pk],
+            "department_ids": [department.pk],
         },
     )
     calls, name, members = [], [], []
@@ -405,8 +405,8 @@ def test_config_changes_after_submission_do_not_replace_frozen_audience(group_fi
             "version": 1,
             "idempotency_key": "change",
             "enabled": True,
-            "ceo_person_id": f.person.pk,
-            "pmo_department_id": f.person.organization_id,
+            "person_ids": [f.person.pk],
+            "department_ids": [f.person.organization_id],
         },
     )
     EmploymentAssignment.objects.filter(person=f.staff).update(organization=f.person.organization)
@@ -541,8 +541,8 @@ def test_config_authorization_idempotency_version_and_no_review_escalation(group
         "version": 1,
         "idempotency_key": "edit",
         "enabled": False,
-        "ceo_person_id": f.reviewer_person.pk,
-        "pmo_department_id": f.department.pk,
+        "person_ids": [f.reviewer_person.pk],
+        "department_ids": [f.department.pk],
     }
     result = services.update_project_group_configuration(f.creator, f.sync.pk, data)
     assert services.update_project_group_configuration(f.creator, f.sync.pk, data) == result
@@ -663,7 +663,13 @@ def test_configuration_http_scope_replay_options_and_revocation(group_fixture):
     assert options.status_code == 200
     assert options.json()["people"] == [{"id": f.staff.pk, "label": "PMO staff · staff-no-login"}]
     assert all(set(row) == {"id", "label"} for row in options.json()["departments"])
-    payload = {"version": 1, "idempotency_key": "http", "enabled": False}
+    payload = {
+        "version": 1,
+        "idempotency_key": "http",
+        "enabled": False,
+        "person_ids": [],
+        "department_ids": [],
+    }
     first = client.put(f"{base}/{f.sync.pk}", payload, content_type="application/json")
     assert first.status_code == 200, first.content
     assert (
@@ -807,3 +813,153 @@ def test_new_configuration_permission_is_all_only_manual_and_never_auto_granted(
     coverage = converter_coverage()
     assert code in coverage["manual_only_operations"]
     assert code not in coverage["implemented_operations"]
+
+
+def test_flexible_configuration_deduplicates_and_freezes_multiple_sources(group_fixture):
+    f = group_fixture
+    extra = Organization.objects.create(
+        organization_code="extra-group",
+        organization_name="交付部门",
+        company=f.company,
+        parent=f.company,
+    )
+    extra_staff = Person.objects.create(
+        employee_no="EXTRA",
+        name="交付成员",
+        company=f.company,
+        organization=extra,
+        employment_status="EMPLOYED",
+    )
+    EmploymentAssignment.objects.create(
+        person=extra_staff, company=f.company, organization=extra, effective_from="2026-01-01"
+    )
+    FeishuPersonMapping.objects.create(
+        app_id=f.sync.app_id,
+        tenant=f.sync.tenant,
+        person=extra_staff,
+        open_id=f"ou_{extra_staff.pk}",
+        employee_no_snapshot=extra_staff.employee_no,
+    )
+    f.member_statuses[f"ou_{extra_staff.pk}"] = {"is_frozen": False, "is_resigned": False}
+    data = {
+        "version": 1,
+        "idempotency_key": "multi",
+        "enabled": True,
+        "person_ids": [f.reviewer_person.pk, f.staff.pk, f.staff.pk],
+        "department_ids": [f.department.pk, extra.pk, extra.pk],
+    }
+    result = services.update_project_group_configuration(f.reviewer, f.sync.pk, data)
+    assert result["person_ids"] == sorted({f.reviewer_person.pk, f.staff.pk})
+    assert result["department_ids"] == sorted({f.department.pk, extra.pk})
+    row = approved_request(f)
+    original = row.snapshot
+    assert original["audience"]["department_ids"] == result["department_ids"]
+    assert extra_staff.pk in {m["person_id"] for m in original["audience"]["members"]}
+    assert len(original["audience"]["members"]) == len(
+        {m["person_id"] for m in original["audience"]["members"]}
+    )
+    services.update_project_group_configuration(
+        f.reviewer,
+        f.sync.pk,
+        {**data, "version": 2, "idempotency_key": "clear", "person_ids": [], "department_ids": []},
+    )
+    row.refresh_from_db()
+    assert row.snapshot == original
+    assert services.execute_project_group_creation(row.pk) == "SUCCEEDED"
+
+
+@pytest.mark.parametrize("person_only", [True, False])
+def test_optional_extra_sources_can_be_used_independently(group_fixture, person_only):
+    f = group_fixture
+    people = [f.reviewer_person.pk] if person_only else []
+    departments = [] if person_only else [f.department.pk]
+    data = {
+        "version": 1,
+        "idempotency_key": "independent",
+        "enabled": True,
+        "person_ids": people,
+        "department_ids": departments,
+    }
+    services.update_project_group_configuration(f.reviewer, f.sync.pk, data)
+    row = approved_request(f)
+    ids = {m["person_id"] for m in row.snapshot["audience"]["members"]}
+    assert (f.reviewer_person.pk in ids) == person_only
+    assert (f.staff.pk in ids) != person_only
+
+
+def test_extra_sources_can_be_empty_and_invalid_selection_is_atomic(group_fixture):
+    from ninja.errors import HttpError
+
+    f = group_fixture
+    data = {
+        "version": 1,
+        "idempotency_key": "empty",
+        "enabled": True,
+        "person_ids": [],
+        "department_ids": [],
+    }
+    result = services.update_project_group_configuration(f.reviewer, f.sync.pk, data)
+    assert result["person_ids"] == result["department_ids"] == []
+    for changes in ({"person_ids": [99999999]}, {"department_ids": [99999999]}):
+        with pytest.raises(HttpError):
+            services.update_project_group_configuration(
+                f.reviewer,
+                f.sync.pk,
+                {**data, "version": 2, "idempotency_key": "invalid", **changes},
+            )
+    assert services.project_group_configurations(f.reviewer)[0]["version"] == 2
+    row = approved_request(f)
+    assert {m["person_id"] for m in row.snapshot["audience"]["members"]} == {
+        f.person.pk,
+        f.pa_person.pk,
+    }
+
+
+@pytest.mark.parametrize("field", ["person_ids", "department_ids"])
+@pytest.mark.parametrize("values", [[0], [-1], [True], ["1"], list(range(1, 52))])
+def test_selection_contract_rejects_invalid_ids_and_unbounded_lists(field, values):
+    from pydantic import ValidationError
+
+    from modules.integration.dto.project_groups import GroupConfigurationInput
+
+    with pytest.raises(ValidationError):
+        GroupConfigurationInput.model_validate(
+            {
+                "version": 0,
+                "idempotency_key": "bad",
+                "enabled": False,
+                "person_ids": [],
+                "department_ids": [],
+                field: values,
+            }
+        )
+
+
+def test_selection_rejects_foreign_and_inactive_targets_without_changing_configuration(
+    group_fixture,
+):
+    from ninja.errors import HttpError
+
+    f = group_fixture
+    department = Organization.objects.create(
+        organization_code="other", organization_name="其他部门"
+    )
+    person = Person.objects.create(employee_no="FOREIGN", name="其他公司人员")
+    data = {
+        "version": 1,
+        "idempotency_key": "bad-target",
+        "enabled": True,
+        "person_ids": [],
+        "department_ids": [],
+    }
+    for changes in ({"person_ids": [person.pk]}, {"department_ids": [department.pk]}):
+        with pytest.raises(HttpError):
+            services.update_project_group_configuration(f.reviewer, f.sync.pk, {**data, **changes})
+    f.staff.status = "INACTIVE"
+    f.staff.save()
+    with pytest.raises(HttpError):
+        services.update_project_group_configuration(
+            f.reviewer, f.sync.pk, {**data, "person_ids": [f.staff.pk]}
+        )
+    result = services.project_group_configurations(f.reviewer)[0]
+    assert result["person_ids"] == [f.reviewer_person.pk] and result["version"] == 1

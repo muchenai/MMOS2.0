@@ -15,6 +15,8 @@ export function AppBreadcrumbs({ items, onNavigate }: {
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
       onNavigate(item.href!);
-    }}>{item.label}</a> : <strong aria-current={index === items.length - 1 ? "page" : undefined}>{item.label}</strong>,
+    }}>{item.label}</a> : index === items.length - 1
+      ? <strong aria-current="page">{item.label}</strong>
+      : <span>{item.label}</span>,
   }))} />;
 }

@@ -31,7 +31,7 @@ async function write(context: BrowserContext, path: string, data: unknown, metho
 async function config(context: BrowserContext): Promise<Configuration> { return (await (await context.request.get(`${groups}/configurations`)).json())[0]; }
 async function configure(context: BrowserContext, ceo = fixture.ceo_person_id) {
   const current = await config(context);
-  return write(context, `${groups}/configurations/${fixture.sync_config_id}`, { version: current.version, idempotency_key: randomUUID(), enabled: true, ceo_person_id: ceo, pmo_department_id: fixture.pmo_department_id }, 'PUT');
+  return write(context, `${groups}/configurations/${fixture.sync_config_id}`, { version: current.version, idempotency_key: randomUUID(), enabled: true, person_ids: [ceo], department_ids: [fixture.pmo_department_id] }, 'PUT');
 }
 async function showResult(page: Page, projectId: number, state: string) {
   const results: string[] = [];

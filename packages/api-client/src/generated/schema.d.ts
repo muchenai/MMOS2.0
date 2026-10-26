@@ -748,7 +748,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Customer Detail */
+        get: operations["modules_annotation_api_customer_detail"];
         put?: never;
         post?: never;
         /** Delete Customer */
@@ -6409,8 +6410,12 @@ export interface components {
         CustomerCreate: {
             /** Customer Code */
             customer_code?: string | null;
+            /** Customer Full Name */
+            customer_full_name?: string;
             /** Customer Name */
             customer_name: string;
+            /** Payment Terms Days */
+            payment_terms_days?: number | null;
             /** Project Prefix */
             project_prefix?: string | null;
             /**
@@ -6424,6 +6429,8 @@ export interface components {
              * @enum {string}
              */
             status: "ACTIVE" | "INACTIVE";
+            /** Taxpayer Id */
+            taxpayer_id?: string;
         };
         /** CustomerDeleteOut */
         CustomerDeleteOut: {
@@ -6434,8 +6441,12 @@ export interface components {
         };
         /** CustomerInput */
         CustomerInput: {
+            /** Customer Full Name */
+            customer_full_name?: string;
             /** Customer Name */
             customer_name: string;
+            /** Payment Terms Days */
+            payment_terms_days?: number | null;
             /** Requires Quotation Signing */
             requires_quotation_signing?: boolean | null;
             /**
@@ -6444,15 +6455,21 @@ export interface components {
              * @enum {string}
              */
             status: "ACTIVE" | "INACTIVE";
+            /** Taxpayer Id */
+            taxpayer_id?: string;
         };
         /** CustomerOut */
         CustomerOut: {
             /** Customer Code */
             customer_code: string;
+            /** Customer Full Name */
+            customer_full_name: string;
             /** Customer Id */
             customer_id: number;
             /** Customer Name */
             customer_name: string;
+            /** Payment Terms Days */
+            payment_terms_days: number | null;
             /** Project Prefix */
             project_prefix: string | null;
             /**
@@ -6462,6 +6479,8 @@ export interface components {
             requires_quotation_signing: boolean;
             /** Status */
             status: string;
+            /** Taxpayer Id */
+            taxpayer_id: string;
         };
         /** CustomerPage */
         CustomerPage: {
@@ -6864,14 +6883,14 @@ export interface components {
         };
         /** GroupConfigurationInput */
         GroupConfigurationInput: {
-            /** Ceo Person Id */
-            ceo_person_id?: number | null;
+            /** Department Ids */
+            department_ids: number[];
             /** Enabled */
             enabled: boolean;
             /** Idempotency Key */
             idempotency_key: string;
-            /** Pmo Department Id */
-            pmo_department_id?: number | null;
+            /** Person Ids */
+            person_ids: number[];
             /** Version */
             version: number;
         };
@@ -6886,22 +6905,22 @@ export interface components {
         GroupConfigurationOut: {
             /** App Id */
             app_id: string;
-            /** Ceo Label */
-            ceo_label: string;
-            /** Ceo Person Id */
-            ceo_person_id: number | null;
             /** Company Id */
             company_id: number;
             /** Company Name */
             company_name: string;
+            /** Department Ids */
+            department_ids: number[];
+            /** Departments */
+            departments: components["schemas"]["GroupOption"][];
             /** Enabled */
             enabled: boolean;
             /** Execution Enabled */
             execution_enabled: boolean;
-            /** Pmo Department Id */
-            pmo_department_id: number | null;
-            /** Pmo Department Label */
-            pmo_department_label: string;
+            /** People */
+            people: components["schemas"]["GroupOption"][];
+            /** Person Ids */
+            person_ids: number[];
             /** Sync Config Id */
             sync_config_id: number;
             /** Tenant Name */
@@ -15273,6 +15292,73 @@ export interface operations {
                 "application/json": components["schemas"]["CustomerCreate"];
             };
         };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_api_customer_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customer_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description OK */
             200: {

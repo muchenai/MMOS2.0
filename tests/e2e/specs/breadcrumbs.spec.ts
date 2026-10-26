@@ -1,5 +1,31 @@
 import { expect, test } from "@playwright/test";
 
+test("finance grouping stays normal weight while only the customer current page is emphasized", async ({ page }, testInfo) => {
+  await page.route("**/api/v1/**", async route => {
+    const path = new URL(route.request().url()).pathname;
+    const json = path.endsWith("/iam/session")
+      ? { authenticated: true, configured: true, sso_enabled: true, user: { id: 1, display_name: "合成管理员", employee_no: "E001", permissions: [] } }
+      : path.endsWith("/capabilities") ? { permissions_mode: "LEGACY", operations: {}, can_view_projects: false, manage_customers: true }
+      : path.endsWith("/customers/7") ? { customer_id: 7, customer_code: "KH7", customer_name: "合成客户", customer_full_name: "", taxpayer_id: "", payment_terms_days: null, status: "ACTIVE", project_prefix: "C7" }
+      : { count: 0, items: [] };
+    await route.fulfill({ json });
+  });
+  await page.goto("/finance/customers/7");
+  const crumbs = page.getByRole("navigation", { name: "当前位置" });
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(crumbs.locator("strong")).toHaveText(["客户详情"]);
+    await expect(crumbs.getByText("财务", { exact: true })).toHaveCSS("font-weight", "400");
+    await expect(crumbs.locator('[aria-current="page"]')).toHaveCSS("font-weight", "600");
+    await crumbs.locator('[aria-current="page"]').scrollIntoViewIfNeeded();
+    await page.locator(".erp-topbar").screenshot({ path: testInfo.outputPath(`customer-breadcrumb-${width}.png`) });
+  }
+  await crumbs.getByRole("link", { name: "客户管理", exact: true }).click();
+  await expect(page).toHaveURL(/\/finance\/customers$/);
+  await expect(crumbs.locator("strong")).toHaveText(["客户管理"]);
+  await expect(crumbs.getByText("财务", { exact: true })).toHaveCSS("font-weight", "400");
+});
+
 test("breadcrumbs return through real parent routes after deep links, refresh and browser history", async ({ page }, testInfo) => {
   const project = { project_id: 12, project_code: "P-12", project_name: "客服评测项目", status: "QUOTING", customer_name: "客户甲", pm_name: "测试 PM", parent: null };
   await page.route("**/api/v1/**", async (route) => {

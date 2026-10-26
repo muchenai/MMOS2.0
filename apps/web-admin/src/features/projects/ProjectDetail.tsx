@@ -89,7 +89,7 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
     <section className="pd-hero" aria-label="项目摘要">
       <div className="pd-hero-identity">
         <div className="pd-kicker">项目编号：<CodeValue value={project.project_code} /></div>
-        <div className="pd-title-row"><h1 id="page-title" tabIndex={-1}>{project.project_name}</h1><EnumTag domain="project" value={project.status} />{activeSection === "overview" && <ProjectCompactStages project={project} navigate={navigate} onDenied={state.deny} />}</div>
+        <div className="pd-title-row"><div className="pd-title-identity"><h1 id="page-title" tabIndex={-1}>{project.project_name}</h1><EnumTag domain="project" value={project.status} /></div>{activeSection === "overview" && <ProjectCompactStages project={project} navigate={navigate} onDenied={state.deny} />}</div>
       </div>
       <div className="pd-hero-head"><div><div className="pd-customer"><strong>{project.customer_name}</strong><EnumTag domain="businessType" value={project.business_type} /><EnumTag domain="security" value={project.confidentiality_level} /></div>{project.parent && <p>主项目：{`${project.parent.project_code} · ${project.parent.project_name}`}</p>}</div></div>
       <dl className="pd-stats"><div><dt>PM</dt><dd>{project.pm_name || "未填写"}</dd></div><div><dt>开始日期</dt><dd>{project.started_on || "未填写"}</dd></div><div><dt>风险等级</dt><dd>{projectRisk(project.risk_level)}</dd></div><div><dt>人效</dt><dd className="pd-unavailable">暂未接入</dd></div></dl>

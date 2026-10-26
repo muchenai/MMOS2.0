@@ -28,6 +28,7 @@ it("maps legacy customer links to finance", () => {
   expect(normalizePath("/customers")).toBe("/finance/customers");
   expect(normalizePath("/customers/")).toBe("/finance/customers");
   expect(activeNavigationKey("/finance/customers")).toBe("/finance/customers");
+  expect(activeNavigationKey("/finance/customers/7")).toBe("/finance/customers");
 });
 
 it.each(['/hr-approvals/onboarding', '/hr-approvals/probation', '/hr-approvals/transfer', '/hr-approvals/resignation'])('selects the independent HR approval menu entry for %s', path => {
