@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { legacyCapabilities, requirementFixture } from "../../../apps/web-admin/src/test/fixtures";
+import { legacyCapabilities, projectFixture, requirementFixture } from "../../../apps/web-admin/src/test/fixtures";
 import { nexerpPreviewResponses } from "../fixtures/nexerp-preview";
 
 test.beforeEach(async ({ page }) => {
@@ -26,6 +26,63 @@ test.beforeEach(async ({ page }) => {
     await route.fulfill({ json });
   });
 });
+
+test("project fixed columns cannot cover any part of the shared header", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.route("**/api/v1/annotation-projects/projects?*", route => route.fulfill({ json: {
+    count: 20,
+    items: Array.from({ length: 20 }, (_, index) => ({ ...projectFixture,
+      project_id: index + 1, project_code: `HEADER-${index + 1}`, project_name: `固定列验证 ${index + 1}`,
+    })),
+  } }));
+  await page.goto("/projects");
+  await expect(page.getByText("固定列验证 20", { exact: true })).toBeAttached();
+  await page.evaluate(() => window.scrollTo({ top: 500, behavior: "instant" }));
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(500);
+  const header = page.locator(".erp-topbar");
+  const uncovered = await header.evaluate(element => {
+    const box = element.getBoundingClientRect();
+    return [20, 100, 220, 350, box.width / 2, box.width - 30].map(offset => {
+      const hit = document.elementFromPoint(box.left + offset, box.top + box.height / 2);
+      return { offset, coveredBy: hit?.tagName, clear: element.contains(hit) };
+    });
+  });
+  expect(uncovered.filter(point => !point.clear)).toEqual([]);
+});
+
+for (const [path, endpoint] of [
+  ["/applications", "applications/candidates"],
+  ["/quotations", "quotations"],
+  ["/trials", "trials"],
+  ["/output-attendance", "output-workspace"],
+] as const) {
+  test(`scrolling table stays below navigation on ${path}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.route("**/api/v1/**", async route => {
+      const url = new URL(route.request().url());
+      if (route.request().method() !== "GET" || !Object.hasOwn(nexerpPreviewResponses, url.pathname)) return route.fallback();
+      const response = nexerpPreviewResponses[url.pathname];
+      if (url.pathname === `/api/v1/annotation-projects/${endpoint}`) {
+        const data = response as { items: Record<string, unknown>[] };
+        return route.fulfill({ json: { ...data, count: 20, items: Array.from({ length: 20 }, (_, index) => ({
+          ...data.items[0], id: index + 1, project_id: index + 1, trial_id: index + 1,
+          row_key: `header-${index}`, project_name: `导航层级验证 ${index + 1}`,
+        })) } });
+      }
+      return route.fulfill({ json: response });
+    });
+    await page.goto(path);
+    await expect(page.getByText("导航层级验证 20", { exact: true })).toBeAttached();
+    await page.evaluate(() => window.scrollTo({ top: 500, behavior: "instant" }));
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(400);
+    expect(await page.locator(".erp-topbar").evaluate(element => {
+      const box = element.getBoundingClientRect();
+      // Probe both fixed edges as well as the breadcrumb area, not only the center.
+      return [20, 100, 220, 350, box.width / 2, box.width - 30].every(offset =>
+        element.contains(document.elementFromPoint(box.left + offset, box.top + box.height / 2)));
+    })).toBe(true);
+  });
+}
 
 for (const reducedMotion of ["no-preference", "reduce"] as const) for (const scenario of [
   { name: "desktop", width: 1440, height: 900, collapsed: false },
