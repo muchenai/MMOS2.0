@@ -1,7 +1,7 @@
 """Domain-owned work is completed by saved business evidence, never by viewing."""
 
 from django.core.exceptions import PermissionDenied
-from django.db.models import Q
+from django.db.models import OuterRef, Q, Subquery
 from django.utils import timezone
 
 from modules.iam.services import active_person_id
@@ -47,7 +47,12 @@ def project_work_items(actor, *, offset=0, limit=20):
     from ..models import AcceptanceGroupHandoff
     from .acceptance_groups import scoped_group_rows
 
-    group_kinds = ["ACCEPTANCE_GROUP_FINANCE", "ACCEPTANCE_GROUP_EXCEPTION"]
+    # Finance-only to-dos never leak into the PM/PMO projection below.
+    group_kinds = [
+        "ACCEPTANCE_GROUP_FINANCE",
+        "ACCEPTANCE_GROUP_EXCEPTION",
+        "ACCEPTANCE_BILLING_FINANCE",
+    ]
     allowed = allowed & ~Q(kind__in=group_kinds)
     try:
         finance_groups = scoped_group_rows(actor, finance=True)
@@ -57,6 +62,12 @@ def project_work_items(actor, *, offset=0, limit=20):
             ),
             audience="FINANCE",
         )
+    except PermissionDenied:
+        pass
+    try:
+        from .billing_finance_scope import single_billing_work_rows
+
+        allowed |= Q(pk__in=single_billing_work_rows(actor), audience="FINANCE")
     except PermissionDenied:
         pass
     try:
@@ -73,28 +84,58 @@ def project_work_items(actor, *, offset=0, limit=20):
         ProjectWorkItem.objects.filter(project__in=projects)
         .filter(allowed)
         .select_related("project")
+        .annotate(
+            handoff_error=Subquery(
+                AcceptanceGroupHandoff.objects.filter(exception_work_item_id=OuterRef("pk")).values(
+                    "error_code"
+                )[:1]
+            )
+        )
     )
     rows = rows.order_by("-status", "-id")
     return {
         "count": rows.count(),
-        "items": [
-            {
-                "id": row.pk,
-                "project_id": row.project_id,
-                "project_name": row.project.project_name,
-                "kind": row.kind,
-                "title": row.title,
-                "status": row.status,
-                "created_at": row.created_at,
-                "completed_at": row.completed_at,
-                "target_url": f"/finance-groups/{row.evidence['approval_group_id']}"
-                if row.kind == "ACCEPTANCE_GROUP_FINANCE"
-                else f"/acceptance-groups/{row.evidence['approval_group_id']}"
-                if row.kind == "ACCEPTANCE_GROUP_EXCEPTION"
-                else f"/trials/{row.project_id}"
-                if row.kind == "TRIAL_REVIEW"
-                else f"/projects/{row.project_id}",
-            }
-            for row in rows[offset : offset + limit]
-        ],
+        "items": [_work_item_out(row) for row in rows[offset : offset + limit]],
     }
+
+
+INVOICE_WORK_KINDS = {"ACCEPTANCE_GROUP_FINANCE", "ACCEPTANCE_BILLING_FINANCE"}
+
+
+def _work_item_out(row):
+    """Invoice to-dos carry every field finance must see inline, not behind a drawer."""
+    evidence = row.evidence or {}
+    output = {
+        "id": row.pk,
+        "project_id": row.project_id,
+        "project_name": row.project.project_name,
+        "kind": row.kind,
+        "title": row.title,
+        "status": row.status,
+        "created_at": row.created_at,
+        "completed_at": row.completed_at,
+        "audience": row.audience,
+        "target_url": _target_url(row),
+        "error_code": (row.handoff_error or "") if row.kind == "ACCEPTANCE_GROUP_EXCEPTION" else "",
+    }
+    if row.kind in INVOICE_WORK_KINDS:
+        output["acceptance_task"] = True
+        output["customer_id"] = evidence.get("customer_id")
+        output["total_amount"] = evidence.get("total_amount")
+        output["member_count"] = evidence.get("member_count", 0)
+        output["members"] = evidence.get("members", [])
+    else:
+        output["acceptance_task"] = False
+    return output
+
+
+def _target_url(row):
+    if row.kind == "ACCEPTANCE_GROUP_FINANCE":
+        return f"/finance-groups/{row.evidence['approval_group_id']}"
+    if row.kind == "ACCEPTANCE_GROUP_EXCEPTION":
+        return f"/acceptance-groups/{row.evidence['approval_group_id']}"
+    if row.kind == "ACCEPTANCE_BILLING_FINANCE":
+        return "/billing-requests"
+    if row.kind == "TRIAL_REVIEW":
+        return f"/trials/{row.project_id}"
+    return f"/projects/{row.project_id}"

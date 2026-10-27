@@ -30,7 +30,7 @@ test("historical import preserves source identity and real PM ownership without 
       expect(saved.status(), await saved.text()).toBe(200);
     }
     expect((await (await pm.request.get(`${base}historical-project-import/capabilities`)).json()).allowed).toBe(false);
-    const customerResponse = await write(admin, `${base}customers`, { customer_name: "合成历史导入客户" });
+    const customerResponse = await write(admin, `${base}customers`, { customer_name: "合成历史导入客户", customer_full_name: "合成历史导入客户有限公司", taxpayer_id: "SYNTHETIC-HISTORICAL" });
     expect(customerResponse.status()).toBe(200);
     const customer = await customerResponse.json();
     const row = { row_key: "history-e2e-1", project_code: "HIST-E2E-001", project_name: "合成历史出勤项目", pm_id: null, source_url: "https://example.com/source", source_label: "合成出勤来源（不含工资）", hold_reason: "", selected: true };

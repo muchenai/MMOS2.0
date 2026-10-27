@@ -33,6 +33,24 @@ class ProjectStartupOut(Schema):
     can_retry: bool = False
 
 
+class InvoiceWorkMemberOut(Schema):
+    billing_request_id: int
+    batch_id: int
+    project_code: str
+    project_name: str
+    acceptance_no: str
+    amount: str
+    current_target_amount: str
+    customer_name: str
+    customer_full_name: str = ""
+    taxpayer_id: str = ""
+    invoice_project_name: str = ""
+    tax_classification_code: str = ""
+    payment_terms_days: int | None = None
+    pm_name: str
+    status: str
+
+
 class ProjectWorkItemOut(Schema):
     id: int
     project_id: int
@@ -43,6 +61,13 @@ class ProjectWorkItemOut(Schema):
     created_at: datetime
     completed_at: datetime | None
     target_url: str
+    audience: str = "PM"
+    acceptance_task: bool = False
+    error_code: str = ""
+    customer_id: int | None = None
+    total_amount: str | None = None
+    member_count: int = 0
+    members: list[InvoiceWorkMemberOut] = []
 
 
 class ProjectWorkItemPage(Schema):

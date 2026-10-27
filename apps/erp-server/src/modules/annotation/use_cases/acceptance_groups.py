@@ -106,6 +106,15 @@ def group_out(actor, group, *, finance=False):
                 "amount": member.amount,
                 "source_event_id": member.source_event_id,
                 "current_target_amount": current if finance else None,
+                **{
+                    key: (getattr(request, key) if request else "") if finance else None
+                    for key in (
+                        "customer_full_name",
+                        "taxpayer_id",
+                        "invoice_project_name",
+                        "tax_classification_code",
+                    )
+                },
             }
         )
     finance_status = None

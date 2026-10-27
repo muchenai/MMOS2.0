@@ -3,7 +3,15 @@ import { Alert, Button, Space } from "antd";
 import { erpApi } from "../api/client";
 import { ApiError, result } from "../../features/projects/api";
 
-type Purpose = "PROFIT" | "EVIDENCE" | "ACCEPTANCE" | "SIGNING";
+type Purpose = "PROFIT" | "EVIDENCE" | "ACCEPTANCE" | "SIGNING" | "INVOICE";
+
+const INVOICE_ACCEPT = ".pdf,.png,.jpg,.jpeg,.webp";
+
+function acceptFor(purpose: Purpose) {
+  if (purpose === "EVIDENCE") return ".png,.jpg,.jpeg,.webp";
+  if (purpose === "INVOICE") return INVOICE_ACCEPT;
+  return ".png,.jpg,.jpeg,.webp,.pdf,.xlsx,.docx";
+}
 
 export function ControlledFileUpload({ projectId, purpose, value, originalName, onChange, disabled = false, onPendingChange, onDenied }: {
   projectId: number;
@@ -29,6 +37,7 @@ export function ControlledFileUpload({ projectId, purpose, value, originalName, 
     if (pending) return;
     if (purpose === "EVIDENCE" && file.size > 2 * 1024 * 1024) { setError("验收依据截图不能超过 2MB"); return; }
     if (purpose === "EVIDENCE" && !/\.(png|jpe?g|webp)$/i.test(file.name)) { setError("验收依据截图仅支持 PNG、JPG、WEBP"); return; }
+    if (purpose === "INVOICE" && !/\.(pdf|png|jpe?g|webp)$/i.test(file.name)) { setError("发票文件仅支持 PDF、PNG、JPG、WEBP"); return; }
     setPending(true); onPendingChange?.(true); setError("");
     const payload = new FormData();
     payload.append("file", file);
@@ -49,8 +58,8 @@ export function ControlledFileUpload({ projectId, purpose, value, originalName, 
     } finally { if (active.current) { setPending(false); onPendingChange?.(false); } }
   };
   return <Space orientation="vertical" size="small">
-    <Button size="small" disabled={disabled || pending} onClick={() => input.current?.click()}>{purpose === "EVIDENCE" ? "上传截图" : "上传文件"}</Button>
-    <input ref={input} aria-label="上传受控文件" type="file" hidden style={{ display: "none" }} disabled={disabled || pending} accept={purpose === "EVIDENCE" ? ".png,.jpg,.jpeg,.webp" : ".png,.jpg,.jpeg,.webp,.pdf,.xlsx,.docx"} onChange={(event) => { const file = event.target.files?.[0]; if (file) void upload(file); event.target.value = ""; }} />
+    <Button size="small" disabled={disabled || pending} onClick={() => input.current?.click()}>{purpose === "EVIDENCE" ? "上传截图" : purpose === "INVOICE" ? "上传发票" : "上传文件"}</Button>
+    <input ref={input} aria-label="上传受控文件" type="file" hidden style={{ display: "none" }} disabled={disabled || pending} accept={acceptFor(purpose)} onChange={(event) => { const file = event.target.files?.[0]; if (file) void upload(file); event.target.value = ""; }} />
     {pending && <span role="status">正在上传文件…</span>}
     {value != null && <Space wrap><a style={{ overflowWrap: "anywhere" }} href={`/api/v1/integrations/files/${value}/download`} target="_blank" rel="noreferrer">{filename || `已关联附件 #${value}`}</a><Button size="small" disabled={disabled || pending} onClick={() => onChange(null)}>移除</Button></Space>}
     {error && <Alert showIcon type="error" title={error} />}

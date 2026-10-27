@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+from datetime import timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
@@ -177,6 +178,18 @@ def _invoice_out(actor, row, *, authorization=None, lines=None, paid=None):
         "group_id": row.group_id,
         "invoice_no": row.invoice_no,
         "issued_on": row.issued_on,
+        "invoice_file_id": row.invoice_file_id,
+        "invoice_file_name": row.invoice_file.original_name if row.invoice_file_id else "",
+        "invoice_type": row.invoice_type,
+        "invoice_serial_number": row.invoice_serial_number,
+        "quantity": str(row.quantity) if row.quantity is not None else None,
+        "unit_price": str(row.unit_price) if row.unit_price is not None else None,
+        "unit_price_source": row.unit_price_source,
+        "is_tax_inclusive": row.is_tax_inclusive if row.is_tax_inclusive_verified else None,
+        "tax_rate": str(row.tax_rate) if row.tax_rate is not None else None,
+        "net_amount": str(row.net_amount) if row.net_amount is not None else None,
+        "tax_amount": str(row.tax_amount) if row.tax_amount is not None else None,
+        "confirmed_at": row.confirmed_at,
         "can_reverse": row.status == "ISSUED"
         and not paid
         and (
@@ -196,6 +209,10 @@ def _invoice_out(actor, row, *, authorization=None, lines=None, paid=None):
                 "amount": str(line.amount),
                 "due_date": line.receivable.due_date,
                 "receivable_id": line.receivable.pk,
+                "customer_full_name": line.customer_full_name,
+                "taxpayer_id": line.taxpayer_id,
+                "invoice_project_name": line.invoice_project_name,
+                "tax_classification_code": line.tax_classification_code,
             }
             for line in lines
         ],
@@ -257,7 +274,7 @@ def _receipt_out(actor, row, *, authorization=None, lines=None, unallocated=None
 def _receivable_out(row):
     received = row.paid_amount if hasattr(row, "paid_amount") else _received(row)
     outstanding = row.amount - received
-    overdue = outstanding if row.due_date < timezone.localdate() else ZERO
+    overdue = outstanding if row.due_date and row.due_date < timezone.localdate() else ZERO
     return {
         "id": row.pk,
         "project_id": row.project_id,
@@ -483,12 +500,16 @@ def settlement_create_invoice(actor, data):
 
     actor = _actor(actor)
     data = validated(SettlementInvoiceCreate, data)
+    data["invoice_no"] = data["invoice_no"].strip()
+    if not data["invoice_no"] or not data["idempotency_key"].strip():
+        raise HttpError(422, "发票号码和请求标识不能为空")
     if data["issued_on"] > timezone.localdate():
         raise HttpError(422, "开票日期不能晚于今天")
     project = _project(actor, data["project_id"], "annotation.create_settlement_invoice")
     if project.flow_revision >= 7:
         raise HttpError(409, "新版项目请从财务验收组开票事项登记发票")
-    check_url(data["evidence_url"])
+    if data["evidence_url"]:
+        check_url(data["evidence_url"])
     replay = _replay(SettlementInvoice, actor, data)
     if replay:
         return _invoice_write_result(actor, replay)
@@ -499,32 +520,79 @@ def settlement_create_invoice(actor, data):
         raise HttpError(422, "发票分配合计必须等于票面金额")
     if SettlementInvoice.objects.filter(invoice_no=data["invoice_no"]).exists():
         raise HttpError(409, "发票号码已登记")
+    if project.customer.status != "ACTIVE":
+        raise HttpError(409, "客户已停用，不能再生成新的开票业务")
+    from modules.integration.services import validate_file_reference
+
+    file = validate_file_reference(
+        actor, data["invoice_file_id"], project_id=project.pk, purpose="INVOICE", write=True
+    )
+    if SettlementInvoice.objects.filter(invoice_file=file, status="ISSUED").exists():
+        raise HttpError(409, "该发票文件已关联有效发票，请核对")
+    from ..invoice_money import invoice_detail_values
+
+    try:
+        details = invoice_detail_values(data)
+        terms = project.customer.payment_terms_days
+        due_date = data["issued_on"] + timedelta(days=terms) if terms is not None else None
+    except (ValueError, OverflowError) as exc:
+        raise HttpError(422, f"开票资料无效：{exc}") from None
+    locked_batches = {}
+    buyer_snapshots = {}
     for line in sorted(lines, key=lambda item: item["batch_id"]):
         batch = get_object_or_404(
             AcceptanceBatch.objects.select_for_update(), pk=line["batch_id"], project=project
         )
         allocated = _sum(InvoiceAllocation.objects.filter(batch=batch, invoice__status="ISSUED"))
-        if batch.status == "VOIDED" or allocated + line["amount"] > batch.amount:
-            raise HttpError(409, "批次已作废或开票累计超过批次金额")
+        request = getattr(batch, "billing_request", None)
+        target = (
+            request.current_target_amount
+            if request is not None and request.current_target_amount is not None
+            else batch.amount
+        )
+        if batch.status != "ACCEPTED" or allocated or line["amount"] != target:
+            raise HttpError(409, "验收未生效、已有发票或开票金额不等于当前应开票金额")
+        locked_batches[batch.pk] = batch
+        buyer = request if request is not None else project.customer
+        snapshot = {
+            key: getattr(buyer, key).strip()
+            for key in (
+                "customer_full_name",
+                "taxpayer_id",
+                "invoice_project_name",
+                "tax_classification_code",
+            )
+        }
+        if not snapshot["customer_full_name"] or not snapshot["taxpayer_id"]:
+            raise HttpError(422, "请补录客户购买方名称和税号后确认开票")
+        buyer_snapshots[batch.pk] = snapshot
     row = SettlementInvoice.objects.create(
         project=project,
         actor=actor,
         request_hash=_hash(data),
+        invoice_file=file,
+        confirmed_by=actor,
+        confirmed_at=timezone.now(),
+        **details,
         **{
             key: data[key]
             for key in ("invoice_no", "issued_on", "amount", "evidence_url", "idempotency_key")
         },
     )
     for line in lines:
+        batch = locked_batches[line["batch_id"]]
         allocation = InvoiceAllocation.objects.create(
-            invoice=row, batch_id=line["batch_id"], amount=line["amount"]
+            invoice=row,
+            batch=batch,
+            amount=line["amount"],
+            **buyer_snapshots[batch.pk],
         )
         SettlementReceivable.objects.create(
             project=project,
             batch_id=line["batch_id"],
             invoice_allocation=allocation,
             amount=line["amount"],
-            due_date=line["due_date"],
+            due_date=due_date,
         )
         from .acceptance_billing import sync_billing_completion
 
@@ -729,7 +797,7 @@ def settlement_batch_totals(project):
         totals["invoiced_amount"] += row.amount
         totals["received_amount"] += received
         totals["outstanding_amount"] += outstanding
-        if row.due_date < timezone.localdate():
+        if row.due_date and row.due_date < timezone.localdate():
             totals["overdue_amount"] += outstanding
     return result
 

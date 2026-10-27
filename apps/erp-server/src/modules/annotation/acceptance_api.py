@@ -106,7 +106,13 @@ class BillingRequestOut(Schema):
     id: int
     batch_id: int
     project_id: int
+    customer_id: int
     customer_name: str
+    customer_full_name: str = ""
+    taxpayer_id: str = ""
+    invoice_project_name: str = ""
+    tax_classification_code: str = ""
+    payment_terms_days: int | None = None
     pm_name: str
     project_code: str
     project_name: str

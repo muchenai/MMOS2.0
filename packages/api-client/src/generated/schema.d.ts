@@ -826,6 +826,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/customers/summary-fields": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Customer Summary Fields
+         * @description PM/PMO read-only projection limited to code, name and full name.
+         */
+        get: operations["modules_annotation_api_customer_summary_fields"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/customers/{customer_id}": {
         parameters: {
             query?: never;
@@ -4209,10 +4229,14 @@ export interface components {
             batch_id: number;
             /** Current Target Amount */
             current_target_amount?: string | null;
+            /** Customer Full Name */
+            customer_full_name?: string | null;
             /** Customer Name */
             customer_name: string;
             /** Evidence File Id */
             evidence_file_id: number | null;
+            /** Invoice Project Name */
+            invoice_project_name?: string | null;
             /** Is Final */
             is_final: boolean;
             /**
@@ -4248,6 +4272,10 @@ export interface components {
             remarks: string;
             /** Source Event Id */
             source_event_id: number;
+            /** Tax Classification Code */
+            tax_classification_code?: string | null;
+            /** Taxpayer Id */
+            taxpayer_id?: string | null;
         };
         /** AcceptanceGroupOut */
         AcceptanceGroupOut: {
@@ -6698,16 +6726,30 @@ export interface components {
             created_at: string;
             /** Current Target Amount */
             current_target_amount?: string | null;
+            /**
+             * Customer Full Name
+             * @default
+             */
+            customer_full_name: string;
+            /** Customer Id */
+            customer_id: number;
             /** Customer Name */
             customer_name: string;
             /** Evidence File Id */
             evidence_file_id: number | null;
             /** Id */
             id: number;
+            /**
+             * Invoice Project Name
+             * @default
+             */
+            invoice_project_name: string;
             /** Invoice Status */
             invoice_status: string;
             /** Is Final */
             is_final: boolean;
+            /** Payment Terms Days */
+            payment_terms_days?: number | null;
             /** Period End */
             period_end: string | null;
             /** Period Start */
@@ -6724,6 +6766,16 @@ export interface components {
             receipt_status: string;
             /** Status */
             status: string;
+            /**
+             * Tax Classification Code
+             * @default
+             */
+            tax_classification_code: string;
+            /**
+             * Taxpayer Id
+             * @default
+             */
+            taxpayer_id: string;
         };
         /** BillingRequestPage */
         BillingRequestPage: {
@@ -7017,12 +7069,16 @@ export interface components {
         };
         /** CustomerCreate */
         CustomerCreate: {
+            /** Contact Name */
+            contact_name?: string;
             /** Customer Code */
             customer_code?: string | null;
             /** Customer Full Name */
-            customer_full_name?: string;
+            customer_full_name: string;
             /** Customer Name */
             customer_name: string;
+            /** Invoice Project Name */
+            invoice_project_name?: string;
             /** Payment Terms Days */
             payment_terms_days?: number | null;
             /** Project Prefix */
@@ -7038,8 +7094,10 @@ export interface components {
              * @enum {string}
              */
             status: "ACTIVE" | "INACTIVE";
+            /** Tax Classification Code */
+            tax_classification_code?: string;
             /** Taxpayer Id */
-            taxpayer_id?: string;
+            taxpayer_id: string;
         };
         /** CustomerDeleteOut */
         CustomerDeleteOut: {
@@ -7050,10 +7108,14 @@ export interface components {
         };
         /** CustomerInput */
         CustomerInput: {
+            /** Contact Name */
+            contact_name?: string;
             /** Customer Full Name */
             customer_full_name?: string;
             /** Customer Name */
             customer_name: string;
+            /** Invoice Project Name */
+            invoice_project_name?: string;
             /** Payment Terms Days */
             payment_terms_days?: number | null;
             /** Requires Quotation Signing */
@@ -7064,11 +7126,25 @@ export interface components {
              * @enum {string}
              */
             status: "ACTIVE" | "INACTIVE";
+            /** Tax Classification Code */
+            tax_classification_code?: string;
             /** Taxpayer Id */
             taxpayer_id?: string;
+            /** Version */
+            version: number;
         };
         /** CustomerOut */
         CustomerOut: {
+            /**
+             * Contact Name
+             * @default
+             */
+            contact_name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
             /** Customer Code */
             customer_code: string;
             /** Customer Full Name */
@@ -7077,6 +7153,11 @@ export interface components {
             customer_id: number;
             /** Customer Name */
             customer_name: string;
+            /**
+             * Invoice Project Name
+             * @default
+             */
+            invoice_project_name: string;
             /** Payment Terms Days */
             payment_terms_days: number | null;
             /** Project Prefix */
@@ -7088,8 +7169,18 @@ export interface components {
             requires_quotation_signing: boolean;
             /** Status */
             status: string;
+            /**
+             * Tax Classification Code
+             * @default
+             */
+            tax_classification_code: string;
             /** Taxpayer Id */
             taxpayer_id: string;
+            /**
+             * Version
+             * @default 1
+             */
+            version: number;
         };
         /** CustomerPage */
         CustomerPage: {
@@ -7097,6 +7188,27 @@ export interface components {
             count: number;
             /** Items */
             items: components["schemas"]["CustomerOut"][];
+        };
+        /**
+         * CustomerSummaryOut
+         * @description The only customer fields a PM or PMO may read.
+         */
+        CustomerSummaryOut: {
+            /** Customer Code */
+            customer_code: string;
+            /** Customer Full Name */
+            customer_full_name: string;
+            /** Customer Id */
+            customer_id: number;
+            /** Customer Name */
+            customer_name: string;
+        };
+        /** CustomerSummaryPage */
+        CustomerSummaryPage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["CustomerSummaryOut"][];
         };
         /** DeliveryAction */
         DeliveryAction: {
@@ -7825,6 +7937,51 @@ export interface components {
             count: number;
             /** Items */
             items: components["schemas"]["InitiationApplicationOut"][];
+        };
+        /** InvoiceWorkMemberOut */
+        InvoiceWorkMemberOut: {
+            /** Acceptance No */
+            acceptance_no: string;
+            /** Amount */
+            amount: string;
+            /** Batch Id */
+            batch_id: number;
+            /** Billing Request Id */
+            billing_request_id: number;
+            /** Current Target Amount */
+            current_target_amount: string;
+            /**
+             * Customer Full Name
+             * @default
+             */
+            customer_full_name: string;
+            /** Customer Name */
+            customer_name: string;
+            /**
+             * Invoice Project Name
+             * @default
+             */
+            invoice_project_name: string;
+            /** Payment Terms Days */
+            payment_terms_days?: number | null;
+            /** Pm Name */
+            pm_name: string;
+            /** Project Code */
+            project_code: string;
+            /** Project Name */
+            project_name: string;
+            /** Status */
+            status: string;
+            /**
+             * Tax Classification Code
+             * @default
+             */
+            tax_classification_code: string;
+            /**
+             * Taxpayer Id
+             * @default
+             */
+            taxpayer_id: string;
         };
         /** ItemResolution */
         ItemResolution: {
@@ -9948,6 +10105,16 @@ export interface components {
         };
         /** ProjectWorkItemOut */
         ProjectWorkItemOut: {
+            /**
+             * Acceptance Task
+             * @default false
+             */
+            acceptance_task: boolean;
+            /**
+             * Audience
+             * @default PM
+             */
+            audience: string;
             /** Completed At */
             completed_at: string | null;
             /**
@@ -9955,10 +10122,27 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Customer Id */
+            customer_id?: number | null;
+            /**
+             * Error Code
+             * @default
+             */
+            error_code: string;
             /** Id */
             id: number;
             /** Kind */
             kind: string;
+            /**
+             * Member Count
+             * @default 0
+             */
+            member_count: number;
+            /**
+             * Members
+             * @default []
+             */
+            members: components["schemas"]["InvoiceWorkMemberOut"][];
             /** Project Id */
             project_id: number;
             /** Project Name */
@@ -9969,6 +10153,8 @@ export interface components {
             target_url: string;
             /** Title */
             title: string;
+            /** Total Amount */
+            total_amount?: string | null;
         };
         /** ProjectWorkItemPage */
         ProjectWorkItemPage: {
@@ -11890,22 +12076,62 @@ export interface components {
         /** SettlementGroupInvoiceCreate */
         SettlementGroupInvoiceCreate: {
             /** Allocations */
-            allocations: components["schemas"]["SettlementInvoiceLine"][];
+            allocations: components["schemas"]["SettlementGroupInvoiceLine"][];
             /** Amount */
             amount: number | string;
-            /** Evidence Url */
+            /**
+             * Evidence Url
+             * @default
+             */
             evidence_url: string;
             /** Group Id */
             group_id: number;
             /** Idempotency Key */
             idempotency_key: string;
+            /** Invoice File Id */
+            invoice_file_id: number;
             /** Invoice No */
             invoice_no: string;
+            /**
+             * Invoice Serial Number
+             * @default
+             */
+            invoice_serial_number: string;
+            /**
+             * Invoice Type
+             * @default
+             */
+            invoice_type: string;
+            /** Is Tax Inclusive */
+            is_tax_inclusive?: boolean | null;
             /**
              * Issued On
              * Format: date
              */
             issued_on: string;
+            /** Quantity */
+            quantity?: number | string | null;
+            /** Tax Rate */
+            tax_rate?: number | string | null;
+            /** Unit Price */
+            unit_price?: number | string | null;
+        };
+        /** SettlementGroupInvoiceLine */
+        SettlementGroupInvoiceLine: {
+            /** Amount */
+            amount: number | string;
+            /** Batch Id */
+            batch_id: number;
+            /** Customer Full Name */
+            customer_full_name?: string | null;
+            /** Due Date */
+            due_date?: string | null;
+            /** Invoice Project Name */
+            invoice_project_name?: string | null;
+            /** Tax Classification Code */
+            tax_classification_code?: string | null;
+            /** Taxpayer Id */
+            taxpayer_id?: string | null;
         };
         /** SettlementInvoiceCreate */
         SettlementInvoiceCreate: {
@@ -11913,12 +12139,29 @@ export interface components {
             allocations: components["schemas"]["SettlementInvoiceLine"][];
             /** Amount */
             amount: number | string;
-            /** Evidence Url */
+            /**
+             * Evidence Url
+             * @default
+             */
             evidence_url: string;
             /** Idempotency Key */
             idempotency_key: string;
+            /** Invoice File Id */
+            invoice_file_id: number;
             /** Invoice No */
             invoice_no: string;
+            /**
+             * Invoice Serial Number
+             * @default
+             */
+            invoice_serial_number: string;
+            /**
+             * Invoice Type
+             * @default
+             */
+            invoice_type: string;
+            /** Is Tax Inclusive */
+            is_tax_inclusive?: boolean | null;
             /**
              * Issued On
              * Format: date
@@ -11926,6 +12169,12 @@ export interface components {
             issued_on: string;
             /** Project Id */
             project_id: number;
+            /** Quantity */
+            quantity?: number | string | null;
+            /** Tax Rate */
+            tax_rate?: number | string | null;
+            /** Unit Price */
+            unit_price?: number | string | null;
         };
         /** SettlementInvoiceLine */
         SettlementInvoiceLine: {
@@ -11933,11 +12182,8 @@ export interface components {
             amount: number | string;
             /** Batch Id */
             batch_id: number;
-            /**
-             * Due Date
-             * Format: date
-             */
-            due_date: string;
+            /** Due Date */
+            due_date?: string | null;
         };
         /** SettlementInvoiceLineOut */
         SettlementInvoiceLineOut: {
@@ -11948,18 +12194,35 @@ export interface components {
             /** Batch Title */
             batch_title: string;
             /**
-             * Due Date
-             * Format: date
+             * Customer Full Name
+             * @default
              */
-            due_date: string;
+            customer_full_name: string;
+            /** Due Date */
+            due_date: string | null;
             /** Id */
             id: number;
+            /**
+             * Invoice Project Name
+             * @default
+             */
+            invoice_project_name: string;
             /** Project Id */
             project_id?: number | null;
             /** Project Name */
             project_name?: string | null;
             /** Receivable Id */
             receivable_id: number;
+            /**
+             * Tax Classification Code
+             * @default
+             */
+            tax_classification_code: string;
+            /**
+             * Taxpayer Id
+             * @default
+             */
+            taxpayer_id: string;
         };
         /** SettlementInvoiceOption */
         SettlementInvoiceOption: {
@@ -11987,6 +12250,8 @@ export interface components {
             amount: string;
             /** Can Reverse */
             can_reverse: boolean;
+            /** Confirmed At */
+            confirmed_at?: string | null;
             /**
              * Currency
              * @constant
@@ -11998,23 +12263,57 @@ export interface components {
             group_id?: number | null;
             /** Id */
             id: number;
+            /** Invoice File Id */
+            invoice_file_id?: number | null;
+            /**
+             * Invoice File Name
+             * @default
+             */
+            invoice_file_name: string;
             /** Invoice No */
             invoice_no: string;
+            /**
+             * Invoice Serial Number
+             * @default
+             */
+            invoice_serial_number: string;
+            /**
+             * Invoice Type
+             * @default
+             */
+            invoice_type: string;
+            /** Is Tax Inclusive */
+            is_tax_inclusive?: boolean | null;
             /**
              * Issued On
              * Format: date
              */
             issued_on: string;
+            /** Net Amount */
+            net_amount?: string | null;
             /** Project Id */
             project_id: number | null;
             /** Project Name */
             project_name: string;
+            /** Quantity */
+            quantity?: string | null;
             /** Reason */
             reason: string;
             /** Reversal Evidence Url */
             reversal_evidence_url: string;
             /** Status */
             status: string;
+            /** Tax Amount */
+            tax_amount?: string | null;
+            /** Tax Rate */
+            tax_rate?: string | null;
+            /** Unit Price */
+            unit_price?: string | null;
+            /**
+             * Unit Price Source
+             * @default
+             */
+            unit_price_source: string;
             /** Version */
             version: number;
         };
@@ -12141,11 +12440,8 @@ export interface components {
              * @constant
              */
             currency: "CNY";
-            /**
-             * Due Date
-             * Format: date
-             */
-            due_date: string;
+            /** Due Date */
+            due_date: string | null;
             /** Id */
             id: number;
             /** Invoice Id */
@@ -16804,6 +17100,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CustomerOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_api_customer_summary_fields: {
+        parameters: {
+            query?: {
+                search?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerSummaryPage"];
                 };
             };
             /** @description Unauthorized */

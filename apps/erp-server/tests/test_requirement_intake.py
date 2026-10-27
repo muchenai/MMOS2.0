@@ -179,7 +179,11 @@ def test_requirement_code_can_be_supplied_or_generated_and_is_unique():
     pmo = _actor("PMO-REQUIREMENT-CODE", admin=True)
     customer = pmo.post(
         "/api/v1/annotation-projects/customers",
-        {"customer_name": "需求编号客户"},
+        {
+            "customer_full_name": "合成客户有限公司",
+            "taxpayer_id": "SYNTHETIC-TAX",
+            "customer_name": "需求编号客户",
+        },
         content_type="application/json",
     ).json()
     body = {
@@ -244,7 +248,13 @@ def test_requirement_source_text_is_preserved_without_leaking_to_lists_or_audit(
     pmo = _actor("PMO-SOURCE", admin=True)
     customer = pmo.post(
         "/api/v1/annotation-projects/customers",
-        {"customer_code": "CS", "customer_name": "原文客户", "project_prefix": "CS"},
+        {
+            "customer_full_name": "合成客户有限公司",
+            "taxpayer_id": "SYNTHETIC-TAX",
+            "customer_code": "CS",
+            "customer_name": "原文客户",
+            "project_prefix": "CS",
+        },
         content_type="application/json",
     ).json()
     source_text = "项目名称：语音标注\n客户：原文客户\n人员画像：需有语音经验"
@@ -277,7 +287,13 @@ def test_requirement_source_text_cannot_be_replaced_when_editing_fields():
     pmo = _actor("PMO-SOURCE-EDIT", admin=True)
     customer = pmo.post(
         "/api/v1/annotation-projects/customers",
-        {"customer_code": "CE", "customer_name": "编辑客户", "project_prefix": "CE"},
+        {
+            "customer_full_name": "合成客户有限公司",
+            "taxpayer_id": "SYNTHETIC-TAX",
+            "customer_code": "CE",
+            "customer_name": "编辑客户",
+            "project_prefix": "CE",
+        },
         content_type="application/json",
     ).json()
     created = pmo.post(
@@ -339,7 +355,13 @@ def test_submit_marks_complete_requirement_available_and_pm_can_read_it():
     person = Person.objects.create(employee_no="PM", name="PM")
     customer = pmo.post(
         "/api/v1/annotation-projects/customers",
-        {"customer_code": "C", "customer_name": "客户", "project_prefix": "C"},
+        {
+            "customer_full_name": "合成客户有限公司",
+            "taxpayer_id": "SYNTHETIC-TAX",
+            "customer_code": "C",
+            "customer_name": "客户",
+            "project_prefix": "C",
+        },
         content_type="application/json",
     ).json()
     requirement = pmo.post(
@@ -416,7 +438,13 @@ def test_submit_without_pricing_is_available_and_unlinked_user_still_cannot_read
     unlinked_pm = _actor("UNLINKED-PM", permissions=("annotation.view_project",))
     customer = pmo.post(
         "/api/v1/annotation-projects/customers",
-        {"customer_code": "C2", "customer_name": "客户2", "project_prefix": "C2"},
+        {
+            "customer_full_name": "合成客户有限公司",
+            "taxpayer_id": "SYNTHETIC-TAX",
+            "customer_code": "C2",
+            "customer_name": "客户2",
+            "project_prefix": "C2",
+        },
         content_type="application/json",
     ).json()
     requirement = pmo.post(
@@ -468,7 +496,12 @@ def test_superuser_can_claim_after_linking_an_active_internal_person():
     admin = _actor("ADMIN-CLAIM", admin=True)
     customer = admin.post(
         "/api/v1/annotation-projects/customers",
-        {"customer_name": "管理员客户", "status": "ACTIVE"},
+        {
+            "customer_full_name": "合成客户有限公司",
+            "taxpayer_id": "SYNTHETIC-TAX",
+            "customer_name": "管理员客户",
+            "status": "ACTIVE",
+        },
         content_type="application/json",
     ).json()
     requirement = admin.post(
@@ -526,13 +559,23 @@ def test_linked_pmo_can_claim_without_separate_view_project_permission():
     assert linked.status_code == 200, linked.content
     customer = pmo.post(
         "/api/v1/annotation-projects/customers",
-        {"customer_name": "PMO客户", "status": "ACTIVE"},
+        {
+            "customer_full_name": "合成客户有限公司",
+            "taxpayer_id": "SYNTHETIC-TAX",
+            "customer_name": "PMO客户",
+            "status": "ACTIVE",
+        },
         content_type="application/json",
     )
     assert customer.status_code == 403
     customer = admin.post(
         "/api/v1/annotation-projects/customers",
-        {"customer_name": "PMO客户", "status": "ACTIVE"},
+        {
+            "customer_full_name": "合成客户有限公司",
+            "taxpayer_id": "SYNTHETIC-TAX",
+            "customer_name": "PMO客户",
+            "status": "ACTIVE",
+        },
         content_type="application/json",
     ).json()
     requirement = pmo.post(
@@ -565,7 +608,13 @@ def test_pm_claims_available_requirement_into_private_application_without_mutati
     person = Person.objects.create(employee_no="PM-CLAIM", name="承接PM")
     customer = pmo.post(
         "/api/v1/annotation-projects/customers",
-        {"customer_code": "C3", "customer_name": "客户3", "project_prefix": "C3"},
+        {
+            "customer_full_name": "合成客户有限公司",
+            "taxpayer_id": "SYNTHETIC-TAX",
+            "customer_code": "C3",
+            "customer_name": "客户3",
+            "project_prefix": "C3",
+        },
         content_type="application/json",
     ).json()
     requirement = pmo.post(
@@ -685,7 +734,13 @@ def test_application_list_is_scoped_to_pm_and_pmo_can_see_all():
     person_two = Person.objects.create(employee_no="PM-LIST-2", name="二号PM")
     customer = pmo.post(
         "/api/v1/annotation-projects/customers",
-        {"customer_code": "CL", "customer_name": "列表客户", "project_prefix": "CL"},
+        {
+            "customer_full_name": "合成客户有限公司",
+            "taxpayer_id": "SYNTHETIC-TAX",
+            "customer_code": "CL",
+            "customer_name": "列表客户",
+            "project_prefix": "CL",
+        },
         content_type="application/json",
     ).json()
     application_ids = []
@@ -760,7 +815,11 @@ def test_linked_pmo_can_list_claimable_requirements_without_separate_view_permis
     person = Person.objects.create(employee_no="PMO-AVAILABLE", name="统筹人员")
     customer = admin.post(
         "/api/v1/annotation-projects/customers",
-        {"customer_name": "可申请客户"},
+        {
+            "customer_full_name": "合成客户有限公司",
+            "taxpayer_id": "SYNTHETIC-TAX",
+            "customer_name": "可申请客户",
+        },
         content_type="application/json",
     ).json()
     requirement = admin.post(
@@ -803,7 +862,13 @@ def test_claim_is_idempotent_for_same_pm_and_conflicts_for_different_requirement
     person = Person.objects.create(employee_no="PM-IDEMP", name="幂等PM")
     customer = pmo.post(
         "/api/v1/annotation-projects/customers",
-        {"customer_code": "CI", "customer_name": "幂等客户", "project_prefix": "CI"},
+        {
+            "customer_full_name": "合成客户有限公司",
+            "taxpayer_id": "SYNTHETIC-TAX",
+            "customer_code": "CI",
+            "customer_name": "幂等客户",
+            "project_prefix": "CI",
+        },
         content_type="application/json",
     ).json()
     requirements = []
@@ -855,7 +920,13 @@ def test_pmo_can_force_withdraw_submitted_application_and_release_requirement():
     person = Person.objects.create(employee_no="PM-FORCE", name="强撤回PM")
     customer = pmo.post(
         "/api/v1/annotation-projects/customers",
-        {"customer_code": "CF", "customer_name": "强撤回客户", "project_prefix": "CF"},
+        {
+            "customer_full_name": "合成客户有限公司",
+            "taxpayer_id": "SYNTHETIC-TAX",
+            "customer_code": "CF",
+            "customer_name": "强撤回客户",
+            "project_prefix": "CF",
+        },
         content_type="application/json",
     ).json()
     requirement = pmo.post(
@@ -919,7 +990,13 @@ def test_unlinked_pm_cannot_claim_even_with_project_permission():
     pm = _actor("PM-UNLINKED", permissions=("annotation.view_project",))
     customer = pmo.post(
         "/api/v1/annotation-projects/customers",
-        {"customer_code": "CU", "customer_name": "未关联客户", "project_prefix": "CU"},
+        {
+            "customer_full_name": "合成客户有限公司",
+            "taxpayer_id": "SYNTHETIC-TAX",
+            "customer_code": "CU",
+            "customer_name": "未关联客户",
+            "project_prefix": "CU",
+        },
         content_type="application/json",
     ).json()
     requirement = pmo.post(

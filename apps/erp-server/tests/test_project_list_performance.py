@@ -238,7 +238,7 @@ def test_list_rechecks_identity_and_denies_with_same_actor_instance(ctx, revoke)
 
 def test_v2_list_billing_projection_matches_detail():
     pmo, pm, project, row, _ = setup_v2()
-    actor = User.objects.get(pk=pm.session["_auth_user_id"])
+    actor = User.objects.get(pk=pmo.session["_auth_user_id"])
     assert projects(actor)["items"][0]["invoice_status"] == "NOT_APPLICABLE"
     submitted = action(pm, row, "submit")
     assert submitted.status_code == 200

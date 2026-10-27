@@ -26,7 +26,7 @@ async function acceptanceTask(context: BrowserContext, acceptanceId: number) {
   return task.id as number;
 }
 async function executingProject(admin: BrowserContext, pmo: BrowserContext, pm: BrowserContext, reviewer: BrowserContext, title: string) {
-  const customer = await write(admin, `${base}customers`, { customer_name: `${title}客户` });
+  const customer = await write(admin, `${base}customers`, { customer_name: `${title}客户`, customer_full_name: "验收测试客户有限公司", taxpayer_id: "SYNTHETIC-ACCEPTANCE" });
   const requirement = await write(pmo, `${base}requirements`, { name: title, customer_id: customer.customer_id, business_type: "文本", pricing_method: "计件" });
   const available = await write(pmo, `${base}requirements/${requirement.id}/submit`, { version: requirement.version });
   const draft = await write(pm, `${base}requirements/${requirement.id}/claim`, { version: available.version, idempotency_key: `claim-${title}` });

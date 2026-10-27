@@ -52,7 +52,17 @@ def lock_group_projects(group):
 
 
 def materialize_group_handoff(group, handoff):
+    from .acceptance_billing import InactiveBillingCustomer, _customer_billing_snapshot
+
     members = group_members(group)
+    if group.customer.status != "ACTIVE":
+        existing_ids = set(
+            AcceptanceBillingRequest.objects.filter(
+                batch_id__in=[m.batch_id for m in members]
+            ).values_list("batch_id", flat=True)
+        )
+        if any(member.batch_id not in existing_ids for member in members):
+            raise InactiveBillingCustomer
     for member in members:
         snapshot = member.snapshot
         AcceptanceBillingRequest.objects.get_or_create(
@@ -64,6 +74,7 @@ def materialize_group_handoff(group, handoff):
                 "project_code": snapshot["project_code"],
                 "project_name": snapshot["project_name"],
                 "customer_name": snapshot["customer_name"],
+                **_customer_billing_snapshot(snapshot["customer_id"]),
                 "pm_name": snapshot["pm_name"],
                 "acceptance_no": snapshot["acceptance_no"],
                 "amount": member.amount,
@@ -83,10 +94,60 @@ def materialize_group_handoff(group, handoff):
             "kind": "ACCEPTANCE_GROUP_FINANCE",
             "audience": "FINANCE",
             "title": f"验收合并开票 · 组 {group.pk}",
-            "evidence": {"approval_group_id": group.pk},
+            "evidence": group_work_evidence(group),
         },
     )
     return work
+
+
+def group_work_evidence(group):
+    """The finance work item carries the invoice facts finance must act on.
+
+    A single member group is simply the same-customer group with one entry, so the one
+    acceptance case uses exactly this path instead of a parallel one.
+    """
+    from ..models.settlement import InvoiceAllocation
+
+    requests = list(
+        AcceptanceBillingRequest.objects.filter(batch__approval_group_member__group=group)
+        .select_related("customer")
+        .order_by("batch_id")
+    )
+    confirmed = {
+        line.batch_id: line
+        for line in InvoiceAllocation.objects.filter(
+            batch_id__in=[row.batch_id for row in requests], invoice__status="ISSUED"
+        )
+    }
+    entries = [
+        {
+            "billing_request_id": row.pk,
+            "batch_id": row.batch_id,
+            "project_code": row.project_code,
+            "project_name": row.project_name,
+            "acceptance_no": row.acceptance_no,
+            "amount": str(row.amount),
+            "current_target_amount": str(
+                row.current_target_amount if row.current_target_amount is not None else row.amount
+            ),
+            "customer_name": row.customer_name,
+            "customer_full_name": confirmed.get(row.batch_id, row).customer_full_name,
+            "taxpayer_id": confirmed.get(row.batch_id, row).taxpayer_id,
+            "invoice_project_name": confirmed.get(row.batch_id, row).invoice_project_name,
+            "tax_classification_code": confirmed.get(row.batch_id, row).tax_classification_code,
+            "payment_terms_days": getattr(row.customer, "payment_terms_days", None),
+            "pm_name": row.pm_name,
+            "status": row.status,
+        }
+        for row in requests
+    ]
+    return {
+        "approval_group_id": group.pk,
+        "customer_id": group.customer_id,
+        "total_amount": str(group.total_amount),
+        "member_count": len(entries),
+        "members": entries,
+    }
 
 
 def process_group_handoff(group_id, *, actor=None, idempotency_key=None):
@@ -134,9 +195,13 @@ def _process_group_handoff(group_id, *, actor=None, idempotency_key=None):
         AcceptanceBatch.objects.filter(approval_group_member__group=group).update(
             billing_error_code=""
         )
-    except Exception:
+    except Exception as exc:
+        from .acceptance_billing import InactiveBillingCustomer
+
         handoff.status = "FAILED"
-        handoff.error_code = "HANDOFF_FAILED"
+        handoff.error_code = (
+            "CUSTOMER_INACTIVE" if isinstance(exc, InactiveBillingCustomer) else "HANDOFF_FAILED"
+        )
         handoff.next_attempt_at = (
             now + RETRY_DELAY if handoff.attempts < MAX_AUTOMATIC_ATTEMPTS else None
         )
@@ -152,9 +217,11 @@ def _process_group_handoff(group_id, *, actor=None, idempotency_key=None):
         )
         handoff.exception_work_item = work
         AcceptanceBatch.objects.filter(approval_group_member__group=group).update(
-            billing_error_code="HANDOFF_FAILED"
+            billing_error_code=handoff.error_code
         )
-        logger.warning("acceptance_group_delivery_failed group_id=%s code=HANDOFF_FAILED", group.pk)
+        logger.warning(
+            "acceptance_group_delivery_failed group_id=%s code=%s", group.pk, handoff.error_code
+        )
     handoff.save()
     AcceptanceGroupHandoffAttempt.objects.create(
         handoff=handoff,

@@ -17,7 +17,14 @@ from modules.audit.services import record_business_operation
 from ..models import FileObject
 from .file_validation import validate_upload
 
-PURPOSES = {"EVIDENCE", "ACCEPTANCE", "PROFIT", "OUTPUT", "SIGNING"}
+PURPOSES = {"EVIDENCE", "ACCEPTANCE", "PROFIT", "OUTPUT", "SIGNING", "INVOICE"}
+INVOICE_TYPES = {
+    "application/pdf",
+    "image/png",
+    "image/jpeg",
+    "image/webp",
+}
+INVOICE_EXTENSIONS = {".pdf", ".png", ".jpg", ".jpeg", ".webp"}
 logger = logging.getLogger(__name__)
 
 
@@ -55,6 +62,10 @@ def upload_file(actor, project_id, purpose, upload):
         raise HttpError(422, "CSV 仅允许用于产出文件")
     if purpose == "EVIDENCE" and not content_type.startswith("image/"):
         raise HttpError(422, "验收截图必须为图片")
+    if purpose == "INVOICE" and (
+        content_type not in INVOICE_TYPES or extension not in INVOICE_EXTENSIONS
+    ):
+        raise HttpError(422, "发票文件须为 PDF 或常见图片格式")
     name = PurePath(upload.name.replace("\\", "/")).name[:255]
     key = default_storage.save(f"controlled/{uuid4().hex}{extension}", ContentFile(data))
     try:
@@ -86,8 +97,8 @@ def validate_file_reference(actor, file_id, *, project_id, purpose=None, write=T
     if row.project_id != project_id or (purpose is not None and row.purpose != purpose):
         raise HttpError(422, "文件与项目或用途不匹配")
     _project(actor, project_id, purpose=row.purpose, write=write, file_id=row.pk)
-    if purpose == "SIGNING" and not default_storage.exists(row.storage_key):
-        raise HttpError(422, "签单凭证存储对象不存在，请重新上传")
+    if purpose in {"SIGNING", "INVOICE"} and not default_storage.exists(row.storage_key):
+        raise HttpError(422, "凭证存储对象不存在，请重新上传")
     return row
 
 

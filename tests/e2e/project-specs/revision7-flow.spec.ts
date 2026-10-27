@@ -46,7 +46,7 @@ async function actors(browser: Browser) {
   return { admin, pmo, pm, close: () => Promise.all([admin, pmo, pm].map(context => context.close())) };
 }
 async function candidate(a: Awaited<ReturnType<typeof actors>>, title: string, signing = false, customerId?: number, reviewUi = false) {
-  const customer = customerId ? { customer_id: customerId } : await write(a.admin, "customers", { customer_name: `${title}客户`, requires_quotation_signing: signing });
+  const customer = customerId ? { customer_id: customerId } : await write(a.admin, "customers", { customer_name: `${title}客户`, customer_full_name: `${title}客户有限公司`, taxpayer_id: `SYNTH-${randomUUID()}`, requires_quotation_signing: signing });
   const requirement = await write(a.pmo, "requirements", { name: title, customer_id: customer.customer_id, business_type: "文本", pricing_method: "计件" });
   expect(requirement.flow_revision).toBe(7);
   const available = await write(a.pmo, `requirements/${requirement.id}/submit`, { version: requirement.version });
@@ -231,11 +231,9 @@ test("PMO groups two projects; final closes immediately and finance posts one ex
     await invoice.getByLabel("发票号码", { exact: true }).fill(`SYNTH-R7-${group.id}`);
     const issued = invoice.getByLabel("开票日期", { exact: true });
     await issued.fill("2026-10-20"); await issued.press("Enter"); await issued.press("Tab");
-    await invoice.getByLabel("凭证链接", { exact: true }).fill("https://example.com/synthetic-invoice");
+    await invoice.getByLabel("上传受控文件").setInputFiles({ name: "invoice.png", mimeType: "image/png", buffer: png });
+    await expect(invoice.getByRole("link", { name: "invoice.png" })).toBeVisible();
     await expect(invoice.getByLabel("票面金额（CNY）", { exact: true })).toHaveValue("150.35");
-    const dueDates = invoice.getByLabel(/到期日$/);
-    await expect(dueDates).toHaveCount(2);
-    for (const input of await dueDates.all()) { await input.fill("2026-11-20"); await input.press("Enter"); await input.press("Tab"); }
     await invoice.getByLabel("发票号码", { exact: true }).click();
     await expect(financePage.locator(".ant-picker-dropdown:visible")).toHaveCount(0);
     await financePage.screenshot({ path: info.outputPath("group-invoice.png"), fullPage: true, animations: "disabled" });
@@ -245,6 +243,44 @@ test("PMO groups two projects; final closes immediately and finance posts one ex
     expect((await read(a.pm, `projects/${two.id}`)).status).toBe("CLOSED");
     await expect(financePage.getByRole("dialog")).toHaveCount(0);
     await expect(financePage.getByText("已处理", { exact: true })).toBeVisible();
+  } finally { await finance?.close(); await a.close(); }
+});
+
+test("single revision7 acceptance is confirmed with a real invoice and no receipt", async ({ browser }) => {
+  const a = await actors(browser); let finance: BrowserContext | undefined;
+  try {
+    await grant(a.admin, "financial_operator", ["view_project", "view_settlement_invoice", "create_settlement_invoice", "view_settlement_receipt"]);
+    finance = await session(browser, "financial_operator");
+    const item = await candidate(a, `R7单条开票-${Date.now()}`);
+    await priceApi(a, item.id); await linksApi(a.pm, item.id);
+    const evidence = await upload(a.pm, item.id);
+    const draft = await write(a.pm, "acceptances", { project_id: item.id, title: "单条验收", delivery_scope: "合成样本", amount: "100.00", is_final: false, period_start: "2026-10-01", period_end: "2026-10-08", quantity_description: "100", evidence_file_id: evidence, idempotency_key: randomUUID() });
+    const submitted = await write(a.pm, `acceptances/${draft.acceptance_id}/submit`, { version: draft.version });
+    const reviewed = await write(a.pmo, `acceptances/${draft.acceptance_id}/review`, { version: submitted.version, approve: true });
+    expect(reviewed.approval_group_id).toBeTruthy();
+    const groupId = reviewed.approval_group_id as number;
+    const group = await read(finance, `finance-groups/${groupId}`);
+    expect(group.members).toHaveLength(1); expect(group.handoff_status).toBe("READY");
+    const before = await read(a.admin, `settlement/receipts?project_id=${item.id}`);
+    const todoBefore = await read(finance, "project-work-items?limit=100");
+    expect(todoBefore.items.some((row: { target_url: string; status: string }) => row.target_url === `/finance-groups/${groupId}` && row.status === "OPEN")).toBe(true);
+    const page = await finance.newPage(); await page.goto("/todos");
+    await page.getByRole("tab", { name: "项目事项" }).click();
+    await page.locator("div").filter({ hasText: `系统验收编号：${submitted.acceptance_no}` }).filter({ has: page.getByRole("button", { name: "前往开票" }) }).last().getByRole("button", { name: "前往开票" }).click();
+    await expect(page).toHaveURL(new RegExp(`/finance-groups/${groupId}$`));
+    await page.getByRole("button", { name: "登记整组发票", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("发票号码", { exact: true }).fill(`SINGLE-${groupId}`);
+    const issued = dialog.getByLabel("开票日期", { exact: true });
+    await issued.fill("2026-10-20"); await issued.press("Enter"); await issued.press("Tab");
+    await dialog.getByLabel("上传受控文件").setInputFiles({ name: "single-invoice.png", mimeType: "image/png", buffer: png });
+    await expect(dialog.getByRole("link", { name: "single-invoice.png" })).toBeVisible();
+    const saved = await clickPost(page, "settlement/invoices/from-group", "登记发票");
+    expect(saved.invoice_file_id).toBeTruthy(); expect(saved.amount).toBe("100.00");
+    expect((await read(a.admin, `settlement/receipts?project_id=${item.id}`)).count).toBe(before.count);
+    expect((await read(a.admin, `projects/${item.id}/settlement-summary`)).invoice_status).toBe("COMPLETED");
+    const todoAfter = await read(finance, "project-work-items?limit=100");
+    expect(todoAfter.items.some((row: { target_url: string; status: string }) => row.target_url === `/finance-groups/${groupId}` && row.status === "DONE")).toBe(true);
   } finally { await finance?.close(); await a.close(); }
 });
 

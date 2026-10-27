@@ -302,9 +302,17 @@ def test_lawful_nullable_legacy_project_stays_outside_public_summary_in_both_mod
 
 
 @pytest.mark.parametrize("phase", ["legacy", "converted"])
-def test_real_finance_write_preserves_draft_invoicing_and_receipt_creation(admin, ctx, phase):
+def test_real_finance_write_requires_accepted_invoice_and_preserves_receipt_creation(
+    admin, ctx, phase, settings, tmp_path
+):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from tests.test_controlled_files import PNG
     from tests.test_granular_settlement import invoice_data, receipt_data
 
+    from modules.integration import services as file_services
+
+    settings.STORAGES = {"default": {"BACKEND": "django.core.files.storage.FileSystemStorage"}}
+    settings.MEDIA_ROOT = tmp_path
     role_source(
         ctx.person,
         {
@@ -319,7 +327,20 @@ def test_real_finance_write_preserves_draft_invoicing_and_receipt_creation(admin
         apply(admin, preview(admin))
     ctx.project.status = "QUOTING"
     ctx.project.save(update_fields=["status"])
+    ctx.invoice_file_id = file_services.upload_file(
+        ctx.actor,
+        ctx.project.pk,
+        "INVOICE",
+        SimpleUploadedFile("invoice.png", PNG, content_type="image/png"),
+    ).pk
+    ctx.batch.amount = "10.00"
+    ctx.batch.save(update_fields=["amount"])
     assert ctx.batch.status == "DRAFT"
+    with pytest.raises(HttpError) as error:
+        annotation.settlement_create_invoice(ctx.actor, invoice_data(ctx))
+    assert error.value.status_code == 409
+    ctx.batch.status = "ACCEPTED"
+    ctx.batch.save(update_fields=["status"])
     assert annotation.settlement_create_invoice(ctx.actor, invoice_data(ctx))["status"] == "ISSUED"
     assert annotation.settlement_create_receipt(ctx.actor, receipt_data(ctx))["status"] == "POSTED"
 

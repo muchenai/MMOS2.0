@@ -25,7 +25,7 @@ for (const actorRole of ["pm1", "pmo"]) test(`trial failure requires review befo
   const actor = actorRole === "pmo" ? pmo : pm;
   try {
     const title = `必填复盘-${actorRole}`;
-    const customer = await write(admin, `${base}customers`, { customer_name: `${title}客户` });
+    const customer = await write(admin, `${base}customers`, { customer_name: `${title}客户`, customer_full_name: `${title}客户有限公司`, taxpayer_id: "SYNTHETIC-TRIAL" });
     const requirement = await write(pmo, `${base}requirements`, { name: title, customer_id: customer.customer_id, business_type: "文本", pricing_method: "计件" });
     const available = await write(pmo, `${base}requirements/${requirement.id}/submit`, { version: requirement.version });
     const draft = await write(pm, `${base}requirements/${requirement.id}/claim`, { version: available.version, idempotency_key: `claim-${title}` });

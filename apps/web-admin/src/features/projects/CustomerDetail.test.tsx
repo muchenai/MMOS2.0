@@ -7,7 +7,7 @@ import { PERMISSIONS_CHANGED_EVENT } from "./permissions";
 
 const { get, patch } = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, PATCH: patch } }));
-const customer = { customer_id: 7, customer_code: "KH000007", customer_name: "客户简称", customer_full_name: "", taxpayer_id: "", payment_terms_days: null, project_prefix: "C0007", status: "ACTIVE", requires_quotation_signing: true };
+const customer = { customer_id: 7, customer_code: "KH000007", customer_name: "客户简称", customer_full_name: "客户有限公司", taxpayer_id: "TAX001", contact_name: "", invoice_project_name: "", tax_classification_code: "", payment_terms_days: null, project_prefix: "C0007", status: "ACTIVE", requires_quotation_signing: true, version: 1 };
 beforeEach(() => { vi.resetAllMocks(); get.mockResolvedValue({ data: customer, response: new Response() }); });
 function open(allowed = true, navigate = vi.fn()) {
   render(<AppProviders><BusinessPages path="/finance/customers/7" navigate={navigate} userId={1} capabilities={{ ...legacyCapabilities, manage_customers: allowed }} /></AppProviders>);
@@ -29,12 +29,36 @@ it("edits customer details and persists explicit zero days without changing iden
   });
   fireEvent.click(screen.getByRole("button", { name: "保存客户信息" }));
   await waitFor(() => expect(patch).toHaveBeenCalledWith("/api/v1/annotation-projects/customers/{customer_id}", expect.objectContaining({ params: { path: { customer_id: 7 } }, body: {
-    customer_name: "客户简称", customer_full_name: "客户全称有限公司", taxpayer_id: "TAX123", payment_terms_days: 0, status: "ACTIVE", requires_quotation_signing: true,
+    customer_name: "客户简称", customer_full_name: "客户全称有限公司", taxpayer_id: "TAX123",
+    contact_name: "", invoice_project_name: "", tax_classification_code: "",
+    payment_terms_days: 0, status: "ACTIVE", requires_quotation_signing: true, version: 1,
   } })));
   expect(await screen.findByText("0 天")).toBeVisible();
   expect(screen.getByText("客户全称有限公司")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "返回客户台账" }));
   expect(navigate).toHaveBeenCalledWith("/finance/customers");
+});
+
+it("shows pending markers for missing billing details and saves them when filled", async () => {
+  open();
+  expect(await screen.findByText("对接人")).toBeVisible();
+  // Three billing fields are legitimately optional; an absent value reads as pending.
+  expect(screen.getAllByText("待补充").length).toBeGreaterThanOrEqual(3);
+  fireEvent.click(screen.getByRole("button", { name: "编辑客户信息" }));
+  fireEvent.change(screen.getByLabelText("对接人"), { target: { value: "王敏" } });
+  fireEvent.change(screen.getByLabelText("项目名称（开票）"), { target: { value: "数字化平台建设" } });
+  fireEvent.change(screen.getByLabelText("产品和服务编码"), { target: { value: "3040101" } });
+  patch.mockImplementation(async (_path, { body }) => {
+    const saved = { ...customer, ...body, version: 2 };
+    get.mockResolvedValue({ data: saved, response: new Response() });
+    return { data: saved, response: new Response() };
+  });
+  fireEvent.click(screen.getByRole("button", { name: "保存客户信息" }));
+  await waitFor(() => expect(patch).toHaveBeenCalledWith("/api/v1/annotation-projects/customers/{customer_id}", expect.objectContaining({ body: expect.objectContaining({
+    contact_name: "王敏", invoice_project_name: "数字化平台建设", tax_classification_code: "3040101",
+  }) })));
+  // A stale version must travel with the save so a concurrent edit is rejected.
+  expect(patch.mock.calls[0][1].body.version).toBe(1);
 });
 
 it("keeps unsaved input on failure and discards it on cancel", async () => {

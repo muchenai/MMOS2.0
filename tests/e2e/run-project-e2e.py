@@ -306,6 +306,8 @@ def seed(fixtures):
     legacy_customer = Customer.objects.create(
         customer_code="SYNTH-V1",
         customer_name="合成旧流程客户",
+        customer_full_name="合成旧流程客户有限公司",
+        taxpayer_id="SYNTHETIC-V1-TAX",
         project_prefix="SYNTHV1",
     )
     legacy_requirement = ProjectRequirement.objects.create(

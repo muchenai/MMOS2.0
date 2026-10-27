@@ -157,9 +157,8 @@ def _result(actor, batch, *, names=None, created=False, projection=None):
             if projection
             else batch_finance_status(batch, request)
         )
-        granular = authorization.granular if authorization else business_permissions_enabled()
-        can_read_invoice = not granular or allowed("annotation.view_settlement_invoice")
-        can_read_receipt = not granular or allowed("annotation.view_settlement_receipt")
+        can_read_invoice = allowed("annotation.view_settlement_invoice")
+        can_read_receipt = allowed("annotation.view_settlement_receipt")
         if not can_read_invoice:
             invoice_status = "HIDDEN"
         if not can_read_receipt:

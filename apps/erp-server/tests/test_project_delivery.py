@@ -15,11 +15,13 @@ ROOT = "/api/v1/annotation-projects"
 
 
 @pytest.fixture(autouse=True)
-def settings_override(settings):
+def settings_override(settings, tmp_path):
     settings.FEISHU_SSO_ENABLED = True
     settings.FEISHU_CLIENT_ID = "review-test"
     settings.FEISHU_ALLOWED_TENANT_KEYS = ["review-tenant"]
     settings.SESSION_COOKIE_SECURE = False
+    settings.STORAGES = {"default": {"BACKEND": "django.core.files.storage.FileSystemStorage"}}
+    settings.MEDIA_ROOT = tmp_path
 
 
 def delivery(client, project, command, **extra):
@@ -63,13 +65,26 @@ def approve(pmo, pm, row):
 
 
 def invoice(client, project, row):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from tests.test_controlled_files import PNG
+
+    uploaded = client.post(
+        "/api/v1/integrations/files",
+        {
+            "project_id": project.pk,
+            "purpose": "INVOICE",
+            "file": SimpleUploadedFile("invoice.png", PNG, content_type="image/png"),
+        },
+    )
+    assert uploaded.status_code == 200, uploaded.content
     response = client.post(
         f"{ROOT}/settlement/invoices",
         {
             "project_id": project.pk,
             "invoice_no": "INV-DELIVERY",
-            "issued_on": str(timezone.localdate()),
+            "issued_on": str(timezone.localdate() - timedelta(days=1)),
             "amount": "1000.00",
+            "invoice_file_id": uploaded.json()["file_id"],
             "evidence_url": "https://example.com/invoice",
             "idempotency_key": "invoice-delivery",
             "allocations": [
@@ -158,20 +173,34 @@ def test_final_delivery_requires_full_scope_customer_acceptance_finance_and_arch
 
 def test_stage_acceptance_and_finance_filters_do_not_change_overall_status_or_leak_amounts():
     pmo, pm, project, row, _ = setup_batch()
-    bill = invoice(pmo, project, row)  # explicitly allowed before acceptance
     actor = get_user_model().objects.get(pk=pmo.session["_auth_user_id"])
     pending = action(pm, row, "submit").json()
     summary = project_settlement_summary(actor, project.pk)
     assert summary["project_status"] == "OPERATING"
     assert "第1期待内部审核" in summary["acceptance_summary"]
     assert summary["accepted_amount"] == 0
+    approved = action(pmo, pending, "review", approve=True).json()
+    accepted = action(
+        pmo,
+        approved,
+        "confirm",
+        accepted=True,
+        evidence_url="https://example.com/acceptance",
+        confirmed_on=str(timezone.localdate()),
+    )
+    assert accepted.status_code == 200, accepted.content
+    project.customer.payment_terms_days = 0
+    project.customer.save(update_fields=["payment_terms_days"])
+    bill = invoice(pmo, project, row)
+    summary = project_settlement_summary(actor, project.pk)
+    assert summary["project_status"] == "OPERATING"
+    assert summary["accepted_amount"] == 1000
     assert summary["invoiced_amount"] == 1000
     assert summary["overdue_amount"] == 1000
     assert summary["invoice_status"] == "INVOICED"
     assert (
         projects(
             actor,
-            pending_acceptance=True,
             invoice_status="INVOICED",
             receipt_status="UNPAID",
             overdue_only=True,
@@ -236,7 +265,9 @@ def test_v2_plan_can_change_before_start_without_changing_approved_quote():
     changed = delivery(pm, project, "UPDATE_PLAN", project_plan="调整后的执行计划")
     assert changed.status_code == 200, changed.content
     assert changed.json()["execution_plan"] == "调整后的执行计划"
-    assert changed.json()["invoice_status"] == "NOT_APPLICABLE"
+    # A PM without finance permission must not receive financial statuses.
+    assert changed.json()["invoice_status"] == "HIDDEN"
+    assert changed.json()["receipt_status"] == "HIDDEN"
     project.refresh_from_db()
     assert project.execution_plan == "调整后的执行计划"
     from modules.annotation.models import ProjectQuote

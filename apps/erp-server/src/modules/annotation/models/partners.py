@@ -11,10 +11,16 @@ class Customer(models.Model):
     customer_name = models.CharField(max_length=200)
     customer_full_name = models.CharField(max_length=200, blank=True, default="")
     taxpayer_id = models.CharField(max_length=64, blank=True, default="")
+    # Billing details stay optional at the database level: a missing value shows as
+    # "待补充" on the invoice work item instead of blocking the customer save.
+    contact_name = models.CharField(max_length=100, blank=True, default="")
+    invoice_project_name = models.CharField(max_length=200, blank=True, default="")
+    tax_classification_code = models.CharField(max_length=64, blank=True, default="")
     payment_terms_days = models.PositiveIntegerField(null=True, blank=True)
     requires_quotation_signing = models.BooleanField(default=False)
     project_prefix = models.CharField(max_length=16, unique=True, null=True, blank=True)
     status = models.CharField(max_length=16, default="ACTIVE")
+    version = models.PositiveIntegerField(default=1)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

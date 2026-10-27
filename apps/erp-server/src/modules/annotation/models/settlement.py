@@ -41,6 +41,29 @@ class SettlementInvoice(SettlementDocument):
     invoice_no = models.CharField(max_length=128, unique=True)
     issued_on = models.DateField()
     status = models.CharField(max_length=16, default="ISSUED")
+    # Registered but not yet confirmed by finance. The business tolerance is the
+    # documented "待开票 -> 已开票" transition; nothing else about it is mutable.
+    invoice_file = models.ForeignKey(
+        "integration.FileObject",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="settlement_invoices",
+    )
+    invoice_type = models.CharField(max_length=32, blank=True, default="")
+    invoice_serial_number = models.CharField(max_length=128, blank=True, default="")
+    quantity = models.DecimalField(max_digits=18, decimal_places=4, null=True, blank=True)
+    unit_price = models.DecimalField(max_digits=18, decimal_places=4, null=True, blank=True)
+    unit_price_source = models.CharField(max_length=16, blank=True, default="")
+    is_tax_inclusive = models.BooleanField(null=True, blank=True)
+    is_tax_inclusive_verified = models.BooleanField(default=False)
+    tax_rate = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    net_amount = models.DecimalField(max_digits=18, decimal_places=2, null=True, blank=True)
+    tax_amount = models.DecimalField(max_digits=18, decimal_places=2, null=True, blank=True)
+    confirmed_by = models.ForeignKey(
+        "iam.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    confirmed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         permissions = [
@@ -70,6 +93,11 @@ class SettlementInvoice(SettlementDocument):
             models.CheckConstraint(
                 condition=models.Q(currency="CNY"), name="settlement_invoice_cny"
             ),
+            models.CheckConstraint(
+                condition=models.Q(tax_rate__isnull=True)
+                | models.Q(tax_rate__gte=0, tax_rate__lte=100),
+                name="settlement_invoice_tax_rate_range",
+            ),
         ]
 
 
@@ -81,6 +109,10 @@ class InvoiceAllocation(models.Model):
         "annotation.AcceptanceBatch", on_delete=models.PROTECT, related_name="invoice_allocations"
     )
     amount = models.DecimalField(max_digits=18, decimal_places=2)
+    customer_full_name = models.CharField(max_length=200, blank=True, default="")
+    taxpayer_id = models.CharField(max_length=64, blank=True, default="")
+    invoice_project_name = models.CharField(max_length=200, blank=True, default="")
+    tax_classification_code = models.CharField(max_length=64, blank=True, default="")
 
     class Meta:
         constraints = [
@@ -103,7 +135,7 @@ class SettlementReceivable(models.Model):
         InvoiceAllocation, on_delete=models.PROTECT, related_name="receivable"
     )
     amount = models.DecimalField(max_digits=18, decimal_places=2)
-    due_date = models.DateField()
+    due_date = models.DateField(null=True, blank=True)
 
     class Meta:
         permissions = [("view_settlement_receivable", "查看应收台账")]

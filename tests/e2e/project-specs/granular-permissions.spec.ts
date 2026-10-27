@@ -99,7 +99,7 @@ test("administrator previews role scopes, recipient writes own progress, then UI
     await choose(page, `${labels["annotation.view_project"]}数据范围`, "全部");
     await savePreview(page, "合成全量读本人写授权");
 
-    const customer = await write(admin, `${base}customers`, { customer_name: "细权限浏览器合成客户" });
+    const customer = await write(admin, `${base}customers`, { customer_name: "细权限浏览器合成客户", customer_full_name: "细权限浏览器合成客户有限公司", taxpayer_id: "SYNTHETIC-PERMISSION" });
     const own = await createProject(recipient, pmo, customer.customer_id, "细权限本人项目");
     const other = await createProject(pm, pmo, customer.customer_id, "细权限其他PM项目");
     expect((await recipient.request.get(`${base}projects/${other.project_id}`)).status()).toBe(200);

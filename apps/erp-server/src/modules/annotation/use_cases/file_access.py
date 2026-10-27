@@ -41,6 +41,22 @@ def project_file_access(actor, project_id, *, purpose=None, write=False, lock=Fa
                 raise PermissionDenied
         return {"project_id": project.pk}
     project = project_for_actor(actor, project_id, lock=lock)
+    if purpose == "INVOICE":
+        code = (
+            "annotation.create_settlement_invoice"
+            if write
+            else "annotation.view_settlement_invoice"
+        )
+        if not operation_allowed(actor, project, code):
+            raise PermissionDenied
+        if not write and file_id is not None:
+            from ..models.settlement import SettlementInvoice
+            from .acceptance_groups import scoped_group_rows
+
+            linked = SettlementInvoice.objects.filter(invoice_file_id=file_id, group__isnull=False)
+            if linked.exclude(group__in=scoped_group_rows(actor, finance=True)).exists():
+                raise PermissionDenied
+        return {"project_id": project.pk}
     if purpose == "PROFIT" and write:
         from ..models import ProjectQuote
         from .quotation_amendment_queries import TERMINAL
