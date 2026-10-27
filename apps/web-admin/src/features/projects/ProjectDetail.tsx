@@ -11,7 +11,8 @@ import { useResource } from "./useResource";
 import { type ProjectStageKey } from "./projectStages";
 import { ProjectDetailMoreActions } from "./ProjectDetailMoreActions";
 import { ProjectLifecycle } from "./ProjectLifecycle";
-import { ProjectStartup } from "./ProjectStartup";
+import { ProjectMetrics } from "./ProjectMetrics";
+import { ProjectDocuments } from "./ProjectDocuments";
 import { ProjectMaintenance } from "./ProjectMaintenance";
 import { ProjectHistoryPanel } from "./ProjectHistoryPanel";
 import { ProjectAcceptances } from "../settlement/ProjectAcceptances";
@@ -67,7 +68,8 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
   const canUseLifecycle = lifecycleActions.length > 0;
   const activeSection = section === "signing" || section === "startup" ? "overview" : section === "stages" ? (stageKey === "acceptance" ? "acceptances" : stageKey === "settlement" ? "finance" : stageKey === "initiation" ? "history" : "overview") : section;
   const categoryContent = {
-    "文档与附件": project.flow_revision === 7 && <ProjectStartup projectId={id} focusKind={startupKind} onChanged={refresh} onDenied={state.deny} />,
+    "产量与出勤": <ProjectMetrics projectId={id} navigate={navigate} active={category?.projectId === id && category.title === "产量与出勤"} onDocuments={() => setCategory({ projectId: id, title: "文档与附件" })} />,
+    "文档与附件": <ProjectDocuments projectId={id} focusKind={startupKind} onChanged={refresh} onDenied={state.deny} />,
     "生命周期与风险": <>
       {project.flow_revision >= 7 && project.can_view_history && <ProjectMaintenance projectId={id} projectVersion={project.version} onChanged={refresh} onDenied={state.deny} />}
       {canUseLifecycle && (project.flow_revision >= 7 || project.commercial_workflow_version === 1 || !legacy || !["OPERATING", "PAUSED"].includes(project.status)) && <div className="pd-lifecycle"><ProjectLifecycle key={project.version} projectId={id} projectVersion={project.version} flowRevision={project.flow_revision} executionPlan={project.execution_plan} actions={lifecycleActions.filter(action => action !== "PAUSE" && action !== "RESUME")} onChanged={refresh} onDenied={state.deny} /></div>}

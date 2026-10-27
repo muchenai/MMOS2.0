@@ -6,7 +6,6 @@ import {
 } from "@ant-design/icons";
 import { ValueTag } from "@mmos/ui";
 import type { Project } from "../api";
-import { safeLink } from "../fieldDefinitions";
 import { EnumTag } from "../../../shared/presentation/EnumTag";
 import { formatDateTime } from "../../../shared/presentation/dateTime";
 
@@ -47,7 +46,7 @@ export function projectDetailGroups(p: Project, navigate: (path: string) => void
       field("登记时间", formatDateTime(p.created_at)), field("更新时间", formatDateTime(p.updated_at)),
       field("关键进展", text(p.key_progress), true), field("备注", text(p.remarks), true),
     ] },
-    { title: "产量与出勤", icon: <BarChartOutlined />, kind: "metrics", fields: pending(["内部产量", "外部产量", "总产量", "人效", "内部工时", "外部工时"]) },
+    { title: "产量与出勤", icon: <BarChartOutlined />, kind: "metrics", fields: [] },
     ...(p.can_view_finance ? [{ title: "成本与利润", icon: <DollarOutlined />, kind: "metrics" as const, fields: pending(["出勤成本", "外部成本", "超额成本", "其他成本", "试标成本", "产值", "总成本", "利润", "利润率"]) }] : []),
     { title: "验收与回款", icon: <SafetyCertificateOutlined />, fields: [
       field("验收情况", p.acceptance_summary || "尚无验收批次"),
@@ -57,9 +56,6 @@ export function projectDetailGroups(p: Project, navigate: (path: string) => void
     ] },
     { title: "客户标识与签单", icon: <LinkOutlined />, kind: "signing", fields: [] },
     { title: "规则与经营", icon: <FileTextOutlined />, fields: pending(["能力要求", "规则版本"]) },
-    { title: "文档与附件", icon: <FolderOpenOutlined />, fields: [
-      field("管理文档", safeLink(p.management_document_url) ? <a className="pd-document-link" href={p.management_document_url} target="_blank" rel="noreferrer"><LinkOutlined aria-hidden />打开管理文档</a> : unfilled),
-      ...pending(["激励方案"]),
-    ] },
+    { title: "文档与附件", icon: <FolderOpenOutlined />, fields: [] },
   ];
 }

@@ -200,8 +200,7 @@ def submit_locked(actor, project, quote, *, signing=None, key=None, request_hash
         quote.details["quotation_policy"] = {
             key: value for key, value in policy.items() if key != "candidates"
         }
-    if direct:
-        apply_signing(actor, project, quote, signing or {})
+    apply_signing(actor, project, quote, signing or {})
     quote.status = "SUCCEEDED" if direct else "SUBMITTED"
     quote.submitted_by = actor
     quote.submitted_at = timezone.now()
@@ -303,6 +302,10 @@ def quotation_create(actor, data):
             if field not in data:
                 fields[field] = getattr(previous, field)
         validate_material(actor, project, fields)
+    from .quotation_completion import SIGNING_FIELDS, validate_draft_signing
+
+    validate_draft_signing(actor, project, payload)
+    fields.update({key: payload[key] for key in SIGNING_FIELDS if payload.get(key) is not None})
     fields["pricing_method"] = fields["pricing_method"] or ""
     quote = ProjectQuote.objects.create(
         project=project,
@@ -342,12 +345,20 @@ def quotation_update(actor, quote_id, data):
     if quote.status != "DRAFT":
         raise HttpError(409, "已提交报价不可修改，请退回后建立新一轮草稿")
     before = quote_snapshot(quote)
+    from .quotation_completion import validate_draft_signing
+
+    validate_draft_signing(actor, project, payload)
     # PATCH preserves omitted fields; explicit null clears nullable materials/pricing.
     for field in data:
         if field != "version":
             value = payload[field]
             setattr(
-                quote, field, value if field in {"unit_price", "profit_file_id"} else value or ""
+                quote,
+                field,
+                value
+                if field
+                in {"unit_price", "profit_file_id", "signing_file_id", "signing_confirmed_at"}
+                else value or "",
             )
     validate_material(
         actor, project, {"profit_file_id": quote.profit_file_id, "profit_url": quote.profit_url}

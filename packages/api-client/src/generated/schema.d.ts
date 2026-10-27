@@ -1735,6 +1735,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/projects/{project_id}/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project Metrics */
+        get: operations["modules_annotation_output_api_project_metrics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/projects/{project_id}/output-config": {
         parameters: {
             query?: never;
@@ -10989,6 +11006,16 @@ export interface components {
          * @enum {string}
          */
         PricingMethod: "包时" | "包天" | "包月" | "计件";
+        /** ProjectAttendanceMetrics */
+        ProjectAttendanceMetrics: {
+            /** Latest Effective At */
+            latest_effective_at: string | null;
+            /** People Count */
+            people_count: number;
+            /** Row Count */
+            row_count: number;
+            total_days: components["schemas"]["ProjectMetricValue"];
+        };
         /** ProjectCreate */
         ProjectCreate: {
             /** Ended On */
@@ -11151,6 +11178,32 @@ export interface components {
             count: number;
             /** Items */
             items: components["schemas"]["ProjectManagerTodoOut"][];
+        };
+        /** ProjectMetricValue */
+        ProjectMetricValue: {
+            /** Reason */
+            reason: string;
+            /** Value */
+            value: string | null;
+        };
+        /** ProjectMetricsOut */
+        ProjectMetricsOut: {
+            attendance: components["schemas"]["ProjectAttendanceMetrics"] | null;
+            /**
+             * Date From
+             * Format: date
+             */
+            date_from: string;
+            /**
+             * Date To
+             * Format: date
+             */
+            date_to: string;
+            /** Month */
+            month: string;
+            output: components["schemas"]["ProjectOutputMetrics"] | null;
+            /** Project Id */
+            project_id: number;
         };
         /** ProjectNoticeList */
         ProjectNoticeList: {
@@ -11401,6 +11454,43 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** ProjectOutputMetrics */
+        ProjectOutputMetrics: {
+            /** Active Job */
+            active_job: boolean;
+            /** Basis */
+            basis: string;
+            /** Can Sync */
+            can_sync: boolean;
+            /** Confirmation Statuses */
+            confirmation_statuses: string[];
+            /** Coverage From */
+            coverage_from: string | null;
+            /** Coverage To */
+            coverage_to: string | null;
+            /** Detail Count */
+            detail_count: number;
+            /** Error Count */
+            error_count: number;
+            /** Last Success At */
+            last_success_at: string | null;
+            /** Last Sync At */
+            last_sync_at: string | null;
+            /** Last Sync Status */
+            last_sync_status: string;
+            /** Logical Source Id */
+            logical_source_id: string;
+            /** Metrics */
+            metrics: {
+                [key: string]: components["schemas"]["ProjectMetricValue"];
+            };
+            /** Source Status */
+            source_status: string;
+            /** Summary Count */
+            summary_count: number;
+            /** Warnings */
+            warnings: string[];
+        };
         /** ProjectOverviewEntry */
         ProjectOverviewEntry: {
             /** Application Id */
@@ -11604,10 +11694,20 @@ export interface components {
             first_started_at: string | null;
             /** Flow Revision */
             flow_revision: number;
+            /**
+             * Latest Attendance Url
+             * @default
+             */
+            latest_attendance_url: string;
             /** Links */
             links: {
                 [key: string]: components["schemas"]["StartupLinkOut"];
             };
+            /**
+             * Management Document Url
+             * @default
+             */
+            management_document_url: string;
             /** Missing Conditions */
             missing_conditions: string[];
             /** Progression Status */
@@ -12755,6 +12855,10 @@ export interface components {
         };
         /** QuotationUpdate */
         QuotationUpdate: {
+            /** Aidp Project Id */
+            aidp_project_id?: string | null;
+            /** Aidp Subproject Id */
+            aidp_subproject_id?: string | null;
             pricing_method?: components["schemas"]["PricingMethod"] | null;
             /** Profit File Id */
             profit_file_id?: number | null;
@@ -12762,6 +12866,12 @@ export interface components {
             profit_url?: string | null;
             /** Project Plan */
             project_plan?: string | null;
+            /** Signing Confirmation Result */
+            signing_confirmation_result?: ("CONFIRMED" | "NOT_CONFIRMED") | null;
+            /** Signing Confirmed At */
+            signing_confirmed_at?: string | null;
+            /** Signing File Id */
+            signing_file_id?: number | null;
             /** Theoretical Output */
             theoretical_output?: string | null;
             /** Unit Price */
@@ -22833,6 +22943,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectMaintenanceHistory"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_output_api_project_metrics: {
+        parameters: {
+            query?: {
+                month?: string;
+                confirmation_status?: string;
+            };
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectMetricsOut"];
                 };
             };
             /** @description Unauthorized */

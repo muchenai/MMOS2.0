@@ -310,3 +310,100 @@ def test_replayed_command_does_not_reset_failed_background_budget():
             submit(user, project, "MANAGEMENT", key="one-command")
     assert ProjectFlowEvent.objects.get(project=project).attempts == 3
     assert services.recover_project_flow_events() == 0
+
+
+@pytest.mark.parametrize("status", ["OPERATING", "PAUSED"])
+def test_management_document_can_be_updated_after_start(status):
+    from modules.annotation import services
+
+    user, _, project = waiting_project()
+    submit(user, project, "MANAGEMENT")
+    submit(user, project, "OUTPUT")
+    Project.objects.filter(pk=project.pk).update(status=status)
+    project.refresh_from_db()
+    first_started = project.first_started_at
+    result = services.submit_project_startup_link(
+        user,
+        project.pk,
+        {
+            "kind": "MANAGEMENT",
+            "url": "https://example.com/updated",
+            "version": project.version,
+            "idempotency_key": "update-document",
+        },
+    )
+    assert result["links"]["MANAGEMENT"]["url"] == "https://example.com/updated"
+    assert result["project_status"] == status
+    assert result["first_started_at"] == first_started
+
+
+def test_output_configuration_starts_project_without_separate_link_submission(
+    monkeypatch, django_capture_on_commit_callbacks
+):
+    from types import SimpleNamespace
+
+    from modules.annotation import services
+    from modules.integration import services as integration
+
+    user, _, project = waiting_project()
+    submit(user, project, "MANAGEMENT")
+    monkeypatch.setattr(
+        integration,
+        "resolve_project_table_source",
+        lambda url: SimpleNamespace(kind="SHEETS", document_id="doc", table_id="sheet", view_id=""),
+    )
+    monkeypatch.setattr(
+        integration,
+        "read_project_table_source",
+        lambda *args, **kwargs: SimpleNamespace(
+            headers=("日期", "工号", "产出量"), complete=True, errors=()
+        ),
+    )
+    with django_capture_on_commit_callbacks(execute=True):
+        services.save_output_source(
+            user,
+            project.pk,
+            dict(
+                version=0, kind="FEISHU", table_url="https://test.feishu.cn/sheets/doc?sheet=sheet"
+            ),
+        )
+    project.refresh_from_db()
+    assert project.status == "OPERATING"
+    assert project.first_started_at is not None
+
+
+def test_latest_attendance_link_respects_independent_permission(monkeypatch):
+    from datetime import date
+    from uuid import uuid4
+
+    from django.utils import timezone
+
+    from modules.annotation import attendance_access, services
+    from modules.annotation.models import MonthlyAttendanceSubmission
+
+    user, _, project = waiting_project()
+    for url in ("https://example.com/old", "https://example.com/latest"):
+        MonthlyAttendanceSubmission.objects.create(
+            project=project,
+            month=date(2026, 10, 1),
+            actor=user,
+            submitted_at=timezone.now(),
+            source_kind="ONLINE",
+            source_snapshot={"url": url},
+            intent={},
+            idempotency_key=uuid4(),
+            read_status="SUCCEEDED",
+        )
+    monkeypatch.setattr(
+        attendance_access, "authorization", lambda actor: (actor, {}, project.pm_id)
+    )
+    assert services.project_startup(user, project.pk)["latest_attendance_url"] == ""
+    monkeypatch.setattr(
+        attendance_access,
+        "authorization",
+        lambda actor: (actor, {attendance_access.VIEW: "self"}, project.pm_id),
+    )
+    assert (
+        services.project_startup(user, project.pk)["latest_attendance_url"]
+        == "https://example.com/latest"
+    )

@@ -44,7 +44,7 @@ class QuotationCreate(QuotationInput, QuotationSigningInput):
         return self
 
 
-class QuotationUpdate(StrictSchema):
+class QuotationUpdate(QuotationSigningInput):
     version: PositiveId
     pricing_method: PricingMethod | None = None
     unit_price: Price | None = None

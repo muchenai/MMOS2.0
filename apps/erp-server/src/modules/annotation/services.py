@@ -998,3 +998,9 @@ def source_operating_work_items(project_id=None):
 
 
 __all__ += ["source_operating_work_items"]
+
+
+def project_metrics(actor, project_id, **query):
+    from .use_cases.project_metrics import project_metrics as execute
+
+    return execute(actor, project_id, **query)

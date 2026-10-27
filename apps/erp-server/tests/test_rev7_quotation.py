@@ -36,15 +36,26 @@ def ready(*, signing=False):
     return pmo, pm, project, payload
 
 
+def historical_unsigned_quote(pmo, project, payload):
+    """Existing successful quotes remain eligible for the legacy completion entry."""
+    project.customer.requires_quotation_signing = False
+    project.customer.save(update_fields=["requires_quotation_signing"])
+    row = create(pmo, payload)
+    project.customer.requires_quotation_signing = True
+    project.customer.save(update_fields=["requires_quotation_signing"])
+    ProjectQuote.objects.filter(pk=row["quote_id"]).update(signing_required_at_review=True)
+    return pmo.get(f"{BASE}/{row['quote_id']}").json()
+
+
 def test_pmo_final_quote_skips_legacy_policy_but_only_waits_start():
-    pmo, _, project, payload = ready(signing=True)
+    pmo, _, project, payload = ready()
     with patch(
         "modules.annotation.use_cases.quotations.quotation_policy_decision",
         side_effect=AssertionError("revision7 must not select a quotation approval"),
     ):
         row = create(pmo, payload)
     assert row["status"] == "SUCCEEDED"
-    assert row["requires_signing_confirmation"]
+    assert not row["requires_signing_confirmation"]
     assert row["signing_file_id"] is None
     project.refresh_from_db()
     assert project.status == "WAITING_START"
@@ -128,7 +139,7 @@ def test_quote_preparation_notice_retries_and_is_readable_only_in_scope():
     from modules.annotation.services import recover_project_flow_events
 
     pmo, pm, project, payload = ready(signing=True)
-    result = create(pmo, payload)
+    result = historical_unsigned_quote(pmo, project, payload)
     with patch(
         "modules.annotation.models.notifications.ProjectNotification.objects.get_or_create",
         side_effect=RuntimeError,
@@ -152,7 +163,7 @@ def test_quote_preparation_notice_retries_and_is_readable_only_in_scope():
 
 def test_post_quote_signing_and_links_are_separate_facts_with_replay():
     pmo, pm, project, payload = ready(signing=True)
-    row = create(pmo, payload)
+    row = historical_unsigned_quote(pmo, project, payload)
     user = get_user_model().objects.get(pk=pm.session["_auth_user_id"])
     submit(user, project, "MANAGEMENT")
     assert submit(user, project, "OUTPUT")["project_status"] == "WAITING_START"
@@ -187,7 +198,7 @@ def test_post_quote_signing_and_links_are_separate_facts_with_replay():
 
 def test_signing_survives_startup_failure_and_background_retry():
     pmo, pm, project, payload = ready(signing=True)
-    row = create(pmo, payload)
+    row = historical_unsigned_quote(pmo, project, payload)
     user = get_user_model().objects.get(pk=pm.session["_auth_user_id"])
     submit(user, project, "MANAGEMENT")
     submit(user, project, "OUTPUT")
@@ -212,3 +223,31 @@ def test_signing_survives_startup_failure_and_background_retry():
     recover_project_flow_events()
     project.refresh_from_db()
     assert project.status == "OPERATING"
+
+
+@pytest.mark.parametrize("signing", [{}, {"signing_confirmation_result": "CONFIRMED"}])
+def test_new_quote_requires_signing_before_submission(signing):
+    pmo, _, project, payload = ready(signing=True)
+    response = post(pmo, BASE, {**payload, **signing})
+    assert response.status_code == 422
+    assert not ProjectQuote.objects.filter(project=project).exists()
+    project.refresh_from_db()
+    assert project.status == "WAITING_QUOTE"
+
+
+def test_new_quote_saves_complete_signing_at_submission():
+    pmo, _, project, payload = ready(signing=True)
+    upload = upload_signing(pmo, project.pk)
+    assert upload.status_code == 200
+    row = create(
+        pmo,
+        {
+            **payload,
+            "signing_confirmation_result": "CONFIRMED",
+            "signing_confirmed_at": "2026-10-26T12:00:00+08:00",
+            "signing_file_id": upload.json()["file_id"],
+        },
+    )
+    assert row["signing_confirmation_result"] == "CONFIRMED"
+    assert row["signing_file_id"] == upload.json()["file_id"]
+    assert not row["capabilities"]["can_confirm_signing"]
