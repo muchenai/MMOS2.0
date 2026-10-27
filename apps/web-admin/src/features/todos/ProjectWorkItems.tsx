@@ -78,6 +78,14 @@ export function ProjectWorkItems({ navigate, pendingStartup = false }: { navigat
   </>;
 }
 
+function isZeroAmount(value?: string | null) {
+  return value != null && /^0+(?:\.0+)?$/.test(value.trim());
+}
+
+function isZeroTodo(row: Row) {
+  return !!row.members?.length && row.members.every(member => isZeroAmount(member.current_target_amount));
+}
+
 function InvoiceTodoSection({ rows, navigate }: { rows: Row[]; navigate: (path: string) => void }) {
   return <>
     <Typography.Title level={5} style={{ marginTop: 24 }}>开票待办</Typography.Title>
@@ -86,17 +94,17 @@ function InvoiceTodoSection({ rows, navigate }: { rows: Row[]; navigate: (path: 
     </Typography.Paragraph>
     {rows.map(row => <div key={row.id} style={{ border: "1px solid var(--mmos-border)", borderRadius: "var(--mmos-radius-control)", padding: 12, marginBottom: 12 }}>
       <Space wrap style={{ marginBottom: 8 }}>
-        <Tag color={row.status === "DONE" ? "green" : "orange"}>{row.status === "DONE" ? "已开票" : "待开票"}</Tag>
+        <Tag color={row.status === "DONE" ? "green" : "orange"}>{row.status === "DONE" ? isZeroTodo(row) ? "无需开票" : "已开票" : "待开票"}</Tag>
         <Typography.Text strong>{row.title}</Typography.Text>
         <Typography.Text type="secondary">合计 CNY {row.total_amount ?? "—"} · {row.member_count ?? 0} 条验收</Typography.Text>
-        <Button type="link" onClick={() => navigate(row.target_url)}>{row.status === "DONE" ? "查看发票" : "前往开票"}</Button>
+        <Button type="link" onClick={() => navigate(row.target_url)}>{row.status === "DONE" ? isZeroTodo(row) ? "查看事项" : "查看发票" : "前往开票"}</Button>
       </Space>
       {(row.members ?? []).map(member => <div key={member.billing_request_id} style={{ overflowWrap: "anywhere", lineHeight: 1.9 }}>
         <Space wrap size={[16, 4]}>
           <span>项目：{member.project_name}</span>
           <span>客户：{member.customer_name}</span>
           <span>系统验收编号：{member.acceptance_no}</span>
-          <span>开票状态：{member.status === "COMPLETED" ? "已开票" : "待开票"}</span>
+          <span>开票状态：{member.status === "COMPLETED" ? isZeroAmount(member.current_target_amount) ? "无需开票" : "已开票" : "待开票"}</span>
           <span>购买方名称：{pending(member.customer_full_name) ? <Typography.Text type="secondary">待补充</Typography.Text> : member.customer_full_name}</span>
           <span>购买方税号：{pending(member.taxpayer_id) ? <Typography.Text type="secondary">待补充</Typography.Text> : member.taxpayer_id}</span>
           <span>开票项目名称：{pending(member.invoice_project_name) ? <Typography.Text type="secondary">待补充</Typography.Text> : member.invoice_project_name}</span>

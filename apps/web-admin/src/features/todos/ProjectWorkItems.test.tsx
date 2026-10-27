@@ -33,7 +33,7 @@ it("shows the invoice facts finance needs inline, with pending markers for absen
       items: [{
         id: 9, project_id: 7, project_name: "验收项目", kind: "ACCEPTANCE_BILLING_FINANCE",
         title: "验收开票 · S000000001", status: "OPEN", created_at: "2026-10-23T10:00:00+08:00",
-        completed_at: null, target_url: "/billing-requests", audience: "FINANCE",
+        completed_at: null, target_url: "/invoices?billing_request_id=5", audience: "FINANCE",
         acceptance_task: true, customer_id: 3, total_amount: "100.00", member_count: 1,
         members: [{
           billing_request_id: 5, batch_id: 8, project_code: "P7", project_name: "验收项目",
@@ -54,5 +54,22 @@ it("shows the invoice facts finance needs inline, with pending markers for absen
   // Absent billing data must never be presented as a real business value.
   expect(screen.getAllByText("待补充").length).toBe(4);
   fireEvent.click(screen.getByRole("button", { name: "前往开票" }));
-  expect(navigate).toHaveBeenCalledWith("/billing-requests");
+  expect(navigate).toHaveBeenCalledWith("/invoices?billing_request_id=5");
+});
+
+it("describes a completed zero-target item without claiming an invoice was issued", async () => {
+  get.mockResolvedValue({ data: { count: 1, items: [{
+    id: 10, project_id: 7, project_name: "项目", kind: "ACCEPTANCE_BILLING_FINANCE",
+    title: "零金额验收", status: "DONE", created_at: "2026-10-23T10:00:00+08:00",
+    completed_at: "2026-10-24T10:00:00+08:00", target_url: "/invoices?billing_request_id=5",
+    acceptance_task: true, total_amount: "100.00", member_count: 1,
+    members: [{ billing_request_id: 5, batch_id: 8, project_code: "P7", project_name: "项目",
+      acceptance_no: "S000000001", amount: "100.00", current_target_amount: "0.00",
+      customer_name: "客户", pm_name: "张三", status: "COMPLETED" }],
+  }] }, response: new Response() });
+  render(<AppProviders><ProjectWorkItems navigate={vi.fn()} /></AppProviders>);
+  expect(await screen.findByText("无需开票")).toBeInTheDocument();
+  expect(screen.getByText("开票状态：无需开票")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "查看事项" })).toBeInTheDocument();
+  expect(screen.queryByText("已开票")).not.toBeInTheDocument();
 });

@@ -420,7 +420,9 @@ def test_zero_group_completes_all_members_without_invoice_or_project_reopening()
     assert response.status_code == 200, response.content
     assert response.json()["finance_status"] == "COMPLETED"
     assert AcceptanceBillingRequest.objects.filter(status="COMPLETED").count() == 2
-    assert ProjectWorkItem.objects.get(kind="ACCEPTANCE_GROUP_FINANCE").status == "DONE"
+    work = ProjectWorkItem.objects.get(kind="ACCEPTANCE_GROUP_FINANCE")
+    assert work.status == "DONE" and work.completed_at is not None
+    assert all(member["status"] == "COMPLETED" for member in work.evidence["members"])
     assert not SettlementInvoice.objects.exists()
     other.refresh_from_db()
     assert other.status == "CLOSED"

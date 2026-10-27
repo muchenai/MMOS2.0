@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Alert, Button, Descriptions, Form, Input, Modal, Pagination, Space, Table, Tag } from "antd";
 import { CommercialDetail, CommercialWorkbench } from "@mmos/ui";
 import { FileTextOutlined } from "@ant-design/icons";
@@ -9,6 +9,7 @@ import { formatDateTime } from "../../shared/presentation/dateTime";
 import { settlementApi } from "./api";
 import { FinanceGroups } from "./FinanceGroups";
 import { FinanceEditor } from "./FinanceEditor";
+import { billingRequestIdFromLocation } from "./billingLocation";
 
 type Row = Schema["BillingRequestOut"];
 
@@ -20,10 +21,25 @@ export function BillingRequests({ projectId, onDenied, onChanged, canManage = fa
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<"PENDING" | "COMPLETED">();
-  const [detailId, setDetailId] = useState<number>();
+  const [targetId, setTargetId] = useState(() => projectId ? undefined : billingRequestIdFromLocation());
+  const [detailId, setDetailId] = useState<number | undefined>(targetId);
+  useEffect(() => {
+    if (projectId) return;
+    const onPopState = () => {
+      const id = billingRequestIdFromLocation();
+      setTargetId(id);
+      setDetailId(id);
+      setPage(1);
+      setSearch("");
+      setStatus(undefined);
+      setGroups(false);
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [projectId]);
   const [selected, setSelected] = useState<Row | null>(null);
   const [form] = Form.useForm<{ reason: string }>();
-  const state = useResource(useCallback((signal: AbortSignal) => settlementApi.billingRequests({ ...(projectId ? { project_id: projectId } : {}), ...(search ? { search } : {}), ...(status ? { status } : {}), offset: (page - 1) * 20, limit: 20 }, signal), [page, projectId, search, status]));
+  const state = useResource(useCallback((signal: AbortSignal) => settlementApi.billingRequests({ ...(projectId ? { project_id: projectId } : {}), ...(targetId ? { billing_request_id: targetId } : {}), ...(search ? { search } : {}), ...(status ? { status } : {}), offset: (page - 1) * 20, limit: 20 }, signal), [page, projectId, targetId, search, status]));
   const mutation = useMutation((error) => { state.deny(error); onDenied?.(error); });
   const changed = () => { state.reload(); onChanged?.(); };
   const complete = (values: { reason: string }) => {
@@ -48,7 +64,17 @@ export function BillingRequests({ projectId, onDenied, onChanged, canManage = fa
       { title: "操作", fixed: "right", width: 220, render: (_, row) => <Space wrap><Button type="link" onClick={() => setDetailId(row.id)}>查看详情</Button>{rowActions(row)}</Space> },
     ]} />
     <Pagination current={page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={setPage} /></>;
-  const content = detail ? <CommercialDetail title="开票事项详情" onBack={() => setDetailId(undefined)}><Space orientation="vertical" size="large" style={{ width: "100%" }}><Descriptions bordered column={{ xs: 1, sm: 2, lg: 3 }} items={[
+  const backToList = () => {
+    setDetailId(undefined);
+    if (targetId) {
+      setTargetId(undefined);
+      const url = new URL(window.location.href);
+      url.searchParams.delete("billing_request_id");
+      window.history.replaceState(null, "", url);
+    }
+  };
+  const missingTarget = targetId && state.data && !detail;
+  const content = missingTarget ? <CommercialDetail title="开票事项详情" onBack={backToList}><Alert showIcon type="warning" title="未找到该开票事项，或当前账号无权查看。" /></CommercialDetail> : detail ? <CommercialDetail title="开票事项详情" onBack={backToList}><Space orientation="vertical" size="large" style={{ width: "100%" }}><Descriptions bordered column={{ xs: 1, sm: 2, lg: 3 }} items={[
     { key: "project", label: "项目名称", children: detail.project_name }, { key: "code", label: "项目编号", children: detail.project_code }, { key: "customer", label: "开票对接方", children: detail.customer_name },
     { key: "pm", label: "项目经理", children: detail.pm_name }, { key: "no", label: "验收编号", children: detail.acceptance_no }, { key: "amount", label: "原交接金额（CNY）", children: detail.amount }, { key: "target", label: "当前开票目标（CNY）", children: detail.current_target_amount ?? detail.amount },
     { key: "type", label: "验收类型", children: detail.is_final ? "最终验收" : "阶段验收" }, { key: "period", label: "验收周期", children: `${detail.period_start} 至 ${detail.period_end}` }, { key: "time", label: "审核通过时间", children: formatDateTime(detail.approved_at) },

@@ -117,6 +117,7 @@ def sync_billing_completion(batch):
     )
     if target_amount == 0:
         _sync_group_finance_work(batch)
+        sync_single_billing_work(request)
         return request
     completed = _allocated(batch) == target_amount
     target = "COMPLETED" if completed else "PENDING"
@@ -203,7 +204,7 @@ def ensure_single_billing_work(request):
 
 
 def sync_single_billing_work(request):
-    """Close the to-do only when the invoice is actually issued."""
+    """Synchronize a completed invoice or confirmed zero-amount disposition."""
     from ..models import ProjectWorkItem
 
     work = ProjectWorkItem.objects.filter(
@@ -319,7 +320,9 @@ def try_handoff(actor, batch_id):
         ).update(billing_error_code=code)
 
 
-def billing_requests(actor, *, project_id=None, offset=0, limit=50, search="", status=None):
+def billing_requests(
+    actor, *, project_id=None, billing_request_id=None, offset=0, limit=50, search="", status=None
+):
     authorization = ProjectReadAuthorization(actor)
     if not authorization.granular and not authorization.has_permission(
         actor, "annotation.view_settlement"
@@ -349,6 +352,8 @@ def billing_requests(actor, *, project_id=None, offset=0, limit=50, search="", s
     )
     if project_id is not None:
         rows = rows.filter(project_id=project_id)
+    if billing_request_id is not None:
+        rows = rows.filter(pk=billing_request_id)
     if search.strip():
         term = search.strip()
         rows = rows.filter(
@@ -494,6 +499,7 @@ def _complete_zero_request(actor, request_id, data):
         after={"status": "COMPLETED"},
         reason=payload["reason"],
     )
+    sync_single_billing_work(row)
     sync_project_billing_closure(actor, project.pk)
     return billing_request_out(row, actor, authorization=ProjectReadAuthorization(actor))
 

@@ -141,6 +141,7 @@ class BillingRequestPage(Schema):
 def billing_request_list(
     request,
     project_id: PositiveId | None = None,
+    billing_request_id: PositiveId | None = None,
     offset: Offset = 0,
     limit: Limit = 50,
     search: str = "",
@@ -149,6 +150,7 @@ def billing_request_list(
     return services.billing_requests(
         request.auth,
         project_id=project_id,
+        billing_request_id=billing_request_id,
         offset=offset,
         limit=limit,
         search=search,

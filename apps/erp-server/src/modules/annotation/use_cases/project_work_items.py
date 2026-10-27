@@ -243,7 +243,9 @@ def _target_url(row):
     if row.kind == "ACCEPTANCE_GROUP_EXCEPTION":
         return f"/acceptance-groups/{row.evidence['approval_group_id']}"
     if row.kind == "ACCEPTANCE_BILLING_FINANCE":
-        return "/billing-requests"
+        members = (row.evidence or {}).get("members", [])
+        request_id = members[0].get("billing_request_id") if members else None
+        return f"/invoices?billing_request_id={request_id}" if request_id else "/invoices"
     if row.kind == "TRIAL_REVIEW":
         return f"/trials/{row.project_id}"
     if row.kind in {"STARTUP_MANAGEMENT", "STARTUP_OUTPUT"}:

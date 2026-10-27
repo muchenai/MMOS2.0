@@ -280,7 +280,7 @@ def complete_zero_acceptance_group(actor, group_id, data):
     for request in requests:
         if request.status != "COMPLETED":
             _complete_zero_request(actor, request.pk, payload)
-    ProjectWorkItem.objects.filter(pk=handoff.finance_work_item_id).update(
-        status="DONE", completed_at=timezone.now()
-    )
+    from .group_invoices import sync_group_invoice_work
+
+    sync_group_invoice_work(group_id)
     return acceptance_group_detail(actor, group_id, finance=True)

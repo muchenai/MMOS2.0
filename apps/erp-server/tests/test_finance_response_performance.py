@@ -314,3 +314,44 @@ def test_receipt_response_uses_post_mutation_operation_scope(ctx, monkeypatch):
         queries.__exit__(None, None, None)
     assert result["can_allocate"] is False
     assert result["can_reverse"] is True
+
+
+@pytest.mark.parametrize("mode", ["LEGACY", "GRANULAR"])
+def test_zero_billing_completes_single_finance_todo_without_cash(ctx, mode):
+    from modules.annotation.models import (
+        CashJournalEntry,
+        ProjectWorkItem,
+        SettlementInvoice,
+        SettlementReceipt,
+    )
+    from modules.annotation.use_cases.project_work_items import _target_url
+
+    grants(ctx, mode)
+    request, _, _, _ = records(ctx, 1, zero=True)
+    work = billing.ensure_single_billing_work(request)
+    assert work.status == "OPEN"
+    assert _target_url(work) == f"/invoices?billing_request_id={request.pk}"
+    invoice_count = SettlementInvoice.objects.count()
+    receipt_count = SettlementReceipt.objects.count()
+    journal_count = CashJournalEntry.objects.count()
+
+    result = billing.complete_zero_request(ctx.actor, request.pk, {"reason": "No invoice"})
+
+    request.refresh_from_db()
+    work = ProjectWorkItem.objects.get(pk=work.pk)
+    assert result["status"] == request.status == "COMPLETED"
+    assert work.status == "DONE" and work.completed_at is not None
+    assert work.evidence["members"][0]["status"] == "COMPLETED"
+    assert SettlementInvoice.objects.count() == invoice_count
+    assert SettlementReceipt.objects.count() == receipt_count
+    assert CashJournalEntry.objects.count() == journal_count
+
+
+@pytest.mark.parametrize("mode", ["LEGACY", "GRANULAR"])
+def test_billing_request_id_filter_keeps_visible_scope(ctx, mode):
+    grants(ctx, mode)
+    first, _, _, _ = records(ctx, 1, zero=True)
+    second, _, _, _ = records(ctx, 2, zero=True)
+    result = billing.billing_requests(ctx.actor, billing_request_id=first.pk)
+    assert [row["id"] for row in result["items"]] == [first.pk]
+    assert billing.billing_requests(ctx.actor, billing_request_id=second.pk + 100)["items"] == []

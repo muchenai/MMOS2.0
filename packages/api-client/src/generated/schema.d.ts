@@ -18932,6 +18932,7 @@ export interface operations {
         parameters: {
             query?: {
                 project_id?: number | null;
+                billing_request_id?: number | null;
                 offset?: number;
                 limit?: number;
                 search?: string;

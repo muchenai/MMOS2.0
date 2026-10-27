@@ -9,6 +9,7 @@ import { ApiError, type Capabilities } from "../projects/api";
 import { canUseObjectAction } from "../projects/permissions";
 import { ProjectSelect } from "./ProjectSelect";
 import { BillingRequests } from "./BillingRequests";
+import { billingRequestIdFromLocation } from "./billingLocation";
 type ScopeProps = { projectId?: number; capabilities?: Capabilities; onChanged?: () => void; onDenied?: (error: Error) => void };
 function useDenied(error: Error | undefined, onDenied?: (error: Error) => void) {
   useEffect(() => { if (error instanceof ApiError && [401, 403, 404].includes(error.status)) onDenied?.(error); }, [error, onDenied]);
@@ -19,8 +20,14 @@ function useFilters(fixedProjectId?: number) {
 }
 const status = (value: string) => <Tag>{value === "POSTED" ? "已登记" : value === "ISSUED" ? "已开票" : value === "REVERSED" ? "已冲销" : value}</Tag>;
 export function InvoiceLedger(props: ScopeProps & { canManage: boolean; embedded?: boolean }) {
+  const [activeKey, setActiveKey] = useState(() => billingRequestIdFromLocation() ? "requests" : props.capabilities?.permissions_mode === "GRANULAR" ? "invoices" : "requests");
+  useEffect(() => {
+    const onPopState = () => { if (billingRequestIdFromLocation()) setActiveKey("requests"); };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
   if (props.embedded) return <InvoiceRecords {...props} />;
-  return <Tabs defaultActiveKey={props.capabilities?.permissions_mode === "GRANULAR" ? "invoices" : "requests"} destroyOnHidden items={[
+  return <Tabs activeKey={activeKey} onChange={setActiveKey} destroyOnHidden items={[
     { key: "requests", label: "开票事项", children: <BillingRequests canManage={props.canManage} /> },
     { key: "invoices", label: "真实发票", children: <EntityListPage title="真实发票" description="分批开票、分配与冲销均保留真实单据。"><InvoiceRecords {...props} /></EntityListPage> },
   ]} />;
