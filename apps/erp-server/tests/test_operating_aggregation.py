@@ -1,0 +1,203 @@
+from datetime import date, timedelta
+from decimal import Decimal as D
+from fractions import Fraction
+
+import pytest
+
+from modules.annotation.pricing import PricingMethod as P
+from modules.annotation.use_cases.operations import aggregation as engine
+
+
+def row(**changes):
+    values = dict(
+        source_id=1,
+        day=date(2026, 10, 30),
+        source_kind="internal",
+        name="甲",
+        work_type="标注",
+        attendance_hours=D(8),
+        settlement_hours=D(8),
+        effective_quantity=D(100),
+        role="项目经理",
+        hourly_cost=D(30),
+        trial_cost=D(0),
+    )
+    values.update(changes)
+    return engine.OutputInput(**values)
+
+
+def test_golden_cost_trial_once_and_name_count_per_source():
+    rows = [
+        row(),
+        row(
+            source_id=2,
+            source_kind="external",
+            person_type="兼职",
+            qc_passed_quantity=D(1000),
+            external_rate=D("0.4"),
+            trial_cost=D(50),
+        ),
+    ]
+    result = engine.calculate_week(
+        rows,
+        pricing_method=P.PIECEWORK,
+        unit_price=D("1.06"),
+        checked_quantity=D(1000),
+        subsidy=D(20),
+        extra_cost=D(10),
+    )
+    assert result.metrics["value"].value == 1000
+    assert result.metrics["cost"].value == 720
+    assert result.metrics["profit"].value == 280
+    assert result.metrics["external_trial_cost"].value == 50
+    assert result.metrics["operator_count"].value == 2
+    assert result.metrics["pm_days"].value == 1
+    assert result.metrics["automatic_quantity"].value == 1100
+
+
+def test_scheme_two_keeps_frozen_absent_branch_but_flags_it():
+    result = engine.external_output_cost(
+        row(source_kind="external", person_type="方案二", trial_cost=D(50)), P.PIECEWORK
+    )
+    assert result.value == 50
+    assert "unmapped:scheme_two" in result.issues
+
+
+def test_missing_qc_not_replaced_by_effective_quantity():
+    result = engine.calculate_week(
+        [row(source_kind="external", person_type="兼职", external_rate=D(1))],
+        pricing_method=P.PIECEWORK,
+        unit_price=D(1),
+        checked_quantity=None,
+        subsidy=D(0),
+        extra_cost=D(0),
+    )
+    assert result.metrics["automatic_quantity"].value is None
+    assert result.metrics["value"].value is None
+
+
+def test_internal_quality_rows_do_not_contribute_to_piecework():
+    result = engine.calculate_week(
+        [row(work_type="内部质检")],
+        pricing_method=P.PIECEWORK,
+        unit_price=D(1),
+        checked_quantity=None,
+        subsidy=D(0),
+        extra_cost=D(0),
+    )
+    assert result.metrics["automatic_quantity"].value == 0
+    assert result.metrics["cost"].value == 240
+
+
+def test_unknown_classification_is_incomplete_not_zero():
+    result = engine.calculate_week(
+        [row(source_kind="unknown")],
+        pricing_method=P.HOURLY,
+        unit_price=D(1),
+        checked_quantity=D(8),
+        subsidy=D(0),
+        extra_cost=D(0),
+    )
+    assert result.metrics["cost"].value is None
+    assert result.metrics["value"].value == Fraction(400, 53)
+    assert result.issues
+
+
+def test_frozen_week_value_is_allocated_across_months_by_explicit_workdays():
+    start = date(2026, 10, 30)
+    calendar = {start + timedelta(days=i): i in (0, 3, 4, 5, 6) for i in range(7)}
+    result = engine.allocate_week(
+        week_start=start,
+        value=Fraction(100),
+        subsidy=Fraction(10),
+        extra_cost=Fraction(5),
+        calendar=calendar,
+    )
+    assert sum(item.value for item in result.days) == 100
+    assert sum(item.value for item in result.days if item.day.month == 10) == 20
+    assert sum(item.value for item in result.days if item.day.month == 11) == 80
+    assert result.issues == ()
+
+
+@pytest.mark.parametrize(
+    "calendar", [{}, {date(2026, 10, 30) + timedelta(days=i): False for i in range(7)}]
+)
+def test_unknown_calendar_or_no_working_days_blocks_allocation(calendar):
+    result = engine.allocate_week(
+        week_start=date(2026, 10, 30),
+        value=Fraction(100),
+        subsidy=Fraction(0),
+        extra_cost=Fraction(0),
+        calendar=calendar,
+    )
+    assert result.days == ()
+    assert result.issues
+
+
+@pytest.mark.parametrize(
+    "person_type,method,expected",
+    [
+        ("方案一", P.PIECEWORK, "台湾晶赞"),
+        ("方案一", P.HOURLY, "方案一"),
+        ("Kol嫉俗-方案2", P.PIECEWORK, "Kol嫉俗-方案2"),
+    ],
+)
+def test_frozen_external_rate_keys(person_type, method, expected):
+    assert engine.external_rate_key(person_type, method) == expected
+
+
+@pytest.mark.parametrize(
+    "role,key",
+    [
+        ("中级项目经理", "senior_pm_days"),
+        ("项目经理", "pm_days"),
+        ("代理PM", "assistant_days"),
+        ("高级项目助理", "senior_assistant_days"),
+        ("质检组长（QA）", "qa_lead_days"),
+        ("AI训练与评测专员", "full_time_days"),
+        ("AI训练师(线下实习生)", "offline_intern_days"),
+        ("AI训练师(线上实习生)", "online_intern_days"),
+    ],
+)
+def test_every_frozen_role_attendance_group(role, key):
+    result = engine.calculate_week(
+        [row(role=role, attendance_hours=D(12))],
+        pricing_method=P.HOURLY,
+        unit_price=D(106),
+        checked_quantity=D(8),
+        subsidy=D(0),
+        extra_cost=D(0),
+    )
+    assert result.metrics[key].value == Fraction(3, 2)
+    assert all(
+        metric.value == 0
+        for name, metric in result.metrics.items()
+        if name in engine.ROLE_GROUPS and name != key
+    )
+
+
+@pytest.mark.parametrize("person_type", sorted(engine.EXTERNAL_TYPES - {"方案二"}))
+def test_each_external_class_uses_passed_pieces_or_attendance_hours(person_type):
+    external = row(
+        source_kind="external",
+        person_type=person_type,
+        external_rate=D(2),
+        qc_passed_quantity=D(100),
+        trial_cost=D(3),
+    )
+    assert engine.external_output_cost(external, P.PIECEWORK).value == 203
+    assert engine.external_output_cost(external, P.MONTHLY).value == 19
+
+
+def test_unknown_classification_blocks_both_source_subtotals():
+    result = engine.calculate_week(
+        [row(source_kind="unknown")],
+        pricing_method=P.HOURLY,
+        unit_price=D(106),
+        checked_quantity=D(8),
+        subsidy=D(0),
+        extra_cost=D(0),
+    )
+    assert result.metrics["external_cost"].value is None
+    assert result.metrics["internal_cost"].value is None
+    assert result.metrics["external_hours"].value is None

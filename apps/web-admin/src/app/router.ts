@@ -7,6 +7,7 @@ export function normalizePath(path: string): string {
 }
 
 export function activeNavigationKey(path: string): string {
+  if (/^\/workbench(?:\/|$)/.test(path)) return '/';
   const section = approvalSection(path);
   if (section) return section.path;
   if (/^\/(outputs|attendance|output-attendance)(?:\/|$)/.test(path)) return "/output-attendance";

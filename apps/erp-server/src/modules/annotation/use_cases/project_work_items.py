@@ -164,6 +164,13 @@ def project_work_items(actor, *, offset=0, limit=20, pending_startup=False):
         .filter(allowed)
         .select_related("project")
     )
+    operating_kinds = {"OPERATING_RECONCILE", "OPERATING_STAFFING"}
+    if rows.filter(kind__in=operating_kinds).exists():
+        from .operations.work_items import operating_issue_projects
+
+        rows = rows.filter(
+            ~Q(kind__in=operating_kinds) | Q(project__in=operating_issue_projects(actor))
+        )
     return _work_page(rows, offset=offset, limit=limit)
 
 
@@ -182,7 +189,9 @@ def _work_page(rows, *, offset, limit, pending=False):
                 "status": "OPEN" if pending else row.status,
                 "created_at": row.created_at,
                 "completed_at": None if pending else row.completed_at,
-                "target_url": f"/finance-groups/{row.evidence['approval_group_id']}"
+                "target_url": _operating_target(row)
+                if row.kind in {"OPERATING_RECONCILE", "OPERATING_STAFFING"}
+                else f"/finance-groups/{row.evidence['approval_group_id']}"
                 if row.kind == "ACCEPTANCE_GROUP_FINANCE"
                 else f"/acceptance-groups/{row.evidence['approval_group_id']}"
                 if row.kind == "ACCEPTANCE_GROUP_EXCEPTION"
@@ -195,3 +204,9 @@ def _work_page(rows, *, offset, limit, pending=False):
             for row in rows[offset : offset + limit]
         ],
     }
+
+
+def _operating_target(row):
+    from .operations.work_items import issue_result
+
+    return issue_result(row)["target_url"]

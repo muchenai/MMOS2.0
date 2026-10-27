@@ -14,6 +14,7 @@ import { OutputBackfillTodo } from "./OutputBackfillTodo";
 import { OutputNotices } from "./OutputNotices";
 import { ProjectNotifications } from "./ProjectNotifications";
 import { ProjectWorkItems } from "./ProjectWorkItems";
+import { OperatingTodoPanels } from "./OperatingTodoPanels";
 import { AttendanceTodo } from '../attendance/AttendanceTodo';
 import { SubprojectInheritance } from "../projects/SubprojectInheritance";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
@@ -188,7 +189,7 @@ function TodoList({ navigate, canViewOutputTasks }: { navigate: (path: string) =
 }
 
 export default function TodoPage({ path, navigate, canViewOutputTasks = false }: { path: string; navigate: (path: string) => void; canViewOutputTasks?: boolean }) {
-  if (path === "/todos") return <TodoList navigate={navigate} canViewOutputTasks={canViewOutputTasks} />;
+  if (path === "/todos") return <OperatingTodoPanels navigate={navigate}><TodoList navigate={navigate} canViewOutputTasks={canViewOutputTasks} /></OperatingTodoPanels>;
   const match = /^\/todos\/(\d+)$/.exec(path);
   return match ? <TodoDetail key={match[1]} id={Number(match[1])} navigate={navigate} /> : <PageState state="forbidden" />;
 }

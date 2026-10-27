@@ -1,0 +1,212 @@
+"""Operating scopes from current IAM context; no role-name or PA/mentor expansion."""
+
+from datetime import timedelta
+from zoneinfo import ZoneInfo
+
+from django.core.exceptions import PermissionDenied
+from django.db.models import Q
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+
+from modules.iam.services import business_permissions_enabled, project_authorization_summary
+
+from ...models import Project
+
+SHANGHAI = ZoneInfo("Asia/Shanghai")
+OPERATING_CODES = (
+    "view_operating_reports",
+    "submit_operating_reports",
+    "comment_operating_reports",
+    "view_operating_finance",
+    "manage_operating_sources",
+    "view_cash_journal",
+    "manage_cash_journal",
+)
+
+
+def current_week():
+    today = timezone.localdate(timezone.now(), timezone=SHANGHAI)
+    start = today - timedelta(days=(today.weekday() - 4) % 7)
+    return start, start + timedelta(days=6)
+
+
+def authorization(actor):
+    granular = business_permissions_enabled()
+    summary = project_authorization_summary(
+        actor,
+        granular=granular,
+        permission_codes=tuple("annotation." + code for code in OPERATING_CODES),
+    )
+    summary["granular"] = granular
+    return summary
+
+
+def _scope(auth, code):
+    return auth["scopes"].get("annotation." + code, "none")
+
+
+def _owner_filter(scope, person_id):
+    if scope == "all":
+        return Q(pk__isnull=False)
+    if scope == "self" and person_id:
+        return Q(pm_id=person_id)
+    if scope == "all_except_self":
+        return ~Q(pm_id=person_id) if person_id else Q(pk__isnull=False)
+    return Q(pk__in=[])
+
+
+def _matches(scope, pm_id, person_id):
+    own = person_id is not None and person_id == pm_id
+    return scope == "all" or scope == "self" and own or scope == "all_except_self" and not own
+
+
+def _denials(auth, codes):
+    return {
+        scope
+        for code in codes
+        for scope in auth.get("denied_scopes", {}).get("annotation." + code, [])
+    }
+
+
+def _denied(auth, code, owner_id):
+    person_id = auth["routing_subject"]["person_id"]
+    return any(_matches(scope, owner_id, person_id) for scope in _denials(auth, (code,)))
+
+
+def _parts(scope):
+    return {"all": {"self", "other"}, "self": {"self"}, "all_except_self": {"other"}}.get(
+        scope, set()
+    )
+
+
+def _permission_parts(auth, codes, fallback=()):
+    allowed = set().union(*(_parts(_scope(auth, code)) for code in codes))
+    if not auth["granular"]:
+        allowed |= set().union(*(_parts(_scope(auth, code)) for code in fallback))
+    for denied in _denials(auth, codes):
+        allowed -= _parts(denied)
+    return allowed
+
+
+def read_filter(auth):
+    person_id = auth["routing_subject"]["person_id"]
+    result = _owner_filter(_scope(auth, "view_operating_reports"), person_id)
+    result |= _owner_filter(_scope(auth, "view_operating_finance"), person_id)
+    if not auth["granular"]:
+        result |= _owner_filter(_scope(auth, "view_project"), person_id)
+    for denied in _denials(auth, ("view_operating_reports", "view_operating_finance")):
+        result &= ~_owner_filter(denied, person_id)
+    return result
+
+
+def visible_operating_projects(actor, *, auth=None):
+    auth = auth or authorization(actor)
+    return Project.objects.filter(read_filter(auth), is_legacy=False).select_related(
+        "pm", "requirement", "parent", "mentor_pm"
+    )
+
+
+def can_edit(auth, project):
+    if _denied(auth, "submit_operating_reports", project.pm_id):
+        return False
+    person_id = auth["routing_subject"]["person_id"]
+    if _matches(_scope(auth, "submit_operating_reports"), project.pm_id, person_id):
+        return True
+    if auth["granular"]:
+        return False
+    # Existing legacy PM rights remain tied to the real PM relation. PA/mentor do not qualify.
+    return _matches(_scope(auth, "change_project"), project.pm_id, person_id) and (
+        _scope(auth, "manage_all_projects") == "all"
+        or person_id is not None
+        and person_id == project.pm_id
+    )
+
+
+def can_comment(auth, project):
+    if _denied(auth, "comment_operating_reports", project.pm_id):
+        return False
+    person_id = auth["routing_subject"]["person_id"]
+    return _matches(_scope(auth, "comment_operating_reports"), project.pm_id, person_id) or (
+        not auth["granular"] and _scope(auth, "manage_all_projects") == "all"
+    )
+
+
+def require_project(actor, project_id, write=False, *, auth=None, lock=False):
+    auth = auth or authorization(actor)
+    rows = visible_operating_projects(actor, auth=auth)
+    if lock:
+        rows = rows.select_for_update(of=("self",))
+    project = get_object_or_404(rows, pk=project_id)
+    if write and not can_edit(auth, project):
+        raise PermissionDenied
+    return project
+
+
+def require_source_permission(actor):
+    if _scope(authorization(actor), "manage_operating_sources") != "all":
+        raise PermissionDenied
+
+
+def require_source_project(actor, project_id, write=False):
+    if write:
+        require_source_permission(actor)
+    return require_project(actor, project_id)
+
+
+def require_cash_permission(actor, write=False):
+    auth = authorization(actor)
+    if _scope(auth, "view_cash_journal") != "all" or (
+        write and _scope(auth, "manage_cash_journal") != "all"
+    ):
+        raise PermissionDenied
+
+
+def _can_supervise(auth):
+    read = _permission_parts(
+        auth, ("view_operating_reports", "view_operating_finance"), ("view_project",)
+    )
+    comment = _permission_parts(auth, ("comment_operating_reports",), ("manage_all_projects",))
+    return read & comment == {"self", "other"}
+
+
+def require_operating_supervision(actor):
+    if not _can_supervise(authorization(actor)):
+        raise PermissionDenied
+
+
+def capabilities(actor):
+    auth = authorization(actor)
+    read_parts = _permission_parts(
+        auth, ("view_operating_reports", "view_operating_finance"), ("view_project",)
+    )
+    scope = (
+        "all"
+        if read_parts == {"self", "other"}
+        else "self"
+        if read_parts == {"self"}
+        else "all_except_self"
+        if read_parts
+        else "none"
+    )
+    submit = bool(
+        read_parts & _permission_parts(auth, ("submit_operating_reports",), ("change_project",))
+    )
+    comment = bool(
+        read_parts
+        & _permission_parts(auth, ("comment_operating_reports",), ("manage_all_projects",))
+    )
+    start, end = current_week()
+    cash = _scope(auth, "view_cash_journal") == "all"
+    return {
+        "can_view": scope != "none",
+        "can_submit": scope != "none" and submit,
+        "can_comment": scope != "none" and comment,
+        "can_supervise": _can_supervise(auth),
+        "is_finance": _scope(auth, "view_operating_finance") == "all",
+        "can_manage_sources": _scope(auth, "manage_operating_sources") == "all",
+        "can_view_cash": cash,
+        "can_manage_cash": cash and _scope(auth, "manage_cash_journal") == "all",
+        "scope": scope,
+        "current_week_start": start,
+        "current_week_end": end,
+    }

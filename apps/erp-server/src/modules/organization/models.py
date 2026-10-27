@@ -165,3 +165,21 @@ class FeishuPositionMapping(models.Model):
     def clean(self):
         if self.position_id and not self.position.company_id:
             raise ValidationError({"position": "职位必须有明确公司归属"})
+
+
+class CompanyCalendarDay(models.Model):
+    company = models.ForeignKey(Organization, on_delete=models.PROTECT)
+    day = models.DateField()
+    is_working_day = models.BooleanField()
+    version = models.PositiveIntegerField(default=1)
+    updated_by = models.ForeignKey("iam.User", on_delete=models.PROTECT)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "company_calendar_day"
+        constraints = [
+            models.UniqueConstraint(fields=["company", "day"], name="company_calendar_day_uq")
+        ]
+
+    def __str__(self):
+        return f"CompanyCalendarDay:{self.pk}"

@@ -1,0 +1,293 @@
+"""Read the independent cash journal; never derive cash from project receipts."""
+
+from collections import defaultdict
+from datetime import date, datetime
+from decimal import Decimal, InvalidOperation
+
+from django.utils import timezone
+from ninja.errors import HttpError
+
+ZERO = Decimal("0.00")
+SOURCE_NOTE = "本概览仅统计独立日记账，不自动导入旧回款记录；无记录不代表已核实零业务。"
+
+
+def money(value):
+    return format(value, ".2f")
+
+
+def _amount(value):
+    try:
+        number = Decimal(str(value))
+    except (InvalidOperation, TypeError, ValueError):
+        return None
+    if not number.is_finite() or number.as_tuple().exponent < -2:
+        return None
+    return number
+
+
+def _date(value):
+    if isinstance(value, datetime):
+        return None
+    if isinstance(value, date):
+        return value
+    try:
+        return date.fromisoformat(value)
+    except (ValueError, TypeError):
+        return None
+
+
+def _filter_dates(date_from, date_to):
+    start, end = _date(date_from) if date_from else None, _date(date_to) if date_to else None
+    if (date_from and not start) or (date_to and not end) or (start and end and start > end):
+        raise HttpError(422, "财务日期区间不合法")
+    return start, end
+
+
+def classify_expense(record, expense):
+    """Keep valid cash even when its business allocation needs reconciliation."""
+    if not expense:
+        return {}, "not_applicable"
+    buckets = defaultdict(lambda: ZERO)
+    total = ZERO
+    for allocation in record.get("allocations", []):
+        amount = _amount(allocation.get("amount"))
+        if amount is None or amount < ZERO:
+            return {"关联待核对": expense}, "pending_check"
+        total += amount
+        category = allocation.get("category", "").strip() or "其他已关联"
+        buckets[category] += amount
+    if total > expense:
+        return {"关联待核对": expense}, "pending_check"
+    if total < expense:
+        buckets["未关联支出"] += expense - total
+    return dict(
+        buckets
+    ), "unlinked" if total == ZERO else "partial" if total < expense else "linked"
+
+
+def _select(records, *, date_from=None, date_to=None, payer=None):
+    start, end = _filter_dates(date_from, date_to)
+    selected, exclusions = [], []
+    for record in records:
+        if payer is not None and record.get("payer", "") != payer:
+            continue
+        business_date = _date(record.get("business_date"))
+        if business_date and ((start and business_date < start) or (end and business_date > end)):
+            continue
+        income, expense = _amount(record.get("income")), _amount(record.get("expense"))
+        reason = None
+        if record.get("status", "ACTIVE") != "ACTIVE":
+            reason = "voided"
+        elif record.get("is_opening"):
+            reason = "opening"
+        elif business_date is None:
+            reason = "invalid_date"
+        elif income is None or expense is None:
+            reason = "invalid_amount"
+        elif income < ZERO or expense < ZERO:
+            reason = "negative_amount"
+        elif income > ZERO and expense > ZERO:
+            reason = "both_directions"
+        elif income == ZERO and expense == ZERO:
+            reason = "zero"
+        if reason:
+            exclusions.append({"id": record["id"], "reason": reason})
+            continue
+        categories, allocation_status = classify_expense(record, expense)
+        selected.append((record, business_date, income, expense, categories, allocation_status))
+    return selected, exclusions
+
+
+def calculate_cash_overview(records, *, date_from=None, date_to=None, payer=None, grain="day"):
+    if grain not in {"day", "month"}:
+        raise HttpError(422, "财务趋势仅支持日或自然月")
+    selected, exclusions = _select(records, date_from=date_from, date_to=date_to, payer=payer)
+    income, expense = ZERO, ZERO
+    trends, categories, payers = {}, defaultdict(lambda: ZERO), defaultdict(lambda: ZERO)
+    for record, business_date, incoming, outgoing, allocation, _status in selected:
+        income += incoming
+        expense += outgoing
+        period = business_date.isoformat() if grain == "day" else business_date.strftime("%Y-%m")
+        totals = trends.setdefault(period, [ZERO, ZERO])
+        totals[0] += incoming
+        totals[1] += outgoing
+        for category, amount in allocation.items():
+            categories[category] += amount
+        if incoming:
+            payers[record.get("payer", "")] += incoming
+    return {
+        "income": money(income),
+        "expense": money(expense),
+        "net": money(income - expense),
+        "count": len(selected),
+        "coverage": "recorded" if selected else "no_records",
+        "trend": [
+            {
+                "period": period,
+                "income": money(values[0]),
+                "expense": money(values[1]),
+                "net": money(values[0] - values[1]),
+            }
+            for period, values in sorted(trends.items())
+        ],
+        "composition": [
+            {"category": key, "amount": money(value)}
+            for key, value in sorted(categories.items(), key=lambda item: (-item[1], item[0]))
+            if value
+        ],
+        "payers": [
+            {"payer": key, "label": key or "未填写付款人", "amount": money(value)}
+            for key, value in sorted(payers.items(), key=lambda item: (-item[1], item[0]))
+        ],
+        "exclusions": exclusions,
+        "computed_at": timezone.now(),
+        "source_note": SOURCE_NOTE,
+    }
+
+
+def cash_drilldown(records, *, direction="all", category=None, **filters):
+    if direction not in {"all", "income", "expense", "net"}:
+        raise HttpError(422, "收支方向不合法")
+    selected, _exclusions = _select(records, **filters)
+    result = []
+    for record, _business_date, income, expense, categories, status in selected:
+        if (direction == "income" and not income) or (direction == "expense" and not expense):
+            continue
+        if category is not None and not categories.get(category):
+            continue
+        result.append(
+            {
+                **record,
+                "allocation_status": status,
+                "selected_category_amount": money(categories[category]) if category else None,
+            }
+        )
+    return result
+
+
+def _authorize(actor, *, write=False, lock=False):
+    from django.contrib.auth import get_user_model
+    from django.core.exceptions import PermissionDenied
+
+    from .access import require_cash_permission
+
+    rows = get_user_model().objects.filter(pk=getattr(actor, "pk", None), is_active=True)
+    if lock:
+        rows = rows.select_for_update()
+    current = rows.first()
+    if current is None:
+        raise PermissionDenied
+    require_cash_permission(current, write=write)
+    return current
+
+
+def entry_snapshot(entry):
+    return {
+        "id": entry.pk,
+        "version": entry.version,
+        "business_date": entry.business_date.isoformat(),
+        "payer": entry.payer,
+        "summary": entry.summary,
+        "income": money(entry.income),
+        "expense": money(entry.expense),
+        "is_opening": entry.is_opening,
+        "remarks": entry.remarks,
+        "status": entry.status,
+        "allocations": [
+            {
+                "id": str(item.pk),
+                "category": item.category,
+                "object_key": item.object_key,
+                "amount": money(item.amount),
+            }
+            for item in entry.allocations.all()
+        ],
+    }
+
+
+def serialize_entry(entry, *, history=False):
+    snapshot = entry_snapshot(entry)
+    _categories, status = classify_expense(snapshot, entry.expense)
+    result = {
+        **snapshot,
+        "created_at": entry.created_at,
+        "updated_at": entry.updated_at,
+        "allocation_status": status,
+        "selected_category_amount": None,
+        "history": [],
+    }
+    if history:
+        result["history"] = [
+            {
+                "version": revision.version,
+                "actor_id": revision.actor_id,
+                "action": revision.action,
+                "reason": revision.reason,
+                "created_at": revision.created_at,
+                "snapshot": revision.snapshot,
+            }
+            for revision in entry.revisions.order_by("version")
+        ]
+    return result
+
+
+def _rows():
+    from django.db.models import Prefetch
+
+    from ...models.cash_journal import CashJournalAllocation, CashJournalEntry
+
+    return CashJournalEntry.objects.prefetch_related(
+        Prefetch("allocations", queryset=CashJournalAllocation.objects.order_by("id"))
+    ).order_by("-business_date", "-id")
+
+
+def cash_entry(actor, entry_id):
+    from django.shortcuts import get_object_or_404
+
+    _authorize(actor)
+    return serialize_entry(get_object_or_404(_rows(), pk=entry_id), history=True)
+
+
+def cash_entries(
+    actor,
+    *,
+    date_from=None,
+    date_to=None,
+    payer=None,
+    direction="all",
+    category=None,
+    effective_only=False,
+    offset=0,
+    limit=50,
+):
+    _authorize(actor)
+    if offset < 0 or not 1 <= limit <= 200:
+        raise HttpError(422, "分页范围不合法")
+    start, end = _filter_dates(date_from, date_to)
+    rows = _rows()
+    if start:
+        rows = rows.filter(business_date__gte=start)
+    if end:
+        rows = rows.filter(business_date__lte=end)
+    if payer is not None:
+        rows = rows.filter(payer=payer)
+    if direction == "all" and category is None and not effective_only:
+        return {
+            "items": [serialize_entry(entry) for entry in rows[offset : offset + limit]],
+            "total": rows.count(),
+        }
+    items = cash_drilldown(
+        [serialize_entry(entry) for entry in rows], direction=direction, category=category
+    )
+    return {"items": items[offset : offset + limit], "total": len(items)}
+
+
+def cash_overview(actor, *, date_from=None, date_to=None, payer=None, grain="day"):
+    _authorize(actor)
+    return calculate_cash_overview(
+        [entry_snapshot(entry) for entry in _rows()],
+        date_from=date_from,
+        date_to=date_to,
+        payer=payer,
+        grain=grain,
+    )

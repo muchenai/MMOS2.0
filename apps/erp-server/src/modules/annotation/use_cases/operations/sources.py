@@ -1,0 +1,491 @@
+"""Read-only operating source adapter. Domain services authorize before calling.
+
+Raw source JSON is never returned in report results. Stable hashes retain lineage;
+current HR role and payroll versions are accessed only through public services.
+"""
+
+import hashlib
+import json
+from datetime import timedelta
+from decimal import Context, Decimal, localcontext
+from fractions import Fraction
+from zoneinfo import ZoneInfo
+
+from django.utils import timezone
+
+from modules.annotation.models import (
+    ProjectOutputConfiguration,
+    ProjectOutputFact,
+    ProjectOutputSyncJob,
+    ProjectQuote,
+)
+from modules.annotation.models.operating_sources import (
+    OperatingCustomerMonthDays,
+    OperatingExternalRate,
+    OperatingSourceMapping,
+)
+from modules.annotation.operations_schemas import decimal_text
+from modules.annotation.pricing import PricingMethod
+from modules.hr.services import operating_position_projection
+from modules.organization.services import company_calendar_projection
+from modules.payroll.services import resolve_position_cost
+
+from .aggregation import (
+    EXTERNAL_TYPES,
+    OutputInput,
+    allocate_week,
+    automatic_quantity,
+    calculate_week,
+    external_rate_key,
+)
+from .formulas import FormulaResult, weekly_value
+from .source_maintenance import NORMALIZED_QUANTITY_FIELDS
+
+BASELINE = "MMOS1.0-WEEKLY-20261023-V1"
+SOURCE_NUMERIC_COLUMNS = {
+    "attendance_hours": "出勤工时",
+    "settlement_hours": "项目结算工时",
+    "effective_quantity": "有效产出量",
+    "output_quantity": "产出量",
+    "inspected_quantity": "被抽检量",
+    "target_quantity": "目标产量",
+    "rework_quantity": "返修量",
+    "trial_cost": "试标成本",
+}
+
+
+def _fact_number(fact, name):
+    if SOURCE_NUMERIC_COLUMNS[name] in getattr(fact, "missing_columns", []):
+        return None
+    return getattr(fact, name, None)
+
+
+def mapped_quantity(fact, field):
+    if field.startswith("normalized:") and field[11:] in NORMALIZED_QUANTITY_FIELDS:
+        value = _fact_number(fact, field[11:])
+    elif field.startswith("raw:"):
+        if field[4:] in getattr(fact, "missing_columns", []):
+            return None
+        value = fact.raw_fields.get(field[4:])
+    else:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (str, int, float, Decimal)):
+        return None
+    return _decimal(value)
+
+
+def _decimal(value):
+    if value is None or value == "":
+        return None
+    try:
+        return Decimal(decimal_text(str(value)))
+    except ValueError:
+        return None
+
+
+def amount_text(value):
+    if value is None:
+        return None
+    with localcontext(Context(prec=50)):
+        return format(Decimal(value.numerator) / Decimal(value.denominator), "f")
+
+
+def _exact(value):
+    return None if value is None else [str(value.numerator), str(value.denominator)]
+
+
+def _hash(value):
+    return hashlib.sha256(
+        json.dumps(
+            value, sort_keys=True, separators=(",", ":"), default=str, ensure_ascii=False
+        ).encode()
+    ).hexdigest()
+
+
+def _classification(fact, verified_person_type=None):
+    kinds = {"内部": "internal", "INTERNAL": "internal", "外部": "external", "EXTERNAL": "external"}
+    verified_kind = kinds.get(verified_person_type) if fact.person_id else None
+    explicit_kind = (
+        "external" if fact.person_type in EXTERNAL_TYPES else kinds.get(fact.person_type)
+    )
+    if not fact.person_type:
+        return verified_kind or "unknown"
+    if explicit_kind and verified_kind and explicit_kind != verified_kind:
+        return "unknown"
+    return explicit_kind or "unknown"
+
+
+def _quote(project):
+    rows = list(
+        ProjectQuote.objects.filter(project=project, is_legacy=False, status="SUCCEEDED").order_by(
+            "-round", "-pk"
+        )[:2]
+    )
+    if not rows:
+        return None, ["missing:approved_quote"]
+    if len(rows) > 1 and rows[0].round == rows[1].round:
+        return None, ["ambiguous:approved_quote"]
+    return rows[0], []
+
+
+def load_report_sources(report):
+    project = report.project
+    start, end = report.week_start, report.week_start + timedelta(days=6)
+    cutoff = min(end, timezone.localdate(timezone.now(), timezone=ZoneInfo("Asia/Shanghai")))
+    config = ProjectOutputConfiguration.objects.filter(project=project).first()
+    mapping = OperatingSourceMapping.objects.filter(project=project).first()
+    mapping_valid = bool(
+        config
+        and mapping
+        and config.logical_source_id == mapping.logical_source_id
+        and config.version == mapping.source_version
+    )
+    issues = []
+    quote, price_issues = _quote(project)
+    if not config or config.source_status != "CONFIGURED":
+        issues.append("missing:configured_output_source")
+    if mapping and not mapping_valid:
+        issues.append("stale:source_mapping")
+    facts = (
+        list(
+            ProjectOutputFact.objects.filter(
+                project=project,
+                logical_source_id=config.logical_source_id,
+                work_date__range=(start, cutoff),
+                record_kind="DETAIL",
+            ).order_by("pk")
+        )
+        if config
+        else []
+    )
+    jobs = (
+        list(
+            ProjectOutputSyncJob.objects.filter(
+                project=project,
+                logical_source_id=config.logical_source_id,
+                source_version=config.version,
+                date_from__lte=cutoff,
+                date_to__gte=start,
+            ).order_by("requested_at", "pk")
+        )
+        if config
+        else []
+    )
+    # Successful coverage establishes known empty days; no rows alone do not.
+    coverage = set()
+    for job in jobs:
+        if job.status == "SUCCEEDED" and job.error_count == 0:
+            lo, hi = max(start, job.date_from), min(cutoff, job.date_to)
+            coverage.update(lo + timedelta(days=i) for i in range((hi - lo).days + 1))
+    required = {start + timedelta(days=i) for i in range(max(0, (cutoff - start).days + 1))}
+    if required - coverage:
+        issues.append("incomplete:output_date_coverage")
+    if jobs and jobs[-1].status != "SUCCEEDED":
+        issues.append("incomplete:latest_output_sync")
+    roles = operating_position_projection([fact.person_id for fact in facts if fact.person_id])
+    rates = list(
+        OperatingExternalRate.objects.filter(project=project).order_by("-effective_from", "-pk")
+    )
+    first_month = (
+        timezone.localdate(report.first_submitted_at, timezone=ZoneInfo("Asia/Shanghai")).replace(
+            day=1
+        )
+        if report.first_submitted_at
+        else None
+    )
+    monthly = (
+        OperatingCustomerMonthDays.objects.filter(project=project, month=first_month).first()
+        if first_month
+        else None
+    )
+    inputs, role_lineage, rate_ids = [], {}, set()
+    cost_cache = {}
+    for fact in facts:
+        kind = _classification(fact, roles.get(fact.person_id, {}).get("person_type"))
+        role = roles.get(fact.person_id, {}).get("position_name")
+        cost_key = (role, fact.work_date.replace(day=1))
+        if role and kind == "internal" and cost_key not in cost_cache:
+            cost_cache[cost_key] = resolve_position_cost(
+                position_name=role, business_month=fact.work_date
+            )
+        cost = cost_cache.get(cost_key) if kind == "internal" else None
+        if role and cost:
+            role_lineage[f"{role}:{fact.work_date:%Y-%m}"] = [
+                cost.effective_month,
+                _hash(str(cost.daily_cost)),
+            ]
+        category = fact.person_type if fact.person_type in EXTERNAL_TYPES else None
+        if mapping_valid and mapping.external_person_type_field:
+            raw_category = (
+                fact.raw_fields.get(mapping.external_person_type_field[4:])
+                if mapping.external_person_type_field[4:] not in fact.missing_columns
+                else None
+            )
+            category = raw_category.strip() if isinstance(raw_category, str) else None
+        rate_key = external_rate_key(category, quote.pricing_method if quote else None)
+        rate = next(
+            (
+                rate
+                for rate in rates
+                if rate.person_type == rate_key
+                and quote
+                and rate.pricing_method == quote.pricing_method
+                and rate.effective_from <= fact.work_date
+            ),
+            None,
+        )
+        if rate:
+            rate_ids.add((rate.pk, rate.version))
+        row_issues = []
+        if config and fact.source_version != config.version:
+            row_issues.append("stale:output_fact")
+        if row_issues:
+            issues.extend(row_issues)
+        inputs.append(
+            OutputInput(
+                source_id=fact.pk,
+                day=fact.work_date,
+                source_kind=kind,
+                name=fact.person_name,
+                work_type=fact.work_type,
+                role=role,
+                person_type=category,
+                attendance_hours=_fact_number(fact, "attendance_hours"),
+                settlement_hours=_fact_number(fact, "settlement_hours"),
+                effective_quantity=_fact_number(fact, "effective_quantity"),
+                qc_passed_quantity=mapped_quantity(fact, mapping.qc_passed_field)
+                if mapping_valid
+                else None,
+                hourly_cost=cost.hourly_cost if cost else None,
+                external_rate=rate.unit_rate if rate else None,
+                trial_cost=_fact_number(fact, "trial_cost"),
+                issues=tuple(row_issues),
+            )
+        )
+    calendar = (
+        company_calendar_projection(mapping.calendar_company_id, start, end)
+        if mapping_valid and mapping.calendar_company_id
+        else {"days": {}, "missing_days": [], "versions": []}
+    )
+    snapshot = {
+        "report": [report.pk, report.version, report.desired_version],
+        "project": [project.pk, project.version],
+        "source": [config.pk, config.version, config.logical_source_id] if config else None,
+        "mapping": [mapping.pk, mapping.version] if mapping else None,
+        "quote": [quote.pk, quote.version] if quote else None,
+        "facts": [
+            [
+                fact.pk,
+                fact.source_version,
+                fact.last_job_id,
+                fact.updated_at.isoformat(),
+                _hash(fact.raw_fields),
+            ]
+            for fact in facts
+        ],
+        "jobs": [[job.pk, job.version, job.status, job.error_count] for job in jobs],
+        "roles": roles,
+        "role_costs": role_lineage,
+        "rates": sorted(rate_ids),
+        "monthly_days": [monthly.pk, monthly.version] if monthly else None,
+        "calendar": calendar["versions"],
+        "cutoff": str(cutoff),
+    }
+    return {
+        "inputs": inputs,
+        "quote": quote,
+        "monthly": monthly,
+        "calendar": calendar,
+        "snapshot": snapshot,
+        "issues": tuple(dict.fromkeys(issues)),
+        "price_issues": price_issues,
+        "source_unit": mapping.quantity_unit if mapping_valid else "",
+        "first_month": first_month,
+    }
+
+
+def calculate_report(report):
+    """Internal deterministic read calculation; never updates report or source facts."""
+    source = load_report_sources(report)
+    quote, monthly = source["quote"], source["monthly"]
+    result = calculate_week(
+        source["inputs"],
+        pricing_method=quote.pricing_method if quote else None,
+        unit_price=quote.unit_price if quote else None,
+        checked_quantity=_decimal(report.checked_quantity),
+        subsidy=_decimal(report.subsidy),
+        extra_cost=_decimal(report.extra_cost),
+        monthly_days=monthly.required_days if monthly else None,
+    )
+    metrics = dict(result.metrics)
+    if source["issues"]:
+        for key in (
+            "internal_cost",
+            "external_cost",
+            "cost",
+            "profit",
+            "margin",
+            "automatic_quantity",
+        ):
+            metrics[key] = FormulaResult(None, metrics[key].issues + source["issues"])
+        if _decimal(report.checked_quantity) is None:
+            metrics["value"] = FormulaResult(None, metrics["value"].issues + source["issues"])
+    if not report.first_submitted_at and quote and quote.pricing_method == PricingMethod.MONTHLY:
+        metrics["value"] = FormulaResult(None, ("missing:first_submission_month",))
+        metrics["profit"] = FormulaResult(None, ("missing:first_submission_month",))
+        metrics["margin"] = FormulaResult(None, ("missing:first_submission_month",))
+    expected_unit = {
+        PricingMethod.PIECEWORK: "件",
+        PricingMethod.MONTHLY: "小时",
+        PricingMethod.DAILY: "小时",
+        PricingMethod.HOURLY: "小时",
+    }.get(quote.pricing_method if quote else None)
+    if expected_unit and source["source_unit"] and source["source_unit"] != expected_unit:
+        for key in ("automatic_quantity", "value", "profit", "margin"):
+            metrics[key] = FormulaResult(None, ("unit_conflict:source_quantity",))
+    all_issues = list(
+        dict.fromkeys(result.issues + source["issues"] + tuple(source["price_issues"]))
+    )
+    allocation = allocate_week(
+        week_start=report.week_start,
+        value=metrics["value"].value,
+        subsidy=Fraction(0),
+        extra_cost=Fraction(0),
+        calendar=source["calendar"]["days"],
+    )
+    charges = allocate_week(
+        week_start=report.week_start,
+        value=Fraction(0),
+        subsidy=_decimal(report.subsidy),
+        extra_cost=_decimal(report.extra_cost),
+        calendar=source["calendar"]["days"],
+    )
+    all_issues.extend(
+        issue for metric in metrics.values() for issue in metric.issues if issue not in all_issues
+    )
+    all_issues.extend(
+        issue for issue in allocation.issues + charges.issues if issue not in all_issues
+    )
+    costs_by_day = {}
+    for item in source["inputs"]:
+        costs_by_day.setdefault(item.day, []).append(result.source_costs[item.source_id])
+    daily = []
+    shares = {row.day: row for row in allocation.days}
+    charge_shares = {row.day: row for row in charges.days}
+    for offset in range(7):
+        day = report.week_start + timedelta(days=offset)
+        share = shares.get(day)
+        day_costs = costs_by_day.get(day, [])
+        known_cost = (
+            day.isoformat() <= source["snapshot"]["cutoff"]
+            and not source["issues"]
+            and all(cost.value is not None and not cost.issues for cost in day_costs)
+        )
+        charge = charge_shares.get(day)
+        manual = charge.subsidy + charge.extra_cost if charge else Fraction(0)
+        cost = (
+            sum((item.value for item in day_costs), Fraction(0)) + manual
+            if known_cost and not charges.issues
+            else None
+        )
+        value = (share.value if share else Fraction(0)) if not allocation.issues else None
+        if (
+            _decimal(report.checked_quantity) is None
+            and quote
+            and quote.pricing_method != PricingMethod.MONTHLY
+        ):
+            reference = automatic_quantity(
+                [item for item in source["inputs"] if item.day == day], quote.pricing_method
+            )
+            day_value = weekly_value(
+                pricing_method=quote.pricing_method,
+                formula_unit_price=metrics["formula_price"].value,
+                automatic_quantity=reference.value,
+            )
+            value = (
+                day_value.value
+                if not source["issues"]
+                and not reference.issues
+                and day.isoformat() <= source["snapshot"]["cutoff"]
+                and not (source["source_unit"] and source["source_unit"] != expected_unit)
+                else None
+            )
+        daily.append(
+            {
+                "day": day.isoformat(),
+                "value": amount_text(value),
+                "cost": amount_text(cost),
+                "profit": amount_text(value - cost)
+                if value is not None and cost is not None
+                else None,
+                "value_exact": _exact(value),
+                "cost_exact": _exact(cost),
+                "profit_exact": _exact(value - cost)
+                if value is not None and cost is not None
+                else None,
+                "allocation_basis": "按周核对产值及人工费用按公司工作日均摊，非实际逐日产值",
+            }
+        )
+    details = {
+        key: {
+            "value": amount_text(metric.value),
+            "exact": _exact(metric.value),
+            "issues": list(dict.fromkeys(metric.issues)),
+            "complete": metric.value is not None and not metric.issues,
+        }
+        for key, metric in metrics.items()
+    }
+    blocking = list(
+        dict.fromkeys(issue for key in ("value", "cost", "profit") for issue in metrics[key].issues)
+    )
+    if metrics["value"].value is None:
+        blocking.extend(issue for issue in source["price_issues"] if issue not in blocking)
+    warnings = [issue for issue in all_issues if issue not in blocking]
+    details["warnings"] = {"issues": warnings}
+    details["allocation"] = {"issues": list(dict.fromkeys(allocation.issues + charges.issues))}
+    project = report.project
+    details["lookups"] = {
+        "project_id": project.pk,
+        "project_name": project.project_name,
+        "main_project_id": project.parent_id or project.pk,
+        "main_project_name": project.parent.project_name
+        if project.parent_id
+        else project.project_name,
+        "pm_id": project.pm_id,
+        "mentor_pm_id": project.mentor_pm_id,
+        "pricing_method": quote.pricing_method if quote else None,
+        "unit_price": str(quote.unit_price) if quote and quote.unit_price is not None else None,
+        "first_submission_month": str(source["first_month"]) if source["first_month"] else None,
+    }
+    return {
+        "calculation_status": "SUCCEEDED",
+        "computed_at": timezone.now().isoformat(),
+        "input_version": report.desired_version,
+        "baseline_version": BASELINE,
+        "automatic_quantity": amount_text(metrics["automatic_quantity"].value),
+        "output_value": amount_text(metrics["value"].value),
+        "total_cost": amount_text(metrics["cost"].value),
+        "profit": amount_text(metrics["profit"].value),
+        "profit_margin": amount_text(metrics["margin"].value),
+        "issues": blocking,
+        "warnings": warnings,
+        "quantity_unit": {
+            PricingMethod.PIECEWORK: "件",
+            PricingMethod.MONTHLY: "人月",
+            PricingMethod.HOURLY: "小时",
+            PricingMethod.DAILY: "小时",
+        }.get(quote.pricing_method if quote else None),
+        "reference_unit": {
+            PricingMethod.PIECEWORK: "件",
+            PricingMethod.MONTHLY: "小时",
+            PricingMethod.HOURLY: "小时",
+            PricingMethod.DAILY: "小时",
+        }.get(quote.pricing_method if quote else None),
+        "details": details,
+        "daily": daily,
+        "source_snapshot": source["snapshot"],
+        "input_fingerprint": _hash(source["snapshot"]),
+        "value_complete": details["value"]["complete"],
+        "cost_complete": details["cost"]["complete"],
+        "profit_complete": details["value"]["complete"] and details["cost"]["complete"],
+    }

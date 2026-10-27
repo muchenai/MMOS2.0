@@ -1,0 +1,277 @@
+"""Read-only weekly projection shared by list, detail and mutation responses."""
+
+from datetime import timedelta
+
+from django.db.models import CharField, F, Q
+from django.db.models.functions import Cast
+from django.shortcuts import get_object_or_404
+from ninja.errors import HttpError
+
+from modules.iam.services import attach_user_names
+
+from ...models import OperatingWeeklyReport
+from .access import (
+    authorization,
+    can_comment,
+    can_edit,
+    require_project,
+    visible_operating_projects,
+)
+
+VALUE_KEYS = ("automatic_quantity", "output_value", "total_cost", "profit", "profit_margin")
+DETAIL_METRICS = (
+    ("formula_price", "用于计算的价格", "operating", "元"),
+    ("internal_cost", "内部人员成本", "operating", "元"),
+    ("external_cost", "外部人员费用（已含试标）", "operating", "元"),
+    ("external_trial_cost", "外部试标费用", "operating", "元"),
+    ("senior_pm_days", "中级项目经理出勤", "staffing", "人天"),
+    ("pm_days", "项目经理出勤", "staffing", "人天"),
+    ("assistant_days", "项目助理出勤", "staffing", "人天"),
+    ("senior_assistant_days", "高级项目助理出勤", "staffing", "人天"),
+    ("qa_lead_days", "质检组长出勤", "staffing", "人天"),
+    ("full_time_days", "全职岗位出勤", "staffing", "人天"),
+    ("offline_intern_days", "线下实习生出勤", "staffing", "人天"),
+    ("online_intern_days", "线上实习生出勤", "staffing", "人天"),
+    ("external_hours", "外部人员出勤", "staffing", "小时"),
+    ("operator_count", "作业人数", "staffing", "人"),
+    ("quality_count", "质检人数", "staffing", "人"),
+)
+FIELD_NAMES = (
+    "checked_quantity",
+    "subsidy",
+    "extra_cost",
+    "deviation",
+    "measures",
+    "plan_quantity",
+    "staffing_plan",
+    "remarks",
+)
+
+
+def computation_projection(report):
+    from ... import services
+
+    hook = getattr(services, "operating_report_computation", None)
+    if callable(hook):
+        return hook(report)
+    current = (
+        report.calculation_version == report.desired_version
+        and report.calculation_status == "SUCCEEDED"
+    )
+    return {
+        "calculation_status": report.calculation_status,
+        "computed_at": report.computed_at,
+        "input_version": report.desired_version,
+        "baseline_version": "MMOS1.0-WEEKLY-20261023-V1",
+        **{key: report.result.get(key) if current else None for key in VALUE_KEYS},
+        "quantity_unit": report.result.get("quantity_unit"),
+        "reference_unit": report.result.get("reference_unit"),
+        "issues": report.result.get("issues", [])
+        if current
+        else [
+            {
+                "code": report.error_code or "CALCULATION_PENDING",
+                "message": "尚无当前输入版本的有效计算结果",
+            }
+        ],
+    }
+
+
+def report_result(actor, report, *, auth=None, include_audit=True):
+    auth = auth or authorization(actor)
+    project = report.project
+    computed = computation_projection(report)
+    details = computed.get("details", {})
+    events = attach_user_names(report.events.all()) if include_audit else []
+    return {
+        "id": report.pk,
+        "project_id": project.pk,
+        "project_name": project.project_name,
+        "project_code": project.project_code,
+        "pm_id": project.pm_id,
+        "pm_name": project.pm.name if project.pm else "",
+        "week_start": report.week_start,
+        "week_end": report.week_start + timedelta(days=6),
+        "first_submitted_at": report.first_submitted_at,
+        "updated_at": report.updated_at,
+        "version": report.version,
+        "comment_version": report.comment_version,
+        **{name: getattr(report, name) for name in FIELD_NAMES},
+        "pmo_comment": report.pmo_comment,
+        "can_edit": can_edit(auth, project),
+        "can_comment": can_comment(auth, project),
+        "confirmation_status": "CONFIRMED",
+        **computed,
+        "calculated_version": report.calculation_version,
+        "metrics": [
+            {
+                "key": key,
+                "label": label,
+                "section": section,
+                "unit": unit,
+                "value": details.get(key, {}).get("value"),
+                "complete": details.get(key, {}).get("complete", False),
+                "issues": details.get(key, {}).get("issues", ["尚无有效计算结果"]),
+            }
+            for key, label, section, unit in DETAIL_METRICS
+        ],
+        "lookups": {
+            **details.get("lookups", {}),
+            "main_project_id": project.parent_id or project.pk,
+            "main_project_name": project.parent.project_name
+            if project.parent_id
+            else project.project_name,
+            "mentor_pm_id": project.mentor_pm_id,
+            "mentor_pm_name": project.mentor_pm.name if project.mentor_pm_id else None,
+        },
+        "financial_summary": financial_summary(actor, project.pk) if include_audit else None,
+        "audit": [
+            {
+                "id": event.pk,
+                "actor_id": event.actor_id,
+                "actor_name": event.actor_name,
+                "action": event.action,
+                "created_at": event.created_at,
+                "version": event.version,
+                "comment_version": event.comment_version,
+                "changed_fields": event.changed_fields,
+            }
+            for event in events
+        ]
+        if include_audit
+        else [],
+    }
+
+
+def financial_summary(actor, project_id):
+    """Authorized report readers receive existing project aggregates, never ledger details."""
+    from ...models import AcceptanceBillingRequest
+    from ..delivery import _invoice_status, _receipt_status, annotated_progress
+
+    project = require_project(actor, project_id)
+    totals = annotated_progress(type(project).objects.filter(pk=project.pk)).get()
+    invoice_status = _invoice_status(totals.settlement_declared, totals.settlement_invoiced)
+    if project.commercial_workflow_version == 2:
+        billing = AcceptanceBillingRequest.objects.filter(project_id=project.pk)
+        invoice_status = (
+            "PENDING"
+            if billing.filter(status="PENDING").exists()
+            else "COMPLETED"
+            if billing.exists()
+            else "PARTIAL"
+            if totals.settlement_invoiced
+            else "NOT_APPLICABLE"
+        )
+    receipt_status = _receipt_status(totals.settlement_invoiced, totals.settlement_received)
+    if totals.quotation_adjustment_pending:
+        if project.commercial_workflow_version != 2 or invoice_status != "COMPLETED":
+            invoice_status = "ADJUSTMENT_PENDING"
+        receipt_status = "ADJUSTMENT_PENDING"
+    return {
+        "available": True,
+        "reason": "",
+        "basis": "PROJECT_CUMULATIVE",
+        "accepted_amount": str(totals.settlement_accepted),
+        "invoiced_amount": str(totals.settlement_invoiced),
+        "received_amount": str(totals.settlement_received),
+        "outstanding_amount": str(totals.settlement_invoiced - totals.settlement_received),
+        "unallocated_amount": str(totals.settlement_cash - totals.settlement_received),
+        "invoice_status": invoice_status,
+        "receipt_status": receipt_status,
+    }
+
+
+def scoped_reports(actor, *, auth=None):
+    return OperatingWeeklyReport.objects.filter(
+        project__in=visible_operating_projects(actor, auth=auth)
+    ).select_related("project__pm", "project__requirement", "project__parent", "project__mentor_pm")
+
+
+def detail(actor, report_id):
+    auth = authorization(actor)
+    return report_result(
+        actor, get_object_or_404(scoped_reports(actor, auth=auth), pk=report_id), auth=auth
+    )
+
+
+def page(
+    actor,
+    *,
+    project_id=None,
+    pm_id=None,
+    start=None,
+    end=None,
+    search="",
+    calculation_status=None,
+    has_issues=False,
+    offset=0,
+    limit=50,
+):
+    if offset < 0 or not 1 <= limit <= 200 or start and end and start > end:
+        raise HttpError(422, "查询范围不合法")
+    auth = authorization(actor)
+    rows = scoped_reports(actor, auth=auth)
+    if has_issues:
+        rows = rows.filter(
+            ~Q(calculation_status="SUCCEEDED")
+            | ~Q(calculation_version=F("desired_version"))
+            | Q(result__issues__0__isnull=False)
+            | Q(result__value_complete=False)
+            | Q(result__cost_complete=False)
+            | Q(result__profit_complete=False)
+        )
+    if calculation_status is not None:
+        if calculation_status not in {"PENDING", "RUNNING", "SUCCEEDED", "FAILED"}:
+            raise HttpError(422, "计算状态不合法")
+        rows = rows.filter(calculation_status=calculation_status)
+    if project_id is not None:
+        rows = rows.filter(project_id=project_id)
+    if pm_id is not None:
+        rows = rows.filter(project__pm_id=pm_id)
+    if start:
+        rows = rows.filter(week_start__gte=start - timedelta(days=6))
+    if end:
+        rows = rows.filter(week_start__lte=end)
+    if search:
+        term = search.strip()
+        match = (
+            Q(project__project_name__icontains=term)
+            | Q(project__project_code__icontains=term)
+            | Q(project__pm__name__icontains=term)
+            | Q(week_label__icontains=term)
+        )
+        number = term.removeprefix("#")
+        if number.isascii() and number.isdigit() and len(number) <= 19 and int(number) < 2**63:
+            match |= Q(pk=int(number))
+        rows = rows.annotate(week_label=Cast("week_start", output_field=CharField())).filter(match)
+    total = rows.count()
+    return {
+        "items": [
+            report_result(actor, row, auth=auth, include_audit=False)
+            for row in rows.order_by("-week_start", "-pk")[offset : offset + limit]
+        ],
+        "total": total,
+    }
+
+
+def projects(actor, *, search="", offset=0, limit=200):
+    if offset < 0 or not 1 <= limit <= 200:
+        raise HttpError(422, "分页范围不合法")
+    auth = authorization(actor)
+    rows = visible_operating_projects(actor, auth=auth)
+    if search:
+        rows = rows.filter(Q(project_name__icontains=search) | Q(project_code__icontains=search))
+    return {
+        "items": [
+            {
+                "id": row.pk,
+                "name": row.project_name,
+                "code": row.project_code,
+                "pm_id": row.pm_id,
+                "pm_name": row.pm.name if row.pm else "",
+                "can_submit": can_edit(auth, row),
+            }
+            for row in rows.order_by("project_code", "pk")[offset : offset + limit]
+        ],
+        "total": rows.count(),
+    }

@@ -15,6 +15,12 @@ const base: Capabilities = {
   person_id: 7,
 };
 
+it('shows position costs under organization only with its explicit capability', () => {
+  const items = buildNavigation({ capabilities: { ...base, manage_position_costs: true }, canReadAudit: false });
+  expect(items.find(item => item.key === 'organization-management')?.children).toContainEqual(expect.objectContaining({ key: '/position-costs', label: '岗位成本' }));
+  expect(JSON.stringify(buildNavigation({ capabilities: { ...base, manage_position_costs: false }, canReadAudit: false }))).not.toContain('/position-costs');
+});
+
 it.each(["LEGACY", "GRANULAR"] as const)("gates group settings by the explicit operation in %s", mode => {
   const caps = { ...base, permissions_mode: mode, operations: { "integration.configure_project_groups": true } };
   const items = buildNavigation({ capabilities: caps, canReadAudit: false });

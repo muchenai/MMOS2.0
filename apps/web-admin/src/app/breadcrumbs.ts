@@ -24,7 +24,9 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
   };
   collect(navigation);
   const currentPath = normalizePath(path);
+  if (currentPath.startsWith('/workbench')) return [root, { label: '工作台', href: '/' }, ...(currentPath === '/workbench/cash' ? [{ label: '财务日记账' }] : currentPath === '/workbench/sources' ? [{ label: '经营数据配置' }] : currentPath.startsWith('/workbench/reports/') ? [{ label: '经营周报详情' }] : /^\/workbench\/projects\/\d+\/weeks\//.test(currentPath) ? [{ label: '未提交周报预览' }] : [])];
   const currentLabel = labels.get(currentPath);
+  if (currentPath === '/position-costs' && currentLabel) return [root, { label: '组织管理' }, { label: currentLabel }];
   const approvalPage = approvalSection(currentPath);
   if (currentPath !== '/hr-approvals' && approvalPage && labels.has('/hr-approvals')) {
     return [root, { label: '人事审批', href: '/hr-approvals' }, { label: approvalPage.label }];

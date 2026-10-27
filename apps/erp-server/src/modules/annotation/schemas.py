@@ -28,6 +28,7 @@ RoleIds = Annotated[
 
 
 class Capabilities(Schema):
+    manage_position_costs: bool = False
     can_view_own_project_notifications: bool = False
     flow_revision: int = 1
     can_view_settlement: bool = False

@@ -646,7 +646,7 @@ def main(mode, arguments, *, partition=None):
         from modules.iam.use_cases.permission_conversion import converter_coverage
 
         assert BusinessPermissionCutover.objects.get(pk=1).mode == "LEGACY"
-        assert len(BUSINESS_CATALOG) == 118
+        assert len(BUSINESS_CATALOG) == 125
         coverage = converter_coverage()
         assert not coverage["missing_operations"], coverage["missing_operations"]
         assert len(coverage["implemented_operations"]) == 91
@@ -687,6 +687,13 @@ def main(mode, arguments, *, partition=None):
             "integration.retry_sync",
             "integration.view_approval_events",
             "iam.provision_directory_accounts",
+            "annotation.view_operating_reports",
+            "annotation.submit_operating_reports",
+            "annotation.comment_operating_reports",
+            "annotation.view_operating_finance",
+            "annotation.manage_operating_sources",
+            "annotation.view_cash_journal",
+            "annotation.manage_cash_journal",
         }
         assert set(coverage["implemented_operations"]) | set(
             coverage["manual_only_operations"]
@@ -714,7 +721,7 @@ def main(mode, arguments, *, partition=None):
             == 0
         )
         print(
-            "Fresh migrated origin: default LEGACY, exact catalog 118 (27 manual-only, 2 pending), "
+            "Fresh migrated origin: default LEGACY, exact catalog 125 (34 manual-only, 2 pending), "
             "no generated roles/bindings/scopes",
             flush=True,
         )

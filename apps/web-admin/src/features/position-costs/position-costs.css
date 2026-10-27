@@ -1,0 +1,7 @@
+.position-costs, .position-costs .erp-workspace, .position-costs .erp-table-region { min-width: 0; max-width: 100%; }
+.position-costs .ant-table-wrapper { min-width: 0; }
+.position-costs .cost-position-name { white-space: normal; overflow-wrap: anywhere; }
+.position-costs .cost-number { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.position-costs .cost-note, .cost-import-fields .cost-note { color: var(--ant-color-text-secondary, #637185); font-size: 12px; }
+.position-costs .erp-filter-panel .ant-input-affix-wrapper { width: 220px; max-width: 100%; }
+.cost-import-fields { width: 100%; }

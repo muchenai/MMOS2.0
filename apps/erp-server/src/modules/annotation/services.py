@@ -101,6 +101,40 @@ from .use_cases.monthly_attendance import (
     recover_monthly_attendance,
     submit_monthly_attendance,
 )
+from .use_cases.operations.access import capabilities as operating_capabilities
+from .use_cases.operations.cash_commands import (
+    cash_create_entry,
+    cash_update_entry,
+    cash_void_entry,
+)
+from .use_cases.operations.cash_queries import cash_entries, cash_entry, cash_overview
+from .use_cases.operations.report_queries import detail as operating_report_detail
+from .use_cases.operations.report_queries import financial_summary as operating_finance_summary
+from .use_cases.operations.report_queries import page as operating_report_page
+from .use_cases.operations.report_queries import projects as operating_projects
+from .use_cases.operations.source_maintenance import list_operating_sources
+from .use_cases.operations.source_maintenance import (
+    save_external_rate as save_operating_external_rate,
+)
+from .use_cases.operations.source_maintenance import save_month_days as save_operating_month_days
+from .use_cases.operations.source_maintenance import (
+    save_source_mapping as save_operating_source_mapping,
+)
+from .use_cases.operations.sources import calculate_report as calculate_operating_report
+from .use_cases.operations.supervision import (
+    supervision_business_todos as operating_supervision_business_todos,
+)
+from .use_cases.operations.weekly_commands import audited_command as _audited_operating_command
+from .use_cases.operations.weekly_commands import comment as _comment_operating_report
+from .use_cases.operations.weekly_commands import create as _create_operating_report
+from .use_cases.operations.weekly_commands import record_failure as record_operating_report_failure
+from .use_cases.operations.weekly_commands import update as _update_operating_report
+from .use_cases.operations.work_items import (
+    operating_issue_count,
+    operating_issues,
+    schedule_operating_weekly_reminders,
+)
+from .use_cases.operations.work_items import supervision_managers as operating_supervision_managers
 from .use_cases.overview import project_overview, project_overview_summary
 from .use_cases.pmo_initiation import pmo_pm_options, pmo_requirement_options
 from .use_cases.preflight import permission_conversion_blockers, project_v1_preflight
@@ -191,7 +225,51 @@ from .use_cases.trials import (
 )
 from .use_cases.workflow_summaries import application_summary, trial_summary
 
+
+def create_operating_report(actor, data):
+    return _audited_operating_command(
+        actor, data, command=_create_operating_report, operation="CREATE"
+    )
+
+
+def update_operating_report(actor, report_id, data):
+    return _audited_operating_command(
+        actor, data, command=_update_operating_report, operation="UPDATE", report_id=report_id
+    )
+
+
+def comment_operating_report(actor, report_id, data):
+    return _audited_operating_command(
+        actor, data, command=_comment_operating_report, operation="COMMENT", report_id=report_id
+    )
+
+
 __all__ = [
+    "record_operating_report_failure",
+    "operating_finance_summary",
+    "operating_issue_count",
+    "operating_issues",
+    "schedule_operating_weekly_reminders",
+    "operating_supervision_managers",
+    "operating_supervision_business_todos",
+    "cash_create_entry",
+    "cash_update_entry",
+    "cash_void_entry",
+    "cash_entries",
+    "cash_entry",
+    "cash_overview",
+    "list_operating_sources",
+    "save_operating_external_rate",
+    "save_operating_month_days",
+    "save_operating_source_mapping",
+    "calculate_operating_report",
+    "operating_capabilities",
+    "operating_report_detail",
+    "operating_report_page",
+    "operating_projects",
+    "comment_operating_report",
+    "create_operating_report",
+    "update_operating_report",
     "evaluate_project_startup",
     "project_startup",
     "recover_project_flow_events",
@@ -818,3 +896,105 @@ def reconcile_final_acceptance_closure(actor, project_id, *, version):
 
 
 __all__ += ["reconcile_final_acceptance_closure"]
+
+
+# Operating calculation facade: task and source modules call only this public boundary.
+def schedule_operating_report_recalculation(report_id):
+    from .use_cases.operations.recalculation import (
+        schedule_operating_report_recalculation as execute,
+    )
+
+    return execute(report_id)
+
+
+def invalidate_operating_sources(project_id=None, *, date_from=None, date_to=None):
+    from .use_cases.operations.recalculation import invalidate_operating_sources as execute
+
+    return execute(project_id, date_from=date_from, date_to=date_to)
+
+
+def invalidate_operating_calendar(company_id, day):
+    from .use_cases.operations.recalculation import invalidate_operating_calendar as execute
+
+    return execute(company_id, day)
+
+
+def recalculate_operating_report(report_id, target_version):
+    from .use_cases.operations.recalculation import recalculate_operating_report as execute
+
+    return execute(report_id, target_version)
+
+
+def recover_operating_calculations():
+    from .use_cases.operations.recalculation import recover_operating_calculations as execute
+
+    return execute()
+
+
+def operating_report_computation(report):
+    from .use_cases.operations.recalculation import operating_report_computation as execute
+
+    return execute(report)
+
+
+def operating_summary(actor, **query):
+    from .use_cases.operations.dashboard import summary
+
+    return summary(actor, **query)
+
+
+def operating_trend(actor, **query):
+    from .use_cases.operations.dashboard import trend
+
+    return trend(actor, **query)
+
+
+def operating_comparison(actor, **query):
+    from .use_cases.operations.dashboard import comparison
+
+    return comparison(actor, **query)
+
+
+def operating_comparison_periods(actor, **query):
+    from .use_cases.operations.dashboard import comparison_periods
+
+    return comparison_periods(actor, **query)
+
+
+def operating_source_options(actor):
+    from .use_cases.operations.source_maintenance import operating_source_options as execute
+
+    return execute(actor)
+
+
+__all__ += [
+    "operating_summary",
+    "operating_trend",
+    "operating_comparison",
+    "operating_comparison_periods",
+    "operating_source_options",
+]
+
+
+def operating_unsubmitted(actor, **query):
+    from .use_cases.operations.unsubmitted import operating_unsubmitted as execute
+
+    return execute(actor, **query)
+
+
+def operating_week_preview(actor, project_id, week_start):
+    from .use_cases.operations.unsubmitted import operating_week_preview as execute
+
+    return execute(actor, project_id, week_start)
+
+
+__all__ += ["operating_unsubmitted", "operating_week_preview"]
+
+
+def source_operating_work_items(project_id=None):
+    from .use_cases.operations.work_items import source_operating_work_items as execute
+
+    return execute(project_id)
+
+
+__all__ += ["source_operating_work_items"]
