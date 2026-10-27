@@ -5,7 +5,7 @@ export const legacyCapabilities: Capabilities = {
   permissions_mode: "LEGACY", operations: {}, person_id: null,
   can_pmo_ordinary_initiate: false, can_direct_create_project: false, can_edit_projects: false, can_view_projects: false,
   manage_all_projects: false, manage_customers: false, manage_people: false, manage_person_links: false,
-  manage_organization: false, manage_assignments: false, manage_directory_sync: false,
+  manage_organization: false, manage_assignments: false, manage_directory_sync: false, manage_position_costs: false,
   view_permission_management: false, manage_permission_management: false,
 };
 export const projectFixture: Project = {

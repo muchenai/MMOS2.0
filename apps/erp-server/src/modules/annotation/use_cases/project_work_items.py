@@ -1,6 +1,7 @@
 """Domain-owned work is completed by saved business evidence, never by viewing."""
 
 from django.core.exceptions import PermissionDenied
+from django.db import transaction
 from django.db.models import OuterRef, Q, Subquery
 from django.utils import timezone
 
@@ -11,29 +12,118 @@ from .access import visible_projects
 from .settlement_access import operation_rows
 
 
+def reconcile_startup_work_items(*, apply=False):
+    """Explicit maintenance only: never change project state or submit links."""
+    from modules.organization.services import lock_structure_mutation
+
+    from ..models import Project
+
+    report = {"projects": 0, "missing": 0, "applied": apply}
+    with transaction.atomic():
+        if apply:
+            lock_structure_mutation()
+        projects = Project.objects.filter(
+            is_legacy=False, flow_revision=7, status="WAITING_START", pm_id__isnull=False
+        )
+        if apply:
+            projects = projects.select_for_update()
+        for project in projects:
+            report["projects"] += 1
+            report["missing"] += sum(
+                not ProjectWorkItem.objects.filter(
+                    source_key=f"startup:{project.pk}:{kind}"
+                ).exists()
+                for kind in ("MANAGEMENT", "OUTPUT")
+            )
+            if apply:
+                ensure_startup_work_items(project)
+    return report
+
+
 def ensure_startup_work_items(project):
+    from .output_binding import effective_output, output_work_evidence
+
     for kind, label in [("MANAGEMENT", "项目管理表"), ("OUTPUT", "产出表")]:
         link = ProjectStartupLink.objects.filter(project=project, kind=kind).first()
+        config = effective_output(project) if kind == "OUTPUT" else None
+        complete = bool(config) if kind == "OUTPUT" else bool(link)
         item, _ = ProjectWorkItem.objects.get_or_create(
             source_key=f"startup:{project.pk}:{kind}",
             defaults={
                 "project": project,
                 "kind": f"STARTUP_{kind}",
                 "assignee_id": project.pm_id,
-                "title": f"提交{label}链接",
+                "title": "配置产出表" if kind == "OUTPUT" else f"提交{label}链接",
             },
         )
-        if link and item.status != "DONE":
+        if complete:
+            if item.status != "DONE" or item.completed_at is None:
+                item.completed_at = timezone.now()
             item.status = "DONE"
-            item.completed_at = timezone.now()
-            item.evidence = {"link_id": link.pk}
+            item.evidence = output_work_evidence(config) if config else {"link_id": link.pk}
             item.save(update_fields=["status", "completed_at", "evidence"])
+        elif kind == "OUTPUT" and project.status == "WAITING_START" and item.status == "DONE":
+            item.status = "OPEN"
+            item.completed_at = None
+            item.evidence = {}
+            item.assignee_id = project.pm_id
+            item.save(update_fields=["status", "completed_at", "evidence", "assignee"])
         elif item.status == "OPEN" and item.assignee_id != project.pm_id:
             item.assignee_id = project.pm_id
             item.save(update_fields=["assignee"])
 
 
-def project_work_items(actor, *, offset=0, limit=20):
+def pending_startup_rows(actor):
+    """Personal actionable work; supervisor visibility never implies ownership."""
+    from .output_sources import output_allowed
+    from .project_startup import _can_submit
+
+    person_id = active_person_id(actor)
+    if not person_id or not actor.is_active:
+        return ProjectWorkItem.objects.none()
+    try:
+        projects = visible_projects(actor)
+    except PermissionDenied:
+        return ProjectWorkItem.objects.none()
+    rows = ProjectWorkItem.objects.filter(
+        project__in=projects,
+        project__pm_id=person_id,
+        project__flow_revision=7,
+        project__status="WAITING_START",
+        audience="PM",
+        kind__in=["STARTUP_MANAGEMENT", "STARTUP_OUTPUT"],
+    )
+    first = rows.select_related("project").first()
+    if first is None:
+        return rows.none()
+    # Each field uses the same authority as its own editor; neither grants the other.
+    permitted = Q(pk__in=[])
+    if _can_submit(actor, first.project):
+        permitted |= Q(kind="STARTUP_MANAGEMENT")
+    if output_allowed(actor, first.project, write=True):
+        permitted |= Q(kind="STARTUP_OUTPUT")
+    rows = rows.filter(permitted)
+    rows = rows.filter(Q(status="OPEN") | Q(kind="STARTUP_OUTPUT"))
+    # Canonical validated binding wins even if asynchronous reconciliation lags.
+    from .output_binding import validated_output_configurations
+
+    for kind in ("MANAGEMENT", "OUTPUT"):
+        rows = rows.exclude(
+            kind=f"STARTUP_{kind}",
+            project_id__in=validated_output_configurations().values("project_id")
+            if kind == "OUTPUT"
+            else ProjectStartupLink.objects.filter(kind=kind).values("project_id"),
+        )
+    return rows
+
+
+def pending_startup_count(actor):
+    return pending_startup_rows(actor).count()
+
+
+def project_work_items(actor, *, offset=0, limit=20, pending_startup=False):
+    if pending_startup:
+        return _work_page(pending_startup_rows(actor), offset=offset, limit=limit, pending=True)
     projects = visible_projects(actor)
     person_id = active_person_id(actor)
     allowed = Q(pk__in=[])
@@ -92,31 +182,45 @@ def project_work_items(actor, *, offset=0, limit=20):
             )
         )
     )
-    rows = rows.order_by("-status", "-id")
+    operating_kinds = {"OPERATING_RECONCILE", "OPERATING_STAFFING"}
+    if rows.filter(kind__in=operating_kinds).exists():
+        from .operations.work_items import operating_issue_projects
+
+        rows = rows.filter(
+            ~Q(kind__in=operating_kinds) | Q(project__in=operating_issue_projects(actor))
+        )
+    return _work_page(rows, offset=offset, limit=limit)
+
+
+def _work_page(rows, *, offset, limit, pending=False):
+    rows = rows.select_related("project").order_by("-status", "-id")
     return {
         "count": rows.count(),
-        "items": [_work_item_out(row) for row in rows[offset : offset + limit]],
+        "items": [_work_item_out(row, pending=pending) for row in rows[offset : offset + limit]],
     }
 
 
 INVOICE_WORK_KINDS = {"ACCEPTANCE_GROUP_FINANCE", "ACCEPTANCE_BILLING_FINANCE"}
 
 
-def _work_item_out(row):
-    """Invoice to-dos carry every field finance must see inline, not behind a drawer."""
+def _work_item_out(row, *, pending=False):
+    """Preserve both finance evidence and the team's startup/operations links."""
     evidence = row.evidence or {}
     output = {
         "id": row.pk,
         "project_id": row.project_id,
         "project_name": row.project.project_name,
+        "project_code": row.project.project_code,
         "kind": row.kind,
         "title": row.title,
-        "status": row.status,
+        "status": "OPEN" if pending else row.status,
         "created_at": row.created_at,
-        "completed_at": row.completed_at,
+        "completed_at": None if pending else row.completed_at,
         "audience": row.audience,
         "target_url": _target_url(row),
-        "error_code": (row.handoff_error or "") if row.kind == "ACCEPTANCE_GROUP_EXCEPTION" else "",
+        "error_code": (getattr(row, "handoff_error", "") or "")
+        if row.kind == "ACCEPTANCE_GROUP_EXCEPTION"
+        else "",
     }
     if row.kind in INVOICE_WORK_KINDS:
         output["acceptance_task"] = True
@@ -130,6 +234,10 @@ def _work_item_out(row):
 
 
 def _target_url(row):
+    if row.kind in {"OPERATING_RECONCILE", "OPERATING_STAFFING"}:
+        from .operations.work_items import issue_result
+
+        return issue_result(row)["target_url"]
     if row.kind == "ACCEPTANCE_GROUP_FINANCE":
         return f"/finance-groups/{row.evidence['approval_group_id']}"
     if row.kind == "ACCEPTANCE_GROUP_EXCEPTION":
@@ -138,4 +246,6 @@ def _target_url(row):
         return "/billing-requests"
     if row.kind == "TRIAL_REVIEW":
         return f"/trials/{row.project_id}"
+    if row.kind in {"STARTUP_MANAGEMENT", "STARTUP_OUTPUT"}:
+        return f"/projects/{row.project_id}/startup/{row.kind.removeprefix('STARTUP_')}"
     return f"/projects/{row.project_id}"

@@ -45,6 +45,31 @@ def submit(user, project, kind, *, key=None):
     from modules.annotation.services import submit_project_startup_link
 
     project.refresh_from_db()
+    if kind == "OUTPUT":
+        from modules.annotation import services
+        from modules.annotation.models import ProjectOutputConfiguration
+        from modules.integration.dto.project_tables import ProjectTableLocator, ProjectTableSnapshot
+
+        # Mock only Feishu IO; canonical configuration, validation, permissions and work are real.
+        config = ProjectOutputConfiguration.objects.filter(project=project).first()
+        if not config:
+            with (
+                patch(
+                    "modules.integration.services.resolve_project_table_source",
+                    return_value=ProjectTableLocator("SHEETS", "book", "output"),
+                ),
+                patch(
+                    "modules.integration.services.read_project_table_source",
+                    return_value=ProjectTableSnapshot(("日期", "工号"), (), True, "SCHEMA", ()),
+                ),
+            ):
+                services.save_output_source(
+                    user,
+                    project.pk,
+                    dict(version=0, table_url="https://tenant.feishu.cn/sheets/book?sheet=output"),
+                )
+        services.recover_project_flow_events()
+        return services.project_startup(user, project.pk)
     return submit_project_startup_link(
         user,
         project.pk,
@@ -114,7 +139,7 @@ def test_link_survives_startup_failure_and_replay_repairs_it():
         failed = submit(user, project, "OUTPUT")
     assert failed["project_status"] == "WAITING_START"
     assert failed["progression_status"] == "FAILED"
-    assert failed["links"]["OUTPUT"]["url"] == "https://example.com/output"
+    assert failed["links"]["OUTPUT"]["url"] == "https://tenant.feishu.cn/sheets/book?sheet=output"
     repaired = submit(user, project, "OUTPUT")
     assert repaired["project_status"] == "OPERATING"
     assert repaired["progression_status"] == "COMPLETE"
@@ -206,7 +231,7 @@ def test_explicit_repair_after_retry_limit_uses_saved_submission():
     assert services.recover_project_flow_events() == 0
     result = services.retry_project_startup(user, project.pk)
     assert result["project_status"] == "OPERATING"
-    assert result["links"]["OUTPUT"]["url"] == "https://example.com/output"
+    assert result["links"]["OUTPUT"]["url"] == "https://tenant.feishu.cn/sheets/book?sheet=output"
 
 
 def test_successful_edits_do_not_exhaust_later_failure_repair_budget():
@@ -264,7 +289,7 @@ def test_transition_write_failure_does_not_commit_a_false_first_start_time():
         response = submit(user, project, "OUTPUT")
     project.refresh_from_db()
     assert project.first_started_at is None
-    assert response["links"]["OUTPUT"]["url"] == "https://example.com/output"
+    assert response["links"]["OUTPUT"]["url"] == "https://tenant.feishu.cn/sheets/book?sheet=output"
     assert response["project_status"] == "WAITING_START"
     services.recover_project_flow_events()
     project.refresh_from_db()

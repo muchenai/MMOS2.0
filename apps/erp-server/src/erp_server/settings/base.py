@@ -280,6 +280,10 @@ PROJECT_FLOW_REVISION = 7
 
 CELERY_BEAT_SCHEDULE.update(
     {
+        "operating-friday-reminders": {
+            "task": "modules.annotation.tasks.schedule_operating_weekly_reminders_task",
+            "schedule": crontab(hour=10, minute=0, day_of_week=5),
+        },
         "project-monthly-maintenance": {
             "task": "modules.annotation.tasks.schedule_project_monthly_maintenance_task",
             "schedule": crontab(hour=10, minute=0, day_of_week=5, day_of_month="8-14"),
@@ -297,5 +301,10 @@ CELERY_BEAT_SCHEDULE.update(
 
 CELERY_BEAT_SCHEDULE["recover-acceptance-group-handoffs"] = {
     "task": "modules.annotation.tasks.recover_acceptance_group_handoffs_task",
+    "schedule": 60.0,
+}
+
+CELERY_BEAT_SCHEDULE["recover-operating-calculations"] = {
+    "task": "modules.annotation.tasks.recover_operating_calculations_task",
     "schedule": 60.0,
 }

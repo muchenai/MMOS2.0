@@ -65,15 +65,21 @@ def _validate(client, locator):
         fail("view_not_found")
 
 
-def resolve_project_table_source(url):
+def parse_project_table_url(url):
+    """Local syntax validation shared by strict resolution and explicit discovery."""
     if not isinstance(url, str) or len(url) > 2048:
         fail("invalid_source_url")
-    parsed = urlsplit(url)
+    try:
+        parsed = urlsplit(url)
+        port = parsed.port
+    except ValueError:
+        fail("invalid_source_url")
     if (
         parsed.scheme != "https"
         or parsed.username
         or parsed.password
-        or parsed.port
+        or port
+        or parsed.fragment
         or not parsed.hostname
         or not re.fullmatch(
             r"[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:feishu\.cn|larkoffice\.com|larksuite\.com)",
@@ -94,6 +100,11 @@ def resolve_project_table_source(url):
 
     kind, document = match.groups()
     sheet, table, view = param("sheet"), param("table"), param("view")
+    return parsed, kind, document, sheet, table, view
+
+
+def resolve_project_table_source(url):
+    _, kind, document, sheet, table, view = parse_project_table_url(url)
     if kind == "sheets" and not sheet or kind == "base" and not view:
         fail("source_selection_required")
     client = FeishuTableClient()
@@ -123,6 +134,14 @@ def resolve_project_table_source(url):
         fail("unsupported_source")
     _validate(client, locator)
     return locator
+
+
+def project_table_source_reference(url):
+    """Local-only reference for maintenance reports; does not resolve Wiki nodes."""
+    _, kind, document, sheet, table, view = parse_project_table_url(url)
+    if not (sheet if kind == "sheets" else view if kind == "base" else sheet or view):
+        fail("source_selection_required")
+    return kind, document, sheet, table, view
 
 
 def _column(number):

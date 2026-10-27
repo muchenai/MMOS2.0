@@ -24,7 +24,9 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
   };
   collect(navigation);
   const currentPath = normalizePath(path);
+  if (currentPath.startsWith('/workbench')) return [root, { label: '工作台', href: '/' }, ...(currentPath === '/workbench/cash' ? [{ label: '财务日记账' }] : currentPath === '/workbench/sources' ? [{ label: '经营数据配置' }] : currentPath.startsWith('/workbench/reports/') ? [{ label: '经营周报详情' }] : /^\/workbench\/projects\/\d+\/weeks\//.test(currentPath) ? [{ label: '未提交周报预览' }] : [])];
   const currentLabel = labels.get(currentPath);
+  if (currentPath === '/position-costs' && currentLabel) return [root, { label: '组织管理' }, { label: currentLabel }];
   const approvalPage = approvalSection(currentPath);
   if (currentPath !== '/hr-approvals' && approvalPage && labels.has('/hr-approvals')) {
     return [root, { label: '人事审批', href: '/hr-approvals' }, { label: approvalPage.label }];
@@ -91,6 +93,9 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
     return [root, { label: labels.get("/quotations")!, href: "/quotations" },
       { label: "报价详情", href: `/quotations/${quoteHistory[1]}` }, { label: "历史报价" }];
   }
+  const startup = /^\/projects\/(\d+)\/startup\/(MANAGEMENT|OUTPUT)$/.exec(currentPath);
+  if (startup && labels.has("/projects")) return [root, { label: labels.get("/projects")!, href: "/projects" },
+    { label: "项目详情", href: `/projects/${startup[1]}` }, { label: startup[2] === "MANAGEMENT" ? "提交项目管理表链接" : "提交产出表链接" }];
   const section = /^\/projects\/(\d+)\/(stages|acceptances|finance|history|signing)$/.exec(currentPath);
   if (section && labels.has("/projects")) {
     const sectionLabels: Record<string, string> = { stages: "概况", acceptances: "分期验收", finance: "开票与回款", history: "变更记录", signing: "客户标识与签单" };

@@ -145,6 +145,7 @@ def output_job_detail(actor, job_id, query):
     errors = row.row_errors.order_by("row_index")
     return dict(
         job=job_result(row, user_display_names([row.actor_id])),
+        schema_attempts=row.schema_attempts,
         error_count=errors.count(),
         errors=[
             dict(

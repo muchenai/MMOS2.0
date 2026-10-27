@@ -15,15 +15,12 @@ const SecurityEventsPage = lazy(() =>
   })),
 );
 const OutputAttendancePage = lazy(() => import("../features/output-attendance/OutputAttendancePage"));
+const PositionCostsPage = lazy(() => import('../features/position-costs/PositionCostsPage'));
 const ProjectGroupSettings = lazy(() => import('../features/project-groups/ProjectGroupSettings'));
 const TodoPage = lazy(() => import("../features/todos/TodoPage"));
 const QuotationPage = lazy(() => import("../features/quotations/QuotationPage"));
 const PermissionManagementPage = lazy(() => import("../features/permissions/PermissionManagementPage").then((module) => ({ default: module.PermissionManagementPage })));
-const WorkspacePage = lazy(() =>
-  import("../features/system-overview/WorkspacePage").then((module) => ({
-    default: module.WorkspacePage,
-  })),
-);
+const OperationsWorkbench = lazy(() => import('../features/operations/OperationsWorkbench'));
 
 interface AppRoutesProps {
   path: string;
@@ -43,7 +40,11 @@ export function AppRoutes({
   navigate,
 }: AppRoutesProps): ReactNode {
   if (/^\/todos(?:\/|$)/.test(path)) return <TodoPage path={path} navigate={navigate} canViewOutputTasks={Boolean(capabilities && (hasBusinessAccess(capabilities, "annotation.view_project_output") || hasBusinessAccess(capabilities, "annotation.sync_project_output")))} />;
-  if (path === "/") return <WorkspacePage />;
+  if (path === '/' || /^\/workbench(?:\/|$)/.test(path)) return <OperationsWorkbench path={path} navigate={navigate} />;
+  if (path === '/position-costs') {
+    if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
+    return capabilities.manage_position_costs === true ? <PositionCostsPage capabilities={capabilities} /> : <PageState state="forbidden" />;
+  }
   if (path === '/project-group-settings') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
     return <ProjectGroupSettings capabilities={capabilities} />;

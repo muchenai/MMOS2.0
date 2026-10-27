@@ -100,24 +100,34 @@ def _projects(actor, *, authorization=None, person_id=None):
     return rows
 
 
-def _result(actor, project, row, *, authorization=None, person_id=None, collection_status=None):
+def _result(actor, project, row, *, authorization=None, person_id=None, latest_job=None):
     locator = row.locator if row else {}
     status = row.source_status if row else "UNCONFIGURED"
+    if latest_job is None:
+        latest_job = (
+            ProjectOutputSyncJob.objects.filter(
+                project=project, logical_source_id=row.logical_source_id if row else ""
+            )
+            .order_by("-requested_at", "-pk")
+            .values("status", "source_version", "schema_attempts")
+            .first()
+            or {}
+        )
+    attempts = (
+        latest_job.get("schema_attempts", [])
+        if row and latest_job.get("source_version") == row.version
+        else []
+    )
+    schema = attempts[-1] if attempts else {}
     return dict(
         project_id=project.pk,
         version=row.version if row else 0,
         table_url=row.table_url if row else "",
         kind=row.kind if row else "FEISHU",
         status=status,
-        collection_status=collection_status
-        if collection_status is not None
-        else ProjectOutputSyncJob.objects.filter(
-            project=project, logical_source_id=row.logical_source_id if row else ""
-        )
-        .order_by("-requested_at", "-pk")
-        .values_list("status", flat=True)
-        .first()
-        or "NOT_CONNECTED",
+        collection_status=latest_job.get("status", "NOT_CONNECTED"),
+        schema_status=schema.get("status", "NOT_READ"),
+        schema_error_code=schema.get("error_code", ""),
         can_edit=output_allowed(
             actor, project, write=True, authorization=authorization, person_id=person_id
         ),
@@ -180,15 +190,16 @@ def output_sources(actor, *, search="", state="", offset=0, limit=20):
         r.project_id: r for r in ProjectOutputConfiguration.objects.filter(project__in=selected)
     }
     items = []
-    latest = dict(
-        ProjectOutputSyncJob.objects.filter(
+    latest = {
+        job["project_id"]: job
+        for job in ProjectOutputSyncJob.objects.filter(
             project__in=selected,
             logical_source_id=F("project__projectoutputconfiguration__logical_source_id"),
         )
         .order_by("project_id", "-requested_at", "-pk")
         .distinct("project_id")
-        .values_list("project_id", "status")
-    )
+        .values("project_id", "status", "source_version", "schema_attempts")
+    }
     for p in selected:
         result = _result(
             actor,
@@ -196,7 +207,7 @@ def output_sources(actor, *, search="", state="", offset=0, limit=20):
             configs.get(p.pk),
             authorization=scopes,
             person_id=person_id,
-            collection_status=latest.get(p.pk, "NOT_CONNECTED"),
+            latest_job=latest.get(p.pk, {}),
         )
         result.update(
             project_code=p.project_code,
@@ -349,6 +360,9 @@ def save_output_source(actor, project_id, data):
                 after_state=_state(row),
                 source_version=row.version,
             )
+            from .output_binding import publish_output_binding
+
+            publish_output_binding(actor, project, row)
             return _result(actor, project, row)
     except (PermissionDenied, HttpError):
         raise
@@ -400,3 +414,15 @@ def preview_output_source(actor, project_id, data):
         ) from None
     except Exception:
         raise HttpError(422, "来源预检失败，请检查权限、准确子表或视图及字段结构") from None
+
+
+def output_source_options(actor, project_id, url):
+    output_project(actor, project_id, write=True)
+    try:
+        return dict(options=integration.project_table_source_options(url.strip()))
+    except integration.ProjectTableSourceError as error:
+        raise HttpError(
+            422, SOURCE_ERROR_MESSAGES.get(str(error), "来源选项读取失败，请检查链接与访问权限")
+        ) from None
+    except Exception:
+        raise HttpError(422, "来源选项读取失败，请检查链接与访问权限") from None

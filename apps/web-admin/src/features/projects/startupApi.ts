@@ -14,8 +14,8 @@ export const startupApi = {
     "/api/v1/annotation-projects/projects/{project_id}/startup/retry",
     { params: { path: { project_id: projectId } } },
   )),
-  work: (offset = 0, signal?: AbortSignal) => result(erpApi.GET(
+  work: (offset = 0, signal?: AbortSignal, pendingStartup = false) => result(erpApi.GET(
     "/api/v1/annotation-projects/project-work-items",
-    { params: { query: { offset, limit: 20 } }, signal },
+    { params: { query: { offset, limit: 20, pending_startup: pendingStartup } }, signal },
   )),
 };

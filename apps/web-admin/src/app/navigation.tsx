@@ -61,6 +61,7 @@ export function buildNavigation({
   if (canReadApprovals(capabilities)) hrItems.push({ key: '/hr-approvals', label: '人事审批', children: approvalSections.map(section => ({ key: section.path, label: section.label })) });
   if (canReadChanges(capabilities)) hrItems.push({ key: '/personnel-changes', label: '人事异动' });
   if (can("organization.view_departments") || can("organization.view_positions")) organizationItems.push({ key: "/organization", label: "组织与职位维护" });
+  if (capabilities.manage_position_costs === true) organizationItems.push({ key: '/position-costs', label: '岗位成本' });
   if (can('integration.view_sync') || can('integration.configure_hr_approvals')) hrItems.push({ key: "/directory-sync", label: "飞书同步中心" });
 
   if (canReadAudit) {
@@ -76,11 +77,11 @@ export function buildNavigation({
     ...(projectItems.length
       ? [{ key: "project-center", label: "项目中心", children: projectItems }]
       : []),
-    ...(financeItems.length
-      ? [{ key: "finance-management", label: "财务", children: financeItems }]
-      : []),
     ...(hrItems.length
       ? [{ key: "hr-management", label: "人事管理", children: hrItems }]
+      : []),
+    ...(financeItems.length
+      ? [{ key: "finance-management", label: "财务", children: financeItems }]
       : []),
     ...(organizationItems.length
       ? [{ key: "organization-management", label: "组织管理", children: organizationItems }]
@@ -107,6 +108,7 @@ const navigationIcons = {
   "/finance/customers": BankOutlined,
   "/people": TeamOutlined,
   "/organization": ApartmentOutlined,
+  "/position-costs": WalletOutlined,
   "/directory-sync": SyncOutlined,
   "/audit": AuditOutlined,
   "/permissions": SafetyOutlined,

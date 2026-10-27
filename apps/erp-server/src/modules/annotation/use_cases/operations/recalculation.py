@@ -1,0 +1,260 @@
+"""Versioned, recoverable publication of operating results after committed source changes."""
+
+import logging
+from datetime import timedelta
+
+from django.conf import settings
+from django.db import InterfaceError, OperationalError, transaction
+from django.db.models import F, Q
+from django.utils import timezone
+
+from ...models import OperatingWeeklyReport, Project
+
+logger = logging.getLogger(__name__)
+
+
+def calculate_report(report):
+    from .sources import calculate_report as calculate
+
+    return calculate(report)
+
+
+def schedule_operating_report_recalculation(report_id):
+    from ...tasks import recalculate_operating_report_task
+
+    version = (
+        OperatingWeeklyReport.objects.filter(pk=report_id)
+        .values_list("desired_version", flat=True)
+        .first()
+    )
+    if version is None:
+        return False
+    try:
+        recalculate_operating_report_task.delay(report_id, version)
+    except Exception:
+        # Pending is a durable outbox: recovery retries dispatch without leaking task inputs.
+        logger.warning("Operating calculation dispatch pending report=%s", report_id)
+        return False
+    return True
+
+
+def invalidate_operating_sources(project_id=None, *, date_from=None, date_to=None):
+    with transaction.atomic():
+        rows = OperatingWeeklyReport.objects.select_for_update().order_by("pk")
+        if project_id is not None:
+            rows = rows.filter(project_id=project_id)
+        if date_from:
+            rows = rows.filter(week_start__gte=date_from - timedelta(days=6))
+        if date_to:
+            rows = rows.filter(week_start__lte=date_to)
+        ids = list(rows.values_list("pk", flat=True))
+        OperatingWeeklyReport.objects.filter(pk__in=ids).update(
+            desired_version=F("desired_version") + 1, calculation_status="PENDING", error_code=""
+        )
+        from .work_items import sync_operating_work_item
+
+        for report in OperatingWeeklyReport.objects.filter(pk__in=ids).select_related("project"):
+            sync_operating_work_item(report)
+        for report_id in ids:
+            transaction.on_commit(lambda pk=report_id: schedule_operating_report_recalculation(pk))
+        from .work_items import dispatch_source_operating_work_items
+
+        source_eligible = project_id is None or (
+            Project.objects.filter(pk=project_id, is_legacy=False)
+            .filter(Q(status="OPERATING") | Q(projectoutputconfiguration__logical_source_id__gt=""))
+            .exists()
+        )
+        if source_eligible:
+            transaction.on_commit(lambda: dispatch_source_operating_work_items(project_id))
+    return len(ids)
+
+
+def invalidate_operating_calendar(company_id, day):
+    from ...models import OperatingSourceMapping
+
+    total = 0
+    for project_id in (
+        OperatingSourceMapping.objects.filter(calendar_company_id=company_id)
+        .values_list("project_id", flat=True)
+        .distinct()
+    ):
+        total += invalidate_operating_sources(project_id, date_from=day, date_to=day)
+    return total
+
+
+def recalculate_operating_report(report_id, target_version):
+    with transaction.atomic():
+        report = OperatingWeeklyReport.objects.select_for_update().filter(pk=report_id).first()
+        if not report:
+            return "MISSING"
+        if report.desired_version != target_version:
+            return "STALE"
+        if (
+            report.calculation_version == target_version
+            and report.calculation_status == "SUCCEEDED"
+        ):
+            return "CURRENT"
+        if report.calculation_status == "RUNNING":
+            return "RUNNING"
+        report.calculation_status = "RUNNING"
+        report.calculation_started_at = timezone.now()
+        report.error_code = ""
+        report.save(update_fields=["calculation_status", "calculation_started_at", "error_code"])
+    try:
+        computed = calculate_report(report)
+    except Exception as error:
+        with transaction.atomic():
+            failed = OperatingWeeklyReport.objects.select_for_update().get(pk=report_id)
+            if failed.desired_version != target_version:
+                return "STALE"
+            failed.calculation_status = "FAILED"
+            failed.error_code = "CALCULATION_FAILED"
+            failed.save(update_fields=["calculation_status", "error_code"])
+            from .work_items import sync_operating_work_item
+
+            sync_operating_work_item(failed)
+        logger.warning(
+            "Operating calculation failed report=%s version=%s", report_id, target_version
+        )
+        if isinstance(error, (OperationalError, InterfaceError)):
+            raise
+        return "FAILED"
+    with transaction.atomic():
+        current = OperatingWeeklyReport.objects.select_for_update().get(pk=report_id)
+        if current.desired_version != target_version:
+            return "STALE"
+        current.result = computed
+        current.calculation_version = target_version
+        current.calculation_status = "SUCCEEDED"
+        current.computed_at = timezone.now()
+        current.error_code = ""
+        current.save(
+            update_fields=[
+                "result",
+                "calculation_version",
+                "calculation_status",
+                "computed_at",
+                "error_code",
+            ]
+        )
+        from .work_items import sync_operating_work_item
+
+        sync_operating_work_item(current)
+    return "SUCCEEDED"
+
+
+def recover_operating_calculations():
+    from zoneinfo import ZoneInfo
+
+    from .work_items import (
+        ensure_operating_source_work_items,
+        reconcile_source_work_item_absence,
+        recover_operating_weekly_reminders,
+    )
+
+    ensure_operating_source_work_items()
+    reconcile_source_work_item_absence()
+    recover_operating_weekly_reminders()
+    today = timezone.localdate(timezone.now(), timezone=ZoneInfo("Asia/Shanghai"))
+    for report in OperatingWeeklyReport.objects.filter(
+        calculation_status="SUCCEEDED", week_start__range=(today - timedelta(days=6), today)
+    ):
+        cutoff = report.result.get("source_snapshot", {}).get("cutoff")
+        if cutoff and cutoff < str(today):
+            invalidate_operating_sources(report.project_id, date_from=today, date_to=today)
+    seconds = getattr(settings, "OPERATING_CALCULATION_LEASE_SECONDS", 300)
+    stale = timezone.now() - timedelta(seconds=seconds)
+    OperatingWeeklyReport.objects.filter(
+        calculation_status="RUNNING", calculation_started_at__lt=stale
+    ).update(calculation_status="PENDING", desired_version=F("desired_version") + 1)
+    ids = list(
+        OperatingWeeklyReport.objects.filter(calculation_status="PENDING")
+        .order_by("pk")
+        .values_list("pk", flat=True)[:100]
+    )
+    return sum(schedule_operating_report_recalculation(pk) for pk in ids)
+
+
+def operating_report_computation(report):
+    data = {**report.result}
+    issues = [
+        item if isinstance(item, dict) else {"code": item, "message": issue_message(item)}
+        for item in data.get("issues", [])
+    ]
+    if report.calculation_status == "FAILED":
+        issues.append({"code": report.error_code, "message": "本次计算失败，保留上次成功结果"})
+    elif (
+        report.calculation_version != report.desired_version
+        or report.calculation_status != "SUCCEEDED"
+    ):
+        issues.append(
+            {
+                "code": "CALCULATION_PENDING",
+                "message": "最新输入尚未完成计算；已显示金额为上次成功结果"
+                if report.result
+                else "等待计算当前输入",
+            }
+        )
+    data.update(
+        calculation_status=report.calculation_status,
+        computed_at=report.computed_at,
+        input_version=report.desired_version,
+        baseline_version="MMOS1.0-WEEKLY-20261023-V1",
+        issues=issues,
+    )
+    for field in ("automatic_quantity", "output_value", "total_cost", "profit", "profit_margin"):
+        data.setdefault(field, None)
+    return data
+
+
+def issue_message(code):
+    labels = {
+        "approved_quote": "有效报价",
+        "configured_output_source": "已配置的产出表",
+        "output_date_coverage": "产出日期覆盖不完整",
+        "latest_output_sync": "最近产出同步未成功",
+        "source_mapping": "产出字段映射已失效",
+        "calendar": "公司工作日历",
+        "output_columns": "产出表字段",
+        "output_fact": "产出记录版本已过期",
+        "hourly_cost": "岗位小时成本",
+        "external_rate": "外部人员单价",
+        "qc_passed_quantity": "质检通过量",
+        "monthly_days": "客户月度要求天数",
+        "formula_unit_price": "用于计算的项目单价",
+        "unit_price": "项目报价单价",
+        "pricing_method": "项目计价方式",
+        "value": "有效产值",
+        "cost": "成本",
+        "profit": "利润",
+        "margin": "有效利润率",
+        "subsidy": "本周项目补贴",
+        "extra_cost": "本周额外成本",
+        "company_calendar": "公司工作日历",
+        "company_working_days": "本周公司工作日",
+        "current_role": "人员当前岗位",
+        "attendance_hours": "出勤工时",
+        "settlement_hours": "项目结算工时",
+        "effective_quantity": "有效产出量",
+        "automatic_quantity": "自动参考量",
+        "trial_cost": "试标成本",
+        "external_person_type": "外部人员类别",
+        "source_kind": "内外部人员身份",
+        "source_quantity": "产出数量单位与计价方式",
+        "first_submission_month": "首次提交所属月份",
+        "project_week_source": "该项目本周来源数据",
+        "business_date": "当前业务日期对应的计算结果",
+        "headcount": "人员统计依据",
+        "online_intern_empty_or_operand": "原线上实习生公式中的空条件，待基线对账确认",
+    }
+    parts = code.split(":")
+    detail = labels.get(parts[1] if len(parts) > 1 else parts[0], "来源数据，请检查项目配置")
+    return {
+        "missing": "缺少",
+        "invalid": "格式无效：",
+        "incomplete": "需核对：",
+        "stale": "需更新：",
+        "ambiguous": "存在多条匹配：",
+        "zero": "当前为零，无法计算对应比例：",
+        "unit_conflict": "单位不一致，请核对：",
+    }.get(parts[0], "需核对：") + detail

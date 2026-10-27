@@ -1,0 +1,87 @@
+import { useEffect, useRef, useState } from 'react';
+import { Alert, Button, Descriptions, Drawer, Form, Input, Space } from 'antd';
+import { ApiError, type Schema } from '../projects/api';
+import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
+import { useMutation } from '../projects/useResource';
+import { reportApi, type WeeklyReport } from './reportApi';
+import './weekly-reports.css';
+import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
+import { refreshTodos } from '../todos/api';
+
+type Fields = Omit<Schema['OperatingReportCreate'], 'project_id' | 'idempotency_key'>;
+const fieldKeys = ['checked_quantity', 'subsidy', 'extra_cost', 'deviation', 'measures', 'plan_quantity', 'staffing_plan', 'remarks'] as const;
+const decimalRule = { validator: (_: unknown, value: unknown) => !value || typeof value === 'string' && /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value.trim()) ? Promise.resolve() : Promise.reject(new Error('请输入有限十进制数值')) };
+
+export default function WeeklySupplementDrawer({ projectId, projectName, report, onSaved, onClose }: {
+  projectId: number; projectName?: string; report?: WeeklyReport; onSaved: (report: WeeklyReport) => void; onClose: () => void;
+}) {
+  const [form] = Form.useForm<Fields>();
+  const [idempotencyKey] = useState(createIdempotencyKey);
+  const [version, setVersion] = useState(report?.version ?? 1);
+  const [closed, setClosed] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshError, setRefreshError] = useState<string>();
+  const latest = useRef<AbortController | null>(null);
+  const denied = () => { setClosed(true); onClose(); };
+  const mutation = useMutation(denied);
+  useEffect(() => {
+    const close = () => { setClosed(true); onClose(); };
+    window.addEventListener(PERMISSIONS_CHANGED_EVENT, close);
+    return () => { window.removeEventListener(PERMISSIONS_CHANGED_EVENT, close); latest.current?.abort(); };
+  }, [onClose]);
+  const initial: Fields = {
+    checked_quantity: report?.checked_quantity ?? '', subsidy: report?.subsidy ?? '', extra_cost: report?.extra_cost ?? '',
+    deviation: report?.deviation ?? '', measures: report?.measures ?? '', plan_quantity: report?.plan_quantity ?? null,
+    staffing_plan: report?.staffing_plan ?? '', remarks: report?.remarks ?? '',
+  };
+  async function refreshVersion() {
+    if (!report || mutation.pending) return;
+    const controller = new AbortController(); latest.current?.abort(); latest.current = controller;
+    setRefreshing(true); setRefreshError(undefined);
+    try {
+      const updated = await reportApi.detail(report.id, controller.signal);
+      if (controller.signal.aborted) return;
+      if (!updated.can_edit) { denied(); return; }
+      setVersion(updated.version);
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      if (error instanceof ApiError && [401, 403, 404].includes(error.status)) denied();
+      else setRefreshError(error instanceof Error ? error.message : '无法读取最新版本');
+    } finally { if (!controller.signal.aborted) setRefreshing(false); }
+  }
+  function save(values: Fields) {
+    const saved = (result: WeeklyReport) => { refreshTodos(); onSaved(result); };
+    const fields: Fields = { ...values, plan_quantity: values.plan_quantity?.trim() || null, staffing_plan: values.staffing_plan ?? '', remarks: values.remarks ?? '' };
+    if (report) {
+      const changes: Schema['OperatingReportUpdate'] = { version };
+      for (const key of fieldKeys) if (fields[key] !== initial[key]) changes[key] = fields[key];
+      void mutation.run(() => reportApi.update(report.id, changes), saved);
+    } else void mutation.run(() => reportApi.create({ ...fields, project_id: projectId, idempotency_key: idempotencyKey }), saved);
+  }
+  if (closed || report && !report.can_edit) return null;
+  return <Drawer open title={report ? '修改周补充' : '填写本周周补充'} size={600} onClose={() => { if (!mutation.pending) onClose(); }} closable={!mutation.pending} keyboard={!mutation.pending} mask={{ closable: !mutation.pending }} destroyOnHidden className="weekly-supplement">
+    {report && <Descriptions size="small" column={1} items={[
+      { key: 'project', label: '项目', children: report.project_name },
+      { key: 'week', label: '业务周', children: `${report.week_start} 至 ${report.week_end}` },
+      { key: 'first', label: '首次提交', children: new Date(report.first_submitted_at).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) },
+      { key: 'reference', label: '自动参考量', children: `${report.automatic_quantity ?? '—'} ${report.reference_unit ?? ''}` },
+    ]} />}
+    {!report && <><Descriptions size="small" column={1} items={[{ key: 'project', label: '项目', children: projectName ?? `项目 #${projectId}` }]} /><p className="weekly-note">首次保存归入当前业务周（周五至周四）。无费用时请明确填写0。</p></>}
+    {mutation.error && <Alert showIcon type="error" title={mutation.error.message} description={mutation.error instanceof ApiError && mutation.error.status === 409 ? '已保留表单内容。确认最新版本后，再保存您实际修改的字段。' : undefined} />}
+    {refreshError && <Alert showIcon type="error" title={refreshError} />}
+    {report && mutation.error instanceof ApiError && mutation.error.status === 409 && <Button loading={refreshing} onClick={() => void refreshVersion()}>读取最新版本并保留输入</Button>}
+    <Form form={form} layout="vertical" initialValues={initial} onFinish={save} disabled={mutation.pending || refreshing}>
+      <Form.Item name="checked_quantity" label="核对有效量" extra={report?.quantity_unit ? `单位：${report.quantity_unit}` : '单位以项目计价口径为准'} rules={[{ required: true, whitespace: true, message: '请输入核对有效量' }, decimalRule]}><Input inputMode="decimal" /></Form.Item>
+      <div className="weekly-form-grid">
+        <Form.Item name="subsidy" label="项目补贴（元）" rules={[{ required: true, whitespace: true, message: '请输入项目补贴' }, decimalRule]}><Input inputMode="decimal" /></Form.Item>
+        <Form.Item name="extra_cost" label="额外成本（元）" rules={[{ required: true, whitespace: true, message: '请输入额外成本' }, decimalRule]}><Input inputMode="decimal" /></Form.Item>
+      </div>
+      <Form.Item name="deviation" label="关键偏差" rules={[{ required: true, whitespace: true, message: '请填写关键偏差，无偏差也请说明' }]}><Input.TextArea rows={3} /></Form.Item>
+      <Form.Item name="measures" label="应对措施" rules={[{ required: true, whitespace: true, message: '请填写应对措施' }]}><Input.TextArea rows={3} /></Form.Item>
+      <Form.Item name="plan_quantity" label="下周计划完成量" rules={[decimalRule]}><Input inputMode="decimal" placeholder="选填" /></Form.Item>
+      <Form.Item name="staffing_plan" label="下周上人计划"><Input.TextArea rows={2} placeholder="选填" /></Form.Item>
+      <Form.Item name="remarks" label="补充备注"><Input.TextArea rows={2} placeholder="选填" /></Form.Item>
+      <Space wrap><Button type="primary" htmlType="submit" loading={mutation.pending}>保存周补充</Button><Button disabled={mutation.pending} onClick={onClose}>取消</Button></Space>
+    </Form>
+  </Drawer>;
+}

@@ -205,7 +205,7 @@ def normalize(project, row, *, source_kind, old=None, identity=None):
             normalized[column] = fields["work_date"].isoformat()
         elif column == "子项目标识":
             normalized[column] = fields["subproject_identifier"]
-        elif column in NUMBERS:
+        elif column in NUMBERS or column == "质检通过量":
             if value is None or value == "":
                 number = None
             else:
@@ -219,7 +219,8 @@ def normalize(project, row, *, source_kind, old=None, identity=None):
                         raise InvalidOperation
                 except (InvalidOperation, ValueError):
                     raise RowError("invalid_number") from None
-            fields[NUMBERS[column]] = number
+            if column in NUMBERS:
+                fields[NUMBERS[column]] = number
             normalized[column] = str(number) if number is not None else None
         elif column in {"是否审核", "优秀绩效"} and isinstance(value, bool):
             normalized[column] = value

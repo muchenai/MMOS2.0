@@ -26,6 +26,7 @@ from modules.annotation.models.acceptance_groups import (
     AcceptanceApprovalMember,
     AcceptanceGroupHandoff,
 )
+from modules.annotation.models.cash_journal import CashJournalEntry
 from modules.annotation.models.project_flow import ProjectWorkItem
 from modules.annotation.models.settlement import (
     InvoiceAllocation,
@@ -290,6 +291,7 @@ def test_confirming_invoice_creates_no_receipt_and_no_allocation():
     assert response.status_code == 200, response.content
 
     # The delivery gate: confirmation is not money.
+    assert CashJournalEntry.objects.count() == 0
     assert SettlementReceipt.objects.count() == 0
     assert ReceiptAllocation.objects.count() == 0
     # Only receivable facts are created, one per positive acceptance.
@@ -438,6 +440,7 @@ def test_old_invoice_entry_requires_real_file_and_effective_full_acceptance():
     assert first.status_code == 200, first.content
     assert first.json()["invoice_file_id"] == body["invoice_file_id"]
     assert post(pmo, url, legacy).json()["id"] == first.json()["id"]
+    assert not CashJournalEntry.objects.exists()
     assert not SettlementReceipt.objects.exists()
 
 

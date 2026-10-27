@@ -1,5 +1,9 @@
+import json
+import re
+
 from django.core.exceptions import PermissionDenied
 from ninja import NinjaAPI, Schema
+from ninja.errors import ValidationError as NinjaValidationError
 
 from modules.annotation.api import router as annotation_router
 from modules.approval.api import router as approval_router
@@ -35,6 +39,29 @@ api = NinjaAPI(
 @api.exception_handler(PermissionDenied)
 def permission_denied(request, exc):
     return api.create_response(request, {"detail": "无权访问"}, status=403)
+
+
+@api.exception_handler(NinjaValidationError)
+def dto_validation_failed(request, exc):
+    match = re.fullmatch(
+        r"/api/v1/annotation-projects/operations/reports(?:/(\d+)(/comment)?)?", request.path
+    )
+    if match and request.method in {"POST", "PATCH"} and getattr(request, "auth", None):
+        from modules.annotation.services import record_operating_report_failure
+
+        try:
+            body = json.loads(request.body)
+        except (ValueError, UnicodeDecodeError):
+            body = {}
+        report_id = int(match[1]) if match[1] and len(match[1]) <= 19 else None
+        record_operating_report_failure(
+            request.auth,
+            operation="COMMENT" if match[2] else "UPDATE" if report_id else "CREATE",
+            reason_code="VALIDATION_FAILED",
+            report_id=report_id,
+            project_id=body.get("project_id") if not report_id and isinstance(body, dict) else None,
+        )
+    return api.create_response(request, {"detail": exc.errors}, status=422)
 
 
 @api.get("/", auth=None, tags=["system"], response=ApiRootSchema)

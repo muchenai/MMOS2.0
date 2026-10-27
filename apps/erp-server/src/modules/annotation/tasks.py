@@ -11,6 +11,11 @@ logger = logging.getLogger(__name__)
 
 
 @shared_task(autoretry_for=(OperationalError, InterfaceError), retry_backoff=True, max_retries=3)
+def schedule_operating_weekly_reminders_task():
+    return {"created": services.schedule_operating_weekly_reminders()}
+
+
+@shared_task(autoretry_for=(OperationalError, InterfaceError), retry_backoff=True, max_retries=3)
 def recover_project_flow_events_task():
     return {"processed": services.recover_project_flow_events()}
 
@@ -108,3 +113,18 @@ def process_acceptance_group_handoff_task(group_id):
 @shared_task(autoretry_for=(OperationalError, InterfaceError), retry_backoff=True, max_retries=3)
 def recover_acceptance_group_handoffs_task():
     return {"recovered": services.recover_acceptance_group_handoffs()}
+
+
+@shared_task(autoretry_for=(OperationalError, InterfaceError), retry_backoff=True, max_retries=3)
+def recalculate_operating_report_task(report_id, target_version):
+    return services.recalculate_operating_report(report_id, target_version)
+
+
+@shared_task(autoretry_for=(OperationalError, InterfaceError), retry_backoff=True, max_retries=3)
+def recover_operating_calculations_task():
+    return {"dispatched": services.recover_operating_calculations()}
+
+
+@shared_task(autoretry_for=(OperationalError, InterfaceError), retry_backoff=True, max_retries=3)
+def source_operating_work_items_task(project_id=None):
+    return {"created": services.source_operating_work_items(project_id)}

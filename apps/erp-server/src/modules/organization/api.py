@@ -5,6 +5,7 @@ from ninja import Router
 from erp_server.business import ERRORS
 
 from . import services
+from .calendar_api import router as calendar_router
 from .schemas import (
     CompanyInput,
     CompanyOut,
@@ -82,3 +83,6 @@ def update_position(request, position_id: int, payload: PositionUpdateInput):
     return services.update_position(
         request.auth, position_id, **payload.model_dump(exclude_unset=True)
     )
+
+
+router.add_router("calendar-days", calendar_router)

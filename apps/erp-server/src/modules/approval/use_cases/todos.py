@@ -444,8 +444,67 @@ def todos(actor, *, tab="PENDING", offset=0, limit=50):
 
 
 def todo_count(actor):
+    from modules.annotation.services import operating_issue_count, pending_startup_count
+
     authorization = _read_authorization(actor)
-    return {"count": _todo_query(actor, "PENDING", authorization).count()}
+    return {
+        "count": (
+            _todo_query(actor, "PENDING", authorization).count()
+            + operating_issue_count(actor)
+            + pending_startup_count(actor)
+        )
+    }
+
+
+def project_manager_todos(actor, *, pm_id=None, offset=0, limit=20):
+    """Explicit PMO supervision evaluates real PM queues, without changing action authority."""
+    from django.core.exceptions import PermissionDenied
+    from ninja.errors import HttpError
+
+    from modules.annotation.services import (
+        operating_supervision_business_todos,
+        operating_supervision_managers,
+    )
+    from modules.iam.models import UserPersonLink
+
+    if offset < 0 or not 1 <= limit <= 200:
+        raise HttpError(422, "分页范围不合法")
+    managers = operating_supervision_managers(actor, pm_id=pm_id)
+    names = {row["pm_id"]: row["pm__name"] for row in managers}
+    links = UserPersonLink.objects.filter(person_id__in=names, user__is_active=True).select_related(
+        "user"
+    )
+    result = {}
+    for link in links:
+        try:
+            auth = _read_authorization(link.user)
+            tasks = (
+                _todo_query(link.user, "PENDING", auth)
+                .exclude(instance__approval_type="PROJECT_INITIATION")
+                .select_related("instance")
+            )
+            for task in tasks:
+                snapshot = task.details.get("snapshot", {})
+                key = f"{link.person_id}:{task.pk}"
+                result[key] = {
+                    "id": key,
+                    "task_id": task.pk,
+                    "source": "APPROVAL",
+                    "owner_basis": "REVIEWER",
+                    "pm_id": link.person_id,
+                    "pm_name": names[link.person_id],
+                    "type": task.instance.approval_type,
+                    "title": snapshot.get("project_name", "待审核事项"),
+                    "created_at": task.created_at,
+                    "status": task.status,
+                    "can_review": False,
+                }
+        except PermissionDenied:
+            continue
+    for row in operating_supervision_business_todos(actor, pm_id=pm_id):
+        result[row["id"]] = row
+    rows = sorted(result.values(), key=lambda row: (row["created_at"], row["id"]))
+    return {"count": len(rows), "items": rows[offset : offset + limit]}
 
 
 def _task_review_history(task):

@@ -43,6 +43,7 @@ async function actors(browser: Browser) {
   const [admin, pmo, pm] = await Promise.all(["permission_admin", "pmo", "pm1"].map(role => session(browser, role)));
   await grant(admin, "pmo", ["assign_application_pm", "edit_application", "view_application"]);
   if (process.env.PROJECT_E2E_MODE === "GRANULAR") await grant(admin, "pm1", ["edit_project_basics"], "self");
+  await grant(admin, "pm1", ["manage_project_output_configuration"], "self");
   return { admin, pmo, pm, close: () => Promise.all([admin, pmo, pm].map(context => context.close())) };
 }
 async function candidate(a: Awaited<ReturnType<typeof actors>>, title: string, signing = false, customerId?: number, reviewUi = false) {
@@ -83,10 +84,9 @@ async function priceApi(a: Awaited<ReturnType<typeof actors>>, id: number) {
   return quote;
 }
 async function linksApi(pm: BrowserContext, id: number) {
-  for (const kind of ["MANAGEMENT", "OUTPUT"]) {
-    const state = await read(pm, `projects/${id}/startup`);
-    await write(pm, `projects/${id}/startup/links`, { kind, url: `https://example.com/synthetic-${kind.toLowerCase()}`, version: state.project_version, idempotency_key: randomUUID() });
-  }
+  const state = await read(pm, `projects/${id}/startup`);
+  await write(pm, `projects/${id}/startup/links`, { kind: "MANAGEMENT", url: "https://example.com/synthetic-management", version: state.project_version, idempotency_key: randomUUID() });
+  await write(pm, `projects/${id}/output-config`, { version: 0, table_url: identities.output_collection_project.table_url }, 200, "PUT");
 }
 async function upload(context: BrowserContext, id: number) {
   const csrf = (await context.cookies()).find(cookie => cookie.name === "erp_csrftoken")!;
@@ -120,9 +120,13 @@ for (const signing of [false, true]) {
       await page.getByRole("tab", { name: "文档与附件", exact: true }).focus();
       await page.keyboard.press("Enter");
       await expect(page.getByLabel("项目管理表链接", { exact: true })).toHaveValue("https://example.com/synthetic-management");
-      await page.getByLabel("产出表链接", { exact: true }).fill("https://example.com/synthetic-output");
+      await page.getByRole("button", { name: "配置产出表", exact: true }).click();
+      await page.getByLabel("飞书产出表格链接", { exact: true }).fill(identities.output_collection_project.table_url);
       await expect(page.getByLabel("项目管理表链接", { exact: true })).toHaveValue("https://example.com/synthetic-management");
-      const second = await clickPost(page, `projects/${item.id}/startup/links`, "保存产出表");
+      const saved = page.waitForResponse(response => response.request().method() === "PUT" && response.url().endsWith(`/projects/${item.id}/output-config`));
+      await page.getByRole("button", { name: "保存产出配置", exact: true }).click();
+      expect((await saved).status()).toBe(200);
+      const second = await read(a.pm, `projects/${item.id}/startup`);
       expect(second.project_status).toBe(signing ? "WAITING_START" : "OPERATING");
       if (signing) {
         signer = await session(browser, "quotation_reviewer");

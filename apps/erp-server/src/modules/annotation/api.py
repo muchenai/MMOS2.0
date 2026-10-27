@@ -8,6 +8,7 @@ from erp_server.business import ERRORS, PositiveId
 from . import services
 from .acceptance_api import router as acceptance_router
 from .attendance_api import router as attendance_router
+from .cash_api import router as cash_router
 from .delivery_api import router as delivery_router
 from .execution_recruitment_api import router as execution_recruitment_router
 from .historical_import_schemas import (
@@ -20,6 +21,8 @@ from .historical_import_schemas import (
 from .maintenance_api import router as maintenance_router
 from .models import TrialStatus
 from .notification_api import router as notification_router
+from .operating_sources_api import router as operating_sources_router
+from .operations_api import router as operations_router
 from .output_api import router as output_router
 from .personnel_schemas import ProjectPersonnelOut
 from .project_status import ProjectStatus
@@ -76,6 +79,9 @@ from .trial_resources_api import router as trial_resources_router
 from .workflow_summary_schemas import ApplicationSummary, TrialSummary
 
 router = Router(tags=["annotation-projects"])
+router.add_router("", cash_router)
+router.add_router("/operations", operations_router)
+router.add_router("/operating-sources", operating_sources_router)
 router.add_router("/", maintenance_router)
 router.add_router("", trial_resources_router)
 router.add_router("", acceptance_router)

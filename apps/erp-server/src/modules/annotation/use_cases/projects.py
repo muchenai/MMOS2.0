@@ -481,6 +481,10 @@ def reassign_project(actor, project_id, data):
     project.pm = pm
     project.version += 1
     project.save()
+    if project.flow_revision == 7 and project.status == "WAITING_START":
+        from .project_work_items import ensure_startup_work_items
+
+        ensure_startup_work_items(project)
     record_business_operation(
         actor=actor,
         action="project.reassigned",

@@ -19,6 +19,7 @@
     "@mmos/ui": "workspace:*",
     "antd": "^6.0.0",
     "dayjs": "^1.11.23",
+    "echarts": "6.0.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },

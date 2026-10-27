@@ -105,17 +105,38 @@ def read_source(job, *, original=False):
         snapshot = integration.read_project_table_source(
             integration.ProjectTableLocator(**source["locator"]), original_table=original
         )
-    snapshot = map_snapshot(snapshot, source.get("field_mapping", {}))
-    validate_output_snapshot(snapshot, source["locator"]["kind"])
     return snapshot
 
 
-def fail(job_id, token, code):
+def record_schema(job, token, **evidence):
+    """Fence evidence exactly like fact publication; old workers cannot replace it."""
+    attempts = [dict(item) for item in job.schema_attempts]
+    attempts[-1].update(evidence)
+    accepted = ProjectOutputSyncJob.objects.filter(
+        pk=job.pk,
+        status="RUNNING",
+        lease_token=token,
+        lease_expires_at__gt=timezone.now(),
+        version=job.version,
+    ).update(schema_attempts=attempts)
+    if not accepted:
+        return False
+    job.schema_attempts = attempts
+    return True
+
+
+def fail(job_id, token, code, *, expected_version):
     with transaction.atomic():
         initial = ProjectOutputSyncJob.objects.get(pk=job_id)
         Project.objects.select_for_update().get(pk=initial.project_id)
         job = ProjectOutputSyncJob.objects.select_for_update().get(pk=job_id)
-        if job.status != "RUNNING" or job.lease_token != token:
+        if (
+            job.status != "RUNNING"
+            or job.lease_token != token
+            or job.version != expected_version
+            or not job.lease_expires_at
+            or job.lease_expires_at <= timezone.now()
+        ):
             return result(job)
         retry = (
             code in RETRYABLE_ERRORS
@@ -129,6 +150,10 @@ def fail(job_id, token, code):
         job.lease_token = ""
         job.lease_expires_at = None
         job.version += 1
+        if job.schema_attempts:
+            job.schema_attempts[-1].update(error_code=code)
+            if job.schema_attempts[-1]["status"] != "VALIDATED":
+                job.schema_attempts[-1]["status"] = "FAILED"
         job.save(
             update_fields=[
                 "status",
@@ -137,6 +162,7 @@ def fail(job_id, token, code):
                 "lease_token",
                 "lease_expires_at",
                 "version",
+                "schema_attempts",
             ]
         )
         return result(job)
@@ -189,12 +215,37 @@ def execute_output_sync(job_id):
         job.lease_token = token
         job.lease_expires_at = timezone.now() + timedelta(seconds=LEASE_SECONDS)
         job.started_at = job.started_at or timezone.now()
+        job.schema_attempts = [
+            *job.schema_attempts[-(MAX_ATTEMPTS - 1) :],
+            dict(
+                attempt=job.attempt,
+                started_at=timezone.now().isoformat(),
+                status="READING",
+                field_mapping=job.frozen_source.get("field_mapping", {}),
+                actual_columns=None,
+                mapped_columns=None,
+                missing_columns=None,
+                error_code="",
+            ),
+        ]
         job.save()
     try:
         snapshot = read_source(job)
+        if not record_schema(job, token, actual_columns=list(snapshot.headers)):
+            return result(ProjectOutputSyncJob.objects.get(pk=job_id))
         if not snapshot.complete or snapshot.errors or snapshot.scope not in {"SOURCE", "FILE"}:
-            return fail(job_id, token, "incomplete_source")
+            return fail(job_id, token, "incomplete_source", expected_version=job.version)
         kind = job.frozen_source["locator"]["kind"]
+        snapshot = map_snapshot(snapshot, job.frozen_source.get("field_mapping", {}))
+        validate_output_snapshot(snapshot, kind)
+        if not record_schema(
+            job,
+            token,
+            status="VALIDATED",
+            mapped_columns=list(snapshot.headers),
+            missing_columns=list(snapshot.missing_columns),
+        ):
+            return result(ProjectOutputSyncJob.objects.get(pk=job_id))
         existing = {
             r.source_record_key: r
             for r in ProjectOutputFact.objects.filter(
@@ -240,6 +291,8 @@ def execute_output_sync(job_id):
             if (
                 current.status != "RUNNING"
                 or current.lease_token != token
+                or current.version != job.version
+                or not current.lease_expires_at
                 or current.lease_expires_at <= timezone.now()
             ):
                 return result(current)
@@ -360,9 +413,14 @@ def execute_output_sync(job_id):
         verify_output_source_deletions(job_id)
         return result(ProjectOutputSyncJob.objects.get(pk=job_id))
     except PermissionDenied:
-        return fail(job_id, token, "permission_denied")
+        return fail(job_id, token, "permission_denied", expected_version=job.version)
     except integration.ProjectTableSourceError as error:
         code = str(error)
-        return fail(job_id, token, code if code in SAFE_SOURCE_ERRORS else "source_unavailable")
+        return fail(
+            job_id,
+            token,
+            code if code in SAFE_SOURCE_ERRORS else "source_unavailable",
+            expected_version=job.version,
+        )
     except Exception:
-        return fail(job_id, token, "sync_failed")
+        return fail(job_id, token, "sync_failed", expected_version=job.version)

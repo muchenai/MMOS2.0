@@ -20,13 +20,15 @@
 
 | 层级 | 选型 |
 | --- | --- |
-| 管理端 | Node.js 22.22.2、pnpm 10.27.0、React 19.2、TypeScript 5.9、Vite 7.3.6、Ant Design 6 |
+| 管理端 | Node.js 22.22.2、pnpm 10.27.0、React 19.2、TypeScript 5.9、Vite 7.3.6、Ant Design 6、Apache ECharts 6.0.0（经营/现金图表） |
 | ERP 后端 | Python 3.13、Django 5.2.17、Django Ninja 1.7、Django ORM |
 | 数据与异步 | PostgreSQL 18、Redis 8、Celery 5.6 |
 | 登录 | Django Session、HttpOnly Cookie、CSRF、飞书 OAuth/SSO |
 | 文件 | 火山引擎 TOS，通过 Django Storage 访问 |
 | 部署 | Gunicorn、Nginx、Docker Compose、单服务器 |
 | 测试 | Pytest、pytest-django、Ruff、Vitest、Testing Library、Playwright |
+
+经营工作台新增周经营记录、独立财务日记账、来源维护和版本化重算，入口沿用 `/`；本轮已完成定向和隔离联调，**尚未部署共享业务环境**。权限与资料准备、验收和回退见[经营工作台运行手册](docs/runbooks/operating-workbench.md)，图表依赖与边界见[ECharts 决策记录](docs/adr/operating-workbench-charts.md)。此前岗位成本子项的本地部署不代表工作台整体上线；现有历史基线失败和未完成的完整 CI 必须单独报告。
 
 ## 工程结构
 
