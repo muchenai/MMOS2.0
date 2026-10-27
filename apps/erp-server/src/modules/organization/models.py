@@ -1,3 +1,5 @@
+import uuid
+
 from django.core.exceptions import ValidationError
 from django.db import models
 
@@ -171,6 +173,12 @@ class CompanyCalendarDay(models.Model):
     company = models.ForeignKey(Organization, on_delete=models.PROTECT)
     day = models.DateField()
     is_working_day = models.BooleanField()
+    source = models.CharField(max_length=16, default="MANUAL")
+    category = models.CharField(max_length=16, default="MANUAL")
+    holiday_name = models.CharField(max_length=32, blank=True)
+    dataset = models.ForeignKey(
+        "HolidayCalendarDataset", null=True, blank=True, on_delete=models.PROTECT
+    )
     version = models.PositiveIntegerField(default=1)
     updated_by = models.ForeignKey("iam.User", on_delete=models.PROTECT)
     updated_at = models.DateTimeField(auto_now=True)
@@ -183,3 +191,86 @@ class CompanyCalendarDay(models.Model):
 
     def __str__(self):
         return f"CompanyCalendarDay:{self.pk}"
+
+
+class HolidayCalendarDataset(models.Model):
+    """Content-addressed source snapshot; never updated by calendar services."""
+
+    year = models.PositiveIntegerField()
+    digest = models.CharField(max_length=64)
+    source_url = models.URLField(max_length=255)
+    papers = models.JSONField()
+    days = models.JSONField()
+    fetched_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(fields=["year", "digest"], name="holiday_dataset_digest_uq")
+        ]
+
+    def __str__(self):
+        return f"HolidayCalendarDataset:{self.pk}"
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError("年度来源快照不可修改")
+        return super().save(*args, **kwargs)
+
+
+class CompanyCalendarPreview(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    company = models.ForeignKey(Organization, on_delete=models.PROTECT)
+    actor = models.ForeignKey("iam.User", on_delete=models.PROTECT)
+    dataset = models.ForeignKey(HolidayCalendarDataset, on_delete=models.PROTECT)
+    fingerprint = models.CharField(max_length=64)
+    business_day = models.DateField()
+    changes = models.JSONField()
+    manual_count = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    applied_at = models.DateTimeField(null=True, blank=True)
+    result = models.JSONField(default=dict)
+
+    class Meta:
+        default_permissions = ()
+
+    def __str__(self):
+        return f"CompanyCalendarPreview:{self.pk}"
+
+
+class CompanyCalendarSyncPolicy(models.Model):
+    company = models.OneToOneField(Organization, on_delete=models.PROTECT)
+    enabled = models.BooleanField(default=False)
+    granted_by = models.ForeignKey("iam.User", null=True, blank=True, on_delete=models.PROTECT)
+    version = models.PositiveIntegerField(default=1)
+    updated_at = models.DateTimeField(auto_now=True)
+    year_status = models.JSONField(default=dict)
+
+    class Meta:
+        default_permissions = ()
+
+    def __str__(self):
+        return f"CompanyCalendarSyncPolicy:{self.pk}"
+
+
+class CompanyCalendarRefreshRun(models.Model):
+    company = models.ForeignKey(Organization, on_delete=models.PROTECT)
+    year = models.PositiveIntegerField()
+    idempotency_key = models.CharField(max_length=100)
+    policy_version = models.PositiveIntegerField()
+    status = models.CharField(max_length=16, default="PENDING")
+    attempts = models.PositiveSmallIntegerField(default=0)
+    error_code = models.CharField(max_length=32, blank=True)
+    checked_at = models.DateTimeField(auto_now=True)
+    result = models.JSONField(default=dict)
+
+    class Meta:
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(
+                fields=["company", "idempotency_key"], name="calendar_refresh_key_uq"
+            )
+        ]
+
+    def __str__(self):
+        return f"CompanyCalendarRefreshRun:{self.pk}"

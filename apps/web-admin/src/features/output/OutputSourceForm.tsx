@@ -95,10 +95,12 @@ export function OutputSourceForm({
   config,
   onSaved,
   onDenied,
+  onPendingChange,
 }: {
   config: OutputConfig;
   onSaved: () => void;
   onDenied: (error: Error) => void;
+  onPendingChange?: (pending: boolean) => void;
 }) {
   const [form] = Form.useForm();
   const kind = Form.useWatch("kind", form);
@@ -109,6 +111,7 @@ export function OutputSourceForm({
   const [version, setVersion] = useState(config.version);
   const [confirmed, setConfirmed] = useState(false);
   const [pending, setPending] = useState(false);
+  useEffect(() => { onPendingChange?.(pending); }, [pending, onPendingChange]);
   const [error, setError] = useState<Error>();
   const [filename, setFilename] = useState(config.file_name);
   const [options, setOptions] = useState<Schema["OutputSourceOption"][]>([]);

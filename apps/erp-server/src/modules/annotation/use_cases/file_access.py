@@ -26,16 +26,13 @@ def project_file_access(actor, project_id, *, purpose=None, write=False, lock=Fa
                 .first()
             )
             capabilities = quote_capabilities(actor, project, quote)
-            if project.flow_revision >= 7:
-                if not capabilities["can_confirm_signing"]:
-                    raise PermissionDenied
+            if capabilities["can_confirm_signing"]:
                 return {"project_id": project.pk}
             if not (
                 project.customer.requires_quotation_signing
                 and (
                     capabilities["can_review"]
-                    or capabilities["can_submit_directly"]
-                    and any(capabilities[key] for key in ("can_create", "can_edit", "can_requote"))
+                    or any(capabilities[key] for key in ("can_create", "can_edit", "can_requote"))
                 )
             ):
                 raise PermissionDenied

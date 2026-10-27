@@ -15,9 +15,10 @@ const base: Capabilities = {
   person_id: 7,
 };
 
-it('shows position costs under organization only with its explicit capability', () => {
+it('shows position costs under finance only with its explicit capability', () => {
   const items = buildNavigation({ capabilities: { ...base, manage_position_costs: true }, canReadAudit: false });
-  expect(items.find(item => item.key === 'organization-management')?.children).toContainEqual(expect.objectContaining({ key: '/position-costs', label: '岗位成本' }));
+  expect(items.find(item => item.key === 'finance-management')?.children).toContainEqual(expect.objectContaining({ key: '/position-costs', label: '岗位成本' }));
+  expect(items.find(item => item.key === 'organization-management')?.children ?? []).not.toContainEqual(expect.objectContaining({ key: '/position-costs' }));
   expect(JSON.stringify(buildNavigation({ capabilities: { ...base, manage_position_costs: false }, canReadAudit: false }))).not.toContain('/position-costs');
 });
 

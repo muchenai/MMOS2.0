@@ -160,6 +160,7 @@ CELERY_TASK_TRACK_STARTED = True
 CELERY_TASK_TIME_LIMIT = 15 * 60
 CELERY_TIMEZONE = "Asia/Shanghai"
 CELERY_ENABLE_UTC = True
+HOLIDAY_CALENDAR_REFRESH_ENABLED = env_bool("HOLIDAY_CALENDAR_REFRESH_ENABLED", False)
 TRIAL_RECOMMENDATION_TTL_SECONDS = int(os.getenv("TRIAL_RECOMMENDATION_TTL_SECONDS", "900"))
 TRIAL_RESOURCE_DISPATCH_STALE_SECONDS = int(
     os.getenv("TRIAL_RESOURCE_DISPATCH_STALE_SECONDS", "300")
@@ -168,6 +169,10 @@ TRIAL_RESOURCE_DISPATCH_SCAN_LIMIT = int(os.getenv("TRIAL_RESOURCE_DISPATCH_SCAN
 TRIAL_RESOURCE_INBOX_STALE_SECONDS = int(os.getenv("TRIAL_RESOURCE_INBOX_STALE_SECONDS", "300"))
 TRIAL_RESOURCE_INBOX_SCAN_LIMIT = int(os.getenv("TRIAL_RESOURCE_INBOX_SCAN_LIMIT", "100"))
 CELERY_BEAT_SCHEDULE = {
+    "refresh-company-holiday-calendar": {
+        "task": "modules.organization.tasks.schedule_holiday_calendar_refresh_task",
+        "schedule": crontab(hour=6, minute=10),
+    },
     "recover-project-flow-events": {
         "task": "modules.annotation.tasks.recover_project_flow_events_task",
         "schedule": 60.0,

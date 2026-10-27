@@ -1,0 +1,35 @@
+import { render, screen } from "@testing-library/react";
+import { expect, it } from "vitest";
+import { AcceptanceHistory } from "./AcceptanceHistory";
+import { AppProviders } from "../../app/AppProviders";
+
+it("retains repeated submissions with their actual operators and review reasons", () => {
+  render(<AcceptanceHistory revisions={[
+    { id: 1, action: "SUBMIT", reason: "", recorded_by_id: 8, recorded_by_name: "张三", recorded_at: "2026-10-26T08:00:00Z", before: {}, after: {} },
+    { id: 2, action: "REJECT", reason: "请补充验收资料", recorded_by_id: 9, recorded_by_name: "李四", recorded_at: "2026-10-26T09:00:00Z", before: {}, after: {} },
+    { id: 3, action: "SUBMIT", reason: "已补充", recorded_by_id: 8, recorded_by_name: "张三", recorded_at: "2026-10-26T10:00:00Z", before: {}, after: {} },
+  ]} />);
+  expect(screen.getAllByText("提交验收")).toHaveLength(2);
+  expect(screen.getAllByText("张三")).toHaveLength(2);
+  expect(screen.getByText("李四")).toBeVisible();
+  expect(screen.getByText("请补充验收资料")).toBeVisible();
+  expect(screen.queryByText("审核通过")).not.toBeInTheDocument();
+});
+
+it("does not invent a system operator when a historical name is missing", () => {
+  render(<AcceptanceHistory revisions={[{ id: 1, action: "SUBMIT", reason: "", recorded_by_id: 8, recorded_by_name: "", recorded_at: "2026-10-26T08:00:00Z", before: {}, after: {} }]} />);
+  expect(screen.getByText("未知")).toBeVisible();
+  expect(screen.queryByText("系统")).not.toBeInTheDocument();
+});
+
+it("preserves the recorded handoff operator without inventing a system identity", () => {
+  render(<AcceptanceHistory revisions={[{ id: 1, action: "HANDOFF", reason: "", recorded_by_id: 8, recorded_by_name: "王五", recorded_at: "2026-10-26T08:00:00Z", before: {}, after: {} }]} />);
+  expect(screen.queryByText("系统")).not.toBeInTheDocument();
+  expect(screen.getByText("王五")).toBeVisible();
+  expect(screen.getByText("财务交接完成")).toBeVisible();
+});
+
+it("shows an empty state without fabricating workflow steps", () => {
+  render(<AppProviders><AcceptanceHistory revisions={[]} /></AppProviders>);
+  expect(screen.getByText("暂无数据", { selector: ".ant-empty-description" })).toBeVisible();
+});

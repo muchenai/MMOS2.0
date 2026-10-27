@@ -5,7 +5,17 @@ from ninja import Router
 from erp_server.business import ERRORS
 
 from . import services
-from .calendar_schemas import CalendarDayInput, CalendarDayOut, CalendarDaysOut
+from .calendar_schemas import (
+    CalendarAnnualApplyInput,
+    CalendarAnnualApplyOut,
+    CalendarAnnualPreviewInput,
+    CalendarAnnualPreviewOut,
+    CalendarDayInput,
+    CalendarDayOut,
+    CalendarDaysOut,
+    CalendarSyncPolicyInput,
+    CalendarSyncPolicyOut,
+)
 
 router = Router(tags=["company-calendar"])
 
@@ -20,3 +30,23 @@ def calendar_days(request, company_id: int, date_from: date, date_to: date):
 @router.put("", response={200: CalendarDayOut, **ERRORS})
 def save_calendar_day(request, payload: CalendarDayInput):
     return services.save_calendar_day(request.auth, **payload.model_dump())
+
+
+@router.post("/annual/preview", response={200: CalendarAnnualPreviewOut, **ERRORS})
+def preview_holiday_calendar(request, payload: CalendarAnnualPreviewInput):
+    return services.preview_holiday_calendar(request.auth, **payload.model_dump())
+
+
+@router.post("/annual/apply", response={200: CalendarAnnualApplyOut, **ERRORS})
+def apply_holiday_calendar(request, payload: CalendarAnnualApplyInput):
+    return services.apply_holiday_calendar(request.auth, **payload.model_dump())
+
+
+@router.get("/sync-policy", response={200: CalendarSyncPolicyOut, **ERRORS})
+def calendar_sync_policy(request, company_id: int):
+    return services.calendar_sync_policy(request.auth, company_id=company_id)
+
+
+@router.put("/sync-policy", response={200: CalendarSyncPolicyOut, **ERRORS})
+def save_calendar_sync_policy(request, payload: CalendarSyncPolicyInput):
+    return services.save_calendar_sync_policy(request.auth, **payload.model_dump())

@@ -25,11 +25,12 @@ beforeEach(() => {
   patch.mockResolvedValue(ok(quote));
 });
 const mount = (path = "/quotations") => render(<AppProviders><QuotationPage path={path} navigate={vi.fn()} /></AppProviders>);
-it("revision7 confirms price before collecting signing evidence", async () => {
+it("revision7 requires signing evidence together with the quotation", async () => {
   current = { ...current, flow_revision: 7, requires_signing_confirmation: true, capabilities: { ...caps, can_submit_directly: true } };
   mount("/quotations/12/edit");
-  expect(await screen.findByText("确认报价后进入待启动，签单资料可随后补充")).toBeVisible();
-  expect(screen.queryByLabelText("签单凭证")).not.toBeInTheDocument();
+  expect(await screen.findByText("请一并填写报价与签单信息，资料齐全后才能提交")).toBeVisible();
+  expect(screen.getByLabelText("确认结果")).toBeInTheDocument();
+  expect(screen.getByLabelText("确认时间（北京时间）")).toBeInTheDocument();
   expect(screen.queryByText(/手动开始执行/)).not.toBeInTheDocument();
 });
 it("revision7 exposes separate signing completion only with its capability", async () => {
@@ -165,8 +166,8 @@ it("requires signing before a direct submission while still allowing incomplete 
   await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/annotation-projects/quotations", expect.objectContaining({ body: expect.objectContaining({ submit: false }) })));
 });
 
-it.each([false, true])("submits signing evidence for a direct quotation (draft=%s)", async draft => {
-  current = { ...context, requires_signing_confirmation: true, capabilities: { ...caps, can_submit_directly: true },
+it.each([{ draft: false, revision: 1 }, { draft: true, revision: 1 }, { draft: false, revision: 7 }, { draft: true, revision: 7 }])("submits signing evidence (draft=$draft, revision=$revision)", async ({ draft, revision }) => {
+  current = { ...context, flow_revision: revision, requires_signing_confirmation: true, capabilities: { ...caps, can_submit_directly: true },
     latest_quote: draft ? { ...quote, status: "DRAFT", version: 3 } : null };
   patch.mockResolvedValue(ok({ ...quote, status: "DRAFT", version: 4 }));
   post.mockImplementation(async (path: string) => path === "/api/v1/integrations/files"

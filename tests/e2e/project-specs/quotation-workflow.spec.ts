@@ -261,7 +261,7 @@ test("quotation success without a plan starts execution automatically and revoke
   } finally { await releaseReviewRestriction(admin, restriction); await Promise.all([admin, pmo, pm, reviewer].map(context => context.close())); }
 });
 
-test("signing-required quotation validates review fields, uploads real proof and preserves the result", async ({ browser }) => {
+test("historical pending quotation can complete signing during review after customer policy changes", async ({ browser }) => {
   test.setTimeout(120_000);
   const admin = await session(browser, "permission_admin");
   const pmo = await session(browser, "pmo");
@@ -271,8 +271,10 @@ test("signing-required quotation validates review fields, uploads real proof and
   const restriction = await requireIndependentReview(admin);
   try {
     const title = `签单报价合成-${Date.now()}`;
-    const id = await candidate(admin, pmo, pm, title, true);
+    const id = await candidate(admin, pmo, pm, title);
     const quote = await write(pmo, `${base}quotations`, { project_id: id, submit: true, pricing_method: "计件", unit_price: "1.123456", project_plan: "阶段交付计划", idempotency_key: title });
+    const project = await (await admin.request.get(`${base}projects/${id}`)).json();
+    await write(admin, `${base}customers/${project.customer_id}`, { customer_name: project.customer_name, requires_quotation_signing: true }, 200, "PATCH");
     await write(reviewer, `${base}quotations/${quote.quote_id}/review`, { version: quote.version, decision: "APPROVE" }, 422);
     const page = await reviewer.newPage();
     await page.goto(`/quotations/${id}`);

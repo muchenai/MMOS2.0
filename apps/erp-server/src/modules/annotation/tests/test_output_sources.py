@@ -441,3 +441,33 @@ def test_stale_request_superadmin_revoked_during_validation_preserves_source(
     assert not row.validation_token and row.validation_expires_at is None
     assert ProjectOutputConfigurationEvent.objects.count() == 1
     assert admin.is_superuser and admin.is_active
+
+
+def test_configured_output_updates_startup_evidence(output_fixture):
+    from modules.annotation.models.project_flow import ProjectStartupLink
+
+    f = output_fixture
+    f.project.flow_revision = 7
+    f.project.status = "WAITING_START"
+    f.project.save(update_fields=["flow_revision", "status"])
+    result = f.configure()
+    link = ProjectStartupLink.objects.get(project=f.project, kind="OUTPUT")
+    assert link.url == result["table_url"]
+    assert link.submitted_by_id == f.actor.pk
+
+
+def test_invalid_replacement_keeps_startup_evidence(output_fixture, monkeypatch):
+    from modules.annotation.models.project_flow import ProjectStartupLink
+
+    f = output_fixture
+    f.project.flow_revision = 7
+    f.project.save(update_fields=["flow_revision"])
+    good = f.configure()
+    monkeypatch.setattr(
+        domain.integration,
+        "resolve_project_table_source",
+        lambda url: (_ for _ in ()).throw(ValueError()),
+    )
+    with pytest.raises(HttpError):
+        f.configure(version=1)
+    assert ProjectStartupLink.objects.get(project=f.project, kind="OUTPUT").url == good["table_url"]

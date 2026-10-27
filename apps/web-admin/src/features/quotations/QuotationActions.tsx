@@ -15,12 +15,13 @@ export function QuotationActions({ quote, onChanged, onDenied, submitReview }: {
   const [uploading, setUploading] = useState(false);
   const mutation = useMutation(onDenied);
   if (!quote.capabilities.can_review) return null;
+  const needsSigning = quote.requires_signing_confirmation && !(quote.signing_confirmation_result === "CONFIRMED" && quote.signing_confirmed_at && quote.signing_file_id);
   const review = async (decision: "APPROVE" | "RETURN") => {
     if (uploading || mutation.pending) return;
     const reason = (form.getFieldValue("reason") || "").trim();
     if (decision === "RETURN" && !reason) { form.setFields([{ name: "reason", errors: ["请填写退回原因"] }]); return; }
     const body: Review = { version: quote.version, decision, reason };
-    if (decision === "APPROVE" && quote.requires_signing_confirmation) {
+    if (decision === "APPROVE" && needsSigning) {
       let values: Review;
       try { values = await form.validateFields(); } catch { return; }
       Object.assign(body, {
@@ -38,7 +39,7 @@ export function QuotationActions({ quote, onChanged, onDenied, submitReview }: {
     <div className="quotation-review-title"><Typography.Title level={4}>报价审核</Typography.Title><Typography.Text type="secondary">核对报价材料后处理，本人提交的报价不可自审。</Typography.Text></div>
     <Form form={form} layout="vertical" disabled={mutation.pending} validateTrigger="onBlur" initialValues={{ signing_file_id: null }}>
     {mutation.error && <Alert showIcon type="error" title={mutation.error.message} />}
-    {quote.requires_signing_confirmation && <>
+    {needsSigning && <>
       <Alert showIcon type="info" title="该客户须完成签单确认后才能通过报价" description="AIDP 信息选填；确认结果、确认时间和签单凭证仅在通过时必填。" />
       <QuotationSigningFields projectId={quote.project_id} disabled={mutation.pending} onPendingChange={setUploading} />
     </>}

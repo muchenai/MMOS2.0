@@ -39,9 +39,11 @@ def local_files(settings, tmp_path):
 
 def signing_quote():
     pmo, pm, project, _, payload = setup_quote()
+    # Historical pending quotations predate signing-at-submission enforcement.
+    row = create(pm, payload)
     project.customer.requires_quotation_signing = True
     project.customer.save(update_fields=["requires_quotation_signing"])
-    return pmo, pm, project, create(pm, payload)
+    return pmo, pm, project, pm.get(f"{BASE}/{row['quote_id']}").json()
 
 
 def upload_signing(client, project_id):
@@ -263,7 +265,7 @@ def test_granular_reviewer_uploads_without_quote_edit_permission_and_cannot_self
     ctx.project.commercial_workflow_version = 2
     ctx.project.status = "WAITING_QUOTE"
     ctx.project.save()
-    ctx.project.customer.requires_quotation_signing = True
+    ctx.project.customer.requires_quotation_signing = False
     ctx.project.customer.save()
     trial = ProjectTrial.objects.create(project=ctx.project, status="SUCCEEDED", result="SUCCESS")
     ProjectTrialResultRevision.objects.create(
@@ -283,6 +285,8 @@ def test_granular_reviewer_uploads_without_quote_edit_permission_and_cannot_self
             idempotency_key="signing-granular",
         ),
     )
+    ctx.project.customer.requires_quotation_signing = True
+    ctx.project.customer.save()
     from django.core.exceptions import PermissionDenied
 
     grant_operation(ctx.person, "annotation.review_quotation")
@@ -305,3 +309,31 @@ def test_granular_reviewer_uploads_without_quote_edit_permission_and_cannot_self
     )
     assert result["status"] == "SUCCEEDED"
     assert not result["capabilities"]["can_edit"]
+
+
+def test_pm_submission_requires_signing_and_draft_preserves_partial_fields():
+    pmo, pm, project, _, payload = setup_quote()
+    project.customer.requires_quotation_signing = True
+    project.customer.save()
+    assert post(pm, BASE, payload).status_code == 422
+    uploaded = upload_signing(pm, project.pk)
+    assert uploaded.status_code == 200
+    draft = create(pm, {**payload, "submit": False, "signing_file_id": uploaded.json()["file_id"]})
+    assert draft["signing_file_id"] == uploaded.json()["file_id"]
+    assert draft["status"] == "DRAFT"
+    response = post(
+        pm,
+        f"{BASE}/{draft['quote_id']}/submit",
+        {
+            "version": draft["version"],
+            "idempotency_key": "signed-submit",
+            "signing_confirmation_result": "CONFIRMED",
+            "signing_confirmed_at": "2026-10-26T10:00:00+08:00",
+        },
+    )
+    assert response.status_code == 200, response.content
+    row = response.json()
+    assert row["status"] == "SUBMITTED"
+    reviewed = post(pmo, f"{BASE}/{row['quote_id']}/review", approval(row))
+    assert reviewed.status_code == 200, reviewed.content
+    assert reviewed.json()["signing_file_id"] == draft["signing_file_id"]

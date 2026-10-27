@@ -2,6 +2,7 @@
 
 from datetime import timedelta
 
+from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from ninja.errors import HttpError
@@ -14,7 +15,12 @@ from ..models import CompanyCalendarDay, Organization
 def _require_manager(actor):
     from modules.iam.services import business_permissions_enabled, project_authorization_summary
 
-    if not actor:
+    if (
+        not actor
+        or not actor.is_authenticated
+        or not actor.is_active
+        or not get_user_model().objects.filter(pk=actor.pk, is_active=True).exists()
+    ):
         raise PermissionDenied
     summary = project_authorization_summary(
         actor,
@@ -61,7 +67,9 @@ def list_calendar_days(actor, *, company_id, date_from, date_to):
         "items": list(
             CompanyCalendarDay.objects.filter(
                 company_id=company_id, day__range=(date_from, date_to)
-            ).order_by("day")
+            )
+            .select_related("dataset")
+            .order_by("day")
         ),
         "missing_days": projection["missing_days"],
     }
@@ -70,11 +78,13 @@ def list_calendar_days(actor, *, company_id, date_from, date_to):
 @transaction.atomic
 def save_calendar_day(actor, *, company_id, day, is_working_day, version=None):
     _require_manager(actor)
+    Organization.objects.select_for_update().filter(pk=company_id).first()
+    _require_manager(actor)
     company = require_calendar_company(company_id)
-    Organization.objects.select_for_update().get(pk=company.pk)
     if type(is_working_day) is not bool:
         raise HttpError(422, "必须明确指定是否工作日")
     row = CompanyCalendarDay.objects.select_for_update().filter(company=company, day=day).first()
+    before = {"is_working_day": row.is_working_day, "source": row.source} if row else {}
     if row is None:
         if version not in (0, None):
             raise HttpError(409, "日历版本已变化，请刷新")
@@ -87,17 +97,29 @@ def save_calendar_day(actor, *, company_id, day, is_working_day, version=None):
         row.is_working_day = is_working_day
         row.version += 1
         row.updated_by = actor
+    row.source = "MANUAL"
+    row.category = "MANUAL"
+    row.holiday_name = ""
+    row.dataset = None
     row.save()
     record_business_operation(
         actor=actor,
         action="company_calendar.saved",
         object_type="company_calendar",
         object_id=row.pk,
-        after={"company_id": company.pk, "day": day, "version": row.version},
+        before=before,
+        after={
+            "company_id": company.pk,
+            "day": day,
+            "version": row.version,
+            "is_working_day": row.is_working_day,
+            "source": row.source,
+        },
     )
     from modules.annotation import services
 
-    services.invalidate_operating_calendar(company.pk, day)
+    if not before or before["is_working_day"] != is_working_day:
+        services.invalidate_operating_calendar(company.pk, day)
     return row
 
 

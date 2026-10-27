@@ -49,6 +49,11 @@ from .use_cases.directory_snapshot import (
 )
 from .use_cases.employment_sync import sync_feishu_employment
 from .use_cases.events import ingest_feishu_approval_event, mark_approval_event_processing
+from .use_cases.holiday_calendar import (
+    HolidayCalendarError,
+    fetch_holiday_calendar,
+    validate_holiday_year,
+)
 from .use_cases.hr_app_migration import prepare_hr_application
 from .use_cases.person_link_access import person_link_people, person_link_status
 from .use_cases.sync_configuration import directory_configs
@@ -67,6 +72,9 @@ from .use_cases.trial_resource_processing import (
 )
 
 __all__ = [
+    "HolidayCalendarError",
+    "fetch_holiday_calendar",
+    "validate_holiday_year",
     "sync_feishu_employment",
     "person_link_people",
     "person_link_status",
