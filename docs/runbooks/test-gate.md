@@ -1,6 +1,65 @@
 # 后端测试耗时规划
 
-`pnpm test:gate` 是 Python 标准库规划工具，只执行 `pytest --collect-only`、读取显式历史 JUnit、输出文件分组与参数。它不执行测试分片、不启动数据库、不复用通过缓存。`pnpm verify`、`verify:backend` 和 CI 仍保留原来的完整回归范围。
+`pnpm test:gate` 是 Python 标准库规划工具，只执行 `pytest --collect-only`、读取显式历史 JUnit、输出文件分组与参数。它不执行测试分片、不启动数据库、不复用通过缓存。独立执行入口为 `pnpm test:backend`；`pnpm verify`、`verify:backend` 和 CI 仍保留完整回归范围。
+
+## 隔离执行与环境预检
+
+本地推荐使用独立执行入口。先启动 Docker，并准备 `postgres:18-alpine`、`redis:8-alpine`
+镜像及锁定 Python 依赖；工具不自动启动 Docker、不拉取镜像、不连接业务服务，不读取 `.env`。
+
+```powershell
+# 完整回归，默认 2 并发；硬件资源充足时可显式 --jobs 4
+pnpm test:backend
+# 按上一轮最终且不重叠的报告均衡分片；历史报告不代表本轮成功
+pnpm test:backend --jobs 2 --junit-history scratch/test-results/backend.xml
+# 专项开发验证：结果明确标记 selected，不可作为全量合并依据
+pnpm test:backend --jobs 2 --file tests/test_health.py --file tests/test_person_link_execution.py
+```
+
+每轮实时完整收集后，才按精确文件选择构建计划。默认包含全部测试；不支持任意 Pytest
+过滤参数、跳过迁移或“通过缓存”。每个测试文件只属于一个分片；迁移文件不拆散，仍真实
+执行迁移、回滚及权限数据保留断言。整个文件不可拆分，因此只有一个慢文件时增加并发无益。
+并行入口沿用规划器的固定版本要求，后端源码必须已提交；未提交改动可继续使用原有
+`pnpm verify:backend` 串行入口，在显式隔离的测试服务上先预检再验证。此入口未改为依赖
+干净提交的分片工具，以免阻断提交前的开发验证。
+
+每轮使用新的 PostgreSQL 18、Redis 8 临时容器，仅绑定随机的本机环回端口。每个分片使用
+不同的基础数据库名称（测试库按现有规则派生）及不同的缓存/Broker/结果 Redis DB。
+不会继承飞书或 TOS 凭据，不启用外部写回。退出时核对容器完整 ID 和本轮所有权标签，
+只删除本轮临时容器及其匿名卷；不会清理已有 Docker 资源。进程被强制终止或 Docker
+失联可能导致清理不完整，须按本轮 `mmos.test-gate` 标签人工核对，不可全局清理。
+
+在执行任何 Pytest 前检查所有分片的实际 Django/Celery 配置、受保护测试库名称、PostgreSQL
+18 与建库权限，以及三个 Redis 地址的连通性；任何遗漏、默认端口回落或数据库复用均失败。
+之后执行 Django check、迁移漂移检查和一次完整空库升级，再启动测试进程。
+
+CI 沿用其专用 service containers 和完整串行 Pytest，首先调用同一个只读预检：
+
+```powershell
+# 仅用于已明确配置的专用测试服务，不会建库或清缓存
+pnpm test:backend:preflight
+```
+
+预检要求显式设置 `DJANGO_SETTINGS_MODULE=erp_server.settings.test`、`POSTGRES_DB`、
+`POSTGRES_HOST`、`POSTGRES_PORT`、`REDIS_URL`、`CELERY_BROKER_URL`、`CELERY_RESULT_BACKEND`，
+并配置正确的数据库凭据。单独的连通性预检不能证明某服务归测试独占；自动隔离执行入口
+通过新建容器建立所有权。不要手动把预检通过的业务地址用于测试。
+
+报告位于 `scratch/test-results/backend-<运行ID>/`：
+
+- `plan.json`：固定后端 HEAD、实时 collection、估值、文件分片。
+- `shard-N.xml` / `shard-N.log`：各分片真实 JUnit 与执行日志。
+- `shard-N-phases.json`：逐用例 setup/call/teardown 时间与结果，便于区分夹具和测试本体。
+- `summary.json`：全量/专项范围、用例数量、工具指纹/未提交标记、各分片退出码、分阶段时间、失败阶段及清理结果。
+
+只有所有进程退出成功、JUnit 无失败且实际 node ID 集合与本次选择精确一致，才标记通过；
+重复、遗漏、未知用例或运行中后端版本变化都会失败。未提交工具改动的验证只是工作区验证，
+不能冒充对应 HEAD 的远端 CI。不同机器、库初始化成本和并发争用会影响速度，应以同版本、
+同环境的真实报告比较，不承诺按并发数线性加速。
+
+优化顺序：先消除环境重试，再根据阶段报告调整分片；只有证明夹具是主要瓶颈后，才单独
+优化夹具或迁移建库策略。不可直接扩大有状态权限夹具的作用域，或以 `--no-migrations`
+替代真实迁移测试。本批未删改业务测试及历史迁移。
 
 ## 固定版本和收集
 
@@ -80,7 +139,7 @@ Ruff lint/format 检查。Python 入口 `pnpm verify:python-static` 使用 `uv r
 读取 `apps/erp-server/uv.lock` 中的工具版本和同一份 `pyproject.toml` 配置，检查范围为：
 
 - `apps/erp-server`：后端源码、测试、管理脚本；保留既有历史迁移格式豁免。
-- `scripts/static_checks.py`、`scripts/test-gate.py`、`scripts/test_gate`、`scripts/tests`。
+- `scripts/static_checks.py`、`scripts/test-gate.py`、`scripts/test-backend.py`、`scripts/test_gate`、`scripts/tests`。
 - `tests/e2e`：递归包含 Python 测试入口和 `project-settings` 等子目录。
 
 使用参数数组和目录发现，不依赖 Bash 通配符展开；Windows 和 Linux 调用同一个脚本。
