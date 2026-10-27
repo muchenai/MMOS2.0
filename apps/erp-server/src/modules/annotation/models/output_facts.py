@@ -31,6 +31,7 @@ class ProjectOutputSyncJob(models.Model):
     source_version = models.PositiveIntegerField()
     logical_source_id = models.CharField(max_length=64)
     frozen_source = models.JSONField(default=dict)
+    schema_attempts = models.JSONField(default=list, blank=True)
     idempotency_key = models.UUIDField(default=uuid4, unique=True)
     request_intent = models.JSONField(default=dict)
     authority_mode = models.CharField(

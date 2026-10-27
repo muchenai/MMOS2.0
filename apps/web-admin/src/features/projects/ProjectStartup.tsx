@@ -7,6 +7,7 @@ import { startupApi } from "./startupApi";
 import { useMutation, useResource } from "./useResource";
 import { ResourceState } from "./ResourceState";
 import type { Schema } from "./api";
+import { ProjectOutputConfig } from "./ProjectOutputConfig";
 
 type Kind = Schema["StartupLinkInput"]["kind"];
 const labels: Record<Kind, string> = { MANAGEMENT: "项目管理表", OUTPUT: "产出表" };
@@ -62,11 +63,23 @@ export function ProjectStartup({ projectId, onChanged, onDenied, focusKind }: {
       {detail.progression_status === "FAILED" && (detail.can_retry || detail.can_submit) && <Button loading={repair.pending} onClick={() => void repair.run(() => startupApi.retry(projectId), changed)}>重试更新</Button>}
       {detail.project_status === "WAITING_START" && detail.missing_conditions.length > 0 && <Typography.Text type="secondary">待完成：{detail.missing_conditions.map(key => conditionLabels[key] ?? key).join("、")}</Typography.Text>}
       {!detail.can_submit && <Typography.Text type="secondary">由项目所属PM提交启动资料</Typography.Text>}
-      {(["MANAGEMENT", "OUTPUT"] as const).map(kind => detail.can_submit
+      {(["MANAGEMENT"] as const).map(kind => detail.can_submit_management
         ? <LinkForm key={`${kind}:${detail.links[kind]?.url ?? ""}`} kind={kind} focus={kind === focusKind} detail={detail} projectId={projectId} onChanged={changed} onDenied={denied} />
         : <div key={kind}>{detail.links[kind]
           ? <Typography.Link href={detail.links[kind].url} target="_blank" rel="noreferrer">查看{labels[kind]}</Typography.Link>
           : <Typography.Text type="secondary">{labels[kind]}：未提交</Typography.Text>}</div>)}
+      {detail.links.OUTPUT?.source_kind === "HISTORICAL" && <div>
+        <Typography.Link href={detail.links.OUTPUT.url} target="_blank" rel="noreferrer">查看历史产出资料</Typography.Link>
+        <Alert type="warning" title="历史产出资料尚未校验，请配置产出表完成来源校验。" />
+      </div>}
+      {detail.can_manage_output
+        ? <ProjectOutputConfig projectId={projectId} focusEditor={focusKind === "OUTPUT"} onSaved={() => { state.reload(); onChanged(); }} />
+        : <>
+          {detail.links.OUTPUT?.url && detail.links.OUTPUT.source_kind !== "HISTORICAL" && <Typography.Link href={detail.links.OUTPUT.url} target="_blank" rel="noreferrer">查看产出表</Typography.Link>}
+          {detail.links.OUTPUT?.file_name && <Typography.Text>产出文件：{detail.links.OUTPUT.file_name}</Typography.Text>}
+          {detail.links.OUTPUT && !detail.links.OUTPUT.validated && detail.links.OUTPUT.source_kind !== "HISTORICAL" && <Alert type="warning" title="历史产出资料尚未校验，请配置产出表完成来源校验。" />}
+          <Typography.Text type="secondary">当前账号没有本项目产出来源维护权限，请联系管理员为本人授权。</Typography.Text>
+        </>}
     </Space>
   </Card>;
 }

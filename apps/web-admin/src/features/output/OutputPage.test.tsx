@@ -97,7 +97,7 @@ it("opens output details from row cells or Enter while keeping row actions indep
   fireEvent.click(screen.getByRole("button", { name: "同步产出" }));
   expect(navigate).not.toHaveBeenCalled();
   expect(mocks.sync).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "配置来源" }));
+  fireEvent.click(screen.getByRole("button", { name: "配置产出表" }));
   await screen.findByLabelText("飞书产出表格链接");
   expect(navigate).not.toHaveBeenCalled();
 });
@@ -136,7 +136,7 @@ it("unifies unconfigured projects and preserves zero while hiding incomplete tot
   ).not.toBeInTheDocument();
   expect(screen.queryByText("9")).not.toBeInTheDocument();
   expect(screen.getAllByText("0").length).toBeGreaterThan(0);
-  fireEvent.click(screen.getByRole("button", { name: "配置来源" }));
+  fireEvent.click(screen.getByRole("button", { name: "配置产出表" }));
   await screen.findByLabelText("飞书产出表格链接");
   expect(mocks.config).toHaveBeenCalledWith(12, expect.any(AbortSignal));
 });
@@ -167,7 +167,7 @@ it("searches, paginates and clears source modal on permission change", async () 
       expect.any(AbortSignal),
     ),
   );
-  fireEvent.click(screen.getByRole("button", { name: "配置来源" }));
+  fireEvent.click(screen.getByRole("button", { name: "配置产出表" }));
   await screen.findByLabelText("飞书产出表格链接");
   await act(async () =>
     window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)),
@@ -188,7 +188,7 @@ it("requires function permission as well as object authority and ignores late pr
     </AppProviders>,
   );
   await screen.findByText("语音标注");
-  fireEvent.click(screen.getByRole("button", { name: "配置来源" }));
+  fireEvent.click(screen.getByRole("button", { name: "配置产出表" }));
   await waitFor(() => expect(mocks.config).toHaveBeenCalled());
   await act(async () =>
     window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)),
@@ -208,7 +208,7 @@ it("requires function permission as well as object authority and ignores late pr
   );
   await screen.findByText("语音标注");
   expect(
-    screen.queryByRole("button", { name: "配置来源" }),
+    screen.queryByRole("button", { name: "配置产出表" }),
   ).not.toBeInTheDocument();
   expect(
     screen.queryByRole("button", { name: "同步产出" }),

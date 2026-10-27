@@ -61,6 +61,18 @@ it("refreshes job status manually after bounded polling is no longer active", as
   expect(job).toHaveBeenLastCalledWith(3, 0, expect.any(AbortSignal));
 });
 
+it("shows actual headers for a failed schema attempt while distinguishing saved mappings", async () => {
+  job.mockReset();
+  job.mockResolvedValue({
+    job: { ...outputJobFixture, status: "FAILED", error_code: "invalid_field_mapping" }, errors: [], error_count: 0,
+    schema_attempts: [{ attempt: 1, status: "FAILED", actual_columns: ["日期", "工号", "新产量"], field_mapping: { 产出量: "旧产量" } }],
+  });
+  render(<AppProviders><OutputJobDetail jobId={3} navigate={vi.fn()} /></AppProviders>);
+  expect(await screen.findByText("实际表头：日期、工号、新产量")).toBeVisible();
+  expect(screen.getByText("保存的映射：产出量 ← 旧产量")).toBeVisible();
+  expect(screen.getByText("第 1 次字段校验失败，历史产出保留")).toBeVisible();
+});
+
 it("distinguishes unmatched staff, unidentified people and duplicate rows", async () => {
   job.mockReset();
   job.mockResolvedValue({

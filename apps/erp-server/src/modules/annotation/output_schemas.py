@@ -18,6 +18,23 @@ class OutputConfigurationInput(StrictSchema):
     sheet_name: str = Field(default="", max_length=255)
 
 
+class OutputSourceOptionsInput(StrictSchema):
+    url: str = Field(min_length=1, max_length=2000)
+
+
+class OutputSourceOption(Schema):
+    label: str
+    canonical_url: str
+    resource_kind: Literal["SHEETS", "BASE"]
+    document_id: str
+    table_id: str
+    view_id: str
+
+
+class OutputSourceOptions(Schema):
+    options: list[OutputSourceOption]
+
+
 class OutputSyncInput(StrictSchema):
     version: int = Field(ge=1)
     date_from: date
@@ -40,6 +57,8 @@ class OutputConfigurationOut(Schema):
     kind: Literal["FEISHU", "FILE"]
     status: Literal["UNCONFIGURED", "CONFIGURED", "DISABLED", "NEEDS_VALIDATION"]
     collection_status: str
+    schema_status: str = "NOT_READ"
+    schema_error_code: str = ""
     can_edit: bool
     sync_ready: bool
     logical_source_id: str
@@ -157,10 +176,22 @@ class OutputErrorOut(Schema):
     missing_columns: list[str]
 
 
+class OutputSchemaAttempt(Schema):
+    attempt: int
+    started_at: datetime
+    status: Literal["READING", "VALIDATED", "FAILED"]
+    field_mapping: dict[str, str]
+    actual_columns: list[str] | None
+    mapped_columns: list[str] | None
+    missing_columns: list[str] | None
+    error_code: str
+
+
 class OutputJobDetail(Schema):
     job: OutputJobOut
     error_count: int
     errors: list[OutputErrorOut]
+    schema_attempts: list[OutputSchemaAttempt] = Field(default_factory=list)
 
 
 class OutputFactProjectOut(Schema):

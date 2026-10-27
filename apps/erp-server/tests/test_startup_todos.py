@@ -106,11 +106,13 @@ def test_granular_linked_pm_requires_current_write_permission(settings):
     assert services.project_work_items(actor, pending_startup=True)["count"] == 0
     assert todo_count(actor)["count"] == 0
     grant_operation(person, "annotation.edit_project_basics", "self")
-    assert services.project_work_items(actor, pending_startup=True)["count"] == 2
+    assert services.project_work_items(actor, pending_startup=True)["count"] == 1
+    assert todo_count(actor)["count"] == 1
+    grant_operation(person, "annotation.manage_project_output_configuration", "self")
     assert todo_count(actor)["count"] == 2
     grant_operation(person, "annotation.edit_project_basics", "all", effect="deny")
-    assert services.project_work_items(actor, pending_startup=True)["count"] == 0
-    assert todo_count(actor)["count"] == 0
+    assert services.project_work_items(actor, pending_startup=True)["count"] == 1
+    assert todo_count(actor)["count"] == 1
 
 
 def test_personal_work_http_contract_and_badge():

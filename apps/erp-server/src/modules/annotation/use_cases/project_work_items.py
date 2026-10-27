@@ -41,22 +41,33 @@ def reconcile_startup_work_items(*, apply=False):
 
 
 def ensure_startup_work_items(project):
+    from .output_binding import effective_output, output_work_evidence
+
     for kind, label in [("MANAGEMENT", "项目管理表"), ("OUTPUT", "产出表")]:
         link = ProjectStartupLink.objects.filter(project=project, kind=kind).first()
+        config = effective_output(project) if kind == "OUTPUT" else None
+        complete = bool(config) if kind == "OUTPUT" else bool(link)
         item, _ = ProjectWorkItem.objects.get_or_create(
             source_key=f"startup:{project.pk}:{kind}",
             defaults={
                 "project": project,
                 "kind": f"STARTUP_{kind}",
                 "assignee_id": project.pm_id,
-                "title": f"提交{label}链接",
+                "title": "配置产出表" if kind == "OUTPUT" else f"提交{label}链接",
             },
         )
-        if link and item.status != "DONE":
+        if complete:
+            if item.status != "DONE" or item.completed_at is None:
+                item.completed_at = timezone.now()
             item.status = "DONE"
-            item.completed_at = timezone.now()
-            item.evidence = {"link_id": link.pk}
+            item.evidence = output_work_evidence(config) if config else {"link_id": link.pk}
             item.save(update_fields=["status", "completed_at", "evidence"])
+        elif kind == "OUTPUT" and project.status == "WAITING_START" and item.status == "DONE":
+            item.status = "OPEN"
+            item.completed_at = None
+            item.evidence = {}
+            item.assignee_id = project.pm_id
+            item.save(update_fields=["status", "completed_at", "evidence", "assignee"])
         elif item.status == "OPEN" and item.assignee_id != project.pm_id:
             item.assignee_id = project.pm_id
             item.save(update_fields=["assignee"])
@@ -64,6 +75,7 @@ def ensure_startup_work_items(project):
 
 def pending_startup_rows(actor):
     """Personal actionable work; supervisor visibility never implies ownership."""
+    from .output_sources import output_allowed
     from .project_startup import _can_submit
 
     person_id = active_person_id(actor)
@@ -79,18 +91,28 @@ def pending_startup_rows(actor):
         project__flow_revision=7,
         project__status="WAITING_START",
         audience="PM",
-        status="OPEN",
         kind__in=["STARTUP_MANAGEMENT", "STARTUP_OUTPUT"],
     )
     first = rows.select_related("project").first()
-    # All candidates have the same owner/status/revision, hence identical authority.
-    if first is None or not _can_submit(actor, first.project):
+    if first is None:
         return rows.none()
-    # A saved link is the source of truth even if asynchronous reconciliation lags.
+    # Each field uses the same authority as its own editor; neither grants the other.
+    permitted = Q(pk__in=[])
+    if _can_submit(actor, first.project):
+        permitted |= Q(kind="STARTUP_MANAGEMENT")
+    if output_allowed(actor, first.project, write=True):
+        permitted |= Q(kind="STARTUP_OUTPUT")
+    rows = rows.filter(permitted)
+    rows = rows.filter(Q(status="OPEN") | Q(kind="STARTUP_OUTPUT"))
+    # Canonical validated binding wins even if asynchronous reconciliation lags.
+    from .output_binding import validated_output_configurations
+
     for kind in ("MANAGEMENT", "OUTPUT"):
         rows = rows.exclude(
             kind=f"STARTUP_{kind}",
-            project_id__in=ProjectStartupLink.objects.filter(kind=kind).values("project_id"),
+            project_id__in=validated_output_configurations().values("project_id")
+            if kind == "OUTPUT"
+            else ProjectStartupLink.objects.filter(kind=kind).values("project_id"),
         )
     return rows
 
@@ -101,7 +123,7 @@ def pending_startup_count(actor):
 
 def project_work_items(actor, *, offset=0, limit=20, pending_startup=False):
     if pending_startup:
-        return _work_page(pending_startup_rows(actor), offset=offset, limit=limit)
+        return _work_page(pending_startup_rows(actor), offset=offset, limit=limit, pending=True)
     projects = visible_projects(actor)
     person_id = active_person_id(actor)
     allowed = Q(pk__in=[])
@@ -145,7 +167,7 @@ def project_work_items(actor, *, offset=0, limit=20, pending_startup=False):
     return _work_page(rows, offset=offset, limit=limit)
 
 
-def _work_page(rows, *, offset, limit):
+def _work_page(rows, *, offset, limit, pending=False):
     rows = rows.select_related("project").order_by("-status", "-id")
     return {
         "count": rows.count(),
@@ -157,9 +179,9 @@ def _work_page(rows, *, offset, limit):
                 "project_code": row.project.project_code,
                 "kind": row.kind,
                 "title": row.title,
-                "status": row.status,
+                "status": "OPEN" if pending else row.status,
                 "created_at": row.created_at,
-                "completed_at": row.completed_at,
+                "completed_at": None if pending else row.completed_at,
                 "target_url": f"/finance-groups/{row.evidence['approval_group_id']}"
                 if row.kind == "ACCEPTANCE_GROUP_FINANCE"
                 else f"/acceptance-groups/{row.evidence['approval_group_id']}"

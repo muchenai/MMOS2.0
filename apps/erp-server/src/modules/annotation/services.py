@@ -433,6 +433,18 @@ def save_output_source(actor, project_id, data):
     return execute(actor, project_id, data)
 
 
+def output_source_options(actor, project_id, url):
+    from .use_cases.output_sources import output_source_options as execute
+
+    return execute(actor, project_id, url)
+
+
+def reconcile_output_sources():
+    from .use_cases.output_reconciliation import reconcile_output_sources as execute
+
+    return execute()
+
+
 def output_sources(actor, **query):
     from .use_cases.output_sources import output_sources as execute
 
