@@ -7666,6 +7666,237 @@
         "title": "BillingRequestPage",
         "type": "object"
       },
+      "CalendarAnnualApplyInput": {
+        "properties": {
+          "company_id": {
+            "title": "Company Id",
+            "type": "integer"
+          },
+          "confirm_history": {
+            "default": false,
+            "title": "Confirm History",
+            "type": "boolean"
+          },
+          "token": {
+            "maxLength": 2048,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "company_id",
+          "token"
+        ],
+        "title": "CalendarAnnualApplyInput",
+        "type": "object"
+      },
+      "CalendarAnnualApplyOut": {
+        "properties": {
+          "affected_months": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Affected Months",
+            "type": "array"
+          },
+          "changed_count": {
+            "title": "Changed Count",
+            "type": "integer"
+          },
+          "digest": {
+            "title": "Digest",
+            "type": "string"
+          },
+          "pending_count": {
+            "title": "Pending Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "changed_count",
+          "pending_count",
+          "affected_months",
+          "digest"
+        ],
+        "title": "CalendarAnnualApplyOut",
+        "type": "object"
+      },
+      "CalendarAnnualChange": {
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "financial": {
+            "title": "Financial",
+            "type": "boolean"
+          },
+          "holiday_name": {
+            "title": "Holiday Name",
+            "type": "string"
+          },
+          "is_working_day": {
+            "title": "Is Working Day",
+            "type": "boolean"
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous"
+          },
+          "previous_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Version"
+          },
+          "protected": {
+            "title": "Protected",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "day",
+          "previous",
+          "previous_version",
+          "is_working_day",
+          "category",
+          "holiday_name",
+          "protected",
+          "financial"
+        ],
+        "title": "CalendarAnnualChange",
+        "type": "object"
+      },
+      "CalendarAnnualPreviewInput": {
+        "properties": {
+          "company_id": {
+            "title": "Company Id",
+            "type": "integer"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "company_id",
+          "year"
+        ],
+        "title": "CalendarAnnualPreviewInput",
+        "type": "object"
+      },
+      "CalendarAnnualPreviewOut": {
+        "properties": {
+          "affected_months": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Affected Months",
+            "type": "array"
+          },
+          "changed_count": {
+            "title": "Changed Count",
+            "type": "integer"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/CalendarAnnualChange"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "company_id": {
+            "title": "Company Id",
+            "type": "integer"
+          },
+          "digest": {
+            "title": "Digest",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "fetched_at": {
+            "format": "date-time",
+            "title": "Fetched At",
+            "type": "string"
+          },
+          "historical_effects": {
+            "title": "Historical Effects",
+            "type": "boolean"
+          },
+          "manual_count": {
+            "title": "Manual Count",
+            "type": "integer"
+          },
+          "papers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Papers",
+            "type": "array"
+          },
+          "protected_count": {
+            "title": "Protected Count",
+            "type": "integer"
+          },
+          "source_url": {
+            "title": "Source Url",
+            "type": "string"
+          },
+          "token": {
+            "title": "Token",
+            "type": "string"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "company_id",
+          "year",
+          "token",
+          "digest",
+          "source_url",
+          "papers",
+          "fetched_at",
+          "checked_at",
+          "expires_at",
+          "changed_count",
+          "manual_count",
+          "protected_count",
+          "historical_effects",
+          "affected_months",
+          "changes"
+        ],
+        "title": "CalendarAnnualPreviewOut",
+        "type": "object"
+      },
       "CalendarDayInput": {
         "properties": {
           "company_id": {
@@ -7703,6 +7934,10 @@
       },
       "CalendarDayOut": {
         "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
           "company_id": {
             "title": "Company Id",
             "type": "integer"
@@ -7712,6 +7947,27 @@
             "title": "Day",
             "type": "string"
           },
+          "digest": {
+            "default": "",
+            "title": "Digest",
+            "type": "string"
+          },
+          "fetched_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fetched At"
+          },
+          "holiday_name": {
+            "title": "Holiday Name",
+            "type": "string"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -7719,6 +7975,15 @@
           "is_working_day": {
             "title": "Is Working Day",
             "type": "boolean"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "source_url": {
+            "default": "",
+            "title": "Source Url",
+            "type": "string"
           },
           "version": {
             "anyOf": [
@@ -7736,7 +8001,10 @@
           "company_id",
           "day",
           "is_working_day",
-          "id"
+          "id",
+          "source",
+          "category",
+          "holiday_name"
         ],
         "title": "CalendarDayOut",
         "type": "object"
@@ -7764,6 +8032,128 @@
           "missing_days"
         ],
         "title": "CalendarDaysOut",
+        "type": "object"
+      },
+      "CalendarSyncPolicyInput": {
+        "properties": {
+          "company_id": {
+            "title": "Company Id",
+            "type": "integer"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "company_id",
+          "enabled",
+          "version"
+        ],
+        "title": "CalendarSyncPolicyInput",
+        "type": "object"
+      },
+      "CalendarSyncPolicyOut": {
+        "properties": {
+          "company_id": {
+            "title": "Company Id",
+            "type": "integer"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "granted_by_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Granted By Id"
+          },
+          "scheduler_enabled": {
+            "title": "Scheduler Enabled",
+            "type": "boolean"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "year_status": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CalendarSyncYearStatus"
+            },
+            "title": "Year Status",
+            "type": "object"
+          }
+        },
+        "required": [
+          "company_id",
+          "enabled",
+          "version",
+          "granted_by_id",
+          "scheduler_enabled",
+          "year_status"
+        ],
+        "title": "CalendarSyncPolicyOut",
+        "type": "object"
+      },
+      "CalendarSyncYearStatus": {
+        "properties": {
+          "affected_months": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Affected Months",
+            "type": "array"
+          },
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "changed_count": {
+            "default": 0,
+            "title": "Changed Count",
+            "type": "integer"
+          },
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "digest": {
+            "default": "",
+            "title": "Digest",
+            "type": "string"
+          },
+          "error_code": {
+            "default": "",
+            "title": "Error Code",
+            "type": "string"
+          },
+          "pending_count": {
+            "default": 0,
+            "title": "Pending Count",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "checked_at",
+          "attempts"
+        ],
+        "title": "CalendarSyncYearStatus",
         "type": "object"
       },
       "CallbackUnavailable": {
@@ -59288,6 +59678,356 @@
           }
         ],
         "summary": "Save Calendar Day",
+        "tags": [
+          "organization",
+          "company-calendar"
+        ]
+      }
+    },
+    "/api/v1/organization/calendar-days/annual/apply": {
+      "post": {
+        "operationId": "modules_organization_calendar_api_apply_holiday_calendar",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalendarAnnualApplyInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarAnnualApplyOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Apply Holiday Calendar",
+        "tags": [
+          "organization",
+          "company-calendar"
+        ]
+      }
+    },
+    "/api/v1/organization/calendar-days/annual/preview": {
+      "post": {
+        "operationId": "modules_organization_calendar_api_preview_holiday_calendar",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalendarAnnualPreviewInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarAnnualPreviewOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Preview Holiday Calendar",
+        "tags": [
+          "organization",
+          "company-calendar"
+        ]
+      }
+    },
+    "/api/v1/organization/calendar-days/sync-policy": {
+      "get": {
+        "operationId": "modules_organization_calendar_api_calendar_sync_policy",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "title": "Company Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarSyncPolicyOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Calendar Sync Policy",
+        "tags": [
+          "organization",
+          "company-calendar"
+        ]
+      },
+      "put": {
+        "operationId": "modules_organization_calendar_api_save_calendar_sync_policy",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalendarSyncPolicyInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarSyncPolicyOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Save Calendar Sync Policy",
         "tags": [
           "organization",
           "company-calendar"

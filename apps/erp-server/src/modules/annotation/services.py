@@ -919,6 +919,12 @@ def invalidate_operating_calendar(company_id, day):
     return execute(company_id, day)
 
 
+def invalidate_operating_calendar_months(company_id, months):
+    from .use_cases.operations.recalculation import invalidate_operating_calendar_months as execute
+
+    return execute(company_id, months)
+
+
 def recalculate_operating_report(report_id, target_version):
     from .use_cases.operations.recalculation import recalculate_operating_report as execute
 

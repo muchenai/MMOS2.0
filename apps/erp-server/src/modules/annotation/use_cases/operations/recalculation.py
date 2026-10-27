@@ -1,7 +1,8 @@
 """Versioned, recoverable publication of operating results after committed source changes."""
 
+import calendar
 import logging
-from datetime import timedelta
+from datetime import date, timedelta
 
 from django.conf import settings
 from django.db import InterfaceError, OperationalError, transaction
@@ -38,7 +39,9 @@ def schedule_operating_report_recalculation(report_id):
     return True
 
 
-def invalidate_operating_sources(project_id=None, *, date_from=None, date_to=None):
+def invalidate_operating_sources(
+    project_id=None, *, date_from=None, date_to=None, calendar_months=None
+):
     with transaction.atomic():
         rows = OperatingWeeklyReport.objects.select_for_update().order_by("pk")
         if project_id is not None:
@@ -47,6 +50,13 @@ def invalidate_operating_sources(project_id=None, *, date_from=None, date_to=Non
             rows = rows.filter(week_start__gte=date_from - timedelta(days=6))
         if date_to:
             rows = rows.filter(week_start__lte=date_to)
+        if calendar_months is not None:
+            affected = Q(pk__in=[])
+            for month in set(calendar_months):
+                start = date.fromisoformat(month + "-01")
+                end = start.replace(day=calendar.monthrange(start.year, start.month)[1])
+                affected |= Q(week_start__range=(start - timedelta(days=6), end))
+            rows = rows.filter(affected)
         ids = list(rows.values_list("pk", flat=True))
         OperatingWeeklyReport.objects.filter(pk__in=ids).update(
             desired_version=F("desired_version") + 1, calculation_status="PENDING", error_code=""
@@ -70,6 +80,10 @@ def invalidate_operating_sources(project_id=None, *, date_from=None, date_to=Non
 
 
 def invalidate_operating_calendar(company_id, day):
+    return invalidate_operating_calendar_months(company_id, [day.strftime("%Y-%m")])
+
+
+def invalidate_operating_calendar_months(company_id, months):
     from ...models import OperatingSourceMapping
 
     total = 0
@@ -78,7 +92,7 @@ def invalidate_operating_calendar(company_id, day):
         .values_list("project_id", flat=True)
         .distinct()
     ):
-        total += invalidate_operating_sources(project_id, date_from=day, date_to=day)
+        total += invalidate_operating_sources(project_id, calendar_months=months)
     return total
 
 

@@ -4382,6 +4382,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/organization/calendar-days/annual/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply Holiday Calendar */
+        post: operations["modules_organization_calendar_api_apply_holiday_calendar"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organization/calendar-days/annual/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Holiday Calendar */
+        post: operations["modules_organization_calendar_api_preview_holiday_calendar"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organization/calendar-days/sync-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Calendar Sync Policy */
+        get: operations["modules_organization_calendar_api_calendar_sync_policy"];
+        /** Save Calendar Sync Policy */
+        put: operations["modules_organization_calendar_api_save_calendar_sync_policy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organization/companies": {
         parameters: {
             query?: never;
@@ -7234,6 +7286,100 @@ export interface components {
                 [key: string]: number;
             };
         };
+        /** CalendarAnnualApplyInput */
+        CalendarAnnualApplyInput: {
+            /** Company Id */
+            company_id: number;
+            /**
+             * Confirm History
+             * @default false
+             */
+            confirm_history: boolean;
+            /** Token */
+            token: string;
+        };
+        /** CalendarAnnualApplyOut */
+        CalendarAnnualApplyOut: {
+            /** Affected Months */
+            affected_months: string[];
+            /** Changed Count */
+            changed_count: number;
+            /** Digest */
+            digest: string;
+            /** Pending Count */
+            pending_count: number;
+        };
+        /** CalendarAnnualChange */
+        CalendarAnnualChange: {
+            /** Category */
+            category: string;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Financial */
+            financial: boolean;
+            /** Holiday Name */
+            holiday_name: string;
+            /** Is Working Day */
+            is_working_day: boolean;
+            /** Previous */
+            previous: boolean | null;
+            /** Previous Version */
+            previous_version: number | null;
+            /** Protected */
+            protected: boolean;
+        };
+        /** CalendarAnnualPreviewInput */
+        CalendarAnnualPreviewInput: {
+            /** Company Id */
+            company_id: number;
+            /** Year */
+            year: number;
+        };
+        /** CalendarAnnualPreviewOut */
+        CalendarAnnualPreviewOut: {
+            /** Affected Months */
+            affected_months: string[];
+            /** Changed Count */
+            changed_count: number;
+            /** Changes */
+            changes: components["schemas"]["CalendarAnnualChange"][];
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+            /** Company Id */
+            company_id: number;
+            /** Digest */
+            digest: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Fetched At
+             * Format: date-time
+             */
+            fetched_at: string;
+            /** Historical Effects */
+            historical_effects: boolean;
+            /** Manual Count */
+            manual_count: number;
+            /** Papers */
+            papers: string[];
+            /** Protected Count */
+            protected_count: number;
+            /** Source Url */
+            source_url: string;
+            /** Token */
+            token: string;
+            /** Year */
+            year: number;
+        };
         /** CalendarDayInput */
         CalendarDayInput: {
             /** Company Id */
@@ -7250,6 +7396,8 @@ export interface components {
         };
         /** CalendarDayOut */
         CalendarDayOut: {
+            /** Category */
+            category: string;
             /** Company Id */
             company_id: number;
             /**
@@ -7257,10 +7405,26 @@ export interface components {
              * Format: date
              */
             day: string;
+            /**
+             * Digest
+             * @default
+             */
+            digest: string;
+            /** Fetched At */
+            fetched_at?: string | null;
+            /** Holiday Name */
+            holiday_name: string;
             /** Id */
             id: number;
             /** Is Working Day */
             is_working_day: boolean;
+            /** Source */
+            source: string;
+            /**
+             * Source Url
+             * @default
+             */
+            source_url: string;
             /** Version */
             version?: number | null;
         };
@@ -7270,6 +7434,66 @@ export interface components {
             items: components["schemas"]["CalendarDayOut"][];
             /** Missing Days */
             missing_days: string[];
+        };
+        /** CalendarSyncPolicyInput */
+        CalendarSyncPolicyInput: {
+            /** Company Id */
+            company_id: number;
+            /** Enabled */
+            enabled: boolean;
+            /** Version */
+            version: number;
+        };
+        /** CalendarSyncPolicyOut */
+        CalendarSyncPolicyOut: {
+            /** Company Id */
+            company_id: number;
+            /** Enabled */
+            enabled: boolean;
+            /** Granted By Id */
+            granted_by_id: number | null;
+            /** Scheduler Enabled */
+            scheduler_enabled: boolean;
+            /** Version */
+            version: number;
+            /** Year Status */
+            year_status: {
+                [key: string]: components["schemas"]["CalendarSyncYearStatus"];
+            };
+        };
+        /** CalendarSyncYearStatus */
+        CalendarSyncYearStatus: {
+            /** Affected Months */
+            affected_months?: string[];
+            /** Attempts */
+            attempts: number;
+            /**
+             * Changed Count
+             * @default 0
+             */
+            changed_count: number;
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+            /**
+             * Digest
+             * @default
+             */
+            digest: string;
+            /**
+             * Error Code
+             * @default
+             */
+            error_code: string;
+            /**
+             * Pending Count
+             * @default 0
+             */
+            pending_count: number;
+            /** Status */
+            status: string;
         };
         /** CallbackUnavailable */
         CallbackUnavailable: {
@@ -34545,6 +34769,280 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CalendarDayOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_organization_calendar_api_apply_holiday_calendar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarAnnualApplyInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarAnnualApplyOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_organization_calendar_api_preview_holiday_calendar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarAnnualPreviewInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarAnnualPreviewOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_organization_calendar_api_calendar_sync_policy: {
+        parameters: {
+            query: {
+                company_id: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarSyncPolicyOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_organization_calendar_api_save_calendar_sync_policy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarSyncPolicyInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarSyncPolicyOut"];
                 };
             };
             /** @description Unauthorized */

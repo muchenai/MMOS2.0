@@ -25,6 +25,24 @@ from .use_cases.departments import update_department as update_department
 from .use_cases.group_configuration import group_company_valid as group_company_valid
 from .use_cases.group_configuration import group_department_options as group_department_options
 from .use_cases.group_configuration import group_department_valid as group_department_valid
+from .use_cases.holiday_calendar import (
+    apply_holiday_calendar as apply_holiday_calendar,
+)
+from .use_cases.holiday_calendar import (
+    calendar_sync_policy as calendar_sync_policy,
+)
+from .use_cases.holiday_calendar import (
+    preview_holiday_calendar as preview_holiday_calendar,
+)
+from .use_cases.holiday_calendar import (
+    refresh_company_holiday_calendar as refresh_company_holiday_calendar,
+)
+from .use_cases.holiday_calendar import (
+    save_calendar_sync_policy as save_calendar_sync_policy,
+)
+from .use_cases.holiday_calendar import (
+    schedule_holiday_calendar_refresh as schedule_holiday_calendar_refresh,
+)
 from .use_cases.mappings import bind_feishu_department as bind_feishu_department
 from .use_cases.mappings import bind_feishu_position as bind_feishu_position
 from .use_cases.model_inventory import audit_organization_model as audit_organization_model
