@@ -12,13 +12,16 @@ const sources = { logical_source_id: "real-source-1", source_version: 8, present
 beforeEach(() => { vi.clearAllMocks(); get.mockImplementation(async (path: string) => ok(path.endsWith("/options") ? options : path.includes("calendar-days") ? { items: [], missing_days: [] } : sources)); put.mockResolvedValue(ok(sources.mapping)); post.mockResolvedValue(ok(sources.rates[0])); });
 async function chooseProject() { fireEvent.mouseDown(await screen.findByRole("combobox", { name: "选择经营项目" })); fireEvent.click(await screen.findByText("经营项目")); }
 
-it("requires explicit project selection and saves the server source identity and version", async () => {
-  render(<OperatingSourcesPage canManage navigate={vi.fn()} />);
+it("shows upstream source and navigates to the project without a second mapping form", async () => {
+  const navigate = vi.fn();
+  render(<OperatingSourcesPage canManage navigate={navigate} />);
   expect(await screen.findByRole("alert")).toHaveTextContent("请选择需要维护的项目");
   await chooseProject();
   await screen.findByText("real-source-1");
-  fireEvent.click(screen.getByRole("button", { name: "保存来源映射" }));
-  await waitFor(() => expect(put).toHaveBeenCalledWith(expect.stringContaining("/mapping"), expect.objectContaining({ params: { path: { project_id: 3 } }, body: expect.objectContaining({ logical_source_id: "real-source-1", source_version: 8, version: 4, calendar_company_id: 1 }) })));
+  expect(screen.queryByRole("button", { name: "保存来源映射" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "查看项目与维护产出来源" }));
+  expect(navigate).toHaveBeenCalledWith("/projects/3");
+  expect(put).not.toHaveBeenCalled();
 });
 
 it("retains rate edits on conflict and includes the displayed expected version", async () => {
@@ -31,6 +34,18 @@ it("retains rate edits on conflict and includes the displayed expected version",
   await screen.findByText(/来源版本已变化/);
   expect(screen.getByLabelText("外包单价")).toHaveValue("1.50");
   expect(post).toHaveBeenCalledWith(expect.stringContaining("/rates"), expect.objectContaining({ body: expect.objectContaining({ version: 3, unit_rate: "1.50" }) }));
+});
+
+it("allows explicit revalidation of existing custom rules without recreating a mapping form", async () => {
+  const legacy = { ...sources, mapping: { ...sources.mapping, source_version: 7, qc_passed_field: "normalized:effective_quantity" } };
+  get.mockImplementation(async (path: string) => ok(path.endsWith("/options") ? options : legacy));
+  render(<OperatingSourcesPage canManage navigate={vi.fn()} />);
+  await chooseProject();
+  fireEvent.click(await screen.findByRole("button", { name: "复核历史口径" }));
+  expect(screen.getByRole("dialog")).toHaveTextContent("normalized:effective_quantity");
+  expect(put).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "确认沿用历史口径" }));
+  await waitFor(() => expect(put).toHaveBeenCalledWith(expect.stringContaining("/mapping"), expect.objectContaining({ body: expect.objectContaining({ source_version: 8, version: 4, qc_passed_field: "normalized:effective_quantity" }) })));
 });
 
 it("does not request or expose source maintenance without the capability", () => {

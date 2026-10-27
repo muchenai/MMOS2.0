@@ -41,6 +41,17 @@ def require_calendar_company(company_id):
     return row
 
 
+def sole_calendar_company_id():
+    """Resolve the confirmed single-company model, never guess among companies."""
+    rows = list(Organization.objects.filter(organization_type="COMPANY")[:2])
+    if len(rows) != 1:
+        return None
+    row = rows[0]
+    if row.status != "ACTIVE" or row.parent_id is not None or row.company_id is not None:
+        return None
+    return row.pk
+
+
 def company_calendar_projection(company_id, date_from, date_to):
     """Internal read service; domain caller already authorizes its project."""
     if date_to < date_from or (date_to - date_from).days > 3660:

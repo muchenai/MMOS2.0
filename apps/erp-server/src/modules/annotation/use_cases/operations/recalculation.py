@@ -84,14 +84,16 @@ def invalidate_operating_calendar(company_id, day):
 
 
 def invalidate_operating_calendar_months(company_id, months):
-    from ...models import OperatingSourceMapping
+    from modules.organization.services import sole_calendar_company_id
 
     total = 0
-    for project_id in (
-        OperatingSourceMapping.objects.filter(calendar_company_id=company_id)
-        .values_list("project_id", flat=True)
-        .distinct()
-    ):
+    projects = Project.objects.filter(operatingsourcemapping__calendar_company_id=company_id)
+    if sole_calendar_company_id() == company_id:
+        projects = Project.objects.filter(
+            Q(operatingsourcemapping__calendar_company_id=company_id)
+            | Q(operatingsourcemapping__calendar_company_id__isnull=True)
+        )
+    for project_id in projects.values_list("pk", flat=True).distinct():
         total += invalidate_operating_sources(project_id, calendar_months=months)
     return total
 

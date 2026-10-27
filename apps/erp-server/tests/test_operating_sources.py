@@ -49,6 +49,21 @@ def test_required_mapped_column_missing_does_not_reuse_preserved_old_value():
     assert sources.mapped_quantity(fact, "raw:质检通过量") is None
 
 
+def test_canonical_source_uses_collector_normalized_values_and_missing_fence():
+    fact = SimpleNamespace(
+        raw_fields={"外部人员类型": [{"text": "兼职"}], "质检通过量": " 9 "},
+        normalized_fields={"外部人员类型": "兼职", "质检通过量": "9"},
+        missing_columns=[],
+    )
+    assert sources.source_field_value(fact, "外部人员类型") == "兼职"
+    assert sources.mapped_quantity(fact, "raw:质检通过量") == Decimal(9)
+    fact.normalized_fields["质检通过量"] = None
+    assert sources.mapped_quantity(fact, "raw:质检通过量") is None
+    fact.missing_columns = ["外部人员类型", "质检通过量"]
+    assert sources.source_field_value(fact, "外部人员类型") is None
+    assert sources.mapped_quantity(fact, "raw:质检通过量") is None
+
+
 def test_blank_source_type_uses_only_verified_person_type():
     fact = SimpleNamespace(person_type="", person_id=12)
     assert sources._classification(fact, "INTERNAL") == "internal"

@@ -131,7 +131,8 @@ def test_mapping_bound_to_current_source_version(data):
     assert conflict.value.status_code == 409
 
 
-def test_true_external_sources_compute_without_reusing_summary_or_old_source(data):
+@pytest.mark.parametrize("legacy_mapping", [True, False])
+def test_true_external_sources_compute_without_reusing_summary_or_old_source(data, legacy_mapping):
     actor, company, project, config = data
     start = date(2026, 10, 16)
     end = start + timedelta(days=6)
@@ -206,6 +207,10 @@ def test_true_external_sources_compute_without_reusing_summary_or_old_source(dat
             day=start + timedelta(days=offset),
             is_working_day=offset < 5,
         )
+    if not legacy_mapping:
+        from modules.annotation.models import OperatingSourceMapping
+
+        OperatingSourceMapping.objects.filter(project=project).delete()
     report = OperatingWeeklyReport.objects.create(
         project=project,
         week_start=start,
@@ -233,6 +238,11 @@ def test_true_external_sources_compute_without_reusing_summary_or_old_source(dat
     assert "zero:value" in zero_value["warnings"]
     assert zero_value["value_complete"] is True
     report.checked_quantity = "1000"
+    if not legacy_mapping:
+        from modules.annotation.models import OperatingSourceMapping
+
+        assert not OperatingSourceMapping.objects.filter(project=project).exists()
+        return
     mapping = project.operatingsourcemapping
     save_source_mapping(
         actor,
@@ -251,6 +261,65 @@ def test_true_external_sources_compute_without_reusing_summary_or_old_source(dat
     assert "unit_conflict:source_quantity" in conflicted["issues"]
     save_month_days(actor, project.pk, month=date(2026, 10, 1), required_days="20")
     assert calculate_report(report)["input_fingerprint"] != result["input_fingerprint"]
+
+
+def test_calendar_change_invalidates_project_without_second_mapping(data):
+    actor, company, project, _ = data
+    report = OperatingWeeklyReport.objects.create(
+        project=project,
+        week_start=date(2026, 10, 16),
+        created_by=actor,
+        idempotency_key="unmapped-calendar",
+        request_digest="calendar",
+        first_submitted_at=timezone.now(),
+    )
+    previous = report.desired_version
+    save_calendar_day(actor, company_id=company.pk, day=date(2026, 10, 20), is_working_day=True)
+    report.refresh_from_db()
+    assert report.desired_version == previous + 1
+
+
+@pytest.mark.parametrize("custom", [False, True])
+def test_standard_legacy_mapping_does_not_block_upstream_version_change(data, custom):
+    from types import SimpleNamespace
+
+    from modules.annotation.use_cases.operations.sources import load_report_sources
+
+    actor, company, project, config = data
+    mapping = save_source_mapping(
+        actor,
+        project.pk,
+        logical_source_id=config.logical_source_id,
+        source_version=config.version,
+        calendar_company_id=company.pk,
+        qc_passed_field="normalized:effective_quantity" if custom else "raw:质检通过量",
+        external_person_type_field="raw:外部人员类型",
+    )
+    config.version += 1
+    config.save()
+    report = SimpleNamespace(
+        pk=None,
+        project=project,
+        week_start=date(2026, 10, 16),
+        first_submitted_at=None,
+        version=0,
+        desired_version=0,
+    )
+    loaded = load_report_sources(report)
+    assert ("stale:source_mapping" in loaded["issues"]) is custom
+    mapping.refresh_from_db()
+    assert mapping.source_version == config.version - 1
+
+
+def test_automatic_calendar_does_not_guess_among_companies(data):
+    from modules.organization.services import sole_calendar_company_id
+
+    _, company, _, _ = data
+    assert sole_calendar_company_id() == company.pk
+    Organization.objects.create(
+        organization_code="SECOND", organization_name="Second", organization_type="COMPANY"
+    )
+    assert sole_calendar_company_id() is None
 
 
 def test_dashboard_previews_unsubmitted_week_without_writing_report(data):

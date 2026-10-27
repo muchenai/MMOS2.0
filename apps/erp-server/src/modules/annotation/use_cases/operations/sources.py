@@ -27,7 +27,7 @@ from modules.annotation.models.operating_sources import (
 from modules.annotation.operations_schemas import decimal_text
 from modules.annotation.pricing import PricingMethod
 from modules.hr.services import operating_position_projection
-from modules.organization.services import company_calendar_projection
+from modules.organization.services import company_calendar_projection, sole_calendar_company_id
 from modules.payroll.services import resolve_position_cost
 
 from .aggregation import (
@@ -60,13 +60,19 @@ def _fact_number(fact, name):
     return getattr(fact, name, None)
 
 
+def source_field_value(fact, column):
+    if column in getattr(fact, "missing_columns", []):
+        return None
+    normalized = getattr(fact, "normalized_fields", {})
+    # Older facts may predate normalized payloads. Never override an explicit null.
+    return normalized[column] if column in normalized else fact.raw_fields.get(column)
+
+
 def mapped_quantity(fact, field):
     if field.startswith("normalized:") and field[11:] in NORMALIZED_QUANTITY_FIELDS:
         value = _fact_number(fact, field[11:])
     elif field.startswith("raw:"):
-        if field[4:] in getattr(fact, "missing_columns", []):
-            return None
-        value = fact.raw_fields.get(field[4:])
+        value = source_field_value(fact, field[4:])
     else:
         return None
     if isinstance(value, bool) or not isinstance(value, (str, int, float, Decimal)):
@@ -140,11 +146,22 @@ def load_report_sources(report):
         and config.logical_source_id == mapping.logical_source_id
         and config.version == mapping.source_version
     )
+    # Standard canonical columns already pass through the collection's mapping.
+    # Only a non-standard historical override needs a second version fence.
+    custom_mapping = bool(
+        mapping
+        and (
+            mapping.qc_passed_field not in {"", "raw:质检通过量"}
+            or mapping.external_person_type_field not in {"", "raw:外部人员类型"}
+            or mapping.quantity_unit
+        )
+    )
+    canonical_source = not custom_mapping
     issues = []
     quote, price_issues = _quote(project)
     if not config or config.source_status != "CONFIGURED":
         issues.append("missing:configured_output_source")
-    if mapping and not mapping_valid:
+    if custom_mapping and not mapping_valid:
         issues.append("stale:source_mapping")
     facts = (
         list(
@@ -215,13 +232,17 @@ def load_report_sources(report):
                 _hash(str(cost.daily_cost)),
             ]
         category = fact.person_type if fact.person_type in EXTERNAL_TYPES else None
-        if mapping_valid and mapping.external_person_type_field:
-            raw_category = (
-                fact.raw_fields.get(mapping.external_person_type_field[4:])
-                if mapping.external_person_type_field[4:] not in fact.missing_columns
-                else None
-            )
-            category = raw_category.strip() if isinstance(raw_category, str) else None
+        category_field = (
+            mapping.external_person_type_field
+            if mapping_valid and mapping.external_person_type_field
+            else "raw:外部人员类型"
+        )
+        if mapping_valid or canonical_source:
+            raw_category = source_field_value(fact, category_field[4:])
+            if mapping_valid and mapping.external_person_type_field:
+                category = raw_category.strip() if isinstance(raw_category, str) else None
+            elif isinstance(raw_category, str) and raw_category.strip():
+                category = raw_category.strip()
         rate_key = external_rate_key(category, quote.pricing_method if quote else None)
         rate = next(
             (
@@ -253,8 +274,13 @@ def load_report_sources(report):
                 attendance_hours=_fact_number(fact, "attendance_hours"),
                 settlement_hours=_fact_number(fact, "settlement_hours"),
                 effective_quantity=_fact_number(fact, "effective_quantity"),
-                qc_passed_quantity=mapped_quantity(fact, mapping.qc_passed_field)
-                if mapping_valid
+                qc_passed_quantity=mapped_quantity(
+                    fact,
+                    mapping.qc_passed_field
+                    if mapping_valid and mapping.qc_passed_field
+                    else "raw:质检通过量",
+                )
+                if mapping_valid or canonical_source
                 else None,
                 hourly_cost=cost.hourly_cost if cost else None,
                 external_rate=rate.unit_rate if rate else None,
@@ -262,9 +288,14 @@ def load_report_sources(report):
                 issues=tuple(row_issues),
             )
         )
+    calendar_company_id = (
+        mapping.calendar_company_id
+        if mapping and mapping.calendar_company_id
+        else sole_calendar_company_id()
+    )
     calendar = (
-        company_calendar_projection(mapping.calendar_company_id, start, end)
-        if mapping_valid and mapping.calendar_company_id
+        company_calendar_projection(calendar_company_id, start, end)
+        if calendar_company_id
         else {"days": {}, "missing_days": [], "versions": []}
     )
     snapshot = {
@@ -289,6 +320,7 @@ def load_report_sources(report):
         "rates": sorted(rate_ids),
         "monthly_days": [monthly.pk, monthly.version] if monthly else None,
         "calendar": calendar["versions"],
+        "calendar_company_id": calendar_company_id,
         "cutoff": str(cutoff),
     }
     return {

@@ -18,6 +18,9 @@ from .use_cases.calendar import (
 from .use_cases.calendar import (
     save_calendar_day as save_calendar_day,
 )
+from .use_cases.calendar import (
+    sole_calendar_company_id as sole_calendar_company_id,
+)
 from .use_cases.company_mapping import apply_company_mapping as apply_company_mapping
 from .use_cases.company_upgrade import initialize_company_upgrade as initialize_company_upgrade
 from .use_cases.departments import save_department as save_department
