@@ -943,7 +943,7 @@ def test_granular_business_catalog_is_integrated_after_hr_organization_callers(c
     assert annotation_codes == {
         code for code in EXPECTED_BUSINESS_CODES if code.startswith("annotation.")
     }
-    assert len(annotation_codes) == 83
+    assert len(annotation_codes) == 90
     assert annotation_codes.intersection(QUOTATION_AMENDMENT_SCOPES) == set(
         QUOTATION_AMENDMENT_SCOPES
     )

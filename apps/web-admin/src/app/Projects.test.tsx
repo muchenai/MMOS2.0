@@ -424,6 +424,7 @@ it("lifecycle permission loss clears the entire parent project detail", async ()
   });
   post.mockResolvedValue({ error: { detail: "失去项目权限" }, response: new Response(null, { status: 403 }) });
   mount();
+  fireEvent.click(await screen.findByRole("tab", { name: "生命周期与风险" }));
   fireEvent.click(await findPageButton("开始执行"));
   fireEvent.change(screen.getByLabelText("操作说明"), { target: { value: "客户确认完毕" } });
   fireEvent.click(screen.getByRole("button", { name: "确 定" }));

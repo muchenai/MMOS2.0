@@ -74,6 +74,13 @@ def project_work_items(actor, *, offset=0, limit=20):
         .filter(allowed)
         .select_related("project")
     )
+    operating_kinds = {"OPERATING_RECONCILE", "OPERATING_STAFFING"}
+    if rows.filter(kind__in=operating_kinds).exists():
+        from .operations.work_items import operating_issue_projects
+
+        rows = rows.filter(
+            ~Q(kind__in=operating_kinds) | Q(project__in=operating_issue_projects(actor))
+        )
     rows = rows.order_by("-status", "-id")
     return {
         "count": rows.count(),
@@ -87,7 +94,9 @@ def project_work_items(actor, *, offset=0, limit=20):
                 "status": row.status,
                 "created_at": row.created_at,
                 "completed_at": row.completed_at,
-                "target_url": f"/finance-groups/{row.evidence['approval_group_id']}"
+                "target_url": _operating_target(row)
+                if row.kind in {"OPERATING_RECONCILE", "OPERATING_STAFFING"}
+                else f"/finance-groups/{row.evidence['approval_group_id']}"
                 if row.kind == "ACCEPTANCE_GROUP_FINANCE"
                 else f"/acceptance-groups/{row.evidence['approval_group_id']}"
                 if row.kind == "ACCEPTANCE_GROUP_EXCEPTION"
@@ -98,3 +107,9 @@ def project_work_items(actor, *, offset=0, limit=20):
             for row in rows[offset : offset + limit]
         ],
     }
+
+
+def _operating_target(row):
+    from .operations.work_items import issue_result
+
+    return issue_result(row)["target_url"]

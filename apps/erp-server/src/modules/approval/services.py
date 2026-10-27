@@ -208,7 +208,15 @@ def finish_project_task(*, application_id, actor_id, status, at):
 
 
 from .use_cases.business_tasks import business_task_ids  # noqa: E402
-from .use_cases.todos import review_todo, todo_count, todo_detail, todos  # noqa: E402
+from .use_cases.todos import (  # noqa: E402
+    project_manager_todos,
+    review_todo,
+    todo_count,
+    todo_detail,
+    todos,
+)
+
+__all__ += ["project_manager_todos"]
 
 __all__ += ["business_task_ids"]
 

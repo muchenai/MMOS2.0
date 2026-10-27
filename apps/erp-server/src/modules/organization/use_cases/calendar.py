@@ -1,0 +1,111 @@
+"""Explicit company calendar. No weekends/holiday inference or implicit defaults."""
+
+from datetime import timedelta
+
+from django.core.exceptions import PermissionDenied
+from django.db import transaction
+from ninja.errors import HttpError
+
+from modules.audit.services import record_business_operation
+
+from ..models import CompanyCalendarDay, Organization
+
+
+def _require_manager(actor):
+    from modules.iam.services import business_permissions_enabled, project_authorization_summary
+
+    if not actor:
+        raise PermissionDenied
+    summary = project_authorization_summary(
+        actor,
+        granular=business_permissions_enabled(),
+        permission_codes=("annotation.manage_operating_sources",),
+    )
+    allowed = summary["scopes"].get("annotation.manage_operating_sources") == "all"
+    if not allowed:
+        raise PermissionDenied
+
+
+def require_calendar_company(company_id):
+    row = Organization.objects.filter(
+        pk=company_id, organization_type="COMPANY", status="ACTIVE"
+    ).first()
+    if row is None:
+        raise HttpError(422, "公司工作日历必须归属明确的有效公司")
+    return row
+
+
+def company_calendar_projection(company_id, date_from, date_to):
+    """Internal read service; domain caller already authorizes its project."""
+    if date_to < date_from or (date_to - date_from).days > 3660:
+        raise HttpError(422, "日历日期范围不合法")
+    rows = list(
+        CompanyCalendarDay.objects.filter(
+            company_id=company_id, day__range=(date_from, date_to)
+        ).order_by("day")
+    )
+    calendar = {row.day: row.is_working_day for row in rows}
+    days = [date_from + timedelta(days=i) for i in range((date_to - date_from).days + 1)]
+    return {
+        "days": calendar,
+        "missing_days": [day for day in days if day not in calendar],
+        "versions": [(row.pk, row.version) for row in rows],
+    }
+
+
+def list_calendar_days(actor, *, company_id, date_from, date_to):
+    _require_manager(actor)
+    require_calendar_company(company_id)
+    projection = company_calendar_projection(company_id, date_from, date_to)
+    return {
+        "items": list(
+            CompanyCalendarDay.objects.filter(
+                company_id=company_id, day__range=(date_from, date_to)
+            ).order_by("day")
+        ),
+        "missing_days": projection["missing_days"],
+    }
+
+
+@transaction.atomic
+def save_calendar_day(actor, *, company_id, day, is_working_day, version=None):
+    _require_manager(actor)
+    company = require_calendar_company(company_id)
+    Organization.objects.select_for_update().get(pk=company.pk)
+    if type(is_working_day) is not bool:
+        raise HttpError(422, "必须明确指定是否工作日")
+    row = CompanyCalendarDay.objects.select_for_update().filter(company=company, day=day).first()
+    if row is None:
+        if version not in (0, None):
+            raise HttpError(409, "日历版本已变化，请刷新")
+        row = CompanyCalendarDay(
+            company=company, day=day, is_working_day=is_working_day, updated_by=actor
+        )
+    else:
+        if version != row.version:
+            raise HttpError(409, "日历版本已变化，请刷新")
+        row.is_working_day = is_working_day
+        row.version += 1
+        row.updated_by = actor
+    row.save()
+    record_business_operation(
+        actor=actor,
+        action="company_calendar.saved",
+        object_type="company_calendar",
+        object_id=row.pk,
+        after={"company_id": company.pk, "day": day, "version": row.version},
+    )
+    from modules.annotation import services
+
+    services.invalidate_operating_calendar(company.pk, day)
+    return row
+
+
+def operating_calendar_companies(actor):
+    _require_manager(actor)
+    return [
+        {"id": row.pk, "label": row.organization_name}
+        for row in Organization.objects.filter(
+            organization_type="COMPANY", status="ACTIVE"
+        ).order_by("organization_id")
+    ]

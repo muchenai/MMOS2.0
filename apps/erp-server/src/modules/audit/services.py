@@ -30,6 +30,17 @@ SECURITY_ACTIONS = {
 
 # Explicit business fields only; credentials, raw JSON, profiles and payroll are excluded.
 BUSINESS_FIELDS = {
+    "operating_report_attempt": {"operation", "reason_code", "project_id", "report_id"},
+    "operating_report": {
+        "project_id",
+        "week_start",
+        "version",
+        "comment_version",
+        "changed_fields",
+    },
+    "operating_source": {"project_id", "kind", "version"},
+    "company_calendar": {"company_id", "day", "version"},
+    "cash_journal": {"version", "status"},
     "person_employment": {"employment_status", "status", "batch_key", "app_id", "digest"},
     "employment_sync": {"batch_key", "digest", "counts", "updated", "read_at", "app_id", "issues"},
     "hr_approval_authority": {"company_id", "enabled", "operations", "valid_until"},
@@ -323,6 +334,15 @@ BUSINESS_FIELDS = {
     },
 }
 BUSINESS_ACTIONS = {
+    "operating_report.failed",
+    "operating_report.created",
+    "operating_report.updated",
+    "operating_report.commented",
+    "operating_source.saved",
+    "company_calendar.saved",
+    "cash_journal.created",
+    "cash_journal.updated",
+    "cash_journal.voided",
     "person.employment_synced",
     "employment_sync.completed",
     "employment_sync.failed",
@@ -583,3 +603,7 @@ BUSINESS_ACTIONS.add("approval.quotation_policy_published")
 BUSINESS_FIELDS["project"].update({"project_origin", "historical_import_metadata"})
 BUSINESS_FIELDS["historical_project_import_batch"] = {"created_count", "fingerprint"}
 BUSINESS_ACTIONS.update({"project.historical_imported", "historical_project_import.confirmed"})
+
+
+BUSINESS_FIELDS["position_cost_import"] = {"created_count", "unchanged_count", "digest"}
+BUSINESS_ACTIONS.add("position_cost_import.applied")

@@ -4,7 +4,7 @@ from typing import Literal
 from ninja import Router, Schema
 from pydantic import Field
 
-from erp_server.business import ERRORS
+from erp_server.business import ERRORS, PositiveId
 from modules.annotation.types import (
     AcceptanceOut,
     AttendanceDetail,
@@ -107,6 +107,32 @@ def todos(
 @router.get("todos/count", response={200: TodoCount, **ERRORS})
 def todo_count(request):
     return services.todo_count(request.auth)
+
+
+class ProjectManagerTodoOut(Schema):
+    id: str
+    task_id: int | None
+    source: Literal["APPROVAL", "APPLICATION", "WORK_ITEM"]
+    owner_basis: Literal["REVIEWER", "ORIGINAL_CREATOR", "ASSIGNEE"]
+    pm_id: int
+    pm_name: str
+    type: str
+    title: str
+    created_at: datetime
+    status: str
+    can_review: Literal[False]
+
+
+class ProjectManagerTodoPage(Schema):
+    count: int
+    items: list[ProjectManagerTodoOut]
+
+
+@router.get("project-manager-todos", response={200: ProjectManagerTodoPage, **ERRORS})
+def project_manager_todos(
+    request, pm_id: PositiveId | None = None, offset: Offset = 0, limit: Limit = 20
+):
+    return services.project_manager_todos(request.auth, pm_id=pm_id, offset=offset, limit=limit)
 
 
 @router.get(

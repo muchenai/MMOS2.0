@@ -1,0 +1,39 @@
+from datetime import date, datetime
+from typing import Literal
+
+from ninja import Schema
+
+from .operations_schemas import OperatingDetailMetric, OperatingIssue, OperatingLookups
+
+
+class OperatingUnsubmittedOut(Schema):
+    id: None = None
+    project_id: int
+    project_name: str
+    project_code: str
+    pm_id: int | None
+    pm_name: str
+    week_start: date
+    week_end: date
+    first_submitted_at: None = None
+    confirmation_status: Literal["UNSUBMITTED"]
+    calculation_status: Literal["PREVIEW"]
+    can_create: bool
+    baseline_version: str
+    computed_at: datetime | None
+    automatic_quantity: str | None
+    output_value: str | None
+    total_cost: str | None
+    profit: str | None
+    profit_margin: str | None
+    quantity_unit: str | None
+    reference_unit: str | None
+    issues: list[OperatingIssue]
+    warnings: list[OperatingIssue]
+    metrics: list[OperatingDetailMetric]
+    lookups: OperatingLookups
+
+
+class OperatingUnsubmittedPage(Schema):
+    items: list[OperatingUnsubmittedOut]
+    total: int

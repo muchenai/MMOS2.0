@@ -52,6 +52,7 @@ it.each(["OPERATING", "PAUSED"] as const)("V2 project %s permits scoped creation
 it("prefills current project execution plan without finance or quotation detail reads", async () => {
   get.mockImplementation(async (path: string) => ok(path.endsWith("/personnel") ? [] : { ...projectFixture, commercial_workflow_version: 2, status: "ESTABLISHED", lifecycle_actions: ["UPDATE_PLAN"], execution_plan: "已有执行计划" }));
   render(<AppProviders><ProjectDetail id={7} section="stages" stageKey="execution" manageAll={false} navigate={vi.fn()} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("tab", { name: "生命周期与风险" }));
   fireEvent.click(await screen.findByRole("button", { name: "补充执行计划" }));
   expect(screen.getByLabelText("执行计划")).toHaveValue("已有执行计划");
   expect(get.mock.calls.map(([path]) => path)).toEqual(["/api/v1/annotation-projects/projects/{project_id}"]);
@@ -75,6 +76,7 @@ it.each([
     fireEvent.click(await screen.findByRole("button", { name: "更多操作" }));
     expect(await screen.findByRole("menuitem", { name: label })).toBeInTheDocument();
   } else {
+    fireEvent.click(await screen.findByRole("tab", { name: "生命周期与风险" }));
     expect(await screen.findByRole("button", { name: label })).toBeInTheDocument();
   }
 });
@@ -234,6 +236,7 @@ it("uses minimal allocation options without reading the receivable ledger", asyn
 it("starts lifecycle on a project with no edit or finance permission", async () => {
   get.mockImplementation(async (path: string) => ok(path.endsWith("/personnel") ? [] : { ...projectFixture, project_id: 7, status: "ESTABLISHED", lifecycle_actions: ["START"] }));
   render(<AppProviders><ProjectDetail id={7} manageAll={false} navigate={vi.fn()} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("tab", { name: "生命周期与风险" }));
   expect(await screen.findByRole("button", { name: "开始执行" })).toBeInTheDocument();
   expect(get.mock.calls.map(([path]) => path)).toEqual(["/api/v1/annotation-projects/projects/{project_id}"]);
 });

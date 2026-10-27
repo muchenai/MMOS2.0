@@ -36,6 +36,13 @@ LEGACY_PMO_PERMISSIONS = (
     "annotation.direct_create_project",
 )
 PROJECT_PERMISSIONS = LEGACY_PMO_PERMISSIONS + (
+    "annotation.view_operating_reports",
+    "annotation.submit_operating_reports",
+    "annotation.comment_operating_reports",
+    "annotation.view_operating_finance",
+    "annotation.manage_operating_sources",
+    "annotation.view_cash_journal",
+    "annotation.manage_cash_journal",
     "approval.configure_project_approval",
     "approval.reassign_project_approval",
     "annotation.bypass_quotation_review",
@@ -122,6 +129,8 @@ def permission_scope_from_context(user, person, info, legacy, permission_code):
                 "annotation.change_quotation",
                 "annotation.request_quotation_amendment",
                 "annotation.adjust_quotation_history",
+                "annotation.view_operating_reports",
+                "annotation.submit_operating_reports",
             )
             else "all"
         )
@@ -228,6 +237,11 @@ def project_authorization_summary(actor, *, granular=False, permission_codes=())
     policy = ProjectAuthorizationPolicy.objects.filter(pk=1).first()
     return {
         "scopes": scopes,
+        "denied_scopes": {
+            row["permission_code"]: [entry["scope"] for entry in row["denies"]]
+            for row in ((business_info if granular else info) or {}).get("operations", [])
+            if row.get("denies") and user and not user.is_superuser
+        },
         "application_context": application_context,
         "routing_subject": _routing_subject(user, person, info, context),
         "audit_scope": audit_scope,

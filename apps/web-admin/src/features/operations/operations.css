@@ -1,0 +1,14 @@
+.operations-workbench { min-width: 0; color: #192a46; }
+.operating-heading { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 16px; }
+.operating-heading h2 { margin: 0; font-size: 24px; }
+.operating-filters { display: flex; gap: 12px; flex-wrap: wrap; padding: 16px; background: white; border: 1px solid #e7eff9; border-radius: 8px; margin-bottom: 16px; }
+.operating-dashboard { display: grid; gap: 16px; min-width: 0; }
+.operating-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.operating-amount { font-variant-numeric: tabular-nums; font-size: 28px; font-weight: 600; margin: 10px 0; overflow-wrap: anywhere; }
+.operating-quick { background: #f4f8fe; border: 1px solid #e7eff9; padding: 12px 16px; display: grid; gap: 8px; border-radius: 8px; }
+.operating-quick > div { display: flex; gap: 24px; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+.operating-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.operating-dashboard .ant-card, .operating-dashboard .ant-card-body { min-width: 0; }
+.operating-chart { overflow: hidden; }
+@media (max-width: 1000px) { .operating-charts { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) { .operating-kpis { grid-template-columns: minmax(0, 1fr); } .operating-heading { align-items: flex-start; flex-direction: column; } .operating-filters > * { max-width: 100%; min-width: 0 !important; width: 100%; } .operating-dashboard .ant-card-head { flex-wrap: wrap; } .operating-dashboard .ant-card-head-wrapper { flex-wrap: wrap; gap: 8px; } .operating-quick > div { gap: 8px 16px; } }
