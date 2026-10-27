@@ -134,3 +134,7 @@ it("places customer management under finance for current and legacy links", () =
     { label: "MMOS", href: "/" }, { label: "财务" }, { label: "客户管理", href: "/finance/customers" }, { label: "客户详情" },
   ]);
 });
+
+it("places position costs under finance", () => {
+  expect(buildBreadcrumbs("/position-costs", "MMOS", [{ key: "finance-management", label: "财务", children: [{ key: "/position-costs", label: "岗位成本" }] }]).map(item => item.label)).toEqual(["MMOS", "财务", "岗位成本"]);
+});
