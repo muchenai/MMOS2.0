@@ -16,6 +16,7 @@ def main():
             [
                 "scripts/static_checks.py",
                 "scripts/test-gate.py",
+                "scripts/test-backend.py",
                 "scripts/test_gate",
                 "scripts/tests",
             ],

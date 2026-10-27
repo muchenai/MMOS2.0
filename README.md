@@ -133,6 +133,10 @@ pnpm test:e2e:sync
 [前端测试与性能说明](docs/runbooks/frontend-testing.md)。
 后端可用 `pnpm test:gate` 规划文件级均衡分片并检查固定版本；工具不执行分片，
 历史耗时仅作估算，详见[后端测试耗时规划](docs/runbooks/test-gate.md)。
+`pnpm test:backend` 使用专用临时 PostgreSQL/Redis 服务执行完整后端回归，默认两个隔离分片；
+`pnpm verify:backend` 和 CI 串行入口也增加相同环境预检。并行入口支持 `--jobs 1..4`、精确 `--file` 专项和
+`--junit-history` 历史耗时均衡；专项结果不会标记为全量通过。需先启动 Docker 并准备
+`postgres:18-alpine`、`redis:8-alpine` 镜像，工具不会启动引擎、拉取镜像或使用业务库。
 pnpm 会按 `pnpm-workspace.yaml` 自动准备并使用该 Node 运行仓库脚本；首次使用需联网。
 
 ## 工程边界
