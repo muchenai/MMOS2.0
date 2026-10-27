@@ -152,7 +152,11 @@ from .use_cases.project_startup import (
     retry_project_startup,
     submit_project_startup_link,
 )
-from .use_cases.project_work_items import project_work_items
+from .use_cases.project_work_items import (
+    pending_startup_count,
+    project_work_items,
+    reconcile_startup_work_items,
+)
 from .use_cases.projects import (
     project_detail,
     project_filter_options,
@@ -272,6 +276,8 @@ __all__ = [
     "retry_project_startup",
     "submit_project_startup_link",
     "project_work_items",
+    "pending_startup_count",
+    "reconcile_startup_work_items",
     "retry_trial_review_work",
     "sync_trial_review_work",
     "relist_requirement",
@@ -503,6 +509,18 @@ def save_output_source(actor, project_id, data):
     from .use_cases.output_sources import save_output_source as execute
 
     return execute(actor, project_id, data)
+
+
+def output_source_options(actor, project_id, url):
+    from .use_cases.output_sources import output_source_options as execute
+
+    return execute(actor, project_id, url)
+
+
+def reconcile_output_sources():
+    from .use_cases.output_reconciliation import reconcile_output_sources as execute
+
+    return execute()
 
 
 def output_sources(actor, **query):

@@ -25,5 +25,7 @@ def retry_startup(request, project_id: PositiveId):
 
 
 @router.get("project-work-items", response={200: ProjectWorkItemPage, **ERRORS})
-def work_items(request, offset: Offset = 0, limit: Limit = 20):
-    return services.project_work_items(request.auth, offset=offset, limit=limit)
+def work_items(request, offset: Offset = 0, limit: Limit = 20, pending_startup: bool = False):
+    return services.project_work_items(
+        request.auth, offset=offset, limit=limit, pending_startup=pending_startup
+    )

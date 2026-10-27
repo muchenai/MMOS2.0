@@ -473,8 +473,8 @@ function Workspace({
                       (canEdit && row.can_edit_source)) && (
                       <Button size="small" onClick={() => setSelected(row)}>
                         {canEdit && row.can_edit_source
-                          ? "配置来源"
-                          : "查看来源"}
+                          ? row.source_status === "CONFIGURED" ? "修改产出表" : "配置产出表"
+                          : "查看产出表"}
                       </Button>
                     )}
                   {canSync && row.can_sync_permission && (

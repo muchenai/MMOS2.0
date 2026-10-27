@@ -1021,6 +1021,10 @@ def submit_application(actor, application_id, data):
         "task_type": "任务类型",
         "start_date": "起始日期",
     }
+    validated(
+        ApplicationUpdate,
+        {"version": application.version, "start_date": application.snapshot.get("start_date")},
+    )
     role_snapshots(application.snapshot, existing=application.snapshot)
     missing = [
         label
@@ -1172,6 +1176,10 @@ def direct_initiate_application(actor, application_id, data):
         for field in ("project_name", "customer_id", "task_type", "start_date")
     ):
         raise HttpError(422, "请补充项目名称、客户、任务类型和起始日期")
+    validated(
+        ApplicationUpdate,
+        {"version": application.version, "start_date": application.snapshot.get("start_date")},
+    )
     at = timezone.now()
     approval_services.finish_project_task(
         application_id=application.pk, actor_id=actor.pk, status="CANCELLED", at=at

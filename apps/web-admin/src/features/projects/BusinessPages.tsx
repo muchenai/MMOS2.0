@@ -160,6 +160,9 @@ function BusinessRoute({
         />
       </ObjectDetailPage>
     );
+  const startupMatch = /^\/projects\/(\d+)\/startup\/(MANAGEMENT|OUTPUT)$/.exec(path);
+  if (startupMatch && can("annotation.view_project"))
+    return <ProjectDetail key={path} id={Number(startupMatch[1])} section="startup" startupKind={startupMatch[2] as "MANAGEMENT" | "OUTPUT"} manageAll={capabilities.manage_all_projects} capabilities={capabilities} navigate={navigate} />;
   const stageMatch = /^\/projects\/(\d+)\/stages\/([a-z]+)$/.exec(path);
   const stage = projectStages.find((item) => item.key === stageMatch?.[2]);
   if (stageMatch && stage && can("annotation.view_project"))

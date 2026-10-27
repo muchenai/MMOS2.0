@@ -50,7 +50,7 @@ it("loads startup documents and lifecycle tools in their categories and preserve
   get.mockImplementation(async (path: string) => ({ data: path.endsWith("/startup") ? {
     project_id: 42, project_version: 3, flow_revision: 7, project_status: "WAITING_START",
     first_started_at: null, links: {}, missing_conditions: ["MANAGEMENT", "OUTPUT"],
-    progression_status: "COMPLETE", can_submit: true, can_retry: false,
+    progression_status: "COMPLETE", can_submit: true, can_submit_management: true, can_manage_output: false, can_retry: false,
   } : path.endsWith("/maintenance") ? { items: [] }
     : path.endsWith("/history") ? { application: null, operations: [], statuses: [] }
       : { ...project, flow_revision: 7, lifecycle_actions: ["UPDATE_PLAN"] }, response: new Response() }));

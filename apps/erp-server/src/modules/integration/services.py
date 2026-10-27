@@ -138,8 +138,10 @@ from .dto.project_tables import (
     ProjectTableSnapshot,
     ProjectTableSourceError,
 )
+from .use_cases.output_source_options import project_table_source_options
 from .use_cases.project_tables import (
     inspect_project_output_file,
+    project_table_source_reference,
     read_project_table_source,
     resolve_project_table_source,
     verify_project_table_records,
@@ -162,6 +164,8 @@ __all__ += [
     "ProjectTableSnapshot",
     "verify_project_table_records",
     "resolve_project_table_source",
+    "project_table_source_options",
+    "project_table_source_reference",
     "read_project_table_source",
     "is_project_table_formula",
     "inspect_project_output_file",

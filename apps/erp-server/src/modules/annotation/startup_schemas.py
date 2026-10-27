@@ -17,7 +17,11 @@ class StartupLinkInput(StrictSchema):
 class StartupLinkOut(Schema):
     url: str
     submitted_by_id: int
-    submitted_at: datetime
+    submitted_at: datetime | None
+    validated: bool = False
+    source_kind: str = ""
+    file_name: str = ""
+    source_version: int = 0
 
 
 class ProjectStartupOut(Schema):
@@ -30,6 +34,8 @@ class ProjectStartupOut(Schema):
     missing_conditions: list[str]
     progression_status: str
     can_submit: bool
+    can_submit_management: bool = False
+    can_manage_output: bool = False
     can_retry: bool = False
 
 
@@ -37,6 +43,7 @@ class ProjectWorkItemOut(Schema):
     id: int
     project_id: int
     project_name: str
+    project_code: str
     kind: str
     title: str
     status: str

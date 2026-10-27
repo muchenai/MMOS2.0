@@ -13,6 +13,10 @@ export type WorkspaceQuery = {
   limit: number;
 };
 export const outputApi = {
+  sourceOptions: (project_id: number, url: string) =>
+    result(erpApi.POST("/api/v1/annotation-projects/projects/{project_id}/output-config/source-options", {
+      params: { path: { project_id } }, body: { url },
+    })),
   workspace: (query: WorkspaceQuery, signal: AbortSignal) =>
     result(
       erpApi.GET("/api/v1/annotation-projects/output-workspace", {

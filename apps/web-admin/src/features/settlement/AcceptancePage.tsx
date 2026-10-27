@@ -9,7 +9,7 @@ import { AcceptanceActions, AcceptanceEditor } from "./AcceptanceActions";
 import { AcceptanceV2Actions, AcceptanceV2Editor } from "./AcceptanceV2";
 import { api } from "../projects/api";
 import { safeLink } from "../projects/fieldDefinitions";
-import { formatDateTime } from "../../shared/presentation/dateTime";
+import { AcceptanceHistory } from "./AcceptanceHistory";
 import { ProjectSelect } from "./ProjectSelect";
 import type { Capabilities } from "../projects/api";
 import { canUseObjectAction } from "../projects/permissions";
@@ -17,7 +17,6 @@ import { EnumTag } from "../../shared/presentation/EnumTag";
 import type { Schema } from "../projects/api";
 import { AcceptanceGroups } from "./AcceptanceGroups";
 import { AcceptanceDetailPage } from "./AcceptanceDetailPage";
-const actions: Record<string, string> = { CREATE: "新建批次", UPDATE: "修改批次", SUBMIT: "提交验收", APPROVE: "审核通过", REJECT: "审核退回", CONFIRM: "客户确认通过", CUSTOMER_REJECT: "客户退回", VOID: "作废批次", WITHDRAW: "撤回验收", RETRY_BILLING: "重试财务交接" };
 const materialLink = (value: string) => value && safeLink(value) ? <a href={value} target="_blank" rel="noreferrer">打开资料</a> : "—";
 const labels: Record<string, string> = { DRAFT: "草稿", SUBMITTED: "待审核", INTERNAL_APPROVED: "待客户确认", NEEDS_CHANGES: "已退回", WITHDRAWN: "已撤回", PROCESSING: "财务交接中", ACCEPTED: "已生效", VOIDED: "已作废" };
 const invoiceLabels: Record<string, string> = { ADJUSTMENT_PENDING: "差额待处理", NOT_APPLICABLE: "未产生开票事项", PENDING: "待开票", COMPLETED: "已处理", UNINVOICED: "待开票", PARTIAL: "部分开票", INVOICED: "已开票", NO_INVOICE_REQUIRED: "无需开票", HIDDEN: "无权查看" };
@@ -57,7 +56,7 @@ export function AcceptanceTable({ items, capabilities, navigate, onChanged, onDe
         { key: "scope", label: "交付范围", children: selected.delivery_scope },
         { key: "material", label: "交付材料", children: materialLink(selected.material_url) },
         { key: "final", label: "最终批次", children: selected.is_final ? "是" : "否" },
-      ]} />{canUseObjectAction(capabilities, "annotation.view_acceptance_history", selected.can_view_history) && <Table aria-label="验收修订记录" rowKey="id" size="small" pagination={false} dataSource={selected.revisions} columns={[{ title: "动作", dataIndex: "action", render: (value: string) => actions[value] ?? value }, { title: "说明", dataIndex: "reason" }, { title: "时间", dataIndex: "recorded_at", render: formatDateTime }]} />}</>}
+      ]} />{canUseObjectAction(capabilities, "annotation.view_acceptance_history", selected.can_view_history) && <AcceptanceHistory revisions={selected.revisions} />}</>}
     </Drawer>
   </>;
 }

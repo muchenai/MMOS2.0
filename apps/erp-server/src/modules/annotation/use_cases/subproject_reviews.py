@@ -29,6 +29,7 @@ from ..models import (
     SubprojectCommand,
 )
 from ..project_roles import MULTI_ROLES, role_ids, write_assignments
+from ..schemas import ApplicationUpdate
 from ..subproject_queries import (
     INHERITED_FIELDS,
     inheritance,
@@ -123,6 +124,11 @@ def _quote(row):
 
 
 def _business_valid(row):
+    if row.status != "SUBMITTED":
+        validated(
+            ApplicationUpdate,
+            {"version": row.version, "start_date": row.snapshot.get("start_date")},
+        )
     if (
         row.flow_revision >= 7
         and row.details.get("initiation_entry") != "PMO"

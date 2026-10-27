@@ -22,6 +22,7 @@ from ..models import Project, ProjectQuote
 from ..models.project_flow import ProjectFlowCommand, ProjectFlowEvent, ProjectStartupLink
 from ..startup_schemas import StartupLinkInput
 from .access import check_url, check_version, project_for_actor
+from .output_binding import effective_output, output_link_projection
 from .project_work_items import ensure_startup_work_items
 
 
@@ -50,7 +51,10 @@ def _missing(project, links):
         .first()
     )
     missing = [] if quote else ["QUOTATION"]
-    missing += [kind for kind in ("MANAGEMENT", "OUTPUT") if kind not in links]
+    if "MANAGEMENT" not in links:
+        missing.append("MANAGEMENT")
+    if not effective_output(project):
+        missing.append("OUTPUT")
     signing_required = (
         quote.signing_required_at_review
         if quote and quote.signing_required_at_review is not None
@@ -72,20 +76,31 @@ def _missing(project, links):
 def _projection(actor, project):
     links = {row.kind: row for row in ProjectStartupLink.objects.filter(project=project)}
     event = ProjectFlowEvent.objects.filter(source_key=f"startup:{project.pk}").first()
+    projected_links = {
+        kind: dict(
+            url=row.url,
+            submitted_by_id=row.submitted_by_id,
+            submitted_at=row.submitted_at,
+            validated=True,
+        )
+        for kind, row in links.items()
+        if kind != "OUTPUT"
+    }
+    output = output_link_projection(project, links.get("OUTPUT"))
+    if output:
+        projected_links["OUTPUT"] = output
+    from .output_sources import output_allowed
+
+    can_manage_output = output_allowed(actor, project, write=True)
     return {
         "project_id": project.pk,
         "project_version": project.version,
         "flow_revision": project.flow_revision,
         "project_status": project.status,
         "first_started_at": project.first_started_at,
-        "links": {
-            kind: {
-                "url": row.url,
-                "submitted_by_id": row.submitted_by_id,
-                "submitted_at": row.submitted_at,
-            }
-            for kind, row in links.items()
-        },
+        "links": projected_links,
+        "can_submit_management": _can_submit(actor, project),
+        "can_manage_output": can_manage_output,
         "missing_conditions": _missing(project, links) if project.flow_revision == 7 else [],
         "progression_status": event.status if event else "PENDING",
         "can_submit": _can_submit(actor, project),
@@ -166,7 +181,7 @@ def evaluate_project_startup(project_id):
     links = {row.kind: row for row in ProjectStartupLink.objects.filter(project=project)}
     started = False
     if project.status == "WAITING_START" and not _missing(project, links):
-        actor = event.actor if event and event.actor_id else links["OUTPUT"].submitted_by
+        actor = event.actor if event and event.actor_id else effective_output(project).updated_by
         if project.first_started_at is None:
             project.first_started_at = timezone.now()
             project.save(update_fields=["first_started_at"])
@@ -275,6 +290,8 @@ def submit_project_startup_link(actor, project_id, data):
             if command.payload_hash != digest:
                 raise HttpError(409, "请求标识已用于其他资料，请刷新重试")
         else:
+            if data["kind"] == "OUTPUT":
+                raise HttpError(422, "请通过产出表配置选择子表、校验字段并保存来源")
             if not _can_submit(actor, project):
                 raise HttpError(409, "当前项目不允许提交启动资料")
             check_version(project, data["version"])

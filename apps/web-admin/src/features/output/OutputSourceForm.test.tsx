@@ -10,18 +10,21 @@ import { AppProviders } from "../../app/AppProviders";
 import { ApiError } from "../projects/api";
 import type { OutputConfig } from "./api";
 import { OutputSourceForm } from "./OutputSourceForm";
-const { save, upload, preview, loadConfig } = vi.hoisted(() => ({
+const { save, upload, preview, loadConfig, sourceOptions } = vi.hoisted(() => ({
   save: vi.fn(),
   upload: vi.fn(),
   preview: vi.fn(),
   loadConfig: vi.fn(),
+  sourceOptions: vi.fn(),
 }));
 vi.mock("./api", () => ({
-  outputApi: { save, upload, preview, config: loadConfig },
+  outputApi: { save, upload, preview, config: loadConfig, sourceOptions },
 }));
 const config: OutputConfig = {
   field_mapping: {},
   collection_status: "NOT_CONNECTED",
+  schema_status: "NOT_READ",
+  schema_error_code: "",
   sync_ready: false,
   document_id: "",
   table_id: "",
@@ -68,6 +71,39 @@ it("requires a stable Base view before saving and retains values after failure",
 });
 
 beforeEach(() => vi.clearAllMocks());
+
+it("requires explicit workbook selection and saves selected canonical binding", async () => {
+  sourceOptions.mockResolvedValue({ options: [
+    { label: "标注", canonical_url: "https://company.feishu.cn/sheets/book?sheet=s1", resource_kind: "SHEETS", document_id: "book", table_id: "s1", view_id: "" },
+    { label: "质检", canonical_url: "https://company.feishu.cn/sheets/book?sheet=s2", resource_kind: "SHEETS", document_id: "book", table_id: "s2", view_id: "" },
+  ] });
+  save.mockResolvedValue({});
+  render(<AppProviders><OutputSourceForm config={config} onSaved={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  fireEvent.change(screen.getByLabelText("飞书产出表格链接"), { target: { value: "https://company.feishu.cn/sheets/book" } });
+  fireEvent.click(screen.getByRole("button", { name: "读取子表或视图" }));
+  const select = await screen.findByLabelText("选择子表或视图");
+  fireEvent.click(screen.getByRole("button", { name: /保存产出配置/ }));
+  await screen.findByText("电子表格链接必须包含 sheet 参数");
+  expect(save).not.toHaveBeenCalled();
+  fireEvent.mouseDown(select);
+  fireEvent.click(await screen.findByText("质检", { selector: ".ant-select-item-option-content" }));
+  fireEvent.click(screen.getByRole("button", { name: /保存产出配置/ }));
+  await waitFor(() => expect(save).toHaveBeenCalledWith(12, expect.objectContaining({ table_url: "https://company.feishu.cn/sheets/book?sheet=s2" })));
+});
+
+it("ignores source options from a URL that was edited during the request", async () => {
+  let resolve!: (value: unknown) => void;
+  sourceOptions.mockImplementation(() => new Promise(value => { resolve = value; }));
+  render(<AppProviders><OutputSourceForm config={config} onSaved={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  const input = screen.getByLabelText("飞书产出表格链接");
+  fireEvent.change(input, { target: { value: "https://company.feishu.cn/sheets/old" } });
+  fireEvent.click(screen.getByRole("button", { name: "读取子表或视图" }));
+  await waitFor(() => expect(sourceOptions).toHaveBeenCalledTimes(1));
+  fireEvent.change(input, { target: { value: "https://company.feishu.cn/sheets/new" } });
+  await act(async () => resolve({ options: [{ label: "过期子表", canonical_url: "https://company.feishu.cn/sheets/old?sheet=s1" }] }));
+  expect(screen.queryByLabelText("选择子表或视图")).not.toBeInTheDocument();
+  expect(input).toHaveValue("https://company.feishu.cn/sheets/new");
+});
 it("blocks duplicate uploads and saving until upload completes", async () => {
   let resolve!: (value: { file_id: number; original_name: string }) => void;
   upload.mockImplementation(

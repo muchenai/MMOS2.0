@@ -19,6 +19,8 @@ from .output_schemas import (
     OutputNoticeRead,
     OutputProjectDetail,
     OutputProjectOptions,
+    OutputSourceOptions,
+    OutputSourceOptionsInput,
     OutputSourcePage,
     OutputSummaryOut,
     OutputSyncInput,
@@ -27,6 +29,14 @@ from .output_schemas import (
 )
 
 router = Router(tags=["project-output-sources"])
+
+
+@router.post(
+    "/projects/{project_id}/output-config/source-options",
+    response={200: OutputSourceOptions, **ERRORS},
+)
+def output_source_options(request, project_id: int, payload: OutputSourceOptionsInput):
+    return services.output_source_options(request.auth, project_id, payload.url)
 
 
 @router.get("/output-projects/{project_id}", response={200: OutputProjectDetail, **ERRORS})

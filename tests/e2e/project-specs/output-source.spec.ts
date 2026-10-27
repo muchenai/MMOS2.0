@@ -55,7 +55,7 @@ test("PA confirms output field aliases; read-only access and failed replacement 
     const row = page.getByRole("row").filter({ hasText: project.code });
     await expect(row).toBeVisible();
     await expect(row.getByText(/PM 合成PM一/)).toBeVisible();
-    await row.getByRole("button", { name: "配置来源", exact: true }).click();
+    await row.getByRole("button", { name: "配置产出表", exact: true }).click();
     const modal = page.getByRole("dialog", { name: "产出来源配置" });
     await modal.getByLabel("来源类型", { exact: true }).click();
     await page.locator(".ant-select-dropdown:visible").getByText("文件上传", { exact: true }).click();
@@ -90,7 +90,7 @@ test("PA confirms output field aliases; read-only access and failed replacement 
     expect(rejected.status()).toBe(422);
     const unchanged = await (await pa.request.get(`${base}projects/${project.id}/output-config`)).json();
     expect(unchanged).toMatchObject({ version: configured.version, file_id: configured.file_id, logical_source_id: configured.logical_source_id, field_mapping: { 产出量: "实际产量" } });
-    await row.getByRole("button", { name: "配置来源", exact: true }).click();
+    await row.getByRole("button", { name: "修改产出表", exact: true }).click();
     await expect(modal.getByText("来源已保存，部分字段缺失", { exact: true })).toBeVisible();
     const captures = resolve("../../.data/output-source-ui");
     mkdirSync(captures, { recursive: true });
@@ -108,7 +108,7 @@ test("PA confirms output field aliases; read-only access and failed replacement 
     await readerPage.getByLabel("产出项目搜索", { exact: true }).press("Enter");
     const readerRow = readerPage.getByRole("row").filter({ hasText: project.code });
     await expect(readerRow).toBeVisible();
-    await readerRow.getByRole("button", { name: "查看来源", exact: true }).click();
+    await readerRow.getByRole("button", { name: "查看产出表", exact: true }).click();
     await expect(readerPage.getByRole("dialog").getByRole("button", { name: "保存产出配置" })).toHaveCount(0);
     const readerCsrf = (await reader.cookies()).find(cookie => cookie.name === "erp_csrftoken")!;
     const denied = await reader.request.put(`${base}projects/${project.id}/output-config`, { data: { version: configured.version, table_url: "" }, headers: { "X-CSRFToken": readerCsrf.value, Origin: origin } });

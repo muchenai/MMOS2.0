@@ -1770,6 +1770,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/projects/{project_id}/output-config/source-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Output Source Options */
+        post: operations["modules_annotation_output_api_output_source_options"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/projects/{project_id}/output-jobs": {
         parameters: {
             query?: never;
@@ -9583,6 +9600,16 @@ export interface components {
             project_id: number;
             /** Resource Kind */
             resource_kind: string;
+            /**
+             * Schema Error Code
+             * @default
+             */
+            schema_error_code: string;
+            /**
+             * Schema Status
+             * @default NOT_READ
+             */
+            schema_status: string;
             /** Sheet Name */
             sheet_name: string;
             /**
@@ -9710,6 +9737,8 @@ export interface components {
             /** Errors */
             errors: components["schemas"]["OutputErrorOut"][];
             job: components["schemas"]["OutputJobOut"];
+            /** Schema Attempts */
+            schema_attempts?: components["schemas"]["OutputSchemaAttempt"][];
         };
         /** OutputJobOut */
         OutputJobOut: {
@@ -9894,6 +9923,61 @@ export interface components {
             /** Items */
             items: components["schemas"]["OutputProjectOption"][];
         };
+        /** OutputSchemaAttempt */
+        OutputSchemaAttempt: {
+            /** Actual Columns */
+            actual_columns: string[] | null;
+            /** Attempt */
+            attempt: number;
+            /** Error Code */
+            error_code: string;
+            /** Field Mapping */
+            field_mapping: {
+                [key: string]: string;
+            };
+            /** Mapped Columns */
+            mapped_columns: string[] | null;
+            /** Missing Columns */
+            missing_columns: string[] | null;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "READING" | "VALIDATED" | "FAILED";
+        };
+        /** OutputSourceOption */
+        OutputSourceOption: {
+            /** Canonical Url */
+            canonical_url: string;
+            /** Document Id */
+            document_id: string;
+            /** Label */
+            label: string;
+            /**
+             * Resource Kind
+             * @enum {string}
+             */
+            resource_kind: "SHEETS" | "BASE";
+            /** Table Id */
+            table_id: string;
+            /** View Id */
+            view_id: string;
+        };
+        /** OutputSourceOptions */
+        OutputSourceOptions: {
+            /** Options */
+            options: components["schemas"]["OutputSourceOption"][];
+        };
+        /** OutputSourceOptionsInput */
+        OutputSourceOptionsInput: {
+            /** Url */
+            url: string;
+        };
         /** OutputSourceOut */
         OutputSourceOut: {
             /** Can Edit */
@@ -9933,6 +10017,16 @@ export interface components {
             project_name: string;
             /** Resource Kind */
             resource_kind: string;
+            /**
+             * Schema Error Code
+             * @default
+             */
+            schema_error_code: string;
+            /**
+             * Schema Status
+             * @default NOT_READ
+             */
+            schema_status: string;
             /** Sheet Name */
             sheet_name: string;
             /**
@@ -11490,12 +11584,22 @@ export interface components {
         /** ProjectStartupOut */
         ProjectStartupOut: {
             /**
+             * Can Manage Output
+             * @default false
+             */
+            can_manage_output: boolean;
+            /**
              * Can Retry
              * @default false
              */
             can_retry: boolean;
             /** Can Submit */
             can_submit: boolean;
+            /**
+             * Can Submit Management
+             * @default false
+             */
+            can_submit_management: boolean;
             /** First Started At */
             first_started_at: string | null;
             /** Flow Revision */
@@ -11570,6 +11674,8 @@ export interface components {
             id: number;
             /** Kind */
             kind: string;
+            /** Project Code */
+            project_code: string;
             /** Project Id */
             project_id: number;
             /** Project Name */
@@ -13865,14 +13971,31 @@ export interface components {
         /** StartupLinkOut */
         StartupLinkOut: {
             /**
-             * Submitted At
-             * Format: date-time
+             * File Name
+             * @default
              */
-            submitted_at: string;
+            file_name: string;
+            /**
+             * Source Kind
+             * @default
+             */
+            source_kind: string;
+            /**
+             * Source Version
+             * @default 0
+             */
+            source_version: number;
+            /** Submitted At */
+            submitted_at: string | null;
             /** Submitted By Id */
             submitted_by_id: number;
             /** Url */
             url: string;
+            /**
+             * Validated
+             * @default false
+             */
+            validated: boolean;
         };
         /** StatusEntry */
         StatusEntry: {
@@ -21922,6 +22045,7 @@ export interface operations {
             query?: {
                 offset?: number;
                 limit?: number;
+                pending_startup?: boolean;
             };
             header?: never;
             path?: never;
@@ -22918,6 +23042,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OutputMappingPreview"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_output_api_output_source_options: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OutputSourceOptionsInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutputSourceOptions"];
                 };
             };
             /** @description Unauthorized */

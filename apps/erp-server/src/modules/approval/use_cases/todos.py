@@ -444,11 +444,15 @@ def todos(actor, *, tab="PENDING", offset=0, limit=50):
 
 
 def todo_count(actor):
-    from modules.annotation.services import operating_issue_count
+    from modules.annotation.services import operating_issue_count, pending_startup_count
 
     authorization = _read_authorization(actor)
     return {
-        "count": _todo_query(actor, "PENDING", authorization).count() + operating_issue_count(actor)
+        "count": (
+            _todo_query(actor, "PENDING", authorization).count()
+            + operating_issue_count(actor)
+            + pending_startup_count(actor)
+        )
     }
 
 

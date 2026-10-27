@@ -101,6 +101,9 @@ body {
   border-bottom: 1px solid var(--mmos-divider);
 }
 .erp-content {
+  /* Contain column-count-dependent table layers below the shared sticky header.
+     Body-mounted dropdowns, drawers and dialogs retain their overlay layers. */
+  isolation: isolate;
   padding: 24px;
   background: var(--mmos-bg);
   scroll-margin-top: var(--mmos-header-height);

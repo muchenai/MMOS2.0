@@ -14458,6 +14458,16 @@
             "title": "Resource Kind",
             "type": "string"
           },
+          "schema_error_code": {
+            "default": "",
+            "title": "Schema Error Code",
+            "type": "string"
+          },
+          "schema_status": {
+            "default": "NOT_READ",
+            "title": "Schema Status",
+            "type": "string"
+          },
           "sheet_name": {
             "title": "Sheet Name",
             "type": "string"
@@ -14785,6 +14795,13 @@
           },
           "job": {
             "$ref": "#/components/schemas/OutputJobOut"
+          },
+          "schema_attempts": {
+            "items": {
+              "$ref": "#/components/schemas/OutputSchemaAttempt"
+            },
+            "title": "Schema Attempts",
+            "type": "array"
           }
         },
         "required": [
@@ -15269,6 +15286,167 @@
         "title": "OutputProjectOptions",
         "type": "object"
       },
+      "OutputSchemaAttempt": {
+        "properties": {
+          "actual_columns": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Columns"
+          },
+          "attempt": {
+            "title": "Attempt",
+            "type": "integer"
+          },
+          "error_code": {
+            "title": "Error Code",
+            "type": "string"
+          },
+          "field_mapping": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Field Mapping",
+            "type": "object"
+          },
+          "mapped_columns": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mapped Columns"
+          },
+          "missing_columns": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing Columns"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "READING",
+              "VALIDATED",
+              "FAILED"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "attempt",
+          "started_at",
+          "status",
+          "field_mapping",
+          "actual_columns",
+          "mapped_columns",
+          "missing_columns",
+          "error_code"
+        ],
+        "title": "OutputSchemaAttempt",
+        "type": "object"
+      },
+      "OutputSourceOption": {
+        "properties": {
+          "canonical_url": {
+            "title": "Canonical Url",
+            "type": "string"
+          },
+          "document_id": {
+            "title": "Document Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "resource_kind": {
+            "enum": [
+              "SHEETS",
+              "BASE"
+            ],
+            "title": "Resource Kind",
+            "type": "string"
+          },
+          "table_id": {
+            "title": "Table Id",
+            "type": "string"
+          },
+          "view_id": {
+            "title": "View Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "canonical_url",
+          "resource_kind",
+          "document_id",
+          "table_id",
+          "view_id"
+        ],
+        "title": "OutputSourceOption",
+        "type": "object"
+      },
+      "OutputSourceOptions": {
+        "properties": {
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/OutputSourceOption"
+            },
+            "title": "Options",
+            "type": "array"
+          }
+        },
+        "required": [
+          "options"
+        ],
+        "title": "OutputSourceOptions",
+        "type": "object"
+      },
+      "OutputSourceOptionsInput": {
+        "additionalProperties": false,
+        "properties": {
+          "url": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "OutputSourceOptionsInput",
+        "type": "object"
+      },
       "OutputSourceOut": {
         "properties": {
           "can_edit": {
@@ -15353,6 +15531,16 @@
           },
           "resource_kind": {
             "title": "Resource Kind",
+            "type": "string"
+          },
+          "schema_error_code": {
+            "default": "",
+            "title": "Schema Error Code",
+            "type": "string"
+          },
+          "schema_status": {
+            "default": "NOT_READ",
+            "title": "Schema Status",
             "type": "string"
           },
           "sheet_name": {
@@ -19956,6 +20144,11 @@
       },
       "ProjectStartupOut": {
         "properties": {
+          "can_manage_output": {
+            "default": false,
+            "title": "Can Manage Output",
+            "type": "boolean"
+          },
           "can_retry": {
             "default": false,
             "title": "Can Retry",
@@ -19963,6 +20156,11 @@
           },
           "can_submit": {
             "title": "Can Submit",
+            "type": "boolean"
+          },
+          "can_submit_management": {
+            "default": false,
+            "title": "Can Submit Management",
             "type": "boolean"
           },
           "first_started_at": {
@@ -20287,6 +20485,10 @@
             "title": "Kind",
             "type": "string"
           },
+          "project_code": {
+            "title": "Project Code",
+            "type": "string"
+          },
           "project_id": {
             "title": "Project Id",
             "type": "integer"
@@ -20312,6 +20514,7 @@
           "id",
           "project_id",
           "project_name",
+          "project_code",
           "kind",
           "title",
           "status",
@@ -26606,10 +26809,32 @@
       },
       "StartupLinkOut": {
         "properties": {
-          "submitted_at": {
-            "format": "date-time",
-            "title": "Submitted At",
+          "file_name": {
+            "default": "",
+            "title": "File Name",
             "type": "string"
+          },
+          "source_kind": {
+            "default": "",
+            "title": "Source Kind",
+            "type": "string"
+          },
+          "source_version": {
+            "default": 0,
+            "title": "Source Version",
+            "type": "integer"
+          },
+          "submitted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted At"
           },
           "submitted_by_id": {
             "title": "Submitted By Id",
@@ -26618,6 +26843,11 @@
           "url": {
             "title": "Url",
             "type": "string"
+          },
+          "validated": {
+            "default": false,
+            "title": "Validated",
+            "type": "boolean"
           }
         },
         "required": [
@@ -40186,6 +40416,16 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "pending_startup",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Pending Startup",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -41907,6 +42147,104 @@
           }
         ],
         "summary": "Preview Output Config",
+        "tags": [
+          "annotation-projects",
+          "project-output-sources"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/projects/{project_id}/output-config/source-options": {
+      "post": {
+        "operationId": "modules_annotation_output_api_output_source_options",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OutputSourceOptionsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutputSourceOptions"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Output Source Options",
         "tags": [
           "annotation-projects",
           "project-output-sources"
