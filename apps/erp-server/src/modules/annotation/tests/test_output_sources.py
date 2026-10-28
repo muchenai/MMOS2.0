@@ -353,7 +353,7 @@ def test_controlled_file_configuration_tracks_file_version(output_fixture, monke
         domain.integration,
         "inspect_project_output_file",
         lambda *args, **kwargs: SimpleNamespace(
-            headers=("工号", "日期", "姓名"),
+            headers=("工号", "日期", "姓名", "项目名称"),
             missing_columns=("有效产出量",),
             complete=True,
             errors=(),

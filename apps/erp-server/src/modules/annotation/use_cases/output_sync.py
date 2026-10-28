@@ -20,7 +20,7 @@ from ..models import (
 )
 from .output_access import output_fact_project
 from .output_mapping import map_snapshot
-from .output_normalization import error_record_key, json_value, prepare
+from .output_normalization import error_record_key, json_value, prepare, project_name_identity
 from .output_source_validation import validate_output_snapshot
 
 TERMINAL = {"SUCCEEDED", "PARTIAL", "FAILED", "REJECTED", "CANCELED"}
@@ -46,6 +46,9 @@ SAFE_SOURCE_ERRORS = frozenset(
         "worksheet_not_found",
         "worksheet_selection_required",
         "invalid_output_headers",
+        "missing_project_name_column",
+        "project_name_not_found",
+        "project_name_changed",
         "unsupported_source_formula",
         "source_formula_not_expanded",
     }
@@ -237,7 +240,7 @@ def execute_output_sync(job_id):
             return fail(job_id, token, "incomplete_source", expected_version=job.version)
         kind = job.frozen_source["locator"]["kind"]
         snapshot = map_snapshot(snapshot, job.frozen_source.get("field_mapping", {}))
-        validate_output_snapshot(snapshot, kind)
+        validate_output_snapshot(snapshot, kind, project=job.project)
         if not record_schema(
             job,
             token,
@@ -253,10 +256,15 @@ def execute_output_sync(job_id):
             )
         }
         valid, errors = prepare(job.project, snapshot, kind, existing)
+        skipped = len(snapshot.rows) - len(valid) - len(errors)
+        if snapshot.rows and not valid and not errors:
+            raise integration.ProjectTableSourceError("project_name_not_found")
         evidence = {
             "kind": kind,
             "keys": [key for _, _, key, _ in valid],
-            "valid": not errors and snapshot.deletion_verified,
+            # A project filter is not proof that a record disappeared from the
+            # whole sheet. Preserve history instead of deleting filtered rows.
+            "valid": not errors and not skipped and snapshot.deletion_verified,
             "complete": True,
             "scope": snapshot.scope,
         }
@@ -281,6 +289,7 @@ def execute_output_sync(job_id):
                 }
             except integration.ProjectTableSourceError:
                 evidence = {"kind": kind, "valid": False}
+        evidence["project_name"] = project_name_identity(job.project.project_name)
         with transaction.atomic():
             Project.objects.select_for_update().get(pk=job.project_id)
             current = (
@@ -297,6 +306,8 @@ def execute_output_sync(job_id):
             ):
                 return result(current)
             authorize(current)
+            if project_name_identity(current.project.project_name) != evidence["project_name"]:
+                raise integration.ProjectTableSourceError("project_name_changed")
             ProjectOutputError.objects.filter(job=current).delete()
             scoped_errors = []
             for index, row, code in errors:

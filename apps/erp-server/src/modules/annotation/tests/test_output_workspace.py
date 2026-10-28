@@ -80,7 +80,9 @@ def test_mapping_preview_is_not_confirmation_and_save_freezes(output_fixture, mo
     f = output_fixture
     from modules.annotation.use_cases import output_sources
 
-    snapshot = ProjectTableSnapshot(("工号", "日期", "实际产量", "职务"), (), True, "SCHEMA", ())
+    snapshot = ProjectTableSnapshot(
+        ("工号", "日期", "实际产量", "职务", "项目名称"), (), True, "SCHEMA", ()
+    )
     monkeypatch.setattr(
         output_sources.integration, "read_project_table_source", lambda *a, **kw: snapshot
     )
@@ -251,7 +253,7 @@ def test_mapping_uses_frozen_snapshot_filters_unknown_fields_and_old_jobs_work(
     from modules.annotation.use_cases import output_sources
 
     f = sync_fixture
-    headers = ("工号", "日期", "实际产量", "身份证")
+    headers = ("工号", "日期", "实际产量", "身份证", "项目名称")
     snapshot = ProjectTableSnapshot(
         headers,
         (
@@ -262,6 +264,7 @@ def test_mapping_uses_frozen_snapshot_filters_unknown_fields_and_old_jobs_work(
                     "日期": "2026-10-10",
                     "实际产量": "7",
                     "身份证": "SECRET",
+                    "项目名称": f.project.project_name,
                 },
             ),
         ),
@@ -293,6 +296,7 @@ def test_mapping_uses_frozen_snapshot_filters_unknown_fields_and_old_jobs_work(
                     "日期": "2026-10-10",
                     "实际产量": "bad",
                     "身份证": "SECRET",
+                    "项目名称": f.project.project_name,
                 },
             ),
         ),
@@ -309,7 +313,7 @@ def test_mapping_uses_frozen_snapshot_filters_unknown_fields_and_old_jobs_work(
     old.frozen_source.pop("field_mapping")
     old.save()
     snapshot = ProjectTableSnapshot(
-        ("工号", "日期", "产出量"), (f.row(产出量="3"),), True, "SOURCE", ()
+        ("工号", "日期", "产出量", "项目名称"), (f.row(产出量="3"),), True, "SOURCE", ()
     )
     services.execute_output_sync(old.pk)
     old.refresh_from_db()

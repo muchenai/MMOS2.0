@@ -93,6 +93,16 @@ it("distinguishes unmatched staff, unidentified people and duplicate rows", asyn
   expect(screen.getByText("同项目、人员、工作类型和日期存在重复记录，请在源表核对")).toBeVisible();
 });
 
+it("explains why a table belonging to another project imported no rows", async () => {
+  job.mockReset();
+  job.mockResolvedValue({
+    job: { ...outputJobFixture, status: "FAILED", error_code: "project_name_not_found" },
+    errors: [], error_count: 0,
+  });
+  render(<AppProviders><OutputJobDetail jobId={3} navigate={vi.fn()} /></AppProviders>);
+  expect(await screen.findByText("未找到与当前项目名称一致的记录，请核对绑定的表格和项目名称，历史产出已保留")).toBeVisible();
+});
+
 it.each([
   ["unsupported_source_formula", "来源含跨表引用或数组公式，接口无法完整展开，请绑定原始源表并指定 sheet。"],
   ["source_formula_not_expanded", "公式未返回计算结果，已停止同步并保留历史记录，请检查源表。"],

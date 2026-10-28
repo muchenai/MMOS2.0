@@ -168,7 +168,16 @@ def _validate_values(values):
             fail("upstream_invalid")
 
 
-def _sheet_cell(value):
+def _sheet_cell(value, *, allow_selection=True):
+    # Single dropdown selections may be returned as a one-element string list.
+    # Do not concatenate multiple choices into an invented project/person name.
+    if (
+        allow_selection
+        and isinstance(value, list)
+        and len(value) == 1
+        and isinstance(value[0], str)
+    ):
+        return value[0]
     # Sheets returns styled text segments even with UnformattedValue. Preserve
     # raw numbers/dates; ToString would round numbers and hide the date year.
     if (
@@ -204,9 +213,15 @@ def _sheet_range(client, locator, span, render_option):
         fail("upstream_invalid")
     values = value_range.get("values")
     if isinstance(values, list):
+        starts_with_header = bool(re.search(r"![A-Z]+1(?::|$)", span))
         values = [
-            [_sheet_cell(cell) for cell in row] if isinstance(row, (list, tuple)) else row
-            for row in values
+            [
+                _sheet_cell(cell, allow_selection=not (starts_with_header and index == 0))
+                for cell in row
+            ]
+            if isinstance(row, (list, tuple))
+            else row
+            for index, row in enumerate(values)
         ]
     _validate_values(values)
     value_range = {**value_range, "values": values}
