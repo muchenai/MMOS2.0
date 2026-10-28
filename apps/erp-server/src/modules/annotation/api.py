@@ -74,6 +74,7 @@ from .schemas import (
     VoidInput,
 )
 from .settlement_api import router as settlement_router
+from .signing_api import router as signing_router
 from .startup_api import router as startup_router
 from .subproject_api import router as subproject_router
 from .trial_resources_api import router as trial_resources_router
@@ -90,6 +91,7 @@ router.add_router("", acceptance_router)
 router.add_router("", settlement_router)
 router.add_router("", delivery_router)
 router.add_router("", quotation_router)
+router.add_router("", signing_router)
 router.add_router("", quotation_amendment_router)
 router.add_router("", notification_router)
 router.add_router("", output_router)

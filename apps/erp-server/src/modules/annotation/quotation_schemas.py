@@ -18,7 +18,7 @@ QuotationStageFilter = QuotationStage | Literal["ACTIONABLE"]
 class QuotationSigningInput(StrictSchema):
     aidp_project_id: str | None = Field(default=None, max_length=200)
     aidp_subproject_id: str | None = Field(default=None, max_length=200)
-    signing_confirmation_result: Literal["CONFIRMED", "NOT_CONFIRMED"] | None = None
+    signing_confirmation_result: Literal["", "CONFIRMED", "NOT_CONFIRMED"] | None = None
     signing_confirmed_at: AwareDatetime | None = None
     signing_file_id: PositiveId | None = None
 

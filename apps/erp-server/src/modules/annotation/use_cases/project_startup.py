@@ -59,21 +59,6 @@ def _missing(project, links):
         missing.append("MANAGEMENT")
     if not effective_output(project):
         missing.append("OUTPUT")
-    signing_required = (
-        quote.signing_required_at_review
-        if quote and quote.signing_required_at_review is not None
-        else project.customer.requires_quotation_signing
-    )
-    if signing_required and not (
-        quote
-        and quote.signing_confirmation_result == "CONFIRMED"
-        and quote.signing_confirmed_at
-        and quote.signing_file
-        and quote.signing_file.project_id == project.pk
-        and quote.signing_file.purpose == "SIGNING"
-        and quote.signing_file.status == "READY"
-    ):
-        missing.append("SIGNING")
     return missing
 
 
@@ -199,7 +184,7 @@ def evaluate_project_startup(project_id):
                 "project": project,
                 "actor_id": quote.submitted_by_id,
                 "event": "QUOTE_READY",
-                "reason": "报价已完成。请准备项目管理表和产出表链接；适用签单条件另行跟进。",
+                "reason": "报价已完成。请准备项目管理表和产出表链接；签单由PMO独立跟进。",
             },
         )
     links = {row.kind: row for row in ProjectStartupLink.objects.filter(project=project)}
@@ -209,9 +194,7 @@ def evaluate_project_startup(project_id):
         if project.first_started_at is None:
             project.first_started_at = timezone.now()
             project.save(update_fields=["first_started_at"])
-        _transition(
-            actor, project, "OPERATING", "报价、双表与适用签单条件已齐全", {"flow_revision": 7}
-        )
+        _transition(actor, project, "OPERATING", "报价与双表已齐全", {"flow_revision": 7})
         started = True
     if event:
         event.status = "COMPLETE"

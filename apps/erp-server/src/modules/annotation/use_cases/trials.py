@@ -335,6 +335,9 @@ def _transition_project(actor, project, to_status, *, reason, action, ended_at=N
         project.ended_on = timezone.localdate(ended_at)
     project.version += 1
     project.save(update_fields=["status", "ended_on", "version", "updated_at"])
+    from ..services import sync_project_signing_work
+
+    sync_project_signing_work(project)
     ProjectStatusHistory.objects.create(
         project=project,
         from_status=from_status,

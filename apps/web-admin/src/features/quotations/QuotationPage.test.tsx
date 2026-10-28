@@ -1,5 +1,4 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { fillDateInput } from "../../test/dateInput";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
 import { useState } from "react";
@@ -25,28 +24,23 @@ beforeEach(() => {
   patch.mockResolvedValue(ok(quote));
 });
 const mount = (path = "/quotations") => render(<AppProviders><QuotationPage path={path} navigate={vi.fn()} /></AppProviders>);
-it("revision7 requires signing evidence together with the quotation", async () => {
+it("allows quotation submission when project signing remains pending", async () => {
   current = { ...current, flow_revision: 7, requires_signing_confirmation: true, capabilities: { ...caps, can_submit_directly: true } };
   mount("/quotations/12/edit");
-  expect(await screen.findByText("请一并填写报价与签单信息，资料齐全后才能提交")).toBeVisible();
-  expect(screen.getByLabelText("确认结果")).toBeInTheDocument();
-  expect(screen.getByLabelText("确认时间（北京时间）")).toBeInTheDocument();
-  expect(screen.queryByText(/手动开始执行/)).not.toBeInTheDocument();
+  await screen.findByLabelText("单价");
+  await fillPrice();
+  fireEvent.click(screen.getByRole("button", { name: "提交项目报价" }));
+  await waitFor(() => expect(post).toHaveBeenCalled());
+  expect(post.mock.calls[0][1].body).toMatchObject({ submit: true, unit_price: "1.123456" });
+  expect(post.mock.calls[0][1].body).not.toHaveProperty("signing_file_id");
+  expect(screen.queryByLabelText("确认时间（北京时间）")).not.toBeInTheDocument();
 });
-it("revision7 exposes separate signing completion only with its capability", async () => {
+it("does not offer obsolete quote signing writes even with the old capability", async () => {
   const signedLater = { ...quote, flow_revision: 7, status: "SUCCEEDED", stage: "SUCCEEDED" as const, requires_signing_confirmation: true, capabilities: { ...caps, can_create: false, can_confirm_signing: true } };
   current = { ...current, flow_revision: 7, latest_quote: signedLater, capabilities: signedLater.capabilities };
   mount("/quotations/12");
-  expect(await screen.findByRole("button", { name: "保存签单确认" })).toBeVisible();
-  expect(screen.queryByRole("button", { name: "通过报价" })).not.toBeInTheDocument();
-  post.mockImplementation(async (path: string) => path === "/api/v1/integrations/files" ? ok({ file_id: 73, original_name: "签单.pdf", purpose: "SIGNING", size: 100, content_type: "application/pdf" }) : ok({ ...signedLater, signing_confirmation_result: "CONFIRMED" }));
-  fireEvent.mouseDown(screen.getByLabelText("确认结果"));
-  fireEvent.click(await screen.findByText("已确认"));
-  await fillDateInput(screen.getByLabelText("确认时间（北京时间）"), "2026-10-23 10:30");
-  fireEvent.change(screen.getByLabelText("上传受控文件"), { target: { files: [new File(["pdf"], "签单.pdf")] } });
-  await screen.findByRole("link", { name: "签单.pdf" });
-  fireEvent.click(screen.getByRole("button", { name: "保存签单确认" }));
-  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/annotation-projects/quotations/{quote_id}/signing", expect.objectContaining({ params: { path: { quote_id: 21 } }, body: expect.objectContaining({ version: 2, signing_confirmation_result: "CONFIRMED", signing_confirmed_at: "2026-10-23T10:30:00+08:00", signing_file_id: 73, idempotency_key: expect.any(String) }) })));
+  await screen.findByText("保留计划");
+  expect(screen.queryByRole("button", { name: "保存签单确认" })).not.toBeInTheDocument();
 });
 it("explains mandatory review using the server policy while independent bypass is unavailable", async () => {
   current = { ...context, capabilities: { ...caps, submission_policy: { kind: "ORDINARY_QUOTATION", mode: "REQUIRED", policy_version_id: 7, direct: false, blocked_reason: "" } } };
@@ -154,39 +148,21 @@ it("validates and submits from the standalone quotation form", async () => {
   expect(post).toHaveBeenCalledWith("/api/v1/annotation-projects/quotations", expect.objectContaining({ body: expect.objectContaining({ project_id: 12, submit: true, unit_price: "1.123456" }) }));
 });
 
-it("requires signing before a direct submission while still allowing incomplete drafts", async () => {
-  current = { ...context, requires_signing_confirmation: true, capabilities: { ...caps, can_submit_directly: true } };
-  mount("/quotations/12/edit");
-  await screen.findByLabelText("单价");
-  await fillPrice();
-  fireEvent.click(screen.getByRole("button", { name: "提交项目报价" }));
-  await waitFor(() => expect(screen.getByText("请上传签单凭证")).toBeVisible());
-  expect(post).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
-  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/annotation-projects/quotations", expect.objectContaining({ body: expect.objectContaining({ submit: false }) })));
-});
-
-it.each([{ draft: false, revision: 1 }, { draft: true, revision: 1 }, { draft: false, revision: 7 }, { draft: true, revision: 7 }])("submits signing evidence (draft=$draft, revision=$revision)", async ({ draft, revision }) => {
+it.each([{ draft: false, revision: 1 }, { draft: true, revision: 1 }, { draft: false, revision: 7 }, { draft: true, revision: 7 }])("submits quotation without writing signing data (draft=$draft, revision=$revision)", async ({ draft, revision }) => {
   current = { ...context, flow_revision: revision, requires_signing_confirmation: true, capabilities: { ...caps, can_submit_directly: true },
-    latest_quote: draft ? { ...quote, status: "DRAFT", version: 3 } : null };
+    latest_quote: draft ? { ...quote, status: "DRAFT", version: 3, signing_file_id: 73, aidp_project_id: "historical" } : null };
   patch.mockResolvedValue(ok({ ...quote, status: "DRAFT", version: 4 }));
-  post.mockImplementation(async (path: string) => path === "/api/v1/integrations/files"
-    ? ok({ file_id: 73, original_name: "签单.pdf", purpose: "SIGNING", size: 100, content_type: "application/pdf" })
-    : ok({ ...quote, status: "SUCCEEDED" }));
+  post.mockResolvedValue(ok({ ...quote, status: "SUCCEEDED" }));
   const navigate = vi.fn();
   render(<AppProviders><QuotationPage path="/quotations/12/edit" navigate={navigate} /></AppProviders>);
   await screen.findByLabelText("单价");
   await fillPrice();
-  fireEvent.mouseDown(await screen.findByLabelText("确认结果"));
-  fireEvent.click(await screen.findByText("已确认", { selector: ".ant-select-item-option-content" }));
-  await fillDateInput(screen.getByLabelText("确认时间（北京时间）"), "2026-10-14 10:30");
-  const signing = screen.getByRole("group", { name: "签单状态" });
-  fireEvent.change(within(signing).getByLabelText("上传受控文件"), { target: { files: [new File(["pdf"], "签单.pdf")] } });
-  await screen.findByRole("link", { name: "签单.pdf" });
   fireEvent.click(screen.getByRole("button", { name: "提交项目报价" }));
   await waitFor(() => expect(navigate).toHaveBeenCalledWith("/projects/12", { replace: true }));
-  expect(post).toHaveBeenLastCalledWith(draft ? "/api/v1/annotation-projects/quotations/{quote_id}/submit" : "/api/v1/annotation-projects/quotations",
-    expect.objectContaining({ body: expect.objectContaining({ signing_confirmation_result: "CONFIRMED", signing_confirmed_at: "2026-10-14T10:30:00+08:00", signing_file_id: 73 }) }));
+  for (const [, options] of [...post.mock.calls, ...patch.mock.calls]) {
+    for (const field of ["aidp_project_id", "aidp_subproject_id", "signing_confirmation_result", "signing_confirmed_at", "signing_file_id"])
+      expect(options.body).not.toHaveProperty(field);
+  }
 });
 
 it("redirects a stale editing link to project detail after quotation success", async () => {
@@ -376,49 +352,13 @@ it("reviews only with permission and requires a return reason", async () => {
   await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/review"), expect.objectContaining({ body: { version: 2, decision: "RETURN", reason: "补充计划" } })));
 });
 
-it("blocks signing approval without required fields but allows returning without signing", async () => {
+it("approves a quotation requiring project signing without collecting or changing signing evidence", async () => {
   const pending = { ...quote, requires_signing_confirmation: true, capabilities: { ...quote.capabilities, can_review: true } };
   current = { ...context, latest_quote: pending, capabilities: pending.capabilities };
   await open();
   fireEvent.click(await screen.findByRole("button", { name: "通过报价" }));
-  expect(await screen.findByText("请选择确认结果")).toBeInTheDocument();
-  expect(screen.getByText("请填写确认时间")).toBeInTheDocument();
-  expect(screen.getByText("请上传签单凭证")).toBeInTheDocument();
-  expect(post).not.toHaveBeenCalled();
-  fireEvent.change(screen.getByLabelText("处理原因"), { target: { value: "补充材料" } });
-  fireEvent.click(screen.getByRole("button", { name: "退回报价" }));
-  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/review"), expect.objectContaining({ body: { version: 2, decision: "RETURN", reason: "补充材料" } })));
-});
-
-it("uploads a genuine signing file and submits confirmed Beijing time without optional AIDP IDs", async () => {
-  const pending = { ...quote, requires_signing_confirmation: true, capabilities: { ...quote.capabilities, can_review: true } };
-  current = { ...context, latest_quote: pending, capabilities: pending.capabilities };
-  post.mockImplementation(async (path: string) => path === "/api/v1/integrations/files" ? ok({ file_id: 73, original_name: "签单.pdf", purpose: "SIGNING", size: 100, content_type: "application/pdf" }) : ok({ ...pending, status: "SUCCEEDED" }));
-  await open();
-  fireEvent.mouseDown(await screen.findByLabelText("确认结果"));
-  fireEvent.click(await screen.findByText("已确认"));
-  fillDateInput(screen.getByLabelText("确认时间（北京时间）"), "2026-10-14 10:30");
-  fireEvent.change(screen.getByLabelText("上传受控文件"), { target: { files: [new File(["pdf"], "签单.pdf")] } });
-  expect(await screen.findByRole("link", { name: "签单.pdf" })).toHaveAttribute("href", "/api/v1/integrations/files/73/download");
-  fireEvent.click(screen.getByRole("button", { name: "通过报价" }));
-  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/review"), expect.objectContaining({ body: {
-    version: 2, decision: "APPROVE", reason: "", aidp_project_id: "", aidp_subproject_id: "",
-    signing_confirmation_result: "CONFIRMED", signing_confirmed_at: "2026-10-14T10:30:00+08:00", signing_file_id: 73,
-  } })));
-});
-
-it("disables approval while signing upload is pending and preserves failures", async () => {
-  const pending = { ...quote, requires_signing_confirmation: true, capabilities: { ...quote.capabilities, can_review: true } };
-  current = { ...context, latest_quote: pending, capabilities: pending.capabilities };
-  let rejectUpload!: (error: Error) => void;
-  post.mockImplementation(() => new Promise((_, reject) => { rejectUpload = reject; }));
-  await open();
-  fireEvent.change(await screen.findByLabelText("AIDP项目ID"), { target: { value: "AIDP-7" } });
-  fireEvent.change(screen.getByLabelText("上传受控文件"), { target: { files: [new File(["pdf"], "签单.pdf")] } });
-  expect(screen.getByRole("button", { name: "通过报价" })).toBeDisabled();
-  await act(async () => rejectUpload(new Error("凭证上传失败")));
-  expect(await screen.findByText("凭证上传失败")).toBeInTheDocument();
-  expect(screen.getByLabelText("AIDP项目ID")).toHaveValue("AIDP-7");
+  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/review"), expect.objectContaining({ body: { version: 2, decision: "APPROVE", reason: "" } })));
+  expect(screen.queryByLabelText("确认时间（北京时间）")).not.toBeInTheDocument();
 });
 
 it("shows immutable signing review details with preview and download links", () => {

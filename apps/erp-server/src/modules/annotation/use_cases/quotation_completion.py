@@ -1,8 +1,6 @@
-"""Shared signing requirements and project transitions for successful quotations."""
+"""Quotation transitions; signing is maintained independently on the project."""
 
 from ninja.errors import HttpError
-
-from modules.integration.services import validate_file_reference
 
 SIGNING_FIELDS = (
     "aidp_project_id",
@@ -14,43 +12,14 @@ SIGNING_FIELDS = (
 
 
 def validate_draft_signing(actor, project, payload):
-    if payload.get("signing_file_id"):
-        validate_file_reference(
-            actor, payload["signing_file_id"], project_id=project.pk, purpose="SIGNING"
-        )
+    if any(payload.get(field) not in (None, "") for field in SIGNING_FIELDS):
+        raise HttpError(422, "签单资料请由PMO在项目详情的客户标识与签单中维护")
 
 
 def apply_signing(actor, project, quote, payload):
-    quote.signing_required_at_review = project.customer.requires_quotation_signing
-    fields = ["signing_required_at_review"]
-    if not quote.signing_required_at_review:
-        return fields
-    payload = {
-        key: value if value is not None else getattr(quote, key)
-        for key, value in {key: payload.get(key) for key in SIGNING_FIELDS}.items()
-    }
-    if (
-        payload.get("signing_confirmation_result") != "CONFIRMED"
-        or payload.get("signing_confirmed_at") is None
-        or payload.get("signing_file_id") is None
-    ):
-        raise HttpError(422, "该客户提交报价前须已确认签单、填写确认时间并上传签单凭证")
-    validate_file_reference(
-        actor, payload["signing_file_id"], project_id=project.pk, purpose="SIGNING"
-    )
-    fields += [
-        "aidp_project_id",
-        "aidp_subproject_id",
-        "signing_confirmation_result",
-        "signing_confirmed_at",
-        "signing_file_id",
-    ]
-    for field in fields[1:]:
-        value = payload.get(field)
-        if field in {"aidp_project_id", "aidp_subproject_id"}:
-            value = value or ""
-        setattr(quote, field, value.strip() if isinstance(value, str) else value)
-    return fields
+    validate_draft_signing(actor, project, payload)
+    # Existing quotation signing snapshots remain immutable historical evidence.
+    return []
 
 
 def establish_quoted_project(actor, project, quote, reason):

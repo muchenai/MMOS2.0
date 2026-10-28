@@ -38,7 +38,9 @@ def test_pending_startup_work_and_badge_follow_saved_evidence():
     submit(user, project, "OUTPUT")
     assert todo_count(user)["count"] == 0
     project.refresh_from_db()
-    assert project.status == "WAITING_START"
+    assert project.status == "OPERATING"
+    assert services.signing_todo_count(manager) == 1
+    assert services.project_signing(manager, project.pk)["state"] == "PENDING"
 
 
 def test_closed_project_does_not_leave_actionable_startup_tasks():

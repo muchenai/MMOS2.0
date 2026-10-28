@@ -1,15 +1,15 @@
-"""Read-only, permission-filtered signing projection from one approved quote."""
+"""Permission-filtered project signing projection, independent of quotation state."""
 
-from ..models import ProjectQuote
+from ..models import ProjectQuote, ProjectSigning
+from .project_signing_management import can_manage_project_signing, signing_scope_owners
 
 
-def project_signing_summaries(actor, page, *, authorization):
+def project_quotation_summaries(actor, page, *, authorization):
     result = {project.pk: None for project in page}
-    allowed = [
-        project
+    quote_projects = [
+        project.pk
         for project in page
-        if actor.is_active
-        and not project.is_legacy
+        if not project.is_legacy
         and authorization.has_permission(
             actor, "annotation.view_project", owner_person_id=project.pm_id
         )
@@ -17,53 +17,77 @@ def project_signing_summaries(actor, page, *, authorization):
             actor, "annotation.view_quotation", owner_person_id=project.pm_id
         )
     ]
-    if not allowed:
-        return result
-    quotes = ProjectQuote.objects.filter(project_id__in=[p.pk for p in allowed], is_legacy=False)
-    # PostgreSQL DISTINCT ON: at most one row per project, independent of round count.
     latest = {
         quote.project_id: quote
-        for quote in quotes.order_by("project_id", "-round", "-pk").distinct("project_id")
-    }
-    approved = {
-        quote.project_id: quote
-        for quote in quotes.filter(status="SUCCEEDED")
-        .select_related("signing_file")
+        for quote in ProjectQuote.objects.filter(project_id__in=quote_projects, is_legacy=False)
         .order_by("project_id", "-round", "-pk")
         .distinct("project_id")
     }
-    for project in allowed:
-        quote, current = approved.get(project.pk), latest.get(project.pk)
-        state = "PENDING" if project.customer.requires_quotation_signing else "NOT_REQUIRED"
-        if quote:
-            state = "HISTORICAL"
-            if project.flow_revision >= 7 and quote.signing_required_at_review is True:
-                state = "PENDING"
-            if quote.signing_required_at_review is False:
-                state = "NOT_REQUIRED"
-            elif (
-                quote.signing_required_at_review is True
-                and quote.signing_confirmation_result == "CONFIRMED"
-                and quote.signing_confirmed_at
-                and quote.signing_file
-                and quote.signing_file.project_id == project.pk
-                and quote.signing_file.purpose == "SIGNING"
-                and quote.signing_file.status == "READY"
-            ):
-                state = "CONFIRMED"
-        confirmed = state == "CONFIRMED"
-        result[project.pk] = {
-            "state": state,
-            "quote_id": quote.pk if quote else None,
-            "quote_round": quote.round if quote else None,
+    approved = {
+        quote.project_id: quote
+        for quote in ProjectQuote.objects.filter(
+            project_id__in=quote_projects, is_legacy=False, status="SUCCEEDED"
+        )
+        .order_by("project_id", "-round", "-pk")
+        .distinct("project_id")
+    }
+    for project_id in quote_projects:
+        source, current = approved.get(project_id), latest.get(project_id)
+        result[project_id] = {
+            "quote_id": source.pk if source else None,
+            "quote_round": source.round if source else None,
             "latest_quote_status": current.status if current else None,
-            "has_newer_quote": bool(quote and current and current.round > quote.round),
-            "aidp_project_id": quote.aidp_project_id if confirmed else "",
-            "aidp_subproject_id": quote.aidp_subproject_id if confirmed else "",
-            "signing_confirmation_result": quote.signing_confirmation_result if confirmed else "",
-            "signing_confirmed_at": quote.signing_confirmed_at if confirmed else None,
-            "signing_file_id": quote.signing_file_id if confirmed else None,
-            "signing_file_name": quote.signing_file.original_name if confirmed else "",
-            "signing_file_content_type": quote.signing_file.content_type if confirmed else "",
+            "has_newer_quote": bool(source and current and current.round > source.round),
+        }
+    return result
+
+
+def project_signing_summaries(actor, page, *, authorization, quotation_summaries=None):
+    result = {project.pk: None for project in page}
+    owners = signing_scope_owners(actor, authorization=authorization)
+    allowed = [
+        project
+        for project in page
+        if not project.is_legacy
+        and ("self" if authorization.person_id == project.pm_id else "other") in owners
+    ]
+    if not allowed:
+        return result
+    rows = {
+        row.project_id: row
+        for row in ProjectSigning.objects.filter(
+            project_id__in=[project.pk for project in allowed]
+        ).select_related("signing_file")
+    }
+    if quotation_summaries is None:
+        quotation_summaries = project_quotation_summaries(actor, page, authorization=authorization)
+    for project in allowed:
+        row = rows.get(project.pk)
+        required = row.required if row else project.customer.requires_quotation_signing
+        state = row.state if row else "PENDING" if required else "NOT_REQUIRED"
+        quotation = quotation_summaries[project.pk]
+        file = row.signing_file if row else None
+        result[project.pk] = {
+            "required": required,
+            "state": state,
+            "version": row.version if row else 1,
+            "can_manage": can_manage_project_signing(actor, project, authorization=authorization),
+            "can_view_quotation": quotation is not None,
+            **(
+                quotation
+                or {
+                    "quote_id": None,
+                    "quote_round": None,
+                    "latest_quote_status": None,
+                    "has_newer_quote": False,
+                }
+            ),
+            "aidp_project_id": row.aidp_project_id if row else "",
+            "aidp_subproject_id": row.aidp_subproject_id if row else "",
+            "signing_confirmation_result": "CONFIRMED" if state == "CONFIRMED" else "",
+            "signing_confirmed_at": row.signing_confirmed_at if row else None,
+            "signing_file_id": row.signing_file_id if row else None,
+            "signing_file_name": file.original_name if file else "",
+            "signing_file_content_type": file.content_type if file else "",
         }
     return result

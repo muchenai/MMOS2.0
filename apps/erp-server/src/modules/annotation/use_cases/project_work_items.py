@@ -173,6 +173,7 @@ def project_work_items(actor, *, offset=0, limit=20, pending_startup=False):
     rows = (
         ProjectWorkItem.objects.filter(project__in=projects)
         .filter(allowed)
+        .exclude(kind="PROJECT_SIGNING")
         .select_related("project")
         .annotate(
             handoff_error=Subquery(

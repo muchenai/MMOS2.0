@@ -541,6 +541,9 @@ def _create(actor, row, customer, at, *, direct=False):
             commercial_workflow_version=2,
             **{role + "_id": snapshot.get(role + "_id") for role in ("deputy_pm", "mentor_pm")},
         )
+    from ..services import ensure_project_signing
+
+    ensure_project_signing(project)
     write_assignments(
         project,
         {f"{role}_ids": role_ids(snapshot, role) for role in MULTI_ROLES},
@@ -561,26 +564,22 @@ def _create(actor, row, customer, at, *, direct=False):
         ),
     )
     quote = None
-    signing_pending = row.flow_revision >= 7 and customer.requires_quotation_signing
     if quote_data is not None:
         quote = ProjectQuote.objects.create(
             project=project,
             source="SUBPROJECT",
             source_application=row,
-            status="DRAFT" if signing_pending else "SUCCEEDED",
+            status="SUCCEEDED",
             round=1,
             pricing_method=quote_data["pricing_method"],
             unit_price=quote_data["unit_price"],
             currency="CNY",
             project_plan=snapshot.get("execution_plan") or "",
-            submitted_at=None if signing_pending else at,
-            submitted_by_id=None if signing_pending else row.actor_id,
+            submitted_at=at,
+            submitted_by_id=row.actor_id,
             created_by_id=row.actor_id,
             updated_by=actor,
             is_legacy=False,
-            signing_required_at_review=customer.requires_quotation_signing
-            if row.flow_revision >= 7
-            else None,
             details={
                 "quotation_policy": policy_evidence,
                 "source": {
@@ -609,11 +608,7 @@ def _create(actor, row, customer, at, *, direct=False):
         ProjectQuoteEvent.objects.create(
             quote=quote,
             actor=actor,
-            action="CREATE"
-            if signing_pending
-            else "SUBPROJECT_DIRECT"
-            if direct
-            else "SUBPROJECT_APPROVED",
+            action="SUBPROJECT_DIRECT" if direct else "SUBPROJECT_APPROVED",
             after={
                 "source_application_id": row.pk,
                 "status": quote.status,
@@ -623,7 +618,7 @@ def _create(actor, row, customer, at, *, direct=False):
                 "quotation_policy": policy_evidence,
             },
         )
-        if row.flow_revision >= 7 and not signing_pending:
+        if row.flow_revision >= 7:
             from .project_startup import mark_project_waiting_start
 
             mark_project_waiting_start(actor, project, quote, "子项目初始报价已确认")

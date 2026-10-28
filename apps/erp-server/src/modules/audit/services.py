@@ -627,3 +627,19 @@ BUSINESS_ACTIONS.update({"project.historical_imported", "historical_project_impo
 
 BUSINESS_FIELDS["position_cost_import"] = {"created_count", "unchanged_count", "digest"}
 BUSINESS_ACTIONS.add("position_cost_import.applied")
+
+BUSINESS_FIELDS["project_signing"] = {
+    "required",
+    "state",
+    "version",
+    "aidp_project_id",
+    "aidp_subproject_id",
+    "signing_confirmed_at",
+    "signing_file_id",
+    "signing_file_name",
+    "signing_file_content_type",
+    "remarks",
+}
+BUSINESS_ACTIONS.add("project_signing.saved")
+BUSINESS_ACTIONS.add("project.signing_reconciled")
+BUSINESS_FIELDS["project"].add("state")

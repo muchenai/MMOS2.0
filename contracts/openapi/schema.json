@@ -8265,6 +8265,11 @@
             "title": "Can Edit Projects",
             "type": "boolean"
           },
+          "can_manage_project_signing": {
+            "default": false,
+            "title": "Can Manage Project Signing",
+            "type": "boolean"
+          },
           "can_manage_settlement": {
             "default": false,
             "title": "Can Manage Settlement",
@@ -20601,6 +20606,16 @@
             "title": "Qa Lead People",
             "type": "array"
           },
+          "quotation_summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectQuotationSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "receipt_status": {
             "default": "HIDDEN",
             "title": "Receipt Status",
@@ -21075,6 +21090,55 @@
         "title": "ProjectPersonnelOut",
         "type": "object"
       },
+      "ProjectQuotationSummary": {
+        "properties": {
+          "has_newer_quote": {
+            "title": "Has Newer Quote",
+            "type": "boolean"
+          },
+          "latest_quote_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Quote Status"
+          },
+          "quote_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote Id"
+          },
+          "quote_round": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote Round"
+          }
+        },
+        "required": [
+          "quote_id",
+          "quote_round",
+          "latest_quote_status",
+          "has_newer_quote"
+        ],
+        "title": "ProjectQuotationSummary",
+        "type": "object"
+      },
       "ProjectRolePerson": {
         "properties": {
           "employee_no": {
@@ -21276,6 +21340,267 @@
         "title": "ProjectSettlementSummary",
         "type": "object"
       },
+      "ProjectSigningHistoryOut": {
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "actor_name": {
+            "title": "Actor Name",
+            "type": "string"
+          },
+          "after": {
+            "$ref": "#/components/schemas/ProjectSigningSnapshot"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectSigningSnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "recorded_at": {
+            "format": "date-time",
+            "title": "Recorded At",
+            "type": "string"
+          },
+          "source_quote_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Quote Id"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "action",
+          "actor_name",
+          "recorded_at",
+          "reason",
+          "source_quote_id",
+          "before",
+          "after"
+        ],
+        "title": "ProjectSigningHistoryOut",
+        "type": "object"
+      },
+      "ProjectSigningOut": {
+        "properties": {
+          "aidp_project_id": {
+            "default": "",
+            "title": "Aidp Project Id",
+            "type": "string"
+          },
+          "aidp_subproject_id": {
+            "default": "",
+            "title": "Aidp Subproject Id",
+            "type": "string"
+          },
+          "can_manage": {
+            "title": "Can Manage",
+            "type": "boolean"
+          },
+          "can_view_quotation": {
+            "title": "Can View Quotation",
+            "type": "boolean"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectSigningHistoryOut"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "remarks": {
+            "default": "",
+            "title": "Remarks",
+            "type": "string"
+          },
+          "required": {
+            "title": "Required",
+            "type": "boolean"
+          },
+          "signing_confirmed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing Confirmed At"
+          },
+          "signing_file_content_type": {
+            "default": "",
+            "title": "Signing File Content Type",
+            "type": "string"
+          },
+          "signing_file_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing File Id"
+          },
+          "signing_file_name": {
+            "default": "",
+            "title": "Signing File Name",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "CONFIRMED",
+              "PENDING",
+              "NOT_REQUIRED",
+              "HISTORICAL"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "updated_by_name": {
+            "title": "Updated By Name",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "required",
+          "state",
+          "version",
+          "project_id",
+          "updated_by_name",
+          "updated_at",
+          "can_manage",
+          "can_view_quotation",
+          "history"
+        ],
+        "title": "ProjectSigningOut",
+        "type": "object"
+      },
+      "ProjectSigningSnapshot": {
+        "properties": {
+          "aidp_project_id": {
+            "default": "",
+            "title": "Aidp Project Id",
+            "type": "string"
+          },
+          "aidp_subproject_id": {
+            "default": "",
+            "title": "Aidp Subproject Id",
+            "type": "string"
+          },
+          "remarks": {
+            "default": "",
+            "title": "Remarks",
+            "type": "string"
+          },
+          "required": {
+            "title": "Required",
+            "type": "boolean"
+          },
+          "signing_confirmed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing Confirmed At"
+          },
+          "signing_file_content_type": {
+            "default": "",
+            "title": "Signing File Content Type",
+            "type": "string"
+          },
+          "signing_file_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing File Id"
+          },
+          "signing_file_name": {
+            "default": "",
+            "title": "Signing File Name",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "CONFIRMED",
+              "PENDING",
+              "NOT_REQUIRED",
+              "HISTORICAL"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "required",
+          "state",
+          "version"
+        ],
+        "title": "ProjectSigningSnapshot",
+        "type": "object"
+      },
       "ProjectSigningSummary": {
         "properties": {
           "aidp_project_id": {
@@ -21285,6 +21610,16 @@
           "aidp_subproject_id": {
             "title": "Aidp Subproject Id",
             "type": "string"
+          },
+          "can_manage": {
+            "default": false,
+            "title": "Can Manage",
+            "type": "boolean"
+          },
+          "can_view_quotation": {
+            "default": false,
+            "title": "Can View Quotation",
+            "type": "boolean"
           },
           "has_newer_quote": {
             "title": "Has Newer Quote",
@@ -21322,6 +21657,11 @@
               }
             ],
             "title": "Quote Round"
+          },
+          "required": {
+            "default": false,
+            "title": "Required",
+            "type": "boolean"
           },
           "signing_confirmation_result": {
             "title": "Signing Confirmation Result",
@@ -21367,6 +21707,11 @@
             ],
             "title": "State",
             "type": "string"
+          },
+          "version": {
+            "default": 1,
+            "title": "Version",
+            "type": "integer"
           }
         },
         "required": [
@@ -21384,6 +21729,144 @@
           "signing_file_content_type"
         ],
         "title": "ProjectSigningSummary",
+        "type": "object"
+      },
+      "ProjectSigningTodoOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "customer_name": {
+            "title": "Customer Name",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "pm_name": {
+            "title": "Pm Name",
+            "type": "string"
+          },
+          "project_code": {
+            "title": "Project Code",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "OPEN",
+              "DONE",
+              "CANCELLED"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "target_url": {
+            "title": "Target Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "project_code",
+          "project_name",
+          "customer_name",
+          "pm_name",
+          "created_at",
+          "status",
+          "target_url"
+        ],
+        "title": "ProjectSigningTodoOut",
+        "type": "object"
+      },
+      "ProjectSigningTodoPage": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectSigningTodoOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "items"
+        ],
+        "title": "ProjectSigningTodoPage",
+        "type": "object"
+      },
+      "ProjectSigningUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "aidp_project_id": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Aidp Project Id",
+            "type": "string"
+          },
+          "aidp_subproject_id": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Aidp Subproject Id",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Reason",
+            "type": "string"
+          },
+          "remarks": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Remarks",
+            "type": "string"
+          },
+          "signing_confirmed_at": {
+            "format": "date-time",
+            "title": "Signing Confirmed At",
+            "type": "string"
+          },
+          "signing_file_id": {
+            "exclusiveMinimum": 0,
+            "title": "Signing File Id",
+            "type": "integer"
+          },
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "idempotency_key",
+          "signing_confirmed_at",
+          "signing_file_id"
+        ],
+        "title": "ProjectSigningUpdate",
         "type": "object"
       },
       "ProjectStageHistory": {
@@ -23148,6 +23631,7 @@
             "anyOf": [
               {
                 "enum": [
+                  "",
                   "CONFIRMED",
                   "NOT_CONFIRMED"
                 ],
@@ -24338,6 +24822,7 @@
             "anyOf": [
               {
                 "enum": [
+                  "",
                   "CONFIRMED",
                   "NOT_CONFIRMED"
                 ],
@@ -24423,6 +24908,7 @@
             "anyOf": [
               {
                 "enum": [
+                  "",
                   "CONFIRMED",
                   "NOT_CONFIRMED"
                 ],
@@ -24664,6 +25150,7 @@
             "anyOf": [
               {
                 "enum": [
+                  "",
                   "CONFIRMED",
                   "NOT_CONFIRMED"
                 ],
@@ -25028,6 +25515,7 @@
             "anyOf": [
               {
                 "enum": [
+                  "",
                   "CONFIRMED",
                   "NOT_CONFIRMED"
                 ],
@@ -30005,6 +30493,7 @@
             "anyOf": [
               {
                 "enum": [
+                  "",
                   "CONFIRMED",
                   "NOT_CONFIRMED"
                 ],
@@ -42082,6 +42571,122 @@
         ]
       }
     },
+    "/api/v1/annotation-projects/project-signing-todos": {
+      "get": {
+        "operationId": "modules_annotation_signing_api_project_signing_todos",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "default": "OPEN",
+              "enum": [
+                "OPEN",
+                "DONE",
+                "CANCELLED"
+              ],
+              "title": "Status",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectSigningTodoPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Project Signing Todos",
+        "tags": [
+          "annotation-projects"
+        ]
+      }
+    },
     "/api/v1/annotation-projects/project-work-items": {
       "get": {
         "operationId": "modules_annotation_startup_api_work_items",
@@ -46277,6 +46882,190 @@
         "tags": [
           "annotation-projects",
           "project-delivery"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/projects/{project_id}/signing": {
+      "get": {
+        "operationId": "modules_annotation_signing_api_project_signing",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectSigningOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Project Signing",
+        "tags": [
+          "annotation-projects"
+        ]
+      },
+      "put": {
+        "operationId": "modules_annotation_signing_api_project_signing_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectSigningUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectSigningOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Project Signing Update",
+        "tags": [
+          "annotation-projects"
         ]
       }
     },
