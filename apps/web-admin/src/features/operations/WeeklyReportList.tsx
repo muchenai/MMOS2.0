@@ -51,10 +51,10 @@ function ReportLists(props: ListProps & { scope: string }) {
   const count = mode === 'ALL' ? submittedCount === undefined || previewCount === undefined ? undefined : submittedCount + previewCount : mode === 'UNSUBMITTED' ? previewCount : submittedCount;
   const { onCountChanged } = props;
   useEffect(() => { onCountChanged?.(count); }, [onCountChanged, count]);
-  return <><Segmented<Mode> aria-label="周报状态" value={mode} onChange={setMode} options={[{ value: 'ALL', label: '全部' }, { value: 'CONFIRMED', label: '已提交' }, { value: 'UNSUBMITTED', label: '未提交' }, { value: 'FAILED', label: '数据或计算异常' }]} />
-    {mode !== 'UNSUBMITTED' && <div style={{ marginTop: 16 }}><h3>已提交周报</h3><ReportList key={mode} {...props} mode={mode} onCountChanged={setSubmittedCount} /></div>}
-    {(mode === 'ALL' || mode === 'UNSUBMITTED') && <div style={{ marginTop: 24 }}><UnsubmittedList {...props} mode={mode} onCountChanged={setPreviewCount} /></div>}
-  </>;
+  return <div className="weekly-report-groups"><div className="weekly-list-controls"><Segmented<Mode> aria-label="周报状态" value={mode} onChange={setMode} options={[{ value: 'ALL', label: '全部' }, { value: 'CONFIRMED', label: '已提交' }, { value: 'UNSUBMITTED', label: '未提交' }, { value: 'FAILED', label: '数据或计算异常' }]} /></div>
+    {mode !== 'UNSUBMITTED' && <div className="weekly-report-group"><ReportList key={mode} {...props} mode={mode} onCountChanged={setSubmittedCount} /></div>}
+    {(mode === 'ALL' || mode === 'UNSUBMITTED') && <div className="weekly-report-group"><UnsubmittedList {...props} mode={mode} onCountChanged={setPreviewCount} /></div>}
+  </div>;
 }
 
 function ReportList({ navigate, projectId, pmId, start, end, scope, mode, onCountChanged }: ListProps & { scope: string; mode: Mode }) {
@@ -94,7 +94,7 @@ function ReportList({ navigate, projectId, pmId, start, end, scope, mode, onCoun
   const columns: TableColumnsType<WeeklyReport> = [
       { title: '项目 / PM', key: 'project', fixed: 'left', width: 180, render: (_, row) => <><Button type="link" onClick={() => open(row)}>{row.project_name}</Button><div className="weekly-note">{row.project_code} · {row.pm_name || '未指定PM'}</div></> },
       { title: '业务周', key: 'week', width: 190, render: (_, row) => `${row.week_start} 至 ${row.week_end}` },
-      { title: '状态', key: 'status', width: 150, render: (_, row) => <Space orientation="vertical" size={4}><Tag color="success">已确认</Tag><Tag color={row.calculation_status === 'FAILED' ? 'error' : 'default'}>{statuses[row.calculation_status] ?? row.calculation_status}</Tag><WeeklyQuality report={row} issues={row.issues} /></Space> },
+      { title: '状态', key: 'status', width: 150, render: (_, row) => <Space wrap size={[4, 4]}><Tag color="success">已确认</Tag><Tag color={row.calculation_status === 'FAILED' ? 'error' : 'default'}>{statuses[row.calculation_status] ?? row.calculation_status}</Tag><WeeklyQuality report={row} issues={row.issues} /></Space> },
       { title: '自动参考量', key: 'automatic_quantity', width: 150, align: 'right', render: (_, row) => <WeeklyAmount report={row} metricKey="automatic_quantity" /> },
       { title: '核对有效量', key: 'checked_quantity', dataIndex: 'checked_quantity', width: 150, align: 'right', render: value => <span className="weekly-number">{formatWeeklyNumber(value, 'quantity')}</span> },
       { title: '产值（元）', key: 'output_value', width: 170, align: 'right', render: (_, row) => <WeeklyAmount report={row} metricKey="value" /> },
@@ -109,10 +109,10 @@ function ReportList({ navigate, projectId, pmId, start, end, scope, mode, onCoun
       { title: '下周上人计划', key: 'staffing_plan', dataIndex: 'staffing_plan', width: 180, ellipsis: true, render: value => value ?? '—' },
       { title: '补充备注', key: 'remarks', dataIndex: 'remarks', width: 180, ellipsis: true, render: value => value ?? '—' },
       { title: 'PMO批注', key: 'pmo_comment', dataIndex: 'pmo_comment', width: 180, ellipsis: true, render: value => value ?? '—' },
-      { title: '操作', key: 'actions', fixed: 'right', width: 150, render: (_, row) => <Space size={0}><Button type="link" onClick={() => open(row)}>详情</Button>{row.can_edit && <Button type="link" onClick={() => setEditing(row)}>周补充</Button>}</Space> },
+      { title: '操作', key: 'actions', fixed: 'right', width: 150, render: (_, row) => <Space size={12}><Button type="link" onClick={() => open(row)}>详情</Button>{row.can_edit && <Button type="link" onClick={() => setEditing(row)}>周补充</Button>}</Space> },
     ];
   return <section className="weekly-report-list" aria-label="详细周报">
-    <div className="weekly-report-toolbar"><Space wrap><span>共 {state.data?.total ?? '—'} 份周报</span><Input aria-label="搜索周报项目" placeholder="项目、经理、业务周或#编号" allowClear value={search} onChange={event => { setSearch(event.target.value); setOffset(0); }} /></Space><Space><Dropdown trigger={['click']} popupRender={() => <div className="weekly-column-picker"><p>项目、业务周和操作始终显示</p><Checkbox.Group options={optionalColumns.map(([value, label]) => ({ value, label }))} value={selectedColumns} onChange={changeColumns} /></div>}><Button>显示列</Button></Dropdown><Button onClick={state.reload}>刷新周报</Button></Space></div>
+    <div className="weekly-report-toolbar"><Space wrap><div className="weekly-list-title"><h3>已提交周报</h3><span>共 {state.data?.total ?? '—'} 份周报</span></div><Input aria-label="搜索周报项目" placeholder="项目、经理、业务周或#编号" allowClear value={search} onChange={event => { setSearch(event.target.value); setOffset(0); }} /></Space><Space><Dropdown trigger={['click']} popupRender={() => <div className="weekly-column-picker"><p>项目、业务周和操作始终显示</p><Checkbox.Group options={optionalColumns.map(([value, label]) => ({ value, label }))} value={selectedColumns} onChange={changeColumns} /></div>}><Button>显示列</Button></Dropdown><Button onClick={state.reload}>刷新周报</Button></Space></div>
     {state.data && <WeeklyRefreshWarning error={state.error} />}
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<WeeklyReport> rowKey="id" dataSource={state.data.items} loading={state.loading} scroll={{ x: 1600 }} size="small" pagination={{ current: offset / 20 + 1, pageSize: 20, total: state.data.total, showSizeChanger: false, onChange: page => setOffset((page - 1) * 20), showTotal: total => `共 ${total} 份` }} columns={columns.filter(column => ['project', 'week', 'actions'].includes(String(column.key)) || selectedColumns.includes(String(column.key)))} />}
     {editing && <WeeklySupplementDrawer key={editing.id} projectId={editing.project_id} report={editing} onClose={() => setEditing(undefined)} onSaved={() => { setEditing(undefined); state.reload(); }} />}
@@ -143,7 +143,7 @@ function UnsubmittedList({ navigate, projectId, pmId, start, end, scope, mode, o
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<UnsubmittedReport> rowKey={row => `${row.project_id}:${row.week_start}`} dataSource={state.data.items} loading={state.loading} size="small" scroll={{ x: 1600 }} pagination={{ current: offset / 20 + 1, pageSize: 20, total: state.data.total, showSizeChanger: false, onChange: page => setOffset((page - 1) * 20) }} columns={[
       { title: '项目 / PM', key: 'project', width: 180, fixed: 'left', render: (_, row) => <>{row.project_name}<div className="weekly-note">{row.project_code} · {row.pm_name || '未指定PM'}</div></> },
       { title: '业务周', key: 'week', width: 200, render: (_, row) => `${row.week_start} 至 ${row.week_end}` },
-      { title: '状态', key: 'status', width: 150, render: (_, row) => <Space orientation="vertical" size={4}><Tag color="warning">未提交</Tag><Tag>来源预览</Tag><WeeklyQuality report={row} issues={row.issues} /></Space> },
+      { title: '状态', key: 'status', width: 150, render: (_, row) => <Space wrap size={[4, 4]}><Tag color="warning">未提交</Tag><Tag>来源预览</Tag><WeeklyQuality report={row} issues={row.issues} /></Space> },
       { title: '自动参考量', key: 'automatic_quantity', align: 'right', width: 150, render: (_, row) => <WeeklyAmount report={row} metricKey="automatic_quantity" /> },
       { title: '核对有效量', key: 'checked_quantity', align: 'right', width: 130, render: () => <span className="weekly-note">待填写</span> },
       { title: '产值预览（元）', key: 'value', align: 'right', width: 170, render: (_, row) => <WeeklyAmount report={row} metricKey="value" /> },

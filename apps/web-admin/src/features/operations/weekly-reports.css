@@ -47,3 +47,36 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
+
+/* Report list presentation is scoped to the workbench; detail and forms keep their layout. */
+.weekly-report-groups { display: grid; gap: 20px; min-width: 0; }
+.weekly-report-group { min-width: 0; }
+.weekly-list-controls { display: flex; align-items: center; min-width: 0; }
+.weekly-list-controls .ant-segmented { background: transparent; border: 1px solid #e3e9f2; padding: 3px; max-width: 100%; }
+.weekly-list-controls .ant-segmented-item-selected { background: #edf3ff; box-shadow: none; color: #2855c7; }
+.operations-workbench .weekly-report-list { padding: 0; border-color: #e3e9f2; }
+.operations-workbench .weekly-report-toolbar { padding: 18px 20px; border-bottom: 1px solid #edf1f6; gap: 12px; }
+.operations-workbench .weekly-report-toolbar h3 { font-size: 15px; font-weight: 600; margin: 0; }
+.weekly-list-title { display: flex; align-items: baseline; gap: 10px; margin-right: 12px; }
+.weekly-list-title > span { color: #64748b; font-size: 12px; }
+.operations-workbench .weekly-report-toolbar .ant-input-affix-wrapper { width: 250px; }
+.operations-workbench .weekly-report-list > .weekly-note { margin: 12px 20px 0; font-size: 12px; }
+.operations-workbench .weekly-report-list > .ant-alert { margin: 16px 20px; }
+.operations-workbench .weekly-report-list .ant-table-wrapper { margin-top: 0; }
+.operations-workbench .weekly-report-list > .weekly-note + .ant-table-wrapper { margin-top: 12px; }
+.operations-workbench .weekly-report-list .ant-table-thead > tr > th { background: #f5f8fc; color: #52647e; }
+.operations-workbench .weekly-report-list .ant-table-cell { font-size: 13px; padding: 14px 16px; }
+.operations-workbench .weekly-report-list .ant-table-cell:first-child .ant-btn-link { max-width: 100%; height: auto; padding: 0; white-space: normal; text-align: left; line-height: 1.55; }
+.operations-workbench .weekly-report-list .weekly-note { font-size: 12px; overflow-wrap: anywhere; }
+.operations-workbench .weekly-report-list .ant-table-pagination { margin: 16px 20px; }
+.operations-workbench .weekly-report-list .ant-tag { margin-inline-end: 0; }
+.operations-workbench .weekly-report-list .ant-space .ant-btn-link + .ant-btn-link { margin-inline-start: 0; }
+@media (max-width: 600px) {
+  .operations-workbench .weekly-report-toolbar { padding: 16px; }
+  .operations-workbench .weekly-report-toolbar > .ant-space { width: 100%; }
+  .operations-workbench .weekly-report-toolbar .ant-input-affix-wrapper { width: min(250px, calc(100vw - 68px)); }
+  .weekly-list-controls .ant-segmented-group { flex-wrap: wrap; }
+  .weekly-list-controls .ant-segmented-item-label { padding-inline: 10px; min-height: 36px; line-height: 36px; }
+  .operations-workbench .weekly-report-list [class*="ant-table-cell-fix-"] { position: static !important; }
+  .operations-workbench .weekly-report-list [class*="ant-table-cell-fix-"]::after { display: none; }
+}

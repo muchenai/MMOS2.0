@@ -1,14 +1,101 @@
-.operations-workbench { min-width: 0; color: #192a46; }
-.operating-heading { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 16px; }
-.operating-heading h2 { margin: 0; font-size: 24px; }
-.operating-filters { display: flex; gap: 12px; flex-wrap: wrap; padding: 16px; background: white; border: 1px solid #e7eff9; border-radius: 8px; margin-bottom: 16px; }
-.operating-dashboard { display: grid; gap: 16px; min-width: 0; }
+/* Workbench-only presentation. Data, permissions and chart scopes stay in their components. */
+.operations-workbench {
+  --wb-surface: #fff;
+  --wb-text: #23324b;
+  --wb-muted: #64748b;
+  --wb-border: #e3e9f2;
+  --wb-accent: #3563e9;
+  min-width: 0;
+  max-width: 1680px;
+  margin-inline: auto;
+  color: var(--wb-text);
+}
+.operating-heading { display: flex; align-items: center; gap: 16px; margin-bottom: 20px; }
+.operating-heading h2.ant-typography { margin: 0; font-size: 24px; line-height: 1.35; letter-spacing: -.4px; }
+.operating-primary-tabs > .ant-tabs-nav { margin-bottom: 24px; }
+.operating-primary-tabs > .ant-tabs-nav::before { border-color: var(--wb-border); }
+.operating-primary-tabs > .ant-tabs-nav .ant-tabs-tab { padding: 10px 4px 14px; font-size: 15px; }
+.operating-primary-tabs > .ant-tabs-nav .ant-tabs-tab-active { font-weight: 600; }
+.operating-business { min-width: 0; }
+.operating-filters {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 18px 20px;
+  margin-bottom: 20px;
+  background: var(--wb-surface);
+  border: 1px solid var(--wb-border);
+  border-radius: 10px;
+}
+.operating-filter-field { flex: 1 1 170px; min-width: 0; display: grid; gap: 8px; }
+.operating-filter-field > span { color: var(--wb-muted); font-size: 12px; font-weight: 500; }
+.operating-filter-field .ant-select, .operating-filter-field .ant-picker { width: 100%; min-width: 0; height: 36px; }
+.operating-filter-date { flex: 0 1 164px; }
+.operating-filter-project { flex: 2 1 240px; }
+.operating-filter-action { margin-left: auto; padding-left: 16px; border-left: 1px solid var(--wb-border); }
+.operating-filter-action .ant-btn { height: 36px; }
+.operating-dashboard { display: grid; gap: 20px; min-width: 0; }
+.operating-method-note.ant-typography { margin: -4px 0 0; font-size: 12px; line-height: 1.7; color: var(--wb-muted); }
 .operating-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-.operating-amount { font-variant-numeric: tabular-nums; font-size: 28px; font-weight: 600; margin: 10px 0; overflow-wrap: anywhere; }
-.operating-quick { background: #f4f8fe; border: 1px solid #e7eff9; padding: 12px 16px; display: grid; gap: 8px; border-radius: 8px; }
-.operating-quick > div { display: flex; gap: 24px; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
-.operating-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.operations-workbench .ant-card { background: var(--wb-surface); border-color: var(--wb-border); border-radius: 10px; box-shadow: none; }
 .operating-dashboard .ant-card, .operating-dashboard .ant-card-body { min-width: 0; }
+.operating-kpi.ant-card { border-top: 3px solid #3563e9; }
+.operating-kpi--cost.ant-card { border-top-color: #8299b3; }
+.operating-kpi--profit.ant-card { border-top-color: #249b77; }
+.operating-kpi.ant-card > .ant-card-body { padding: 20px 24px 16px; }
+.operating-amount { font-variant-numeric: tabular-nums; font-size: clamp(26px, 2.3vw, 34px); font-weight: 650; line-height: 1.35; letter-spacing: -.5px; margin: 10px 0 12px; overflow-wrap: anywhere; color: var(--wb-text); }
+.operating-kpi .ant-tag { margin-bottom: 4px; font-size: 12px; }
+.operating-kpi .ant-btn-link { height: auto; padding-block: 6px; font-size: 13px; }
+.operating-kpi > .ant-card-body > .ant-typography:last-child { display: block; font-size: 12px; }
+.operating-quick { border: 1px solid var(--wb-border); background: var(--wb-surface); border-radius: 10px; overflow: auto; }
+.operating-quick table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 13px; }
+.operating-quick th, .operating-quick td { padding: 11px 22px; text-align: right; font-variant-numeric: tabular-nums; border-bottom: 1px solid #edf1f6; overflow-wrap: anywhere; }
+.operating-quick th:first-child { text-align: left; width: 20%; }
+.operating-quick thead { color: var(--wb-muted); background: #f8fafc; }
+.operating-quick thead th { font-size: 12px; font-weight: 500; }
+.operating-quick tbody th { font-weight: 500; }
+.operating-quick tbody tr:last-child > * { border-bottom: 0; }
+.operating-quick-incomplete { display: inline-block; margin-left: 8px; color: #996913; font-size: 12px; }
+.operating-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.operations-workbench .ant-card-head { min-height: 56px; padding-inline: 20px; border-bottom-color: #edf1f6; }
+.operations-workbench .ant-card-head-title { font-size: 15px; font-weight: 600; }
+.operations-workbench .ant-card-body { padding: 20px; }
+.operating-panel-note { display: block; margin-bottom: 14px; font-size: 12px; }
 .operating-chart { overflow: hidden; }
-@media (max-width: 1000px) { .operating-charts { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 600px) { .operating-kpis { grid-template-columns: minmax(0, 1fr); } .operating-heading { align-items: flex-start; flex-direction: column; } .operating-filters > * { max-width: 100%; min-width: 0 !important; width: 100%; } .operating-dashboard .ant-card-head { flex-wrap: wrap; } .operating-dashboard .ant-card-head-wrapper { flex-wrap: wrap; gap: 8px; } .operating-quick > div { gap: 8px 16px; } }
+.operating-chart-warning.ant-typography { margin: 12px 0; padding: 8px 12px; border-left: 2px solid #e6c172; background: #fffbef; font-size: 12px; line-height: 1.6; color: #8a6218; }
+.operating-comparison-panel .ant-segmented { margin-bottom: 12px; font-size: 12px; }
+.operations-workbench .ant-table-thead > tr > th { background: #f5f8fc; color: #52647e; font-size: 12px; font-weight: 600; }
+.operations-workbench .ant-table-tbody > tr > td { border-bottom-color: #edf1f6; padding-block: 12px; }
+.operating-comparison-panel .ant-table-wrapper { margin-top: 16px; border-top: 1px solid #edf1f6; }
+.operating-comparison-panel .ant-table-cell .ant-btn-link { max-width: 100%; height: auto; padding: 0; white-space: normal; text-align: left; }
+.operations-workbench .ant-alert { border-radius: 8px; }
+.operating-dashboard > section[aria-label="经营待核对事项"] { padding: 20px; margin-bottom: 0 !important; background: var(--wb-surface); border: 1px solid var(--wb-border); border-radius: 10px; }
+.operating-dashboard > section[aria-label="经营待核对事项"] h3 { font-size: 15px; }
+@media (max-width: 1100px) {
+  .operating-charts { grid-template-columns: minmax(0, 1fr); }
+  .operating-filter-action { padding-left: 0; border-left: 0; }
+}
+@media (max-width: 767px) {
+  .operating-heading { margin-bottom: 16px; }
+  .operating-heading h2.ant-typography { font-size: 22px; }
+  .operating-filters { padding: 16px; gap: 12px; }
+  .operating-filter-field, .operating-filter-date, .operating-filter-project { flex: 1 1 calc(50% - 12px); }
+  .operating-filter-action { flex: 1 0 100%; margin-left: 0; }
+  .operating-filter-action .ant-btn { width: 100%; min-height: 40px; }
+  .operating-kpi.ant-card > .ant-card-body { padding: 16px; }
+  .operating-quick th, .operating-quick td { padding: 10px 12px; }
+  .operating-quick-incomplete { display: block; margin-left: 0; }
+  .operating-panel .ant-card-head-wrapper { flex-wrap: wrap; gap: 8px; padding-block: 12px; }
+  .operating-panel .ant-card-extra { margin-left: 0; }
+  .operations-workbench .ant-card-head, .operations-workbench .ant-card-body { padding-inline: 16px; }
+}
+@media (max-width: 540px) {
+  .operating-kpis { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .operating-filter-field, .operating-filter-date, .operating-filter-project { flex-basis: 100%; }
+  .operating-filter-field .ant-select, .operating-filter-field .ant-picker { height: 40px; }
+  .operating-kpi.ant-card > .ant-card-body { padding: 16px 20px; }
+  .operating-amount { font-size: 30px; margin-block: 8px; }
+  .operating-quick th:first-child { width: 22%; }
+  .operating-quick th, .operating-quick td { padding: 10px 8px; }
+}

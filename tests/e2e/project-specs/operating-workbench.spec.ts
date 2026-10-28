@@ -45,9 +45,11 @@ async function fixture(page: Page, finance = false) {
   return { writes, reads, forbidden, errors };
 }
 
-test("comparison drilldown and browser back preserve the dashboard filter scope", async ({ page }) => {
+test("comparison drilldown and browser back preserve the dashboard filter scope", async ({ page }, info) => {
   const state = await fixture(page);
   await page.goto("/test/browser/operating-workbench.html");
+  await expect(page.getByText("合计产值（元）", { exact: true })).toBeVisible();
+  await expect(page.getByText(/个项目 · 最近计算/)).toHaveCount(0);
   await page.getByRole("combobox", { name: "经营统计周期", exact: true }).click();
   await page.locator(".ant-select-dropdown:visible").getByText("自然月", { exact: true }).click();
   await page.getByRole("combobox", { name: "经营项目经理", exact: true }).click();
@@ -60,6 +62,13 @@ test("comparison drilldown and browser back preserve the dashboard filter scope"
   await page.getByRole("button", { name: "查看上期周报", exact: true }).click();
   await expect(page.getByRole("tab", { name: /详细周报/ })).toHaveAttribute("aria-selected", "true");
   await expect.poll(() => new URL(page.url()).searchParams.get("start")).toBe("2026-10-16");
+  await expect(page.getByRole("button", { name: "详情", exact: true })).toBeVisible();
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.screenshot({ path: info.outputPath(`weekly-list-${width}.png`), fullPage: true });
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
   await page.goBack();
   await expect(page).toHaveURL(dashboardUrl);
   await expect(page.getByRole("tab", { name: "经营看板", exact: true })).toHaveAttribute("aria-selected", "true");
@@ -138,5 +147,27 @@ test("operating roles retain independent chart selections and create a versioned
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({ path: info.outputPath("weekly-detail-mobile.png"), fullPage: true });
+  expect(state.forbidden).toEqual([]); expect(state.errors).toEqual([]);
+});
+
+
+test("workbench uses one navigation row and preserves business filters across tabs", async ({ page }, info) => {
+  const state = await fixture(page, true);
+  await page.goto("/test/browser/operating-workbench.html?tab=dashboard&project=1&pm=1&kind=month&date=2026-10-28");
+  const navigation = page.locator(".operating-primary-tabs > .ant-tabs-nav");
+  await expect(navigation.getByRole("tab")).toHaveCount(3);
+  await expect(page.getByRole("tab", { name: "经营看板", exact: true })).toHaveCount(1);
+  await expect(navigation.getByRole("tab", { name: "经营看板", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText("合计产值（元）", { exact: true })).toBeVisible();
+  await navigation.getByRole("tab", { name: /详细周报/ }).click();
+  await expect(page.getByRole("button", { name: "详情", exact: true })).toBeVisible();
+  await expect.poll(() => new URL(page.url()).searchParams.get("tab")).toBe("reports");
+  await navigation.getByRole("tab", { name: "财务概览", exact: true }).click();
+  await expect(page.getByRole("button", { name: /收支净额/ })).toBeVisible();
+  await navigation.getByRole("tab", { name: "经营看板", exact: true }).click();
+  expect(new URL(page.url()).searchParams.get("project")).toBe("1");
+  expect(new URL(page.url()).searchParams.get("pm")).toBe("1");
+  expect(new URL(page.url()).searchParams.get("kind")).toBe("month");
+  await page.screenshot({ path: info.outputPath("unified-workbench-navigation.png"), fullPage: true });
   expect(state.forbidden).toEqual([]); expect(state.errors).toEqual([]);
 });

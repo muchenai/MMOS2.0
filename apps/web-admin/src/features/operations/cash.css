@@ -1,7 +1,14 @@
 .cash-overview { display: grid; gap: 20px; min-width: 0; }
 .cash-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .cash-heading h3 { margin: 0 !important; }
-.cash-filters { padding: 16px; border: 1px solid #e7eff9; border-radius: 10px; background: #fff; }
+.cash-filters { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 16px; padding: 18px 20px; border: 1px solid #e3e9f2; border-radius: 10px; background: #fff; }
+.cash-filter-field { display: grid; gap: 8px; min-width: 0; flex: 1 1 160px; }
+.cash-filter-field > span:first-child { font-size: 12px; color: #64748b; font-weight: 500; }
+.cash-filter-field > .ant-select, .cash-filter-field > .ant-picker { width: 100%; min-width: 0; height: 36px; }
+.cash-filter-payer { flex: 2 1 280px; }
+.cash-filter-field .ant-input-group .ant-input, .cash-filter-field .ant-input-search-button { height: 36px; }
+.cash-filters > .ant-btn { height: 36px; }
+.cash-source-note.ant-typography { margin: -6px 0 0; font-size: 12px; line-height: 1.7; }
 .cash-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .cash-kpi { border: 1px solid #e7eff9; border-radius: 10px; padding: 20px 24px; background: #fff; text-align: left; color: #192a46; cursor: pointer; display: grid; gap: 8px; }
 .cash-kpi:hover { border-color: #3579f6; }
@@ -13,3 +20,27 @@
 .cash-form-amounts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .cash-allocation { padding: 16px; border: 1px solid #e7eff9; border-radius: 8px; margin-bottom: 12px; }
 @media (max-width: 767px) { .cash-kpis, .cash-charts, .cash-form-amounts { grid-template-columns: 1fr; } .cash-kpi { padding: 16px; } .cash-filters .ant-space-item { max-width: 100%; } .cash-filters .ant-input-search { max-width: 100%; } }
+
+/* Match the workbench's quiet hierarchy without changing journal controls. */
+.operations-workbench .cash-heading h3.ant-typography { font-size: 17px; line-height: 1.5; }
+.operations-workbench .cash-heading .ant-typography-secondary { font-size: 12px; }
+.operations-workbench .cash-kpi { border-color: #e3e9f2; border-top: 3px solid #3563e9; padding: 20px 24px; transition: border-color 150ms ease; }
+.operations-workbench .cash-kpi--expense { border-top-color: #8299b3; }
+.operations-workbench .cash-kpi--net { border-top-color: #249b77; }
+.operations-workbench .cash-kpi:hover { border-color: #3563e9; background: #fbfcff; }
+.operations-workbench .cash-kpi > span { color: #64748b; font-size: 13px; }
+.operations-workbench .cash-kpi strong { font-size: clamp(26px, 2.3vw, 34px); font-weight: 650; letter-spacing: -.5px; }
+.operations-workbench .cash-kpi--negative strong { color: #b91c1c; }
+.operations-workbench .cash-kpi small { font-size: 12px; color: #3563e9; margin-top: 4px; }
+@media (max-width: 767px) {
+  .cash-filters { padding: 16px; gap: 12px; }
+  .cash-filter-field { flex: 1 1 calc(50% - 12px); }
+  .cash-filter-payer { flex-basis: 100%; }
+  .cash-filters > .ant-btn { min-height: 40px; }
+}
+@media (max-width: 540px) {
+  .cash-filter-field { flex-basis: 100%; }
+  .cash-filter-field > .ant-picker, .cash-filter-field > .ant-select { height: 40px; }
+  .cash-filters > .ant-btn { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) { .operations-workbench .cash-kpi { transition: none; } }
