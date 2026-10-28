@@ -1,0 +1,20 @@
+.output-source-form { min-width: 0; }
+.output-source-form .output-source-preview { margin-top: 16px; min-width: 0; }
+.output-source-form .output-source-preview-summary { color: var(--mmos-muted); font-size: 13px; overflow-wrap: anywhere; }
+.output-source-form .output-source-preview-summary p { margin: 6px 0; }
+.output-source-form .output-source-preview-counts { display: flex; flex-wrap: wrap; gap: 6px; }
+.output-source-form .output-source-preview-counts .ant-tag { margin: 0; }
+.output-source-form .output-source-mapping-scroll { max-height: 340px; overflow: auto; border: 1px solid var(--mmos-border); border-radius: 8px; }
+.output-source-form .output-source-mapping { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 13px; }
+.output-source-form .output-source-mapping th, .output-source-form .output-source-mapping td { padding: 10px 12px; border-bottom: 1px solid var(--mmos-border); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.output-source-form .output-source-mapping thead th { position: sticky; top: 0; z-index: 1; background: var(--mmos-subtle); color: var(--mmos-text); }
+.output-source-form .output-source-mapping th:first-child { width: 26%; }
+.output-source-form .output-source-mapping th:last-child { width: 24%; }
+.output-source-form .output-source-mapping .ant-select { width: 100%; min-width: 0; }
+.output-source-form .output-source-mapping small { color: var(--mmos-muted); font-weight: 400; }
+.output-source-form .output-source-mapping .ant-tag { margin: 0; white-space: normal; }
+@media (max-width: 520px) {
+  .output-source-form .output-source-mapping th, .output-source-form .output-source-mapping td { padding: 8px 6px; }
+  .output-source-form .output-source-mapping th:first-child { width: 24%; }
+  .output-source-form .output-source-mapping th:last-child { width: 23%; }
+}

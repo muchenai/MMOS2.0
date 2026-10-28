@@ -39,6 +39,9 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
   const [financeTab, setFinanceTab] = useState<{ projectId: number; key: string }>();
   const [mode, setMode] = useState<"edit" | "reassign" | "void" | null>(null);
   const [authority, setAuthority] = useState(capabilities);
+  const startupIntentKey = `${id}:${section}:${stageKey || ""}:${startupKind || ""}`;
+  const [startupIntent, setStartupIntent] = useState({ key: startupIntentKey, consumed: false });
+  if (startupIntent.key !== startupIntentKey) setStartupIntent({ key: startupIntentKey, consumed: false });
   const refresh = () => { setMode(null); state.reload(); };
   if (authority !== capabilities && !state.error) { setAuthority(capabilities); refresh(); }
   if (!state.data) {
@@ -77,7 +80,7 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
     "成本与利润": <ProjectCostProfit projectId={id} navigate={navigate} />,
     "规则与经营": <ProjectPricingSettings projectId={id} navigate={navigate} canViewQuote={can("annotation.view_quotation")} allowManage={!capabilities || capabilities.operations?.["annotation.manage_operating_sources"] === true} />,
     "产量与出勤": <ProjectMetrics projectId={id} navigate={navigate} active={category?.projectId === id && category.title === "产量与出勤"} onDocuments={() => setCategory({ projectId: id, title: "文档与附件" })} />,
-    "文档与附件": <ProjectDocuments projectId={id} focusKind={startupKind} onChanged={refresh} onDenied={state.deny} />,
+    "文档与附件": <ProjectDocuments key={startupIntentKey} projectId={id} focusKind={startupIntent.key !== startupIntentKey || !startupIntent.consumed ? startupKind : undefined} onAutoOpenConsumed={() => setStartupIntent({ key: startupIntentKey, consumed: true })} onChanged={refresh} onDenied={state.deny} />,
     "生命周期与风险": <>
       {project.flow_revision >= 7 && project.can_view_history && <ProjectMaintenance projectId={id} projectVersion={project.version} onChanged={refresh} onDenied={state.deny} />}
       {canUseLifecycle && (project.flow_revision >= 7 || project.commercial_workflow_version === 1 || !legacy || !["OPERATING", "PAUSED"].includes(project.status)) && <div className="pd-lifecycle"><ProjectLifecycle key={project.version} projectId={id} projectVersion={project.version} flowRevision={project.flow_revision} executionPlan={project.execution_plan} actions={lifecycleActions.filter(action => action !== "PAUSE" && action !== "RESUME")} onChanged={refresh} onDenied={state.deny} /></div>}

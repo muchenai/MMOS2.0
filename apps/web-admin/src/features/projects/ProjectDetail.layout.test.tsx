@@ -6,8 +6,8 @@ import type { Project } from "./api";
 import { projectFixture, legacyCapabilities } from "../../test/fixtures";
 import BusinessPages from "./BusinessPages";
 
-const { get, patch } = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn() }));
-vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, PATCH: patch } }));
+const { get, patch, post } = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn(), post: vi.fn() }));
+vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, PATCH: patch, POST: post } }));
 const project: Project = {
   ...projectFixture,
   can_view_history: true, can_view_trial: true,
@@ -97,6 +97,7 @@ it("loads startup documents and lifecycle tools in their categories and discards
   expect(get.mock.calls.some(([path]) => path.endsWith("/maintenance"))).toBe(false);
 
   fireEvent.click(screen.getByRole("button", { name: /Close|关闭/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "放弃修改" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   fireEvent.click(screen.getByRole("tab", { name: "生命周期与风险" }));
   expect(await screen.findByRole("button", { name: "补充执行计划" })).toBeVisible();
@@ -107,6 +108,28 @@ it("loads startup documents and lifecycle tools in their categories and discards
   expect(await screen.findByLabelText("项目管理文档链接")).toHaveValue("");
   expect(screen.queryByRole("button", { name: "补充执行计划" })).not.toBeInTheDocument();
   expect(get.mock.calls.filter(([path]) => path.endsWith("/startup"))).toHaveLength(1);
+});
+
+it("consumes startup auto-open once across a successful save and parent reload", async () => {
+  const startup = { project_id: 42, project_version: 3, flow_revision: 7, project_status: "WAITING_START", links: {}, missing_conditions: ["OUTPUT"], progression_status: "COMPLETE", can_submit_management: true, can_manage_output: false, can_retry: false };
+  get.mockImplementation(async (path: string) => ({ data: path.endsWith("/startup") ? startup : path.endsWith("/output-config") ? { project_id: 42, can_edit: false, status: "UNCONFIGURED", missing_columns: [], present_columns: [], field_mapping: {} } : project, response: new Response() }));
+  post.mockResolvedValue({ data: startup, response: new Response() });
+  render(<ConfigProvider theme={{ token: { motion: false } }}><ProjectDetail id={42} section="startup" startupKind="MANAGEMENT" manageAll={false} navigate={vi.fn()} /></ConfigProvider>);
+  fireEvent.change(await screen.findByLabelText("项目管理文档链接"), { target: { value: "https://example.com/new" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存资料" }));
+  await waitFor(() => expect(get.mock.calls.filter(([path]) => path.endsWith("/startup"))).toHaveLength(2));
+  await screen.findByRole("button", { name: "维护文档" });
+  expect(screen.queryByRole("dialog", { name: "维护文档" })).not.toBeInTheDocument();
+});
+it("opens again only when the startup route intent changes after cancellation", async () => {
+  const startup = { project_id: 42, project_version: 3, flow_revision: 7, project_status: "WAITING_START", links: {}, missing_conditions: ["OUTPUT"], progression_status: "COMPLETE", can_submit_management: true, can_view_output: false, can_retry: false };
+  get.mockImplementation(async (path: string) => ({ data: path.endsWith("/startup") ? startup : project, response: new Response() }));
+  const navigate = vi.fn();
+  const view = render(<ConfigProvider theme={{ token: { motion: false } }}><ProjectDetail id={42} section="startup" startupKind="MANAGEMENT" manageAll={false} navigate={navigate} /></ConfigProvider>);
+  fireEvent.click(await screen.findByRole("button", { name: "取消" }));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "维护文档" })).not.toBeInTheDocument());
+  view.rerender(<ConfigProvider theme={{ token: { motion: false } }}><ProjectDetail id={42} section="startup" startupKind="OUTPUT" manageAll={false} navigate={navigate} /></ConfigProvider>);
+  await waitFor(() => expect(screen.getByRole("dialog", { name: "维护文档" })).toBeVisible());
 });
 
 it("lets the responsible PM edit basic fields and select named project roles without a purpose", async () => {

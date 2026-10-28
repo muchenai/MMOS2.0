@@ -4,7 +4,12 @@ from erp_server.business import ERRORS, PositiveId
 
 from . import services
 from .schemas import Limit, Offset
-from .startup_schemas import ProjectStartupOut, ProjectWorkItemPage, StartupLinkInput
+from .startup_schemas import (
+    ProjectStartupOut,
+    ProjectWorkItemPage,
+    StartupDocumentsInput,
+    StartupLinkInput,
+)
 
 router = Router()
 
@@ -17,6 +22,11 @@ def startup(request, project_id: PositiveId):
 @router.post("projects/{project_id}/startup/links", response={200: ProjectStartupOut, **ERRORS})
 def submit_link(request, project_id: PositiveId, payload: StartupLinkInput):
     return services.submit_project_startup_link(request.auth, project_id, payload.model_dump())
+
+
+@router.post("projects/{project_id}/startup/documents", response={200: ProjectStartupOut, **ERRORS})
+def submit_documents(request, project_id: PositiveId, payload: StartupDocumentsInput):
+    return services.submit_project_startup_documents(request.auth, project_id, payload.model_dump())
 
 
 @router.post("projects/{project_id}/startup/retry", response={200: ProjectStartupOut, **ERRORS})
