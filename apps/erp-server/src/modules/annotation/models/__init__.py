@@ -44,7 +44,6 @@ from .operating_reports import OperatingReportEvent, OperatingWeeklyReport
 from .operating_sources import (
     OperatingCustomerMonthDays,
     OperatingExternalRate,
-    OperatingSourceMapping,
 )
 from .output_facts import (
     OutputJobStatus,
@@ -202,7 +201,7 @@ __all__ += ["EffectiveMonthlyAttendance", "MonthlyAttendanceRow", "MonthlyAttend
 
 __all__ += ["ProjectGroupApprovalEvent"]
 __all__ += ["OperatingWeeklyReport", "OperatingReportEvent"]
-__all__ += ["OperatingCustomerMonthDays", "OperatingExternalRate", "OperatingSourceMapping"]
+__all__ += ["OperatingCustomerMonthDays", "OperatingExternalRate"]
 __all__ += ["CashJournalAllocation", "CashJournalEntry", "CashJournalRevision"]
 
 

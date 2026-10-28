@@ -13602,20 +13602,6 @@
             "title": "Companies",
             "type": "array"
           },
-          "external_type_fields": {
-            "items": {
-              "type": "string"
-            },
-            "title": "External Type Fields",
-            "type": "array"
-          },
-          "normalized_quantity_fields": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Normalized Quantity Fields",
-            "type": "array"
-          },
           "person_types": {
             "items": {
               "type": "string"
@@ -13636,31 +13622,13 @@
             },
             "title": "Projects",
             "type": "array"
-          },
-          "quantity_units": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Quantity Units",
-            "type": "array"
-          },
-          "raw_quantity_fields": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Raw Quantity Fields",
-            "type": "array"
           }
         },
         "required": [
           "projects",
           "companies",
           "person_types",
-          "pricing_methods",
-          "normalized_quantity_fields",
-          "quantity_units",
-          "raw_quantity_fields",
-          "external_type_fields"
+          "pricing_methods"
         ],
         "title": "OperatingSourceOptionsOut",
         "type": "object"
@@ -13677,16 +13645,6 @@
               }
             ],
             "title": "Logical Source Id"
-          },
-          "mapping": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/SourceMappingOut"
-              },
-              {
-                "type": "null"
-              }
-            ]
           },
           "monthly_days": {
             "items": {
@@ -13724,7 +13682,6 @@
         "required": [
           "rates",
           "monthly_days",
-          "mapping",
           "logical_source_id",
           "source_version",
           "present_columns"
@@ -27353,126 +27310,6 @@
         "title": "SettlementReverse",
         "type": "object"
       },
-      "SourceMappingInput": {
-        "properties": {
-          "calendar_company_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Calendar Company Id"
-          },
-          "external_person_type_field": {
-            "default": "",
-            "title": "External Person Type Field",
-            "type": "string"
-          },
-          "logical_source_id": {
-            "title": "Logical Source Id",
-            "type": "string"
-          },
-          "qc_passed_field": {
-            "default": "",
-            "title": "Qc Passed Field",
-            "type": "string"
-          },
-          "quantity_unit": {
-            "default": "",
-            "title": "Quantity Unit",
-            "type": "string"
-          },
-          "source_version": {
-            "title": "Source Version",
-            "type": "integer"
-          },
-          "version": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Version"
-          }
-        },
-        "required": [
-          "logical_source_id",
-          "source_version"
-        ],
-        "title": "SourceMappingInput",
-        "type": "object"
-      },
-      "SourceMappingOut": {
-        "properties": {
-          "calendar_company_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Calendar Company Id"
-          },
-          "external_person_type_field": {
-            "default": "",
-            "title": "External Person Type Field",
-            "type": "string"
-          },
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "logical_source_id": {
-            "title": "Logical Source Id",
-            "type": "string"
-          },
-          "project_id": {
-            "title": "Project Id",
-            "type": "integer"
-          },
-          "qc_passed_field": {
-            "default": "",
-            "title": "Qc Passed Field",
-            "type": "string"
-          },
-          "quantity_unit": {
-            "default": "",
-            "title": "Quantity Unit",
-            "type": "string"
-          },
-          "source_version": {
-            "title": "Source Version",
-            "type": "integer"
-          },
-          "version": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Version"
-          }
-        },
-        "required": [
-          "logical_source_id",
-          "source_version",
-          "id",
-          "project_id"
-        ],
-        "title": "SourceMappingOut",
-        "type": "object"
-      },
       "StartupLinkInput": {
         "additionalProperties": false,
         "properties": {
@@ -37395,104 +37232,6 @@
           }
         ],
         "summary": "Operating Sources",
-        "tags": [
-          "annotation-projects",
-          "operating-sources"
-        ]
-      }
-    },
-    "/api/v1/annotation-projects/operating-sources/{project_id}/mapping": {
-      "put": {
-        "operationId": "modules_annotation_operating_sources_api_save_mapping",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "project_id",
-            "required": true,
-            "schema": {
-              "title": "Project Id",
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SourceMappingInput"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SourceMappingOut"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          }
-        },
-        "security": [
-          {
-            "ErpSessionAuth": []
-          }
-        ],
-        "summary": "Save Mapping",
         "tags": [
           "annotation-projects",
           "operating-sources"

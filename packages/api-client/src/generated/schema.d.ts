@@ -1051,23 +1051,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/annotation-projects/operating-sources/{project_id}/mapping": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Save Mapping */
-        put: operations["modules_annotation_operating_sources_api_save_mapping"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/annotation-projects/operating-sources/{project_id}/monthly-days": {
         parameters: {
             query?: never;
@@ -9416,26 +9399,17 @@ export interface components {
         OperatingSourceOptionsOut: {
             /** Companies */
             companies: components["schemas"]["OperatingSourceOption"][];
-            /** External Type Fields */
-            external_type_fields: string[];
-            /** Normalized Quantity Fields */
-            normalized_quantity_fields: string[];
             /** Person Types */
             person_types: string[];
             /** Pricing Methods */
             pricing_methods: string[];
             /** Projects */
             projects: components["schemas"]["OperatingSourceOption"][];
-            /** Quantity Units */
-            quantity_units: string[];
-            /** Raw Quantity Fields */
-            raw_quantity_fields: string[];
         };
         /** OperatingSourcesOut */
         OperatingSourcesOut: {
             /** Logical Source Id */
             logical_source_id: string | null;
-            mapping: components["schemas"]["SourceMappingOut"] | null;
             /** Monthly Days */
             monthly_days: components["schemas"]["MonthDaysOut"][];
             /** Present Columns */
@@ -14231,62 +14205,6 @@ export interface components {
             reason: string;
             /** Version */
             version: number;
-        };
-        /** SourceMappingInput */
-        SourceMappingInput: {
-            /** Calendar Company Id */
-            calendar_company_id?: number | null;
-            /**
-             * External Person Type Field
-             * @default
-             */
-            external_person_type_field: string;
-            /** Logical Source Id */
-            logical_source_id: string;
-            /**
-             * Qc Passed Field
-             * @default
-             */
-            qc_passed_field: string;
-            /**
-             * Quantity Unit
-             * @default
-             */
-            quantity_unit: string;
-            /** Source Version */
-            source_version: number;
-            /** Version */
-            version?: number | null;
-        };
-        /** SourceMappingOut */
-        SourceMappingOut: {
-            /** Calendar Company Id */
-            calendar_company_id?: number | null;
-            /**
-             * External Person Type Field
-             * @default
-             */
-            external_person_type_field: string;
-            /** Id */
-            id: number;
-            /** Logical Source Id */
-            logical_source_id: string;
-            /** Project Id */
-            project_id: number;
-            /**
-             * Qc Passed Field
-             * @default
-             */
-            qc_passed_field: string;
-            /**
-             * Quantity Unit
-             * @default
-             */
-            quantity_unit: string;
-            /** Source Version */
-            source_version: number;
-            /** Version */
-            version?: number | null;
         };
         /** StartupLinkInput */
         StartupLinkInput: {
@@ -20098,77 +20016,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OperatingSourcesOut"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    modules_annotation_operating_sources_api_save_mapping: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SourceMappingInput"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SourceMappingOut"];
                 };
             };
             /** @description Unauthorized */

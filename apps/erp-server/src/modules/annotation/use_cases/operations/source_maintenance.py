@@ -10,22 +10,11 @@ from modules.annotation.models import ProjectOutputConfiguration
 from modules.annotation.models.operating_sources import (
     OperatingCustomerMonthDays,
     OperatingExternalRate,
-    OperatingSourceMapping,
 )
 from modules.annotation.pricing import PricingMethod
 from modules.audit.services import record_business_operation
 
 from .aggregation import EXTERNAL_TYPES
-
-NORMALIZED_QUANTITY_FIELDS = frozenset(
-    {
-        "effective_quantity",
-        "output_quantity",
-        "inspected_quantity",
-        "target_quantity",
-        "rework_quantity",
-    }
-)
 
 
 def source_amount(value):
@@ -122,66 +111,6 @@ def save_month_days(actor, project_id, *, month, required_days, version=None):
     )
 
 
-def _validate_mapping(field, *, numeric):
-    if not field:
-        return
-    if field.startswith("normalized:") and numeric and field[11:] in NORMALIZED_QUANTITY_FIELDS:
-        return
-    from modules.integration.services import OUTPUT_COLUMNS
-
-    if field.startswith("raw:") and field[4:] in OUTPUT_COLUMNS:
-        return
-    raise HttpError(422, "请选择明确的产出字段；原始列须使用raw:前缀")
-
-
-@transaction.atomic
-def save_source_mapping(
-    actor,
-    project_id,
-    *,
-    logical_source_id,
-    source_version,
-    quantity_unit="",
-    qc_passed_field="",
-    external_person_type_field="",
-    calendar_company_id=None,
-    version=None,
-):
-    project = _project(actor, project_id, True)
-    type(project).objects.select_for_update().get(pk=project.pk)
-    config = ProjectOutputConfiguration.objects.select_for_update().filter(project=project).first()
-    if (
-        not config
-        or config.logical_source_id != logical_source_id
-        or config.version != source_version
-    ):
-        raise HttpError(409, "产出来源已变化，请重新确认字段映射")
-    if quantity_unit not in {"", "件", "小时", "人天", "人月"}:
-        raise HttpError(422, "产出参考量单位不合法")
-    _validate_mapping(qc_passed_field, numeric=True)
-    _validate_mapping(external_person_type_field, numeric=False)
-    if calendar_company_id is not None:
-        from modules.organization.services import require_calendar_company
-
-        require_calendar_company(calendar_company_id)
-    return _save(
-        OperatingSourceMapping,
-        actor=actor,
-        project=project,
-        lookup={},
-        values={
-            "logical_source_id": logical_source_id,
-            "source_version": source_version,
-            "quantity_unit": quantity_unit,
-            "qc_passed_field": qc_passed_field,
-            "external_person_type_field": external_person_type_field,
-            "calendar_company_id": calendar_company_id,
-        },
-        version=version,
-        kind="source_mapping",
-    )
-
-
 def list_operating_sources(actor, project_id):
     project = _project(actor, project_id)
     config = ProjectOutputConfiguration.objects.filter(project=project).first()
@@ -194,7 +123,6 @@ def list_operating_sources(actor, project_id):
         "monthly_days": list(
             OperatingCustomerMonthDays.objects.filter(project=project).order_by("-month")
         ),
-        "mapping": OperatingSourceMapping.objects.filter(project=project).first(),
         "logical_source_id": config.logical_source_id if config else None,
         "source_version": config.version if config else None,
         "present_columns": config.present_columns if config else [],
@@ -215,15 +143,4 @@ def operating_source_options(actor):
         "companies": operating_calendar_companies(actor),
         "person_types": sorted(EXTERNAL_TYPES),
         "pricing_methods": [item.value for item in PricingMethod],
-        "normalized_quantity_fields": sorted(NORMALIZED_QUANTITY_FIELDS),
-        "quantity_units": ["件", "小时", "人天", "人月"],
-        "raw_quantity_fields": [
-            "质检通过量",
-            "有效产出量",
-            "产出量",
-            "被抽检量",
-            "返修量",
-            "目标产量",
-        ],
-        "external_type_fields": ["外部人员类型", "人员类型"],
     }

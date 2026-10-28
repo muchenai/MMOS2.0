@@ -6,10 +6,10 @@ import { OperatingSourcesPage } from "./OperatingSourcesPage";
 const { get, post, put } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PUT: put } }));
 const ok = (data: unknown) => ({ data, response: new Response() });
-const options = { projects: [{ id: 3, label: "经营项目" }], companies: [{ id: 1, label: "测试公司" }], person_types: ["兼职"], pricing_methods: ["计件", "包月"], normalized_quantity_fields: ["effective_quantity"], quantity_units: ["件", "小时", "人天", "人月"], raw_quantity_fields: ["质检通过量"], external_type_fields: ["外部人员类型"] };
+const options = { projects: [{ id: 3, label: "经营项目" }], companies: [{ id: 1, label: "测试公司" }], person_types: ["兼职"], pricing_methods: ["计件", "包月"] };
 const sources = { logical_source_id: "real-source-1", source_version: 8, present_columns: ["质检通过量", "外部人员类型"], mapping: { id: 5, project_id: 3, logical_source_id: "real-source-1", source_version: 8, quantity_unit: "件", qc_passed_field: "raw:质检通过量", external_person_type_field: "raw:外部人员类型", calendar_company_id: 1, version: 4 }, rates: [{ id: 2, project_id: 3, person_type: "兼职", pricing_method: "计件", effective_from: "2026-10-01", unit_rate: "1.25", version: 3 }], monthly_days: [{ id: 2, project_id: 3, month: "2026-10-01", required_days: "22.00", version: 2 }] };
 
-beforeEach(() => { vi.clearAllMocks(); get.mockImplementation(async (path: string) => ok(path.endsWith("/options") ? options : path.includes("calendar-days") ? { items: [], missing_days: [] } : sources)); put.mockResolvedValue(ok(sources.mapping)); post.mockResolvedValue(ok(sources.rates[0])); });
+beforeEach(() => { vi.clearAllMocks(); get.mockImplementation(async (path: string) => ok(path.endsWith("/options") ? options : path.includes("calendar-days") ? { items: [], missing_days: [] } : sources)); put.mockResolvedValue(ok({})); post.mockResolvedValue(ok(sources.rates[0])); });
 async function chooseProject() { fireEvent.mouseDown(await screen.findByRole("combobox", { name: "选择经营项目" })); fireEvent.click(await screen.findByText("经营项目")); }
 
 it("shows upstream source and navigates to the project without a second mapping form", async () => {
@@ -36,16 +36,14 @@ it("retains rate edits on conflict and includes the displayed expected version",
   expect(post).toHaveBeenCalledWith(expect.stringContaining("/rates"), expect.objectContaining({ body: expect.objectContaining({ version: 3, unit_rate: "1.50" }) }));
 });
 
-it("allows explicit revalidation of existing custom rules without recreating a mapping form", async () => {
+it("does not expose retired mapping writes even if an old server returns mapping data", async () => {
   const legacy = { ...sources, mapping: { ...sources.mapping, source_version: 7, qc_passed_field: "normalized:effective_quantity" } };
   get.mockImplementation(async (path: string) => ok(path.endsWith("/options") ? options : legacy));
   render(<OperatingSourcesPage canManage navigate={vi.fn()} />);
   await chooseProject();
-  fireEvent.click(await screen.findByRole("button", { name: "复核历史口径" }));
-  expect(screen.getByRole("dialog")).toHaveTextContent("normalized:effective_quantity");
+  await screen.findByText("real-source-1");
+  expect(screen.queryByRole("button", { name: "复核历史口径" })).not.toBeInTheDocument();
   expect(put).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "确认沿用历史口径" }));
-  await waitFor(() => expect(put).toHaveBeenCalledWith(expect.stringContaining("/mapping"), expect.objectContaining({ body: expect.objectContaining({ source_version: 8, version: 4, qc_passed_field: "normalized:effective_quantity" }) })));
 });
 
 it("does not request or expose source maintenance without the capability", () => {

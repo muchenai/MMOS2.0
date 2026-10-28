@@ -4,18 +4,16 @@ from types import SimpleNamespace
 from modules.annotation.use_cases.operations import sources
 
 
-def test_qc_mapping_never_uses_effective_without_explicit_mapping():
+def test_qc_never_substitutes_effective_quantity_or_unmapped_alias():
     fact = SimpleNamespace(effective_quantity=Decimal(12), raw_fields={"通过": "9.25"})
-    assert sources.mapped_quantity(fact, "") is None
-    assert sources.mapped_quantity(fact, "normalized:effective_quantity") == Decimal(12)
-    assert sources.mapped_quantity(fact, "raw:通过") == Decimal("9.25")
+    assert sources.qc_passed_quantity(fact) is None
+    fact.raw_fields["质检通过量"] = "9.25"
+    assert sources.qc_passed_quantity(fact) == Decimal("9.25")
 
 
 def test_qc_mapping_rejects_malformed_nonfinite_and_rich_values():
     for value in ["NaN", "Inf", {"value": 12}, [12], "twelve", True, ""]:
-        assert (
-            sources.mapped_quantity(SimpleNamespace(raw_fields={"通过": value}), "raw:通过") is None
-        )
+        assert sources.qc_passed_quantity(SimpleNamespace(raw_fields={"质检通过量": value})) is None
 
 
 def test_source_normalizer_retains_explicit_qc_and_category_columns():
@@ -45,8 +43,7 @@ def test_required_mapped_column_missing_does_not_reuse_preserved_old_value():
         raw_fields={"质检通过量": "99"},
         missing_columns=["有效产出量", "质检通过量"],
     )
-    assert sources.mapped_quantity(fact, "normalized:effective_quantity") is None
-    assert sources.mapped_quantity(fact, "raw:质检通过量") is None
+    assert sources.qc_passed_quantity(fact) is None
 
 
 def test_canonical_source_uses_collector_normalized_values_and_missing_fence():
@@ -56,12 +53,12 @@ def test_canonical_source_uses_collector_normalized_values_and_missing_fence():
         missing_columns=[],
     )
     assert sources.source_field_value(fact, "外部人员类型") == "兼职"
-    assert sources.mapped_quantity(fact, "raw:质检通过量") == Decimal(9)
+    assert sources.qc_passed_quantity(fact) == Decimal(9)
     fact.normalized_fields["质检通过量"] = None
-    assert sources.mapped_quantity(fact, "raw:质检通过量") is None
+    assert sources.qc_passed_quantity(fact) is None
     fact.missing_columns = ["外部人员类型", "质检通过量"]
     assert sources.source_field_value(fact, "外部人员类型") is None
-    assert sources.mapped_quantity(fact, "raw:质检通过量") is None
+    assert sources.qc_passed_quantity(fact) is None
 
 
 def test_blank_source_type_uses_only_verified_person_type():
@@ -83,11 +80,6 @@ def test_explicit_source_person_type_conflict_is_not_overridden():
 def test_source_numeric_parser_enforces_existing_api_technical_bounds():
     for value in ("1e1000000", "1e-1000000", "0e1000000", "9" * 257):
         assert sources._decimal(value) is None
-        assert (
-            sources.mapped_quantity(
-                SimpleNamespace(raw_fields={"质检通过量": value}), "raw:质检通过量"
-            )
-            is None
-        )
+        assert sources.qc_passed_quantity(SimpleNamespace(raw_fields={"质检通过量": value})) is None
     assert sources._decimal("-1e-256") == Decimal("-1e-256")
     assert sources._decimal("1e256") == Decimal("1e256")

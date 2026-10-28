@@ -117,9 +117,6 @@ from .use_cases.operations.source_maintenance import (
     save_external_rate as save_operating_external_rate,
 )
 from .use_cases.operations.source_maintenance import save_month_days as save_operating_month_days
-from .use_cases.operations.source_maintenance import (
-    save_source_mapping as save_operating_source_mapping,
-)
 from .use_cases.operations.sources import calculate_report as calculate_operating_report
 from .use_cases.operations.supervision import (
     supervision_business_todos as operating_supervision_business_todos,
@@ -261,7 +258,6 @@ __all__ = [
     "list_operating_sources",
     "save_operating_external_rate",
     "save_operating_month_days",
-    "save_operating_source_mapping",
     "calculate_operating_report",
     "operating_capabilities",
     "operating_report_detail",

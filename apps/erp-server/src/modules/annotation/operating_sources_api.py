@@ -10,8 +10,6 @@ from .operating_sources_schemas import (
     MonthDaysOut,
     OperatingSourceOptionsOut,
     OperatingSourcesOut,
-    SourceMappingInput,
-    SourceMappingOut,
 )
 
 router = Router(tags=["operating-sources"])
@@ -35,8 +33,3 @@ def save_rate(request, project_id: int, payload: ExternalRateInput):
 @router.post("/{project_id}/monthly-days", response={200: MonthDaysOut, **ERRORS})
 def save_days(request, project_id: int, payload: MonthDaysInput):
     return services.save_operating_month_days(request.auth, project_id, **payload.model_dump())
-
-
-@router.put("/{project_id}/mapping", response={200: SourceMappingOut, **ERRORS})
-def save_mapping(request, project_id: int, payload: SourceMappingInput):
-    return services.save_operating_source_mapping(request.auth, project_id, **payload.model_dump())

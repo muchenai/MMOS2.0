@@ -37,7 +37,7 @@ function ProjectSources({ projectId, options, navigate }: { projectId: number; o
   const [month, setMonth] = useState<MonthDays | "new">();
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   return <div className="cash-overview">
-    <SourceOverview projectId={projectId} data={state.data} navigate={navigate} onSaved={state.reload} onDenied={state.deny} />
+    <SourceOverview projectId={projectId} data={state.data} navigate={navigate} />
     <Card size="small" title="外包与兼职费率" extra={<Button onClick={() => setRate("new")}>新增费率</Button>}><Table<ExternalRate> rowKey="id" size="small" pagination={false} scroll={{ x: 700 }} dataSource={state.data.rates} columns={[
       { title: "人员类型", dataIndex: "person_type" }, { title: "计价方式", dataIndex: "pricing_method" }, { title: "生效日期", dataIndex: "effective_from" }, { title: "单价", dataIndex: "unit_rate", align: "right" }, { title: "版本", dataIndex: "version" }, { title: "操作", render: (_, row) => <Button onClick={() => setRate(row)}>修改费率</Button> },
     ]} /></Card>
@@ -49,13 +49,8 @@ function ProjectSources({ projectId, options, navigate }: { projectId: number; o
   </div>;
 }
 
-function SourceOverview({ projectId, data, navigate, onSaved, onDenied }: { projectId: number; data: OperatingSources; navigate: (path: string) => void; onSaved: () => void; onDenied: (error: Error) => void }) {
-  const [reviewing, setReviewing] = useState(false);
-  const mutation = useMutation(onDenied);
+function SourceOverview({ projectId, data, navigate }: { projectId: number; data: OperatingSources; navigate: (path: string) => void }) {
   const hasSource = Boolean(data.logical_source_id && data.source_version);
-  const mapping = data.mapping;
-  const custom = mapping && (mapping.quantity_unit || !["", "raw:质检通过量"].includes(mapping.qc_passed_field) || !["", "raw:外部人员类型"].includes(mapping.external_person_type_field));
-  const stale = mapping && (mapping.source_version !== data.source_version || mapping.logical_source_id !== data.logical_source_id);
   return <Card size="small" title="业务数据来源（只读）">
     <Descriptions size="small" bordered column={1} items={[
       { key: "quote", label: "计价方式与单价", children: "读取最新审核通过的项目报价，不在此重新填写" },
@@ -63,30 +58,11 @@ function SourceOverview({ projectId, data, navigate, onSaved, onDenied }: { proj
       { key: "output", label: "产出数据", children: "读取产出采集结果及其已确认字段映射；缺列需在原产出来源修正后重新同步" },
       { key: "source", label: "逻辑来源", children: data.logical_source_id || "未配置" },
       { key: "version", label: "来源版本", children: data.source_version ?? "未配置" },
-      { key: "calendar", label: "工作日历", children: "使用公司统一工作日历，无需每个项目重复选择；历史明确绑定保留" },
+      { key: "calendar", label: "工作日历", children: "使用公司统一工作日历，无需每个项目重复选择" },
     ]} />
     {!hasSource && <Alert type="warning" title="项目尚未配置正式产出来源" description="请进入项目详情的文档维护入口配置产出表，并完成同步。" style={{ marginBlock: 16 }} />}
-    {data.mapping && <Alert type="info" title="已有历史经营映射已保留" description={`历史质检字段：${data.mapping.qc_passed_field || "标准质检通过量"}；历史人员类型字段：${data.mapping.external_person_type_field || "标准外部人员类型"}。不会自动覆盖已有口径；来源版本变化后的冲突需核对，不能直接当作最新数据。`} style={{ marginBlock: 16 }} />}
     <Button style={{ marginTop: 16 }} onClick={() => navigate(`/projects/${projectId}`)}>查看项目与维护产出来源</Button>
-    {custom && stale && hasSource && <Button style={{ marginInlineStart: 8 }} onClick={() => setReviewing(true)}>复核历史口径</Button>}
-    {reviewing && mapping && <Modal open title="复核历史口径" onCancel={mutation.pending ? undefined : () => setReviewing(false)} footer={<Button type="primary" loading={mutation.pending} onClick={() => {
-      if (!data.logical_source_id || !data.source_version) return;
-      void mutation.run(() => sourceApi.mapping(projectId, {
-        logical_source_id: data.logical_source_id!, source_version: data.source_version!, version: mapping.version,
-        quantity_unit: mapping.quantity_unit, qc_passed_field: mapping.qc_passed_field,
-        external_person_type_field: mapping.external_person_type_field, calendar_company_id: mapping.calendar_company_id,
-      }), () => { setReviewing(false); onSaved(); });
-    }}>确认沿用历史口径</Button>}>
-      <Alert type="warning" title="请先核对新来源字段含义" description="此操作仅将已有历史规则绑定到当前来源版本，并触发重算；不会创建另一份采集配置。含义不一致时请取消，不要直接确认。" />
-      <Descriptions column={1} items={[
-        { key: "qc", label: "历史质检字段", children: mapping.qc_passed_field || "标准质检通过量" },
-        { key: "type", label: "历史人员类型字段", children: mapping.external_person_type_field || "标准外部人员类型" },
-        { key: "unit", label: "历史单位", children: mapping.quantity_unit || "按项目计价方式" },
-        { key: "source", label: "当前来源", children: data.logical_source_id },
-        { key: "version", label: "当前版本", children: data.source_version },
-      ]} />
-      {mutation.error && <Alert type="error" title={mutation.error.message} />}
-    </Modal>}
+
   </Card>;
 }
 

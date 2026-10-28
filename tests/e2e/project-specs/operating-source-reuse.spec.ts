@@ -8,8 +8,8 @@ test("reuses upstream sources without another form and remains usable on mobile"
     const path = new URL(route.request().url()).pathname;
     if (!path.startsWith("/api/")) return route.continue();
     if (route.request().method() !== "GET") writes.push(path);
-    if (path.endsWith("/options")) return route.fulfill({ json: { projects: [{ id: 3, label: "合成项目" }], companies: [{ id: 1, label: "合成公司" }], person_types: ["兼职"], pricing_methods: ["计件"], normalized_quantity_fields: [], quantity_units: [], raw_quantity_fields: [], external_type_fields: [] } });
-    if (path.endsWith("/operating-sources/3")) return route.fulfill({ json: { logical_source_id: "test-source", source_version: 1, present_columns: [], mapping: null, rates: [], monthly_days: [] } });
+    if (path.endsWith("/options")) return route.fulfill({ json: { projects: [{ id: 3, label: "合成项目" }], companies: [{ id: 1, label: "合成公司" }], person_types: ["兼职"], pricing_methods: ["计件"] } });
+    if (path.endsWith("/operating-sources/3")) return route.fulfill({ json: { logical_source_id: "test-source", source_version: 1, present_columns: [], rates: [], monthly_days: [] } });
     throw new Error(`Unexpected request: ${path}`);
   });
   await page.goto("/test/browser/operating-sources.html");

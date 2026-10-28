@@ -86,16 +86,9 @@ def invalidate_operating_calendar(company_id, day):
 def invalidate_operating_calendar_months(company_id, months):
     from modules.organization.services import sole_calendar_company_id
 
-    total = 0
-    projects = Project.objects.filter(operatingsourcemapping__calendar_company_id=company_id)
-    if sole_calendar_company_id() == company_id:
-        projects = Project.objects.filter(
-            Q(operatingsourcemapping__calendar_company_id=company_id)
-            | Q(operatingsourcemapping__calendar_company_id__isnull=True)
-        )
-    for project_id in projects.values_list("pk", flat=True).distinct():
-        total += invalidate_operating_sources(project_id, calendar_months=months)
-    return total
+    if sole_calendar_company_id() != company_id:
+        return 0
+    return invalidate_operating_sources(calendar_months=months)
 
 
 def recalculate_operating_report(report_id, target_version):

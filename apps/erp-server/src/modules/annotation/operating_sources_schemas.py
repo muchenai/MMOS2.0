@@ -36,25 +36,9 @@ class MonthDaysOut(Schema):
     version: int
 
 
-class SourceMappingInput(Schema):
-    logical_source_id: str
-    source_version: int
-    quantity_unit: str = ""
-    qc_passed_field: str = ""
-    external_person_type_field: str = ""
-    calendar_company_id: int | None = None
-    version: int | None = None
-
-
-class SourceMappingOut(SourceMappingInput):
-    id: int
-    project_id: int
-
-
 class OperatingSourcesOut(Schema):
     rates: list[ExternalRateOut]
     monthly_days: list[MonthDaysOut]
-    mapping: SourceMappingOut | None
     logical_source_id: str | None
     source_version: int | None
     present_columns: list[str]
@@ -70,7 +54,3 @@ class OperatingSourceOptionsOut(Schema):
     companies: list[OperatingSourceOption]
     person_types: list[str]
     pricing_methods: list[str]
-    normalized_quantity_fields: list[str]
-    quantity_units: list[str]
-    raw_quantity_fields: list[str]
-    external_type_fields: list[str]

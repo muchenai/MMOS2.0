@@ -22,7 +22,6 @@ from modules.annotation.models import (
 from modules.annotation.models.operating_sources import (
     OperatingCustomerMonthDays,
     OperatingExternalRate,
-    OperatingSourceMapping,
 )
 from modules.annotation.operations_schemas import decimal_text
 from modules.annotation.pricing import PricingMethod
@@ -39,7 +38,6 @@ from .aggregation import (
     external_rate_key,
 )
 from .formulas import FormulaResult, weekly_value
-from .source_maintenance import NORMALIZED_QUANTITY_FIELDS
 
 BASELINE = "MMOS1.0-WEEKLY-20261023-V1"
 SOURCE_NUMERIC_COLUMNS = {
@@ -68,13 +66,8 @@ def source_field_value(fact, column):
     return normalized[column] if column in normalized else fact.raw_fields.get(column)
 
 
-def mapped_quantity(fact, field):
-    if field.startswith("normalized:") and field[11:] in NORMALIZED_QUANTITY_FIELDS:
-        value = _fact_number(fact, field[11:])
-    elif field.startswith("raw:"):
-        value = source_field_value(fact, field[4:])
-    else:
-        return None
+def qc_passed_quantity(fact):
+    value = source_field_value(fact, "质检通过量")
     if isinstance(value, bool) or not isinstance(value, (str, int, float, Decimal)):
         return None
     return _decimal(value)
@@ -139,30 +132,10 @@ def load_report_sources(report):
     start, end = report.week_start, report.week_start + timedelta(days=6)
     cutoff = min(end, timezone.localdate(timezone.now(), timezone=ZoneInfo("Asia/Shanghai")))
     config = ProjectOutputConfiguration.objects.filter(project=project).first()
-    mapping = OperatingSourceMapping.objects.filter(project=project).first()
-    mapping_valid = bool(
-        config
-        and mapping
-        and config.logical_source_id == mapping.logical_source_id
-        and config.version == mapping.source_version
-    )
-    # Standard canonical columns already pass through the collection's mapping.
-    # Only a non-standard historical override needs a second version fence.
-    custom_mapping = bool(
-        mapping
-        and (
-            mapping.qc_passed_field not in {"", "raw:质检通过量"}
-            or mapping.external_person_type_field not in {"", "raw:外部人员类型"}
-            or mapping.quantity_unit
-        )
-    )
-    canonical_source = not custom_mapping
     issues = []
     quote, price_issues = _quote(project)
     if not config or config.source_status != "CONFIGURED":
         issues.append("missing:configured_output_source")
-    if custom_mapping and not mapping_valid:
-        issues.append("stale:source_mapping")
     facts = (
         list(
             ProjectOutputFact.objects.filter(
@@ -232,17 +205,9 @@ def load_report_sources(report):
                 _hash(str(cost.daily_cost)),
             ]
         category = fact.person_type if fact.person_type in EXTERNAL_TYPES else None
-        category_field = (
-            mapping.external_person_type_field
-            if mapping_valid and mapping.external_person_type_field
-            else "raw:外部人员类型"
-        )
-        if mapping_valid or canonical_source:
-            raw_category = source_field_value(fact, category_field[4:])
-            if mapping_valid and mapping.external_person_type_field:
-                category = raw_category.strip() if isinstance(raw_category, str) else None
-            elif isinstance(raw_category, str) and raw_category.strip():
-                category = raw_category.strip()
+        raw_category = source_field_value(fact, "外部人员类型")
+        if isinstance(raw_category, str) and raw_category.strip():
+            category = raw_category.strip()
         rate_key = external_rate_key(category, quote.pricing_method if quote else None)
         rate = next(
             (
@@ -274,25 +239,14 @@ def load_report_sources(report):
                 attendance_hours=_fact_number(fact, "attendance_hours"),
                 settlement_hours=_fact_number(fact, "settlement_hours"),
                 effective_quantity=_fact_number(fact, "effective_quantity"),
-                qc_passed_quantity=mapped_quantity(
-                    fact,
-                    mapping.qc_passed_field
-                    if mapping_valid and mapping.qc_passed_field
-                    else "raw:质检通过量",
-                )
-                if mapping_valid or canonical_source
-                else None,
+                qc_passed_quantity=qc_passed_quantity(fact),
                 hourly_cost=cost.hourly_cost if cost else None,
                 external_rate=rate.unit_rate if rate else None,
                 trial_cost=_fact_number(fact, "trial_cost"),
                 issues=tuple(row_issues),
             )
         )
-    calendar_company_id = (
-        mapping.calendar_company_id
-        if mapping and mapping.calendar_company_id
-        else sole_calendar_company_id()
-    )
+    calendar_company_id = sole_calendar_company_id()
     calendar = (
         company_calendar_projection(calendar_company_id, start, end)
         if calendar_company_id
@@ -302,7 +256,6 @@ def load_report_sources(report):
         "report": [report.pk, report.version, report.desired_version],
         "project": [project.pk, project.version],
         "source": [config.pk, config.version, config.logical_source_id] if config else None,
-        "mapping": [mapping.pk, mapping.version] if mapping else None,
         "quote": [quote.pk, quote.version] if quote else None,
         "facts": [
             [
@@ -331,7 +284,6 @@ def load_report_sources(report):
         "snapshot": snapshot,
         "issues": tuple(dict.fromkeys(issues)),
         "price_issues": price_issues,
-        "source_unit": mapping.quantity_unit if mapping_valid else "",
         "first_month": first_month,
     }
 
@@ -366,15 +318,6 @@ def calculate_report(report):
         metrics["value"] = FormulaResult(None, ("missing:first_submission_month",))
         metrics["profit"] = FormulaResult(None, ("missing:first_submission_month",))
         metrics["margin"] = FormulaResult(None, ("missing:first_submission_month",))
-    expected_unit = {
-        PricingMethod.PIECEWORK: "件",
-        PricingMethod.MONTHLY: "小时",
-        PricingMethod.DAILY: "小时",
-        PricingMethod.HOURLY: "小时",
-    }.get(quote.pricing_method if quote else None)
-    if expected_unit and source["source_unit"] and source["source_unit"] != expected_unit:
-        for key in ("automatic_quantity", "value", "profit", "margin"):
-            metrics[key] = FormulaResult(None, ("unit_conflict:source_quantity",))
     all_issues = list(
         dict.fromkeys(result.issues + source["issues"] + tuple(source["price_issues"]))
     )
@@ -439,7 +382,6 @@ def calculate_report(report):
                 if not source["issues"]
                 and not reference.issues
                 and day.isoformat() <= source["snapshot"]["cutoff"]
-                and not (source["source_unit"] and source["source_unit"] != expected_unit)
                 else None
             )
         daily.append(

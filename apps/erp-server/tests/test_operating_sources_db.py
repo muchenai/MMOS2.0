@@ -20,7 +20,6 @@ from modules.annotation.models import (
 from modules.annotation.use_cases.operations.source_maintenance import (
     save_external_rate,
     save_month_days,
-    save_source_mapping,
 )
 from modules.annotation.use_cases.operations.sources import calculate_report
 from modules.iam.models import User
@@ -106,33 +105,7 @@ def test_calendar_is_explicit_and_rejects_unprivileged_user(data):
     assert result["missing_days"] == [date(2026, 10, 24)]
 
 
-def test_mapping_bound_to_current_source_version(data):
-    actor, company, project, config = data
-    mapping = save_source_mapping(
-        actor,
-        project.pk,
-        logical_source_id=config.logical_source_id,
-        source_version=config.version,
-        qc_passed_field="normalized:effective_quantity",
-        calendar_company_id=company.pk,
-    )
-    assert mapping.qc_passed_field == "normalized:effective_quantity"
-    config.version += 1
-    config.save()
-    with pytest.raises(HttpError) as conflict:
-        save_source_mapping(
-            actor,
-            project.pk,
-            logical_source_id=config.logical_source_id,
-            source_version=config.version - 1,
-            qc_passed_field="raw:质检通过量",
-            version=mapping.version,
-        )
-    assert conflict.value.status_code == 409
-
-
-@pytest.mark.parametrize("legacy_mapping", [True, False])
-def test_true_external_sources_compute_without_reusing_summary_or_old_source(data, legacy_mapping):
+def test_true_external_sources_compute_without_reusing_summary_or_old_source(data):
     actor, company, project, config = data
     start = date(2026, 10, 16)
     end = start + timedelta(days=6)
@@ -191,15 +164,6 @@ def test_true_external_sources_compute_without_reusing_summary_or_old_source(dat
         effective_from=start,
         unit_rate="0.4",
     )
-    save_source_mapping(
-        actor,
-        project.pk,
-        logical_source_id=config.logical_source_id,
-        source_version=config.version,
-        qc_passed_field="raw:质检通过量",
-        external_person_type_field="raw:外部人员类型",
-        calendar_company_id=company.pk,
-    )
     for offset in range(7):
         save_calendar_day(
             actor,
@@ -207,10 +171,6 @@ def test_true_external_sources_compute_without_reusing_summary_or_old_source(dat
             day=start + timedelta(days=offset),
             is_working_day=offset < 5,
         )
-    if not legacy_mapping:
-        from modules.annotation.models import OperatingSourceMapping
-
-        OperatingSourceMapping.objects.filter(project=project).delete()
     report = OperatingWeeklyReport.objects.create(
         project=project,
         week_start=start,
@@ -238,27 +198,6 @@ def test_true_external_sources_compute_without_reusing_summary_or_old_source(dat
     assert "zero:value" in zero_value["warnings"]
     assert zero_value["value_complete"] is True
     report.checked_quantity = "1000"
-    if not legacy_mapping:
-        from modules.annotation.models import OperatingSourceMapping
-
-        assert not OperatingSourceMapping.objects.filter(project=project).exists()
-        return
-    mapping = project.operatingsourcemapping
-    save_source_mapping(
-        actor,
-        project.pk,
-        logical_source_id=config.logical_source_id,
-        source_version=config.version,
-        qc_passed_field="raw:质检通过量",
-        external_person_type_field="raw:外部人员类型",
-        calendar_company_id=company.pk,
-        quantity_unit="人月",
-        version=mapping.version,
-    )
-    conflicted = calculate_report(report)
-    assert conflicted["output_value"] is None
-    assert conflicted["total_cost"] == "480"
-    assert "unit_conflict:source_quantity" in conflicted["issues"]
     save_month_days(actor, project.pk, month=date(2026, 10, 1), required_days="20")
     assert calculate_report(report)["input_fingerprint"] != result["input_fingerprint"]
 
@@ -277,38 +216,6 @@ def test_calendar_change_invalidates_project_without_second_mapping(data):
     save_calendar_day(actor, company_id=company.pk, day=date(2026, 10, 20), is_working_day=True)
     report.refresh_from_db()
     assert report.desired_version == previous + 1
-
-
-@pytest.mark.parametrize("custom", [False, True])
-def test_standard_legacy_mapping_does_not_block_upstream_version_change(data, custom):
-    from types import SimpleNamespace
-
-    from modules.annotation.use_cases.operations.sources import load_report_sources
-
-    actor, company, project, config = data
-    mapping = save_source_mapping(
-        actor,
-        project.pk,
-        logical_source_id=config.logical_source_id,
-        source_version=config.version,
-        calendar_company_id=company.pk,
-        qc_passed_field="normalized:effective_quantity" if custom else "raw:质检通过量",
-        external_person_type_field="raw:外部人员类型",
-    )
-    config.version += 1
-    config.save()
-    report = SimpleNamespace(
-        pk=None,
-        project=project,
-        week_start=date(2026, 10, 16),
-        first_submitted_at=None,
-        version=0,
-        desired_version=0,
-    )
-    loaded = load_report_sources(report)
-    assert ("stale:source_mapping" in loaded["issues"]) is custom
-    mapping.refresh_from_db()
-    assert mapping.source_version == config.version - 1
 
 
 def test_automatic_calendar_does_not_guess_among_companies(data):
@@ -385,9 +292,35 @@ def test_source_options_require_manager_not_unrelated_hr_organization_access(dat
     result = operating_source_options(actor)
     assert {"id": project.pk, "label": project.project_name} in result["projects"]
     assert {"id": company.pk, "label": company.organization_name} in result["companies"]
+    assert (
+        not {
+            "normalized_quantity_fields",
+            "quantity_units",
+            "raw_quantity_fields",
+            "external_type_fields",
+        }
+        & result.keys()
+    )
     denied = User.objects.create_user(username="options-denied")
     with pytest.raises(PermissionDenied):
         operating_source_options(denied)
+
+
+def test_retired_mapping_endpoint_cannot_create_duplicate_config(data, client):
+    from modules.iam.models import FeishuIdentity
+
+    actor, _, project, config = data
+    client.force_login(actor)
+    session = client.session
+    session["iam_identity_id"] = FeishuIdentity.objects.get(user=actor).pk
+    session["iam_auth_version"] = actor.auth_version
+    session.save()
+    response = client.put(
+        f"/api/v1/annotation-projects/operating-sources/{project.pk}/mapping",
+        data={"logical_source_id": config.logical_source_id, "source_version": config.version},
+        content_type="application/json",
+    )
+    assert response.status_code in (404, 405)
 
 
 def test_explicit_empty_graph_selections_do_not_fall_back_to_all_projects(data):
@@ -465,13 +398,6 @@ def test_future_daily_cost_is_not_claimed_known_zero(data):
         source_version=config.version,
         logical_source_id=config.logical_source_id,
         status="SUCCEEDED",
-    )
-    save_source_mapping(
-        actor,
-        project.pk,
-        logical_source_id=config.logical_source_id,
-        source_version=config.version,
-        calendar_company_id=company.pk,
     )
     for offset in range(7):
         save_calendar_day(

@@ -242,7 +242,6 @@ def test_calendar_invalidates_entire_month_once_per_report(data):
     from modules.annotation import services as annotation
     from modules.annotation.models import (
         Customer,
-        OperatingSourceMapping,
         OperatingWeeklyReport,
         Project,
     )
@@ -257,13 +256,6 @@ def test_calendar_invalidates_entire_month_once_per_report(data):
         is_legacy=False,
         project_origin="HISTORICAL_IMPORT",
         pm=UserPersonLink.objects.get(user=actor).person,
-    )
-    OperatingSourceMapping.objects.create(
-        project=project,
-        calendar_company=company,
-        logical_source_id="holiday",
-        source_version=1,
-        updated_by=actor,
     )
     reports = [
         OperatingWeeklyReport.objects.create(
