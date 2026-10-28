@@ -9264,6 +9264,8 @@ export interface components {
             latest_sync_status: string | null;
             /** Metrics */
             metrics: components["schemas"]["OperatingCalculationMetric"][];
+            /** Position Attendance */
+            position_attendance?: components["schemas"]["OperatingPositionAttendance"][] | null;
             /** Pricing Method */
             pricing_method: string | null;
             /** Rows */
@@ -9558,6 +9560,25 @@ export interface components {
             };
             periods: components["schemas"]["OperatingComparisonPeriods"];
             previous: components["schemas"]["OperatingTotals"] | null;
+        };
+        /** OperatingPositionAttendance */
+        OperatingPositionAttendance: {
+            /** Attendance Days */
+            attendance_days: string | null;
+            /** Attendance Hours */
+            attendance_hours: string | null;
+            /** Complete */
+            complete: boolean;
+            /** Issues */
+            issues: components["schemas"]["OperatingIssue"][];
+            /** Known Count */
+            known_count: number;
+            /** Missing Count */
+            missing_count: number;
+            /** Person Count */
+            person_count: number;
+            /** Position Name */
+            position_name: string | null;
         };
         /** OperatingProject */
         OperatingProject: {

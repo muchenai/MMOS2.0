@@ -6,6 +6,7 @@ from modules.annotation.pricing import PricingMethod
 
 from .aggregation import ROLE_GROUPS, automatic_quantity, number
 from .formulas import FormulaResult, weekly_value
+from .position_attendance import position_attendance
 from .recalculation import issue_message
 
 
@@ -284,6 +285,7 @@ def build_calculation_detail(report, source, calculated, metrics, *, include_row
         "latest_sync_id": latest.pk if latest else None,
         "latest_sync_status": latest.status if latest else None,
         "metrics": output,
+        "position_attendance": position_attendance(rows, facts, global_codes),
         "rows": detail_rows,
         "issues": list(groups.values()),
     }

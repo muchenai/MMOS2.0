@@ -145,6 +145,17 @@ class OperatingCalculationRow(Schema):
     issues: list[OperatingIssue]
 
 
+class OperatingPositionAttendance(Schema):
+    position_name: str | None
+    person_count: int
+    attendance_hours: str | None
+    attendance_days: str | None
+    known_count: int
+    missing_count: int
+    complete: bool
+    issues: list[OperatingIssue]
+
+
 class OperatingCalculationDetail(Schema):
     status: Literal["COMPLETE", "PARTIAL", "UNAVAILABLE"]
     cutoff: date
@@ -153,6 +164,7 @@ class OperatingCalculationDetail(Schema):
     latest_sync_id: int | None
     latest_sync_status: str | None
     metrics: list[OperatingCalculationMetric]
+    position_attendance: list[OperatingPositionAttendance] | None = None
     rows: list[OperatingCalculationRow]
     issues: list[OperatingCalculationIssue]
 

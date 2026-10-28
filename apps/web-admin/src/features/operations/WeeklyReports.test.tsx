@@ -358,3 +358,22 @@ it('shows the cost standard effective month and the exact hourly cost behind a r
   fireEvent.mouseOver(within(cost).getByText('30.12'));
   expect(await screen.findByRole('tooltip')).toHaveTextContent('计算使用原始精度：30.123456 元/小时');
 });
+
+
+it.each(['submitted', 'preview'])('groups daily attendance by actual HR position in %s detail', async mode => {
+  const positions = [
+    { position_name: '代理PM', person_count: 1, attendance_hours: '12', attendance_days: '1.5', known_count: 2, missing_count: 0, complete: true, issues: [] },
+    { position_name: '项目助理', person_count: 2, attendance_hours: '8', attendance_days: '1', known_count: 1, missing_count: 1, complete: false, issues: [{ code: 'missing:attendance_hours', message: '缺少出勤工时' }] },
+  ];
+  const fixture = { ...report, can_create: false, warnings: [], metrics: [{ key: 'assistant_days', label: '项目助理出勤', section: 'staffing', unit: '人天', value: '2.5', complete: true, issues: [] }], calculation_detail: { ...partialCalculation, position_attendance: positions } };
+  mocks.detail.mockResolvedValue(fixture);
+  previewMocks.detail.mockResolvedValue(fixture);
+  render(<AppProviders>{mode === 'submitted' ? <WeeklyReportDetail id={1} navigate={vi.fn()} /> : <WeeklyReportPreview projectId={7} weekStart="2026-10-23" navigate={vi.fn()} />}</AppProviders>);
+  const position = await screen.findByText('代理PM', { exact: true });
+  const staffing = position.closest('section')!;
+  expect(within(staffing).getByText('项目助理', { exact: true })).toBeVisible();
+  expect(within(staffing).getByText('1.5', { exact: true })).toBeVisible();
+  expect(within(staffing).getByText('已知小计 · 缺1条')).toBeVisible();
+  expect(within(staffing).queryByText('项目助理出勤')).not.toBeInTheDocument();
+  expect(within(staffing).queryByText('2.5')).not.toBeInTheDocument();
+});

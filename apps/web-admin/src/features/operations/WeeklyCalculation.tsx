@@ -61,13 +61,34 @@ export function WeeklyCostBreakdown({ report }: { report: CalculatedReport }) {
   return metrics.length ? <Descriptions size="small" column={{ xs: 1, sm: 2, lg: 3 }} items={metrics.map(metric => ({ key: metric.key, label: `${metric.label}（${metric.unit}）`, children: <MetricAmount metric={metric} /> }))} /> : null;
 }
 
+export function WeeklyStaffing({ report }: { report: CalculatedReport & Pick<WeeklyReport, 'metrics'> }) {
+  const positions = calculationDetail(report)?.position_attendance;
+  const hasPositions = positions !== null && positions !== undefined;
+  const otherMetrics = report.metrics.filter(metric => metric.section === 'staffing' && (!hasPositions || !metric.key.endsWith('_days')));
+  return <section className="weekly-report-section"><h3>人员与出勤</h3>
+    {hasPositions && <>
+      <p className="weekly-note">按产出表每日人员记录关联人员主库当前岗位；岗位出勤人天＝出勤工时合计÷8，人数按已关联人员去重。</p>
+      <Table rowKey={row => row.position_name ?? '__unmatched__'} size="small" dataSource={positions} pagination={false} scroll={{ x: 730 }} columns={[
+        { title: '岗位', dataIndex: 'position_name', width: 250, render: value => value ?? '未关联岗位' },
+        { title: '已关联人数', dataIndex: 'person_count', align: 'right', width: 110 },
+        { title: '出勤工时', dataIndex: 'attendance_hours', align: 'right', width: 110, render: value => formatWeeklyNumber(value, 'quantity') },
+        { title: '出勤人天', dataIndex: 'attendance_days', align: 'right', width: 110, render: value => formatWeeklyNumber(value, 'quantity') },
+        { title: '核对情况', key: 'quality', width: 180, render: (_, row) => row.complete ? <Tag color="success">完整</Tag> : <Tooltip title={row.issues.map(issue => issue.message).join('；')}><span className="weekly-subtotal">{row.attendance_hours === null ? '待补齐' : '已知小计'} · {row.missing_count ? `缺${row.missing_count}条` : '来源待核对'}</span></Tooltip> },
+      ]} locale={{ emptyText: '暂无本周人员出勤记录' }} />
+    </>}
+    {otherMetrics.length > 0 && <Descriptions size="small" column={{ xs: 1, sm: 2, lg: 3 }} items={otherMetrics.map(metric => ({ key: metric.key, label: metric.label, children: <WeeklyMetricAmount report={report} metric={metric} /> }))} />}
+    {!hasPositions && !otherMetrics.length && <p className="weekly-note">尚无当前版本的人员与出勤计算结果。</p>}
+  </section>;
+}
+
 function SyncJobLink({ jobId, navigate }: { jobId: number; navigate: (path: string) => void }) {
   const [allowedId, setAllowedId] = useState<number>();
   useEffect(() => {
     const controller = new AbortController();
     const revoke = () => { controller.abort(); setAllowedId(undefined); };
     window.addEventListener(PERMISSIONS_CHANGED_EVENT, revoke);
-    void outputApi.job(jobId, 0, controller.signal).then(() => { if (!controller.signal.aborted) setAllowedId(jobId); }).catch(() => { if (!controller.signal.aborted) setAllowedId(undefined); });
+    // A denied optional link is not a change to the report's authorization.
+    void outputApi.job(jobId, 0, controller.signal, false).then(() => { if (!controller.signal.aborted) setAllowedId(jobId); }).catch(() => { if (!controller.signal.aborted) setAllowedId(undefined); });
     return () => { controller.abort(); window.removeEventListener(PERMISSIONS_CHANGED_EVENT, revoke); };
   }, [jobId]);
   return allowedId === jobId ? <Button type="link" onClick={() => navigate(`/outputs/jobs/${jobId}`)}>查看同步任务 #{jobId}</Button> : <span className="weekly-note">同步任务 #{jobId}</span>;

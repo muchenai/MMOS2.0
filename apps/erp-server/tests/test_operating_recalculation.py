@@ -230,3 +230,17 @@ def test_normal_recovery_dispatches_legacy_detail_recalculation_once(report, mon
     recalculation.recover_operating_calculations()
     report.refresh_from_db()
     assert report.desired_version == 2
+
+
+@pytest.mark.django_db
+def test_position_attendance_cache_upgrade_does_not_repeat(report):
+    from modules.annotation.use_cases.operations.recalculation import invalidate_legacy_calculations
+
+    old = {"calculation_detail": {"metrics": [], "rows": []}}
+    type(report).objects.filter(pk=report.pk).update(calculation_status="SUCCEEDED", result=old)
+    assert invalidate_legacy_calculations() == 1
+    report.refresh_from_db()
+    assert report.result == old
+    current = {"calculation_detail": {"position_attendance": []}}
+    type(report).objects.filter(pk=report.pk).update(calculation_status="SUCCEEDED", result=current)
+    assert invalidate_legacy_calculations() == 0

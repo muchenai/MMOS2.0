@@ -12714,6 +12714,20 @@
             "title": "Metrics",
             "type": "array"
           },
+          "position_attendance": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/OperatingPositionAttendance"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Attendance"
+          },
           "pricing_method": {
             "anyOf": [
               {
@@ -13706,6 +13720,78 @@
           "metrics"
         ],
         "title": "OperatingPeriodComparisonOut",
+        "type": "object"
+      },
+      "OperatingPositionAttendance": {
+        "properties": {
+          "attendance_days": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attendance Days"
+          },
+          "attendance_hours": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attendance Hours"
+          },
+          "complete": {
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/OperatingIssue"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "known_count": {
+            "title": "Known Count",
+            "type": "integer"
+          },
+          "missing_count": {
+            "title": "Missing Count",
+            "type": "integer"
+          },
+          "person_count": {
+            "title": "Person Count",
+            "type": "integer"
+          },
+          "position_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Name"
+          }
+        },
+        "required": [
+          "position_name",
+          "person_count",
+          "attendance_hours",
+          "attendance_days",
+          "known_count",
+          "missing_count",
+          "complete",
+          "issues"
+        ],
+        "title": "OperatingPositionAttendance",
         "type": "object"
       },
       "OperatingProject": {

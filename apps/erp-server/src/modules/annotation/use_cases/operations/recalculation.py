@@ -160,7 +160,12 @@ def invalidate_legacy_calculations(*, limit=100):
         ids = list(
             OperatingWeeklyReport.objects.select_for_update(skip_locked=True)
             .filter(calculation_status="SUCCEEDED")
-            .filter(Q(result__calculation_detail__isnull=True) | Q(result__calculation_detail=None))
+            .filter(
+                Q(result__calculation_detail__isnull=True)
+                | Q(result__calculation_detail=None)
+                | Q(result__calculation_detail__position_attendance__isnull=True)
+                | Q(result__calculation_detail__position_attendance=None)
+            )
             .order_by("pk")
             .values_list("pk", flat=True)[:limit]
         )

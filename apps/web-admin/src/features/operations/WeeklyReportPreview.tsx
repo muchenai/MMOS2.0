@@ -7,7 +7,7 @@ import { WeeklyRefreshWarning } from './WeeklyRefreshWarning';
 import { previewApi } from './previewApi';
 import WeeklySupplementDrawer from './WeeklySupplementDrawer';
 import './weekly-reports.css';
-import { WeeklyAmount, WeeklyCalculationTables, WeeklyCostBreakdown, WeeklyMetricAmount, WeeklyQuality, WeeklySourceVerification } from './WeeklyCalculation';
+import { WeeklyAmount, WeeklyCalculationTables, WeeklyCostBreakdown, WeeklyMetricAmount, WeeklyQuality, WeeklySourceVerification, WeeklyStaffing } from './WeeklyCalculation';
 import { calculationDetail } from './weeklyCalculationModel';
 
 export default function WeeklyReportPreview({ projectId, weekStart, navigate }: { projectId: number; weekStart: string; navigate: (path: string) => void }) {
@@ -37,7 +37,7 @@ export default function WeeklyReportPreview({ projectId, weekStart, navigate }: 
       ...row.metrics.filter(metric => metric.section !== 'staffing' && !(detail && ['automatic_quantity', 'value', 'cost', 'profit', 'margin', 'internal_cost', 'external_cost', 'external_trial_cost'].includes(metric.key))).map(metric => ({ key: metric.key, label: metric.label, children: <WeeklyMetricAmount report={row} metric={metric} /> })),
     ]} /><WeeklyCostBreakdown report={row} /></section>
     <WeeklyCalculationTables detail={detail} />
-    <section className="weekly-report-section"><h3>人员与出勤</h3>{row.metrics.some(metric => metric.section === 'staffing') ? <Descriptions size="small" column={{ xs: 1, sm: 2, lg: 3 }} items={row.metrics.filter(metric => metric.section === 'staffing').map(metric => ({ key: metric.key, label: metric.label, children: <WeeklyMetricAmount report={row} metric={metric} /> }))} /> : <p className="weekly-note">尚无完整的人员与出勤结果，请核对来源。</p>}</section>
+    <WeeklyStaffing report={row} />
     <section className="weekly-report-section"><h3>周补充</h3><p className="weekly-note">核对有效量、项目补贴、额外成本与计划说明尚未提交。费用须由项目经理明确确认；空值不代表零。</p></section>
     <WeeklySourceVerification detail={detail} issues={[...row.issues, ...row.warnings]} warnings={row.warnings} projectId={projectId} navigate={navigate} />
     {creating && row.can_create && <WeeklySupplementDrawer projectId={projectId} projectName={row.project_name} preview={row} onClose={() => setCreating(false)} onSaved={saved => { setCreating(false); navigate(`/workbench/reports/${saved.id}`); }} />}

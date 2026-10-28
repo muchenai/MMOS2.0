@@ -8,7 +8,7 @@ import { WeeklyRefreshWarning } from './WeeklyRefreshWarning';
 import { reportApi, type WeeklyReport } from './reportApi';
 import WeeklySupplementDrawer from './WeeklySupplementDrawer';
 import './weekly-reports.css';
-import { WeeklyAmount, WeeklyCalculationTables, WeeklyCostBreakdown, WeeklyMetricAmount, WeeklyQuality, WeeklySourceVerification } from './WeeklyCalculation';
+import { WeeklyAmount, WeeklyCalculationTables, WeeklyCostBreakdown, WeeklyMetricAmount, WeeklyQuality, WeeklySourceVerification, WeeklyStaffing } from './WeeklyCalculation';
 import { calculationDetail, formatWeeklyNumber } from './weeklyCalculationModel';
 
 const statuses: Record<string, string> = { PENDING: '待重算', RUNNING: '计算中', SUCCEEDED: '已计算', FAILED: '计算失败' };
@@ -64,7 +64,7 @@ export default function WeeklyReportDetail({ id, navigate }: { id: number; navig
       ...metricItems('operating'),
     ]} /><WeeklyCostBreakdown report={report} /></section>
     <WeeklyCalculationTables detail={detail} />
-    <section className="weekly-report-section"><h3>人员与出勤</h3>{report.metrics.some(metric => metric.section === 'staffing') ? <Descriptions size="small" column={{ xs: 1, sm: 2, lg: 3 }} items={metricItems('staffing')} /> : <p className="weekly-note">尚无当前版本的人员与出勤计算结果。</p>}</section>
+    <WeeklyStaffing report={report} />
     <section className="weekly-report-section"><h3>周补充</h3><Descriptions size="small" column={1} items={[
       { key: 'subsidy', label: '项目补贴（元）', children: formatWeeklyNumber(report.subsidy) },
       { key: 'extra', label: '额外成本（元）', children: formatWeeklyNumber(report.extra_cost) },
