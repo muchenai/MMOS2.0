@@ -1,6 +1,9 @@
+from datetime import timedelta
+from decimal import Decimal
+
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
-from django.db.models import OuterRef, Q, Subquery, Value
+from django.db.models import OuterRef, Prefetch, Q, Subquery, Value
 from django.db.models.deletion import ProtectedError
 from django.shortcuts import get_object_or_404
 from ninja.errors import HttpError
@@ -69,6 +72,38 @@ def customers(actor, *, search="", offset=0, limit=50):
     }
 
 
+def customer_summary(actor, *, search="", offset=0, limit=50):
+    """PM/PMO read-only view: exactly three business fields, never billing data."""
+    if not actor.is_active:
+        raise PermissionDenied
+    authorization = ProjectReadAuthorization(actor)
+    rows = Customer.objects.only(
+        "customer_id", "customer_code", "customer_name", "customer_full_name"
+    )
+    # A project or acceptance permission is not a global customer-directory grant.
+    # Reuse the established project scope before filtering, counting or pagination.
+    if not project_has_permission(actor, "annotation.manage_customers"):
+        projects = visible_projects(actor, authorization=authorization)
+        rows = rows.filter(pk__in=projects.values("customer_id"))
+    rows = rows.filter(
+        Q(customer_code__icontains=search)
+        | Q(customer_name__icontains=search)
+        | Q(customer_full_name__icontains=search)
+    )
+    return {
+        "count": rows.count(),
+        "items": [
+            {
+                "customer_id": row.customer_id,
+                "customer_code": row.customer_code,
+                "customer_name": row.customer_name,
+                "customer_full_name": row.customer_full_name,
+            }
+            for row in rows.order_by("customer_id")[offset : offset + limit]
+        ],
+    }
+
+
 def customer_detail(actor, customer_id):
     require_customer_admin(actor)
     return get_object_or_404(Customer, pk=customer_id)
@@ -82,7 +117,15 @@ def save_customer(actor, data, *, customer_id=None):
     data = validated(CustomerInput if customer_id is not None else CustomerCreate, data)
     if customer_id is not None:
         # Older clients only maintain the name/status. Omission must not erase financial data.
-        for field in ("customer_full_name", "taxpayer_id", "payment_terms_days"):
+        for field in (
+            "status",
+            "customer_full_name",
+            "taxpayer_id",
+            "contact_name",
+            "invoice_project_name",
+            "tax_classification_code",
+            "payment_terms_days",
+        ):
             if field not in supplied_fields:
                 data.pop(field)
     if customer_id is not None and data["requires_quotation_signing"] is None:
@@ -92,6 +135,12 @@ def save_customer(actor, data, *, customer_id=None):
         if customer_id is not None
         else None
     )
+    if row is not None and row.version != data["version"]:
+        raise HttpError(409, "客户资料已被其他操作更新，请重新读取后再保存")
+    for field, label in (("customer_full_name", "客户全名"), ("taxpayer_id", "纳税人识别号")):
+        value = data.get(field, getattr(row, field, ""))
+        if not value or not value.strip():
+            raise HttpError(422, f"{label}不能为空，请先补全客户资料")
     names = Customer.objects.alias(name_key=customer_name_key("customer_name")).filter(
         name_key=customer_name_key(Value(data["customer_name"]))
     )
@@ -99,12 +148,15 @@ def save_customer(actor, data, *, customer_id=None):
         names = names.exclude(pk=row.pk)
     if names.exists():
         raise HttpError(409, "客户名称已存在，请使用其他名称")
-    before = {k: getattr(row, k) for k in data} if row else {}
+    before = {k: getattr(row, k) for k in data if k != "version"} if row else {}
     try:
         with transaction.atomic():
             if row:
                 for key, value in data.items():
+                    if key == "version":
+                        continue
                     setattr(row, key, value)
+                row.version += 1
                 row.save()
             else:
                 sequence, _ = CustomerNumberSequence.objects.get_or_create(key="customer")
@@ -124,6 +176,7 @@ def save_customer(actor, data, *, customer_id=None):
                             data["project_prefix"] = prefix
                             break
                 sequence.save(update_fields=["customer_code_value", "project_prefix_value"])
+                data.pop("version", None)
                 row = Customer.objects.create(**data)
     except IntegrityError as exc:
         if (
@@ -138,9 +191,101 @@ def save_customer(actor, data, *, customer_id=None):
         object_type="customer",
         object_id=row.pk,
         before=before,
-        after=data,
+        after={k: v for k, v in data.items() if k != "version"},
     )
+    if before:
+        sync_pending_billing_customer(row)
+        if (
+            "payment_terms_days" in before
+            and before["payment_terms_days"] != row.payment_terms_days
+        ):
+            _recalculate_open_receivable_dates(actor, row)
     return row
+
+
+def _recalculate_open_receivable_dates(actor, customer):
+    """Recalculate unpaid invoice dates inside the customer-save transaction."""
+    from ..models.settlement import ReceiptAllocation, SettlementReceivable
+
+    paid_lines = ReceiptAllocation.objects.filter(status="POSTED", receipt__status="POSTED")
+    rows = (
+        SettlementReceivable.objects.filter(
+            Q(invoice_allocation__invoice__group__customer=customer)
+            | Q(invoice_allocation__invoice__group__isnull=True, project__customer=customer),
+            invoice_allocation__invoice__status="ISSUED",
+        )
+        .select_for_update(of=("self",))
+        .select_related("invoice_allocation__invoice")
+        .prefetch_related(
+            Prefetch("receipt_allocations", queryset=paid_lines, to_attr="paid_lines")
+        )
+        .order_by("pk")
+    )
+    changed = []
+    for row in rows:
+        paid = sum((line.amount for line in row.paid_lines), Decimal("0.00"))
+        if paid >= row.amount:
+            continue
+        try:
+            due = (
+                row.invoice_allocation.invoice.issued_on
+                + timedelta(days=customer.payment_terms_days)
+                if customer.payment_terms_days is not None
+                else None
+            )
+        except OverflowError:
+            raise HttpError(422, "账期导致预计回款日期超出可用范围") from None
+        if row.due_date != due:
+            record_business_operation(
+                actor=actor,
+                action="settlement.receivable_due_date_recalculated",
+                object_type="settlement_receivable",
+                object_id=row.pk,
+                before={"due_date": row.due_date},
+                after={"due_date": due},
+            )
+            row.due_date = due
+            changed.append(row)
+    if changed:
+        SettlementReceivable.objects.bulk_update(changed, ["due_date"])
+
+
+def sync_pending_billing_customer(customer):
+    """Push edited billing details to invoices that finance has not confirmed yet.
+
+    Confirmed invoices keep the buyer name, tax id, invoice project name and tax code that
+    were valid when they were issued, so a later customer edit can never rewrite history.
+    """
+    from ..models import AcceptanceGroupHandoff, ProjectWorkItem
+    from ..models.billing_requests import AcceptanceBillingRequest
+    from .acceptance_billing import sync_single_billing_work
+    from .acceptance_group_handoff import group_work_evidence
+
+    pending = AcceptanceBillingRequest.objects.filter(customer_id=customer.pk, status="PENDING")
+    updated = pending.update(
+        customer_full_name=customer.customer_full_name,
+        taxpayer_id=customer.taxpayer_id,
+        invoice_project_name=customer.invoice_project_name,
+        tax_classification_code=customer.tax_classification_code,
+    )
+    # Work items contain a projection used directly by the finance list. Refresh it in
+    # the same transaction, while leaving the original acceptance customer name intact.
+    handoffs = (
+        AcceptanceGroupHandoff.objects.filter(
+            group__customer=customer,
+            finance_work_item__isnull=False,
+            group__members__batch__billing_request__status="PENDING",
+        )
+        .select_related("group")
+        .distinct()
+    )
+    for handoff in handoffs:
+        ProjectWorkItem.objects.filter(pk=handoff.finance_work_item_id).update(
+            evidence=group_work_evidence(handoff.group)
+        )
+    for request in pending.select_related("customer"):
+        sync_single_billing_work(request)
+    return updated
 
 
 @transaction.atomic

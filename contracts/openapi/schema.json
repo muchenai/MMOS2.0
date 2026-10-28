@@ -395,6 +395,17 @@
             ],
             "title": "Current Target Amount"
           },
+          "customer_full_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Full Name"
+          },
           "customer_name": {
             "title": "Customer Name",
             "type": "string"
@@ -409,6 +420,17 @@
               }
             ],
             "title": "Evidence File Id"
+          },
+          "invoice_project_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Project Name"
           },
           "is_final": {
             "title": "Is Final",
@@ -454,6 +476,28 @@
           "source_event_id": {
             "title": "Source Event Id",
             "type": "integer"
+          },
+          "tax_classification_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Classification Code"
+          },
+          "taxpayer_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taxpayer Id"
           }
         },
         "required": [
@@ -7536,6 +7580,15 @@
             ],
             "title": "Current Target Amount"
           },
+          "customer_full_name": {
+            "default": "",
+            "title": "Customer Full Name",
+            "type": "string"
+          },
+          "customer_id": {
+            "title": "Customer Id",
+            "type": "integer"
+          },
           "customer_name": {
             "title": "Customer Name",
             "type": "string"
@@ -7555,6 +7608,11 @@
             "title": "Id",
             "type": "integer"
           },
+          "invoice_project_name": {
+            "default": "",
+            "title": "Invoice Project Name",
+            "type": "string"
+          },
           "invoice_status": {
             "title": "Invoice Status",
             "type": "string"
@@ -7562,6 +7620,17 @@
           "is_final": {
             "title": "Is Final",
             "type": "boolean"
+          },
+          "payment_terms_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Terms Days"
           },
           "period_end": {
             "anyOf": [
@@ -7610,12 +7679,23 @@
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "tax_classification_code": {
+            "default": "",
+            "title": "Tax Classification Code",
+            "type": "string"
+          },
+          "taxpayer_id": {
+            "default": "",
+            "title": "Taxpayer Id",
+            "type": "string"
           }
         },
         "required": [
           "id",
           "batch_id",
           "project_id",
+          "customer_id",
           "customer_name",
           "pm_name",
           "project_code",
@@ -9602,6 +9682,11 @@
       "CustomerCreate": {
         "additionalProperties": false,
         "properties": {
+          "contact_name": {
+            "maxLength": 100,
+            "title": "Contact Name",
+            "type": "string"
+          },
           "customer_code": {
             "anyOf": [
               {
@@ -9617,6 +9702,7 @@
           },
           "customer_full_name": {
             "maxLength": 200,
+            "minLength": 1,
             "title": "Customer Full Name",
             "type": "string"
           },
@@ -9624,6 +9710,11 @@
             "maxLength": 200,
             "minLength": 1,
             "title": "Customer Name",
+            "type": "string"
+          },
+          "invoice_project_name": {
+            "maxLength": 200,
+            "title": "Invoice Project Name",
             "type": "string"
           },
           "payment_terms_days": {
@@ -9665,13 +9756,21 @@
             "title": "Status",
             "type": "string"
           },
+          "tax_classification_code": {
+            "maxLength": 64,
+            "title": "Tax Classification Code",
+            "type": "string"
+          },
           "taxpayer_id": {
             "maxLength": 64,
+            "minLength": 1,
             "title": "Taxpayer Id",
             "type": "string"
           }
         },
         "required": [
+          "customer_full_name",
+          "taxpayer_id",
           "customer_name"
         ],
         "title": "CustomerCreate",
@@ -9698,6 +9797,11 @@
       "CustomerInput": {
         "additionalProperties": false,
         "properties": {
+          "contact_name": {
+            "maxLength": 100,
+            "title": "Contact Name",
+            "type": "string"
+          },
           "customer_full_name": {
             "maxLength": 200,
             "title": "Customer Full Name",
@@ -9707,6 +9811,11 @@
             "maxLength": 200,
             "minLength": 1,
             "title": "Customer Name",
+            "type": "string"
+          },
+          "invoice_project_name": {
+            "maxLength": 200,
+            "title": "Invoice Project Name",
             "type": "string"
           },
           "payment_terms_days": {
@@ -9742,20 +9851,41 @@
             "title": "Status",
             "type": "string"
           },
+          "tax_classification_code": {
+            "maxLength": 64,
+            "title": "Tax Classification Code",
+            "type": "string"
+          },
           "taxpayer_id": {
             "maxLength": 64,
             "title": "Taxpayer Id",
             "type": "string"
+          },
+          "version": {
+            "minimum": 1,
+            "title": "Version",
+            "type": "integer"
           }
         },
         "required": [
-          "customer_name"
+          "customer_name",
+          "version"
         ],
         "title": "CustomerInput",
         "type": "object"
       },
       "CustomerOut": {
         "properties": {
+          "contact_name": {
+            "default": "",
+            "title": "Contact Name",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
           "customer_code": {
             "title": "Customer Code",
             "type": "string"
@@ -9770,6 +9900,11 @@
           },
           "customer_name": {
             "title": "Customer Name",
+            "type": "string"
+          },
+          "invoice_project_name": {
+            "default": "",
+            "title": "Invoice Project Name",
             "type": "string"
           },
           "payment_terms_days": {
@@ -9803,9 +9938,19 @@
             "title": "Status",
             "type": "string"
           },
+          "tax_classification_code": {
+            "default": "",
+            "title": "Tax Classification Code",
+            "type": "string"
+          },
           "taxpayer_id": {
             "title": "Taxpayer Id",
             "type": "string"
+          },
+          "version": {
+            "default": 1,
+            "title": "Version",
+            "type": "integer"
           }
         },
         "required": [
@@ -9816,7 +9961,8 @@
           "taxpayer_id",
           "payment_terms_days",
           "project_prefix",
-          "status"
+          "status",
+          "created_at"
         ],
         "title": "CustomerOut",
         "type": "object"
@@ -9840,6 +9986,56 @@
           "items"
         ],
         "title": "CustomerPage",
+        "type": "object"
+      },
+      "CustomerSummaryOut": {
+        "description": "The only customer fields a PM or PMO may read.",
+        "properties": {
+          "customer_code": {
+            "title": "Customer Code",
+            "type": "string"
+          },
+          "customer_full_name": {
+            "title": "Customer Full Name",
+            "type": "string"
+          },
+          "customer_id": {
+            "title": "Customer Id",
+            "type": "integer"
+          },
+          "customer_name": {
+            "title": "Customer Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "customer_id",
+          "customer_code",
+          "customer_name",
+          "customer_full_name"
+        ],
+        "title": "CustomerSummaryOut",
+        "type": "object"
+      },
+      "CustomerSummaryPage": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CustomerSummaryOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "items"
+        ],
+        "title": "CustomerSummaryPage",
         "type": "object"
       },
       "DeliveryAction": {
@@ -11946,6 +12142,95 @@
           "items"
         ],
         "title": "InitiationApplicationPage",
+        "type": "object"
+      },
+      "InvoiceWorkMemberOut": {
+        "properties": {
+          "acceptance_no": {
+            "title": "Acceptance No",
+            "type": "string"
+          },
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "batch_id": {
+            "title": "Batch Id",
+            "type": "integer"
+          },
+          "billing_request_id": {
+            "title": "Billing Request Id",
+            "type": "integer"
+          },
+          "current_target_amount": {
+            "title": "Current Target Amount",
+            "type": "string"
+          },
+          "customer_full_name": {
+            "default": "",
+            "title": "Customer Full Name",
+            "type": "string"
+          },
+          "customer_name": {
+            "title": "Customer Name",
+            "type": "string"
+          },
+          "invoice_project_name": {
+            "default": "",
+            "title": "Invoice Project Name",
+            "type": "string"
+          },
+          "payment_terms_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Terms Days"
+          },
+          "pm_name": {
+            "title": "Pm Name",
+            "type": "string"
+          },
+          "project_code": {
+            "title": "Project Code",
+            "type": "string"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "tax_classification_code": {
+            "default": "",
+            "title": "Tax Classification Code",
+            "type": "string"
+          },
+          "taxpayer_id": {
+            "default": "",
+            "title": "Taxpayer Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "billing_request_id",
+          "batch_id",
+          "project_code",
+          "project_name",
+          "acceptance_no",
+          "amount",
+          "current_target_amount",
+          "customer_name",
+          "pm_name",
+          "status"
+        ],
+        "title": "InvoiceWorkMemberOut",
         "type": "object"
       },
       "ItemResolution": {
@@ -21452,6 +21737,16 @@
       },
       "ProjectWorkItemOut": {
         "properties": {
+          "acceptance_task": {
+            "default": false,
+            "title": "Acceptance Task",
+            "type": "boolean"
+          },
+          "audience": {
+            "default": "PM",
+            "title": "Audience",
+            "type": "string"
+          },
           "completed_at": {
             "anyOf": [
               {
@@ -21469,6 +21764,22 @@
             "title": "Created At",
             "type": "string"
           },
+          "customer_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Id"
+          },
+          "error_code": {
+            "default": "",
+            "title": "Error Code",
+            "type": "string"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -21476,6 +21787,19 @@
           "kind": {
             "title": "Kind",
             "type": "string"
+          },
+          "member_count": {
+            "default": 0,
+            "title": "Member Count",
+            "type": "integer"
+          },
+          "members": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/InvoiceWorkMemberOut"
+            },
+            "title": "Members",
+            "type": "array"
           },
           "project_code": {
             "title": "Project Code",
@@ -21500,6 +21824,17 @@
           "title": {
             "title": "Title",
             "type": "string"
+          },
+          "total_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Amount"
           }
         },
         "required": [
@@ -26915,7 +27250,7 @@
         "properties": {
           "allocations": {
             "items": {
-              "$ref": "#/components/schemas/SettlementInvoiceLine"
+              "$ref": "#/components/schemas/SettlementGroupInvoiceLine"
             },
             "maxItems": 100,
             "minItems": 1,
@@ -26935,8 +27270,8 @@
             "title": "Amount"
           },
           "evidence_url": {
+            "default": "",
             "maxLength": 2000,
-            "minLength": 1,
             "title": "Evidence Url",
             "type": "string"
           },
@@ -26951,16 +27286,93 @@
             "title": "Idempotency Key",
             "type": "string"
           },
+          "invoice_file_id": {
+            "exclusiveMinimum": 0,
+            "title": "Invoice File Id",
+            "type": "integer"
+          },
           "invoice_no": {
             "maxLength": 128,
             "minLength": 1,
             "title": "Invoice No",
             "type": "string"
           },
+          "invoice_serial_number": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Invoice Serial Number",
+            "type": "string"
+          },
+          "invoice_type": {
+            "default": "",
+            "maxLength": 32,
+            "title": "Invoice Type",
+            "type": "string"
+          },
+          "is_tax_inclusive": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Tax Inclusive"
+          },
           "issued_on": {
             "format": "date",
             "title": "Issued On",
             "type": "string"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,14}|(?=[\\d.]{1,19}0*$)\\d{0,14}\\.\\d{0,4}0*$)",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "tax_rate": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,3}|(?=[\\d.]{1,6}0*$)\\d{0,3}\\.\\d{0,2}0*$)",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Rate"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,14}|(?=[\\d.]{1,19}0*$)\\d{0,14}\\.\\d{0,4}0*$)",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Price"
           }
         },
         "required": [
@@ -26968,11 +27380,99 @@
           "invoice_no",
           "issued_on",
           "amount",
-          "evidence_url",
           "idempotency_key",
-          "allocations"
+          "allocations",
+          "invoice_file_id"
         ],
         "title": "SettlementGroupInvoiceCreate",
+        "type": "object"
+      },
+      "SettlementGroupInvoiceLine": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "title": "Amount"
+          },
+          "batch_id": {
+            "exclusiveMinimum": 0,
+            "title": "Batch Id",
+            "type": "integer"
+          },
+          "customer_full_name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Full Name"
+          },
+          "due_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Date"
+          },
+          "invoice_project_name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Project Name"
+          },
+          "tax_classification_code": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Classification Code"
+          },
+          "taxpayer_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taxpayer Id"
+          }
+        },
+        "required": [
+          "batch_id",
+          "amount"
+        ],
+        "title": "SettlementGroupInvoiceLine",
         "type": "object"
       },
       "SettlementInvoiceCreate": {
@@ -27000,8 +27500,8 @@
             "title": "Amount"
           },
           "evidence_url": {
+            "default": "",
             "maxLength": 2000,
-            "minLength": 1,
             "title": "Evidence Url",
             "type": "string"
           },
@@ -27011,11 +27511,39 @@
             "title": "Idempotency Key",
             "type": "string"
           },
+          "invoice_file_id": {
+            "exclusiveMinimum": 0,
+            "title": "Invoice File Id",
+            "type": "integer"
+          },
           "invoice_no": {
             "maxLength": 128,
             "minLength": 1,
             "title": "Invoice No",
             "type": "string"
+          },
+          "invoice_serial_number": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Invoice Serial Number",
+            "type": "string"
+          },
+          "invoice_type": {
+            "default": "",
+            "maxLength": 32,
+            "title": "Invoice Type",
+            "type": "string"
+          },
+          "is_tax_inclusive": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Tax Inclusive"
           },
           "issued_on": {
             "format": "date",
@@ -27026,6 +27554,55 @@
             "exclusiveMinimum": 0,
             "title": "Project Id",
             "type": "integer"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,14}|(?=[\\d.]{1,19}0*$)\\d{0,14}\\.\\d{0,4}0*$)",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "tax_rate": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,3}|(?=[\\d.]{1,6}0*$)\\d{0,3}\\.\\d{0,2}0*$)",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Rate"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,14}|(?=[\\d.]{1,19}0*$)\\d{0,14}\\.\\d{0,4}0*$)",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Price"
           }
         },
         "required": [
@@ -27033,9 +27610,9 @@
           "invoice_no",
           "issued_on",
           "amount",
-          "evidence_url",
           "idempotency_key",
-          "allocations"
+          "allocations",
+          "invoice_file_id"
         ],
         "title": "SettlementInvoiceCreate",
         "type": "object"
@@ -27061,15 +27638,21 @@
             "type": "integer"
           },
           "due_date": {
-            "format": "date",
-            "title": "Due Date",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Date"
           }
         },
         "required": [
           "batch_id",
-          "amount",
-          "due_date"
+          "amount"
         ],
         "title": "SettlementInvoiceLine",
         "type": "object"
@@ -27088,14 +27671,31 @@
             "title": "Batch Title",
             "type": "string"
           },
-          "due_date": {
-            "format": "date",
-            "title": "Due Date",
+          "customer_full_name": {
+            "default": "",
+            "title": "Customer Full Name",
             "type": "string"
+          },
+          "due_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Date"
           },
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "invoice_project_name": {
+            "default": "",
+            "title": "Invoice Project Name",
+            "type": "string"
           },
           "project_id": {
             "anyOf": [
@@ -27122,6 +27722,16 @@
           "receivable_id": {
             "title": "Receivable Id",
             "type": "integer"
+          },
+          "tax_classification_code": {
+            "default": "",
+            "title": "Tax Classification Code",
+            "type": "string"
+          },
+          "taxpayer_id": {
+            "default": "",
+            "title": "Taxpayer Id",
+            "type": "string"
           }
         },
         "required": [
@@ -27201,6 +27811,18 @@
             "title": "Can Reverse",
             "type": "boolean"
           },
+          "confirmed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed At"
+          },
           "currency": {
             "const": "CNY",
             "title": "Currency",
@@ -27225,14 +27847,62 @@
             "title": "Id",
             "type": "integer"
           },
+          "invoice_file_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice File Id"
+          },
+          "invoice_file_name": {
+            "default": "",
+            "title": "Invoice File Name",
+            "type": "string"
+          },
           "invoice_no": {
             "title": "Invoice No",
             "type": "string"
+          },
+          "invoice_serial_number": {
+            "default": "",
+            "title": "Invoice Serial Number",
+            "type": "string"
+          },
+          "invoice_type": {
+            "default": "",
+            "title": "Invoice Type",
+            "type": "string"
+          },
+          "is_tax_inclusive": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Tax Inclusive"
           },
           "issued_on": {
             "format": "date",
             "title": "Issued On",
             "type": "string"
+          },
+          "net_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Amount"
           },
           "project_id": {
             "anyOf": [
@@ -27249,6 +27919,17 @@
             "title": "Project Name",
             "type": "string"
           },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
           "reason": {
             "title": "Reason",
             "type": "string"
@@ -27259,6 +27940,44 @@
           },
           "status": {
             "title": "Status",
+            "type": "string"
+          },
+          "tax_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Amount"
+          },
+          "tax_rate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Rate"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Price"
+          },
+          "unit_price_source": {
+            "default": "",
+            "title": "Unit Price Source",
             "type": "string"
           },
           "version": {
@@ -27594,9 +28313,16 @@
             "type": "string"
           },
           "due_date": {
-            "format": "date",
-            "title": "Due Date",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Date"
           },
           "id": {
             "title": "Id",
@@ -35424,6 +36150,23 @@
           },
           {
             "in": "query",
+            "name": "billing_request_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Billing Request Id"
+            }
+          },
+          {
+            "in": "query",
             "name": "offset",
             "required": false,
             "schema": {
@@ -36625,6 +37368,118 @@
           }
         ],
         "summary": "Create Customer",
+        "tags": [
+          "annotation-projects"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/customers/summary-fields": {
+      "get": {
+        "description": "PM/PMO read-only projection limited to code, name and full name.",
+        "operationId": "modules_annotation_api_customer_summary_fields",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerSummaryPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Customer Summary Fields",
         "tags": [
           "annotation-projects"
         ]

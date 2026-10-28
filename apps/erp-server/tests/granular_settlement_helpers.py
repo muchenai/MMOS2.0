@@ -13,7 +13,11 @@ def create_settlement_context(settings, *, suffix="settlement") -> SimpleNamespa
     actor, person = create_ready_actor(settings, suffix=suffix)
     other, other_person = create_ready_actor(settings, suffix=suffix + "-other")
     customer = Customer.objects.create(
-        customer_code="C-" + suffix, customer_name="测试客户", project_prefix="GSI"
+        customer_code="C-" + suffix,
+        customer_name="测试客户",
+        customer_full_name="合成财务测试客户有限公司",
+        taxpayer_id="SYNTHETIC-GRANULAR-TAX",
+        project_prefix="GSI",
     )
     requirement = ProjectRequirement.objects.create(
         name="测试需求",

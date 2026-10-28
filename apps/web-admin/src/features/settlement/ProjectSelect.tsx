@@ -5,7 +5,7 @@ import { settlementApi } from "./api";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
 
-export function ProjectSelect({ value, onChange, purpose = "filter" }: { value?: number; onChange?: (value?: number) => void; purpose?: "filter" | "acceptance" }) {
+export function ProjectSelect({ value, onChange, purpose = "filter", disabled = false }: { value?: number; onChange?: (value?: number) => void; purpose?: "filter" | "acceptance"; disabled?: boolean }) {
   const [selectedOption, setSelectedOption] = useState<{ value: number; label: string }>();
   const expanded = purpose === "acceptance";
   const [search, setSearch] = useState("");
@@ -19,11 +19,11 @@ export function ProjectSelect({ value, onChange, purpose = "filter" }: { value?:
   if (state.error) return <ResourceState error={state.error} reload={state.reload} />;
   const selectedLabel = state.data?.items.find((item) => item.id === value)?.label
     ?? (selectedOption && selectedOption.value === value ? selectedOption.label : undefined);
-  const pagination = <Space.Compact><Button disabled={page === 1} onClick={() => setPage(page - 1)}>上一页</Button><Button disabled={!state.data || page * 20 >= state.data.count} onClick={() => setPage(page + 1)}>下一页</Button></Space.Compact>;
+  const pagination = <Space.Compact><Button disabled={disabled || page === 1} onClick={() => setPage(page - 1)}>上一页</Button><Button disabled={disabled || !state.data || page * 20 >= state.data.count} onClick={() => setPage(page + 1)}>下一页</Button></Space.Compact>;
   const selector = <Select aria-label="项目" style={expanded ? { width: "100%", minWidth: 0 } : { minWidth: 260 }} placeholder="搜索并选择项目" allowClear showSearch filterOption={false}
     virtual={expanded ? false : undefined}
     optionRender={expanded ? (option) => <div style={{ whiteSpace: "normal", overflowWrap: "anywhere", lineHeight: 1.6, paddingBlock: 4 }}>{option.label}</div> : undefined}
-    loading={state.loading} value={value} onChange={(nextValue, option) => {
+    disabled={disabled} loading={state.loading} value={value} onChange={(nextValue, option) => {
       setSelectedOption(Array.isArray(option) ? undefined : option);
       onChange?.(nextValue);
     }} onSearch={(text) => { setSearch(text); setPage(1); }}

@@ -60,6 +60,12 @@ export function canViewRequirements(capabilities: Capabilities): boolean {
   return hasBusinessAccess(capabilities, "annotation.view_available_requirements") || hasBusinessAccess(capabilities, "annotation.view_all_requirements");
 }
 
+export function canViewCustomerSummary(capabilities: Capabilities): boolean {
+  return (capabilities.permissions_mode === "LEGACY" && capabilities.manage_all_projects)
+    || ["annotation.view_project", "annotation.manage_all_projects", "annotation.view_acceptance", "annotation.approve_acceptance"]
+      .some(code => hasBusinessAccess(capabilities, code));
+}
+
 export const EMPTY_CAPABILITIES: Capabilities = {
   can_view_own_project_notifications: false, flow_revision: 1, can_view_settlement: false, can_manage_settlement: false, can_record_receipt: false,
   permissions_mode: "GRANULAR", operations: {}, person_id: null,

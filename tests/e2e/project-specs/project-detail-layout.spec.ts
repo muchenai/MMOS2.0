@@ -29,7 +29,7 @@ test("project detail reference layout uses real records, scoped navigation and r
   const other = await session(browser, "pm2");
   try {
     const name = `详情布局合成项目-${Date.now()}`;
-    const customer = await write(admin, "customers", { customer_name: `${name}客户` });
+    const customer = await write(admin, "customers", { customer_name: `${name}客户`, customer_full_name: `${name}客户有限公司`, taxpayer_id: "SYNTHETIC-DETAIL" });
     const requirement = await write(pmo, "requirements", { name, customer_id: customer.customer_id, business_type: "文本", pricing_method: "计件" });
     const available = await write(pmo, `requirements/${requirement.id}/submit`, { version: requirement.version });
     const draft = await write(pm, `requirements/${requirement.id}/claim`, { version: available.version, idempotency_key: name });

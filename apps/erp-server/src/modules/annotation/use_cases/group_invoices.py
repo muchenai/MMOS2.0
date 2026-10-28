@@ -1,5 +1,6 @@
 """One invoice header per approved group; project totals derive from allocations."""
 
+from datetime import timedelta
 from decimal import Decimal
 
 from django.db import transaction
@@ -11,6 +12,7 @@ from ninja.errors import HttpError
 from erp_server.business import validated
 from modules.organization.services import lock_structure_mutation
 
+from ..invoice_money import invoice_detail_values
 from ..models import AcceptanceBatch, AcceptanceBillingRequest
 from ..models.acceptance_groups import (
     AcceptanceApprovalGroup,
@@ -88,6 +90,8 @@ def _lock_group(actor, group_id, operation):
 
 
 def sync_group_invoice_work(group_id):
+    from .acceptance_group_handoff import group_work_evidence
+
     handoff = AcceptanceGroupHandoff.objects.select_for_update().filter(group_id=group_id).first()
     if not handoff or not handoff.finance_work_item_id:
         return
@@ -100,10 +104,13 @@ def sync_group_invoice_work(group_id):
     )
     item = handoff.finance_work_item
     target = "DONE" if complete else "OPEN"
+    fields = ["evidence"]
+    item.evidence = group_work_evidence(handoff.group)
     if item.status != target:
         item.status = target
         item.completed_at = timezone.now() if complete else None
-        item.save(update_fields=["status", "completed_at"])
+        fields.extend(["status", "completed_at"])
+    item.save(update_fields=fields)
 
 
 @transaction.atomic
@@ -122,7 +129,8 @@ def create_group_invoice(actor, data):
     )
     if payload["issued_on"] > timezone.localdate():
         raise HttpError(422, "开票日期不能晚于今天")
-    check_url(payload["evidence_url"])
+    if payload["evidence_url"]:
+        check_url(payload["evidence_url"])
     replay = _replay(SettlementInvoice, actor, payload)
     if replay:
         return _invoice_write_result(actor, replay)
@@ -156,17 +164,62 @@ def create_group_invoice(actor, data):
         raise HttpError(422, "每条分项须等于该验收当前应开票金额")
     if sum((line["amount"] for line in lines), ZERO) != payload["amount"]:
         raise HttpError(422, "发票分配合计必须等于票面金额")
+    buyer_fields = (
+        "customer_full_name",
+        "taxpayer_id",
+        "invoice_project_name",
+        "tax_classification_code",
+    )
+    buyer_snapshots = {}
+    for line in lines:
+        if len(batches) != 1 and any(line.get(key) is not None for key in buyer_fields):
+            raise HttpError(422, "暂仅支持修改单条验收的开票资料")
+        billing = requests[line["batch_id"]]
+        buyer_snapshots[line["batch_id"]] = {
+            key: line[key].strip() if line.get(key) is not None else getattr(billing, key).strip()
+            for key in buyer_fields
+        }
+        for key in ("customer_full_name", "taxpayer_id"):
+            if not buyer_snapshots[line["batch_id"]][key]:
+                raise HttpError(422, "请补录购买方名称和税号后确认开票")
     if SettlementInvoice.objects.filter(group=group, status="ISSUED").exists():
         raise HttpError(409, "本验收组已开票")
     if SettlementInvoice.objects.filter(invoice_no=payload["invoice_no"]).exists():
         raise HttpError(409, "发票号码已登记")
     if InvoiceAllocation.objects.filter(batch_id__in=batches, invoice__status="ISSUED").exists():
         raise HttpError(409, "组内验收已有生效发票，请先核对或更正")
+    if not group.customer.status == "ACTIVE":
+        raise HttpError(409, "客户已停用，不能再生成新的开票业务")
+    from modules.integration.services import validate_file_reference
+
+    owner = batches[lines[0]["batch_id"]]
+    invoice_file = validate_file_reference(
+        actor,
+        payload["invoice_file_id"],
+        project_id=owner.project_id,
+        purpose="INVOICE",
+        write=True,
+    )
+    if SettlementInvoice.objects.filter(invoice_file=invoice_file, status="ISSUED").exists():
+        raise HttpError(409, "该发票文件已关联有效发票，请核对")
+    terms = group.customer.payment_terms_days
+    try:
+        due_date = payload["issued_on"] + timedelta(days=terms) if terms is not None else None
+    except OverflowError:
+        raise HttpError(422, "客户账期超出日期范围，请核对客户资料") from None
+    try:
+        details = invoice_detail_values(payload)
+    except ValueError as exc:
+        raise HttpError(422, str(exc)) from None
     row = SettlementInvoice.objects.create(
         group=group,
         project=None,
         actor=actor,
         request_hash=_hash(payload),
+        invoice_file=invoice_file,
+        **details,
+        confirmed_by=actor,
+        confirmed_at=timezone.now(),
         **{
             key: payload[key]
             for key in ("invoice_no", "issued_on", "amount", "evidence_url", "idempotency_key")
@@ -175,14 +228,17 @@ def create_group_invoice(actor, data):
     for line in lines:
         batch = batches[line["batch_id"]]
         allocation = InvoiceAllocation.objects.create(
-            invoice=row, batch=batch, amount=line["amount"]
+            invoice=row,
+            batch=batch,
+            amount=line["amount"],
+            **buyer_snapshots[batch.pk],
         )
         SettlementReceivable.objects.create(
             project_id=batch.project_id,
             batch=batch,
             invoice_allocation=allocation,
             amount=line["amount"],
-            due_date=line["due_date"],
+            due_date=due_date,
         )
         sync_billing_completion(batch)
     for key, target in targets.items():

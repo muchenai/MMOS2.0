@@ -9,6 +9,7 @@ import { GroupInvoiceEditor } from "./GroupInvoiceEditor";
 import { groupApi } from "./groupApi";
 import type { Schema } from "../projects/api";
 import { refreshTodos } from "../todos/api";
+import { handoffFailureMessage } from "./handoffMessage";
 
 type Member = Schema["AcceptanceGroupMemberOut"];
 const handoffLabels: Record<string, string> = { PENDING: "等待财务交接", READY: "已交财务", FAILED: "交接失败，可补推" };
@@ -31,7 +32,7 @@ export function AcceptanceGroupDetail({ groupId, finance = false, onDenied, onCh
     ]} />
     <Alert showIcon type="info" title="组内原验收、审批金额与依据已固定，不可撤销或重组。财务交接不代表已开票或到账，后续财务处理不会重开已结束的项目。" />
     {finance && group.finance_status === "ADJUSTMENT_PENDING" && <Alert type="warning" showIcon title="已有生效发票与当前开票目标不一致，请按原有差额更正或冲销流程处理。" />}
-    {group.error_code && <Alert showIcon type="warning" title="验收审批已通过，财务交接暂未完成。补推会复用本组，保留原审批和项目状态。" />}
+    {group.error_code && <Alert showIcon type="warning" title={handoffFailureMessage(group.error_code, "验收审批已通过，财务交接暂未完成。补推会复用本组，保留原审批和项目状态。")} />}
     <Table<Member> aria-label="验收合并分项" rowKey="batch_id" dataSource={group.members} pagination={false} scroll={{ x: 1200 }} columns={[
       { title: "项目", render: (_, row) => `${row.project_code} · ${row.project_name}` }, { title: "验收编号", dataIndex: "acceptance_no" },
       { title: "类型", render: (_, row) => row.is_final ? "最终" : "阶段" }, { title: "周期", render: (_, row) => `${row.period_start} 至 ${row.period_end}` },
@@ -41,7 +42,7 @@ export function AcceptanceGroupDetail({ groupId, finance = false, onDenied, onCh
     ]} />
     {mutation.error && <Alert type="error" showIcon title={mutation.error.message} />}
     <Space wrap>{finance && group.can_create_invoice && <GroupInvoiceEditor groupId={group.id} onChanged={changed} onDenied={error => { state.deny(error); onDenied?.(error); }} />}{group.can_retry && <Button loading={mutation.pending} onClick={() => void mutation.run(() => groupApi.retry(group.id, retryKey.current), changed)}>补推财务交接</Button>}{finance && group.can_complete_zero && <Button onClick={() => setZero(true)}>确认全组无需开票</Button>}</Space>
-    <Table aria-label="财务交接记录" rowKey="id" size="small" pagination={false} dataSource={group.history} columns={[{ title: "交接结果", dataIndex: "status", render: value => handoffLabels[value] ?? value }, { title: "失败原因", render: (_, row) => row.error_code ? "财务交接未完成" : "—" }, { title: "时间", dataIndex: "attempted_at", render: formatDateTime }]} />
+    <Table aria-label="财务交接记录" rowKey="id" size="small" pagination={false} dataSource={group.history} columns={[{ title: "交接结果", dataIndex: "status", render: value => handoffLabels[value] ?? value }, { title: "失败原因", render: (_, row) => row.error_code ? handoffFailureMessage(row.error_code, "财务交接未完成") : "—" }, { title: "时间", dataIndex: "attempted_at", render: formatDateTime }]} />
     <Modal title="确认全组无需开票" open={zero} onCancel={() => setZero(false)} onOk={() => form.submit()} confirmLoading={mutation.pending} destroyOnHidden><Form form={form} layout="vertical" onFinish={values => void mutation.run(() => groupApi.completeZero(group.id, values.reason.trim()), changed)}><Form.Item name="reason" label="处理原因" rules={[{ required: true, whitespace: true, message: "请填写处理原因" }]}><Input.TextArea maxLength={1000} /></Form.Item></Form></Modal>
   </Space>;
 }

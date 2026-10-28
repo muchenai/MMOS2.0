@@ -6,6 +6,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.core.exceptions import PermissionDenied
 from django.utils import timezone
+from ninja.errors import HttpError
 from tests.test_project_trials import _approved_trial
 
 from modules.annotation.models import (
@@ -74,6 +75,60 @@ def action(client, row, name, **fields):
     return post(
         client, f"{BASE}/{row['acceptance_id']}/{name}", {"version": row["version"], **fields}
     )
+
+
+def invoice_file(actor, project, settings, tmp_path):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from tests.test_controlled_files import PNG
+
+    from modules.integration import services as file_services
+
+    settings.STORAGES = {"default": {"BACKEND": "django.core.files.storage.FileSystemStorage"}}
+    settings.MEDIA_ROOT = tmp_path
+    return file_services.upload_file(
+        actor,
+        project.pk,
+        "INVOICE",
+        SimpleUploadedFile("invoice.png", PNG, content_type="image/png"),
+    ).pk
+
+
+def test_legacy_acceptance_and_project_status_require_finance_authorization():
+    from tests.test_project_review import _actor
+
+    finance, pm, project, row, _ = setup_v2()
+    pmo = _actor(
+        "STATUS-PMO",
+        permissions=(
+            "annotation.view_project",
+            "annotation.change_project",
+            "annotation.manage_all_projects",
+        ),
+    )
+    acceptance_id = row["acceptance_id"]
+    for client in (pm, pmo):
+        detail = client.get(f"{BASE}/{acceptance_id}")
+        assert detail.status_code == 200, detail.content
+        assert detail.json()["invoice_status"] == "HIDDEN"
+        assert detail.json()["receipt_status"] == "HIDDEN"
+        assert detail.json()["billing_request_status"] is None
+        listing = client.get(BASE, {"project_id": project.pk})
+        assert listing.status_code == 200, listing.content
+        assert listing.json()["items"][0]["invoice_status"] == "HIDDEN"
+        assert listing.json()["items"][0]["receipt_status"] == "HIDDEN"
+        project_detail = client.get(f"/api/v1/annotation-projects/projects/{project.pk}")
+        assert project_detail.status_code == 200, project_detail.content
+        assert project_detail.json()["invoice_status"] == "HIDDEN"
+        assert project_detail.json()["receipt_status"] == "HIDDEN"
+
+    detail = finance.get(f"{BASE}/{acceptance_id}")
+    assert detail.status_code == 200, detail.content
+    assert detail.json()["invoice_status"] == "NOT_APPLICABLE"
+    assert detail.json()["receipt_status"] == "NOT_APPLICABLE"
+    project_detail = finance.get(f"/api/v1/annotation-projects/projects/{project.pk}")
+    assert project_detail.status_code == 200, project_detail.content
+    assert project_detail.json()["invoice_status"] == "NOT_APPLICABLE"
+    assert project_detail.json()["receipt_status"] == "NOT_APPLICABLE"
 
 
 @pytest.mark.parametrize("workflow_version", [1, 2])
@@ -307,12 +362,19 @@ def test_v2_withdraw_reuses_number_and_rejects_cross_project_file():
     assert resubmitted.json()["acceptance_no"] == submitted["acceptance_no"]
 
 
-def test_v2_invoice_request_completes_only_at_full_allocation_and_reopens_on_reversal():
+def test_v2_invoice_request_completes_once_and_reopens_on_reversal(settings, tmp_path):
+    from modules.annotation.models.settlement import (
+        ReceiptAllocation,
+        SettlementInvoice,
+        SettlementReceipt,
+    )
+
     pmo, pm, project, row, _ = setup_v2()
     submitted = action(pm, row, "submit").json()
     accepted = action(pmo, submitted, "review", approve=True)
     assert accepted.status_code == 200, accepted.content
     actor = get_user_model().objects.get(pk=pmo.session["_auth_user_id"])
+    file_id = invoice_file(actor, project, settings, tmp_path)
     batch = AcceptanceBatch.objects.get(pk=row["acceptance_id"])
     request = AcceptanceBillingRequest.objects.get(batch=batch)
 
@@ -324,6 +386,7 @@ def test_v2_invoice_request_completes_only_at_full_allocation_and_reopens_on_rev
                 "invoice_no": number,
                 "issued_on": timezone.localdate(),
                 "amount": amount,
+                "invoice_file_id": file_id,
                 "evidence_url": "https://example.com/invoice",
                 "idempotency_key": number,
                 "allocations": [
@@ -332,12 +395,18 @@ def test_v2_invoice_request_completes_only_at_full_allocation_and_reopens_on_rev
             },
         )
 
-    first = invoice("INV-V2-1", "40.00")
+    with pytest.raises(HttpError) as error:
+        invoice("INV-V2-PARTIAL", "40.00")
+    assert error.value.status_code == 409
     request.refresh_from_db()
     assert request.status == "PENDING"
-    invoice("INV-V2-2", "60.00")
+    first = invoice("INV-V2-1", "100.00")
+    assert invoice("INV-V2-1", "100.00")["id"] == first["id"]
     request.refresh_from_db()
     assert request.status == "COMPLETED"
+    assert SettlementInvoice.objects.count() == 1
+    assert not SettlementReceipt.objects.exists()
+    assert not ReceiptAllocation.objects.exists()
     settlement_reverse_invoice(
         actor,
         first["id"],
@@ -345,6 +414,10 @@ def test_v2_invoice_request_completes_only_at_full_allocation_and_reopens_on_rev
     )
     request.refresh_from_db()
     assert request.status == "PENDING"
+    invoice("INV-V2-2", "100.00")
+    request.refresh_from_db()
+    assert request.status == "COMPLETED"
+    assert SettlementInvoice.objects.filter(status="ISSUED").count() == 1
 
 
 def test_final_v2_can_complete_with_existing_phase_still_pending():
@@ -427,7 +500,7 @@ def test_acceptance_todo_and_failed_handoff_retry_keep_single_snapshot():
     assert ApprovalTask.objects.get(pk=task.pk).status == "APPROVE"
 
 
-def test_v2_status_projection_shows_paid_without_exposing_amounts_to_pm():
+def test_v2_status_projection_shows_paid_without_exposing_amounts_to_pm(settings, tmp_path):
     pmo, pm, project, row, _ = setup_v2()
     submitted = action(pm, row, "submit").json()
     assert action(pmo, submitted, "review", approve=True).status_code == 200
@@ -439,6 +512,7 @@ def test_v2_status_projection_shows_paid_without_exposing_amounts_to_pm():
             "invoice_no": "INV-V2-PAID",
             "issued_on": timezone.localdate(),
             "amount": "100.00",
+            "invoice_file_id": invoice_file(actor, project, settings, tmp_path),
             "evidence_url": "https://example.com/invoice",
             "idempotency_key": "paid-invoice",
             "allocations": [
@@ -464,7 +538,7 @@ def test_v2_status_projection_shows_paid_without_exposing_amounts_to_pm():
         },
     )
 
-    def projection(expected):
+    def projection(expected, paid):
         detail = pm.get(f"{BASE}/{row['acceptance_id']}").json()
         listing = pm.get(BASE, {"project_id": project.pk}).json()["items"][0]
         summary = pm.get(
@@ -472,17 +546,31 @@ def test_v2_status_projection_shows_paid_without_exposing_amounts_to_pm():
         ).json()
         project_detail = pm.get(f"/api/v1/annotation-projects/projects/{project.pk}").json()
         for item in (detail, listing, summary["batches"][0]):
-            assert item["invoice_status"] == "COMPLETED"
-            assert item["receipt_status"] == expected
-        assert summary["receipt_status"] == expected
-        assert project_detail["receipt_status"] == expected
+            assert item["invoice_status"] == "HIDDEN"
+            assert item["receipt_status"] == "HIDDEN"
+        assert summary["receipt_status"] == "HIDDEN"
+        assert project_detail["receipt_status"] == "HIDDEN"
         assert project_detail["can_view_finance"] is False
         assert summary["invoiced_amount"] is None
         assert summary["received_amount"] is None
         assert summary["batches"][0]["invoiced_amount"] is None
         assert summary["batches"][0]["received_amount"] is None
 
-    projection("PARTIAL")
+        finance_detail = pmo.get(f"{BASE}/{row['acceptance_id']}").json()
+        finance_listing = pmo.get(BASE, {"project_id": project.pk}).json()["items"][0]
+        finance_summary = pmo.get(
+            f"/api/v1/annotation-projects/projects/{project.pk}/settlement-summary"
+        ).json()
+        finance_project = pmo.get(f"/api/v1/annotation-projects/projects/{project.pk}").json()
+        for item in (finance_detail, finance_listing, finance_summary["batches"][0]):
+            assert item["invoice_status"] == "COMPLETED"
+            assert item["receipt_status"] == expected
+        assert finance_summary["receipt_status"] == expected
+        assert finance_project["receipt_status"] == expected
+        assert Decimal(str(finance_summary["received_amount"])) == Decimal(paid)
+        assert Decimal(str(finance_summary["batches"][0]["received_amount"])) == Decimal(paid)
+
+    projection("PARTIAL", "40.00")
     settlement_create_receipt(
         actor,
         {
@@ -495,7 +583,7 @@ def test_v2_status_projection_shows_paid_without_exposing_amounts_to_pm():
             "allocations": [{"receivable_id": receivable_id, "amount": "60.00"}],
         },
     )
-    projection("PAID")
+    projection("PAID", "100.00")
 
 
 def test_v2_submission_requires_quantity_and_image_evidence():
@@ -532,47 +620,36 @@ def test_v2_submission_requires_quantity_and_image_evidence():
     )
 
 
-def test_v2_preinvoice_before_acceptance_blocks_amount_reduction_and_completes_handoff():
-    pmo, pm, project, row, payload = setup_v2()
+def test_v2_preinvoice_before_acceptance_is_rejected(settings, tmp_path):
+    from modules.annotation.models.settlement import SettlementInvoice, SettlementReceipt
+
+    pmo, pm, project, row, _ = setup_v2()
     actor = get_user_model().objects.get(pk=pmo.session["_auth_user_id"])
-    settlement_create_invoice(
-        actor,
-        {
-            "project_id": project.pk,
-            "invoice_no": "INV-V2-PRE",
-            "issued_on": timezone.localdate(),
-            "amount": "100.00",
-            "evidence_url": "https://example.com/preinvoice",
-            "idempotency_key": "preinvoice-1",
-            "allocations": [
-                {
-                    "batch_id": row["acceptance_id"],
-                    "amount": "100.00",
-                    "due_date": timezone.localdate(),
-                }
-            ],
-        },
-    )
+    with pytest.raises(HttpError) as error:
+        settlement_create_invoice(
+            actor,
+            {
+                "project_id": project.pk,
+                "invoice_no": "INV-V2-PRE",
+                "issued_on": timezone.localdate(),
+                "amount": "100.00",
+                "invoice_file_id": invoice_file(actor, project, settings, tmp_path),
+                "idempotency_key": "preinvoice-1",
+                "allocations": [{"batch_id": row["acceptance_id"], "amount": "100.00"}],
+            },
+        )
+    assert error.value.status_code == 409
+    assert not SettlementInvoice.objects.exists()
+    assert not SettlementReceipt.objects.exists()
     assert AcceptanceBillingRequest.objects.count() == 0
-    assert pm.get(f"{BASE}/{row['acceptance_id']}").json()["invoice_status"] == "PARTIAL"
-    lower = pm.patch(
-        f"{BASE}/{row['acceptance_id']}",
-        {
-            **{key: value for key, value in payload.items() if key != "project_id"},
-            "version": row["version"],
-            "amount": "99.99",
-        },
-        content_type="application/json",
-    )
-    assert lower.status_code == 409
     submitted = action(pm, row, "submit")
     assert submitted.status_code == 200, submitted.content
     accepted = action(pmo, submitted.json(), "review", approve=True)
     assert accepted.status_code == 200, accepted.content
     assert accepted.json()["status"] == "ACCEPTED"
-    assert accepted.json()["billing_request_status"] == "COMPLETED"
+    assert accepted.json()["billing_request_status"] == "PENDING"
     request = AcceptanceBillingRequest.objects.get(batch_id=row["acceptance_id"])
-    assert request.status == "COMPLETED"
+    assert request.status == "PENDING"
     assert request.amount == Decimal("100.00")
 
 

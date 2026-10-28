@@ -303,7 +303,17 @@ it("marks the finance parent denied before the permission notification timer run
   }
 });
 
-const invoice: Invoice = { id: 9, project_id: 7, project_name: "验收项目", invoice_no: "I9", issued_on: "2026-10-08", amount: "10.00", status: "POSTED", currency: "CNY", version: 2, evidence_url: "", reason: "", reversal_evidence_url: "", can_reverse: true, allocations: [] };
+const invoice: Invoice = { id: 9, project_id: 7, project_name: "验收项目", invoice_no: "I9", issued_on: "2026-10-08", amount: "10.00", status: "POSTED", currency: "CNY", version: 2, evidence_url: "", reason: "", reversal_evidence_url: "", can_reverse: true, allocations: [], invoice_file_id: null, invoice_file_name: "", invoice_type: "", invoice_serial_number: "", unit_price_source: "", is_tax_inclusive: true, tax_rate: null, net_amount: null, tax_amount: null, confirmed_at: null };
+it("shows the confirmed invoice file and registered facts in the invoice ledger", async () => {
+  get.mockResolvedValue(ok({ count: 1, items: [{ ...invoice, status: "ISSUED", invoice_file_id: 42, invoice_file_name: "invoice.pdf", invoice_type: "专票", is_tax_inclusive: null, tax_rate: "6.00", net_amount: "9.43", tax_amount: "0.57" }] }));
+  render(<InvoiceLedger embedded canManage={false} projectId={7} />);
+  expect(await screen.findByText("已开票")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /expand row/i }));
+  expect(screen.getByRole("link", { name: "invoice.pdf" })).toHaveAttribute("href", "/api/v1/integrations/files/42/download");
+  expect(screen.getByText("专票")).toBeInTheDocument();
+  expect(screen.getByText("6.00%")).toBeInTheDocument();
+  expect(screen.getAllByText("待补充").length).toBeGreaterThan(0);
+});
 it("ignores a superseded invoice denial when its transport completes after abort", async () => {
   let rejectOld!: () => void;
   get.mockResolvedValue(ok({ count: 1, items: [{ ...invoice, invoice_no: "当前项目发票" }] }));

@@ -20,11 +20,13 @@ pytestmark = pytest.mark.django_db
 
 
 @pytest.fixture(autouse=True)
-def configured_login(settings):
+def configured_login(settings, tmp_path):
     settings.FEISHU_SSO_ENABLED = True
     settings.FEISHU_CLIENT_ID = "review-test"
     settings.FEISHU_ALLOWED_TENANT_KEYS = ["review-tenant"]
     settings.SESSION_COOKIE_SECURE = False
+    settings.STORAGES = {"default": {"BACKEND": "django.core.files.storage.FileSystemStorage"}}
+    settings.MEDIA_ROOT = tmp_path
 
 
 def actor_for(client):
@@ -40,6 +42,20 @@ def approve(pmo, pm, row):
 
 
 def invoice(actor, project, batch_id, amount, key):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from tests.test_controlled_files import PNG
+
+    from modules.integration import services as file_services
+
+    files = getattr(project, "test_invoice_files", {})
+    if key not in files:
+        files[key] = file_services.upload_file(
+            actor,
+            project.pk,
+            "INVOICE",
+            SimpleUploadedFile("invoice.png", PNG, content_type="image/png"),
+        ).pk
+        project.test_invoice_files = files
     return ledger.settlement_create_invoice(
         actor,
         dict(
@@ -47,6 +63,7 @@ def invoice(actor, project, batch_id, amount, key):
             invoice_no=key,
             issued_on=timezone.localdate(),
             amount=amount,
+            invoice_file_id=files[key],
             evidence_url="https://example.com/invoice",
             idempotency_key=key,
             allocations=[dict(batch_id=batch_id, amount=amount, due_date=timezone.localdate())],
@@ -64,10 +81,10 @@ def test_final_acceptance_closes_before_invoices_and_receipts():
     project.refresh_from_db()
     assert project.status == "CLOSED"
     assert project.ended_on == timezone.localdate()
-    invoice(actor, project, phase["acceptance_id"], "40", "phase-part")
-    project.refresh_from_db()
-    assert project.status == "CLOSED"
-    last = invoice(actor, project, phase["acceptance_id"], "60", "phase-rest")
+    with pytest.raises(HttpError) as partial:
+        invoice(actor, project, phase["acceptance_id"], "40", "phase-part")
+    assert partial.value.status_code == 409
+    last = invoice(actor, project, phase["acceptance_id"], "100", "phase-full")
     project.refresh_from_db()
     assert project.status == "CLOSED"
     assert project.ended_on == timezone.localdate()
@@ -76,7 +93,7 @@ def test_final_acceptance_closes_before_invoices_and_receipts():
     assert action(pm, phase, "submit").status_code == 409
     # Replay and a retried handover must neither bump versions nor duplicate transitions.
     version = project.version
-    invoice(actor, project, phase["acceptance_id"], "60", "phase-rest")
+    assert invoice(actor, project, phase["acceptance_id"], "100", "phase-full")["id"] == last["id"]
     handoff_batch(actor, final["acceptance_id"])
     project.refresh_from_db()
     assert project.version == version
@@ -128,8 +145,8 @@ def test_final_acceptance_closes_before_invoices_and_receipts():
 
 def test_closed_project_replays_existing_creation_but_rejects_new_or_revoked_requests():
     pmo, pm, project, final, payload = setup_v2(final=True)
-    invoice(actor_for(pmo), project, final["acceptance_id"], "100", "prebilled")
     approve(pmo, pm, final)
+    invoice(actor_for(pmo), project, final["acceptance_id"], "100", "after-acceptance")
     project.refresh_from_db()
     assert project.status == "CLOSED"
     version = project.version
@@ -148,9 +165,11 @@ def test_closed_project_replays_existing_creation_but_rejects_new_or_revoked_req
     assert ProjectStatusHistory.objects.filter(project=project, to_status="CLOSED").count() == 1
 
 
-def test_prebilled_final_closes_only_when_acceptance_handoff_succeeds():
+def test_unaccepted_final_cannot_be_invoiced_and_closes_after_approval():
     pmo, pm, project, final, _ = setup_v2(final=True)
-    invoice(actor_for(pmo), project, final["acceptance_id"], "100", "prebilled")
+    with pytest.raises(HttpError) as error:
+        invoice(actor_for(pmo), project, final["acceptance_id"], "100", "prebilled")
+    assert error.value.status_code == 409
     project.refresh_from_db()
     assert project.status == "OPERATING"
     approve(pmo, pm, final)
@@ -249,17 +268,20 @@ def test_closure_audit_failure_rolls_back_final_approval(monkeypatch):
     assert not AcceptanceBillingRequest.objects.filter(batch=batch).exists()
 
 
-def test_unreviewed_prebilled_phase_cannot_be_hidden_by_final_closure():
+def test_unreviewed_phase_cannot_be_invoiced_before_or_after_final_closure():
     pmo, pm, project, phase, payload = setup_v2()
     actor = actor_for(pmo)
     final = post(pm, BASE, {**payload, "is_final": True, "idempotency_key": "final"}).json()
     phase = action(pm, phase, "submit").json()
-    invoice(actor, project, phase["acceptance_id"], "100", "pending-phase")
+    with pytest.raises(HttpError) as error:
+        invoice(actor, project, phase["acceptance_id"], "100", "pending-phase")
+    assert error.value.status_code == 409
     approve(pmo, pm, final)
     invoice(actor, project, final["acceptance_id"], "100", "pending-final")
     project.refresh_from_db()
     assert project.status == "CLOSED"
     assert action(pmo, phase, "review", approve=True).status_code == 200
+    invoice(actor, project, phase["acceptance_id"], "100", "approved-phase")
     project.refresh_from_db()
     assert project.status == "CLOSED"
 
@@ -288,6 +310,8 @@ def assert_financial_projection(pmo, project, settings, invoice_status):
     viewer, person = create_ready_actor(settings, suffix="closure-summary")
     grant_operation(person, "annotation.view_project", "all")
     grant_operation(person, "annotation.view_settlement_summary", "all")
+    grant_operation(person, "annotation.view_settlement_invoice", "all")
+    grant_operation(person, "annotation.view_settlement_receipt", "all")
     activate_granular_permissions()
     for read in (services.project_detail, services.project_settlement_summary):
         result = read(viewer, project.pk)
@@ -313,7 +337,19 @@ def test_open_receipt_adjustment_does_not_block_invoiced_closure_and_can_resolve
     batch.save(update_fields=["effective_at"])
     project.status = "DELIVERY_COMPLETED"
     project.save(update_fields=["status"])
-    extra = invoice(actor, project, batch.pk, "20", "amend-extra")
+    with pytest.raises(HttpError) as duplicate:
+        invoice(actor, project, batch.pk, "20", "amend-extra")
+    assert duplicate.value.status_code == 409
+    ledger.settlement_reverse_invoice(
+        actor,
+        first["id"],
+        dict(
+            version=first["version"],
+            reason="按新金额重开",
+            evidence_url="https://example.com/reverse",
+        ),
+    )
+    corrected = invoice(actor, project, batch.pk, "120", "amend-corrected")
     project.refresh_from_db()
     assert project.status == "CLOSED"
     request.refresh_from_db()
@@ -344,8 +380,7 @@ def test_open_receipt_adjustment_does_not_block_invoiced_closure_and_can_resolve
             evidence_url="https://example.com/bank",
             idempotency_key="closure-payment",
             allocations=[
-                dict(receivable_id=first["allocations"][0]["receivable_id"], amount="100"),
-                dict(receivable_id=extra["allocations"][0]["receivable_id"], amount="20"),
+                dict(receivable_id=corrected["allocations"][0]["receivable_id"], amount="120"),
             ],
         ),
     )

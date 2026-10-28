@@ -113,6 +113,10 @@ V1_ADDITIONS = {
         "customer_full_name",
         "taxpayer_id",
         "payment_terms_days",
+        "contact_name",
+        "invoice_project_name",
+        "tax_classification_code",
+        "version",
     },
     "Project": {
         "flow_revision",

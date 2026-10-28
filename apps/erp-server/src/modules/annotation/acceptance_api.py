@@ -106,7 +106,13 @@ class BillingRequestOut(Schema):
     id: int
     batch_id: int
     project_id: int
+    customer_id: int
     customer_name: str
+    customer_full_name: str = ""
+    taxpayer_id: str = ""
+    invoice_project_name: str = ""
+    tax_classification_code: str = ""
+    payment_terms_days: int | None = None
     pm_name: str
     project_code: str
     project_name: str
@@ -135,6 +141,7 @@ class BillingRequestPage(Schema):
 def billing_request_list(
     request,
     project_id: PositiveId | None = None,
+    billing_request_id: PositiveId | None = None,
     offset: Offset = 0,
     limit: Limit = 50,
     search: str = "",
@@ -143,6 +150,7 @@ def billing_request_list(
     return services.billing_requests(
         request.auth,
         project_id=project_id,
+        billing_request_id=billing_request_id,
         offset=offset,
         limit=limit,
         search=search,

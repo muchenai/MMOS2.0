@@ -27,11 +27,13 @@ pytestmark = pytest.mark.django_db
 
 
 @pytest.fixture(autouse=True)
-def settings_override(settings):
+def settings_override(settings, tmp_path):
     settings.FEISHU_SSO_ENABLED = True
     settings.FEISHU_CLIENT_ID = "review-test"
     settings.FEISHU_ALLOWED_TENANT_KEYS = ["review-tenant"]
     settings.SESSION_COOKIE_SECURE = False
+    settings.STORAGES = {"default": {"BACKEND": "django.core.files.storage.FileSystemStorage"}}
+    settings.MEDIA_ROOT = tmp_path
 
 
 def financial_project(*, paid=True):
@@ -40,6 +42,12 @@ def financial_project(*, paid=True):
         pmo, "apply_quotation_amendment", "adjust_quotation_history", "resolve_quotation_adjustment"
     )
     actor = User.objects.get(pk=pmo.session["_auth_user_id"])
+    project.test_invoice_actor = actor
+    project.test_invoice_files = {}
+    customer = project.customer
+    customer.customer_full_name = customer.customer_full_name or "合成客户有限公司"
+    customer.taxpayer_id = customer.taxpayer_id or "SYNTHETIC-TAX"
+    customer.save(update_fields=["customer_full_name", "taxpayer_id"])
     actor.user_permissions.add(
         *Permission.objects.filter(
             codename__in=["view_settlement", "manage_settlement", "record_receipt"]
@@ -67,6 +75,10 @@ def financial_project(*, paid=True):
         project_code=project.project_code,
         project_name=project.project_name,
         customer_name=project.customer.customer_name,
+        customer_full_name=project.customer.customer_full_name,
+        taxpayer_id=project.customer.taxpayer_id,
+        invoice_project_name=project.customer.invoice_project_name,
+        tax_classification_code=project.customer.tax_classification_code,
         pm_name=project.pm.name,
         acceptance_no="2610000001",
         amount="100.00",
@@ -97,11 +109,25 @@ def financial_project(*, paid=True):
 
 
 def invoice_data(project, batch, amount, key):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from tests.test_controlled_files import PNG
+
+    from modules.integration import services as file_services
+
+    files = project.test_invoice_files
+    if key not in files:
+        files[key] = file_services.upload_file(
+            project.test_invoice_actor,
+            project.pk,
+            "INVOICE",
+            SimpleUploadedFile(f"invoice-{key}.png", PNG, content_type="image/png"),
+        ).pk
     return dict(
         project_id=project.pk,
         invoice_no=key,
         issued_on=date.today(),
         amount=amount,
+        invoice_file_id=files[key],
         evidence_url="https://example.com/invoice",
         idempotency_key=key,
         allocations=[dict(batch_id=batch.pk, amount=amount, due_date=date.today())],

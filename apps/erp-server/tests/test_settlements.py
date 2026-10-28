@@ -50,9 +50,21 @@ def test_receipt_allows_unallocated_prepayment():
 
 
 @pytest.fixture
-def ledger_project(db):
+def ledger_project(db, settings, tmp_path):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from tests.test_controlled_files import PNG
+
+    from modules.integration import services as file_services
+
+    settings.STORAGES = {"default": {"BACKEND": "django.core.files.storage.FileSystemStorage"}}
+    settings.MEDIA_ROOT = tmp_path
     user = User.objects.create_superuser(username="finance-admin", password="test")
-    customer = Customer.objects.create(customer_name="Finance customer")
+    customer = Customer.objects.create(
+        customer_name="Finance customer",
+        customer_full_name="Synthetic Finance Customer Ltd",
+        taxpayer_id="SYNTHETIC-FINANCE-TAX",
+        payment_terms_days=0,
+    )
     person = Person.objects.create(employee_no="FIN-PM", name="Finance PM")
     requirement = ProjectRequirement.objects.create(name="Finance requirement")
     project = Project.objects.create(
@@ -70,11 +82,19 @@ def ledger_project(db):
             sequence=i,
             title=f"Batch {i}",
             delivery_scope="Scope",
-            amount="100.00",
+            amount="100.00" if i == 1 else "50.00",
+            status="ACCEPTED",
             recorded_by=user,
         )
         for i in (1, 2)
     ]
+    invoice_file = file_services.upload_file(
+        user,
+        project.pk,
+        "INVOICE",
+        SimpleUploadedFile("invoice.png", PNG, content_type="image/png"),
+    )
+    project.test_invoice_file_id = invoice_file.pk
     return user, project, batches
 
 
@@ -82,8 +102,9 @@ def invoice_payload(project, batches, **changes):
     payload = dict(
         project_id=project.pk,
         invoice_no="INV-001",
-        issued_on=date.today(),
+        issued_on=timezone.localdate() - timedelta(days=1),
         amount="150.00",
+        invoice_file_id=project.test_invoice_file_id,
         evidence_url="https://example.com/invoice",
         idempotency_key="invoice-key",
         allocations=[
@@ -118,7 +139,7 @@ def reverse_payload(version=1):
     )
 
 
-def test_invoice_spans_unaccepted_batches_and_receipt_keeps_advance(ledger_project):
+def test_invoice_spans_accepted_batches_and_receipt_keeps_advance(ledger_project):
     user, project, batches = ledger_project
     invoice = ledger.settlement_create_invoice(user, invoice_payload(project, batches))
     assert len(invoice["allocations"]) == 2
@@ -149,6 +170,147 @@ def test_invoice_spans_unaccepted_batches_and_receipt_keeps_advance(ledger_proje
         unallocated_amount=Decimal("90.00"),
     )
     assert ledger.settlement_receivables(user, outstanding_only=True)["count"] == 1
+
+
+def test_unaccepted_batch_cannot_be_invoiced(ledger_project):
+    user, project, batches = ledger_project
+    batches[0].status = "DRAFT"
+    batches[0].save(update_fields=["status"])
+    with pytest.raises(HttpError) as error:
+        ledger.settlement_create_invoice(user, invoice_payload(project, batches))
+    assert error.value.status_code == 409
+    assert not SettlementInvoice.objects.exists()
+
+
+def test_customer_terms_recalculate_unpaid_and_partial_but_preserve_paid_dates(ledger_project):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from tests.test_controlled_files import PNG
+
+    from modules.annotation import services
+    from modules.annotation.models.settlement import SettlementReceivable
+    from modules.audit.models import BusinessOperation
+    from modules.integration import services as file_services
+
+    user, project, batches = ledger_project
+    first = ledger.settlement_create_invoice(user, invoice_payload(project, batches))
+    third = AcceptanceBatch.objects.create(
+        project=project,
+        sequence=3,
+        title="Unpaid batch",
+        delivery_scope="Scope",
+        amount="30.00",
+        status="ACCEPTED",
+        recorded_by=user,
+    )
+    second_file = file_services.upload_file(
+        user, project.pk, "INVOICE", SimpleUploadedFile("second.png", PNG, content_type="image/png")
+    )
+    second = ledger.settlement_create_invoice(
+        user,
+        invoice_payload(
+            project,
+            batches,
+            invoice_no="INV-002",
+            invoice_file_id=second_file.pk,
+            idempotency_key="invoice-key-2",
+            amount="30.00",
+            allocations=[dict(batch_id=third.pk, amount="30.00")],
+        ),
+    )
+    ids = [line["receivable_id"] for line in first["allocations"]]
+    ids.append(second["allocations"][0]["receivable_id"])
+    ledger.settlement_create_receipt(
+        user,
+        receipt_payload(
+            project,
+            amount="90.00",
+            allocations=[
+                dict(receivable_id=ids[0], amount="40.00"),
+                dict(receivable_id=ids[1], amount="50.00"),
+            ],
+        ),
+    )
+    customer = project.customer
+    old_due = timezone.localdate() - timedelta(days=1)
+    assert list(SettlementReceivable.objects.order_by("pk").values_list("due_date", flat=True)) == [
+        old_due,
+        old_due,
+        old_due,
+    ]
+    before_receipts = list(SettlementReceipt.objects.values_list("id", "amount"))
+    before_allocations = list(ReceiptAllocation.objects.values_list("id", "amount"))
+    services.save_customer(
+        user,
+        {
+            "customer_name": customer.customer_name,
+            "version": customer.version,
+            "payment_terms_days": 10,
+        },
+        customer_id=customer.pk,
+    )
+    assert list(SettlementReceivable.objects.order_by("pk").values_list("due_date", flat=True)) == [
+        old_due + timedelta(days=10),
+        old_due,
+        old_due + timedelta(days=10),
+    ]
+    assert list(SettlementReceipt.objects.values_list("id", "amount")) == before_receipts
+    assert list(ReceiptAllocation.objects.values_list("id", "amount")) == before_allocations
+    assert (
+        BusinessOperation.objects.filter(
+            action="settlement.receivable_due_date_recalculated"
+        ).count()
+        == 2
+    )
+    customer.refresh_from_db()
+    services.save_customer(
+        user,
+        {
+            "customer_name": customer.customer_name,
+            "version": customer.version,
+            "payment_terms_days": None,
+        },
+        customer_id=customer.pk,
+    )
+    assert list(SettlementReceivable.objects.order_by("pk").values_list("due_date", flat=True)) == [
+        None,
+        old_due,
+        None,
+    ]
+
+
+def test_customer_term_date_overflow_rolls_back_customer_and_receivable(ledger_project):
+    from modules.annotation import services
+    from modules.annotation.models.settlement import SettlementReceivable
+    from modules.audit.models import BusinessOperation
+
+    user, project, batches = ledger_project
+    ledger.settlement_create_invoice(user, invoice_payload(project, batches))
+    customer = project.customer
+    before_dates = list(
+        SettlementReceivable.objects.order_by("pk").values_list("due_date", flat=True)
+    )
+    before_audit = BusinessOperation.objects.count()
+    with pytest.raises(HttpError) as error:
+        services.save_customer(
+            user,
+            {
+                "customer_name": customer.customer_name,
+                "version": customer.version,
+                "payment_terms_days": 2147483647,
+            },
+            customer_id=customer.pk,
+        )
+    assert error.value.status_code == 422
+    customer.refresh_from_db()
+    assert customer.payment_terms_days == 0
+    assert customer.version == 1
+    assert (
+        list(SettlementReceivable.objects.order_by("pk").values_list("due_date", flat=True))
+        == before_dates
+    )
+    assert BusinessOperation.objects.count() == before_audit
+    assert not SettlementReceipt.objects.exists()
+    assert not ReceiptAllocation.objects.exists()
 
 
 @pytest.mark.parametrize(
@@ -274,10 +436,15 @@ def test_financial_permissions_required_even_for_project_viewer(ledger_project):
 
 def test_future_receivable_is_not_overdue_before_acceptance(ledger_project):
     user, project, batches = ledger_project
+    project.customer.payment_terms_days = 1
+    project.customer.save(update_fields=["payment_terms_days"])
+    batches[0].amount = Decimal("10.00")
+    batches[0].save(update_fields=["amount"])
     payload = invoice_payload(
         project,
         batches,
         amount="10.00",
+        issued_on=timezone.localdate(),
         allocations=[
             dict(
                 batch_id=batches[0].pk,
@@ -468,10 +635,8 @@ def test_legacy_summary_keeps_hidden_finance_and_options_match_ledger(ledger_pro
     assert len(summary["batches"]) == 2
     assert summary["batches"][0]["invoice_status"] == "HIDDEN"
     assert services.settlement_invoice_options(user, project_id=project.pk) == {
-        "count": 1,
-        "items": [
-            {"id": batches[1].pk, "sequence": 2, "title": "Batch 2", "available_amount": "50.00"}
-        ],
+        "count": 0,
+        "items": [],
     }
     assert services.settlement_allocation_options(user, project_id=project.pk)["count"] == 2
     assert invoice["can_reverse"] is True

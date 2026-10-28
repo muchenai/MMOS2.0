@@ -106,20 +106,24 @@ it("clears summary and propagates a denied ledger request", async () => {
 
 it("locks invoice project for both allocation candidates and the submitted invoice", async () => {
   get.mockResolvedValue(ok({ count: 1, items: [{ id: 20, sequence: 1, title: "首批", available_amount: "10.00" }] }));
+  post.mockImplementation(async (path: string) => path.endsWith("/integrations/files") ? ok({ file_id: 42, original_name: "invoice.pdf" }) : ok({}));
   render(<FinanceEditor kind="invoice" projectId={7} onChanged={vi.fn()} onDenied={vi.fn()} />);
   fireEvent.click(screen.getByText("登记发票"));
   expect(screen.getByLabelText("项目")).toHaveAttribute("readonly");
   fireEvent.change(screen.getByLabelText("发票号码"), { target: { value: "INV7" } });
   fillDateInput(screen.getByLabelText("开票日期"), "2026-09-30");
   fireEvent.change(screen.getByLabelText("发票金额（CNY）"), { target: { value: "10.00" } });
-  fireEvent.change(screen.getByLabelText("凭证链接"), { target: { value: "https://example.com/proof" } });
   fireEvent.click(screen.getByText("添加分配"));
   fireEvent.mouseDown(await screen.findByRole("combobox", { name: "验收批次" }));
   fireEvent.click(await screen.findByText("第 1 批 · 首批 · CNY 10.00"));
   fireEvent.change(screen.getByLabelText("本次分配金额（CNY）"), { target: { value: "10.00" } });
-  fillDateInput(screen.getByLabelText("到期日"), "2026-10-31");
   fireEvent.click(screen.getByRole("button", { name: "保 存" }));
-  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/invoices"), expect.objectContaining({ body: expect.objectContaining({ project_id: 7, allocations: [{ batch_id: 20, amount: "10.00", due_date: "2026-10-31" }] }) })));
+  expect(await screen.findByText("请上传当前项目的真实发票文件后确认开票")).toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("上传受控文件"), { target: { files: [new File(["invoice"], "invoice.pdf", { type: "application/pdf" })] } });
+  await screen.findByText("invoice.pdf");
+  fireEvent.click(screen.getByRole("button", { name: "保 存" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/invoices"), expect.objectContaining({ body: expect.objectContaining({ project_id: 7, invoice_file_id: 42, allocations: [{ batch_id: 20, amount: "10.00" }] }) })));
   expect(get).toHaveBeenCalledWith(expect.stringContaining("/invoice-options"), expect.objectContaining({ params: { query: expect.objectContaining({ project_id: 7 }) } }));
 });
 

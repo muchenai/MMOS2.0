@@ -198,6 +198,10 @@ class AcceptanceGroupMemberOut(Schema):
     project_code: str
     project_name: str
     customer_name: str
+    customer_full_name: str | None = None
+    taxpayer_id: str | None = None
+    invoice_project_name: str | None = None
+    tax_classification_code: str | None = None
     acceptance_no: str
     amount: Decimal
     current_target_amount: Decimal | None = None

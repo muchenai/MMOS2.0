@@ -2,7 +2,7 @@ import { lazy, Suspense } from "react";
 import { ObjectDetailPage, PageState } from "@mmos/ui";
 import { Alert, Button, Space } from "antd";
 import type { Capabilities } from "./api";
-import { canViewRequirements, hasBusinessAccess } from "./permissions";
+import { canViewCustomerSummary, canViewRequirements, hasBusinessAccess } from "./permissions";
 import { projectStages } from "./projectStages";
 import { CustomerDetail } from "./CustomerDetail";
 import { RequirementsListLoading } from "./RequirementListLoading";
@@ -16,6 +16,7 @@ const ProjectDetail = lazy(() => import("./ProjectDetail").then((module) => ({ d
 const ProjectPricingSettings = lazy(() => import("../operations/ProjectPricingSettings").then(module => ({ default: module.ProjectPricingSettings })));
 const ProjectCreate = lazy(() => import("./ProjectForms").then((module) => ({ default: module.ProjectCreate })));
 const MasterDataPage = lazy(() => import("./MasterDataPage").then((module) => ({ default: module.MasterDataPage })));
+const CustomerSummaryPage = lazy(() => import("./CustomerSummaryPage").then(module => ({ default: module.CustomerSummaryPage })));
 const PersonDetailPage = lazy(() => import('../hr/PersonDetailPage').then(module => ({ default: module.PersonDetailPage })));
 const ApprovalSectionPage = lazy(() => import('../hr/ApprovalSectionPage').then(module => ({ default: module.ApprovalSectionPage })));
 const ApprovalDetailPage = lazy(() => import('../hr/ApprovalDetailPage').then(module => ({ default: module.ApprovalDetailPage })));
@@ -83,6 +84,7 @@ function BusinessRoute({
   if (path === "/directory-sync" && (can('integration.view_sync') || can('integration.configure_hr_approvals'))) return <SyncCenterPage capabilities={capabilities} navigate={navigate} />;
   if ((path === "/finance/customers" || path === "/customers") && capabilities.manage_customers)
     return <MasterDataPage key="customers" kind="customers" navigate={navigate} />;
+  if (path === "/customers" && canViewCustomerSummary(capabilities)) return <CustomerSummaryPage />;
   const customer = /^\/finance\/customers\/(\d+)$/.exec(path);
   if (customer && capabilities.manage_customers) return <CustomerDetail key={path} id={Number(customer[1])} navigate={navigate} />;
   const section = requirementSection(path);

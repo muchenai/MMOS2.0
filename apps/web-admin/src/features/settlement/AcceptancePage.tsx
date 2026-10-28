@@ -17,6 +17,7 @@ import { EnumTag } from "../../shared/presentation/EnumTag";
 import type { Schema } from "../projects/api";
 import { AcceptanceGroups } from "./AcceptanceGroups";
 import { AcceptanceDetailPage } from "./AcceptanceDetailPage";
+import { handoffFailureMessage } from "./handoffMessage";
 const materialLink = (value: string) => value && safeLink(value) ? <a href={value} target="_blank" rel="noreferrer">打开资料</a> : "—";
 const labels: Record<string, string> = { DRAFT: "草稿", SUBMITTED: "待审核", INTERNAL_APPROVED: "待客户确认", NEEDS_CHANGES: "已退回", WITHDRAWN: "已撤回", PROCESSING: "财务交接中", ACCEPTED: "已生效", VOIDED: "已作废" };
 const invoiceLabels: Record<string, string> = { ADJUSTMENT_PENDING: "差额待处理", NOT_APPLICABLE: "未产生开票事项", PENDING: "待开票", COMPLETED: "已处理", UNINVOICED: "待开票", PARTIAL: "部分开票", INVOICED: "已开票", NO_INVOICE_REQUIRED: "无需开票", HIDDEN: "无权查看" };
@@ -46,7 +47,7 @@ export function AcceptanceTable({ items, capabilities, navigate, onChanged, onDe
           { key: "screenshot", label: "验收截图", children: selected.evidence_file_id ? <a href={`/api/v1/integrations/files/${selected.evidence_file_id}/download`} target="_blank" rel="noreferrer">查看截图</a> : "—" },
           { key: "document", label: "验收文件", children: selected.acceptance_file_id ? <a href={`/api/v1/integrations/files/${selected.acceptance_file_id}/download`} target="_blank" rel="noreferrer">下载文件</a> : materialLink(selected.acceptance_url) },
           { key: "remarks", label: "备注", children: selected.remarks || "—" },
-          { key: "handoff", label: "财务交接", children: selected.billing_error_code ? "交接失败，请重试" : selected.billing_request_status ? billingLabels[selected.billing_request_status] ?? selected.billing_request_status : "尚未交接" },
+          { key: "handoff", label: "财务交接", children: selected.billing_error_code ? handoffFailureMessage(selected.billing_error_code) : selected.billing_request_status ? billingLabels[selected.billing_request_status] ?? selected.billing_request_status : "尚未交接" },
           { key: "invoice", label: "开票状态", children: invoiceLabels[selected.invoice_status] ?? selected.invoice_status },
           { key: "receipt", label: "到账状态", children: receiptLabels[selected.receipt_status] ?? selected.receipt_status },
         ] : [

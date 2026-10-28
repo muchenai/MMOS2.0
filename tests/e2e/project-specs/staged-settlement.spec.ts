@@ -17,6 +17,12 @@ async function write(context: BrowserContext, path: string, data: unknown, expec
   expect(response.status(), await response.text()).toBe(expected);
   return response.json();
 }
+async function invoiceFile(context: BrowserContext, projectId: number, name: string) {
+  const csrf = (await context.cookies()).find(cookie => cookie.name === "erp_csrftoken")!;
+  const response = await context.request.post("/api/v1/integrations/files", { multipart: { project_id: String(projectId), purpose: "INVOICE", file: { name, mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGP8//8/AwMDEwMYAAAkBgMBXaJOiAAAAABJRU5ErkJggg==", "base64") } }, headers: { "X-CSRFToken": csrf.value, Origin: `http://127.0.0.1:${process.env.PROJECT_E2E_FRONTEND_PORT}` } });
+  expect(response.status(), await response.text()).toBe(200);
+  return (await response.json()).file_id;
+}
 
 test("staged acceptance keeps delivery independent from invoices and receipts until guarded close", async ({ browser }) => {
   test.setTimeout(120_000);
@@ -56,16 +62,16 @@ test("staged acceptance keeps delivery independent from invoices and receipts un
     await expect(pmPage).toHaveURL(new RegExp(`/projects/${projectId}$`));
     await expect(pmPage.getByText("验收批次已创建", { exact: true })).toBeVisible();
     const last = await write(pm, `${base}acceptances`, { project_id: projectId, title: `最终期-${suffix}`, delivery_scope: "尾批交付", amount: "100.00", material_url: "https://example.com/batch2", is_final: true });
-    const invoiceData = { project_id: projectId, invoice_no: `INV-${suffix}`, issued_on: today, amount: "200.00", evidence_url: "https://example.com/invoice", idempotency_key: `invoice-${suffix}`, allocations: [{ batch_id: first.acceptance_id, amount: "100.00", due_date: today }, { batch_id: last.acceptance_id, amount: "100.00", due_date: today }] };
+    const firstFile = await invoiceFile(admin, projectId, "first-invoice.png");
+    const invoiceData = { project_id: projectId, invoice_no: `INV-${suffix}`, issued_on: today, amount: "100.00", invoice_file_id: firstFile, idempotency_key: `invoice-${suffix}`, allocations: [{ batch_id: first.acceptance_id, amount: "100.00" }] };
     await write(pm, `${base}settlement/invoices`, invoiceData, 403);
-    const invoice = await write(admin, `${base}settlement/invoices`, invoiceData);
+    await write(admin, `${base}settlement/invoices`, invoiceData, 409);
     expect((await summary()).accepted_amount).toBe("0.00");
     let receipt = await write(admin, `${base}settlement/receipts`, { project_id: projectId, received_on: today, amount: "200.00", reference: `BANK-${suffix}`, evidence_url: "https://example.com/bank", idempotency_key: `receipt-${suffix}` });
     expect(receipt.unallocated_amount).toBe("200.00");
     await write(pm, `${base}settlement/receipts`, { project_id: projectId, received_on: today, amount: "1.00", reference: `DENIED-${suffix}`, evidence_url: "https://example.com/bank", idempotency_key: `denied-${suffix}` }, 403);
-    receipt = await write(admin, `${base}settlement/receipts/${receipt.id}/allocate`, { version: receipt.version, allocations: [{ receivable_id: invoice.allocations[0].receivable_id, amount: "40.00" }] });
     expect((await project()).status).toBe("OPERATING");
-    expect((await summary()).outstanding_amount).toBe("160.00");
+    expect((await summary()).outstanding_amount).toBe("0.00");
     await delivery("FINAL_REVIEW", { scope_complete: false }, 422);
 
     // Complete one batch through the real acceptance screens, using independent PM/PMO sessions.
@@ -110,6 +116,8 @@ test("staged acceptance keeps delivery independent from invoices and receipts un
     expect(confirmed.post).toMatchObject({ acceptance_id: first.acceptance_id, status: "ACCEPTED" });
     expect(confirmed.refreshed.items).toEqual(expect.arrayContaining([expect.objectContaining({ acceptance_id: first.acceptance_id, status: "ACCEPTED" })]));
     await expect(reviewRow.getByText("客户已确认", { exact: true })).toBeVisible();
+    const invoice = await write(admin, `${base}settlement/invoices`, invoiceData);
+    receipt = await write(admin, `${base}settlement/receipts/${receipt.id}/allocate`, { version: receipt.version, allocations: [{ receivable_id: invoice.allocations[0].receivable_id, amount: "40.00" }] });
     expect((await project()).status).toBe("OPERATING");
     await delivery("FINAL_REVIEW", { scope_complete: true }, 409);
     let finalBatch = await write(pm, `${base}acceptances/${last.acceptance_id}/submit`, { version: last.version });
@@ -117,6 +125,8 @@ test("staged acceptance keeps delivery independent from invoices and receipts un
     await delivery("SETTLE", {}, 409);
     finalBatch = await write(pmo, `${base}acceptances/${last.acceptance_id}/review`, { version: finalBatch.version, approve: true });
     await write(pmo, `${base}acceptances/${last.acceptance_id}/confirm`, { version: finalBatch.version, accepted: true, evidence_url: "https://example.com/customer-final", confirmed_on: today });
+    const finalFile = await invoiceFile(admin, projectId, "final-invoice.png");
+    const finalInvoice = await write(admin, `${base}settlement/invoices`, { project_id: projectId, invoice_no: `INV-FINAL-${suffix}`, issued_on: today, amount: "100.00", invoice_file_id: finalFile, idempotency_key: `invoice-final-${suffix}`, allocations: [{ batch_id: last.acceptance_id, amount: "100.00" }] });
     await delivery("SETTLE");
     await delivery("CLOSE", { archive_url: "https://example.com/archive" }, 409);
     const adminPage = await admin.newPage();
@@ -164,7 +174,7 @@ test("staged acceptance keeps delivery independent from invoices and receipts un
       expect(new URL(response.url()).searchParams.get("project_id")).toBe(String(projectId));
       await expect(adminPage.getByRole("combobox", { name: "项目", exact: true })).toHaveCount(0);
     }
-    receipt = await write(admin, `${base}settlement/receipts/${receipt.id}/allocate`, { version: receipt.version, allocations: [{ receivable_id: invoice.allocations[0].receivable_id, amount: "60.00" }, { receivable_id: invoice.allocations[1].receivable_id, amount: "100.00" }] });
+    receipt = await write(admin, `${base}settlement/receipts/${receipt.id}/allocate`, { version: receipt.version, allocations: [{ receivable_id: invoice.allocations[0].receivable_id, amount: "60.00" }, { receivable_id: finalInvoice.allocations[0].receivable_id, amount: "100.00" }] });
     expect(receipt.unallocated_amount).toBe("0.00");
     const closed = await delivery("CLOSE", { archive_url: "https://example.com/archive" });
     expect(closed.project_id).toBe(projectId);
@@ -194,7 +204,7 @@ test("ordinary explicit historical finance source retains real receipt entry whi
   const suffix = `${Date.now()}`; const title = `普通财务来源项目-${suffix}`;
   const date = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
   try {
-    const customer = await write(admin, `${base}customers`, { customer_name: `旧财务来源客户-${suffix}` });
+    const customer = await write(admin, `${base}customers`, { customer_name: `旧财务来源客户-${suffix}`, customer_full_name: `旧财务来源客户-${suffix}有限公司`, taxpayer_id: "SYNTHETIC-LEGACY-SETTLEMENT" });
     const requirement = await write(pmo, `${base}requirements`, { name: title, customer_id: customer.customer_id, business_type: "文本", pricing_method: "计件" });
     const available = await write(pmo, `${base}requirements/${requirement.id}/submit`, { version: requirement.version });
     const draft = await write(pm, `${base}requirements/${requirement.id}/claim`, { version: available.version, idempotency_key: `source-claim-${suffix}` });

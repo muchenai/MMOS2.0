@@ -41,6 +41,7 @@ from .schemas import (
     CustomerInput,
     CustomerOut,
     CustomerPage,
+    CustomerSummaryPage,
     InitiationApplicationOut,
     InitiationApplicationPage,
     Limit,
@@ -133,6 +134,12 @@ def retry_trial_review_work(request, trial_id: PositiveId):
 @router.get("customers", response={200: CustomerPage, **ERRORS})
 def customers(request, search: str = "", offset: Offset = 0, limit: Limit = 50):
     return services.customers(request.auth, search=search, offset=offset, limit=limit)
+
+
+@router.get("customers/summary-fields", response={200: CustomerSummaryPage, **ERRORS})
+def customer_summary_fields(request, search: str = "", offset: Offset = 0, limit: Limit = 50):
+    """PM/PMO read-only projection limited to code, name and full name."""
+    return services.customer_summary(request.auth, search=search, offset=offset, limit=limit)
 
 
 @router.post("customers", response={200: CustomerOut, **ERRORS})

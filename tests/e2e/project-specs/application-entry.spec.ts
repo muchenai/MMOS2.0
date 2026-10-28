@@ -23,8 +23,8 @@ test("customer selection can be cleared, validated and changed in requirement an
   const pmo = await session(browser, "pmo");
   const pm = await session(browser, "pm1");
   try {
-    const first = await write(admin, `${base}customers`, { customer_name: "清除验证客户甲" });
-    const second = await write(admin, `${base}customers`, { customer_name: "清除验证客户乙" });
+    const first = await write(admin, `${base}customers`, { customer_name: "清除验证客户甲", customer_full_name: "清除验证客户甲有限公司", taxpayer_id: "SYNTHETIC-ENTRY-A" });
+    const second = await write(admin, `${base}customers`, { customer_name: "清除验证客户乙", customer_full_name: "清除验证客户乙有限公司", taxpayer_id: "SYNTHETIC-ENTRY-B" });
     const page = await pmo.newPage();
     const errors: string[] = [];
     page.on("pageerror", error => errors.push(error.message));
@@ -90,7 +90,7 @@ for (const role of ["pm1"]) test(`application entry selects a requirement and re
   const pmo = await session(browser, "pmo");
   const actor = await session(browser, role);
   try {
-    const customer = await write(admin, `${base}customers`, { customer_name: `入口验证客户-${role}` });
+    const customer = await write(admin, `${base}customers`, { customer_name: `入口验证客户-${role}`, customer_full_name: `入口验证客户-${role}有限公司`, taxpayer_id: `SYNTHETIC-ENTRY-${role}` });
     const draft = await write(pmo, `${base}requirements`, { name: `入口验证需求-${role}`, customer_id: customer.customer_id, business_type: "文本", pricing_method: "计件" });
     const available = await write(pmo, `${base}requirements/${draft.id}/submit`, { version: draft.version });
     const page = await actor.newPage();

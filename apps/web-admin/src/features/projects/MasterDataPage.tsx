@@ -25,6 +25,8 @@ const personFields: Field[] = [
 ];
 const customerFields: Field[] = [
   { name: "customer_name", label: "客户名称", required: true, max: 200 },
+  { name: "customer_full_name", label: "客户全名", required: true, max: 200 },
+  { name: "taxpayer_id", label: "纳税人识别号", required: true, max: 64 },
   { name: "status", label: "状态", kind: "status", required: true },
 ];
 type MasterValues = Schema["CustomerInput"] & Schema["PersonInput"];
@@ -41,6 +43,12 @@ type Row = {
   probationStatus?: Schema["PersonDetail"]["probation_status"];
   conversionDate?: string | null;
   prefix?: string | null;
+  customerFullName?: string | null;
+  taxpayerId?: string | null;
+  invoiceProjectName?: string | null;
+  taxClassificationCode?: string | null;
+  paymentTermsDays?: number | null;
+  version?: number;
   identity?: LinkPerson;
 };
 
@@ -83,13 +91,18 @@ function MasterForm({
           if (!row)
             return api.createCustomer({
               customer_name: values.customer_name,
+              customer_full_name: values.customer_full_name ?? "",
+              taxpayer_id: values.taxpayer_id ?? "",
               status: values.status,
               requires_quotation_signing: values.requires_quotation_signing ?? false,
             });
           return api.updateCustomer(row.id, {
             customer_name: values.customer_name,
+            customer_full_name: values.customer_full_name,
+            taxpayer_id: values.taxpayer_id,
             status: values.status,
             requires_quotation_signing: values.requires_quotation_signing ?? false,
+            version: row.version!,
           });
         }, onSaved)
       }
@@ -211,6 +224,8 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
           id: row.customer_id,
           values: {
             customer_name: row.customer_name,
+            customer_full_name: row.customer_full_name,
+            taxpayer_id: row.taxpayer_id,
             requires_quotation_signing: row.requires_quotation_signing ?? false,
             status: row.status as "ACTIVE" | "INACTIVE",
           },
@@ -218,6 +233,12 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
           name: row.customer_name,
           status: row.status,
           prefix: row.project_prefix,
+          customerFullName: row.customer_full_name,
+          taxpayerId: row.taxpayer_id,
+          invoiceProjectName: row.invoice_project_name,
+          taxClassificationCode: row.tax_classification_code,
+          paymentTermsDays: row.payment_terms_days,
+          version: row.version,
         })),
       };
     },
@@ -365,7 +386,7 @@ function LoadedMasterDataPage({
         onRow={navigate && (kind === 'customers' || canReadPersonDetail(capabilities)) ? row => clickableRow(() => navigate(kind === 'customers' ? `/finance/customers/${row.id}` : `/people/${row.id}`)) : undefined}
         rowKey="id"
         dataSource={state.data.items}
-        scroll={{ x: 650 }}
+        scroll={{ x: kind === "customers" ? 1500 : 650 }}
         locale={{ emptyText: `暂无${title}` }}
         pagination={{
           current: page,
@@ -393,7 +414,14 @@ function LoadedMasterDataPage({
               ]
             : []),
           ...(kind === "customers"
-            ? [{ title: "项目编号前缀", dataIndex: "prefix", render: (value: string | null) => <CodeValue value={value} /> }]
+            ? [
+                { title: "客户全名", dataIndex: "customerFullName", render: (value: string | null | undefined) => value?.trim() || "待补充" },
+                { title: "纳税人识别号", dataIndex: "taxpayerId", render: (value: string | null | undefined) => value?.trim() || "待补充" },
+                { title: "项目名称（开票）", dataIndex: "invoiceProjectName", render: (value: string | null | undefined) => value?.trim() || "待补充" },
+                { title: "产品和服务编码", dataIndex: "taxClassificationCode", render: (value: string | null | undefined) => value?.trim() || "待补充" },
+                { title: "账期", dataIndex: "paymentTermsDays", render: (value: number | null | undefined) => value == null ? "待补充" : `${value} 天` },
+                { title: "项目编号前缀", dataIndex: "prefix", render: (value: string | null) => <CodeValue value={value} /> },
+              ]
             : []),
           { title: kind === 'people' ? '档案状态' : '状态', dataIndex: "status", render: (value: string) => <EnumTag domain={kind === "people" ? "person" : "customer"} value={value} /> },
           ...(identityMode ? [{ title: '飞书关联', render: (_: unknown, row: Row) => row.identity && <Space orientation="vertical" size={0}><span>通讯录：{linkLabels[row.identity.links.login.state]}</span><span>审批：{linkLabels[row.identity.links.hr.state]}</span><span>登录：{accessLabels[row.identity.login_access]}</span></Space> }] : []),

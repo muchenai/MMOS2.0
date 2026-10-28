@@ -174,7 +174,15 @@ def project_progress(actor, project, *, authorization=None):
     can_acceptance = operation_allowed(
         actor, project, "annotation.view_acceptance", authorization=authorization
     )
-    granular = authorization.granular if authorization else business_permissions_enabled()
+    can_invoice = operation_allowed(
+        actor, project, "annotation.view_settlement_invoice", authorization=authorization
+    )
+    can_receipt = operation_allowed(
+        actor, project, "annotation.view_settlement_receipt", authorization=authorization
+    )
+    can_receivable = operation_allowed(
+        actor, project, "annotation.view_settlement_receivable", authorization=authorization
+    )
     if project.commercial_workflow_version == 2:
         billing = AcceptanceBillingRequest.objects.filter(project_id=project.pk)
         invoice_status = (
@@ -193,7 +201,7 @@ def project_progress(actor, project, *, authorization=None):
     else:
         invoice_status = (
             _invoice_status(project.settlement_declared, project.settlement_invoiced)
-            if can_read
+            if can_invoice
             else "HIDDEN"
         )
     return {
@@ -206,19 +214,19 @@ def project_progress(actor, project, *, authorization=None):
             and (project.commercial_workflow_version != 2 or invoice_status != "COMPLETED")
             else invoice_status
         )
-        if can_read or (not granular and project.commercial_workflow_version == 2)
+        if can_invoice
         else "HIDDEN",
         "receipt_status": (
             "ADJUSTMENT_PENDING"
             if project.quotation_adjustment_pending
             else _receipt_status(project.settlement_invoiced, project.settlement_received)
         )
-        if can_read or (not granular and project.commercial_workflow_version == 2)
+        if can_receipt
         else "HIDDEN",
         "overdue_amount": max(
             ZERO, project.settlement_overdue_due - project.settlement_overdue_paid
         )
-        if can_read
+        if can_read and can_receipt and can_receivable
         else None,
     }
 
@@ -296,23 +304,15 @@ def project_settlement_summary(actor, project_id, *, authorization=None):
     can_acceptance = operation_allowed(
         actor, project, "annotation.view_acceptance", authorization=authorization
     )
-    if granular:
-        progress = {
-            "acceptance_summary": progress["acceptance_summary"] if can_acceptance else "不可见",
-            "invoice_status": progress["invoice_status"]
-            if project.commercial_workflow_version == 2
-            else _invoice_status(project.settlement_declared, project.settlement_invoiced),
-            "receipt_status": _receipt_status(
-                project.settlement_invoiced, project.settlement_received
-            ),
-            "overdue_amount": max(
-                ZERO, project.settlement_overdue_due - project.settlement_overdue_paid
-            ),
-        }
-    if can_read and project.quotation_adjustment_pending:
-        if project.commercial_workflow_version != 2 or progress["invoice_status"] != "COMPLETED":
-            progress["invoice_status"] = "ADJUSTMENT_PENDING"
-        progress["receipt_status"] = "ADJUSTMENT_PENDING"
+    can_invoice = operation_allowed(
+        actor, project, "annotation.view_settlement_invoice", authorization=authorization
+    )
+    can_receipt = operation_allowed(
+        actor, project, "annotation.view_settlement_receipt", authorization=authorization
+    )
+    can_receivable = operation_allowed(
+        actor, project, "annotation.view_settlement_receivable", authorization=authorization
+    )
     batches = list(acceptance_read_rows(project.acceptance_batches.all())) if can_acceptance else []
     for batch in batches:
         batch.project = project
@@ -330,14 +330,18 @@ def project_settlement_summary(actor, project_id, *, authorization=None):
             invoiced_amount=invoiced if can_read else None,
             received_amount=received if can_read else None,
             outstanding_amount=amounts.get("outstanding_amount", ZERO) if can_read else None,
-            overdue_amount=amounts.get("overdue_amount", ZERO) if can_read else None,
+            overdue_amount=amounts.get("overdue_amount", ZERO)
+            if can_read and can_receipt and can_receivable
+            else None,
         )
         if b.workflow_version == 1:
             row.update(
                 invoice_status=_invoice_status(b.amount if b.status != "VOIDED" else ZERO, invoiced)
-                if can_read
+                if can_invoice and can_read
                 else "HIDDEN",
-                receipt_status=_receipt_status(invoiced, received) if can_read else "HIDDEN",
+                receipt_status=_receipt_status(invoiced, received)
+                if can_receipt and can_read
+                else "HIDDEN",
             )
         result_batches.append(row)
     return dict(
