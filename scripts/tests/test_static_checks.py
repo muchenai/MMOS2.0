@@ -29,6 +29,7 @@ class StaticChecksTests(unittest.TestCase):
         self.assertIn("scripts/tests", calls[2][0])
         self.assertIn("scripts/static_checks.py", calls[2][0])
         self.assertIn("scripts/test-backend.py", calls[2][0])
+        self.assertIn("deploy/project-jobs", calls[2][0])
         self.assertEqual(calls[4][0][-1], "tests/e2e")
         for command, kwargs in calls:
             self.assertNotIn("*", " ".join(command))

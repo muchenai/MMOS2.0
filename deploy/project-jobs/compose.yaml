@@ -1,0 +1,69 @@
+name: ${PROJECT_JOBS_COMPOSE_PROJECT:?Set an explicit Compose project}
+
+x-common: &common
+  image: ${PROJECT_JOBS_IMAGE:?Set a verified image tag or digest}
+  pull_policy: never
+  user: "65534:65534"
+  restart: unless-stopped
+  stop_grace_period: 120s
+  init: true
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  networks: [erp]
+  env_file: ${PROJECT_JOBS_APP_ENV_FILE:?Set the private application env file}
+  environment:
+    DJANGO_SETTINGS_MODULE: ${PROJECT_JOBS_SETTINGS_MODULE:?Set existing approved settings module}
+    PYTHONPATH: /runtime:/app/src
+    POSTGRES_HOST: ${PROJECT_JOBS_DB_HOST:?Set database container DNS name}
+    POSTGRES_PORT: ${PROJECT_JOBS_DB_PORT:-5432}
+    REDIS_URL: ${PROJECT_JOBS_REDIS_URL:?Set container-accessible cache URL}
+    CELERY_BROKER_URL: ${PROJECT_JOBS_BROKER_URL:?Set container-accessible broker URL}
+    CELERY_RESULT_BACKEND: ${PROJECT_JOBS_RESULT_URL:?Set container-accessible result URL}
+  volumes:
+    - type: bind
+      source: ${PROJECT_JOBS_SETTINGS_DIR:?Set approved settings directory}
+      target: /runtime
+      read_only: true
+      bind: {create_host_path: false}
+    - type: bind
+      source: ${PROJECT_JOBS_MEDIA_DIR:?Set the same media directory as the backend}
+      target: /app/media
+      bind: {create_host_path: false}
+    - ./runtime_checks.py:/ops/runtime_checks.py:ro
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}
+
+services:
+  project-worker:
+    <<: *common
+    command: [python, -m, celery, -A, erp_server, worker, --pool=solo, --concurrency=1, -Q, "${PROJECT_JOBS_QUEUES:?Set existing project and attendance queues}", -n, "${PROJECT_JOBS_WORKER_NODE:?Set unique worker node}", --loglevel=WARNING, --without-gossip, --without-mingle]
+    healthcheck:
+      test: [CMD, python, -m, celery, -A, erp_server, inspect, ping, -d, "${PROJECT_JOBS_WORKER_NODE:?Set unique worker node}", --timeout, "5"]
+      interval: 60s
+      timeout: 15s
+      retries: 3
+      start_period: 30s
+  project-beat:
+    <<: *common
+    command: [python, -m, celery, -A, erp_server, beat, --loglevel=WARNING, --schedule=/state/celerybeat-schedule, --pidfile=/tmp/celerybeat.pid]
+    volumes:
+      - type: bind
+        source: ${PROJECT_JOBS_SETTINGS_DIR:?Set approved settings directory}
+        target: /runtime
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${PROJECT_JOBS_STATE_DIR:?Set persistent schedule directory}
+        target: /state
+        bind: {create_host_path: false}
+      - ./runtime_checks.py:/ops/runtime_checks.py:ro
+    depends_on:
+      project-worker: {condition: service_healthy}
+
+networks:
+  erp:
+    external: true
+    name: ${PROJECT_JOBS_NETWORK:?Set existing ERP network}
