@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Button, DatePicker, Select, Space, Tabs, Typography } from 'antd';
+import { Alert, Button, DatePicker, Select, Tabs, Typography } from 'antd';
 import dayjs from 'dayjs';
 import { PageState } from '@mmos/ui';
 import { useResource } from '../projects/useResource';
@@ -41,7 +41,7 @@ export default function OperationsWorkbench({ path, navigate }: { path: string; 
   if (preview) return caps.can_view ? <WeeklyReportPreview projectId={Number(preview[1])} weekStart={preview[2]} navigate={go} /> : <PageState state="forbidden" />;
   if (!caps.can_view && !caps.can_view_cash) return <PageState state="forbidden" />;
   return <section className="operations-workbench">
-    <div className="operating-heading"><Typography.Title level={2}>工作台</Typography.Title><Space wrap>{caps.can_manage_sources && <Button onClick={() => go('/workbench/sources')}>经营数据配置</Button>}</Space></div>
+    <div className="operating-heading"><Typography.Title level={2}>工作台</Typography.Title></div>
     {caps.can_view_cash ? <Tabs defaultActiveKey={new URLSearchParams(window.location.search).get('tab') === 'reports' ? 'operating' : 'cash'} destroyOnHidden items={[{ key: 'cash', label: '财务概览', children: <CashOverview canManage={caps.can_manage_cash} navigate={go} /> }, ...(caps.can_view ? [{ key: 'operating', label: '经营看板', children: <BusinessWorkbench caps={caps} navigate={go} /> }] : [])]} /> : <BusinessWorkbench caps={caps} navigate={go} />}
   </section>;
 }

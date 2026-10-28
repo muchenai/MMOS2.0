@@ -44,7 +44,7 @@ export default function WeeklyReportDetail({ id, navigate }: { id: number; navig
     <WeeklyRefreshWarning error={state.error} />
     <div className="weekly-report-toolbar"><Space><Button onClick={() => navigate(returnPath())}>返回</Button><h2>{report.project_name}</h2></Space><Space><Button disabled={commentDirty} onClick={state.reload}>刷新</Button>{report.can_edit && <Button type="primary" onClick={() => setEditing(true)}>填写周补充</Button>}</Space></div>
     <div><span>{report.project_code} · {report.pm_name || '未指定PM'} · {report.week_start} 至 {report.week_end}</span><Tag style={{ marginLeft: 12 }}>{statuses[report.calculation_status] ?? report.calculation_status}</Tag></div>
-    {report.issues.length > 0 && <Alert type="warning" showIcon title="本周数据需要核对" description={<ul>{report.issues.map((issue, index) => <li key={`${issue.code}-${index}`}>{issue.message}</li>)}</ul>} />}
+    {report.issues.length > 0 && <Alert type="warning" showIcon title="本周数据需要核对" description={<ul>{report.issues.map((issue, index) => <li key={`${issue.code}-${index}`}>{issue.message}{/(external_rate|monthly_days|approved_quote|unit_price)/.test(issue.code) && <Button type="link" onClick={() => navigate(`/projects/${report.project_id}/pricing`)}>前往项目参数</Button>}</li>)}</ul>} />}
     {report.calculated_version !== report.input_version && report.computed_at && <Alert type="info" showIcon title={`当前显示上次成功结果（${timestamp(report.computed_at)}），新输入仍待计算`} />}
     <section className="weekly-report-section"><h3>经营数据</h3><Descriptions size="small" column={{ xs: 1, sm: 2, lg: 3 }} items={[
       { key: 'number', label: '周报编号', children: `#${report.id}` },

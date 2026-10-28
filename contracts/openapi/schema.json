@@ -12298,6 +12298,37 @@
         "title": "OperatingAmountComparison",
         "type": "object"
       },
+      "OperatingApprovedQuote": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "pricing_method": {
+            "title": "Pricing Method",
+            "type": "string"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Price"
+          }
+        },
+        "required": [
+          "id",
+          "pricing_method",
+          "unit_price"
+        ],
+        "title": "OperatingApprovedQuote",
+        "type": "object"
+      },
       "OperatingAuditEvent": {
         "properties": {
           "action": {
@@ -13635,6 +13666,20 @@
       },
       "OperatingSourcesOut": {
         "properties": {
+          "approved_quote": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OperatingApprovedQuote"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "can_manage": {
+            "title": "Can Manage",
+            "type": "boolean"
+          },
           "logical_source_id": {
             "anyOf": [
               {
@@ -13653,12 +13698,34 @@
             "title": "Monthly Days",
             "type": "array"
           },
+          "person_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Person Types",
+            "type": "array"
+          },
           "present_columns": {
             "items": {
               "type": "string"
             },
             "title": "Present Columns",
             "type": "array"
+          },
+          "pricing_methods": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pricing Methods",
+            "type": "array"
+          },
+          "project_code": {
+            "title": "Project Code",
+            "type": "string"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
           },
           "rates": {
             "items": {
@@ -13680,6 +13747,12 @@
           }
         },
         "required": [
+          "project_code",
+          "project_name",
+          "can_manage",
+          "approved_quote",
+          "person_types",
+          "pricing_methods",
           "rates",
           "monthly_days",
           "logical_source_id",

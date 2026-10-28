@@ -24,7 +24,7 @@ export default function WeeklyReportPreview({ projectId, weekStart, navigate }: 
     <div className="weekly-report-toolbar"><Space><Button onClick={back}>返回</Button><h2>{row.project_name}</h2><Tag>未提交</Tag></Space><Space><Button onClick={state.reload}>刷新</Button>{row.can_create && <Button type="primary" onClick={() => setCreating(true)}>填写本周周补充</Button>}</Space></div>
     <p>{row.week_start} 至 {row.week_end} · {row.pm_name || '未指定PM'}</p>
     <Alert type="info" showIcon title="本项目周尚未提交" description={row.can_create ? '以下仅为系统来源预览，首次提交时间将在成功保存时记录。' : '本页为来源预览。目前不开放新建历史周报，也不会改为提交本周。'} />
-    {(row.issues.length > 0 || row.warnings.length > 0) && <Alert showIcon type="warning" title="来源核对说明" description={<ul>{[...row.issues, ...row.warnings].map((issue, index) => <li key={`${issue.code}-${index}`}>{issue.message}</li>)}</ul>} />}
+    {(row.issues.length > 0 || row.warnings.length > 0) && <Alert showIcon type="warning" title="来源核对说明" description={<ul>{[...row.issues, ...row.warnings].map((issue, index) => <li key={`${issue.code}-${index}`}>{issue.message}{/(external_rate|monthly_days|approved_quote|unit_price)/.test(issue.code) && <Button type="link" onClick={() => navigate(`/projects/${projectId}/pricing`)}>前往项目参数</Button>}</li>)}</ul>} />}
     <section className="weekly-report-section"><h3>经营数据预览</h3><Descriptions column={{ xs: 1, sm: 2, lg: 3 }} items={[
       { key: 'automatic', label: '自动参考量', children: `${row.automatic_quantity ?? '—'} ${row.reference_unit ?? ''}` },
       { key: 'value', label: '产值（元）', children: row.output_value ?? '—' },

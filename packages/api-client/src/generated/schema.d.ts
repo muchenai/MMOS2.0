@@ -8987,6 +8987,15 @@ export interface components {
              */
             status: "available" | "missing" | "incomplete" | "calculating" | "failed" | "not_calculable" | "waiting" | "not_applicable";
         };
+        /** OperatingApprovedQuote */
+        OperatingApprovedQuote: {
+            /** Id */
+            id: number;
+            /** Pricing Method */
+            pricing_method: string;
+            /** Unit Price */
+            unit_price: string | null;
+        };
         /** OperatingAuditEvent */
         OperatingAuditEvent: {
             /** Action */
@@ -9408,12 +9417,23 @@ export interface components {
         };
         /** OperatingSourcesOut */
         OperatingSourcesOut: {
+            approved_quote: components["schemas"]["OperatingApprovedQuote"] | null;
+            /** Can Manage */
+            can_manage: boolean;
             /** Logical Source Id */
             logical_source_id: string | null;
             /** Monthly Days */
             monthly_days: components["schemas"]["MonthDaysOut"][];
+            /** Person Types */
+            person_types: string[];
             /** Present Columns */
             present_columns: string[];
+            /** Pricing Methods */
+            pricing_methods: string[];
+            /** Project Code */
+            project_code: string;
+            /** Project Name */
+            project_name: string;
             /** Rates */
             rates: components["schemas"]["ExternalRateOut"][];
             /** Source Version */

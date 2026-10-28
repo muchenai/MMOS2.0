@@ -3,6 +3,7 @@
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
+from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from ninja.errors import HttpError
 
@@ -112,9 +113,30 @@ def save_month_days(actor, project_id, *, month, required_days, version=None):
 
 
 def list_operating_sources(actor, project_id):
+    from .access import require_source_permission
+    from .sources import _quote
+
     project = _project(actor, project_id)
     config = ProjectOutputConfiguration.objects.filter(project=project).first()
+    quote, _ = _quote(project)
+    try:
+        require_source_permission(actor)
+        can_manage = True
+    except PermissionDenied:
+        can_manage = False
     return {
+        "can_manage": can_manage,
+        "project_code": project.project_code,
+        "project_name": project.project_name,
+        "approved_quote": {
+            "id": quote.pk,
+            "pricing_method": quote.pricing_method,
+            "unit_price": quote.unit_price,
+        }
+        if quote
+        else None,
+        "person_types": sorted(EXTERNAL_TYPES),
+        "pricing_methods": [item.value for item in PricingMethod],
         "rates": list(
             OperatingExternalRate.objects.filter(project=project).order_by(
                 "person_type", "pricing_method", "-effective_from"

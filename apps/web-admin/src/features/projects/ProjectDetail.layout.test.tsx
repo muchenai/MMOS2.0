@@ -3,7 +3,8 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { ConfigProvider } from "antd";
 import { ProjectDetail } from "./ProjectDetail";
 import type { Project } from "./api";
-import { projectFixture } from "../../test/fixtures";
+import { projectFixture, legacyCapabilities } from "../../test/fixtures";
+import BusinessPages from "./BusinessPages";
 
 const { get, patch } = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, PATCH: patch } }));
@@ -20,6 +21,34 @@ const project: Project = {
   can_edit: false, can_reassign: false, can_void: false, can_view_finance: false, commercial_workflow_version: 2,
   acceptance_summary: "尚无验收批次", invoice_status: "HIDDEN", receipt_status: "HIDDEN", overdue_amount: null,
 };
+
+it("opens project pricing deep links inside rules and operating without basic-edit permission", async () => {
+  get.mockImplementation(async (path: string) => ({ data: path.includes("/operating-sources/") ? { can_manage: false, approved_quote: { id: 3, pricing_method: "包月", unit_price: "2300" }, person_types: [], pricing_methods: [], rates: [], monthly_days: [], logical_source_id: null, source_version: null, present_columns: [] } : path.endsWith("/history") ? { statuses: [], operations: [], application: null } : project, response: new Response() }));
+  render(<BusinessPages path="/projects/42/pricing" capabilities={{ ...legacyCapabilities, can_view_projects: true }} userId={1} navigate={vi.fn()} />);
+  expect(await screen.findByText("2300")).toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "规则与经营" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.queryByRole("button", { name: "新增费率" })).not.toBeInTheDocument();
+});
+
+it("keeps the existing operating-only reader on a restricted parameter route", async () => {
+  get.mockImplementation(async (path: string) => ({ data: path.includes("/operating-sources/") ? { project_name: "经营可见项目", project_code: "P42", can_manage: false, approved_quote: null, person_types: [], pricing_methods: [], rates: [], monthly_days: [], logical_source_id: null, source_version: null, present_columns: [] } : project, response: new Response() }));
+  render(<BusinessPages path="/projects/42/pricing" capabilities={{ ...legacyCapabilities, permissions_mode: "GRANULAR", can_view_projects: false, operations: { "annotation.view_operating_reports": true } }} userId={1} navigate={vi.fn()} />);
+  expect(await screen.findByRole("heading", { name: "经营可见项目 · 项目计费参数" })).toBeInTheDocument();
+  expect(get.mock.calls.some(([path]) => path === "/api/v1/annotation-projects/projects/{project_id}")).toBe(false);
+  expect(screen.queryByRole("tab", { name: "基本信息" })).not.toBeInTheDocument();
+});
+
+it.each([403, 404, 401])("handles narrower project scope without widening details or bypassing session failure (%s)", async status => {
+  get.mockImplementation(async (path: string) => path.includes("/operating-sources/") ? { data: { project_name: "经营范围项目", project_code: "P42", can_manage: false, approved_quote: null, person_types: [], pricing_methods: [], rates: [], monthly_days: [], logical_source_id: null, source_version: null, present_columns: [] }, response: new Response() } : { error: { detail: "拒绝" }, response: new Response(null, { status }) });
+  render(<ProjectDetail id={42} section="pricing" manageAll={false} navigate={vi.fn()} capabilities={{ ...legacyCapabilities, permissions_mode: "GRANULAR", operations: { "annotation.view_project": true, "annotation.view_operating_reports": true } }} />);
+  if (status === 401) {
+    await screen.findByText("当前无权访问或记录不存在，已清除页面资料。");
+    expect(get.mock.calls.some(([path]) => path.includes("/operating-sources/"))).toBe(false);
+  } else {
+    await screen.findByRole("heading", { name: "经营范围项目 · 项目计费参数" });
+    expect(screen.queryByRole("tab", { name: "基本信息" })).not.toBeInTheDocument();
+  }
+});
 
 it.each([["OPERATING", "PAUSE", "项目暂停"], ["PAUSED", "RESUME", "项目恢复"]])("groups the permitted %s action in the management menu", async (status, action, label) => {
   get.mockImplementation(async (path: string) => ({ data: path.endsWith("/personnel") ? []
@@ -220,7 +249,7 @@ it("configuration panels open and close independently", async () => {
 });
 
 it("keeps every category and distinguishes unfilled current data from unconnected metrics", async () => {
-  get.mockImplementation(async (path: string) => ({ data: path.endsWith("/personnel") ? [{ key: "person:8", employee_no: "E008", name: "李明", position: "主管", roles: ["PM", "PA"] }] : { ...project, can_view_finance: true, invoice_status: "UNINVOICED", receipt_status: "UNPAID" }, response: new Response() }));
+  get.mockImplementation(async (path: string) => ({ data: path.includes("/operating-sources/") ? { can_manage: false, approved_quote: null, person_types: [], pricing_methods: [], rates: [], monthly_days: [], logical_source_id: null, source_version: null, present_columns: [] } : path.endsWith("/personnel") ? [{ key: "person:8", employee_no: "E008", name: "李明", position: "主管", roles: ["PM", "PA"] }] : { ...project, can_view_finance: true, invoice_status: "UNINVOICED", receipt_status: "UNPAID" }, response: new Response() }));
   const navigate = vi.fn();
   render(<ProjectDetail id={42} manageAll navigate={navigate} />);
   const fields = await screen.findByRole("region", { name: "按分类查看" });
@@ -232,7 +261,7 @@ it("keeps every category and distinguishes unfilled current data from unconnecte
   }
   for (const title of titles) {
     fireEvent.click(within(fields).getByRole("tab", { name: title }));
-    expect(within(fields).getAllByRole("region")).toHaveLength(1);
+    if (title !== "规则与经营") expect(within(fields).getAllByRole("region")).toHaveLength(1);
     expect(within(fields).getByRole("region", { name: title })).toBeInTheDocument();
     expect(within(fields).queryByRole("heading", { name: title })).not.toBeInTheDocument();
   }

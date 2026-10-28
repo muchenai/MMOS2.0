@@ -185,6 +185,11 @@ def test_true_external_sources_compute_without_reusing_summary_or_old_source(dat
         request_digest="digest",
     )
     result = calculate_report(report)
+    from modules.annotation.use_cases.operations.source_maintenance import list_operating_sources
+
+    parameters = list_operating_sources(actor, project.pk)
+    assert parameters["approved_quote"]["pricing_method"] == "计件"
+    assert parameters["approved_quote"]["unit_price"] == Decimal("1.06")
     assert result["output_value"] == "1000"
     assert result["total_cost"] == "480"
     assert result["profit"] == "520"
@@ -304,6 +309,46 @@ def test_source_options_require_manager_not_unrelated_hr_organization_access(dat
     denied = User.objects.create_user(username="options-denied")
     with pytest.raises(PermissionDenied):
         operating_source_options(denied)
+
+
+def test_project_parameters_include_scoped_editor_capability_and_choices(data):
+    from modules.annotation.use_cases.operations.source_maintenance import list_operating_sources
+
+    actor, _, project, _ = data
+    result = list_operating_sources(actor, project.pk)
+    assert result["can_manage"] is True
+    assert result["approved_quote"] is None
+    assert "兼职" in result["person_types"]
+    assert "包月" in result["pricing_methods"]
+
+
+def test_project_parameter_reader_cannot_write_or_read_other_pm_project(data, settings):
+    from django.http import Http404
+
+    from granular_helpers import activate_granular_permissions, grant_operation
+    from modules.annotation.use_cases.operations.source_maintenance import list_operating_sources
+
+    actor, _, project, _ = data
+    actor.is_superuser = False
+    actor.save(update_fields=["is_superuser"])
+    activate_granular_permissions()
+    grant_operation(project.pm, "annotation.view_operating_reports", "self")
+    assert list_operating_sources(actor, project.pk)["can_manage"] is False
+    with pytest.raises(PermissionDenied):
+        save_external_rate(
+            actor,
+            project.pk,
+            person_type="兼职",
+            pricing_method="计件",
+            effective_from=date(2026, 10, 1),
+            unit_rate="1",
+        )
+    from granular_helpers import create_ready_actor
+
+    _, other_pm = create_ready_actor(settings, suffix="other-pricing-pm")
+    Project.objects.filter(pk=project.pk).update(pm=other_pm)
+    with pytest.raises(Http404):
+        list_operating_sources(actor, project.pk)
 
 
 def test_retired_mapping_endpoint_cannot_create_duplicate_config(data, client):

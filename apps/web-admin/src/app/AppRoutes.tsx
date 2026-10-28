@@ -21,6 +21,7 @@ const TodoPage = lazy(() => import("../features/todos/TodoPage"));
 const QuotationPage = lazy(() => import("../features/quotations/QuotationPage"));
 const PermissionManagementPage = lazy(() => import("../features/permissions/PermissionManagementPage").then((module) => ({ default: module.PermissionManagementPage })));
 const OperationsWorkbench = lazy(() => import('../features/operations/OperationsWorkbench'));
+const CompanyCalendarPage = lazy(() => import('../features/operations/CompanyCalendarPage').then(module => ({ default: module.CompanyCalendarPage })));
 
 interface AppRoutesProps {
   path: string;
@@ -41,6 +42,10 @@ export function AppRoutes({
 }: AppRoutesProps): ReactNode {
   if (/^\/todos(?:\/|$)/.test(path)) return <TodoPage path={path} navigate={navigate} canViewOutputTasks={Boolean(capabilities && (hasBusinessAccess(capabilities, "annotation.view_project_output") || hasBusinessAccess(capabilities, "annotation.sync_project_output")))} />;
   if (path === '/' || /^\/workbench(?:\/|$)/.test(path)) return <OperationsWorkbench path={path} navigate={navigate} />;
+  if (path === '/company-calendar') {
+    if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
+    return <CompanyCalendarPage canManage={capabilities.operations?.['annotation.manage_operating_sources'] === true} />;
+  }
   if (path === '/position-costs') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
     return capabilities.manage_position_costs === true ? <PositionCostsPage capabilities={capabilities} /> : <PageState state="forbidden" />;

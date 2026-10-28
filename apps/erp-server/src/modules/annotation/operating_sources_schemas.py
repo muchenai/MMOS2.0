@@ -36,7 +36,19 @@ class MonthDaysOut(Schema):
     version: int
 
 
+class OperatingApprovedQuote(Schema):
+    id: int
+    pricing_method: str
+    unit_price: Decimal | None
+
+
 class OperatingSourcesOut(Schema):
+    project_code: str
+    project_name: str
+    can_manage: bool
+    approved_quote: OperatingApprovedQuote | None
+    person_types: list[str]
+    pricing_methods: list[str]
     rates: list[ExternalRateOut]
     monthly_days: list[MonthDaysOut]
     logical_source_id: str | None

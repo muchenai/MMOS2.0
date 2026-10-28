@@ -1,0 +1,87 @@
+import { useCallback, useState } from "react";
+import { Alert, Button, Descriptions, Form, Input, Modal, Select, Table } from "antd";
+import { DateInput } from "@mmos/ui";
+import { Typography } from "antd";
+import type { Schema } from "../projects/api";
+import { useMutation, useResource } from "../projects/useResource";
+import { ResourceState } from "../projects/ResourceState";
+import { sourceApi, type ExternalRate, type MonthDays, type OperatingSources } from "./sourceApi";
+import "./project-pricing.css";
+
+const numericRules = [{ required: true, message: "请填写数值" }, { pattern: /^\d{1,18}(\.\d{1,6})?$/, message: "请输入非负数字，最多6位小数" }];
+type Props = { projectId: number; navigate: (path: string) => void; canViewQuote?: boolean; allowManage?: boolean; standalone?: boolean };
+export function ProjectPricingSettings(props: Props) {
+  return <PricingLoader key={props.projectId} {...props} />;
+}
+function PricingLoader(props: Props) {
+  const state = useResource(useCallback((signal) => sourceApi.get(props.projectId, signal), [props.projectId]), { refreshOnPermissionsChanged: true });
+  const [saved, setSaved] = useState(false);
+  if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
+  return <>
+    {props.standalone && <header><Button onClick={() => props.navigate("/")}>返回工作台</Button><Typography.Title level={2}>{state.data.project_name} · 项目计费参数</Typography.Title><Typography.Paragraph type="secondary">{state.data.project_code} · 此入口仅展示经营权限内的参数，不开放其他项目资料。</Typography.Paragraph></header>}
+    <PricingContents {...props} data={state.data} saved={saved} onSaved={() => { setSaved(true); state.reload(); }} onDenied={state.deny} />
+  </>;
+}
+function PricingContents({ projectId, navigate, canViewQuote, allowManage = true, data, saved, onSaved, onDenied }: Props & { data: OperatingSources; saved: boolean; onSaved: () => void; onDenied: (error: Error) => void }) {
+  const [rate, setRate] = useState<ExternalRate | "new">();
+  const [month, setMonth] = useState<MonthDays | "new">();
+  const editable = allowManage && data.can_manage;
+  const monthly = data.approved_quote?.pricing_method === "包月";
+  return <section className="project-pricing" aria-label="项目计费参数">
+    {saved && <Alert type="success" showIcon title="已保存，相关经营结果已进入重算队列" />}
+    <section aria-label="客户计价">
+      <header><h3>客户计价</h3>{canViewQuote && data.approved_quote && <Button onClick={() => navigate(`/quotations/${projectId}`)}>查看报价</Button>}</header>
+      {data.approved_quote ? <Descriptions bordered size="small" column={{ xs: 1, sm: 2 }} items={[
+        { key: "method", label: "计价方式", children: data.approved_quote.pricing_method },
+        { key: "price", label: "客户单价（元）", children: data.approved_quote.unit_price ?? "未填写" },
+      ]} /> : <Alert type="info" title="暂无有效的已通过报价" />}
+      <p className="project-pricing-note">客户报价用于收入计算，外包费率用于成本计算；两者分别维护，不相互覆盖。</p>
+    </section>
+    <section aria-label="外包与兼职费率">
+      <header><h3>外包与兼职费率</h3>{editable && <Button onClick={() => setRate("new")}>新增费率</Button>}</header>
+      <Table<ExternalRate> bordered rowKey="id" size="small" pagination={false} scroll={{ x: 640 }} dataSource={data.rates} columns={[
+        { title: "人员类型", dataIndex: "person_type" }, { title: "计价方式", dataIndex: "pricing_method" },
+        { title: "生效日期", dataIndex: "effective_from" }, { title: "成本单价（元）", dataIndex: "unit_rate", align: "right" },
+        ...(editable ? [{ title: "操作", render: (_: unknown, row: ExternalRate) => <Button type="link" onClick={() => setRate(row)}>修改费率</Button> }] : []),
+      ]} />
+    </section>
+    {(monthly || data.monthly_days.length > 0) && <section aria-label="客户包月要求天数">
+      <header><h3>客户包月要求天数</h3>{editable && monthly && <Button onClick={() => setMonth("new")}>新增月份天数</Button>}</header>
+      {!monthly && <p className="project-pricing-note">当前不是包月计价，以下为保留的历史月份记录。</p>}
+      <Table<MonthDays> bordered rowKey="id" size="small" pagination={false} scroll={{ x: 360 }} dataSource={data.monthly_days} columns={[
+        { title: "月份", dataIndex: "month", render: (value: string) => value.slice(0, 7) },
+        { title: "客户要求天数", dataIndex: "required_days", align: "right" },
+        ...(editable ? [{ title: "操作", render: (_: unknown, row: MonthDays) => <Button type="link" onClick={() => setMonth(row)}>修改天数</Button> }] : []),
+      ]} />
+    </section>}
+    {editable && rate !== undefined && <RateEditor projectId={projectId} row={rate === "new" ? undefined : rate} options={data} onClose={() => setRate(undefined)} onSaved={onSaved} onDenied={onDenied} />}
+    {editable && month !== undefined && <MonthEditor projectId={projectId} row={month === "new" ? undefined : month} onClose={() => setMonth(undefined)} onSaved={onSaved} onDenied={onDenied} />}
+  </section>;
+}
+
+function RateEditor({ projectId, row, options, onClose, onSaved, onDenied }: { projectId: number; row?: ExternalRate; options: Pick<OperatingSources, "person_types" | "pricing_methods">; onClose: () => void; onSaved: () => void; onDenied: (error: Error) => void }) {
+  const [form] = Form.useForm<Schema["ExternalRateInput"]>();
+  const mutation = useMutation(onDenied);
+  return <Modal open title={row ? "修改外包费率" : "新增外包费率"} onCancel={mutation.pending ? undefined : onClose} footer={<Button type="primary" loading={mutation.pending} onClick={() => form.submit()}>保存费率</Button>}>
+    {mutation.error && <Alert type="error" title={mutation.error.message} />}
+    <Form form={form} layout="vertical" initialValues={row} onFinish={(values) => { void mutation.run(() => sourceApi.rate(projectId, { ...values, version: row?.version ?? null }), () => { onClose(); onSaved(); }); }}>
+      <Form.Item name="person_type" label="人员类型" rules={[{ required: true }]}><Select disabled={Boolean(row)} options={options.person_types.map((value) => ({ value, label: value }))} /></Form.Item>
+      <Form.Item name="pricing_method" label="计价方式" rules={[{ required: true }]}><Select disabled={Boolean(row)} options={options.pricing_methods.map((value) => ({ value, label: value }))} /></Form.Item>
+      <Form.Item name="effective_from" label="生效日期" rules={[{ required: true }]}><DateInput disabled={Boolean(row)} /></Form.Item>
+      <Form.Item name="unit_rate" label="外包单价" rules={numericRules}><Input inputMode="decimal" /></Form.Item>
+      <Typography.Text type="secondary">改变生效日期请新增一条费率；历史生效记录保留。</Typography.Text>
+    </Form>
+  </Modal>;
+}
+
+function MonthEditor({ projectId, row, onClose, onSaved, onDenied }: { projectId: number; row?: MonthDays; onClose: () => void; onSaved: () => void; onDenied: (error: Error) => void }) {
+  const [form] = Form.useForm<Schema["MonthDaysInput"]>();
+  const mutation = useMutation(onDenied);
+  return <Modal open title="客户包月要求天数" onCancel={mutation.pending ? undefined : onClose} footer={<Button type="primary" loading={mutation.pending} onClick={() => form.submit()}>保存天数</Button>}>
+    {mutation.error && <Alert type="error" title={mutation.error.message} />}
+    <Form form={form} layout="vertical" initialValues={row} onFinish={(values) => { void mutation.run(() => sourceApi.monthDays(projectId, { ...values, version: row?.version ?? null }), () => { onClose(); onSaved(); }); }}>
+      <Form.Item name="month" label="月份（月首日期）" rules={[{ required: true }, { validator: (_, value: string) => value?.endsWith("-01") ? Promise.resolve() : Promise.reject(new Error("请选择该月第一天")) }]}><DateInput disabled={Boolean(row)} /></Form.Item>
+      <Form.Item name="required_days" label="客户要求天数" rules={[...numericRules, { validator: (_, value: string) => Number(value) > 0 ? Promise.resolve() : Promise.reject(new Error("客户要求天数必须大于0")) }]}><Input inputMode="decimal" /></Form.Item>
+    </Form>
+  </Modal>;
+}

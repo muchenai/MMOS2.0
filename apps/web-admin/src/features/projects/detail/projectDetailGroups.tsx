@@ -55,7 +55,7 @@ export function projectDetailGroups(p: Project, navigate: (path: string) => void
         field("开票与回款记录", <Button type="link" icon={<FileTextOutlined aria-hidden />} onClick={() => navigate(`/projects/${p.project_id}/finance`)}>查看开票与回款</Button>)] : []),
     ] },
     { title: "客户标识与签单", icon: <LinkOutlined />, kind: "signing", fields: [] },
-    { title: "规则与经营", icon: <FileTextOutlined />, fields: pending(["能力要求", "规则版本"]) },
+    { title: "规则与经营", icon: <FileTextOutlined />, fields: [] },
     { title: "文档与附件", icon: <FolderOpenOutlined />, fields: [] },
   ];
 }
