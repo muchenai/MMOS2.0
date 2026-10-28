@@ -270,7 +270,9 @@ def build_calculation_detail(report, source, calculated, metrics, *, include_row
                     "quantity": amount_text(quantities[row.source_id].value),
                     "unit_price": amount_text(metrics["formula_price"].value),
                     "hourly_cost": render(row.hourly_cost),
-                    "cost_effective_month": str(cost_lineage[0])[:7] if cost_lineage else None,
+                    "cost_effective_month": str(cost_lineage[0])[:7]
+                    if cost_lineage and cost_lineage[0]
+                    else None,
                     "value": amount_text(row_values[row.source_id].value),
                     "cost": amount_text(costs[row.source_id].value),
                     "issues": [issue(code) for code in row_codes[row.source_id]],

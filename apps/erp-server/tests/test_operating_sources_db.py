@@ -593,7 +593,8 @@ def test_unsubmitted_api_uses_real_session_and_does_not_create_report(data, clie
     assert OperatingWeeklyReport.objects.count() == 0
 
 
-def test_verified_employee_with_blank_source_type_uses_hr_role_cost(data):
+@pytest.mark.parametrize("standard", ["available", "absent", "future", "blank_amount"])
+def test_verified_employee_with_blank_source_type_uses_hr_role_cost(data, standard):
     from types import SimpleNamespace
 
     from modules.hr.models import Person
@@ -602,11 +603,12 @@ def test_verified_employee_with_blank_source_type_uses_hr_role_cost(data):
     actor, _, project, config = data
     person = Person.objects.get(employee_no="P-sources-manager")
     start = date(2026, 10, 16)
-    PositionCostVersion.objects.create(
-        position_name=person.position.position_name,
-        effective_month=date(2026, 10, 1),
-        daily_cost=Decimal("80"),
-    )
+    if standard != "absent":
+        PositionCostVersion.objects.create(
+            position_name=person.position.position_name,
+            effective_month=date(2026, 11 if standard == "future" else 10, 1),
+            daily_cost=None if standard == "blank_amount" else Decimal("80"),
+        )
     job = ProjectOutputSyncJob.objects.create(
         project=project,
         actor=actor,
@@ -644,10 +646,39 @@ def test_verified_employee_with_blank_source_type_uses_hr_role_cost(data):
         version=0,
         desired_version=0,
     )
-    result = calculate_report(report)
-    assert result["total_cost"] == "80"
-    assert result["cost_complete"] is True
-    assert result["details"]["internal_cost"]["value"] == "80"
+    result = calculate_report(report, include_calculation_rows=True)
+    expected_cost = "80" if standard == "available" else None
+    expected_month = "2026-10" if standard in {"available", "blank_amount"} else None
+    assert result["total_cost"] == expected_cost
+    assert result["cost_complete"] is (standard == "available")
+    assert result["details"]["internal_cost"]["value"] == expected_cost
+    assert result["calculation_detail"]["rows"][0]["cost_effective_month"] == expected_month
+    # Preview serialization is not proof that JSONField publication succeeds.
+    from modules.annotation import services
+    from modules.annotation.operating_unsubmitted_schemas import OperatingUnsubmittedPage
+
+    preview = services.operating_unsubmitted(
+        actor, project_id=project.pk, start=start, end=start + timedelta(days=6)
+    )
+    assert OperatingUnsubmittedPage.model_validate(preview).total == 1
+
+    saved = OperatingWeeklyReport.objects.create(
+        project=project,
+        week_start=start,
+        first_submitted_at=timezone.now(),
+        created_by=actor,
+        checked_quantity="8",
+        subsidy="0",
+        extra_cost="0",
+        idempotency_key="persist-role-cost",
+        request_digest="persist-role-cost",
+    )
+    assert services.recalculate_operating_report(saved.pk, 1) == "SUCCEEDED"
+    saved.refresh_from_db()
+    assert saved.result["source_snapshot"]["role_costs"][
+        f"{person.position.position_name}:2026-10"
+    ][0] == (expected_month + "-01" if expected_month else None)
+    assert saved.result["total_cost"] == expected_cost
 
 
 def test_unsubmitted_search_matches_explicit_historical_week_dates(data):

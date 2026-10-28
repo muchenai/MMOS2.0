@@ -95,6 +95,25 @@ def test_failure_keeps_last_success_and_saved_input(report, monkeypatch):
 
 
 @pytest.mark.django_db
+def test_publication_failure_exits_running_and_keeps_saved_inputs(report, monkeypatch):
+    type(report).objects.filter(pk=report.pk).update(
+        result={"profit": "80"}, calculation_version=1, desired_version=2
+    )
+    timestamp = report.first_submitted_at
+    monkeypatch.setattr(
+        "modules.annotation.use_cases.operations.recalculation.calculate_report",
+        lambda _: {"invalid_date": date(2026, 10, 1)},
+    )
+    assert services.recalculate_operating_report(report.pk, 2) == "FAILED"
+    report.refresh_from_db()
+    assert report.calculation_status == "FAILED"
+    assert report.error_code == "CALCULATION_FAILED"
+    assert report.calculation_version == 1 and report.result == {"profit": "80"}
+    assert report.first_submitted_at == timestamp
+    assert (report.checked_quantity, report.subsidy, report.extra_cost) == ("1", "0", "0")
+
+
+@pytest.mark.django_db
 def test_source_invalidation_includes_both_overlapping_weeks(
     report, django_capture_on_commit_callbacks, monkeypatch
 ):

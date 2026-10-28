@@ -111,6 +111,27 @@ def recalculate_operating_report(report_id, target_version):
         report.save(update_fields=["calculation_status", "calculation_started_at", "error_code"])
     try:
         computed = calculate_report(report)
+        with transaction.atomic():
+            current = OperatingWeeklyReport.objects.select_for_update().get(pk=report_id)
+            if current.desired_version != target_version:
+                return "STALE"
+            current.result = computed
+            current.calculation_version = target_version
+            current.calculation_status = "SUCCEEDED"
+            current.computed_at = timezone.now()
+            current.error_code = ""
+            current.save(
+                update_fields=[
+                    "result",
+                    "calculation_version",
+                    "calculation_status",
+                    "computed_at",
+                    "error_code",
+                ]
+            )
+            from .work_items import sync_operating_work_item
+
+            sync_operating_work_item(current)
     except Exception as error:
         with transaction.atomic():
             failed = OperatingWeeklyReport.objects.select_for_update().get(pk=report_id)
@@ -128,27 +149,6 @@ def recalculate_operating_report(report_id, target_version):
         if isinstance(error, (OperationalError, InterfaceError)):
             raise
         return "FAILED"
-    with transaction.atomic():
-        current = OperatingWeeklyReport.objects.select_for_update().get(pk=report_id)
-        if current.desired_version != target_version:
-            return "STALE"
-        current.result = computed
-        current.calculation_version = target_version
-        current.calculation_status = "SUCCEEDED"
-        current.computed_at = timezone.now()
-        current.error_code = ""
-        current.save(
-            update_fields=[
-                "result",
-                "calculation_version",
-                "calculation_status",
-                "computed_at",
-                "error_code",
-            ]
-        )
-        from .work_items import sync_operating_work_item
-
-        sync_operating_work_item(current)
     return "SUCCEEDED"
 
 

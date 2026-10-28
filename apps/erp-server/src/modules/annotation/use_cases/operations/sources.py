@@ -264,7 +264,7 @@ def load_report_sources(report):
         cost = cost_cache.get(cost_key) if kind == "internal" else None
         if role and cost:
             role_lineage[f"{role}:{fact.work_date:%Y-%m}"] = [
-                cost.effective_month,
+                cost.effective_month.isoformat() if cost.effective_month else None,
                 _hash(str(cost.daily_cost)),
             ]
         category = fact.person_type if fact.person_type in EXTERNAL_TYPES else None
