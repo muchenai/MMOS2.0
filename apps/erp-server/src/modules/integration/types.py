@@ -3,6 +3,15 @@
 from django.db import models
 
 
+class HolidayCalendarError(ValueError):
+    """Public failure contract shared with calendar task consumers."""
+
+    def __init__(self, code, message, *, retryable=False):
+        super().__init__(message)
+        self.code = code
+        self.retryable = retryable
+
+
 class SyncDirection(models.TextChoices):
     INBOUND = "INBOUND", "导入"
     OUTBOUND = "OUTBOUND", "回写"

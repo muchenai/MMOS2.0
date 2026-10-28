@@ -16,6 +16,19 @@ class ConfigurationError(ValueError):
     """Safe configuration diagnostic containing field names, never credentials."""
 
 
+def check_sdk_import():
+    """Fail before expensive tests when a deep Windows venv cannot load SDK modules."""
+    import importlib
+
+    try:
+        importlib.import_module("lark_oapi")
+    except ImportError:
+        raise ConfigurationError(
+            "Feishu SDK import failed; use a short UV_PROJECT_ENVIRONMENT path "
+            "and run uv sync --locked before retrying"
+        ) from None
+
+
 def test_database_name(database):
     return f"test_mmos_granular_{sha256(database.encode()).hexdigest()[:20]}"
 

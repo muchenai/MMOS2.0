@@ -7,11 +7,24 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from scripts.test_gate import backend
 
 
 class BackendGateTests(unittest.TestCase):
+    def test_sdk_import_failure_has_short_environment_guidance_without_private_details(self):
+        with (
+            patch("importlib.import_module", side_effect=ModuleNotFoundError("private-detail")),
+            self.assertRaises(backend.ConfigurationError) as raised,
+        ):
+            backend.check_sdk_import()
+        self.assertIn("UV_PROJECT_ENVIRONMENT", str(raised.exception))
+        self.assertNotIn("private-detail", str(raised.exception))
+
+    def test_installed_sdk_is_importable_without_network_or_credentials(self):
+        backend.check_sdk_import()
+
     def environment(self, index=0):
         return backend.shard_environment(
             {"PATH": "keep", "FEISHU_APP_SECRET": "must-not-leak", "CELERY_BROKER_URL": "bad"},

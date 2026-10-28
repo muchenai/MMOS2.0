@@ -12,7 +12,13 @@ import uuid
 from hashlib import sha256
 from pathlib import Path
 
-from .backend import parallel_groups, shard_environment, validate_results
+from .backend import (
+    ConfigurationError,
+    check_sdk_import,
+    parallel_groups,
+    shard_environment,
+    validate_results,
+)
 from .cli import _collect, _git, _head
 from .planner import check_plan, make_plan, read_history
 
@@ -159,6 +165,7 @@ def pytest_command(interpreter, files, report):
 
 def run(args):
     started = time.monotonic()
+    check_sdk_import()
     repo = Path(__file__).resolve().parents[2]
     interpreter = Path(sys.executable)
     head = _head(repo)
@@ -305,8 +312,9 @@ def main():
     try:
         return run(args)
     except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as exc:
+        detail = str(exc) if isinstance(exc, ConfigurationError) else type(exc).__name__
         print(
-            f"Backend gate failed ({type(exc).__name__}); inspect this run's reports",
+            f"Backend gate failed ({detail}); inspect this run's reports if created",
             file=sys.stderr,
         )
         return 2
